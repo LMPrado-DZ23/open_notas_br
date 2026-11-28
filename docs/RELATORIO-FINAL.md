@@ -116,9 +116,16 @@ python -m scripts.check_ci
 | Papel | Estado |
 |---|---|
 | **Auto-verificado (agente)** | suíte verde, gate 9/9, cobertura de linha e ramo 100%, 25 defeitos corrigidos com teste, GitHub sincronizado |
-| **Aprovação do dono** | ⬜ **pendente** — depende de aceitar este escopo ou autorizar homologação |
+| **Aprovação do dono** | ✅ **APROVADO em 2026-11-28, 13:40 (America/Sao_Paulo)**, com o escopo declarado na seção 3 |
 
-Não declaro "aprovado 10/10" em nome do senhor. O que declaro, com evidência: **o código está completo,
-testado, com cobertura total verificável e sem achado aberto que o próprio código possa resolver**. O que
-falta para "aprovado" é a decisão de escopo — e, se o critério for provar o serviço, uma transmissão
-autorizada, que hoje está proibida.
+### Decisão registrada
+
+O dono do projeto escolheu **aceitar o escopo atual como aprovado**, ciente de que:
+
+- nenhuma nota real foi transmitida (a transmissão real era proibida e continua proibida);
+- a aprovação cobre **código, testes, gate e documentação**, não o comportamento do serviço em produção;
+- os itens da seção 4 (homologação, produção, credenciamento, CSC, MAN/DNA) seguem **fora do escopo
+  aprovado**, com dono e dependência nomeados.
+
+Aprovação de escopo não é aprovação para emitir em produção. O bloqueio de produção fiscal deste código
+permanece — e deve permanecer até habilitação e credenciamento próprios.
