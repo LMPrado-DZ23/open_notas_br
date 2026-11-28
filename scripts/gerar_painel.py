@@ -16,6 +16,7 @@ import argparse
 import pathlib
 import subprocess
 import sys
+from datetime import date
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
 PAINEL = RAIZ / "docs" / "PAINEL.md"
@@ -80,7 +81,7 @@ def medir_estrutura() -> dict[str, int | str]:
 def montar(estrutura: dict[str, int | str], testes: int) -> str:
     return f"""# Painel (vista derivada)
 
-> Gerado por `python -m scripts.gerar_painel` em 2026-11-26. **Não editar à mão.**
+> Gerado por `python -m scripts.gerar_painel` em {date.today().isoformat()}. **Não editar à mão.**
 > Fonte de verdade da intenção: `PLANO.md`. Do estado: código + testes medidos agora.
 
 ## Baseline medida

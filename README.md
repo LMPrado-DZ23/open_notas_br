@@ -187,7 +187,7 @@ open_notas_br/
 │   ├── batches/ webhooks/    # Fase 5
 │   └── integrations/{dz23,brizu}/  # Fase 6
 ├── src/notasbr/              # biblioteca de auditoria de XML (sem dependências)
-├── tests/                    # 2.518 testes
+├── tests/                    # 2.527 testes
 ├── docs/                     # arquitetura, decisões, escopo, referências, roadmap
 └── openapi.json              # contrato gerado do FastAPI
 ```
@@ -299,9 +299,20 @@ Esta seção existe para não haver dúvida sobre o que está pronto.
 
 ### Limites do que está provado
 
-- Cobertura é de **linha**, não de ramo: combinações de condição não exercitadas continuam possíveis.
-- **Nenhuma nota real foi transmitida.** A emissão foi validada com transporte simulado, contra os XSD
-  oficiais e com o certificado A1 local; produção segue com zero documentos emitidos por este código.
+- **Cobertura é de linha e de ramo**, ambas em 100% medidas no CI. O que ela não mede é a força da
+  asserção — um teste que executa o caminho e afirma pouco continua contando.
+- **Ambientes exercitados, sem ambiguidade:**
+
+  | Nível | O que significa | Estado |
+  |---|---|---|
+  | L1 emissão local / mock | `NFSE_ADAPTER=mock`, sem rede | ✅ exercitado na suíte |
+  | L2 validação XML/XSD | geração + assinatura conferidas contra o XSD oficial | ✅ exercitado na suíte |
+  | L3 chamada real em **Produção Restrita** (`tpAmb=2`) | uma NFS-e **autorizada** pela SEFIN em 25/11/2026, chave em `docs/REFERENCIAS.md` §15 | ✅ ocorreu uma vez, com A1 do solicitante |
+  | L4 emissão em **Produção** (`tpAmb=1`) | habilitação e credenciamento em produção | ❌ **nunca** |
+
+- A nota de L3 é **alegação histórica com evidência documental**, não artefato versionado: a chave está
+  em `docs/REFERENCIAS.md` §15, o XML autorizado **não** está no repositório. Para virar prova
+  reproduzível falta versionar (ou anexar em local controlado) o XML retornado e o `cStat`.
 - Achados abertos conhecidos estão listados em `docs/auditoria_inicial.md` (§130 e seguintes), com
   gravidade e dono da decisão — inclusive o fail-open de `escopos: []` na rotação de chave.
 
@@ -310,7 +321,7 @@ Esta seção existe para não haver dúvida sobre o que está pronto.
 | Área | Evidência |
 |---|---|
 | `docker compose up` sobe API, worker, PostgreSQL e Redis | 4 containers `healthy`, `/health` 200 |
-| **2.518 testes** passando, cobertura de linha **e ramo** em 100% (medido no CI, Linux) | `pytest --cov=app --cov=src/notasbr` |
+| **2.527 testes** passando, cobertura de linha **e ramo** em 100% (medido no CI, Linux) | `pytest --cov=app --cov=src/notasbr` |
 | Cobertura de **linha e ramo em 100%** (10.919 statements, 2.298 ramos, 0 descobertos / 0 parciais) — medido no CI (Linux) | `pytest --cov=app --cov=src/notasbr --cov-report=term-missing`; `branch = true` e `fail_under = 100` no `pyproject.toml` |
 | Fluxo fim-a-fim mockado | `python -m scripts.demo_e2e` → **18/18 verificações** |
 | Cofre A1 AES-256-GCM, assinatura XMLDSig | testes de cifra/decifra e validação de assinatura |
@@ -374,7 +385,7 @@ existe** — nunca PDF incompleto.
 - Migração inicial com as 9 tabelas, sem drift (`alembic check`).
 - Multi-tenant com API key, rotação, isolamento e configuração fiscal por município.
 - Worker ARQ com batimento e healthcheck próprio.
-- 2.518 testes passando; `openapi.json` gerado do app.
+- 2.527 testes passando; `openapi.json` gerado do app.
 
 **Caminho real da emissão (Fases 2–4 implementadas; transmissão pendente de credenciamento)**
 

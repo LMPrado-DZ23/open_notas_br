@@ -69,9 +69,20 @@ Cada item foi encontrado por auditoria, reproduzido, corrigido e travado por tes
 
 Ser explícito aqui é parte da entrega.
 
-1. **Nenhuma nota real foi transmitida.** A instrução do senhor proíbe. Toda a emissão foi validada
-   contra os XSD oficiais, com transporte simulado e com o certificado A1 local (que assina e verifica),
-   mas **sem chamar a SEFAZ**.
+1. **Emissão em Produção: nunca.** É o que a instrução proíbe, e continua proibido. Mas "não houve
+   transmissão" seria impreciso e esconderia evidência existente — o que houve foi:
+
+   | Nível | Estado |
+   |---|---|
+   | L1 emissão local/mock | exercitado na suíte |
+   | L2 validação XML/XSD oficial | exercitado na suíte |
+   | L3 chamada real em **Produção Restrita** (`tpAmb=2`) | **ocorreu em 25/11/2026**: uma NFS-e autorizada, chave `520025821122233300018100000000000022611076352769` (documentada em `docs/REFERENCIAS.md` §15) |
+   | L4 emissão em **Produção** (`tpAmb=1`) | **nunca** |
+
+   Limitação desta evidência: o XML autorizado de L3 **não está versionado** neste repositório. A chave e
+   o relato estão no documento de referências; o artefato que os comprovaria é o XML retornado pela SEFIN
+   com `cStat=100` (ou o `GET /v1/emissoes/{id}` daquela nota). Preservado como **alegação histórica
+   documentada**, não como prova reproduzível.
 2. **Produção fiscal: zero documentos.** Não há prova de habilitação do emitente nem de credenciamento.
 3. **Cobertura não mede qualidade de asserção.** 100% de linha e ramo diz que todo caminho executou; não
    diz que a asserção é a mais forte possível. A defesa é revisão — feita nas fatias, mas é julgamento,
@@ -123,7 +134,8 @@ python -m scripts.check_ci
 
 O dono do projeto escolheu **aceitar o escopo atual como aprovado**, ciente de que:
 
-- nenhuma nota real foi transmitida (a transmissão real era proibida e continua proibida);
+- **nenhuma emissão em Produção** ocorreu (proibida e continua proibida); a chamada real de
+  25/11/2026 foi em **Produção Restrita**, ambiente de teste, e não prova habilitação de produção;
 - a aprovação cobre **código, testes, gate e documentação**, não o comportamento do serviço em produção;
 - os itens da seção 4 (homologação, produção, credenciamento, CSC, MAN/DNA) seguem **fora do escopo
   aprovado**, com dono e dependência nomeados.
