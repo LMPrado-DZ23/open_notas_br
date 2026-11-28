@@ -1,0 +1,29 @@
+# Scrape do open_notas_br.
+#
+# Intervalo de 15 s: a emissão é o caminho crítico e o SLO de latência é medido em segundos; 1 min
+# esconderia uma janela inteira de erro.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    servico: open-notas-br
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # A API sobe pelo compose principal (porta 8081 → 8080 no container). O compose de
+  # observabilidade é outro projeto, então o nome `api` não resolve: usar o host.
+  - job_name: opennotas-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["host.docker.internal:8081"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

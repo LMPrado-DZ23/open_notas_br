@@ -30,6 +30,7 @@ from app.api.deps import tenant_atual
 from app.assessment.service import competencia_de
 from app.certificates.service import CertificadoAmbiguo
 from app.core.config import Settings, get_settings
+from app.core.metrics import registro
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.nfe import registrar_todas as registrar_representacoes
@@ -313,6 +314,7 @@ async def emitir(
             ),
         )
         await db.commit()
+        registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="autorizada")
     # `ConfiguracaoFiscalAmbigua` herda de `ErroDeEmissao`: precisa vir ANTES, senão
     # o `except` genérico abaixo a captura e o 422 perde a instrução específica
     # (informar o município). Ordem de `except` é semântica, não estilo.
@@ -334,9 +336,14 @@ async def emitir(
         raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
     except (ConfiguracaoFiscalAusente, CertificadoAusente, ErroDeEmissao) as exc:
         await db.commit()  # preserva o evento de erro registrado
+        registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
     except ErroSefin as exc:
         await db.commit()  # preserva status e evento de rejeição
+        registro.registrar_emissao(
+            autorizador=UF_NACIONAL,
+            resultado="ambigua" if exc.pode_ter_sido_processada else exc.tipo.value,
+        )
         raise HTTPException(status_code=HTTP_502, detail=exc.as_dict()) from exc
 
     await db.refresh(invoice)

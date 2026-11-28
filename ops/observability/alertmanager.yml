@@ -1,0 +1,27 @@
+# Alertmanager mínimo: agrupa por alerta e componente, inibe ruído derivado.
+#
+# Sem receptor externo configurado de propósito: quem opera escolhe o canal (Slack, e-mail, PagerDuty)
+# e o segredo não entra no repositório. O `webhook` abaixo aponta para o receptor local de teste em
+# `scripts/receptor_webhook.py`.
+route:
+  receiver: padrao
+  group_by: ["alertname", "componente"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: ['severity="critical"']
+      receiver: padrao
+      repeat_interval: 1h
+
+inhibit_rules:
+  # Circuito aberto explica 5xx em cascata: não paginar os dois.
+  - source_matchers: ['alertname="CircuitoDoAutorizadorAberto"']
+    target_matchers: ['alertname="TaxaDeErro5xxAlta"']
+    equal: ["componente"]
+
+receivers:
+  - name: padrao
+    webhook_configs:
+      - url: "http://host.docker.internal:8099/alerta"
+        send_resolved: true

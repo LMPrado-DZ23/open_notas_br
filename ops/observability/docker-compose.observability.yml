@@ -1,0 +1,34 @@
+# Observabilidade local: Prometheus + Alertmanager lendo a API já em execução.
+#
+# Não sobe a API: use o compose principal (`docker compose up -d`) e a API responde em
+# `host.docker.internal:8000` a partir do container.
+#
+#   docker compose -f ops/observability/docker-compose.observability.yml up -d
+#   # Prometheus: http://localhost:9090/alerts   (alertas e estado)
+#   # Alertmanager: http://localhost:9093
+#
+# Validar as regras sem subir nada:
+#   docker run --rm --entrypoint promtool -v "${PWD}/ops/observability:/rules" \
+#     prom/prometheus:v2.53.0 test rules /rules/alerts.test.yml
+services:
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports:
+      - "9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "9093:9093"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

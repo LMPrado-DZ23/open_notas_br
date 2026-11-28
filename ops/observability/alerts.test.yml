@@ -1,0 +1,169 @@
+# GERADO a partir de alerts.yml — não editar à mão.
+# Regenere com: python ops/observability/gerar_teste_alertas.py
+rule_files:
+- /rules/alerts.yml
+evaluation_interval: 1m
+tests:
+- interval: 1m
+  input_series:
+  - series: opennotas_worker_batimento
+    values: '0x10'
+  alert_rule_test:
+  - eval_time: 6m
+    alertname: WorkerParado
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        componente: worker
+      exp_annotations:
+        summary: Worker ARQ sem batimento há 5 minutos
+        runbook: docs/runbooks/worker-parado.md
+        acao: Verificar se o processo do worker subiu (`docker compose ps worker`)
+          e se o Redis está acessível. Emissões em lote e webhooks param de ser processados
+          enquanto isso.
+- interval: 1m
+  input_series:
+  - series: opennotas_worker_batimento
+    values: 1x10
+  alert_rule_test:
+  - eval_time: 10m
+    alertname: WorkerParado
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: opennotas_http_requisicoes_total{metodo="POST",rota="/v1/emissoes",status="500"}
+    values: 0+10x10
+  - series: opennotas_http_requisicoes_total{metodo="POST",rota="/v1/emissoes",status="201"}
+    values: 0+90x10
+  alert_rule_test:
+  - eval_time: 8m
+    alertname: TaxaDeErro5xxAlta
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        componente: api
+      exp_annotations:
+        summary: Mais de 2% das requisições HTTP retornando 5xx há 5 minutos
+        runbook: docs/runbooks/erro-5xx.md
+        acao: Procurar no log `requisicao_falhou` e agrupar por rota. Erro 500 em
+          rota de emissão com SEFIN fora deve virar 503 (ErroSefin transitório), não
+          500.
+- interval: 1m
+  input_series:
+  - series: opennotas_http_requisicoes_total{metodo="POST",rota="/v1/emissoes",status="500"}
+    values: 0+1x10
+  - series: opennotas_http_requisicoes_total{metodo="POST",rota="/v1/emissoes",status="201"}
+    values: 0+999x10
+  alert_rule_test:
+  - eval_time: 8m
+    alertname: TaxaDeErro5xxAlta
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: opennotas_dlq_itens{status="pendente"}
+    values: 3x25
+  alert_rule_test:
+  - eval_time: 16m
+    alertname: FilaMortaComItens
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        componente: worker
+      exp_annotations:
+        summary: Itens na fila morta (DLQ) há 15 minutos
+        runbook: docs/runbooks/dlq-replay.md
+        acao: Inspecionar o erro de cada item, corrigir a causa e usar o replay controlado.
+          Item parado na DLQ é entrega que não aconteceu — o cliente não sabe.
+- interval: 1m
+  input_series:
+  - series: opennotas_dlq_itens{status="pendente"}
+    values: '0x25'
+  alert_rule_test:
+  - eval_time: 16m
+    alertname: FilaMortaComItens
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: opennotas_emissao_pendentes
+    values: 25x15
+  alert_rule_test:
+  - eval_time: 11m
+    alertname: EmissaoPendenteAcumulando
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        componente: emissao
+      exp_annotations:
+        summary: Faturas presas em processamento há 10 minutos
+        runbook: docs/runbooks/emissao-travada.md
+        acao: Emissão que não sai de `processing` costuma ser timeout ambíguo sem
+          consulta de recuperação. Conferir a nota na SEFIN antes de reenviar, para
+          não duplicar.
+- interval: 1m
+  input_series:
+  - series: opennotas_circuito_estado{circuito="sefinnacional/autorizacao"}
+    values: 2x5
+  alert_rule_test:
+  - eval_time: 2m
+    alertname: CircuitoDoAutorizadorAberto
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        componente: sefin
+        circuito: sefinnacional/autorizacao
+      exp_annotations:
+        summary: Circuito do autorizador aberto (ver label circuito)
+        runbook: docs/runbooks/autorizador-indisponivel.md
+        acao: O autorizador está recusando. As requisições já recebem 503 com Retry-After.
+          Verificar status do provedor e não reiniciar o circuito à mão antes de confirmar
+          recuperação.
+- interval: 1m
+  input_series:
+  - series: opennotas_emissao_total{autorizador="sefinnacional",resultado="rejeitada"}
+    values: 0+10x20
+  - series: opennotas_emissao_total{autorizador="sefinnacional",resultado="autorizada"}
+    values: '0x20'
+  alert_rule_test:
+  - eval_time: 16m
+    alertname: EmissaoSemNenhumaAutorizada
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        componente: emissao
+      exp_annotations:
+        summary: Há tentativas de emissão e nenhuma autorizada em 15 minutos
+        runbook: docs/runbooks/emissao-travada.md
+        acao: 'Verificar `resultado` dominante: `rejeitada` é dado de entrada (não
+          é incidente de infra; corrigir o XML), `indisponivel` é autorizador, `ambigua`
+          exige consulta antes de reenviar.'
+- interval: 1m
+  input_series:
+  - series: opennotas_emissao_total{autorizador="sefinnacional",resultado="rejeitada"}
+    values: 0+10x20
+  - series: opennotas_emissao_total{autorizador="sefinnacional",resultado="autorizada"}
+    values: 0+5x20
+  alert_rule_test:
+  - eval_time: 16m
+    alertname: EmissaoSemNenhumaAutorizada
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: opennotas_http_duracao_segundos_bucket{metodo="POST",rota="/v1/emissoes",status="201",le="2"}
+    values: 0+10x15
+  - series: opennotas_http_duracao_segundos_bucket{metodo="POST",rota="/v1/emissoes",status="201",le="5"}
+    values: 0+90x15
+  - series: opennotas_http_duracao_segundos_bucket{metodo="POST",rota="/v1/emissoes",status="201",le="+Inf"}
+    values: 0+100x15
+  alert_rule_test:
+  - eval_time: 11m
+    alertname: LatenciaP95DaEmissaoAlta
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        componente: api
+      exp_annotations:
+        summary: p95 de /v1/emissoes acima de 2 s há 10 minutos
+        runbook: docs/runbooks/lentidao.md
+        acao: 'Comparar com o mock: se o mock está rápido e o real não, é o autorizador.
+          Se ambos lentos, investigar banco (consulta de listagem, índice ausente,
+          N+1).'

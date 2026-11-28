@@ -29,6 +29,24 @@ FAIXAS_SEGUNDOS: tuple[float, ...] = (0.05, 0.1, 0.2, 0.3, 0.5, 1.0, 2.0, 5.0)
 ROTA_DESCONHECIDA = "desconhecida"
 
 
+def renderizar_estado(*, dlq: dict[str, int], pendentes: int) -> str:
+    """Séries de estado consultadas no scrape (DLQ e faturas em processamento).
+
+    Ficam fora do `Registro` porque não são contadores de processo: são fotografias do banco. Se
+    ficassem no registro, um scrape antigo continuaria aparecendo como estado atual.
+    """
+    linhas = [
+        "# HELP opennotas_dlq_itens Itens na fila morta por status.",
+        "# TYPE opennotas_dlq_itens gauge",
+    ]
+    for status, quantidade in sorted(dlq.items()):
+        linhas.append(f'opennotas_dlq_itens{{status="{status}"}} {quantidade}')
+    linhas.append("# HELP opennotas_emissao_pendentes Faturas em processamento (emissão em voo).")
+    linhas.append("# TYPE opennotas_emissao_pendentes gauge")
+    linhas.append(f"opennotas_emissao_pendentes {pendentes}")
+    return "\n".join(linhas) + "\n"
+
+
 @dataclass(slots=True)
 class _Serie:
     """Contador + histograma de uma combinação de rótulos."""
@@ -55,16 +73,33 @@ class Registro:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._series: dict[tuple[str, str, str], _Serie] = defaultdict(_Serie)
+        self._emissoes: dict[tuple[str, str], int] = defaultdict(int)
 
     def observar(self, *, metodo: str, rota: str, status: int, segundos: float) -> None:
         chave = (metodo.upper(), rota or ROTA_DESCONHECIDA, str(status))
         with self._lock:
             self._series[chave].observar(segundos)
 
+    def registrar_emissao(self, *, autorizador: str, resultado: str) -> None:
+        """Conta emissões por autorizador e desfecho.
+
+        Sem rótulo de tenant pela mesma razão das rotas: cardinalidade e dado de cliente.
+        `resultado` é um conjunto fechado (`autorizada`, `rejeitada`, `indisponivel`, `ambigua`,
+        `local`) para o alerta poder ser escrito sem adivinhação.
+        """
+        chave = (autorizador or "desconhecido", resultado or "desconhecido")
+        with self._lock:
+            self._emissoes[chave] += 1
+
+    def emissoes(self) -> dict[tuple[str, str], int]:
+        with self._lock:
+            return dict(self._emissoes)
+
     def limpar(self) -> None:
         """Zera tudo. Existe para isolamento entre testes."""
         with self._lock:
             self._series.clear()
+            self._emissoes.clear()
 
     def series(self) -> dict[tuple[str, str, str], _Serie]:
         with self._lock:
@@ -101,6 +136,13 @@ class Registro:
                 f"opennotas_http_duracao_segundos_sum{{{rotulos}}} {serie.soma_segundos:.6f}"
             )
             linhas.append(f"opennotas_http_duracao_segundos_count{{{rotulos}}} {serie.total}")
+
+        linhas.append("# HELP opennotas_emissao_total Emissões por autorizador e desfecho.")
+        linhas.append("# TYPE opennotas_emissao_total counter")
+        for (autorizador, resultado), valor in sorted(self.emissoes().items()):
+            linhas.append(
+                f'opennotas_emissao_total{{autorizador="{autorizador}",resultado="{resultado}"}} {valor}'
+            )
 
         return "\n".join(linhas) + "\n"
 

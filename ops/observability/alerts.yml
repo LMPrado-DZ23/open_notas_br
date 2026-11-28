@@ -1,0 +1,123 @@
+# Regras de alerta do open_notas_br.
+#
+# Critério de escrita: cada alerta aponta para uma **ação**, não para um sintoma. Se ninguém sabe o que
+# fazer quando ele dispara, o alerta é ruído e treina o time a ignorar a página.
+#
+# Séries de origem:
+#   opennotas_worker_batimento            gauge 0/1 (worker escreveu batimento no Redis)
+#   opennotas_http_requisicoes_total      counter por metodo/rota/status
+#   opennotas_http_duracao_segundos       histograma por metodo/rota/status
+#   opennotas_circuito_estado             gauge por circuito (0 fechado, 1 meio-aberto, 2 aberto)
+#   opennotas_dlq_itens                   gauge por status da fila morta
+#   opennotas_emissao_pendentes           gauge de faturas em processamento
+#   opennotas_emissao_total               counter por autorizador/resultado
+groups:
+  - name: opennotas-disponibilidade
+    rules:
+      - alert: WorkerParado
+        expr: opennotas_worker_batimento == 0
+        for: 5m
+        labels:
+          severity: critical
+          componente: worker
+        annotations:
+          summary: "Worker ARQ sem batimento há 5 minutos"
+          runbook: "docs/runbooks/worker-parado.md"
+          acao: >-
+            Verificar se o processo do worker subiu (`docker compose ps worker`) e se o Redis está
+            acessível. Emissões em lote e webhooks param de ser processados enquanto isso.
+
+      - alert: TaxaDeErro5xxAlta
+        expr: |
+          (
+            sum(rate(opennotas_http_requisicoes_total{status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(opennotas_http_requisicoes_total[5m])), 0.001)
+          ) > 0.02
+        for: 5m
+        labels:
+          severity: critical
+          componente: api
+        annotations:
+          summary: "Mais de 2% das requisições HTTP retornando 5xx há 5 minutos"
+          runbook: "docs/runbooks/erro-5xx.md"
+          acao: >-
+            Procurar no log `requisicao_falhou` e agrupar por rota. Erro 500 em rota de emissão com
+            SEFIN fora deve virar 503 (ErroSefin transitório), não 500.
+
+      - alert: CircuitoDoAutorizadorAberto
+        expr: opennotas_circuito_estado == 2
+        for: 1m
+        labels:
+          severity: critical
+          componente: sefin
+        annotations:
+          summary: "Circuito do autorizador aberto (ver label circuito)"
+          runbook: "docs/runbooks/autorizador-indisponivel.md"
+          acao: >-
+            O autorizador está recusando. As requisições já recebem 503 com Retry-After. Verificar
+            status do provedor e não reiniciar o circuito à mão antes de confirmar recuperação.
+
+  - name: opennotas-fila
+    rules:
+      - alert: FilaMortaComItens
+        expr: sum(opennotas_dlq_itens{status="pendente"}) > 0
+        for: 15m
+        labels:
+          severity: warning
+          componente: worker
+        annotations:
+          summary: "Itens na fila morta (DLQ) há 15 minutos"
+          runbook: "docs/runbooks/dlq-replay.md"
+          acao: >-
+            Inspecionar o erro de cada item, corrigir a causa e usar o replay controlado. Item parado
+            na DLQ é entrega que não aconteceu — o cliente não sabe.
+
+      - alert: EmissaoPendenteAcumulando
+        expr: opennotas_emissao_pendentes > 20
+        for: 10m
+        labels:
+          severity: warning
+          componente: emissao
+        annotations:
+          summary: "Faturas presas em processamento há 10 minutos"
+          runbook: "docs/runbooks/emissao-travada.md"
+          acao: >-
+            Emissão que não sai de `processing` costuma ser timeout ambíguo sem consulta de
+            recuperação. Conferir a nota na SEFIN antes de reenviar, para não duplicar.
+
+  - name: opennotas-negocio
+    rules:
+      - alert: EmissaoSemNenhumaAutorizada
+        expr: |
+          sum(rate(opennotas_emissao_total[15m])) > 0
+          and
+          sum(rate(opennotas_emissao_total{resultado="autorizada"}[15m])) == 0
+        for: 15m
+        labels:
+          severity: warning
+          componente: emissao
+        annotations:
+          summary: "Há tentativas de emissão e nenhuma autorizada em 15 minutos"
+          runbook: "docs/runbooks/emissao-travada.md"
+          acao: >-
+            Verificar `resultado` dominante: `rejeitada` é dado de entrada (não é incidente de
+            infra; corrigir o XML), `indisponivel` é autorizador, `ambigua` exige consulta antes de
+            reenviar.
+
+      - alert: LatenciaP95DaEmissaoAlta
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(opennotas_http_duracao_segundos_bucket{rota="/v1/emissoes"}[5m]))
+          ) > 2
+        for: 10m
+        labels:
+          severity: warning
+          componente: api
+        annotations:
+          summary: "p95 de /v1/emissoes acima de 2 s há 10 minutos"
+          runbook: "docs/runbooks/lentidao.md"
+          acao: >-
+            Comparar com o mock: se o mock está rápido e o real não, é o autorizador. Se ambos
+            lentos, investigar banco (consulta de listagem, índice ausente, N+1).

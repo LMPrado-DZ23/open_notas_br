@@ -230,6 +230,41 @@ def criar_app() -> FastAPI:
         for nome, estado in sorted(registro_padrao.estados().items()):
             corpo += f'opennotas_circuito_estado{{circuito="{nome}"}} {CODIGO_DO_ESTADO[Estado(estado)]}\n'
 
+        # Estado do banco: DLQ por status e faturas em voo. Duas agregações baratas, com cache de
+        # 5 s para o scrape de 15 s não virar carga no banco.
+        from sqlalchemy import func, select
+
+        from app.core.metrics import renderizar_estado
+        from app.db.models.dlq import ItemDLQ
+        from app.db.models.enums import StatusFatura
+        from app.db.models.invoice import Invoice
+        from app.db.session import obter_sessionmaker
+
+        agora = time.monotonic()
+        estado_banco: tuple[float, dict[str, int], int] | None = getattr(
+            app.state, "metricas_estado", None
+        )
+        if estado_banco is None or agora - estado_banco[0] > 5.0:
+            dlq: dict[str, int] = {}
+            pendentes = 0
+            try:
+                async with obter_sessionmaker()() as sessao:
+                    resultado = await sessao.execute(
+                        select(ItemDLQ.status, func.count()).group_by(ItemDLQ.status)
+                    )
+                    dlq = {str(status): int(quantidade) for status, quantidade in resultado}
+                    pendentes = int(
+                        await sessao.scalar(
+                            select(func.count()).where(Invoice.status == StatusFatura.PROCESSANDO)
+                        )
+                        or 0
+                    )
+            except Exception:  # banco fora já aparece em /health; métrica não derruba o scrape
+                logger.warning("metricas_estado_indisponivel")
+            estado_banco = (agora, dlq, pendentes)
+            app.state.metricas_estado = estado_banco
+        corpo += renderizar_estado(dlq=estado_banco[1], pendentes=estado_banco[2])
+
         # Faixas expostas como comentário: o bucket é contrato do histograma, e quem consulta
         # precisa saber os limites sem abrir o código.
         corpo += f"# faixas_segundos {','.join(f'{f:g}' for f in FAIXAS_SEGUNDOS)}\n"

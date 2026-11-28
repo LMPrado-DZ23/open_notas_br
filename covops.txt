@@ -1,0 +1,221 @@
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  8%]
+........................................................................ [ 11%]
+........................................................................ [ 14%]
+........................................................................ [ 17%]
+........................................................................ [ 19%]
+........................................................................ [ 22%]
+........................................................................ [ 25%]
+........................................................................ [ 28%]
+........................................................................ [ 31%]
+........................................................................ [ 34%]
+........................................................................ [ 37%]
+........................................................................ [ 39%]
+........................................................................ [ 42%]
+........................................................................ [ 45%]
+........................................................................ [ 48%]
+........................................................................ [ 51%]
+........................................................................ [ 54%]
+........................................................................ [ 56%]
+........................................................................ [ 59%]
+........................................................................ [ 62%]
+........................................................................ [ 65%]
+........................................................................ [ 68%]
+........................................................................ [ 71%]
+........................................................................ [ 74%]
+........................................................................ [ 76%]
+........................................................................ [ 79%]
+........................................................................ [ 82%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+........................................................................ [ 91%]
+........................................................................ [ 94%]
+........................................................................ [ 96%]
+........................................................................ [ 99%]
+.......                                                                  [100%]
+=============================== tests coverage ================================
+______________ coverage: platform win32, python 3.12.10-final-0 _______________
+
+Name                                    Stmts   Miss Branch BrPart  Cover   Missing
+-----------------------------------------------------------------------------------
+app\__init__.py                             0      0      0      0   100%
+app\api\__init__.py                         0      0      0      0   100%
+app\api\deps.py                            46      0     12      0   100%
+app\api\v1\__init__.py                      0      0      0      0   100%
+app\api\v1\admin.py                        31      0      4      0   100%
+app\api\v1\apuracoes.py                    52      0      0      0   100%
+app\api\v1\auditoria.py                    27      0      4      0   100%
+app\api\v1\certificados.py                 97      0     16      0   100%
+app\api\v1\cnpj.py                         32      0      4      0   100%
+app\api\v1\consulta.py                     27      0      0      0   100%
+app\api\v1\credenciais.py                  42      0      4      0   100%
+app\api\v1\emissoes.py                    243      0     32      0   100%
+app\api\v1\fretes.py                      118      0     12      0   100%
+app\api\v1\health.py                       63      0      6      0   100%
+app\api\v1\integracoes.py                  73      0      4      0   100%
+app\api\v1\lotes.py                        96      0      4      0   100%
+app\api\v1\municipios.py                   32      0     12      0   100%
+app\api\v1\observabilidade.py              10      0      0      0   100%
+app\api\v1\representacoes.py               41      0     10      0   100%
+app\api\v1\router.py                       24      0      0      0   100%
+app\api\v1\tax.py                          43      0      6      0   100%
+app\api\v1\tenants.py                      65      0      2      0   100%
+app\api\v1\transportes.py                  46      0      2      0   100%
+app\api\v1\transportes_status.py           53      0      6      0   100%
+app\assessment\__init__.py                  0      0      0      0   100%
+app\assessment\providers.py                68      0      8      0   100%
+app\assessment\schemas.py                  35      0      0      0   100%
+app\assessment\service.py                 101      0     14      0   100%
+app\batches\__init__.py                     0      0      0      0   100%
+app\batches\csv.py                        104      0     36      0   100%
+app\batches\service.py                     84      0     12      0   100%
+app\catalogo\__init__.py                  114      0     30      0   100%
+app\cep\__init__.py                         0      0      0      0   100%
+app\cep\client.py                          75      0     20      0   100%
+app\cep\service.py                         46      0     10      0   100%
+app\certificates\__init__.py                0      0      0      0   100%
+app\certificates\cofre.py                 157      0     38      0   100%
+app\certificates\schemas.py                26      0      0      0   100%
+app\certificates\service.py                99      0     22      0   100%
+app\cnpj\__init__.py                        0      0      0      0   100%
+app\cnpj\client.py                        102      0     16      0   100%
+app\cnpj\service.py                        91      0     18      0   100%
+app\core\__init__.py                        0      0      0      0   100%
+app\core\circuit.py                        48      0      6      0   100%
+app\core\config.py                         95      0     10      0   100%
+app\core\crypto.py                         36      0      8      0   100%
+app\core\errors.py                         60      0     12      0   100%
+app\core\fiscal.py                          8      0      0      0   100%
+app\core\logging.py                        39      0     16      0   100%
+app\core\metrics.py                        72      0     14      0   100%
+app\core\middleware_ratelimit.py           29      0      8      0   100%
+app\core\ratelimit.py                      76      0     18      0   100%
+app\core\redis.py                          26      0      4      0   100%
+app\core\schemas.py                        70      0     30      0   100%
+app\core\security.py                       25      0      2      0   100%
+app\core\vault.py                          11      0      0      0   100%
+app\cte\__init__.py                        42      0      4      0   100%
+app\cte\consulta.py                        21      0      4      0   100%
+app\cte\consulta_situacao.py               21      0      4      0   100%
+app\cte\evento.py                          32      0      8      0   100%
+app\cte\gerador.py                        155      0     24      0   100%
+app\cte\schemas.py                         51      0      8      0   100%
+app\cte\transmissao.py                     11      0      2      0   100%
+app\danfe\__init__.py                       4      0      0      0   100%
+app\danfe\a4.py                           252      0     58      0   100%
+app\danfe\base.py                          28      0      2      0   100%
+app\danfe\cte.py                          203      0     50      0   100%
+app\danfe\etiquetas.py                    229      0     66      0   100%
+app\danfe\mdfe.py                         191      0     54      0   100%
+app\danfe\nfce.py                         203      0     60      0   100%
+app\danfe\nfe.py                          214      0     36      0   100%
+app\danfse\__init__.py                      0      0      0      0   100%
+app\danfse\model.py                        95      0      0      0   100%
+app\danfse\parser.py                       78      0     32      0   100%
+app\danfse\render.py                      168      0     26      0   100%
+app\danfse\service.py                      11      0      2      0   100%
+app\db\__init__.py                          0      0      0      0   100%
+app\db\base.py                             13      0      0      0   100%
+app\db\models\__init__.py                  12      0      0      0   100%
+app\db\models\certificado_uso.py           14      0      0      0   100%
+app\db\models\credencial_municipal.py      17      0      0      0   100%
+app\db\models\dlq.py                       24      0      0      0   100%
+app\db\models\enums.py                     52      0      0      0   100%
+app\db\models\frete.py                     16      0      0      0   100%
+app\db\models\invoice.py                   66      0      0      0   100%
+app\db\models\municipio.py                 77      0      0      0   100%
+app\db\models\ops.py                       55      0      0      0   100%
+app\db\models\tax.py                       23      0      0      0   100%
+app\db\models\tenant.py                    66      0      0      0   100%
+app\db\models\webservice_sefaz.py          35      0      0      0   100%
+app\db\session.py                          64      0     10      0   100%
+app\frete\__init__.py                       0      0      0      0   100%
+app\frete\client.py                       109      0     22      0   100%
+app\frete\constants.py                     18      0      0      0   100%
+app\frete\oauth.py                         70      0     18      0   100%
+app\frete\service.py                      114      0     22      0   100%
+app\integrations\__init__.py                0      0      0      0   100%
+app\integrations\base.py                   44      0     14      0   100%
+app\integrations\brizu\__init__.py          0      0      0      0   100%
+app\integrations\brizu\conector.py         15      0      4      0   100%
+app\integrations\dz23\__init__.py           0      0      0      0   100%
+app\integrations\dz23\conector.py          15      0      4      0   100%
+app\main.py                               154      0     10      0   100%
+app\mdfe\__init__.py                       25      0      4      0   100%
+app\mdfe\consulta.py                       18      0      2      0   100%
+app\mdfe\gerador.py                       114      0     18      0   100%
+app\mdfe\schemas.py                        49      0      4      0   100%
+app\mdfe\transmissao.py                    11      0      2      0   100%
+app\nfe\__init__.py                         0      0      0      0   100%
+app\nfe\assinatura.py                      31      0      6      0   100%
+app\nfe\autorizacao.py                     48      0     10      0   100%
+app\nfe\base.py                            99      0     20      0   100%
+app\nfe\gerador.py                        146      0     16      0   100%
+app\nfe\lote.py                            48      0     14      0   100%
+app\nfe\retorno.py                         65      0     14      0   100%
+app\nfe\soap.py                            53      0     16      0   100%
+app\nfe\transporte.py                      62      0     10      0   100%
+app\nfse\__init__.py                        0      0      0      0   100%
+app\nfse\adapter.py                       300      0     68      0   100%
+app\nfse\assinatura_rps.py                 40      0     10      0   100%
+app\nfse\cancelamento.py                   73      0     14      0   100%
+app\nfse\constants.py                      50      0      6      0   100%
+app\nfse\credenciais.py                    54      0     18      0   100%
+app\nfse\documento_autorizado.py            7      0      0      0   100%
+app\nfse\dps.py                           300      0    106      0   100%
+app\nfse\drivers.py                        42      0      2      0   100%
+app\nfse\drivers_abrasf.py                107      0     16      0   100%
+app\nfse\drivers_factory.py                46      0     14      0   100%
+app\nfse\errors.py                        151      0     62      0   100%
+app\nfse\evento.py                         64      0     20      0   100%
+app\nfse\eventos.py                        75      0     16      0   100%
+app\nfse\eventos_tipos.py                  81      0     32      0   100%
+app\nfse\factory.py                         7      0      2      0   100%
+app\nfse\injecao.py                        16      0      0      0   100%
+app\nfse\resiliencia.py                    42      0      8      0   100%
+app\nfse\roteamento.py                     35      0     12      0   100%
+app\nfse\schemas.py                        44      0      2      0   100%
+app\nfse\servico.py                       163      0     38      0   100%
+app\nfse\signer.py                         61      0     14      0   100%
+app\nfse\transport.py                      97      0     18      0   100%
+app\tax\__init__.py                         0      0      0      0   100%
+app\tax\auditoria.py                       61      0     14      0   100%
+app\tax\auditoria_service.py               30      0      4      0   100%
+app\tax\classificacoes.py                  63      0     16      0   100%
+app\tax\integracao_emissao.py              18      0      2      0   100%
+app\tax\rtc.py                            101      0     28      0   100%
+app\tax\schemas.py                         59      0      2      0   100%
+app\tenants\__init__.py                     0      0      0      0   100%
+app\tenants\repository.py                  49      0      4      0   100%
+app\tenants\schemas.py                     80      0      4      0   100%
+app\tenants\service.py                     86      0     26      0   100%
+app\versao.py                               8      0      0      0   100%
+app\webhooks\__init__.py                    0      0      0      0   100%
+app\webhooks\assinatura.py                 39      0     10      0   100%
+app\webhooks\service.py                   145      0     34      0   100%
+app\worker\__init__.py                      0      0      0      0   100%
+app\worker\dlq.py                          52      0     14      0   100%
+app\worker\healthcheck.py                  19      0      2      0   100%
+app\worker\main.py                         67      0      4      0   100%
+app\worker\tarefas.py                      37      0      4      0   100%
+src\notasbr\__init__.py                     7      0      0      0   100%
+src\notasbr\api.py                         52      0      2      0   100%
+src\notasbr\auditor.py                    126      0     46      0   100%
+src\notasbr\cadastros.py                   83      0     28      0   100%
+src\notasbr\chave.py                       86      0     14      0   100%
+src\notasbr\cli.py                        174      0     50      0   100%
+src\notasbr\erros.py                        6      0      0      0   100%
+src\notasbr\modelos.py                     78      0      8      0   100%
+src\notasbr\regras\__init__.py              7      0      0      0   100%
+src\notasbr\regras\assinatura.py          108      0     40      0   100%
+src\notasbr\regras\base.py                106      0     10      0   100%
+src\notasbr\regras\chave_regras.py        142      0     68      0   100%
+src\notasbr\regras\estrutura.py            74      0     32      0   100%
+src\notasbr\regras\totais.py              111      0     58      0   100%
+src\notasbr\regras\tributos.py            132      0     84      0   100%
+src\notasbr\versao.py                       2      0      0      0   100%
+src\notasbr\xml_util.py                    93      0     46      0   100%
+-----------------------------------------------------------------------------------
+TOTAL                                   10965      0   2304      0   100%
+Required test coverage of 100.0% reached. Total coverage: 100.00%
