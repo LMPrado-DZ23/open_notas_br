@@ -813,3 +813,37 @@ class TestRenderizadorDoDANFSe:
         assert pdf.startswith(b"%PDF")
         texto = "\n".join(pagina.extract_text() or "" for pagina in PdfReader(BytesIO(pdf)).pages)
         assert "NÃO SUJEITO" in texto
+
+
+class TestLogDeRaizes:
+    def test_raizes_carregadas_sao_logadas(self, monkeypatch, caplog) -> None:
+        """No Linux a loja do SO não existe e a contagem é 0; o log só aparece quando carrega.
+
+        Sem este teste, a linha do log ficava descoberta no CI (ubuntu) e o piso de 100% reprovava —
+        no Windows a loja real devolvia >0 e escondia a diferença.
+        """
+        import logging
+
+        from app.certificates import cofre as modulo
+
+        monkeypatch.setattr(modulo, "_carregar_raizes_do_sistema", lambda contexto: 3)
+        certificado = CertificadoA1.de_pfx(gerar_pfx(), SENHA)
+
+        with caplog.at_level(logging.DEBUG):
+            contexto = certificado.ssl_context()
+
+        assert "raizes_do_sistema_carregadas" in caplog.text
+        assert contexto.minimum_version >= ssl.TLSVersion.TLSv1_2
+
+    def test_zero_raizes_nao_loga(self, monkeypatch, caplog) -> None:
+        import logging
+
+        from app.certificates import cofre as modulo
+
+        monkeypatch.setattr(modulo, "_carregar_raizes_do_sistema", lambda contexto: 0)
+        certificado = CertificadoA1.de_pfx(gerar_pfx(), SENHA)
+
+        with caplog.at_level(logging.DEBUG):
+            certificado.ssl_context()
+
+        assert "raizes_do_sistema_carregadas" not in caplog.text
