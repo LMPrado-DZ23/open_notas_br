@@ -310,9 +310,11 @@ Esta seção existe para não haver dúvida sobre o que está pronto.
   | L3 chamada real em **Produção Restrita** (`tpAmb=2`) | uma NFS-e **autorizada** pela SEFIN em 25/11/2026, chave em `docs/REFERENCIAS.md` §15 | ✅ ocorreu uma vez, com A1 do solicitante |
   | L4 emissão em **Produção** (`tpAmb=1`) | habilitação e credenciamento em produção | ❌ **nunca** |
 
-- A nota de L3 é **alegação histórica com evidência documental**, não artefato versionado: a chave está
-  em `docs/REFERENCIAS.md` §15, o XML autorizado **não** está no repositório. Para virar prova
-  reproduzível falta versionar (ou anexar em local controlado) o XML retornado e o `cStat`.
+- A nota de L3 tem **evidência verificada fora do repositório**: o `xml_autorizado` (9.567 bytes, com
+  `<cStat>100</cStat>`) está no banco de desenvolvimento, reconferido em 2026-11-28. O XML **não é
+  versionado** porque carrega CNPJ, endereço e série do certificado do emitente — publicar é decisão do
+  dono. A chave e o ciclo estão em `docs/REFERENCIAS.md` §15; o comando de extração está em
+  `docs/MATRIZ-COBERTURA.md`.
 - Achados abertos conhecidos estão listados em `docs/auditoria_inicial.md` (§130 e seguintes), com
   gravidade e dono da decisão — inclusive o fail-open de `escopos: []` na rotação de chave.
 

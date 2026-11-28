@@ -1,7 +1,7 @@
 # Matriz de cobertura fiscal — nível de prova por operação
 
-**Referência:** `work/auditoria-e-fase-a` (base `55351cb`), 2026-11-26. Medições em
-`docs/auditoria_inicial.md` (§23, §26, §31, §37, §42, §44).
+**Referência:** `main` em `51297127` (+ reconciliação `7b44596`), **2026-11-28**. Medições em
+`docs/auditoria_inicial.md` (§23, §26, §31, §37, §42, §44) e reconferência no banco local nesta data.
 
 ## Como ler
 
@@ -26,7 +26,7 @@ aceitação do autorizador — são níveis diferentes e o projeto os reporta se
 | Validação XSD | ✅ | teste (`tests/test_schema_dps.py`) | local |
 | Assinatura XMLDSig | ✅ | teste (`nfse/signer.py`, ASSIN-004 verifica a assinatura) | local |
 | Transporte REST + mTLS | ✅ | teste + **chamada real** (§31) | homologação |
-| Autorização (emissão) | ✅ **real** | NFS-e autorizada em Produção Restrita em 25/11/2026 (`REFERENCIAS` §15: chave, consulta, DANFSe e cancelamento aceito); XML guardado traz `cStat=100` e `ambGer=2`; `codigo_status` agora é persistido (§78); `protocolo` nulo porque a NFS-e não tem esse campo | homologação |
+| Autorização (emissão) | ✅ **real** | NFS-e autorizada em Produção Restrita em 25/11/2026 (`REFERENCIAS` §15). **Reconferido no banco em 2026-11-28**: `xml_autorizado` de 9.567 bytes contendo `<cStat>100</cStat>` e `ambGer`, `emitido_em` 2026-11-25 23:21:45 UTC, chave `520025821122233300018100000000000022611076352769`. `codigo_status` é **capacidade do código desde §78**, mas as 4 linhas atuais são anteriores e estão com a coluna vazia — não confundir capacidade com dado gravado. `protocolo` nulo porque a NFS-e não tem esse campo | homologação |
 | Consulta de DPS/NFS-e | ✅ | teste | local |
 | Cancelamento (evento) | ✅ | teste | local |
 | Demais eventos | ✅ | teste (`eventos_tipos` com restrições do leiaute) | local |
@@ -40,10 +40,27 @@ aceitação do autorizador — são níveis diferentes e o projeto os reporta se
 `ambiente = homologacao`.
 
 Esse banco **mistura** execuções em mock com chamadas reais: as chaves que começam com `6718062`
-são do adaptador mock (execuções de 2026-11-27 no demo em container); as que começam com `5200258`
-(município de Goiânia) datam de 2026-11-25 e correspondem à autorização real documentada em
-`REFERENCIAS` §15. Ou seja: **existe autorização real em Produção Restrita**, mas o banco sozinho
-não a prova — a prova é a seção §15 com a chave e o ciclo completo.
+são do adaptador mock (execuções de 2026-11-27 no demo em container); a que começa com `5200258`
+(município de Goiânia) data de 2026-11-25 e é a autorização real documentada em `REFERENCIAS` §15.
+
+**Estado medido em 2026-11-28** (`select tipo_documento, ambiente, codigo_status, left(chave,7) …`):
+
+| tipo | ambiente | cStat no XML | prefixo | dia | linhas |
+|---|---|---|---|---|---|
+| nfse | homologacao | `100` | `5200258` | 2026-11-25 | 1 |
+| nfse | homologacao | — (mock) | `6718062` | 2026-11-25 | 1 |
+| nfse | homologacao | — (mock) | `6718062` | 2026-11-27 | 2 |
+
+`protocolo` nulo nas 4; `codigo_status` vazio nas 4 (coluna posterior às linhas).
+
+O XML que prova a autorização **existe**, mas no banco de desenvolvimento e **não versionado** no
+repositório — ele carrega CNPJ, endereço e série do certificado do emitente, e publicar isso é decisão
+do dono, não de quem audita. Para extrair sem versionar:
+
+```sql
+select xml_autorizado from fiscal_documents
+where left(chave, 7) = '5200258';
+```
 
 **Lacuna real e aberta:** `protocolo` nunca é persistido. A nota foi autorizada e o número do
 protocolo não entrou no banco. Isso não invalida a autorização, mas impede responder "qual o

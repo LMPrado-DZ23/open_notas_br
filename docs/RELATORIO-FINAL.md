@@ -79,10 +79,11 @@ Ser explícito aqui é parte da entrega.
    | L3 chamada real em **Produção Restrita** (`tpAmb=2`) | **ocorreu em 25/11/2026**: uma NFS-e autorizada, chave `520025821122233300018100000000000022611076352769` (documentada em `docs/REFERENCIAS.md` §15) |
    | L4 emissão em **Produção** (`tpAmb=1`) | **nunca** |
 
-   Limitação desta evidência: o XML autorizado de L3 **não está versionado** neste repositório. A chave e
-   o relato estão no documento de referências; o artefato que os comprovaria é o XML retornado pela SEFIN
-   com `cStat=100` (ou o `GET /v1/emissoes/{id}` daquela nota). Preservado como **alegação histórica
-   documentada**, não como prova reproduzível.
+   Evidência de L3, **reconferida em 2026-11-28** no banco de desenvolvimento: `xml_autorizado` de
+   9.567 bytes contendo `<cStat>100</cStat>` e `ambGer`, `emitido_em` 2026-11-25 23:21:45 UTC. O artefato
+   existe e é consultável; **não está versionado** porque contém CNPJ, endereço e série do certificado do
+   emitente — publicar é decisão do dono. Chave e ciclo em `docs/REFERENCIAS.md` §15; extração em
+   `docs/MATRIZ-COBERTURA.md`.
 2. **Produção fiscal: zero documentos.** Não há prova de habilitação do emitente nem de credenciamento.
 3. **Cobertura não mede qualidade de asserção.** 100% de linha e ramo diz que todo caminho executou; não
    diz que a asserção é a mais forte possível. A defesa é revisão — feita nas fatias, mas é julgamento,
