@@ -138,10 +138,21 @@ ignore_missing_imports = true
 [tool.coverage.run]
 source = ["notasbr", "app"]
 omit = ["*/alembic/*", "*/tests/*", "*/scripts/*"]
+# SQLAlchemy async retoma a execução em greenlet depois de cada `await`. Sem declarar isso, o
+# coverage perde os frames seguintes e **subnotifica** a cobertura de rotas e serviços: ramos
+# cobertos por teste apareciam como descobertos (§100).
+concurrency = ["greenlet", "thread"]
+# Ramo medido por padrão: linha 100% e ramo 100% (2.294 ramos, 0 parciais) em 2026-11-28. Com
+# `branch = true`, o mesmo `fail_under = 100` passa a exigir os dois — uma condição nova sem teste
+# reprova o build, não só uma linha nova.
+branch = true
 
 [tool.coverage.report]
-# Piso de cobertura do projeto. Módulos fiscais e de segurança devem ficar acima
-# de 80% (critério de go-live); o total medido é 85%.
-fail_under = 80
+# Piso de cobertura do projeto. Medido em 2026-11-28, com `concurrency = greenlet`:
+# linha 100% (10.907 statements, 0 descobertos) e ramo 100% (2.294 ramos, 0 parciais).
+# O piso em 100 trava regressão de linha: hoje não há linha sem teste, e uma linha nova sem teste
+# reprova o build. Cobertura de ramo é medida no CI (`--cov-branch`) e reportada, mas ainda não é
+# piso — 80 ramos parciais são combinações de condição, não caminhos sem teste.
+fail_under = 100
 show_missing = true
 exclude_also = ["if TYPE_CHECKING:", "pragma: no cover"]

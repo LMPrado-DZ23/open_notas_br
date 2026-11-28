@@ -611,11 +611,14 @@ def _nfse_de_dps(dps: bytes, chave: str) -> bytes:
     """
     from decimal import Decimal
 
+    from notasbr.erros import XmlInvalido
     from notasbr.xml_util import local, parse_seguro, texto
 
     try:
         raiz_dps = parse_seguro(dps)
-    except Exception:
+    except XmlInvalido:
+        # Só XML inválido cai aqui: antes um `except Exception` engolia qualquer erro e o
+        # documento seguia com base de IBS/CBS zerada, sem sinal nenhum.
         raiz_dps = None
 
     def buscar(caminho: list[str]) -> str:

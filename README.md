@@ -187,7 +187,7 @@ open_notas_br/
 │   ├── batches/ webhooks/    # Fase 5
 │   └── integrations/{dz23,brizu}/  # Fase 6
 ├── src/notasbr/              # biblioteca de auditoria de XML (sem dependências)
-├── tests/                    # 212 testes
+├── tests/                    # 2.518 testes
 ├── docs/                     # arquitetura, decisões, escopo, referências, roadmap
 └── openapi.json              # contrato gerado do FastAPI
 ```
@@ -297,18 +297,27 @@ Verificação de referência em `scripts/receptor_webhook.py` — validar o time
 
 Esta seção existe para não haver dúvida sobre o que está pronto.
 
+### Limites do que está provado
+
+- Cobertura é de **linha**, não de ramo: combinações de condição não exercitadas continuam possíveis.
+- **Nenhuma nota real foi transmitida.** A emissão foi validada com transporte simulado, contra os XSD
+  oficiais e com o certificado A1 local; produção segue com zero documentos emitidos por este código.
+- Achados abertos conhecidos estão listados em `docs/auditoria_inicial.md` (§130 e seguintes), com
+  gravidade e dono da decisão — inclusive o fail-open de `escopos: []` na rotação de chave.
+
 ### Pronto e verificado
 
 | Área | Evidência |
 |---|---|
 | `docker compose up` sobe API, worker, PostgreSQL e Redis | 4 containers `healthy`, `/health` 200 |
-| **567 testes** passando, cobertura total **85%** | `pytest --cov=app --cov=notasbr` |
-| Módulos fiscais e de segurança ≥ 80% | servico 85%, dps 91%, signer 89%, adapter 80%, tax/rtc 90%, certificates 97%, core/crypto 100%, core/security 100%, tenants 93/100% |
+| **2.518 testes** passando, cobertura de linha **e ramo** em 100% (medido no CI, Linux) | `pytest --cov=app --cov=src/notasbr` |
+| Cobertura de **linha e ramo em 100%** (10.919 statements, 2.298 ramos, 0 descobertos / 0 parciais) — medido no CI (Linux) | `pytest --cov=app --cov=src/notasbr --cov-report=term-missing`; `branch = true` e `fail_under = 100` no `pyproject.toml` |
 | Fluxo fim-a-fim mockado | `python -m scripts.demo_e2e` → **18/18 verificações** |
 | Cofre A1 AES-256-GCM, assinatura XMLDSig | testes de cifra/decifra e validação de assinatura |
 | Webhook HMAC-SHA256 com retry/backoff | receptor real recebeu e validou a assinatura |
 | Idempotência em emissão, lote e parceiros | reenvio devolve 200 com a nota existente |
 | Configuração documentada sem divergir do código | teste compara `.env.example` com `Settings` |
+| Gate de CI completo (lint, formatação, tipos, segredos, deps, contrato OpenAPI, 115 XSD) | `python -m scripts.check_ci` → **9/9** |
 
 ### Produção restrita (homologação) — exige A1 real
 
@@ -365,9 +374,9 @@ existe** — nunca PDF incompleto.
 - Migração inicial com as 9 tabelas, sem drift (`alembic check`).
 - Multi-tenant com API key, rotação, isolamento e configuração fiscal por município.
 - Worker ARQ com batimento e healthcheck próprio.
-- 526 testes passando; `openapi.json` gerado do app (34 rotas, 43 schemas).
+- 2.518 testes passando; `openapi.json` gerado do app.
 
-**Caminho real da emissão (Fase 2 concluída, Fase 3 parcial)**
+**Caminho real da emissão (Fases 2–4 implementadas; transmissão pendente de credenciamento)**
 
 O fluxo completo funciona: **tenant → configuração fiscal → upload do A1 →
 DPS montada → assinada → enviada → XML autorizado persistido**.
@@ -388,8 +397,13 @@ DPS montada → assinada → enviada → XML autorizado persistido**.
 | `POST /v1/emissoes` idempotente | implementado |
 | Timeout de emissão tratado como **ambíguo** (consulta antes de reenviar) | implementado |
 | CNPJ alfanumérico (IN RFB 2.229/2024) | implementado, validado contra o exemplo oficial |
-| Consulta de CNPJ com cache/fallback, simulação IBS/CBS | **falta** (Fase 3) |
-| DANFSe/DANFE, apuração, lotes, webhooks, conectores | **falta** (Fases 4–9) |
+| Consulta de CNPJ com cache Redis e cadeia de fontes (404 ≠ 503) | **implementado**: `GET /v1/cnpj/{cnpj}`, `app/cnpj/service.py` |
+| Simulação IBS/CBS (RTC) com alíquotas por ano e catálogo `cClassTrib` | **implementado**: `POST /v1/tax/simular`, `GET /v1/tax/aliquotas`, `GET /v1/tax/classificacoes` |
+| DANFSe e documentos auxiliares (DANFE, cupom, DACTE, DAMDFE, etiquetas) | **implementado**: `POST /v1/representacoes` |
+| Apuração (SIMPLE/Presumido, guia) | **implementado**: `GET /v1/apuracoes`, `GET /v1/apuracoes/{id}/guia` |
+| Lotes assíncronos via CSV | **implementado**: `POST /v1/lotes`, `GET /v1/lotes/{id}` |
+| Webhooks assinados (HMAC-SHA256) com retry, backoff e DLQ | **implementado**: `/v1/me/webhook` |
+| Conectores de parceiros (DZ23, Brizu) | **implementado**: `/v1/integracoes/*` |
 
 ### Experimente agora, sem certificado real
 

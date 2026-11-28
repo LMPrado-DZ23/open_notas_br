@@ -12,8 +12,13 @@ from collections.abc import Sequence
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models.invoice import Invoice
 from app.db.models.tax import CalculoAudit
 from app.tax.auditoria import LaudoCalculo
+
+
+class ErroDeAuditoria(Exception):
+    """Laudo recusado por incoerência de dados (ex.: fatura de outro tenant)."""
 
 
 async def registrar(
@@ -29,6 +34,16 @@ async def registrar(
     fosse commitado à parte e a emissão falhasse depois, teríamos laudo de um
     cálculo que não virou nota — prova de algo que nunca existiu.
     """
+    if invoice_id is not None:
+        # A FK garante que a fatura existe; **não** garante que é deste tenant. Sem esta checagem,
+        # `registrar(tenant_id=A, invoice_id=<fatura de B>)` gravava laudo de A apontando documento
+        # de B — as leituras filtram por tenant, mas o dado cross-tenant ficava no banco.
+        dono = await sessao.execute(
+            select(Invoice.id).where(Invoice.id == invoice_id, Invoice.tenant_id == tenant_id)
+        )
+        if dono.scalar_one_or_none() is None:
+            raise ErroDeAuditoria(f"a fatura {invoice_id} não pertence ao tenant {tenant_id}")
+
     registro = CalculoAudit(
         tenant_id=tenant_id,
         invoice_id=invoice_id,

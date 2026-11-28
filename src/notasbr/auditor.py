@@ -69,22 +69,19 @@ def _detectar(raiz: ET.Element) -> tuple[str, str]:
     )
 
 
-def _chave_do_documento(raiz: ET.Element, tipo: str) -> str | None:
-    """Extrai a chave do atributo Id ou, na falta dele, do protocolo."""
+def _chave_do_documento(raiz: ET.Element, tipo: str, corpo: ET.Element) -> str | None:
+    """Extrai a chave do atributo Id ou, na falta dele, do protocolo.
+
+    `corpo` é o elemento `infNFe`/`infCte` já localizado por `_preparar_contexto`. Antes a função
+    varria a árvore de novo (O(n) duplicado) e mantinha um ramo defensivo para "corpo não achado" que
+    o chamador já garante impossível — ele levanta `DocumentoNaoSuportado` quando não há corpo.
+    """
     prefixo = "NFe" if tipo == "nfe" else "CTe"
-    nome_corpo = "infNFe" if tipo == "nfe" else "infCte"
 
-    corpo = None
-    for elemento in raiz.iter():
-        if local(elemento.tag) == nome_corpo:
-            corpo = elemento
-            break
-
-    if corpo is not None:
-        bruto = corpo.get("Id")
-        if bruto:
-            candidata = bruto[len(prefixo) :] if bruto.startswith(prefixo) else bruto
-            return candidata or None
+    bruto = corpo.get("Id")
+    if bruto:
+        candidata = bruto[len(prefixo) :] if bruto.startswith(prefixo) else bruto
+        return candidata or None
 
     no_protocolo = "protNFe/infProt/chNFe" if tipo == "nfe" else "protCTe/infProt/chCTe"
     do_protocolo = texto(navegar(raiz, no_protocolo))
@@ -154,6 +151,7 @@ def _preparar_contexto(
     tipo: str,
     nome_corpo: str,
     arquivo: str | None,
+    bytes_originais: bytes | None = None,
 ) -> Contexto:
     corpo = navegar(raiz, nome_corpo)
     if corpo is None:
@@ -167,7 +165,7 @@ def _preparar_contexto(
             f"documento {local(raiz.tag)!r} não contém {nome_corpo}: estrutura mínima ausente"
         )
 
-    chave = _chave_do_documento(raiz, tipo)
+    chave = _chave_do_documento(raiz, tipo, corpo)
     chave_parseada: ChaveAcesso | None = None
     if chave and len(chave) == 44 and chave.isdigit():
         try:
@@ -185,6 +183,7 @@ def _preparar_contexto(
         chave=chave,
         chave_parseada=chave_parseada,
         arquivo=arquivo,
+        bytes_originais=bytes_originais,
     )
     from .xml_util import namespace as _ns
 
@@ -217,7 +216,7 @@ def auditar_bytes(
     inicio = time.perf_counter()
     raiz = parse_seguro(dados, limite=limite_bytes)
     tipo, nome_corpo = _detectar(raiz)
-    contexto = _preparar_contexto(raiz, tipo, nome_corpo, arquivo)
+    contexto = _preparar_contexto(raiz, tipo, nome_corpo, arquivo, bytes_originais=dados)
 
     regras = regras_para(tipo)
     for definicao in regras:

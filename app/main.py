@@ -28,8 +28,10 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api.v1 import health
 from app.api.v1.router import router as v1_router
+from app.certificates.cofre import ErroCertificado
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings, validar_ambiente_de_execucao
+from app.core.crypto import ErroDeCriptografia
 from app.core.errors import de_http_exception, validacao
 from app.core.logging import configurar_logging
 from app.core.redis import fechar_redis
@@ -255,6 +257,54 @@ def criar_app() -> FastAPI:
                 "retryable": True,
             },
             headers={"Retry-After": str(max(1, int(exc.retry_after_s)))},
+            media_type="application/problem+json",
+        )
+
+    @app.exception_handler(ErroCertificado)
+    async def _certificado_invalido(request: Request, exc: ErroCertificado) -> JSONResponse:
+        """Certificado vencido ou ilegível é 422, não 500.
+
+        Sem isto, `abrir_para_uso` levantando `ErroCertificado` virava erro de servidor — e o lojista
+        não tinha como saber que o problema era o certificado dele.
+        """
+        return JSONResponse(
+            status_code=422,
+            content={
+                "type": "https://opennotas.dev/errors/certificado",
+                "title": "Certificado A1 inválido",
+                "status": 422,
+                "detail": str(exc),
+                "origem": "CERTIFICADO",
+                "retryable": False,
+            },
+            media_type="application/problem+json",
+        )
+
+    @app.exception_handler(ErroDeCriptografia)
+    async def _envelope_ilegivel(request: Request, exc: ErroDeCriptografia) -> JSONResponse:
+        """Envelope selado com outra chave-mestra (ou corrompido) é 422, não 500.
+
+        Acontece em restauração de backup em outro ambiente e em troca de chave sem re-selar. É
+        problema de configuração do tenant: erro de servidor esconderia a instrução de correção.
+        """
+        logger.error(
+            "envelope_ilegivel",
+            extra={"rota": request.url.path, "tipo": type(exc).__name__},
+        )
+        return JSONResponse(
+            status_code=422,
+            content={
+                "type": "https://opennotas.dev/errors/criptografia",
+                "title": "Credencial selada ilegível",
+                "status": 422,
+                "detail": (
+                    "não foi possível abrir a credencial selada deste tenant; "
+                    "se a chave-mestra foi trocada ou o banco restaurado de outro ambiente, "
+                    "recadastre o certificado e o segredo de webhook"
+                ),
+                "origem": "CRIPTOGRAFIA",
+                "retryable": False,
+            },
             media_type="application/problem+json",
         )
 

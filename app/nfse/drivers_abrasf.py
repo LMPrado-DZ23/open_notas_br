@@ -72,8 +72,11 @@ def envelopar(
     corpo = etree.SubElement(envelope, f"{{{ns_soap}}}Body")
     corpo.append(dados)
 
-    declaracao = f'<?xml version="1.0" encoding="{encoding}"?>'.encode("ascii", errors="replace")
-    return declaracao + etree.tostring(envelope, encoding=encoding)
+    # Uma única declaração, a do próprio lxml. Antes o código prependava uma declaração e o
+    # `tostring(..., encoding=...)` emitia outra: em ISO-8859-1 (GINFES/DSF legados) saíam
+    # **duas** declarações e o envelope era XML malformado — `XML declaration allowed only at
+    # the start of the document`. Em UTF-8 passava porque `tostring` não declara por padrão.
+    return etree.tostring(envelope, encoding=encoding, xml_declaration=True)
 
 
 def desenvelopar(
@@ -84,9 +87,17 @@ def desenvelopar(
     try:
         raiz = etree.fromstring(resposta)
     except etree.XMLSyntaxError:
-        # Provedor legado pode responder com encoding declarado diferente do real.
+        # Provedor legado pode responder com encoding declarado diferente do real. Decodifica
+        # **estrito**: com `errors="replace"` um acento corrompido virava "?" e a resposta passava
+        # como sucesso — texto fiscal trocado sem ninguém perceber.
         try:
-            raiz = etree.fromstring(resposta.decode(encoding, errors="replace").encode())
+            texto = resposta.decode(encoding)
+        except UnicodeDecodeError as exc:
+            raise ErroAbrasf(
+                f"resposta ilegível em {encoding}: {exc.reason} na posição {exc.start}"
+            ) from exc
+        try:
+            raiz = etree.fromstring(texto.encode())
         except etree.XMLSyntaxError as exc:
             raise ErroAbrasf(f"resposta não é XML: {exc}") from exc
 

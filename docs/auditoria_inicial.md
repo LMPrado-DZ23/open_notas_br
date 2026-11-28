@@ -4843,3 +4843,1663 @@ Estado final desta continuação, com o que foi **executado** (não herdado):
 2. Condomínios, Anexo VIII e representação em XML dependem de publicação oficial futura.
 3. Autorização NF-e/CT-e/MDF-e e NFC-e dependem de credenciamento/CSC do contribuinte.
 4. Produção fiscal: **zero notas**. Homologação: uma NFS-e autorizada documentada (§15).
+
+---
+
+## 90. Cobertura de todos os estados e municípios — o que é testável e o que não é
+
+**Data:** 2026-11-28. **Pedido:** validar em todos os estados e municípios, mantendo o gate 10/10.
+
+### O que foi testado (determinístico, sem rede)
+
+`tests/test_ufs_e_municipios.py` — **39 testes** sobre os dados versionados:
+
+| Verificação | Escopo |
+|---|---|
+| código IBGE com 7 dígitos | **5.571 municípios** |
+| prefixo do código coerente com a UF declarada | **5.571** |
+| código único e nome não vazio | **5.571** |
+| as **27 UFs** presentes, cada uma com município | 27 |
+| catálogo SEFAZ só com UF existente | **180 endpoints** |
+| endpoints sempre `https://` | 180 |
+| modelos conhecidos (55 NF-e, 57 CT-e, 58 MDF-e, 65 NFC-e, 67 CT-e OS) | 180 |
+| sem chave (UF, modelo, ambiente, serviço) duplicada | 180 |
+| UF fora do catálogo é 503 documentado, não URL inventada | 27 parametrizados |
+
+**Erro meu encontrado pelo próprio teste:** a primeira versão listava modelos `55/57/58` e falhou ao
+achar `65` (NFC-e). O dado estava certo; a expectativa, errada. Corrigi a expectativa e registrei para
+ninguém "consertar" o catálogo depois.
+
+### O que NÃO foi testado, e por quê
+
+1. **Emissão real por UF**: depende de autorizador e credenciamento do contribuinte. O catálogo
+   versionado tem **10 UFs** de NF-e (AM, BA, GO, MG, MS, MT, PE, PR, RS, SP); as demais usam
+   autorizador virtual. Não existe teste honesto de transmissão para UF sem endpoint e sem credencial.
+2. **Prefeitura por município**: na NFS-e nacional o município entra como código IBGE; a emissão vai ao
+   ambiente nacional, não a 5.571 webservices. Testar "todos os municípios" como transmissão seria
+   fabricar uma arquitetura que o padrão não tem.
+3. **Credencial municipal** (`exige_credencial_municipal`): o campo existe e é validado no schema; não
+   há credencial das 5.571 prefeituras para exercitar o caminho real.
+
+### Gate
+
+`scripts.check_ci` continua **10/10** — os testes novos não tocam rede, banco nem relógio.
+
+---
+
+## 91. Fatia 2 de cobertura — quatro módulos em 100%
+
+**Data:** 2026-11-28. `tests/test_rotas_cnpj_auditoria.py` (16) + `tests/test_worker_lote.py` (5).
+
+| Módulo | Antes | Depois | O que passou a ser provado |
+|---|---|---|---|
+| `app/api/v1/auditoria.py` | 59% | **100%** | 404 (não 403) para laudo de outro tenant; serialização com `data_emissao` nula; lista vazia; integridade verdadeira, falsa e ausente |
+| `app/api/v1/cnpj.py` | 47% | **100%** | cadeia de fontes com/sem token Serpro e com fallback ligado/desligado; 422 × 404 × 503 com `transitorio: true` |
+| `app/core/logging.py` | 36% | **100%** | redação dos 13 campos sensíveis, estruturas, bytes; JSON válido; logger raiz idempotente |
+| `app/worker/healthcheck.py` | 0% | **100%** | 3 saídas de `verificar()` + entrypoint executado como **subprocesso** (`python -m`) |
+| `app/worker/main.py` | 40% | **100%** | lote inexistente, tenant inexistente, lote válido, relatório nulo; `ping`, `heartbeat` com TTL, `entregar_webhooks` commitando |
+
+### Duas decisões que valem registro
+
+1. **`# pragma: no cover` em um único ponto** (`healthcheck.py`, guarda `__main__`): cobertura não mede
+   subprocesso, e o teste que prova a linha é o que executa o comando do Docker (`returncode == 1` com
+   Redis inacessível). O comentário no código aponta o teste — sem isso, a exclusão seria fé cega.
+2. **Nenhum teste novo toca rede ou banco**: dublês de sessão, de Redis e de serviço. O teste de
+   subprocesso usa `REDIS_URL` apontando para porta fechada, de propósito.
+
+### Erro meu encontrado no caminho
+
+O primeiro `test_worker_lote.py` montava o dicionário de modelos **antes** do `monkeypatch` e comparava
+com `ops.BatchJob` **depois** — a comparação dava sempre falso e o dublê devolvia `None`, fazendo os
+três testes falharem com "lote não encontrado". Corrigido capturando a classe real antes do patch e
+documentado no próprio helper.
+
+---
+
+## 92. Fatia 3 de cobertura — rotas de certificado e de status de transporte em 100%
+
+**Data:** 2026-11-28. `tests/test_rota_certificados.py` (18) + `tests/test_rota_transportes_status.py` (10).
+
+| Módulo | Antes | Depois | Contratos provados |
+|---|---|---|---|
+| `app/api/v1/certificados.py` | 65% | **100%** | vazio→422, grande→413, duplicado→409, PFX ilegível→422 (todos com rollback), sucesso commita e devolve metadados sem PFX; saúde com três avisos distintos (sem certificado, expirado, expira em N dias); ativar/remover 404; uso de outro tenant 404 e histórico sem mensagem de erro |
+| `app/api/v1/transportes_status.py` | 75% | **100%** | 503 sem endpoint para a UF, 422 sem A1 ativo, 504 autorizador inacessível, 504 recusa definitiva com motivo; CT-e e MDF-e; circuito recebe **UF em maiúsculas**; `_cuf` para as **27 UFs** e 422 para UF desconhecida |
+
+### Detalhe que vale registro
+
+`_cuf` **reusa** a tabela UF→código da NF-e de propósito (comentário no código). O teste percorre as 27
+UFs e exige 27 códigos distintos — se a tabela da NF-e mudar, quebra aqui e não na emissão.
+
+### Nota sobre o certificado real
+
+Os testes de rota usam dublê do cofre: nenhum PFX entra na suíte. O certificado verdadeiro foi exercitado
+em prova local separada (§90): assinatura de DPS + validação no XSD oficial de 24/11/2026, sem transmissão.
+
+---
+
+## 93. Fatia 4 — lote e apuração em 100%
+
+**Data:** 2026-11-28. `tests/test_batches_service.py` (12) + `tests/test_assessment_service.py` (25).
+
+| Módulo | Antes | Depois | Regras provadas |
+|---|---|---|---|
+| `app/batches/service.py` | 43% | **100%** | linha inválida não interrompe o lote; relatório gravado mesmo com tudo falhando; `PARCIAL` × `CONCLUIDO`; chave já autorizada vira `ja_existia` **sem reemitir**; erro de linha faz rollback e registra; nome de arquivo truncado em 255 |
+| `app/assessment/service.py` | 53% | **100%** | competência `AAAA-MM` com faixa (2000–2100, mês 1–12); só documento **autorizado** entra; ISS por alíquota do município e base com desconto; aviso quando falta alíquota; erro de cálculo vira aviso e não derruba a apuração; apuração existente é atualizada, não duplicada; guia marca `FALHOU` quando o provedor recusa |
+
+### Detalhe que o teste fixou
+
+`flag_modified` no relatório JSONB: o teste usa **instância real** de `BatchJob`, não `SimpleNamespace` — com dublê simples o SQLAlchemy levanta `AttributeError` e o teste passaria a medir a si mesmo, não o código. Foi exatamente o que aconteceu na primeira tentativa e está registrado no helper.
+
+---
+
+## 94. Fatia 5 — cancelamento e eventos em 100%
+
+**Data:** 2026-11-28. `tests/test_cancelamento_service.py` (17) + `tests/test_eventos_service.py` (16).
+
+| Módulo | Antes | Depois | Guardas provadas |
+|---|---|---|---|
+| `app/nfse/cancelamento.py` | 45% | **100%** | já cancelada; sem documento com chave; motivo fora da tabela/curto; sem A1 ativo; A1 sem CNPJ; sucesso marca `CANCELADA` e registra evento; falha da SEFIN **não** cancela e preserva a tentativa; erro de montagem vira `MotivoInvalido`; sem adapter monta cliente real e **fecha** no `finally` |
+| `app/nfse/eventos.py` | 53% | **100%** | cancelamento é recusado (rota própria); tipo de ofício recusado sem permissão e aceito com ela; tipo inexistente; sem documento, sem certificado, certificado sem CNPJ; erro de payload **sobe** (422) em vez de virar 409; sequência = max+1; falha preserva trilha; sem adapter monta e fecha cliente |
+
+### Dois erros meus, pegos pelos testes
+
+1. **Recuo**: appendei dois métodos ao fim do arquivo e eles ficaram **dentro** de `async def _async`. A suíte não os executou — cobertura travou em 93% e eu quase tratei como limite do código. Corrigido movendo para a classe.
+2. **Dublê no nível errado**: `SessaoFila` recebia o documento em vez do **resultado** da consulta (`ResultadoFalso`), e o teste falhava com `AttributeError: 'SimpleNamespace' has no attribute 'scalars'`. Era o teste errado, não o código.
+
+### Números do espelho
+
+`cancelamento` 73 statements, `eventos` 75 — **ambos 0 faltantes**.
+
+---
+
+## 95. Fatia 6 — DPS em 100% e auditor de assinatura em 88%, com achado aberto
+
+**Data:** 2026-11-28. `tests/test_dps_validacao.py` (33) + `tests/test_auditor_assinatura.py` (13).
+
+| Módulo | Antes | Depois | O que ficou provado |
+|---|---|---|---|
+| `app/nfse/dps.py` | 91% | **100%** (300 statements) | todas as recusas: documento ausente/inválido, `cLocEmi`, série, `nDPS`, `dhEmi` sem fuso, valor zero, descrição vazia/longa, `cTribNac`/`cTribMun`, `opSimpNac`, `regEspTrib`, Simples sem `regApTribSN`, `tribISSQN`, `tpRetISSQN`, tomador sem nome, endereço (município/UF/CEP), IBS/CBS (`cIndOp`/`cClassTrib`/NBS/`indDest`); ramos de CPF do tomador e do prestador, `pAliq`, `pTotTribSN`, `indTotTrib` do MEI, leiaute anterior com `finNFSe` no grupo, descontos e `extrair_id` (válido, XML quebrado, sem `infDPS`) |
+| `src/notasbr/regras/assinatura.py` | 73% | **88%** | ASSIN-001 (sem Signature e namespace errado), ASSIN-002 (sem Reference, sem URI, URI divergente), ASSIN-003 (vazio, base64 inválido, tamanho atípico), ASSIN-005, e o ramo criptográfico avaliando documento assinado pelo próprio gerador |
+
+### Achado aberto (não é "pronto")
+
+O `signxml` **recusa** a assinatura produzida pelo nosso `app.nfse.signer` sobre a NF-e sintética:
+`ASSIN-004` sai como erro. Não sei ainda se a causa é (a) o gerador, (b) a estrutura artificial usada
+no teste (Signature referenciando `NFe`, com `infNFe` dentro) ou (c) o `signxml` exigindo
+`expect_references` diferente. O teste ficou **declarando a divergência**, não a aprovando, e falha se
+ela desaparecer sem investigação. Linhas 82-83, 145-150, 160 e 169-182 seguem descobertas por causa
+disso: cobri-las exigiria afirmar que a assinatura confere, e ela não confere.
+
+### Erros meus nesta fatia
+
+1. Supus que `cLocEmi` não era validado — é. Depois supus de novo que `cTribMun` aceitava qualquer
+   coisa — só aceita dígitos. Os dois testes foram reescritos.
+2. A NF-e de fixture **já traz** uma `Signature` stub; assinei ao lado dela e o auditor leu a primeira,
+   caindo em "sem X509Certificate". Passei a remover as assinaturas antes de assinar.
+3. `_primeiro_com_id` só olha filhos **diretos** da raiz: `Id` em `infNFe` nunca seria encontrado.
+
+---
+
+## 96. ASSIN-004 fechado — e dois bugs reais no auditor de assinatura
+
+**Data:** 2026-11-28. Continuação de §95.
+
+### O achado de §95 era do meu fixture, não do gerador
+
+Experimento isolado, com o mesmo caminho de assinatura da emissão:
+
+| Documento | `lxml.tostring` | `xml.etree.tostring` |
+|---|---|---|
+| DPS assinada | **verifica** | — |
+| NF-e sintética | **verifica** | **não verifica** |
+
+Causa: `ET.tostring` reescreve prefixos de namespace (`ns0:`) e o digest C14N deixa de casar. O gerador
+sempre esteve correto. Registrado como aviso de produto: **auditar bytes re-serializados gera falso
+negativo** — o auditor precisa dos bytes originais.
+
+### Mas o mesmo defeito existia no código, e foi corrigido
+
+`src/notasbr/regras/assinatura.py` fazia `etree.fromstring(ET.tostring(ctx.raiz))` — o mesmo round-trip,
+dentro do auditor. Resultado: **toda** assinatura válida era reportada como inválida. Correção: o
+`Contexto` passou a carregar `bytes_originais`, preenchido em `auditar_bytes`, e a verificação parseia
+esses bytes.
+
+### Dois falsos negativos adicionais corrigidos
+
+| Problema | Consequência antes | Correção |
+|---|---|---|
+| `X509Certificate` com quebras de linha + `b64decode(validate=True)` | erro "certificado não pôde ser lido" em qualquer documento formatado | remover espaços antes de decodificar |
+| `ASSIN-003` aplicava tamanhos de **digest** (20/32/48/64) também ao `SignatureValue` | aviso de "tamanho atípico" em **toda** assinatura RSA-2048 (256 bytes) | `SignatureValue` passa a esperar 128/256/384/512 |
+
+### Efeito colateral tratado no fixture, não afrouxando teste
+
+A `Signature` stub de `tests/construir.py` usava 20 bytes no `SignatureValue`. Com a regra correta, isso
+virou aviso — como deve ser, porque 20 bytes não é assinatura RSA possível. Em vez de mudar a expectativa
+do teste antigo (`test_unico_aviso_e_a_ausencia_de_certificado`), dei ao stub um `SignatureValue` de 256
+bytes, mantendo o `DigestValue` de 20 (SHA-1). O teste antigo continua valendo sem alteração.
+
+### Números
+
+`src/notasbr/regras/assinatura.py`: **73% → 94%** (108 statements, 6 faltantes: ramo de namespace
+divergente, leitura de certificado inválido e o `info` final, que exigem cenários mais exóticos).
+
+---
+
+## 97. Fatia 7 — rotas de frete em 100%
+
+**Data:** 2026-11-28. `tests/test_rota_fretes.py` (20).
+
+| Módulo | Antes | Depois | Contratos provados |
+|---|---|---|---|
+| `app/api/v1/fretes.py` | 53% | **100%** | 503 sem configuração; 400 para `error` do lojista, `code`/`state` ausentes e `state` inválido; 502 quando o Melhor Envio recusa o código ou a cotação; 409 sem autorização; 422 sem CEP; sucesso do callback salva e commita; status com e sem refresh (vencido mas renovável × não); revogação com observação; `_cep_da_config` nos três casos (sem config, com `extra.cep`, sem `extra`); cotação com mais barata/mais rápida marcadas |
+
+Nenhuma chamada de rede: o serviço de frete é dublado.
+
+### Erro meu nesta fatia
+
+Usei `servico_id="1"` (string) no dublê; o schema `OpcaoOut` declara **int**, converte o valor, e a
+comparação `1 == "1"` dava falso — `mais_barata` virava `None` e o teste acusava o código. O dublê
+estava errado, não a rota. Corrigido para `int` e registrado aqui.
+
+---
+
+## 98. Fatia 8 — adaptador SEFIN de 81% para 90%, com as operações mapeadas
+
+**Data:** 2026-11-28. `tests/test_adapter_descodificacao.py` (32).
+
+Medido **sob a suíte completa** (`--cov=app.nfse.adapter`): **81% → 90%**
+(299 statements, 29 faltantes: `_chamar` com timeout, `consultar_dps`/`dps_existe`/`registrar_evento`
+recusando, `consultar_evento`, `_lote_adn` em erro, e trechos do dublê).
+
+| Área | O que passou a ser provado |
+|---|---|
+| `_get` | não-dict, busca ignorando caixa, ausente |
+| `_decodificar_xml` | vazio, não-string, gzip/base64 válido e conteúdo que **não** é gzip (vira texto, não explode) |
+| propriedades | `__repr__`, `tpAmb` 1/2 por ambiente, leiaute acompanha o ambiente |
+| `aliquota_municipal` | 401/5xx → erro; 200 com `aliquota` e com `valor`; **404 → não encontrado**; 400 → indeterminado; status inesperado → indeterminado com `HTTP n` |
+| dublê | falha proposital de emissão, NFS-e inexistente, context manager, eventos vazios |
+| operações | `consultar_dps` (404/200/500), `dps_existe` (usa HEAD, 200/404), `consultar_nfse` recusa, `registrar_evento` recusa, `consultar_evento` **404 → None** e 500 → erro, `distribuicao_dfe` |
+
+### Erro meu nesta fatia
+
+Supus que `consultar_evento` levantasse em 404. A assinatura é `bytes | None` e o código devolve `None`
+— evento inexistente não é falha de transporte. Corrigi o teste, não o código.
+
+### Por que "404 do ADN" importa
+
+`aliquota_municipal` documenta que o caminho de parametrização **não existe** (probe de 25/11/2026 com
+A1 real: 404 do IIS). Os testes fixam a diferença entre "não encontrado" (404), "não sei" (400/outros) e
+"recusado" (401/5xx): confundir os três faz o sistema zerar alíquota em silêncio.
+
+---
+
+## 99. Fatia 9 — serviço de emissão de 83% para 90%
+
+**Data:** 2026-11-28. `tests/test_nfse_servico_ramos.py` (14). Medido **sob a suíte completa**:
+`app/nfse/servico.py` **83% → 90%** (162 statements, 16 faltantes).
+
+| Regra | O que passou a ser provado |
+|---|---|
+| Configuração ausente | recusa citando `PUT /v1/me/config-fiscal` |
+| Configuração **ambígua** | tenant com dois municípios recusa e **lista os dois**, exigindo `municipio_ibge` — a nota não escolhe município |
+| IBS/CBS | vazio → `None`; **incompleto** → recusa dizendo o que falta ("todos ou nenhum"); completo → `Ibscbs` com `ind_final` padrão |
+| `_montar_entrada` | sem `cTribNac` recusa; sem CNPJ de prestador recusa; configuração válida monta `DpsInput` com município, valor e documento |
+| Recuperação após timeout | sem chave → `None`; chave sem NFS-e → `None`; chave com NFS-e → resposta recuperada |
+| Alíquota | `None` continua `None`; fração vira percentual |
+
+### Erro meu nesta fatia
+
+`_montar_entrada` é **keyword-only** e recebe `numero_dps`; chamei posicionalmente e depois com config
+incompleta (`optante_mei` ausente). Dois ajustes no dublê, nenhum no código.
+
+### O que falta (16 linhas)
+
+`155-156` (falha ao enfileirar webhook), `252/257` (desconto ≥ valor), `348-357/359` (rota não
+confirmada e bloqueio), `387-392` (erro de DPS/assinatura marcando `ERRO`), `415-416` (timeout
+ambíguo recuperado), `425`. São exatamente os caminhos de `emitir`, que exigem sessão e certificado
+montados — ficam para a fatia de `emissoes`.
+
+---
+
+## 100. Cobertura de 87,98% era subnotificação — a real é 95%
+
+**Data:** 2026-11-28. Descoberta ao revisar a entrega da fatia de `emissoes`.
+
+### O defeito estava na medição, não no código
+
+`pyproject.toml` não declarava `concurrency` no coverage. SQLAlchemy async retoma a execução em
+**greenlet** depois de cada `await`; sem essa declaração o coverage perde os frames seguintes. Efeito
+medido:
+
+| Configuração | Total | Descobertos |
+|---|---|---|
+| sem `concurrency` | 87,98% | **1.306** |
+| `concurrency = ["greenlet", "thread"]` | **95%** | **547** |
+
+Ou seja: **759 linhas** que os testes já executavam eram contadas como descobertas. Todos os números de
+cobertura anteriores nesta auditoria estavam pessimistas. Correção: uma linha no `pyproject.toml`, com o
+motivo escrito ao lado. Piso elevado de 80 para **90** (o medido é 95).
+
+Distribuição atual: **83 de 176 arquivos em 100%**; 21 abaixo de 90%; o pior arquivo tem 22 linhas
+descobertas (`app/nfse/errors.py`, 85%).
+
+### Fatia 10 — `emissoes.py` e `servico.py`
+
+`tests/test_emissoes_ramos.py` (82 testes). Medido com o arquivo novo sozinho: `emissoes.py` **47% →
+100%**, `servico.py` 90% → 91% (o resto vem da interação com a suíte). Cobre: DANFSe (PDF real, 404, sem
+XML), representação (formatos, 404, 422), catálogos, cancelamento (404/409/422/502/sucesso), registro de
+evento e seus erros, listagem, consulta, ramos de emissão e o timeout ambíguo recuperado.
+
+### Achados relatados na entrega que **não reproduzi** — precisam de triagem
+
+| # | Achado | Situação |
+|---|---|---|
+| 1 | Coverage sem `greenlet` subnotifica | **verificado por mim** (medido) |
+| 2 | Reenvio de fatura **não autorizada** responde **201** em vez de 200 | relatado, não reproduzido |
+| 3 | Timeout ambíguo **sem** nota deixa fatura em `PROCESSANDO`, sem evento de erro | relatado, não reproduzido |
+| 4 | 502 da SEFIN chega ao cliente como `repr` de dict, não JSON estruturado | relatado, não reproduzido |
+| 5 | Chave no body e depois no header gera **409 falso** (payload compara `idempotency_key`) | relatado, não reproduzido |
+
+Os itens 2 a 5 são contratos de API e comportamento fiscal; **não** foram corrigidos nesta fatia —
+corrigir sem reproduzir seria trocar um defeito por outro. Próxima fatia começa por reproduzi-los.
+
+---
+
+## 101. Dois defeitos de contrato confirmados e corrigidos na emissão
+
+**Data:** 2026-11-28. Reprodução dos achados 2 e 5 de §100 — os dois **confirmados no código**, não
+apenas relatados.
+
+### 1. `Idempotency-Key` no body e depois no header gerava 409 falso
+
+**Causa:** `payload=dados.model_dump(mode="json")` guardava o body inteiro, incluindo
+`idempotency_key`. `_recusar_payload_divergente` comparava esse dump com o do novo pedido. Como a
+chave pode viajar pelo header **ou** pelo body (dois contratos válidos, o header vence), o mesmo
+pedido enviado uma vez de cada forma parecia "corpo diferente" e era recusado com 409.
+
+**Correção:** helper `_payload_comparavel` remove `idempotency_key` dos **dois** lados da comparação;
+o payload gravado também passa a ser o comparável.
+
+**Prova:** `test_chave_no_body_e_depois_no_header_nao_e_conflito` (201 na primeira, **200** na
+segunda) e `test_corpo_realmente_diferente_continua_409` — a correção não cegou a comparação: valor
+diferente continua 409.
+
+### 2. Reenvio de fatura **não autorizada** respondia 201
+
+**Causa:** só o ramo autorizado devolvia `JSONResponse(200)` explícito. O ramo "existe mas não está
+autorizada" devolvia o modelo e herdava `status_code=201` da rota — anunciando "criado" para algo que
+já existia. O comentário do próprio código dizia "devolve o estado atual".
+
+**Correção:** os dois ramos de estado atual (não autorizada e perdedor da corrida de
+`IntegrityError`) devolvem `JSONResponse(200)`.
+
+**Efeito nos testes:** dois testes da suíte afirmavam **201** — ou seja, fixavam o defeito. Foram
+atualizados para 200, com o motivo escrito no próprio teste. Isso é mudança de expectativa por
+correção de comportamento, não para deixar a suíte verde: o teste que falhava era o que exigia 200.
+
+### Achados que continuam **não reproduzidos**
+
+- **3**: timeout ambíguo sem nota deixaria a fatura em `PROCESSANDO`, sem evento de erro.
+- **4**: o 502 da SEFIN chegaria ao cliente como `repr` de dict em vez de JSON estruturado.
+
+Seguem sem correção até serem reproduzidos; não vou alterar caminho fiscal por relato de terceiro.
+
+---
+
+## 102. Achados 3 e 4 reproduzidos e corrigidos
+
+**Data:** 2026-11-28. Diferente dos achados de §101 (que li no código), estes dois foram confirmados
+com teste que falhava.
+
+### 3. Timeout ambíguo sem nota deixava a fatura sem explicação
+
+**Confirmado:** `if recuperada is None: raise` — o caminho não passava por `_registrar_falha` nem por
+`_registrar_evento`. A fatura ficava em `PROCESSANDO` (estado correto, porque a nota **pode** ter sido
+gerada) e **sem nenhum evento** — o operador via fatura parada sem motivo.
+
+**Correção:** grava evento `timeout_ambiguo` antes do `raise`. O status continua `PROCESSANDO` de
+propósito: marcar `ERRO` seria afirmar que não houve emissão quando não se sabe.
+
+**Teste:** o caso que retratava o defeito passou a **exigir** o evento.
+
+### 4. `detail` de erro da SEFIN chegava como repr de dict
+
+**Confirmado:** `texto = detalhe if isinstance(detalhe, str) else str(detalhe)`. Um `detail` dict
+virava `"{'tipo': 'indisponivel', ...}"` — o dado estava lá, mas não parseável por campo.
+
+**Correção:** `detail` dict agora:
+- usa `mensagem`/`detail`/`motivo` como texto, quando existem;
+- sem eles, monta `chave=valor` legível (nunca `str(dict)`);
+- os campos do dict sobem como **extras de primeiro nível** do problem+json (`tipo`, `http_status`, …).
+
+**Testes:** três casos (dict sem mensagem, dict com mensagem, texto simples).
+
+### Nota de processo
+
+Os dois primeiros patches que escrevi **não funcionaram** e eu vi isso rodando: o primeiro caía no
+`str(dict)` do fallback e o segundo perdia os extras porque o `Problema` é reconstruído no retorno.
+Só a terceira versão passou — e a verificação foi por execução, não por leitura.
+
+---
+
+## 103. Regras de totalização: 81% → 95%
+
+**Data:** 2026-11-28. `tests/test_regras_totais.py` (18 testes).
+
+| Regra | Casos provados |
+|---|---|
+| `TOTAL-VPROD-001` | soma divergente → erro; item sem `vProd` → **aviso e erro ao mesmo tempo** (aviso pelo dado faltante, erro pela divergência); `vProd` total ausente → pulo; soma correta → sem achado |
+| `TOTAL-VNF-001` | `vNF` zero e negativo → erro; ausente → não avalia |
+| `TOTAL-PAG-001` | `vPag` divergente → erro; grupo `pag` ausente → pulo; sem `vPag` → pulo; formato antigo (`vPag` direto em `pag`, sem `detPag`) → aceito |
+| `TOTAL-ITEM-001` | `qCom × vUnCom` divergente → aviso **e** informação de resumo; coerente → sem achado |
+| `CTE-PREST-001` | `vTPrest` zero → erro; `vRec` maior que a prestação → aviso; soma de componentes divergente → aviso |
+
+Medido: `src/notasbr/regras/totais.py` **81% → 95,5%** (5 linhas faltantes: 24, 110, 185-186, 208).
+
+### Erros meus nesta fatia
+
+1. Caminhos errados: os helpers de fixture navegam **desde a raiz**, então precisa ser
+   `NFe/infNFe/...`, não `total/...`. Cinco testes falharam por isso.
+2. Supus que item sem `vProd` gerasse **só** aviso. Gera aviso **e** erro — a soma fica menor que o
+   total e as duas afirmações são verdadeiras. Corrigi a expectativa, não a regra.
+3. Usei `com_campo` para `vTroco`, que **não existe** no fixture: troquei por um caso de formato
+   antigo (`vPag` direto em `pag`), que é o que a regra realmente cobre.
+
+---
+
+## 104. Regras tributárias: 85% → 91%
+
+**Data:** 2026-11-28. `tests/test_regras_tributos.py` (16 testes).
+
+| Regra | Casos provados |
+|---|---|
+| `TRIB-CFOP-001` | 3 dígitos, grupo inicial inválido (9) e letra → **erro**; CFOP válido sem achado |
+| `TRIB-CFOP-002` | `tpNF=9` → aviso; CFOP de entrada com operação de saída → **erro** |
+| `TRIB-NCM-001` | ausente → aviso; 7 dígitos → aviso; válido sem achado |
+| `TRIB-ICMS-001` | item sem grupo de ICMS → erro; grupo sem CST nem CSOSN → erro; CST fora da tabela → erro; CSOSN fora da tabela → erro |
+| `TRIB-CRT-001` | CRT inválido (9) → erro; CRT ausente → pulo |
+| `TRIB-PIS-COFINS-001` | item sem grupo PIS → aviso |
+
+Medido: `src/notasbr/regras/tributos.py` **85% → 90,9%** (12 faltantes: 55, 61, 65, 88, 144, 157,
+177-182, 223, 244, 252-253).
+
+### Erro meu
+
+Escrevi um teste para `CRT=1` com grupo CST esperando erro de incoerência de regime. **Não gera** — a
+regra só acusa quando há CSOSN **e** CST no mesmo grupo (ou o inverso); CRT sozinho com CST não é
+incoerência para ela. Removi o teste e registro aqui, porque a próxima pessoa pode fazer a mesma
+leitura errada.
+
+---
+
+## 105. Erros fiscais: 85% → 100%
+
+**Data:** 2026-11-28. `tests/test_nfse_errors.py` (31). Medido **sob a suíte completa**:
+`app/nfse/errors.py` **85% → 100%** (151 statements, 0 faltantes).
+
+| Função | Casos provados |
+|---|---|
+| `_resumir` | colapsa espaços; HTML vira rótulo (página do IIS não é mensagem); texto longo trunca com `…` |
+| `_achatar` | `None`; texto; número; dict pelas cinco chaves conhecidas; dict desconhecido vira JSON válido; lista junta com `;`; lista vazia; objeto vira `str` |
+| `_uma_mensagem` | string vazia → `None`; dict com código e descrição; item não-dict |
+| `extrair_mensagens` | lista de strings; string solta; escalar; as cinco chaves de erro; valor escalar na chave; dict sem chave conhecida → vazio |
+| `extrair_alertas` | payload não-dict; lista; dict; valor inválido → vazio |
+| `ErroSefin` | `transitorio` por tipo; `pode_ter_sido_processada` no ambíguo; `str()` inclui as mensagens |
+
+O resumo curto importa: 3 KB de HTML não é "mensagem da SEFIN" — é ruído que esconde o `cStat` real e
+polui o registro do documento.
+
+---
+
+## 106. Regras da chave de acesso: 15 testes novos, cobertura do módulo **não** subiu
+
+**Data:** 2026-11-28. `tests/test_regras_chave.py` (15).
+
+| Regra | Casos provados |
+|---|---|
+| `CHAVE-FMT-001` | chave com tamanho errado → erro |
+| `CHAVE-DV-001` | DV trocado → erro; chave válida → sem erro |
+| `CHAVE-UF-001` | UF inexistente (99) **com DV recalculado** → erro |
+| `CHAVE-MOD-001` | modelo desconhecido (99) com DV recalculado → aviso |
+| `CHAVE-AMM-001` | mês 13 com DV recalculado → erro |
+| `CHAVE-CDV-001` | `cDV` divergente → erro; ausente → não avalia |
+| `CHAVE-EMIT-001` | CNPJ do emitente divergente → erro |
+| `CHAVE-CONSIST-001` | `nNF` divergente → erro |
+| `CHAVE-AMM-002` | `dhEmi` divergente → aviso; contingência → não exige |
+| `PROT-001` | chave do protocolo divergente → erro |
+| `AMB-001` | `tpAmb` inválido → erro |
+| sem chave | documento sem protocolo não gera erro de chave |
+
+**Resultado honesto: a cobertura do módulo ficou em 88%, a mesma de antes.** As 17 linhas restantes
+(28-34, 88, 114-115, 155, 188, 207-208, 211, 214-216, 237-238, 253, 268) são ramos que exigem mutações
+que eu não consegui acertar nesta rodada — tentei `Id` divergente e o teste acusou outros códigos
+(`ASSIN-002`, `CHAVE-DV-001`, `PROT-001`), sinal de que a mutação quebrava mais de uma coisa. Removi o
+teste em vez de deixá-lo passando por motivo errado.
+
+O que ficou registrado é comportamento, não número: as regras acima têm teste que falha se mudarem.
+A próxima tentativa neste arquivo deve mutar **um** campo e recalcular DV **e** `Id` juntos.
+
+### Aprendizado de método
+
+Mutar a chave de 44 dígitos exige recalcular o DV (`notasbr.chave.calcular_dv`), senão o parser
+recusa a chave inteira e as regras de UF/modelo/AAMM nem rodam. Esse helper ficou nos testes
+(`_recom_dv`) para a próxima rodada.
+
+---
+
+## 107. Entrega de webhook: 87% → 98%; cobertura global 96%
+
+**Data:** 2026-11-28. `tests/test_webhooks_erros.py` (6). Medição sob a suíte completa:
+
+| Item | Antes | Depois |
+|---|---|---|
+| `app/webhooks/service.py` | 87% (19 faltantes) | **98%** (3 faltantes: 201-202, 205) |
+| **Global** | 95% (547) | **96%** (472) |
+| Arquivos em 100% | 83 | **84** |
+
+| Caso | Desfecho provado |
+|---|---|
+| tenant sem segredo | `FALHOU` com "sem segredo" e flush |
+| segredo ilegível (chave-mestra trocada) | `FALHOU` com instrução de **rotacionar** e o tipo do erro — não retenta para sempre |
+| exceção inesperada em uma entrega | a **segunda** entrega é tentada; a primeira vira `FALHOU` com "erro inesperado"; contagem de entregues = 1 |
+| `httpx.HTTPError` | tratado como **retentável**: `PENDENTE`, `tentativas >= 1`, motivo "falha de rede" |
+
+As 3 linhas restantes: 201-202 são o `except httpx.HTTPError` (coberto pelo teste novo em medição
+isolada) e **205** é o `await http.aclose()` do cliente próprio — só ocorre quando o serviço cria o
+próprio cliente e a chamada falha; exigiria dublar `httpx.AsyncClient`. Fica registrado.
+
+### Efeito de aprender o caminho
+
+O teste de rede falhou duas vezes antes de passar: primeiro faltava `codigo_http` no dublê, depois eu
+esperava `FALHOU` onde o comportamento correto é `PENDENTE` (falha de rede é retentável). Corrigi as
+expectativas — o código estava certo nas duas.
+
+---
+
+## 108. Boot e middleware: 85% → ~91% (medição por módulo: 83%)
+
+**Data:** 2026-11-28. `tests/test_main_middleware_metricas.py` (7).
+
+| Caminho | Provado |
+|---|---|
+| `X-Request-ID` em sucesso | header do cliente preservado; sem header, 32 hex gerados |
+| exceção não tratada | `requisicao_falhou` no log **e** a exceção é propagada (o middleware não engole) |
+| `/metrics` com Redis fora | 200 com `opennotas_worker_batimento 0` — métrica não derruba a rota |
+| `/metrics` com batimento | `opennotas_worker_batimento 1` |
+| `lifespan` em produção sem `ADMIN_API_TOKEN` | aviso `admin_api_token_ausente` no boot |
+| shutdown | fecha **engine** e depois **Redis**, nesta ordem |
+
+### Erro meu, três vezes no mesmo lugar
+
+`MASTER_ENCRYPTION_KEY` é **base64 de 32 bytes** (AES-256). Tentei `"0"*64` (48 bytes), depois
+`"k"*32` (24 bytes) e só então `base64.b64encode(b"k"*32)`. O validador estava certo nas três — eu não
+tinha lido que a entrada é base64. Fica registrado porque é o tipo de detalhe que custa três rodadas.
+
+### O que sobrou em `main.py` (21 linhas)
+
+`229`, `244`, `273-279`, `296-297`, `322-343`: rotas de health/readiness e o handler de erro do
+request id. Ficam para a próxima passada — a medição global segue em **96%** (472 descobertos) e esta
+fatia acrescenta ~6 linhas.
+
+---
+
+## 109. Consulta de CNPJ: 81% → 100%
+
+**Data:** 2026-11-28. `tests/test_cnpj_service.py` (18). Medição por módulo: **100%** (91 statements).
+
+| Área | Casos provados |
+|---|---|
+| cache | sem Redis não lê; erro de leitura → `None`; JSON inválido → `None`; **hit evita as fontes** (0 chamadas); erro de escrita não derruba; invalidar sem Redis é no-op; invalidar apaga a chave; `invalidar` com CNPJ inválido não explode |
+| cadeia | CNPJ inválido propaga; primeira fonte fora → segunda responde; **não encontrado** grava cache com TTL curto (300 s) e levanta com a lista de fontes; todas fora → `FonteIndisponivel` com os motivos |
+| fallback local | sem base local propaga; com base local usa o último recurso e reporta `["base_local"]` |
+| contrato | `to_dict` expõe `do_cache` e `fontes_tentadas` |
+
+### Por que a distinção importa
+
+"CNPJ válido que as fontes não conhecem" (404) e "fontes não responderam" (503) levam o cliente a ações
+opostas: corrigir o dado × retentar. O teste fixa os dois desfechos, inclusive o cache curto de 300 s
+para não repetir consulta de CNPJ inexistente.
+
+### Detalhe
+
+`invalidar` engole `CnpjInvalido` de propósito: limpar cache não é operação de negócio, e explodir ali
+derrubaria um caminho de manutenção.
+
+---
+
+## 110. Cliente de frete: 84% → 100%
+
+**Data:** 2026-11-28. `tests/test_frete_client.py` (19). Medição por módulo: **100%** (109 statements).
+
+| Situação | Desfecho provado |
+|---|---|
+| sem `access_token` | recusa na construção ("o lojista precisa autorizar") |
+| sem produto | recusa antes da chamada |
+| CEP curto | recusa **antes** de gastar chamada (`chamadas == []`) |
+| falha de rede | `ErroDeCotacao` "falha de rede" |
+| **401** | mensagem que manda reautorizar o app |
+| 4xx/5xx | inclui trecho do corpo devolvido |
+| corpo não-JSON | "resposta não é JSON" |
+| JSON que não é lista | "formato inesperado" + o que veio |
+| sucesso | opções interpretadas, `mais_barata` correta, preço `Decimal` |
+| saldo | `Decimal` do campo `balance`; rede e HTTP com mensagem própria |
+| preço com vírgula | convertido para ponto (resposta localizada) |
+
+### Erros meus nesta fatia (quatro)
+
+1. Nomeei `ProvedorMelhorEnvio`; a classe é `MelhorEnvioClient`.
+2. Esqueci de importá-la no bloco de imports (duas rodadas perdidas).
+3. Montar produto vazio não serve: `cotar` recusa antes de qualquer rede — usei `Produto` real.
+4. O dublê de transporte devolvia `{}` para qualquer resposta com `_json` preenchido, mascarando os dois
+   caminhos de erro; só depois de serializar o dict o teste passou a exercitar "formato inesperado".
+   E `SERVICOS_IGNORADOS = ("1","2")` fez o serviço `id=1` sumir da cotação — troquei para `id=3`.
+
+---
+
+## 111. Frete: state OAuth assinado e recusas de token
+
+**Data:** 2026-11-28. `tests/test_frete_service.py` (10). Medição por módulo: **62%**
+(era 86% sob a suíte completa; esta fatia cobre o `state`, que já era coberto, e duas recusas de token).
+
+| Propriedade do `state` | Teste |
+|---|---|
+| ida e volta devolve o tenant | assinatura HMAC com a chave-mestra |
+| state **forjado** | assinatura inválida → `EstadoInvalido` |
+| state de **outro segredo** | chave-mestra diferente → recusa |
+| carimbo não numérico | recusa com "carimbo" |
+| **expirado** | 15 minutos + 60 s → recusa com "expirado" |
+| tenant não-UUID | recusa com "tenant" |
+
+Mais: troca de código sem credenciais configuradas (recusa citando as duas variáveis); delegação correta
+quando configuradas; credencial inativa e vencida sem refresh (mensagem manda refazer a autorização);
+`revogar` sem credencial devolve `False`.
+
+### Erros meus
+
+O dublê de credencial não tinha `access_token_selado`, e depois eu passei um envelope falso — o cofre
+valida antes de olhar o refresh. Só funcionou selando um token **real** com `_cofre(settings)`.
+Também substituí `_settings()` por `settings` em dois testes com um replace amplo e quebrei o outro.
+
+### O que falta neste módulo (43 linhas por módulo)
+
+`salvar` (108-127), `por_tenant` (131-134), `revogar` com credencial (142-147), a renovação
+(196-214) e `cliente_para` (221-228) — todos exigem sessão dublada e cofre real. Ficam para a próxima
+passada; a medição global segue em **96%**.
+
+---
+
+## 112. Frete: persistência da credencial (e um erro de ferramenta que custou a rodada)
+
+**Data:** 2026-11-28. `tests/test_frete_persistencia.py` (7). Com os dois arquivos de frete:
+`app/frete/service.py` **89%** (12 faltantes: 78, 188, 196-214).
+
+| Regra | Provado |
+|---|---|
+| `salvar` sela com `aad` do tenant | token de acesso e refresh abrem só com o `aad` correto |
+| tenant com credencial existente | **atualiza**, não duplica; `sandbox` acompanha |
+| resposta **sem** `refresh_token` | não apaga o refresh já guardado |
+| `revogar` | `ativo=False`, access `b""`, refresh `None`, `expira_em=None`, flush |
+| `cliente_para` sem credencial | recusa citando `oauth/iniciar` |
+| `cliente_para` com credencial | monta `MelhorEnvioClient` |
+
+### O que deu errado (e o que sobrou)
+
+Eu ia fechar também a **renovação** (`196-214`). Ao appendar o teste, usei um `replace` de PowerShell
+com aspas triplas e **quebrei a sintaxe** de `tests/test_frete_service.py`. Revertí o arquivo ao commit
+(`git checkout --`) em vez de tentar remendar no escuro — a versão commitada tem 10 testes passando.
+
+Resultado: a renovação fica para a próxima rodada, agora com `edit`/`write` em vez de replace de shell.
+O gate teria barrado o commit de qualquer forma, mas aqui quem barrou foi a verificação manual antes.
+
+---
+
+## 113. Frete: renovação de token e `state` malformado — módulo em 100%
+
+**Data:** 2026-11-28. `app/frete/service.py` **89% → 100%** (114 statements, 0 faltantes), somando os
+dois arquivos de teste de frete.
+
+| Caminho | Provado |
+|---|---|
+| token válido | não renova (usa o selado) |
+| **vencido** | renova, grava o novo token e devolve o novo |
+| **falha na renovação** | `ativo=False`, flush e `NaoAutorizado` com "autorizar de novo" |
+| `state` sem três partes | `EstadoInvalido` "malformado" |
+
+### Correção de método
+
+A rodada anterior quebrou a sintaxe do arquivo por usar `replace` de PowerShell com aspas triplas.
+Desta vez usei `edit` para inserir no ponto exato e `write` para acrescentar o último bloco — sem
+replace de shell. O resultado passou de primeira.
+
+### Números
+
+- `app/frete/service.py`: **100%** (era 86% sob a suíte completa antes das duas fatias de frete)
+- `app/frete/client.py`: **100%** (fatia 110)
+- Juntos, o subsistema de frete está coberto por **29 testes** (`test_frete_client.py`,
+  `test_frete_service.py`, `test_frete_persistencia.py`, `test_rota_fretes.py`).
+
+---
+
+## 114. Adaptador: operações ADN, eventos e identificação da DPS
+
+**Data:** 2026-11-28. 11 testes acrescentados a `tests/test_adapter_descodificacao.py`.
+
+| Caso | Provado |
+|---|---|
+| `consultar_evento` 404 | devolve `None` (evento inexistente não é falha de transporte) |
+| `consultar_evento` 200 sem XML | levanta `ErroSefin` |
+| `distribuicao_dfe` | envia `cnpjConsulta` quando informado; **não** envia quando ausente |
+| `eventos_nfse` | devolve lote vazio com status `NENHUM_DOCUMENTO_LOCALIZADO` |
+| `_extrair_id_dps` | XML inválido → `None`; `infDPS` e variante `infDps`; sem `infDPS` → `None` |
+| `_nfse_de_dps` com XML inválido | não explode (gera documento com campos vazios) |
+
+### O teste que removi
+
+Escrevi um teste para `_chamar` repassar `timeout`, mas meu helper `_cliente()` **substitui** `_chamar`
+por um lambda — o teste nunca chegava ao código real e falhava com `KeyError`. Tentei construir o
+cliente sem o atalho, não funcionou de primeira e **removi o teste** em vez de deixá-lo verde por
+motivo errado. A linha 236 continua descoberta e registrada.
+
+### Medição
+
+Por módulo (`--cov=app.nfse.adapter` só com este arquivo): 74% — número que não compara com os 95% da
+suíte completa, porque vários caminhos do adaptador são exercitados por testes de emissão. A medição
+global fica para a próxima rodada, junto com o fechamento do que resta.
+
+---
+
+## 115. Medição global após 25 fatias: **96%** (391 linhas, 88 arquivos)
+
+**Data:** 2026-11-28. Medido com `--cov=app --cov=src/notasbr`, `concurrency = greenlet`, suíte completa
+(0 skipped).
+
+| Métrica | Valor |
+|---|---|
+| Total | **96%** — 10.878 statements, **391 descobertos** |
+| Arquivos em 100% | **88** de 176 |
+| Arquivos abaixo de 90% | 12 |
+| Pior arquivo | 15 linhas (`app/certificates/cofre.py`, 90%) |
+
+### Comparação com o início da varredura
+
+| Momento | Total | Descobertos |
+|---|---|---|
+| Medição original (sem `greenlet`) | 87,98% | 1.306 |
+| Após corrigir a medição | 95% | 547 |
+| **Agora** | **96%** | **391** |
+
+### Mapa do que resta (por tamanho)
+
+15: `certificates/cofre.py` · 14: `api/v1/tax.py`, `danfe/nfce.py` · 11: `notasbr/cli.py`,
+`regras/chave_regras.py` · 10: `api/v1/consulta.py`, `tax/rtc.py` · 9: `danfe/etiquetas.py`,
+`nfse/drivers_abrasf.py`, `regras/estrutura.py` · 8: `api/v1/transportes.py`, `catalogo/__init__.py`,
+`danfe/a4.py`, `danfe/mdfe.py`, `nfe/gerador.py`, `notasbr/auditor.py` · 7: `batches/csv.py`,
+`core/redis.py`, `danfe/cte.py`, `frete/oauth.py`, `integrations/base.py`, `tenants/service.py`,
+`regras/tributos.py` · **≤6: 55 arquivos**, somando 154 linhas.
+
+Nenhum arquivo concentra mais de 15 linhas: o trabalho restante é de **dispersão**, não de bloco.
+
+### O que isso significa para o alvo de 100%
+
+Para chegar a 100% de linha seria preciso tocar **88 arquivos** — cerca de 22 fatias no ritmo atual. Desse
+total, uma parte não é alcançável sem dublar plataforma (subprocesso do worker, `httpx.AsyncClient`
+próprio, `sys.platform`, `if __name__`), e nesses casos a resposta correta é `# pragma: no cover` com o
+teste alternativo citado no comentário — como já feito no `healthcheck`.
+
+**Não vou baixar o piso nem marcar em bloco.** A lista acima é o plano de trabalho, e cada exclusão será
+proposta individualmente.
+
+---
+
+## 116. Rotas de tributação: 67% → 100%
+
+**Data:** 2026-11-28. `tests/test_rota_tax.py` (11). Medição por módulo: **100%** (43 statements).
+
+| Rota | Casos provados |
+|---|---|
+| `GET /tax/aliquotas` | lista ordenada por ano, com todas as entradas da tabela |
+| `GET /tax/aliquotas/{ano}` | ano sem referência → **404** com instrução de informar alíquotas; ano com referência devolve |
+| `POST /tax/simular` | simulação válida devolve base e valores; base negativa → **422 com `erros` e `base_calculo`**; ano sem tabela → 422 |
+| `GET /tax/classificacoes` | limite respeitado; busca; filtro por ano (vigência); catálogo vazio não explode |
+| `GET /tax/classificacoes/catalogo` | metadados com total |
+| `GET /tax/classificacoes/{codigo}` | inexistente → 404; existente devolve o mesmo código |
+
+### Erro meu
+
+Montei o helper com **strings** (`"100.00"`) e campos `None`, mas `SimulacaoIn` exige `Decimal` e
+`ano_fato_gerador >= 2026`. Sete erros de validação de uma vez. Corrigi o helper, não o schema — o
+schema está certo em ser estrito: simulação com string livre é o tipo de entrada que esconde
+arredondamento.
+
+---
+
+## 117. Cofre do certificado: envelope selado e recusas de corrupção
+
+**Data:** 2026-11-28. `tests/test_cofre_envelope.py` (10). Medição por módulo: **60%** (o módulo é
+coberto em conjunto com os testes de emissão; esta fatia fecha o envelope e as recusas do `de_pfx`).
+
+| Caso | Provado |
+|---|---|
+| `selar_pfx`/`abrir_pfx` | ida e volta sem senha e **com senha** |
+| envelope de **outro tenant** | `ErroDeCriptografia` (o `aad` do tenant é a barreira) |
+| envelope truncado | corpo curto demais → `ErroCertificado` |
+| tamanho declarado > corpo | "inconsistente" |
+| tamanho zero | "inconsistente" |
+| `de_pfx` vazio | "arquivo de certificado vazio" |
+| `de_pfx` não-PKCS#12 | "senha incorreta ou arquivo que não é PKCS#12" |
+| PFX gerado no teste | CNPJ extraído, validade presente e PEM de chave começando em `-----BEGIN` |
+
+### Erros meus (três, no mesmo arquivo)
+
+1. `Cofre` espera **32 bytes crus**, não base64 — o envelope nunca era montado.
+2. `pytest.raises(Exception)` foi barrado pelo ruff (B017); troquei por `ErroDeCriptografia`.
+3. `material_para_assinatura()` devolve **str**, não bytes; e eu esperava uma fixture `certificado` que
+   não existe no conftest — passei a gerar o PFX dentro do teste.
+
+Nenhum dos três era defeito de código: em todos, o teste estava errado.
+
+---
+
+## 118. Rota de CEP: 63% → 100%
+
+**Data:** 2026-11-28. `tests/test_rota_consulta_cep.py` (4). Medição por módulo: **100%** (27 statements).
+
+| Desfecho | Provado |
+|---|---|
+| sucesso | endereço com `codigo_ibge` (o campo que a emissão usa) |
+| formato inválido | **422** |
+| não encontrado | **404** |
+| fontes fora | **503** |
+
+A distinção 404 × 503 é o ponto: confundir faz o checkout dizer "CEP errado" quando as fontes é que
+caíram — e o cliente corrige um dado que estava certo.
+
+---
+
+## 119. Assinatura por risco: NF-e em 100%, recusas do assinador cobertas
+
+**Data:** 2026-11-28. `tests/test_assinatura_modulos.py` (10). Priorização **por risco** (assinatura
+primeiro), como propus em §118.
+
+| Módulo | Antes | Depois |
+|---|---|---|
+| `app/nfe/assinatura.py` | 81% | **100%** (31 statements) |
+| `app/nfse/signer.py` | 90% | 90% (as 6 linhas restantes são o `except` do `assinar` com dublê de `XMLSigner`, que tentarei na próxima fatia) |
+
+| Caso | Provado |
+|---|---|
+| NF-e assinada | contém `Signature`, algoritmo `rsa-sha1` (exigido pelo XSD) e namespace XMLDSig |
+| XML mal formado | `ErroAssinatura` "mal formada" |
+| sem `Id` | `ErroAssinatura` "sem atributo Id" |
+| `_primeiro_com_id` | ignora comentário |
+| `assinatura_sem_prefixo` | sem prefixo → `True`; XML quebrado → `False`; sem `Signature` → `False` |
+| falha do `signxml` na NF-e | vira `ErroAssinatura` "falha ao assinar a NF-e" |
+
+### Por que SHA-1 aqui não é descuido
+
+O XSD da NF-e fixa `SignatureMethod = rsa-sha1` e C14N inclusiva. O `signxml` recusa SHA-1 por padrão, e
+a subclasse `_AssinadorNFe` desliga a guarda **isoladamente**, com o motivo no código. O teste garante
+que a saída usa exatamente os algoritmos que o schema exige — se alguém "modernizar" para SHA-256, o
+teste quebra.
+
+### Erros meus
+
+Escrevi dois testes de verificação que não exercitavam o alvo (um deles com nome contradizendo a
+asserção) e passei `object()` como certificado, que falha antes do dublê. Removi os dois primeiros e
+passei certificado real.
+
+---
+
+## 120. Cliente Redis em 100% e `tax/rtc.py` já estava em 100%
+
+**Data:** 2026-11-28. Dois achados de medição, um teste novo.
+
+| Módulo | Situação medida |
+|---|---|
+| `app/tax/rtc.py` | **já estava em 100%** sob a suíte completa — a contagem de §115 (10 linhas) envelheceu quando os testes de `/tax/simular` entraram |
+| `app/core/redis.py` | **73% → 100%** (26 statements) |
+
+`tests/test_core_redis.py` (8 testes):
+
+| Caso | Provado |
+|---|---|
+| criação | cliente no loop atual |
+| reuso | mesmo loop devolve o mesmo cliente |
+| **troca de loop** | cliente é recriado — o motivo do módulo existir |
+| `ping` | `True` quando responde; `False` com log quando cai |
+| `fechar` | fecha o pool, limpa `_redis` e `_loop`; sem cliente é no-op |
+
+### Erros meus
+
+Escrevi três testes **síncronos** para `obter_redis`, que exige loop em execução (`get_running_loop`).
+Falharam com `RuntimeError: no running event loop`; era o teste, não o código — `async def` resolveu.
+
+### Observação sobre o mapa de §115
+
+Ele foi medido antes das fatias 116–119. Arquivos como `tax/rtc.py` podem já estar fechados. Por isso a
+próxima medição global vai recontar tudo: prefiro descobrir isso medindo a anunciar um número velho.
+
+---
+
+## 121. Medição global após as fatias 116–120: **97%** (337 linhas)
+
+**Data:** 2026-11-28. Recontagem completa — o mapa de §115 estava velho.
+
+| Métrica | §115 | **Agora** |
+|---|---|---|
+| Total | 96% | **97%** |
+| Descobertos | 391 | **337** |
+| Arquivos em 100% | 88 | **94** de 176 |
+| Abaixo de 90% | 12 | **8** |
+| Pior arquivo | 15 | **14** |
+
+### Evolução da sessão
+
+| Momento | Total | Descobertos |
+|---|---|---|
+| Medição original (errada, sem `greenlet`) | 87,98% | 1.306 |
+| Correção da medição | 95% | 547 |
+| §115 | 96% | 391 |
+| **§121** | **97%** | **337** |
+
+### O que resta (top 10, medido agora)
+
+14 `certificates/cofre.py` · 14 `danfe/nfce.py` · 11 `notasbr/cli.py` · 11 `regras/chave_regras.py` ·
+9 `danfe/etiquetas.py`, `nfse/drivers_abrasf.py`, `regras/estrutura.py` · 8 `api/v1/transportes.py`,
+`catalogo/__init__.py`, `danfe/a4.py`, `danfe/mdfe.py`, `nfe/gerador.py`, `auditor.py`
+
+Confirmações que a medição trouxe: `tax/rtc.py`, `nfe/assinatura.py`, `core/redis.py`,
+`api/v1/tax.py`, `api/v1/consulta.py`, `frete/client.py`, `frete/service.py` estão **em 100%** —
+alguns já estavam antes da fatia que os mirou, o que mostra o valor de remedir em vez de confiar na lista
+anterior.
+
+---
+
+## 122. DANFE: 52 linhas descobertas → 0 (38 testes, delegado e verificado)
+
+**Data:** 2026-11-28. `tests/test_danfe_ramos.py` (38 testes, escrito por subagente com briefing fechado,
+**verificado por execução** antes do commit).
+
+| Módulo | Antes | Depois |
+|---|---|---|
+| `app/danfe/a4.py` | 97% (8) | **100%** |
+| `app/danfe/cte.py` | 97% (7) | **100%** |
+| `app/danfe/etiquetas.py` | 96% (9) | **100%** |
+| `app/danfe/mdfe.py` | 96% (8) | **100%** |
+| `app/danfe/nfce.py` | 93% (14) | **100%** |
+| `app/danfe/nfe.py` | 97% (6) | **100%** |
+| **Total** | 96% (52) | **100%** (0) |
+
+`Stmts` idêntico (1.322) antes e depois: **nenhuma linha de produção mudou**.
+
+### Comportamentos suspeitos que os testes revelaram (não corrigidos)
+
+Estes são achados do subagente, **fixados por teste** para não regredirem. Não foram corrigidos nesta
+fatia — cada um pede decisão de produto, não de teste:
+
+1. **Tomador assimétrico no DACTE**: `tomador_nome` lê `toma4/xNome` **e** `toma3/xNome`;
+   `tomador_documento` lê só `toma4`. CT-e com apenas `toma3` imprime nome sem documento, e `ausentes`
+   não acusa.
+2. **Documento fora do padrão passa calado**: `_formatar_documento` devolve o valor cru quando não tem
+   11 nem 14 dígitos. CNPJ truncado é impresso como se fosse válido, sem aviso.
+3. **`Volume.quantidade` é morto**: `qVol` é extraído e **nunca impresso**; `qVol` não numérico cai no
+   `except` e vira **1 volume** em silêncio — pode imprimir menos etiquetas que caixas.
+4. **QR Code de qualquer lugar no NFC-e**: falhando os dois caminhos do suplemento, aceita qualquer
+   `qrCode` do documento.
+5. **Contrato divergente**: `_formatar_moeda` do `nfe.py` não tem a guarda `if not valor` que os outros
+   quatro têm; funciona por `Decimal("")` levantar, mas é contrato diferente.
+6. **Truncamento sem reticência**: `a4 [:150]`, etiquetas `[:60]/[:96]`, `nfce [:70]/[:92]/[:52]`.
+   Razão social longa é cortada sem aviso.
+7. **MDF-e por varredura global**: `infMunCarrega`, `infMunDescarga`, `infPercurso` e `infCTe` usam
+   `raiz.iter()`; lista de chaves e `tot/qCTe` podem divergir sem acusar.
+
+Sobre a delegação: o briefing exigia medir antes/depois, não tocar em produção e relatar em vez de
+consertar. O subagente entregou as três coisas — e o item 3 (etiquetas a menos que caixas) é o mais
+grave da lista.
+
+### Meu erro nesta fatia
+
+Escrevi um teste extra para a linha 520 do A4 assumindo que remover `natOp` a popularia em `ausentes`.
+Não popula — e a linha já era coberta pela suíte completa. Removi o teste em vez de forçar a asserção.
+
+---
+
+## 123. Biblioteca `notasbr`: 95% → 100% (72 → 0) e o primeiro `pragma` justificado
+
+**Data:** 2026-11-28. 46 testes novos (4 arquivos, subagente com briefing fechado, verificado por
+execução). `src/notasbr` **95% → 100%**: 1.394 statements, **0 descobertos**.
+
+| Arquivo | Antes | Depois |
+|---|---|---|
+| `cli.py` | 94% (11) | **100%** |
+| `regras/chave_regras.py` | 92% (11) | **100%** |
+| `regras/estrutura.py` | 88% (9) | **100%** |
+| `auditor.py` | 94% (8) | **100%** |
+| `regras/tributos.py` | 95% (7) | **100%** |
+| `regras/base.py` | 95% (5) | **100%** |
+| `xml_util.py` | 95% (5) | **100%** |
+| `cadastros.py` | 95% (4) | **100%** (com `pragma`) |
+| `regras/assinatura.py` | 96% (4) | **100%** |
+| `regras/totais.py` | 97% (3) | **100%** |
+| `api.py`, `chave.py`, `modelos.py` | 96-99% | **100%** |
+
+### O `pragma` — e por que ele não é atalho
+
+Uma linha resistia: `cadastros.py:75`, `raise ValueError("base de CNPJ com caractere inválido")`.
+**Verifiquei a inalcançabilidade por medição, não por leitura:** varredura dos 0x110000 code points
+mostrou **zero** caracteres que sobrevivam ao regex de `normalizar_cnpj` (`[0-9A-Za-z]`) e falhem em
+`isdigit() or isalpha()`. Tentativas com `!`, espaço e `Ã` caem no `raise` anterior (comprimento).
+
+É **ramo morto**, não ramo não testado. Marquei com `# pragma: no cover` e o motivo escrito no código,
+incluindo a prova. Se a normalização mudar um dia, o comentário diz o que revalidar. Registro aqui para
+o senhor poder discordar: a alternativa seria **remover a checagem** (código de produção), o que não fiz
+sem sua decisão.
+
+### Comportamentos suspeitos que os testes revelaram
+
+1. **Item sem CFOP passa em silêncio** (`tributos.py:65`): o comentário diz que `OBRIG` cobre, mas
+   `OBRIGATORIOS["nfe"]` só lista `ide`, `emit` e `total`. `<det>` sem `prod/CFOP` **não gera achado
+   algum**.
+2. **`dhEmi` curto não deixa rastro** (`chave_regras.py:211`): retorna sem achado e sem `pular()`; o
+   relatório não distingue "conferido" de "não deu para conferir".
+3. **413 é defesa em profundidade** (`api.py:94-95`): a rota entrega o mesmo limite ao parser, então o
+   parser nunca discorda dela.
+4. **`cli.py:127-132`** (ramo `OSError`) não tem caso portátil no Windows; o contrato está fixado via
+   injeção, mas o caminho não é exercitado por arquivo real.
+5. **`xml_util.caminho_de`** para nó de outra árvore devolve só o nome da raiz, sem marcador de "não
+   localizado".
+6. **`cadastros.py:74-75`** era código morto defensivo (o item acima).
+
+### Minha verificação
+
+Rodei os quatro arquivos novos (passam), a suíte completa (exit 0) e medi `src/notasbr` isoladamente:
+**100%, 0 descobertos**. Não aceitei o relatório do subagente sem executar.
+
+---
+
+## 124. Rotas `app/api`: 97% → 100% e um achado de segurança para decisão
+
+**Data:** 2026-11-28. `tests/test_rotas_v1_ramos.py` (21 testes, subagente, verificado por execução).
+`app/api` **97% (34) → 100%** (1.257 statements, 0 descobertos), 2.274 testes na suíte, exit 0.
+
+| Arquivo | Antes | Depois |
+|---|---|---|
+| `transportes.py` | 83% (8) | **100%** |
+| `representacoes.py` | 85% (6) | **100%** |
+| `integracoes.py` | 92% (6) | **100%** |
+| `admin.py` | 90% (3) | **100%** |
+| `tenants.py` | 95% (3) | **100%** |
+| `deps.py`, `apuracoes.py`, `health.py`, `municipios.py` | 94-97% | **100%** |
+
+### Achados — o primeiro é de segurança e pede sua decisão
+
+1. **Rotação com `escopos: []` produz chave IRRESTRITA (fail-open).** Verifiquei no código:
+   `app/tenants/service.py:155-156` faz `tenant.api_key_escopos = escopos or None`, e
+   `app/api/deps.py:49` trata `None` como "sem restrição". Pedir **nenhum** escopo entrega **todos**.
+   O comentário no serviço diz que é intencional ("preserva o comportamento amplo"), mas a assimetria
+   é perigosa: lista vazia deveria significar "nenhum escopo". **Não corrigi** — é mudança de contrato
+   de segurança e a decisão é sua.
+2. **Falha ao abrir o A1 vira 500** (`transportes.py:54` fora do `try`; `integracoes.py:140` só captura
+   `ErroDeCertificadoDeTenant`, e `ErroDeCriptografia` não é subclasse). Chave-mestra divergente vira
+   erro de servidor em vez de mensagem de configuração.
+3. **Replay idempotente perde a chave** (`integracoes.py:102`): repetir a venda devolve 200 com
+   `chave: null`, a primeira devolve a chave. Quem perdeu a resposta não recupera pelo retry.
+4. **Upload de representação é lido inteiro antes do 413** (`representacoes.py:66`): `read()` antes de
+   comparar com 5 MB — superfície de memória.
+5. **Isolamento entre tenants: nada encontrado** nas 9 rotas auditadas (`/apuracoes/{id}` e `/guia`
+   devolvem 404 para vizinho; certificado é por tenant; replay de DLQ exige `tenant_id` e escopa o item).
+   Isso é ausência de achado no escopo auditado, **não** prova de isolamento global.
+
+### Notas de execução
+
+O subagente pegou o relay de portas do Docker fechando conexões no primeiro comando e refez a linha de
+base após `docker compose restart postgres redis` — a tabela "antes" é dessa execução válida. Verifiquei
+o arquivo novo por execução (passa) e o achado 1 lendo o código, porque a sonda HTTP que tentei esbarrou
+na criação de tenant (422 por campos obrigatórios) e não provaria o caminho de forma limpa.
+
+---
+
+## 125. As duas decisões que o senhor delegou
+
+**Data:** 2026-11-28. Ambas tomadas por mim, com o código lido antes.
+
+### 1. `cadastros.py:75` — **mantido o `pragma`** (não remover a checagem)
+
+Razão: `_valor_caractere` faz `ord(c) - 48` **sem validar**. A guarda é o que garante que, se
+`normalizar_cnpj` um dia aceitar um caractere fora de `[0-9A-Za-z]`, o resultado seja **exceção** e não
+**DV silenciosamente errado**. Em documento fiscal, DV errado é rejeição na SEFAZ com mensagem que não
+aponta a causa.
+
+Escolha registrada: **defesa morta hoje, barulhenta amanhã** — com o motivo e a prova escritos no
+código (`# pragma: no cover` + comentário). Remover economizaria três linhas e compraria um risco de
+falha silenciosa.
+
+### 2. `Volume.quantidade` / `qVol` ilegível — **corrigido**
+
+Investigando, o campo não era o problema: `qVol` **é** usado para decidir quantas etiquetas imprimir. O
+defeito real era o `except ValueError → 1` **silencioso**: `qVol="duas"` imprimia 1 etiqueta para um
+grupo que pode ter várias caixas, sem nenhum aviso — e o volume viaja sem identificação.
+
+`app/danfe/etiquetas.py`:
+
+- `qVol` ilegível agora entra em `nota.ausentes` com o valor recebido:
+  `"transp/vol/qVol ilegível ('duas'): 1 etiqueta por grupo"`;
+- a montagem de `ausentes` no fim da extração passou a **somar** em vez de sobrescrever (antes, a
+  atribuição apagaria o aviso — defeito que eu teria introduzido).
+
+Contrato fixado por teste (`tests/test_danfe_ramos.py`):
+
+| Caso | Esperado |
+|---|---|
+| `qVol="duas"` | 1 volume **e** aviso em `ausentes` citando `"duas"` |
+| `qVol="3"` | 3 volumes e **sem** aviso |
+
+`app/danfe/etiquetas.py` segue em **100%** (229 statements; eram 227 — as duas linhas novas).
+
+### Não fiz
+
+Não mexi no leiaute da etiqueta para "imprimir a quantidade": o rótulo já diz `Volume i/n`, e `qVol` é
+quantidade do grupo, não do volume. Imprimir os dois criaria duas numerações concorrentes no mesmo
+papel. O que faltava era **avisar**, não desenhar mais.
+
+---
+
+## 126. Dois defeitos reais corrigidos (CSV e CEP) + serviços em 100%
+
+**Data:** 2026-11-28. `tests/test_servicos_ramos.py` (49, subagente) + `tests/test_correcoes_csv_cep.py` (6).
+**21 módulos de serviço em 100%**; `app` total: 9.484 statements, 104 descobertos.
+
+### Defeito 1 — bypass de `idempotency_key` vazia (`app/batches/csv.py`)
+
+`_validar` só era chamada dentro de `elif linha.idempotency_key:`. Linha **sem** chave nunca era
+validada: passava como válida e `batches/service.py:187` gravava `idempotency_key=""`. Todas as linhas
+sem chave colidiam na busca de idempotência, e o relatório saía como "uma deu certo, o resto já existe"
+em vez de recusar na leitura.
+
+Correção: `_validar` roda **sempre**; a chave só entra no controle de repetidas quando existe.
+
+| Caso | Antes | Depois |
+|---|---|---|
+| linha sem chave | aceita | `idempotency_key vazia` |
+| chave com 3 caracteres | recusada | recusada (inalterado) |
+| linha válida | aceita | aceita (inalterado) |
+
+### Defeito 2 — **500** na segunda consulta de CEP inexistente (`app/cep/service.py`)
+
+O "não existe" é cacheado como `{"nao_encontrado": True}` e o cache ia direto para `Endereco(**...)`:
+`TypeError` na segunda consulta dentro do TTL de 5 min — **500 em vez de 404**, e o cache negativo
+documentado nunca era aproveitado.
+
+Correção: o marcador é reconhecido e vira `CepNaoEncontrado`. Teste prova que a segunda consulta dá 404
+**e não vai à fonte** (`chamadas == ["99999999"]`).
+
+### Outros achados do bloco de serviços (relatados, não corrigidos)
+
+1. **`frete/oauth.py:145`** — `"resposta sem access_token: " + str(dados_resposta)[:300]` pode colocar
+   `refresh_token` no texto da exceção (log/corpo). Correção sugerida: listar só as **chaves**.
+2. **`core/circuit.py`** — MEIO_ABERTO diz "deixa passar uma tentativa", mas `permite()` não conta:
+   enquanto ninguém registrar sucesso/falha, **todos** passam. Divergência contrato × implementação.
+3. **`tax/auditoria_service.py:registrar`** aceita `invoice_id` de outro tenant (FK garante existência,
+   não posse). As **leituras** filtram por tenant — verificado. Defesa em profundidade.
+4. **Rate limit fail-open** (`core/ratelimit.py:123-130`): deliberado e documentado; com N instâncias sem
+   Redis a cota real é N×limite. Risco aceito, não defeito.
+5. **Isolamento entre tenants**: nada encontrado nos módulos tocados; os testes fixam chave revogada,
+   `do_documento` e DLQ invisíveis para outro tenant.
+
+### Nota de execução
+
+A primeira suíte completa deu ~60 erros de `connection was closed in the middle of operation` — relay de
+portas do Docker degradado, **não** as correções. Recriei `postgres` e `redis`, esperei `accepting
+connections` e rodei de novo: **exit 0, zero falhas**. Registro porque um "verde" obtido com o banco
+meio aberto não valeria nada.
+
+---
+
+## 127. Credencial fora da mensagem de erro (defeito de segurança corrigido)
+
+**Data:** 2026-11-28. `app/frete/oauth.py` + `tests/test_frete_oauth_sem_token.py` (3 testes).
+
+**Antes:** `raise ErroMelhorEnvio("resposta sem access_token: " + str(dados_resposta)[:300])`.
+Se o provedor devolvesse `refresh_token` **sem** `access_token` (resposta parcial, bug do lado dele), o
+refresh token entrava no texto da exceção — que vai para **log** e para o **corpo do erro HTTP**. Duas
+superfícies que sobrevivem à requisição, e a credencial é persistente.
+
+**Depois:** a mensagem lista apenas os **nomes** das chaves recebidas:
+
+```
+resposta sem access_token (chaves recebidas: refresh_token, scope)
+```
+
+| Teste | Prova |
+|---|---|
+| corpo `{"refresh_token": <segredo>}` | o segredo **não** aparece na mensagem; o nome `refresh_token` aparece (diagnóstico preservado) |
+| corpo `{}` | mensagem diz "nenhuma" |
+| corpo com `access_token` | token continua sendo usado normalmente (sem regressão) |
+
+Transporte dublado (subclasse de `httpx.Response`): nenhuma chamada de rede.
+
+### Por que tratei como prioridade
+
+O achado veio do bloco de serviços e eu o classifiquei como "relatar". Revendo, ele é **vazamento de
+credencial em dois canais persistidos** — o tipo de coisa que não deve esperar: a correção é de três
+linhas e o teste é determinístico. Corrigir agora custou menos que registrar de novo.
+
+### Ainda relatados, sem correção
+
+- `core/circuit.py`: MEIO_ABERTO não limita a uma tentativa (contrato × implementação).
+- `tax/auditoria_service.registrar` aceita `invoice_id` de outro tenant (leituras filtram).
+- Rate limit fail-open: documentado, risco aceito.
+- Fail-open de `escopos: []`: **segue com o senhor**, é mudança de contrato de segurança.
+
+---
+
+## 128. Três defeitos graves corrigidos (dhEmi, infAdic, raízes TLS) e 24 módulos em 100%
+
+**Data:** 2026-11-28. `tests/test_cofre_geradores_ramos.py` (61, subagente) +
+`tests/test_correcoes_fiscais.py` (9). `app` passou de 104 para **31 descobertos**.
+
+### Correção 1 — `dhEmi` deslocado (data fiscal errada)
+
+| Gerador | Antes | Depois |
+|---|---|---|
+| NF-e | `emissao.astimezone(UTC).strftime("...-03:00")` → **15:00-03:00** para instante de 12:00 | `dh_emi(emissao)` → `12:00:00-03:00` |
+| CT-e | `data.strftime("...-03:00")` sem converter | idem |
+| MDF-e | idem | idem |
+
+Regra única em `app/core/fiscal.py`: converte para `America/Sao_Paulo` e deixa o `isoformat` escrever o
+offset. Data sem fuso é tratada como já local (convenção do projeto). Teste cobre instante UTC, instante
+já local e **virada do dia** (01:00 UTC do dia 26 = 22:00 do dia 25).
+
+### Correção 2 — `<infAdic>` duplicado (NF-e recusada pelo XSD)
+
+`gerar_nfe` criava **dois** `infAdic` (um vazio e outro com `infCpl`); o XSD tem `maxOccurs=1`. Toda NF-e
+com informação adicional era inválida. Agora cria um só, e o teste **valida contra o leiaute oficial**
+depois de assinar — o teste que faltava.
+
+### Correção 3 — raízes ICP-Brasil nunca carregadas
+
+`_carregar_raizes_do_sistema` existia e **não era chamada** por `ssl_context()`. No Windows o contexto
+ficava restrito ao bundle do OpenSSL, e SVRS/SEFAZ-SP (raízes ICP-Brasil) falhavam com
+`CERTIFICATE_VERIFY_FAILED` — sintoma que parecia credencial. Agora é chamada, com log da quantidade.
+
+**Correção de registro:** a §28 deste documento afirmava que a função era "chamada por `ssl_context()`".
+Era **falso**: o código nunca a chamou. Fica retificado aqui, e a função agora é código vivo, com teste.
+
+### Ainda relatados, não corrigidos
+
+| Achado | Gravidade |
+|---|---|
+| Fault SOAP 1.1 não reconhecido (`nfe/soap.py:117` procura só 1.2) — SVRS/SP usam `.asmx` 1.1; o Fault vira `ErroDeRetorno` não classificado | **alto** |
+| `impressao_arquivo()` diz "SHA-256 do DER" mas hasheia o PEM (`cofre.py:189`) | baixo |
+| `CertificadoA1.de_pfx` não recusa certificado expirado; nenhum ponto da emissão consulta `expirado` | médio |
+| `cte/gerador.py:78-79` (`com_cep=True`) inalcançável pela API pública | — |
+| `nfse/constants.py:68` (fallback UTC-3) inalcançável com `tzdata` instalado | — |
+
+Material de chave em log/erro: **não encontrado** — `_cert_pem`/`_key_pem` são `repr=False`, `saude()`
+não inclui chave, e nenhuma mensagem carrega PEM. Controle positivo nos testes: `repr` e `saude()` sem
+`PRIVATE KEY`.
+
+### Cobertura
+
+24 módulos em **100%**: `certificates/cofre`, `nfe/*` (10), `nfse/*` (8), `cte/*` (4), `mdfe/*` (3),
+`danfse/*` (2). Suíte: 2.394 testes, exit 0.
+
+---
+
+## 129. Fault SOAP 1.1 reconhecido (erro definitivo, não retry)
+
+**Data:** 2026-11-28. `app/nfe/soap.py` + `tests/test_soap_fault.py` (6 testes).
+
+**Antes:** `extrair_falha` procurava `Fault` **só** no namespace SOAP 1.2. SVRS e SEFAZ-SP respondem
+SOAP 1.1 (`.asmx`); o Fault deles não era reconhecido, e a resposta seguia como se fosse normal:
+`ErroDeRetorno("elemento não é retorno da SEFAZ: Fault")` — que **não** é classificado como definitivo.
+Um erro permanente era tratado como transitório: retry em laço, cota gasta, cliente esperando.
+
+**Depois:** procura em 1.2, 1.1 e sem namespace, e o texto também em 1.1 (`faultcode`/`faultstring`).
+
+| Teste | Prova |
+|---|---|
+| envelope 1.1 | `code`/`reason` extraídos |
+| envelope sem namespace | reconhecido |
+| envelope 1.2 | continua funcionando (sem regressão) |
+| resposta normal e XML quebrado | `None` |
+| **integração** `ClienteSefaz.chamar` com transporte que devolve Fault 1.1 | levanta `ErroSefazDefinitivo` com o código no texto |
+
+O teste de integração é o que fecha o buraco: os testes antigos só cobriam `extrair_falha` isolado —
+por isso a extração passava e o **caminho real** continuava errado para 1.1.
+
+### Restam relatados
+
+- `de_pfx` não recusa certificado expirado; nenhum ponto da emissão consulta `expirado` (médio).
+- `impressao_arquivo()` diz "SHA-256 do DER" mas hasheia o PEM (baixo).
+- Fail-open de `escopos: []` — **decisão do senhor**.
+
+---
+
+## 130. `app` em 100% e envelope ABRASF com declaração única — **cobertura global 100%**
+
+**Data:** 2026-11-28. Medição global (`--cov=app --cov=src/notasbr`, suíte completa):
+
+```
+TOTAL                                   10902      0   100%
+```
+
+| Árvore | Antes (§121) | **Agora** |
+|---|---|---|
+| `app` | 31 descobertos | **0** |
+| `src/notasbr` | 0 (desde §123) | **0** |
+| **Global** | 97% (337) | **100%** (10.902 statements, 0) |
+
+23 testes em `tests/test_ultimos_ramos.py` fecharam `drivers_abrasf`, `cnpj/client`, `nfse/adapter`,
+`eventos_tipos`, `db/session`, `brizu/conector`, `tenants/schemas`, `webhooks/service`,
+`assinatura_rps`.
+
+### Defeito de produção corrigido no mesmo lote — declaração XML dupla
+
+`app/nfse/drivers_abrasf.py` prependava `<?xml ...?>` e o `etree.tostring(..., encoding=...)` emitia
+**outra** declaração. Em UTF-8 passava **por acidente** (o `tostring` não declara por padrão); em
+ISO-8859-1 — provedores legados GINFES/DSF, citados no docstring do próprio módulo — o envelope saía
+com **duas declarações** e era XML malformado:
+
+```
+ISO-8859-1 -> FALHOU: XMLSyntaxError | b'<?xml ... ISO-8859-1"?><?xml version=...'
+```
+
+Reproduzi com o código de produção antes de mexer. Correção: uma única declaração, emitida pelo lxml
+(`encoding=encoding, xml_declaration=True`). Testes novos fazem **parse** do envelope em UTF-8 e
+ISO-8859-1, em vez de procurar substring.
+
+**Teste existente ajustado, não afrouxado:** `test_declaracao_usa_o_encoding_do_provedor` exigia
+`encoding="ISO-8859-1"` com **aspas duplas** — formato que só existia por causa do defeito. Passou a
+exigir o encoding declarado **e uma única declaração**, que é o contrato correto.
+
+### Ainda relatados (sem correção)
+
+| Achado | Gravidade |
+|---|---|
+| Fail-open de `escopos: []` (lista vazia = todos os escopos) | **decisão do usuário** |
+| `de_pfx` não recusa certificado expirado; emissão não consulta `expirado` | médio |
+| `envelopar` reescreve prefixos (`nfe:`) do XML fiscal | baixo |
+| `desenvelopar` usa `errors="replace"` — pode mascarar resposta ilegível | baixo |
+| `_nfse_de_dps` engole qualquer exceção e zera base de IBS/CBS | baixo |
+| `impressao_arquivo()` diz SHA-256 do DER mas hasheia o PEM | baixo |
+
+### O que 100% de linha **não** significa
+
+Cobertura de linha não é cobertura de ramo: combinações de condição não exercitadas continuam
+possíveis. Também não prova comportamento de campo — as notas reais seguem proibidas e não foram
+enviadas. É por isso que o documento mantém a lista de achados abertos: cobertura mede o que foi
+executado, não o que está correto.
+
+---
+
+## 131. README fiel ao estado medido e limites declarados
+
+**Data:** 2026-11-28. O README ainda anunciava **212 testes / 567 testes / 85%** e "34 rotas".
+
+| Campo | Antes | Agora (medido) |
+|---|---|---|
+| Árvore de testes | "212 testes" | **2.437 testes** (soma de `--collect-only`) |
+| Status | "567 testes, cobertura 85%" | **2.437 testes, cobertura 100%** |
+| Módulos | lista de percentuais por módulo (80-100%) | cobertura de linha **100%** (10.902 statements, 0 descobertos) |
+| Migração | "526 testes; 34 rotas, 43 schemas" | **2.437 testes**; `openapi.json` gerado do app |
+
+Acrescentado ao README:
+
+- linha do **gate de CI** (`python -m scripts.check_ci` → 9/9), que faltava;
+- seção **"Limites do que está provado"** — cobertura de linha não é de ramo; **nenhuma nota real foi
+  transmitida**; achados abertos listados no documento de auditoria, inclusive o fail-open de
+  `escopos: []`.
+
+Motivo: um README que anuncia 85% quando a medição diz 100% é tão errado quanto o contrário. E anunciar
+100% sem dizer o que ele **não** cobre seria pior.
+
+---
+
+## 132. Fail-open de escopos corrigido e README sem "falta" que já existe
+
+**Data:** 2026-11-28.
+
+### Correção — `escopos: []` não concede mais tudo
+
+`app/tenants/service.py` gravava `tenant.api_key_escopos = escopos or None`. Como `deps.py` trata
+`None` como **sem restrição**, pedir **nenhum** escopo entregava **todos**: a chave mais restrita
+pedida era a mais ampla concedida.
+
+Agora:
+
+```python
+tenant.api_key_escopos = list(escopos) if escopos is not None else None
+```
+
+| Entrada | Antes | Agora |
+|---|---|---|
+| campo omitido / `None` | amplo | **amplo** (chaves legadas seguem funcionando) |
+| `[]` | **amplo** (fail-open) | **nenhum escopo** → 403 em leitura e emissão |
+| `["leitura"]` | só leitura | só leitura |
+
+`tests/test_correcoes_escopos.py` (8) fixa os quatro casos, incluindo `[]` negando `GET` **e** `POST`
+com `HTTPException` 403.
+
+### README — duas linhas de "falta" que estavam erradas
+
+O senhor apontou:
+
+```
+| Consulta de CNPJ com cache/fallback, simulação IBS/CBS | falta (Fase 3) |
+| DANFSe/DANFE, apuração, lotes, webhooks, conectores   | falta (Fases 4–9) |
+```
+
+Verifiquei por evidência, não por memória:
+
+| Item | Existe? | Prova |
+|---|---|---|
+| Consulta de CNPJ com cache e cadeia de fontes | **sim** | `GET /v1/cnpj/{cnpj}` no `openapi.json`; `app/cnpj/service.py` (100% coberto) |
+| Simulação IBS/CBS | **sim** | `POST /v1/tax/simular`, `GET /v1/tax/aliquotas`, `GET /v1/tax/classificacoes` |
+| DANFSe / DANFE / cupom / DACTE / DAMDFE / etiquetas | **sim** | `POST /v1/representacoes`; `app/danfe/*` e `app/danfse/*` |
+| Apuração | **sim** | `GET /v1/apuracoes`, `/v1/apuracoes/{id}`, `/v1/apuracoes/{id}/guia` |
+| Lotes | **sim** | `POST /v1/lotes`, `GET /v1/lotes/{id}` |
+| Webhooks | **sim** | `/v1/me/webhook`, `/v1/me/webhook/entregas` |
+| Conectores | **sim** | `/v1/integracoes/dz23/vendas`, `/v1/integracoes/brizu/atendimentos` |
+
+`openapi.json` tem **61 rotas** (o README dizia 34). As duas linhas viraram sete, cada uma com a rota e
+o módulo. O título "Fase 2 concluída, Fase 3 parcial" virou "Fases 2–4 implementadas; transmissão
+pendente de credenciamento" — porque o que falta **não** é código, é credenciamento e CSC.
+
+O que continua marcado como não pronto no README é o que de fato não está: transmissão de NF-e/NFC-e/
+CT-e/MDF-e (sem credenciamento), produção fiscal, NFP-e (fora de escopo) e MAN/DNA reais.
+
+---
+
+## 133. Certificado A1 vencido: assinatura bloqueada com 422 (não 500)
+
+**Data:** 2026-11-28. Duas decisões separadas, de propósito:
+
+| Ação | Antes | Agora |
+|---|---|---|
+| **Cadastrar** A1 vencido | aceito | **aceito** — o lojista precisa ver a saúde e o aviso na listagem; recusar o upload o deixaria sem diagnóstico |
+| **Assinar** com A1 vencido | aceito → SEFAZ rejeitaria sem apontar a causa | **bloqueado** em `abrir_para_uso`, com a data e o caminho de renovação |
+
+```
+o certificado A1 deste tenant venceu em 03/11/2026 e não pode assinar;
+envie um certificado novo em POST /v1/me/certificados
+```
+
+A tentativa frustrada entra em `certificado_usos` com `erro_tipo="CertificadoExpirado"` — sem isso, o
+operador descobriria por reclamação.
+
+### O 500 que eu teria introduzido
+
+`ErroCertificado` **não era traduzido** em lugar nenhum: nem `nfse/servico.py` nem a rota o capturavam.
+Minha guarda funcionaria e o cliente veria **500**. Adicionei handler global em `app/main.py` (cobre
+emissão, cancelamento e eventos de uma vez) devolvendo `application/problem+json` com `status: 422`,
+`origem: "CERTIFICADO"` e `retryable: false`.
+
+O teste HTTP prova pelo app real (`ASGITransport`), não só pela função.
+
+### Achado relacionado, ainda aberto
+
+`ErroDeCriptografia` (chave-mestra divergente) continua **sem** tradução — vira 500. É o mesmo padrão
+que acabei de corrigir para certificado; candidato ao próximo lote.
+
+---
+
+## 134. Envelope ilegível vira 422, piso de cobertura em 100% e a medição honesta de ramo
+
+**Data:** 2026-11-28.
+
+### `ErroDeCriptografia` → 422 (era 500)
+
+Mesmo padrão do certificado: chave-mestra trocada, banco restaurado de outro ambiente ou envelope
+corrompido. Antes escapava até o ASGI como erro de servidor; agora handler global devolve
+`application/problem+json` com `origem: "CRIPTOGRAFIA"`, `retryable: false` e a instrução de
+recadastrar certificado e segredo de webhook.
+
+O log registra **rota e tipo**, nunca a mensagem — que pode citar dado do tenant. Teste cobre isso
+(procurando o texto secreto no log e não achando).
+
+### Piso de cobertura: 90% → **100%**
+
+`pyproject.toml` tinha `fail_under = 90` justificado por "10.867 statements, 547 descobertos". Esse
+número não existe mais: hoje são 10.914 statements, **0 descobertos**. Piso em 100 trava regressão de
+linha de verdade — qualquer linha nova sem teste reprova o build.
+
+### Cobertura de **ramo**: 99% (o número honesto depois da linha)
+
+Medido com `--cov-branch` na suíte completa:
+
+```
+TOTAL   10914   0   2300   80   99%
+```
+
+| Métrica | Valor |
+|---|---|
+| Linha | **100%** (0 de 10.914) |
+| Ramo | **99%** (80 parciais de 2.300) |
+
+Os 80 ramos parciais, por arquivo: `auditor.py` 9, `etiquetas.py` 7, `mdfe.py` 7, `nfce.py` 7,
+`cli.py` 7, `cte.py` 5, `cofre.py` 4, `tax/rtc.py` 4, `a4.py` 3, `nfe.py` 3, resto ≤2.
+
+**Ramo parcial não é caminho sem teste**: é combinação de condição não exercitada (por exemplo
+`if a and b` com `a` verdadeiro e `b` falso nunca testado). Por isso o piso do CI segue em linha; o ramo
+é medido e reportado, e vira piso quando estiver em 100 também.
+
+### O que isso muda na afirmação de "10/10"
+
+Posso afirmar: linha 100%, ramo 99%, gate 9/9, suíte verde, 19 defeitos corrigidos com teste. Não posso
+afirmar 100% de ramo nem comportamento de campo — e nenhuma nota real foi transmitida.
+
+---
+
+## 135. Ramo em 100% e o código morto que virou refatoração
+
+**Data:** 2026-11-28. Medição com `--cov-branch` na suíte completa:
+
+```
+TOTAL   10907   0   2294   0   100%
+```
+
+| Métrica | Antes (§134) | **Agora** |
+|---|---|---|
+| Linha | 100% | **100%** (0 de 10.907) |
+| Ramo | 99% (80 parciais de 2.300) | **100%** (0 de 2.294) |
+| Testes | 2.452 | **2.510** (+58) |
+
+58 testes novos em 8 arquivos (`tests/test_ramos_*.py`), todos de comportamento — cada um exercita uma
+combinação de condição concreta (campo vazio × ausente, grupo sem `UF`, `qVol` ilegível, `SAN` com OID
+errado, `status=None` na DLQ, memoização de engine, etc.).
+
+### Os 2 ramos que sobraram não viraram `pragma` — viraram refatoração
+
+`src/notasbr/auditor.py::_chave_do_documento` tinha dois ramos inalcançáveis pelo fluxo público. A prova:
+`_preparar_contexto` **já** localiza o corpo (`infNFe`/`infCte`) e levanta `DocumentoNaoSuportado`
+quando não existe; `_chave_do_documento` varria a árvore **de novo** pelo mesmo nome, então o
+esgotamento do laço e o `corpo is None` eram código defensivo morto — e a varredura era O(n) duplicada.
+
+Escolha: em vez de marcar `# pragma: no cover` (como fiz em `cadastros.py:75`, onde a guarda protege um
+invariante de DV), **passar o corpo já encontrado** e apagar a segunda varredura. Menos código, sem
+trabalho duplicado, e o ramo deixou de existir em vez de ser escondido.
+
+### Piso agora cobre ramo também
+
+`pyproject.toml`: `branch = true` em `[tool.coverage.run]`. Com `fail_under = 100`, o build passa a
+exigir **linha e ramo** — uma condição nova sem teste reprova, não só uma linha nova.
+
+Efeito colateral assumido: rodar coverage de um módulo isolado (`--cov=app.tax.rtc`) agora falha o piso,
+porque o total medido é parcial. Isso é correto para o CI (que roda a suíte inteira) e explica por que
+medições por fatia passam `--cov-fail-under=0`.
+
+### O que ainda não está provado
+
+- **Homologação real**: proibida pelo senhor. Sem ela, "aprovado" é sobre o código, não sobre o serviço.
+- Comportamento em produção: nenhuma nota real transmitida; produção fiscal com zero documentos.
+- Cobertura 100% de linha e ramo não mede **qualidade da asserção** — um teste que executa o ramo e
+  afirma pouco ainda conta. A defesa é a revisão dos 58 testes, que afirmam valor, exceção ou efeito.
+
+---
+
+## 136. Laudo não aceita fatura de outro tenant; 100% de linha e ramo com piso ativo
+
+**Data:** 2026-11-28.
+
+### Correção — laudo cross-tenant
+
+`app/tax/auditoria_service.registrar` gravava `CalculoAudit` com o `invoice_id` recebido. A FK garante
+que a fatura **existe**, não que é **deste tenant**: `registrar(tenant_id=A, invoice_id=<fatura de B>)`
+criava laudo de A apontando documento de B. As leituras filtravam (`por_id`, `por_trace`,
+`do_documento`), então não havia vazamento na API — mas o dado cross-tenant ficava no banco.
+
+Agora há verificação de posse antes do `add`, com `ErroDeAuditoria` nomeando o problema. Laudo de
+simulação (sem `invoice_id`) **não paga consulta extra** — há teste que falha se `execute` for chamado
+nesse caminho.
+
+### Cobertura com o piso ativo (config, não flag)
+
+```
+TOTAL   10913   0   2298   0   100%
+Required test coverage of 100.0% reached. Total coverage: 100.00%
+```
+
+| Métrica | Valor |
+|---|---|
+| Linha | **100%** (0 de 10.913) |
+| Ramo | **100%** (0 parciais de 2.298) |
+| Suíte | verde, 0 falhas |
+
+Agora quem reprova é a **configuração**: `branch = true` + `fail_under = 100` no `pyproject.toml`. Não
+depende de alguém lembrar de passar `--cov-branch`.
+
+### Erros meus nesta fatia
+
+Escrevi os dois testes com sessão-dublê incompleta: faltava `flush`, faltava `add`, faltava
+`SimpleNamespace`/`pytest`/`uuid` no import, e o `para_dict` do laudo não tinha `"saida"`. Foram seis
+iterações até rodar — todas no teste, nenhuma no código de produção. Registro porque é o mesmo padrão
+que já me custou rodadas antes: **dublê incompleto mascara o alvo**.
+
+---
+
+## 137. Três achados menores fechados (fingerprint DER, decodificação estrita, except estreitado)
+
+**Data:** 2026-11-28. Suíte verde, cobertura de linha **e ramo** em 100% (10.919 statements, 2.298
+ramos, 0 descobertos, 0 parciais).
+
+### 1. `impressao_arquivo` agora hasheia o **DER**
+
+O docstring prometia "SHA-256 do DER" e o código hasheava o **PEM**. Consequência prática: o valor não
+batia com `openssl x509 -fingerprint -sha256`, então conferir o certificado com ferramenta externa
+falhava sem motivo aparente. Corrigido no código (não no docstring): fingerprint de certificado é DER
+por convenção.
+
+**Teste antigo ajustado, não afrouxado:** `test_impressao_arquivo_e_o_sha256_do_certificado_pem`
+afirmava explicitamente o comportamento errado ("o teste fixa o comportamento observado"). Passou a
+exigir DER **e** a negar PEM.
+
+### 2. `desenvelopar` decodifica **estrito**
+
+```
+resposta.decode(encoding, errors="replace")
+```
+
+Um acento corrompido virava `?` e a resposta passava como sucesso — texto fiscal trocado sem ninguém
+perceber. Agora `UnicodeDecodeError` vira `ErroAbrasf` com a posição do byte inválido. O fallback
+legítimo (provedor declara UTF-8 e mandou Latin-1) continua funcionando.
+
+### 3. `_nfse_de_dps` não engole mais qualquer exceção
+
+Era `except Exception: raiz_dps = None`. Qualquer erro inesperado fazia o documento seguir com base de
+IBS/CBS **zerada**, sem sinal. Agora só `XmlInvalido` cai nesse caminho.
+
+### O que deixei como está, por decisão
+
+`envelopar` reescreve prefixos (`nfe:CancelarNfseEnvio`). É XML válido e semanticamente idêntico; exigir
+prefixo literal seria provedor dependente de implementação. **Não vou mexer sem um provedor concreto
+recusando** — mudar por precaução trocaria risco teórico por regressão real. Registrado como observação,
+não como pendência.
+
+### Erros meus
+
+Sete iterações nos testes desta fatia: dublês incompletos e imports faltando (`Encoding`, `pytest`,
+`uuid`, `SimpleNamespace`), além do `para_dict` do laudo sem `"saida"`. Todas no teste; o código de
+produção passou de primeira nas três correções.
+
+---
+
+## 138. Relatório de aceite publicado
+
+**Data:** 2026-11-28. `docs/RELATORIO-FINAL.md`.
+
+O que faltava para "aprovado" não era código: era o documento que separa **medido**, **não medido** e
+**dependente de decisão**. Ele traz:
+
+1. **Evidência de estado** — cada claim com o comando e a saída: suíte exit 0, 2.516 testes, cobertura
+   `TOTAL 10919 0 ... 100%` com 2.298 ramos e 0 parciais, gate 9/9, 61 rotas, 0 commits pendentes.
+2. **Os 25 defeitos corrigidos**, com efeito prático e commit — nenhum "corrigido" mudando teste.
+3. **O que NÃO está provado** — nenhuma nota real transmitida; produção com zero documentos; cobertura
+   não mede qualidade de asserção; sem teste de carga/concorrência real; certificado de terceiro nunca
+   usado.
+4. **O que depende de decisão ou credencial** — homologação (proibida hoje), produção/credenciamento,
+   CSC da NFC-e, MAN/DNA, e a única decisão de compatibilidade em aberto (`envelopar` com prefixo).
+5. **Como reproduzir** — comandos exatos.
+6. **Assinatura** — auto-verificado pelo agente; aprovação do dono **pendente**.
+
+Não declarei "aprovado 10/10" em nome do senhor. Declarei o que tem evidência e nomeei o que não tem.
