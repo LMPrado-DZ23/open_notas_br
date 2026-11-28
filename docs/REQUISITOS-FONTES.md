@@ -15,7 +15,7 @@ execução. O que existe é código anterior aos requisitos, e ele **não** foi 
 | REQ-2 | `condominios` / `imovel.unidades` / 99.05.01 | **BLOCKED** (regra) / **PARTIAL** (estrutura) | o XSD de 24/11/2026 declara os grupos, mas o **comunicado oficial de 27/11/2026** coloca **Operações Condominiais (NT-009 item 2.15) na Release 3, em desenvolvimento** (Produção Restrita prevista 07/12/2026). Sem leiaute/regras publicados, implementar seria inventar cardinalidade |
 | REQ-3 | Anexo VIII: 110019000 / 020201 / 200046 | **BLOCKED** (regra executável) | Anexo VIII v1.02.00, Anexo B (NBS 110019000) e Anexo C (020201) obtidos. A **página oficial** avisa: "apenas um trabalho inicial, ainda em desenvolvimento" e "**NÃO HÁ REGRAS DE NEGÓCIO BASEADAS NESTE ANEXO** no Piloto RTC nem em Produção". Roteamento automático a partir dele fica bloqueado por decisão fundamentada |
 | REQ-4 | Titularidade, certificado de terceiro, procuração RFB | **PARTIAL** (fluxo) / **BLOCKED** (API) | **fluxo confirmado** no FAQ v1.5: procuração eletrônica é concedida pelo cliente no Portal de Serviços da RFB para os serviços da NFS-e, o **emitente segue sendo o outorgante** e a plataforma valida o vínculo ao alternar perfil; a funcionalidade está em produção desde 31/10/2026. O grupo de XML para notas emitidas por representante só vem na Release 3. **Sem API documentada** de consulta de vigência/revogação. O FAQ **não cita o código 00233** — não confirmado por fonte consultada |
-| REQ-5 | Contrato multitenant (tenant ≠ emitente ≠ certificado ≠ operador) | **PARTIAL** | campos existem e são usados; falta `procurador` e vínculo certificado↔estabelecimento |
+| REQ-5 | Contrato multitenant (tenant ≠ emitente ≠ certificado ≠ operador) | **PARTIAL** | tenant e certificado são distintos e há teste de isolamento entre tenants; mas **não existe** CNPJ do emitente em `Tenant` nem em `TenantFiscalConfig`, e não há modelo de procurador — o CNPJ do prestador vem do certificado (`app/nfse/servico.py:234`). Representação em Produção: **BLOCKED** |
 
 ## Verificação de código — Anexo VIII e condomínio (2026-11-28)
 
@@ -237,20 +237,61 @@ Release 3** — implementar condomínios hoje seria antecipar leiaute sem regra 
 
 ### Procuração — o que a fonte oficial confirma e o que não confirma
 
-**Confirmado** (FAQ v1.5, Tema 28): a procuração eletrônica é concedida por CPF/CNPJ no **Portal de
-Serviços da Receita Federal**, para os serviços da NFS-e; a plataforma valida o vínculo na **alternância
-de perfil**; o **emitente continua sendo o outorgante**; o procurador pode usar e-CNPJ/e-CPF ou gov.br
-(Prata/Ouro). A funcionalidade está **em produção desde 31/10/2026** e foi estendida à Produção Restrita
-no Release 2.
+**Confirmado** (FAQ v1.5, `faq-nfse-v1.5-20261123.html`, Tema 28 — busca textual em 2026-11-28:
+67 ocorrências de "procura", 5 de "outorgante"): a procuração eletrônica é concedida por CPF/CNPJ no
+**Portal de Serviços da Receita Federal**, no **serviço específico da NFS-e**; a plataforma valida o
+vínculo na **alternância de perfil**; o **emitente continua sendo o outorgante**; o procurador pode usar
+e-CNPJ/e-CPF ou gov.br (Prata/Ouro).
 
-**Não confirmado**: o FAQ **não cita o código de serviço `00233`**, e **não documenta API** para consultar
-vigência, revogação ou lista de procuradores. Portanto:
+**Data de 31/10/2026 — agora com fonte.** O FAQ **não** traz a data (0 ocorrências de "31/10/2026"). Ela
+está no comunicado oficial do Release 2 (`comunicado-release-2-20261125.html`, 2 ocorrências), que diz:
+
+> "Procuração e Alternância de Perfis — (Disponibilizado em Produção em 31/10/2026)"
+> "a funcionalidade de Procurações e Alternância de Perfis já foi disponibilizada em ambiente de
+> Produção em 31/10/2026, conforme notícia publicada [...]"
+
+Ou seja: **a capacidade existe em produção desde 31/10/2026**; o que **não** existe é API para o nosso
+sistema verificar o vínculo.
+
+**Não confirmado**: o FAQ **não cita o código de serviço `00233`** (medido: **0 ocorrências** no arquivo
+baixado) — ele pode estar no **Guia do Emissor Nacional**, que **não foi coletado**. Enquanto não houver
+esse arquivo em `sources/oficiais/` com hash no manifesto, a menção a `00233` fica `NOT_TESTED`, não
+`PASS`. O FAQ também **não documenta API** para consultar vigência, revogação ou lista de procuradores.
+Portanto:
 
 - a expressão "serviço 00233" fica registrada como **não confirmada** na fonte consultada — não será usada
   como contrato;
 - **consulta de vigência/revogação por API = `BLOCKED`** (capacidade citada no adendo, sem documentação
   oficial de endpoint);
 - o grupo de XML para nota emitida por representante **ainda não existe** no leiaute vigente (Release 3).
+
+### Lacuna estrutural do modelo (verificada no código, 2026-11-28)
+
+O sistema **não consegue provar representação em tempo de execução**, e isso não é detalhe de
+documentação — é ausência de modelo:
+
+| Verificação | Evidência |
+|---|---|
+| `Tenant` tem CNPJ? | **não** — colunas são `slug`, `nome`, `email_contato`, `status`, chaves de API (`app/db/models/tenant.py`) |
+| `TenantFiscalConfig` tem CNPJ do prestador? | **não** — tem `municipio_ibge`, `serie_dps`, `inscricao_municipal`, `cnae_principal`, `codigo_tributacao_nacional` |
+| Existe modelo de procurador/outorgante? | **não** — nenhuma tabela ou campo |
+| De onde vem o CNPJ do prestador? | **do certificado**: `documento_prestador = certificado_cnpj or ""` (`app/nfse/servico.py:234`) |
+| Há cross-check certificado × emitente declarado? | **não há o que comparar**: não existe CNPJ declarado no tenant |
+
+**Consequência para liberação:** emissão por representação em **Produção** fica `BLOCKED`, não por
+cautela genérica, mas porque o modelo não distingue *titular do certificado*, *contribuinte emitente* e
+*procurador*. Fechar isso exige decisão de produto e migração (coluna de CNPJ do emitente + modelo de
+procuração com vigência), não um `if` no serviço. Registrado como decisão pendente, não como tarefa de
+teste.
+
+O que **já** está garantido por teste (não é representação, é isolamento):
+
+| Limite | Teste |
+|---|---|
+| certificado de um tenant não abre envelope de outro | `test_cofre_envelope.py::test_envelope_de_outro_tenant_nao_abre`, `test_fase2_certificado.py::test_outro_tenant_nao_abre` |
+| certificado de outro tenant na rota dá 404 | `test_rota_certificados.py::test_certificado_de_outro_tenant_vira_404` |
+| uso de certificado não vaza histórico entre tenants | `test_certificado_usos.py::test_outro_tenant_nao_ve_historico` |
+| emissão de outro tenant não é visível | `test_fase3_emissao.py::test_emissao_de_outro_tenant_nao_e_visivel` |
 
 ### Correção obrigatória aplicada
 
