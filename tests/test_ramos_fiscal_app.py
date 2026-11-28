@@ -7,10 +7,13 @@ vazio no XML, chave nula no dicionário nem telefone inventado.
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
+from types import SimpleNamespace
 
+import pytest
 from app.cnpj.client import BrasilApiCnpj
 from app.cte.gerador import Parte, gerar
 from app.danfse.render import _quebrar
@@ -180,3 +183,85 @@ class TestMensagensSefin:
         mensagens = extrair_mensagens({"erro": "   ", "mensagens": "quebrou"})
 
         assert [m.texto() for m in mensagens] == ["quebrou"]
+
+
+class TestLaudoNaoAceitaFaturaDeOutroTenant:
+    """A FK garante que a fatura existe, não que é do tenant. Sem checagem, o laudo de A
+    apontava documento de B — leituras filtram, mas o dado cross-tenant ficava no banco."""
+
+    async def test_fatura_de_outro_tenant_e_recusada(self, monkeypatch) -> None:
+        from app.tax import auditoria_service
+
+        class SessaoSemDono:
+            def __init__(self) -> None:
+                self.adicionado = None
+
+            async def execute(self, consulta):
+                return Resultado(None)
+
+            def add(self, objeto) -> None:
+                self.adicionado = objeto
+
+            async def flush(self) -> None:
+                return None
+
+        laudo = SimpleNamespace(
+            trace_id="t",
+            versao_formato="1",
+            hash_entrada="a",
+            hash_saida="b",
+            hash_laudo="c",
+            data_emissao=None,
+            regras=[],
+            tabelas=[],
+            para_dict=lambda: {"entrada": {}, "saida": {}},
+        )
+
+        with pytest.raises(auditoria_service.ErroDeAuditoria) as erro:
+            await auditoria_service.registrar(
+                SessaoSemDono(),
+                tenant_id=uuid.uuid4(),
+                laudo=laudo,
+                invoice_id=uuid.uuid4(),
+            )
+
+        assert "não pertence ao tenant" in str(erro.value)
+
+    async def test_sem_fatura_nao_consulta_dono(self, monkeypatch) -> None:
+        """Laudo de simulação (sem fatura) não deve pagar uma consulta extra."""
+        from app.tax import auditoria_service
+
+        class SessaoQueNaoPodeExecutar:
+            async def execute(self, consulta):
+                raise AssertionError("não deveria consultar o banco sem invoice_id")
+
+            def add(self, objeto):
+                self.adicionado = objeto
+
+            async def flush(self) -> None:
+                return None
+
+        sessao = SessaoQueNaoPodeExecutar()
+        laudo = SimpleNamespace(
+            trace_id="t",
+            versao_formato="1",
+            hash_entrada="a",
+            hash_saida="b",
+            hash_laudo="c",
+            data_emissao=None,
+            regras=[],
+            tabelas=[],
+            para_dict=lambda: {"entrada": {}, "saida": {}},
+        )
+
+        await auditoria_service.registrar(sessao, tenant_id=uuid.uuid4(), laudo=laudo)
+
+        assert getattr(sessao, "adicionado", None) is not None
+
+
+class Resultado:
+    def __init__(self, valor):
+        self._valor = valor
+
+    def scalar_one_or_none(self):
+        return self._valor

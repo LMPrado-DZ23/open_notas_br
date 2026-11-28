@@ -6395,3 +6395,43 @@ medições por fatia passam `--cov-fail-under=0`.
 - Comportamento em produção: nenhuma nota real transmitida; produção fiscal com zero documentos.
 - Cobertura 100% de linha e ramo não mede **qualidade da asserção** — um teste que executa o ramo e
   afirma pouco ainda conta. A defesa é a revisão dos 58 testes, que afirmam valor, exceção ou efeito.
+
+---
+
+## 136. Laudo não aceita fatura de outro tenant; 100% de linha e ramo com piso ativo
+
+**Data:** 2026-11-28.
+
+### Correção — laudo cross-tenant
+
+`app/tax/auditoria_service.registrar` gravava `CalculoAudit` com o `invoice_id` recebido. A FK garante
+que a fatura **existe**, não que é **deste tenant**: `registrar(tenant_id=A, invoice_id=<fatura de B>)`
+criava laudo de A apontando documento de B. As leituras filtravam (`por_id`, `por_trace`,
+`do_documento`), então não havia vazamento na API — mas o dado cross-tenant ficava no banco.
+
+Agora há verificação de posse antes do `add`, com `ErroDeAuditoria` nomeando o problema. Laudo de
+simulação (sem `invoice_id`) **não paga consulta extra** — há teste que falha se `execute` for chamado
+nesse caminho.
+
+### Cobertura com o piso ativo (config, não flag)
+
+```
+TOTAL   10913   0   2298   0   100%
+Required test coverage of 100.0% reached. Total coverage: 100.00%
+```
+
+| Métrica | Valor |
+|---|---|
+| Linha | **100%** (0 de 10.913) |
+| Ramo | **100%** (0 parciais de 2.298) |
+| Suíte | verde, 0 falhas |
+
+Agora quem reprova é a **configuração**: `branch = true` + `fail_under = 100` no `pyproject.toml`. Não
+depende de alguém lembrar de passar `--cov-branch`.
+
+### Erros meus nesta fatia
+
+Escrevi os dois testes com sessão-dublê incompleta: faltava `flush`, faltava `add`, faltava
+`SimpleNamespace`/`pytest`/`uuid` no import, e o `para_dict` do laudo não tinha `"saida"`. Foram seis
+iterações até rodar — todas no teste, nenhuma no código de produção. Registro porque é o mesmo padrão
+que já me custou rodadas antes: **dublê incompleto mascara o alvo**.
