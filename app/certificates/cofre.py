@@ -190,8 +190,14 @@ class CertificadoA1:
         )
 
     def impressao_arquivo(self) -> str:
-        """SHA-256 do DER do certificado, para deduplicar uploads."""
-        return hashlib.sha256(self._cert_pem).hexdigest()
+        """SHA-256 do **DER** do certificado, para deduplicar uploads.
+
+        Antes hasheava o PEM, que é a mesma informação com cabeçalho e base64: o valor não batia
+        com o fingerprint que `openssl x509 -fingerprint` mostra, então comparar com ferramenta
+        externa falhava sem motivo aparente.
+        """
+        der = x509.load_pem_x509_certificate(self._cert_pem).public_bytes(Encoding.DER)
+        return hashlib.sha256(der).hexdigest()
 
     # -- uso -----------------------------------------------------------
     def ssl_context(self) -> ssl.SSLContext:

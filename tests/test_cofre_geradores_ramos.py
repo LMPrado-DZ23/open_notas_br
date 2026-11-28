@@ -194,16 +194,19 @@ class TestAberturaDoPfx:
         certificado = CertificadoA1.de_pfx(gerar_pfx(apenas_cn=True, cnpj=None), SENHA)
         assert certificado.cnpj is None
 
-    def test_impressao_arquivo_e_o_sha256_do_certificado_pem(self) -> None:
-        # O docstring fala em "SHA-256 do DER", mas a implementação hasheia o PEM
-        # (`_cert_pem`). O teste fixa o comportamento observado; a divergência entre
-        # docstring e código está no relatório da auditoria.
+    def test_impressao_arquivo_e_o_sha256_do_certificado_der(self) -> None:
+        # Corrigido na §137: o docstring prometia DER e o código hasheava o PEM, então o valor não
+        # batia com `openssl x509 -fingerprint -sha256`. O teste passou a fixar o contrato correto.
         certificado = CertificadoA1.de_pfx(gerar_pfx(), SENHA)
         _, certificados = certificado.material_para_assinatura()
+        der = x509.load_pem_x509_certificate(certificados[0].encode("ascii")).public_bytes(
+            Encoding.DER
+        )
 
+        assert certificado.impressao_arquivo() == hashlib.sha256(der).hexdigest()
         assert (
             certificado.impressao_arquivo()
-            == hashlib.sha256(certificados[0].encode("ascii")).hexdigest()
+            != hashlib.sha256(certificados[0].encode("ascii")).hexdigest()
         )
         # Dois certificados distintos não compartilham impressão.
         outro = CertificadoA1.de_pfx(gerar_pfx(), SENHA)

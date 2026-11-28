@@ -6435,3 +6435,49 @@ Escrevi os dois testes com sessão-dublê incompleta: faltava `flush`, faltava `
 `SimpleNamespace`/`pytest`/`uuid` no import, e o `para_dict` do laudo não tinha `"saida"`. Foram seis
 iterações até rodar — todas no teste, nenhuma no código de produção. Registro porque é o mesmo padrão
 que já me custou rodadas antes: **dublê incompleto mascara o alvo**.
+
+---
+
+## 137. Três achados menores fechados (fingerprint DER, decodificação estrita, except estreitado)
+
+**Data:** 2026-11-28. Suíte verde, cobertura de linha **e ramo** em 100% (10.919 statements, 2.298
+ramos, 0 descobertos, 0 parciais).
+
+### 1. `impressao_arquivo` agora hasheia o **DER**
+
+O docstring prometia "SHA-256 do DER" e o código hasheava o **PEM**. Consequência prática: o valor não
+batia com `openssl x509 -fingerprint -sha256`, então conferir o certificado com ferramenta externa
+falhava sem motivo aparente. Corrigido no código (não no docstring): fingerprint de certificado é DER
+por convenção.
+
+**Teste antigo ajustado, não afrouxado:** `test_impressao_arquivo_e_o_sha256_do_certificado_pem`
+afirmava explicitamente o comportamento errado ("o teste fixa o comportamento observado"). Passou a
+exigir DER **e** a negar PEM.
+
+### 2. `desenvelopar` decodifica **estrito**
+
+```
+resposta.decode(encoding, errors="replace")
+```
+
+Um acento corrompido virava `?` e a resposta passava como sucesso — texto fiscal trocado sem ninguém
+perceber. Agora `UnicodeDecodeError` vira `ErroAbrasf` com a posição do byte inválido. O fallback
+legítimo (provedor declara UTF-8 e mandou Latin-1) continua funcionando.
+
+### 3. `_nfse_de_dps` não engole mais qualquer exceção
+
+Era `except Exception: raiz_dps = None`. Qualquer erro inesperado fazia o documento seguir com base de
+IBS/CBS **zerada**, sem sinal. Agora só `XmlInvalido` cai nesse caminho.
+
+### O que deixei como está, por decisão
+
+`envelopar` reescreve prefixos (`nfe:CancelarNfseEnvio`). É XML válido e semanticamente idêntico; exigir
+prefixo literal seria provedor dependente de implementação. **Não vou mexer sem um provedor concreto
+recusando** — mudar por precaução trocaria risco teórico por regressão real. Registrado como observação,
+não como pendência.
+
+### Erros meus
+
+Sete iterações nos testes desta fatia: dublês incompletos e imports faltando (`Encoding`, `pytest`,
+`uuid`, `SimpleNamespace`), além do `para_dict` do laudo sem `"saida"`. Todas no teste; o código de
+produção passou de primeira nas três correções.

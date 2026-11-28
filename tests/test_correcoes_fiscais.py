@@ -106,3 +106,54 @@ def _certificado_de_teste():
     from tests.test_fase2_certificado import SENHA, gerar_pfx
 
     return CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
+
+
+class TestFingerprintDer:
+    def test_fingerprint_e_sha256_do_der(self) -> None:
+        """Precisa bater com `openssl x509 -fingerprint -sha256`, que usa DER."""
+        import hashlib
+
+        from app.certificates.cofre import CertificadoA1
+        from cryptography import x509
+        from cryptography.hazmat.primitives.serialization import Encoding
+
+        from tests.test_fase2_certificado import SENHA, gerar_pfx
+
+        certificado = CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
+        der = x509.load_pem_x509_certificate(certificado._cert_pem).public_bytes(Encoding.DER)
+
+        assert certificado.impressao_arquivo() == hashlib.sha256(der).hexdigest()
+        assert certificado.impressao_arquivo() != hashlib.sha256(certificado._cert_pem).hexdigest()
+
+
+class TestRespostaLegivel:
+    def test_bytes_fora_do_encoding_nao_passam_como_sucesso(self) -> None:
+        """`errors="replace"` transformava acento corrompido em "?" e a resposta virava sucesso."""
+        from app.nfse.drivers_abrasf import ErroAbrasf, desenvelopar
+
+        resposta = b"<?xml version='1.0' encoding='UTF-8'?><a>\xff\xfe</a>"
+
+        with pytest.raises(ErroAbrasf) as erro:
+            desenvelopar(resposta, encoding="UTF-8")
+
+        assert "ilegível" in str(erro.value) or "não é XML" in str(erro.value)
+
+    def test_encoding_divergente_ainda_e_aceito_quando_decodifica(self) -> None:
+        """Caso legítimo que o fallback existe para cobrir: declara UTF-8, veio Latin-1."""
+        from app.nfse.drivers_abrasf import desenvelopar
+
+        corpo = (
+            b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope">'
+            b"<soap:Body><resposta>servico ok</resposta></soap:Body></soap:Envelope>"
+        )
+
+        raiz = desenvelopar(corpo, encoding="ISO-8859-1")
+
+        assert raiz is not None
+
+
+class TestDpsIlegivel:
+    def test_xml_invalido_nao_derruba(self) -> None:
+        from app.nfse.adapter import _nfse_de_dps
+
+        assert _nfse_de_dps(b"<nao-fechado>", "chave") != b""

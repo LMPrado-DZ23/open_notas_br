@@ -87,9 +87,17 @@ def desenvelopar(
     try:
         raiz = etree.fromstring(resposta)
     except etree.XMLSyntaxError:
-        # Provedor legado pode responder com encoding declarado diferente do real.
+        # Provedor legado pode responder com encoding declarado diferente do real. Decodifica
+        # **estrito**: com `errors="replace"` um acento corrompido virava "?" e a resposta passava
+        # como sucesso — texto fiscal trocado sem ninguém perceber.
         try:
-            raiz = etree.fromstring(resposta.decode(encoding, errors="replace").encode())
+            texto = resposta.decode(encoding)
+        except UnicodeDecodeError as exc:
+            raise ErroAbrasf(
+                f"resposta ilegível em {encoding}: {exc.reason} na posição {exc.start}"
+            ) from exc
+        try:
+            raiz = etree.fromstring(texto.encode())
         except etree.XMLSyntaxError as exc:
             raise ErroAbrasf(f"resposta não é XML: {exc}") from exc
 
