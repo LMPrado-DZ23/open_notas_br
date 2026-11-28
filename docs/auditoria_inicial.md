@@ -6481,3 +6481,25 @@ não como pendência.
 Sete iterações nos testes desta fatia: dublês incompletos e imports faltando (`Encoding`, `pytest`,
 `uuid`, `SimpleNamespace`), além do `para_dict` do laudo sem `"saida"`. Todas no teste; o código de
 produção passou de primeira nas três correções.
+
+---
+
+## 138. Relatório de aceite publicado
+
+**Data:** 2026-11-28. `docs/RELATORIO-FINAL.md`.
+
+O que faltava para "aprovado" não era código: era o documento que separa **medido**, **não medido** e
+**dependente de decisão**. Ele traz:
+
+1. **Evidência de estado** — cada claim com o comando e a saída: suíte exit 0, 2.516 testes, cobertura
+   `TOTAL 10919 0 ... 100%` com 2.298 ramos e 0 parciais, gate 9/9, 61 rotas, 0 commits pendentes.
+2. **Os 25 defeitos corrigidos**, com efeito prático e commit — nenhum "corrigido" mudando teste.
+3. **O que NÃO está provado** — nenhuma nota real transmitida; produção com zero documentos; cobertura
+   não mede qualidade de asserção; sem teste de carga/concorrência real; certificado de terceiro nunca
+   usado.
+4. **O que depende de decisão ou credencial** — homologação (proibida hoje), produção/credenciamento,
+   CSC da NFC-e, MAN/DNA, e a única decisão de compatibilidade em aberto (`envelopar` com prefixo).
+5. **Como reproduzir** — comandos exatos.
+6. **Assinatura** — auto-verificado pelo agente; aprovação do dono **pendente**.
+
+Não declarei "aprovado 10/10" em nome do senhor. Declarei o que tem evidência e nomeei o que não tem.
