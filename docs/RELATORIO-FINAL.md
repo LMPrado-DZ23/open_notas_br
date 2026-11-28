@@ -2,7 +2,7 @@
 
 **Data:** 2026-11-28 (rev. 2 — ciclo de continuidade)
 **Branch:** `main` (sincronizada com `origin`, 0 commits pendentes)
-**HEAD no fechamento deste ciclo:** `e04d17d` + este commit de relatório
+**HEAD no fechamento deste ciclo:** `a8d520d` (CI **success**; suíte reexecutada no HEAD: `TOTAL 10965 0 2304 0 100%`, exit 0)
 **Escopo do pedido:** "100% finalizado e testado, comprovado e aprovado 10/10; pode usar meu certificado
 digital, mas **proibido enviar notas fiscais reais** — é só para testes".
 
