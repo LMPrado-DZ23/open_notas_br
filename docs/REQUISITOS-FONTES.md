@@ -1,6 +1,6 @@
 # Matriz de requisitos — Adendo 3 (evidências oficiais)
 
-**Data:** 2026-11-27 · **Agente:** dsh · **Base:** branch `work/auditoria-e-fase-a`
+**Data:** 2026-11-28 (rev. 2) · **Agente:** dsh · **Base:** `main` @ `5129712` + reconciliações
 **Manifesto:** [`sources/manifest.yaml`](../sources/manifest.yaml)
 
 Estados possíveis: `PASS` · `PARTIAL` · `NOT_TESTED` · `BLOCKED`.
@@ -11,11 +11,53 @@ execução. O que existe é código anterior aos requisitos, e ele **não** foi 
 
 | REQ | Tema | Estado | Por quê |
 |---|---|---|---|
-| REQ-1 | XSD NT-009 (2026-11-24) + `indDest` | **PARTIAL** | **fonte obtida** em 2026-11-27: `esquemas-xsd-producao-restrita-20261124.zip` (sha256 `1ca83c1a…`) declara `finNFSe`, `indDest`, `vAjusteBC`. Falta adotar o schema, documentar a regra de `indDest` e validar (implementação não feita) |
+| REQ-1 | XSD NT-009 (2026-11-24) + `indDest` | **PARTIAL** | **fonte obtida e conferida** (15/15 hashes batem). O contrato **não** foi aplicado ao runtime: a validação de XSD da suíte usa `tests/fixtures/schemas/nfse-1.01/`, cuja procedência é o projeto OpenAC e que difere do oficial em 3 arquivos (seção seguinte). `indDest` não documentado; não-regressão nos dois leiautes não provada |
 | REQ-2 | `condominios` / `imovel.unidades` / 99.05.01 | **BLOCKED** (regra) / **PARTIAL** (estrutura) | o XSD de 24/11/2026 declara os grupos, mas o **comunicado oficial de 27/11/2026** coloca **Operações Condominiais (NT-009 item 2.15) na Release 3, em desenvolvimento** (Produção Restrita prevista 07/12/2026). Sem leiaute/regras publicados, implementar seria inventar cardinalidade |
 | REQ-3 | Anexo VIII: 110019000 / 020201 / 200046 | **BLOCKED** (regra executável) | Anexo VIII v1.02.00, Anexo B (NBS 110019000) e Anexo C (020201) obtidos. A **página oficial** avisa: "apenas um trabalho inicial, ainda em desenvolvimento" e "**NÃO HÁ REGRAS DE NEGÓCIO BASEADAS NESTE ANEXO** no Piloto RTC nem em Produção". Roteamento automático a partir dele fica bloqueado por decisão fundamentada |
 | REQ-4 | Titularidade, certificado de terceiro, procuração RFB | **PARTIAL** (fluxo) / **BLOCKED** (API) | **fluxo confirmado** no FAQ v1.5: procuração eletrônica é concedida pelo cliente no Portal de Serviços da RFB para os serviços da NFS-e, o **emitente segue sendo o outorgante** e a plataforma valida o vínculo ao alternar perfil; a funcionalidade está em produção desde 31/10/2026. O grupo de XML para notas emitidas por representante só vem na Release 3. **Sem API documentada** de consulta de vigência/revogação. O FAQ **não cita o código 00233** — não confirmado por fonte consultada |
 | REQ-5 | Contrato multitenant (tenant ≠ emitente ≠ certificado ≠ operador) | **PARTIAL** | campos existem e são usados; falta `procurador` e vínculo certificado↔estabelecimento |
+
+## Divergência medida: fixtures de teste × pacote oficial de 2026-11-24
+
+Medido em 2026-11-28, arquivo a arquivo, `sha256` dos dois lados.
+
+**Procedência dos fixtures:** `tests/fixtures/schemas/nfse-1.01/ORIGEM.md` declara que os XSD vieram do
+projeto aberto **OpenAC.Net.NFSe.Nacional**, não do pacote `gov.br`. Isso não é erro por si — mas é
+motivo para **não** tratar validação de XSD como prova de conformidade com o leiaute oficial.
+
+| Arquivo | Oficial (2026-11-24) | Fixture | Situação |
+|---|---|---|---|
+| `DPS_v1.01.xsd` | `fe45e5250a48` | `fe45e5250a48` | **igual** |
+| `NFSe_v1.01.xsd` | `af0bd2d8c50a` | `af0bd2d8c50a` | **igual** |
+| `CNC_v1.00.xsd` | `7032188bb6f1` | `7032188bb6f1` | **igual** |
+| `tiposCnc_v1.00.xsd` | `af606b731782` | `af606b731782` | **igual** |
+| `evento_v1.01.xsd` | `986d0a1c4d27` | `986d0a1c4d27` | **igual** |
+| `pedRegEvento_v1.01.xsd` | `e90b6816d29c` | `e90b6816d29c` | **igual** |
+| `tiposComplexos_v1.01.xsd` | `e8e09d525574` (112.500 B) | `3e72f4d443df` (116.412 B) | **diverge** |
+| `tiposSimples_v1.01.xsd` | `830ea116c34d` (68.035 B) | `e20074f552b2` (74.210 B) | **diverge** |
+| `xmldsig-core-schema.xsd` | `49848f732663` | `8c9792a056ae` | **diverge** (mesmos nomes de elemento) |
+
+Diferença de conteúdo nos dois primeiros (elementos exclusivos):
+
+| Arquivo | Só no oficial | Só no fixture |
+|---|---|---|
+| `tiposComplexos` | `NFNFS`, `NFSeMun`, `TCDocDedRed`, `TCInfoDedRed`, `TCListaDocDedRed`, `TCRTCInfoReeRepRes` | `TCDocAjusteBC`, `TCInfoAjusteBC`, `TCListaDocAjusteBC`, `TCEnderImovel`, **`TCRTCCobrancaCondominio`**, **`TCRTCDescontoCondominio`** |
+| `tiposSimples` | `TSIdeDedRed`, `TSNumDocImport`, `TSNumRegExport`, `TSRTCTpReeRepRes` | `TSAjusteBCLocImoveis`, `TSDec15V2Neg`, `TSNCM`, `TSNumContCambio`, `TSNumDUE`, `TSNumDUIMP` |
+
+**Consequência para os estados deste documento:**
+
+1. Validação XSD na suíte roda contra o **fixture**, não contra o pacote oficial. Um `PASS` de "valida no
+   XSD" significa "valida no fixture" — e três arquivos do fixture não são o oficial de 24/11.
+2. O fixture contém `TCRTCCobrancaCondominio`/`TCRTCDescontoCondominio`, que o pacote oficial **não**
+   contém. Isso **não** autoriza implementar operações condominiais: reforça o `BLOCKED` de REQ-2 —
+   tipo em XSD de terceiro não é contrato vigente.
+3. Adotar o pacote oficial exige, nesta ordem: (a) registrar os hashes (feito), (b) conferir
+   `import`/`include`, namespace e versão, (c) mapear o leiaute e a data de aplicabilidade, (d) validar
+   **os dois cenários de leiaute** que o código suporta, (e) só então trocar o fixture. **Não troquei
+   nada**: substituir agora mudaria o resultado de testes sem saber qual leiaute a SEFIN aplica hoje.
+
+**Estado:** REQ-1 permanece **PARTIAL** — fonte íntegra e conferida, contrato **não** aplicado ao
+runtime, não-regressão nos dois leiautes não provada.
 
 ## Detalhe por requisito
 
@@ -25,7 +67,7 @@ execução. O que existe é código anterior aos requisitos, e ele **não** foi 
 |---|---|
 | Página oficial "Documentação atual" (acesso 2026-11-27) | oferece `esquemas-xsd-v1.01-20260209.zip` — **2026-02-09** |
 | Página oficial "Arquivos dos esquemas XSD" (NFS-e via) | oferece `schemas_v1-01_atualizado.zip` (Via, v1.01) |
-| Link para pacote NT-009 / 2026-11-24 | **não existe** nas duas páginas |
+| Pacote oficial NT-009 / 2026-11-24 | **obtido e versionado**: `sources/oficiais/esquemas-xsd-producao-restrita-20261124.zip`, sha256 `1ca83c1a…` (reconferido em 2026-11-28) |
 | `grep` nos XSD oficiais 1.01 baixados | `finNFSe` 0 · `vAjusteBC` 0 · `indDest` 0 |
 | `grep` no manual ADN v1.1 (2026-11-03, 5 páginas) | `NT-009` 0 · `indDest` 0 |
 | XSD do repositório × oficial | **diferentes**: `DPS_v1.01.xsd` repo `678 B` / `c7dab363…`; oficial `691 B` / `fe45e525…` |
