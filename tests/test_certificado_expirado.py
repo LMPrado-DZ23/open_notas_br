@@ -131,3 +131,48 @@ class TestHandlerHttp:
         assert corpo["origem"] == "CERTIFICADO"
         assert "venceu em 01/01/2026" in corpo["detail"]
         assert corpo["retryable"] is False
+
+
+class TestEnvelopeIlegivel:
+    """Chave-mestra divergente ou envelope corrompido: 422 com instrução, não 500."""
+
+    async def test_erro_de_criptografia_vira_422_no_app(self) -> None:
+        from app.core.crypto import ErroDeCriptografia
+        from app.main import criar_app
+        from httpx import ASGITransport, AsyncClient
+
+        app = criar_app()
+
+        @app.get("/_teste/cripto")
+        async def _rota() -> None:
+            raise ErroDeCriptografia("envelope vazio ou truncado")
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as cliente:
+            resposta = await cliente.get("/_teste/cripto")
+
+        assert resposta.status_code == 422
+        corpo = resposta.json()
+        assert corpo["origem"] == "CRIPTOGRAFIA"
+        assert "chave-mestra" in corpo["detail"]
+        assert corpo["retryable"] is False
+
+    async def test_log_nao_carrega_o_texto_da_excecao(self, caplog) -> None:
+        """O log registra rota e tipo — nunca a mensagem, que pode citar dado do tenant."""
+        import logging
+
+        from app.core.crypto import ErroDeCriptografia
+        from app.main import criar_app
+        from httpx import ASGITransport, AsyncClient
+
+        app = criar_app()
+
+        @app.get("/_teste/cripto2")
+        async def _rota() -> None:
+            raise ErroDeCriptografia("conteudo-secreto-nao-pode-vazar")
+
+        with caplog.at_level(logging.ERROR):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
+                await c.get("/_teste/cripto2")
+
+        assert "envelope_ilegivel" in caplog.text
+        assert "conteudo-secreto-nao-pode-vazar" not in caplog.text

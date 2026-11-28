@@ -31,6 +31,7 @@ from app.api.v1.router import router as v1_router
 from app.certificates.cofre import ErroCertificado
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings, validar_ambiente_de_execucao
+from app.core.crypto import ErroDeCriptografia
 from app.core.errors import de_http_exception, validacao
 from app.core.logging import configurar_logging
 from app.core.redis import fechar_redis
@@ -274,6 +275,34 @@ def criar_app() -> FastAPI:
                 "status": 422,
                 "detail": str(exc),
                 "origem": "CERTIFICADO",
+                "retryable": False,
+            },
+            media_type="application/problem+json",
+        )
+
+    @app.exception_handler(ErroDeCriptografia)
+    async def _envelope_ilegivel(request: Request, exc: ErroDeCriptografia) -> JSONResponse:
+        """Envelope selado com outra chave-mestra (ou corrompido) é 422, não 500.
+
+        Acontece em restauração de backup em outro ambiente e em troca de chave sem re-selar. É
+        problema de configuração do tenant: erro de servidor esconderia a instrução de correção.
+        """
+        logger.error(
+            "envelope_ilegivel",
+            extra={"rota": request.url.path, "tipo": type(exc).__name__},
+        )
+        return JSONResponse(
+            status_code=422,
+            content={
+                "type": "https://opennotas.dev/errors/criptografia",
+                "title": "Credencial selada ilegível",
+                "status": 422,
+                "detail": (
+                    "não foi possível abrir a credencial selada deste tenant; "
+                    "se a chave-mestra foi trocada ou o banco restaurado de outro ambiente, "
+                    "recadastre o certificado e o segredo de webhook"
+                ),
+                "origem": "CRIPTOGRAFIA",
                 "retryable": False,
             },
             media_type="application/problem+json",

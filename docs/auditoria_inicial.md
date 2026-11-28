@@ -6301,3 +6301,50 @@ O teste HTTP prova pelo app real (`ASGITransport`), não só pela função.
 
 `ErroDeCriptografia` (chave-mestra divergente) continua **sem** tradução — vira 500. É o mesmo padrão
 que acabei de corrigir para certificado; candidato ao próximo lote.
+
+---
+
+## 134. Envelope ilegível vira 422, piso de cobertura em 100% e a medição honesta de ramo
+
+**Data:** 2026-11-28.
+
+### `ErroDeCriptografia` → 422 (era 500)
+
+Mesmo padrão do certificado: chave-mestra trocada, banco restaurado de outro ambiente ou envelope
+corrompido. Antes escapava até o ASGI como erro de servidor; agora handler global devolve
+`application/problem+json` com `origem: "CRIPTOGRAFIA"`, `retryable: false` e a instrução de
+recadastrar certificado e segredo de webhook.
+
+O log registra **rota e tipo**, nunca a mensagem — que pode citar dado do tenant. Teste cobre isso
+(procurando o texto secreto no log e não achando).
+
+### Piso de cobertura: 90% → **100%**
+
+`pyproject.toml` tinha `fail_under = 90` justificado por "10.867 statements, 547 descobertos". Esse
+número não existe mais: hoje são 10.914 statements, **0 descobertos**. Piso em 100 trava regressão de
+linha de verdade — qualquer linha nova sem teste reprova o build.
+
+### Cobertura de **ramo**: 99% (o número honesto depois da linha)
+
+Medido com `--cov-branch` na suíte completa:
+
+```
+TOTAL   10914   0   2300   80   99%
+```
+
+| Métrica | Valor |
+|---|---|
+| Linha | **100%** (0 de 10.914) |
+| Ramo | **99%** (80 parciais de 2.300) |
+
+Os 80 ramos parciais, por arquivo: `auditor.py` 9, `etiquetas.py` 7, `mdfe.py` 7, `nfce.py` 7,
+`cli.py` 7, `cte.py` 5, `cofre.py` 4, `tax/rtc.py` 4, `a4.py` 3, `nfe.py` 3, resto ≤2.
+
+**Ramo parcial não é caminho sem teste**: é combinação de condição não exercitada (por exemplo
+`if a and b` com `a` verdadeiro e `b` falso nunca testado). Por isso o piso do CI segue em linha; o ramo
+é medido e reportado, e vira piso quando estiver em 100 também.
+
+### O que isso muda na afirmação de "10/10"
+
+Posso afirmar: linha 100%, ramo 99%, gate 9/9, suíte verde, 19 defeitos corrigidos com teste. Não posso
+afirmar 100% de ramo nem comportamento de campo — e nenhuma nota real foi transmitida.

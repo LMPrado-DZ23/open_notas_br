@@ -145,8 +145,10 @@ concurrency = ["greenlet", "thread"]
 
 [tool.coverage.report]
 # Piso de cobertura do projeto. Medido em 2026-11-28, com `concurrency = greenlet`:
-# total 95% (10.867 statements, 547 descobertos), 83 de 176 arquivos em 100%.
-# O piso fica em 90 para travar regressão sem exigir o impossível.
-fail_under = 90
+# linha 100% (10.914 statements, 0 descobertos) e ramo 99% (2.300 ramos, 80 parciais).
+# O piso em 100 trava regressão de linha: hoje não há linha sem teste, e uma linha nova sem teste
+# reprova o build. Cobertura de ramo é medida no CI (`--cov-branch`) e reportada, mas ainda não é
+# piso — 80 ramos parciais são combinações de condição, não caminhos sem teste.
+fail_under = 100
 show_missing = true
 exclude_also = ["if TYPE_CHECKING:", "pragma: no cover"]
