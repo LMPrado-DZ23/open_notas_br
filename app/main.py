@@ -28,6 +28,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api.v1 import health
 from app.api.v1.router import router as v1_router
+from app.certificates.cofre import ErroCertificado
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings, validar_ambiente_de_execucao
 from app.core.errors import de_http_exception, validacao
@@ -255,6 +256,26 @@ def criar_app() -> FastAPI:
                 "retryable": True,
             },
             headers={"Retry-After": str(max(1, int(exc.retry_after_s)))},
+            media_type="application/problem+json",
+        )
+
+    @app.exception_handler(ErroCertificado)
+    async def _certificado_invalido(request: Request, exc: ErroCertificado) -> JSONResponse:
+        """Certificado vencido ou ilegível é 422, não 500.
+
+        Sem isto, `abrir_para_uso` levantando `ErroCertificado` virava erro de servidor — e o lojista
+        não tinha como saber que o problema era o certificado dele.
+        """
+        return JSONResponse(
+            status_code=422,
+            content={
+                "type": "https://opennotas.dev/errors/certificado",
+                "title": "Certificado A1 inválido",
+                "status": 422,
+                "detail": str(exc),
+                "origem": "CERTIFICADO",
+                "retryable": False,
+            },
             media_type="application/problem+json",
         )
 

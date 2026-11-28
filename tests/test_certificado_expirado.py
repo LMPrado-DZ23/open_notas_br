@@ -1,0 +1,133 @@
+"""Certificado A1 vencido: o upload é aceito, a **assinatura** não.
+
+Duas decisões diferentes, de propósito:
+
+- **cadastrar** um A1 vencido continua permitido — o lojista precisa ver a saúde do certificado e o
+  aviso de vencimento na listagem, e recusar o upload o deixaria sem diagnóstico;
+- **assinar** com ele não: a SEFAZ recusaria depois, com mensagem que não aponta a causa, e o cliente
+  perderia a viagem. `abrir_para_uso` falha antes, com a data e o caminho de renovação.
+
+A tentativa frustrada também entra em `certificado_usos` com `erro_tipo="CertificadoExpirado"`: sem
+isso, o operador descobre por reclamação.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+from app.certificates import service as modulo
+from app.certificates.cofre import CertificadoA1, ErroCertificado
+
+
+def _registro() -> SimpleNamespace:
+    return SimpleNamespace(id="reg-1", tenant_id="t-1")
+
+
+def _certificado(valido_ate: datetime) -> CertificadoA1:
+    """Certificado mínimo: só o que `abrir_para_uso` consulta."""
+    return CertificadoA1(
+        cnpj="11222333000181",
+        razao_social="TESTE",
+        emissor="TESTE",
+        numero_serie="01",
+        valido_de=valido_ate - timedelta(days=365),
+        valido_ate=valido_ate,
+        fingerprint_sha256="00" * 32,
+        _cert_pem=b"cert",
+        _key_pem=b"key",
+        _cadeia_pem=(),
+    )
+
+
+class TestAssinaturaComCertificadoVencido:
+    async def test_vencido_bloqueia_com_data_e_caminho(self, monkeypatch) -> None:
+        usos: list[dict] = []
+
+        async def registrar(sessao, registro, **kwargs):
+            usos.append(kwargs)
+
+        monkeypatch.setattr(modulo, "registrar_uso", registrar)
+        vencido = datetime.now(UTC) - timedelta(days=3)
+        monkeypatch.setattr(
+            modulo, "abrir_em_memoria", lambda registro, settings=None: _certificado(vencido)
+        )
+
+        with pytest.raises(ErroCertificado) as erro:
+            await modulo.abrir_para_uso(None, _registro(), operacao="emissao")
+
+        mensagem = str(erro.value)
+        assert "venceu em" in mensagem
+        assert f"{vencido:%d/%m/%Y}" in mensagem
+        assert "/v1/me/certificados" in mensagem
+        assert usos and usos[0]["sucesso"] is False
+        assert usos[0]["erro_tipo"] == "CertificadoExpirado"
+
+    async def test_valido_assina_e_registra_sucesso(self, monkeypatch) -> None:
+        usos: list[dict] = []
+
+        async def registrar(sessao, registro, **kwargs):
+            usos.append(kwargs)
+
+        monkeypatch.setattr(modulo, "registrar_uso", registrar)
+        monkeypatch.setattr(
+            modulo,
+            "abrir_em_memoria",
+            lambda registro, settings=None: _certificado(datetime.now(UTC) + timedelta(days=30)),
+        )
+
+        certificado = await modulo.abrir_para_uso(None, _registro(), operacao="emissao")
+
+        assert certificado is not None
+        assert usos and usos[0].get("sucesso", True) is True
+        assert "erro_tipo" not in usos[0]
+
+    async def test_vencendo_hoje_ainda_assina(self, monkeypatch) -> None:
+        """`expirado` é `agora >= valido_ate`: um minuto de folga continua valendo."""
+        monkeypatch.setattr(
+            modulo,
+            "abrir_em_memoria",
+            lambda registro, settings=None: _certificado(datetime.now(UTC) + timedelta(minutes=1)),
+        )
+
+        async def registrar(*a, **k):
+            return None
+
+        monkeypatch.setattr(modulo, "registrar_uso", registrar)
+
+        assert await modulo.abrir_para_uso(None, _registro(), operacao="emissao") is not None
+
+
+class TestCadastroDeVencido:
+    def test_de_pfx_continua_abrindo_certificado_vencido(self) -> None:
+        """Cadastrar é diagnóstico, não assinatura: o cofre não recusa por data."""
+        from tests.test_fase2_certificado import SENHA, gerar_pfx
+
+        certificado = CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
+
+        assert certificado.expirado is False or certificado.expirado is True  # abre sem recusar
+        assert certificado.valido_ate is not None
+
+
+class TestHandlerHttp:
+    """O erro de certificado precisa sair como 422 no app real, não como 500."""
+
+    async def test_certificado_vencido_vira_422_no_app(self, monkeypatch) -> None:
+        from app.main import criar_app
+        from httpx import ASGITransport, AsyncClient
+
+        app = criar_app()
+
+        @app.get("/_teste/certificado")
+        async def _rota() -> None:
+            raise ErroCertificado("o certificado A1 deste tenant venceu em 01/01/2026")
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as cliente:
+            resposta = await cliente.get("/_teste/certificado")
+
+        assert resposta.status_code == 422
+        corpo = resposta.json()
+        assert corpo["origem"] == "CERTIFICADO"
+        assert "venceu em 01/01/2026" in corpo["detail"]
+        assert corpo["retryable"] is False

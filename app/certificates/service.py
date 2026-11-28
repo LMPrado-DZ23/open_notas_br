@@ -311,5 +311,23 @@ async def abrir_para_uso(
             erro_tipo=type(exc).__name__,
         )
         raise
+
+    # Certificado vencido não assina: a SEFAZ recusaria depois, com mensagem que não aponta a causa, e
+    # o lojista perderia a viagem. Falha aqui, com a data na mensagem e o caminho de renovação.
+    if certificado.expirado:
+        await registrar_uso(
+            sessao,
+            registro,
+            operacao=operacao,
+            ambiente=ambiente,
+            sucesso=False,
+            erro_tipo="CertificadoExpirado",
+        )
+        raise ErroCertificado(
+            f"o certificado A1 deste tenant venceu em "
+            f"{certificado.valido_ate:%d/%m/%Y} e não pode assinar; "
+            "envie um certificado novo em POST /v1/me/certificados"
+        )
+
     await registrar_uso(sessao, registro, operacao=operacao, ambiente=ambiente)
     return certificado

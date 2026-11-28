@@ -6268,3 +6268,36 @@ pendente de credenciamento" — porque o que falta **não** é código, é crede
 
 O que continua marcado como não pronto no README é o que de fato não está: transmissão de NF-e/NFC-e/
 CT-e/MDF-e (sem credenciamento), produção fiscal, NFP-e (fora de escopo) e MAN/DNA reais.
+
+---
+
+## 133. Certificado A1 vencido: assinatura bloqueada com 422 (não 500)
+
+**Data:** 2026-11-28. Duas decisões separadas, de propósito:
+
+| Ação | Antes | Agora |
+|---|---|---|
+| **Cadastrar** A1 vencido | aceito | **aceito** — o lojista precisa ver a saúde e o aviso na listagem; recusar o upload o deixaria sem diagnóstico |
+| **Assinar** com A1 vencido | aceito → SEFAZ rejeitaria sem apontar a causa | **bloqueado** em `abrir_para_uso`, com a data e o caminho de renovação |
+
+```
+o certificado A1 deste tenant venceu em 03/11/2026 e não pode assinar;
+envie um certificado novo em POST /v1/me/certificados
+```
+
+A tentativa frustrada entra em `certificado_usos` com `erro_tipo="CertificadoExpirado"` — sem isso, o
+operador descobriria por reclamação.
+
+### O 500 que eu teria introduzido
+
+`ErroCertificado` **não era traduzido** em lugar nenhum: nem `nfse/servico.py` nem a rota o capturavam.
+Minha guarda funcionaria e o cliente veria **500**. Adicionei handler global em `app/main.py` (cobre
+emissão, cancelamento e eventos de uma vez) devolvendo `application/problem+json` com `status: 422`,
+`origem: "CERTIFICADO"` e `retryable: false`.
+
+O teste HTTP prova pelo app real (`ASGITransport`), não só pela função.
+
+### Achado relacionado, ainda aberto
+
+`ErroDeCriptografia` (chave-mestra divergente) continua **sem** tradução — vira 500. É o mesmo padrão
+que acabei de corrigir para certificado; candidato ao próximo lote.
