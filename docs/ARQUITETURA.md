@@ -111,6 +111,35 @@ As fixtures são **sintéticas e geradas por código** (`tests/construir.py`), n
 XML gravado em disco. Gerar por código garante que a chave, o `cDV` e os totais
 sejam sempre coerentes, e deixa a mutação de um caso explícita.
 
+## Segurança, tenancy e isolamento (verificado em 2026-11-28)
+
+Cada linha é um limite **demonstrado por teste**, com o mecanismo e a limitação declarada. Cobertura de
+100% não substitui esta tabela: ela diz que o código executou, não que o limite existe.
+
+| Limite | Mecanismo | Teste que demonstra | Limitação conhecida |
+|---|---|---|---|
+| tenant vem da **credencial**, nunca do corpo | `app/api/deps.py` `tenant_atual` resolve o tenant pela `X-API-Key`; nenhuma rota aceita `tenant_id` de entrada | testes de rota (401 sem chave; 403 de escopo) | — |
+| **escopos** de chave | `deps.py:51`: `GET`/`HEAD`/`OPTIONS` exigem `leitura`, o resto exige `emissao`; `None` = sem restrição (chave legada), `[]` = nenhum | `tests/test_correcoes_escopos.py` (4 casos) | **grosseiro por desenho**: é por método HTTP, não por recurso; não existe `documentos:ler` |
+| **IDOR** em documentos, XML/PDF, eventos, apuração, certificados, DLQ, lotes | toda consulta filtra por `tenant_id` da credencial | ~40 testes `*de_outro_tenant*` (404/422 em vez de dado) | — |
+| certificado **selado por tenant** | AES-256-GCM com `aad_do_tenant`; envelope de um tenant não abre em outro | `test_cofre_envelope.py`, `test_fase2_certificado.py` | — |
+| **rotação / expiração / revogação** de API key | `app/tenants/service.py`: rotação gera nova e limpa revogação; expiração comparada em UTC; revogação por carimbo | `tests/test_chave_expira_revoga.py` | revogação não afeta outro tenant (testado), mas não há histórico de chaves antigas |
+| **rate limit** ativo | `app/main.py:181` registra `MiddlewareRateLimit` com `ArmazenamentoRedis` | `tests/test_ratelimit_instalado.py` (429 na terceira requisição) | **fail-open** documentado: Redis fora permite em vez de bloquear; com N instâncias a cota real é N×limite |
+| **circuit breaker** por autorizador e operação | `app/nfse/resiliencia.py`: chave `sefaz:52:autorizacao`, `municipio:5200258:emitir` — **sem tenant na chave** | `tests/test_resiliencia*.py` | estado é **compartilhado** entre tenants de propósito (o autorizador é o mesmo); sem estado cross-tenant vazando dado |
+| **DLQ** e replay | rota `POST /v1/admin/dlq/{id}/replay` com `exigir_admin`; replay duplo e item descartado recusados | `tests/test_dlq.py` (8 testes) | a trilha é a **própria linha** da DLQ (status/tentativas); não há identidade de operador, só token de admin |
+| **segredos fora de log** | redação de campos sensíveis no logging | `tests/test_logging_redacao.py` | — |
+| **métricas sem PII**, cardinalidade controlada | rótulos são template de rota, autorizador, resultado — **nunca** tenant, chave ou CNPJ | `tests/test_metricas_alertas.py` | — |
+| **exportação** isolada | export filtra por tenant | `tests/test_exportacao_tenant.py` | — |
+| **runbooks** correspondem ao deploy | `docs/runbooks/` + `ops/observability/` | um ensaio ao vivo (worker parado → alerta → resolvido) | os demais runbooks **não** foram exercitados ao vivo; estão marcados como tal |
+
+### O que esta tabela **não** prova
+
+- **Não houve pentest.** Todos os limites acima são autoavaliação por teste; nenhum foi tentado por
+  terceiro.
+- **Representação por procuração** não é provada em tempo de execução: o modelo não guarda CNPJ do
+  emitente nem vínculo de procurador (`docs/REQUISITOS-FONTES.md`, lacuna estrutural). Emissão por
+  representação em produção: `BLOCKED`.
+- Concorrência multi-processo não foi testada; idempotência foi verificada com um processo por vez.
+
 ## O que mudaria com transmissão
 
 A camada de transporte entraria ao lado de `auditor`, não dentro das regras:

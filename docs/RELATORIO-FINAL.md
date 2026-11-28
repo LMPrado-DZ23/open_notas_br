@@ -1,7 +1,8 @@
 # Relatório de aceite — open_notas_br
 
-**Data:** 2026-11-28
-**Branch:** `work/auditoria-e-fase-a` (sincronizada com `origin`, 0 commits pendentes)
+**Data:** 2026-11-28 (rev. 2 — ciclo de continuidade)
+**Branch:** `main` (sincronizada com `origin`, 0 commits pendentes)
+**HEAD no fechamento deste ciclo:** `e04d17d` + este commit de relatório
 **Escopo do pedido:** "100% finalizado e testado, comprovado e aprovado 10/10; pode usar meu certificado
 digital, mas **proibido enviar notas fiscais reais** — é só para testes".
 
@@ -15,14 +16,19 @@ digital, mas **proibido enviar notas fiscais reais** — é só para testes".
 | Claim | Comando | Resultado literal |
 |---|---|---|
 | Suíte verde | `python -m pytest -q` | exit **0**, 0 `F`, 0 `E` |
-| Testes | `pytest --collect-only -q` | **2.516** |
-| Cobertura de linha | `pytest --cov=app --cov=src/notasbr` | `TOTAL 10919 0 ... 100%` |
-| Cobertura de ramo | idem, com `branch = true` no `pyproject.toml` | `2298 ramos, 0 parciais` → **100%** |
+| Testes | `pytest --collect-only -q` | **2.527** |
+| Cobertura de linha | `pytest --cov=app --cov=src/notasbr` | `TOTAL 10965 0 ... 100%` |
+| Cobertura de ramo | idem, com `branch = true` no `pyproject.toml` | `2304 ramos, 0 parciais` → **100%** |
 | Piso de cobertura | config, não flag | `fail_under = 100`, `branch = true` |
 | Gate de CI | `python -m scripts.check_ci` | **9/9** (lint, formatação, tipos, segredos, deps, contrato OpenAPI, 115 XSD conferem, integridade dos XSD, schema da DPS) |
 | Contrato HTTP | `openapi.json` gerado do app | **61 rotas** |
 | Sincronismo | `git log -1 HEAD` × `git log -1 origin/...` | mesmos SHA, **0 pendentes** |
-| **CI no GitHub** | `gh run view <id>` | run 46167568663: **success**, jobs *Testes e lint* e *Contrato e schemas oficiais* |
+| **CI no GitHub** | `gh run list --branch main` | HEAD `e04d17d`: **success** (*Testes e lint* + *Contrato e schemas oficiais*) |
+| `alembic check` | `python -m alembic check` | `No new upgrade operations detected`; head **0015** |
+| Alertas Prometheus | `promtool check rules` / `promtool test rules` | **7 rules found** / **SUCCESS** (12 casos) |
+| Coleção Postman | `python -m scripts.gerar_postman` | regerada, **sem diff** — em sincronia com o OpenAPI |
+| Fontes oficiais | `hashlib.sha256` sobre `sources/oficiais/` | **15/15** hashes batem com o manifesto |
+| **Benchmark mock** | `python -m scripts.benchmark_mock` | n=50, p50 **219,6 ms**, p95 **337,1 ms** → **alvo de 300 ms NÃO atingido** |
 
 Cobertura de **linha e ramo em 100%** significa: não há statement nem condição sem execução em teste,
 com o piso imposto pela configuração. Significa **também** que o número não pode ser melhorado — só
@@ -123,6 +129,38 @@ python -m scripts.check_ci
 ```
 
 ---
+
+## 5.1 O que este ciclo de continuidade mudou
+
+| Commit | Mudança | Evidência |
+|---|---|---|
+| `7b44596` | contagem de testes reconciliada (README 2.518 → 2.527); painel regenerado (1.566 → 2.527); data fixa removida do gerador do painel; quatro níveis de ambiente separados no README e aqui | `scripts/gerar_painel` roda com `date.today()`; `alembic check` sem drift |
+| `8d1bd38` | matriz e este relatório passam a citar a **evidência verificada no banco** (`xml_autorizado` 9.567 B com `<cStat>100</cStat>`, 2026-11-25 23:21 UTC) e por que o XML não é versionado | consulta SQL registrada em `docs/MATRIZ-COBERTURA.md` |
+| `788013d` | 15/15 hashes revalidados; `REQUISITOS-FONTES` corrigido (dizia que o pacote de 24/11 não existia); **divergência XSD fixture × oficial registrada** (3 de 9 arquivos) | tabela hash a hash em `docs/REQUISITOS-FONTES.md` |
+| `8b13eb0` | Anexo VIII e condomínio verificados por código: 0 ocorrências em `app/`/`src/`; `200046` presente no catálogo mas **não** usado como regra | `grep` + consulta ao catálogo |
+| `2857421` | procuração: data de 31/10/2026 **com fonte** (comunicado Release 2); `00233` medido em 0 ocorrências no FAQ → `NOT_TESTED`; **lacuna estrutural do modelo** documentada | `app/nfse/servico.py:234`; campos de `Tenant`/`TenantFiscalConfig` |
+| `e04d17d` | matriz: níveis de teste e visão por documento (geração, XSD+procedência, assinatura, transmissão, consulta, eventos, contingência, PDF, ambiente, bloqueio externo, modo) | `app/nfe/gerador.py:59` (`mod="55"`); docstring de `/v1/transportes` |
+
+### O que continua **não** provado (atualizado)
+
+- **Nenhuma emissão em Produção.** L3 (Produção Restrita, 25/11/2026) tem evidência no banco, não versionada.
+- **Benchmark mock fora do alvo**: p95 337 ms > 300 ms, medido nesta máquina, 1 processo, com assinatura
+  XMLDSig real. Não é tempo de autorização fiscal (sem rede, sem SEFIN).
+- **Sem pentest**; sem teste de carga concorrente multi-processo; sem ensaio de restore ao vivo.
+- **Representação por procuração**: `BLOCKED` por ausência de modelo (não guarda CNPJ do emitente).
+- **XSD**: a suíte valida contra fixture de terceiro (OpenAC); 3 arquivos divergem do pacote oficial.
+
+## 5.2 Próximos passos, por prioridade
+
+| # | Passo | Por que primeiro | Depende de |
+|---|---|---|---|
+| 1 | Adotar o XSD oficial de 24/11 no lugar do fixture de terceiro, validando **os dois leiautes** | hoje "valida no XSD" significa "valida no fixture"; 3 arquivos divergem | trabalho local + decisão de leiaute |
+| 2 | Modelo de emitente e procuração (CNPJ do emitente + vínculo com vigência) | sem isso, representação em produção não pode ser liberada | decisão de produto + migração |
+| 3 | Corrigir p95 do mock (337 ms → <300 ms) ou revisar o alvo com número | alvo de produto declarado e não atingido | trabalho local |
+| 4 | Ensaio de restore e dos 6 runbooks restantes | são o que transforma runbook em procedimento | ambiente local |
+| 5 | Credenciamento NF-e/CT-e/MDF-e e CSC da NFC-e | único caminho para sair de "homologação real de status" | SEFAZ/UF + certificado do emitente |
+| 6 | Autorizar transmissão em Produção Restrita para NF-e/CT-e/MDF-e | prova o serviço, não só o código | autorização humana + credenciamento |
+| 7 | Pentest externo | nenhuma autoavaliação substitui | terceiro contratado |
 
 ## 6. Assinatura
 
