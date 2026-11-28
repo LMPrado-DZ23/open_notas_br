@@ -22,6 +22,7 @@ digital, mas **proibido enviar notas fiscais reais** — é só para testes".
 | Gate de CI | `python -m scripts.check_ci` | **9/9** (lint, formatação, tipos, segredos, deps, contrato OpenAPI, 115 XSD conferem, integridade dos XSD, schema da DPS) |
 | Contrato HTTP | `openapi.json` gerado do app | **61 rotas** |
 | Sincronismo | `git log -1 HEAD` × `git log -1 origin/...` | mesmos SHA, **0 pendentes** |
+| **CI no GitHub** | `gh run view <id>` | run 46167568663: **success**, jobs *Testes e lint* e *Contrato e schemas oficiais* |
 
 Cobertura de **linha e ramo em 100%** significa: não há statement nem condição sem execução em teste,
 com o piso imposto pela configuração. Significa **também** que o número não pode ser melhorado — só
