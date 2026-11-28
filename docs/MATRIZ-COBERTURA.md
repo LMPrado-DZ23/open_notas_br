@@ -17,6 +17,40 @@ Cada célula diz **o que existe** e **qual prova sustenta**. Prova não é opini
 **Nunca** leia ✅ teste como homologação. Teste prova contrato de software; homologação prova
 aceitação do autorizador — são níveis diferentes e o projeto os reporta separados.
 
+**Nunca** leia ✅ PDF como emissão fiscal: DANFE/DANFSe/cupom/DACTE/DAMDFE são **representação** de um
+documento que já existe — não criam obrigação fiscal.
+
+**Nunca** leia ✅ consulta de status como autorização de nota: `cStat 107` prova que o **serviço**
+responde, não que uma nota foi autorizada.
+
+## Níveis de teste (não confundir)
+
+| Nível | O que significa | Nunca confundir com |
+|---|---|---|
+| **unitário** | função isolada, sem I/O | nada |
+| **mock** | fluxo completo com transporte falso determinístico | homologação |
+| **Produção Restrita** (`tpAmb=2`) | chamada **real** ao autorizador em ambiente de teste | produção |
+| **homologação real** | aceite em ambiente de homologação do autorizador, com resposta registrada | produção |
+| **Produção** (`tpAmb=1`) | emissão fiscal válida | qualquer um acima |
+
+## Visão por documento
+
+| Documento | Geração XML | XSD (versão · procedência) | Assinatura | Transmissão | Consulta | Cancelamento/eventos | Contingência | PDF | Nível máximo exercitado | Bloqueio externo |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **NFS-e** nacional | ✅ | v1.01 · fixture OpenAC (3 de 9 arquivos divergem do oficial de 24/11 — ver `docs/REQUISITOS-FONTES.md`) | ✅ XMLDSig RSA-SHA256 | ✅ **real** 25/11/2026 | ✅ | ✅ evento aceito (25/11) | ❌ não prevista no padrão | ✅ DANFSe | **homologação real (Produção Restrita)** | produção: habilitação municipal + certificado de produção |
+| **NFS-e** municipal (ABRASF) | ✅ RPS/lote | 1.0/2.01/2.02/2.03/2.06 · declarado, **sem XSD do município** | ✅ | 🔒 **sem cliente SOAP municipal** | 🔒 | 🔒 | ❌ | ✅ | **mock** | contrato + URL + leiaute por município |
+| **NF-e** 4.00 | ✅ | 4.00 · fixture (115 XSD conferidos por SHA-256) | ✅ RSA-SHA1 (fixo no XSD) | 🔒 módulo pronto, **sem chamada** | ✅ **real** `cStat 107` (GO/ES/SC/TO/MT) | 🔒 | ❌ | ✅ DANFE | **homologação real só no status** | credenciamento SEFAZ-GO por emitente/UF |
+| **NFC-e** 65 | ❌ `mod="55"` fixo | 4.00 (mesmo leiaute) | — | 🔒 | 🔒 | 🔒 | ❌ | ✅ cupom (representação) | **PDF apenas** | CSC/`idToken` + QR + contingência definidos pela UF |
+| **CT-e** 4.00 | ✅ | 4.00 · fixture | ✅ | 🔒 módulo pronto, **sem rota que transmita** | ✅ **real** `cStat 107` (SVRS) e `236` por script | ✅ XML de evento testado; envio 🔒 | ❌ | ✅ DACTE | **homologação real só no status** | credenciamento + certificado por UF |
+| **MDF-e** 3.00 | ✅ | 3.00 · fixture | ✅ | 🔒 módulo pronto, **sem rota que transmita** | ✅ **real** `cStat 107` (SVRS) | 🔒 | ❌ | ✅ DAMDFE | **homologação real só no status** | credenciamento + certificado por UF |
+
+**Como ler a coluna de transmissão:** "módulo pronto" = existe código testado que monta e envia o
+envelope, mas **nenhuma rota da API o expõe** ou falta credencial. Isso é `PARTIAL`, nunca `PASS`.
+
+**Modo de operação:** as capacidades acima são idênticas em auto-hospedado e hospedado — não há código
+exclusivo do serviço (ver `docs/MODOS-DE-OPERACAO.md`). O modo hospedado exige, além disso, os itens
+listados em `docs/ONBOARDING-HOSPEDADO.md`, que **não** são cobertos por esta matriz.
+
 ## NFS-e (padrão nacional, DPS → SEFIN)
 
 | Operação | Estado | Prova | Ambiente validado |
