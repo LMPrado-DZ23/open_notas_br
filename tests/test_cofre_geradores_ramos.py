@@ -136,7 +136,7 @@ class TestRaizesDoSistema:
             raise OSError("repositório de certificados indisponível")
 
         contexto = ssl.create_default_context()
-        monkeypatch.setattr(ssl, "enum_certificates", loja_quebrada)
+        monkeypatch.setattr(ssl, "enum_certificates", loja_quebrada, raising=False)
 
         assert _carregar_raizes_do_sistema(contexto) == 0
 
@@ -147,6 +147,7 @@ class TestRaizesDoSistema:
             ssl,
             "enum_certificates",
             lambda _store: [(der, "x509_asn", True), (der, "PEM", True)],
+            raising=False,
         )
 
         # Só a entrada x509_asn conta; a PEM é pulada pelo `continue`.
@@ -158,6 +159,7 @@ class TestRaizesDoSistema:
             ssl,
             "enum_certificates",
             lambda _store: [(b"isto-nao-e-um-certificado-der", "x509_asn", True)],
+            raising=False,
         )
 
         # Comportamento: uma raiz malformada do SO é pulada, e a contagem é zero.
