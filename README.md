@@ -187,7 +187,7 @@ open_notas_br/
 │   ├── batches/ webhooks/    # Fase 5
 │   └── integrations/{dz23,brizu}/  # Fase 6
 ├── src/notasbr/              # biblioteca de auditoria de XML (sem dependências)
-├── tests/                    # 2.437 testes
+├── tests/                    # 2.510 testes
 ├── docs/                     # arquitetura, decisões, escopo, referências, roadmap
 └── openapi.json              # contrato gerado do FastAPI
 ```
@@ -310,8 +310,8 @@ Esta seção existe para não haver dúvida sobre o que está pronto.
 | Área | Evidência |
 |---|---|
 | `docker compose up` sobe API, worker, PostgreSQL e Redis | 4 containers `healthy`, `/health` 200 |
-| **2.437 testes** passando, cobertura total **100%** | `pytest --cov=app --cov=src/notasbr` |
-| Cobertura de linha em **100%** (10.902 statements, 0 descobertos) | `pytest --cov=app --cov=src/notasbr --cov-report=term-missing`; 94 de 176 arquivos em 100% antes da varredura final, hoje todos |
+| **2.510 testes** passando, cobertura de linha **e ramo** em 100% | `pytest --cov=app --cov=src/notasbr` |
+| Cobertura de **linha e ramo em 100%** (10.907 statements, 2.294 ramos, 0 descobertos / 0 parciais) | `pytest --cov=app --cov=src/notasbr --cov-report=term-missing`; `branch = true` e `fail_under = 100` no `pyproject.toml` |
 | Fluxo fim-a-fim mockado | `python -m scripts.demo_e2e` → **18/18 verificações** |
 | Cofre A1 AES-256-GCM, assinatura XMLDSig | testes de cifra/decifra e validação de assinatura |
 | Webhook HMAC-SHA256 com retry/backoff | receptor real recebeu e validou a assinatura |
@@ -374,7 +374,7 @@ existe** — nunca PDF incompleto.
 - Migração inicial com as 9 tabelas, sem drift (`alembic check`).
 - Multi-tenant com API key, rotação, isolamento e configuração fiscal por município.
 - Worker ARQ com batimento e healthcheck próprio.
-- 2.437 testes passando; `openapi.json` gerado do app.
+- 2.510 testes passando; `openapi.json` gerado do app.
 
 **Caminho real da emissão (Fases 2–4 implementadas; transmissão pendente de credenciamento)**
 

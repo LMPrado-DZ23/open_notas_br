@@ -6348,3 +6348,50 @@ Os 80 ramos parciais, por arquivo: `auditor.py` 9, `etiquetas.py` 7, `mdfe.py` 7
 
 Posso afirmar: linha 100%, ramo 99%, gate 9/9, suíte verde, 19 defeitos corrigidos com teste. Não posso
 afirmar 100% de ramo nem comportamento de campo — e nenhuma nota real foi transmitida.
+
+---
+
+## 135. Ramo em 100% e o código morto que virou refatoração
+
+**Data:** 2026-11-28. Medição com `--cov-branch` na suíte completa:
+
+```
+TOTAL   10907   0   2294   0   100%
+```
+
+| Métrica | Antes (§134) | **Agora** |
+|---|---|---|
+| Linha | 100% | **100%** (0 de 10.907) |
+| Ramo | 99% (80 parciais de 2.300) | **100%** (0 de 2.294) |
+| Testes | 2.452 | **2.510** (+58) |
+
+58 testes novos em 8 arquivos (`tests/test_ramos_*.py`), todos de comportamento — cada um exercita uma
+combinação de condição concreta (campo vazio × ausente, grupo sem `UF`, `qVol` ilegível, `SAN` com OID
+errado, `status=None` na DLQ, memoização de engine, etc.).
+
+### Os 2 ramos que sobraram não viraram `pragma` — viraram refatoração
+
+`src/notasbr/auditor.py::_chave_do_documento` tinha dois ramos inalcançáveis pelo fluxo público. A prova:
+`_preparar_contexto` **já** localiza o corpo (`infNFe`/`infCte`) e levanta `DocumentoNaoSuportado`
+quando não existe; `_chave_do_documento` varria a árvore **de novo** pelo mesmo nome, então o
+esgotamento do laço e o `corpo is None` eram código defensivo morto — e a varredura era O(n) duplicada.
+
+Escolha: em vez de marcar `# pragma: no cover` (como fiz em `cadastros.py:75`, onde a guarda protege um
+invariante de DV), **passar o corpo já encontrado** e apagar a segunda varredura. Menos código, sem
+trabalho duplicado, e o ramo deixou de existir em vez de ser escondido.
+
+### Piso agora cobre ramo também
+
+`pyproject.toml`: `branch = true` em `[tool.coverage.run]`. Com `fail_under = 100`, o build passa a
+exigir **linha e ramo** — uma condição nova sem teste reprova, não só uma linha nova.
+
+Efeito colateral assumido: rodar coverage de um módulo isolado (`--cov=app.tax.rtc`) agora falha o piso,
+porque o total medido é parcial. Isso é correto para o CI (que roda a suíte inteira) e explica por que
+medições por fatia passam `--cov-fail-under=0`.
+
+### O que ainda não está provado
+
+- **Homologação real**: proibida pelo senhor. Sem ela, "aprovado" é sobre o código, não sobre o serviço.
+- Comportamento em produção: nenhuma nota real transmitida; produção fiscal com zero documentos.
+- Cobertura 100% de linha e ramo não mede **qualidade da asserção** — um teste que executa o ramo e
+  afirma pouco ainda conta. A defesa é a revisão dos 58 testes, que afirmam valor, exceção ou efeito.
