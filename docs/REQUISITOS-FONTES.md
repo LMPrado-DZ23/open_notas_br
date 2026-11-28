@@ -17,6 +17,23 @@ execução. O que existe é código anterior aos requisitos, e ele **não** foi 
 | REQ-4 | Titularidade, certificado de terceiro, procuração RFB | **PARTIAL** (fluxo) / **BLOCKED** (API) | **fluxo confirmado** no FAQ v1.5: procuração eletrônica é concedida pelo cliente no Portal de Serviços da RFB para os serviços da NFS-e, o **emitente segue sendo o outorgante** e a plataforma valida o vínculo ao alternar perfil; a funcionalidade está em produção desde 31/10/2026. O grupo de XML para notas emitidas por representante só vem na Release 3. **Sem API documentada** de consulta de vigência/revogação. O FAQ **não cita o código 00233** — não confirmado por fonte consultada |
 | REQ-5 | Contrato multitenant (tenant ≠ emitente ≠ certificado ≠ operador) | **PARTIAL** | campos existem e são usados; falta `procurador` e vínculo certificado↔estabelecimento |
 
+## Verificação de código — Anexo VIII e condomínio (2026-11-28)
+
+Checagem por `grep` no código de produção e por consulta ao catálogo, para sustentar os estados
+`BLOCKED` de REQ-2 e REQ-3 com fato, não com declaração.
+
+| Verificação | Resultado |
+|---|---|
+| `110019000`, `020201`, `99.05.01` em `app/` e `src/` | **0 ocorrências** — nenhum roteamento, rejeição ou fallback depende deles |
+| `condomin` / `99.05.01` em `app/` e `src/` | **0 ocorrências** — não há regra operacional de condomínio |
+| Catálogo `cClassTrib` (`app/tax/data/classificacoes_ibscbs.json`, 168 entradas) | `200046` **presente** ("Operações com bens imóveis", vigência 2026-01-01); `110019000` e `020201` **ausentes** |
+| Uso de `200046` como regra | nenhum: o catálogo é dado de consulta (`GET /v1/tax/classificacoes`), não decide rota nem rejeita documento |
+
+**Conclusão:** os códigos do Anexo VIII permanecem **conteúdo informativo**. `200046` existir no catálogo
+não o transforma em regra: nada no fluxo de emissão o consulta para decidir comportamento. REQ-3 segue
+`BLOCKED` como regra executável e os tipos de condomínio do fixture de XSD (ver seção seguinte) não são
+contrato vigente.
+
 ## Divergência medida: fixtures de teste × pacote oficial de 2026-11-24
 
 Medido em 2026-11-28, arquivo a arquivo, `sha256` dos dois lados.
