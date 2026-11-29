@@ -10,7 +10,7 @@ existir do lado do PyPI: publicar exige conta, 2FA e configuração que **só o 
 | `pyproject.toml` com `name`, `version`, `description`, `license`, `readme`, `classifiers`, `requires-python` | ✅ |
 | Ambiente `pypi` no GitHub com **required reviewer** (`LMPrado-DZ23`) | ✅ criado via API |
 | Versão ancorada no manifesto do release-please (`0.2.0` → próxima) | ✅ |
-| Workflow de publicação | ⛔ **não existe** — ver abaixo |
+| Workflow de publicação | ✅ **existe e está desligado** — job `publish` em `release-please.yml`, atrás da variável `PUBLICAR_PYPI` |
 
 ## Passo 1 — registrar o pending publisher no PyPI
 
@@ -35,31 +35,30 @@ Em <https://pypi.org/manage/account/publishing/> (login com 2FA):
 4. Rodar o job de ensaio (abaixo) e conferir `https://test.pypi.org/project/notasbr/`.
 5. `pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ notasbr`
 
-## Passo 3 — só então adicionar o job de publicação
+## Passo 3 — ligar o job de publicação (já existe)
 
-Acrescentar ao `.github/workflows/release-please.yml`:
+O job `publish` está em `.github/workflows/release-please.yml` e **não roda por acidente**: depende de
+`vars.PUBLICAR_PYPI == 'true'` **e** de o release-please ter criado um release de verdade.
 
-```yaml
-  publish:
-    needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
-    runs-on: ubuntu-latest
-    environment: pypi            # pausa e exige aprovação do reviewer
-    permissions:
-      id-token: write            # OIDC: sem token, sem segredo
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python -m pip install build
-      - run: python -m build
-      - uses: pypa/gh-action-pypi-publish@release/v1
-        # NÃO configure PYPI_API_TOKEN: o OIDC dispensa token e não há segredo para vazar.
+Para ligar, na ordem:
+
+```bash
+# ensaio no TestPyPI
+gh variable set PYPI_ENVIRONMENT       --body testpypi
+gh variable set PYPI_REPOSITORY_URL    --body https://test.pypi.org/legacy/
+gh variable set PUBLICAR_PYPI          --body true
+gh workflow run release-please.yml --ref main
+
+# produção (depois do ensaio verde)
+gh variable set PYPI_ENVIRONMENT       --body pypi
+gh variable set PYPI_REPOSITORY_URL    --body https://upload.pypi.org/legacy/
 ```
 
-Para o ensaio no TestPyPI, duplicar o job com `environment: testpypi` e, no passo de publish,
-`with: repository-url: https://test.pypi.org/legacy/`.
+O job usa `permissions: id-token: write` e `pypa/gh-action-pypi-publish@release/v1`: **nenhum token é
+criado**. O `environment` pausa no reviewer configurado (hoje `LMPrado-DZ23`), então nada publica sem
+aprovação.
+
+Para desligar: `gh variable delete PUBLICAR_PYPI`.
 
 ## Passo 4 — mergear o PR de release
 
