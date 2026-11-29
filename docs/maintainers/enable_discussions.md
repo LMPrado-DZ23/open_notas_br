@@ -9,16 +9,34 @@ Issue serve para **defeito reproduzível** e **proposta com escopo**. Dúvida de
 "alguém já integrou com Y" e ideia crua não cabem em issue — e, sem canal, viram issue vaga que ninguém
 consegue triar. Discussions separa os dois fluxos.
 
+## O que já foi feito (2026-11-29, via API)
+
+| Item | Estado |
+|---|---|
+| Discussions habilitado | ✅ `has_discussions = true` |
+| Post de boas-vindas em Announcements | ✅ [discussion #9](https://github.com/LMPrado-DZ23/open_notas_br/discussions/9) |
+| Reduzir para 3 categorias | ⛔ **só pela interface** — `deleteDiscussionCategory` não existe na API do GitHub |
+| Fixar o post de boas-vindas | ⛔ **só pela interface** — `pinDiscussion` também não existe na API |
+
+Ou seja: o que a API permite está feito; o resto são três cliques.
+
+## O que falta (manual, ~2 minutos)
+
+1. **Remover 3 categorias**: Discussions → ícone de lápis ao lado da categoria → *Delete*. Manter apenas
+   **Announcements**, **Q&A** e **Ideas**. Não dá por API — a mutation não existe. Se a interface recusar
+   a exclusão, é porque a categoria já tem discussão: mova ou apague a discussão antes.
+2. **Fixar o post de boas-vindas**: abrir a discussion #9 → menu `...` → *Pin discussion*.
+
 ## Passo a passo (interface do GitHub)
 
 1. Abra `https://github.com/LMPrado-DZ23/open_notas_br`.
 2. **Settings** → seção **Features** → marque **Discussions**.
 3. Confirme em `https://github.com/LMPrado-DZ23/open_notas_br/discussions`.
 
-## Categorias recomendadas
+## Categorias (as 6 padrão já existem; manter 3)
 
-Crie em **Discussions → categorias** (ícone de lápis). A ordem importa: as três primeiras são as que a
-pessoa vê ao abrir.
+O GitHub cria 6 categorias por padrão: Announcements, General, Ideas, Polls, Q&A e Show and tell. A ordem
+importa: as três que ficam são as que a pessoa vê ao abrir.
 
 | Categoria | Formato | Uso |
 |---|---|---|
