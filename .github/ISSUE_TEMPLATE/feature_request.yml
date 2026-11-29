@@ -9,6 +9,25 @@ body:
       description: Descreva a situação real, não a solução.
     validations:
       required: true
+
+  - type: textarea
+    id: solucao
+    attributes:
+      label: Solução proposta
+      description: O que você gostaria que existisse. Se for endpoint, esboce o contrato.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas consideradas
+      description: >
+        O que já existe hoje no projeto para esse problema, e por que não resolve. Se hoje não existe nada,
+        diga isso — evita propor o que já está em `docs/ROADMAP.md`.
+    validations:
+      required: true
+
   - type: textarea
     id: fonte
     attributes:
@@ -19,10 +38,39 @@ body:
         e fica isolada até alguém confirmar.
     validations:
       required: false
+
+  - type: dropdown
+    id: tenancy
+    attributes:
+      label: A mudança afeta multi-tenancy?
+      description: >
+        Toda consulta neste projeto filtra por `tenant_id` vindo da credencial. Uma proposta que exija
+        dado compartilhado entre tenants, ou que leia `tenant_id` do corpo da requisição, precisa dizer
+        isso aqui.
+      options:
+        - "Não — é por tenant, sem estado compartilhado"
+        - "Sim — exige estado compartilhado entre tenants (explique abaixo)"
+        - "Não sei"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: seguranca
+    attributes:
+      label: A mudança afeta segurança ou dado sensível?
+      options:
+        - "Não"
+        - "Sim — toca certificado, chave, segredo ou dado pessoal (explique abaixo)"
+        - "Não sei"
+    validations:
+      required: true
+
   - type: checkboxes
     id: confirmacoes
     attributes:
       label: Confirmações
       options:
         - label: Não incluí certificado, senha ou dado pessoal nesta issue.
+          required: true
+        - label: Consultei `docs/ROADMAP.md` e `docs/ESCOPO-NEGATIVO.md`.
           required: true
