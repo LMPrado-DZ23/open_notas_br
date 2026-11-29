@@ -4,6 +4,8 @@
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![API REST](https://img.shields.io/badge/API-REST-brightgreen.svg)](openapi.json)
+[![Cobertura 100%25](https://img.shields.io/badge/cobertura-100%25%20linha%20e%20ramo-brightgreen.svg)](https://github.com/LMPrado-DZ23/open_notas_br/commit/6f4b236)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-0.2.0-blue.svg)](CHANGELOG.md)
 
 **Motor e microserviço open source de documentos fiscais brasileiros** — NFS-e
 (padrão nacional), NF-e, NFC-e, CT-e e MDF-e. Emissão multi-tenant por API REST,
@@ -293,7 +295,7 @@ Configurado em `POST /v1/me/webhook`. Assinatura
 Verificação de referência em `scripts/receptor_webhook.py` — validar o timestamp
 é obrigatório, senão um corpo capturado pode ser reenviado.
 
-## Estado de maturidade: o que pode e o que não pode ir a produção
+## Production readiness: o que pode e o que não pode ir a produção
 
 Esta seção existe para não haver dúvida sobre o que está pronto.
 
@@ -323,14 +325,42 @@ Esta seção existe para não haver dúvida sobre o que está pronto.
 | Área | Evidência |
 |---|---|
 | `docker compose up` sobe API, worker, PostgreSQL e Redis | 4 containers `healthy`, `/health` 200 |
-| **2.527 testes** passando, cobertura de linha **e ramo** em 100% (medido no CI, Linux) | `pytest --cov=app --cov=src/notasbr` |
-| Cobertura de **linha e ramo em 100%** (10.919 statements, 2.298 ramos, 0 descobertos / 0 parciais) — medido no CI (Linux) | `pytest --cov=app --cov=src/notasbr --cov-report=term-missing`; `branch = true` e `fail_under = 100` no `pyproject.toml` |
+| **2.527 testes** passando | `pytest -q` |
+| Cobertura de **linha e ramo em 100%** (10.965 statements, 2.304 ramos, 0 descobertos / 0 parciais) — medido no CI (Linux) | `pytest --cov=app --cov=src/notasbr --cov-report=term-missing`; `branch = true` e `fail_under = 100` no `pyproject.toml` |
 | Fluxo fim-a-fim mockado | `python -m scripts.demo_e2e` → **18/18 verificações** |
 | Cofre A1 AES-256-GCM, assinatura XMLDSig | testes de cifra/decifra e validação de assinatura |
 | Webhook HMAC-SHA256 com retry/backoff | receptor real recebeu e validou a assinatura |
 | Idempotência em emissão, lote e parceiros | reenvio devolve 200 com a nota existente |
 | Configuração documentada sem divergir do código | teste compara `.env.example` com `Settings` |
 | Gate de CI completo (lint, formatação, tipos, segredos, deps, contrato OpenAPI, 115 XSD) | `python -m scripts.check_ci` → **9/9** |
+
+### Quais riscos você assume ao adotar hoje
+
+Adotar hoje é razoável para **emitir em Produção Restrita** e para rodar em cenário controlado. Não é
+razoável esperar que este software substitua, sem trabalho seu, um gateway fiscal pago. Riscos concretos:
+
+| Risco | O que significa na prática |
+|---|---|
+| **Nenhuma emissão em Produção foi feita** | o caminho existe e assina, mas ninguém o exercitou contra a SEFAZ de produção. A primeira emissão real será a primeira — trate-a como operação assistida |
+| **Credenciamento é seu, por emitente e por UF** | NF-e/CT-e/MDF-e exigem credenciamento na SEFAZ da UF; sem ele, transmissão é `BLOCKED` |
+| **NFC-e não emite** | geração fixa `mod="55"`; falta CSC/`idToken`, QR Code e contingência definidos pela UF |
+| **NFS-e municipal é `[A VALIDAR]`** | não há cliente SOAP municipal; município que não aderiu ao padrão nacional não é atendido |
+| **Sem pentest e sem carga concorrente** | isolamento e idempotência têm teste, mas foram verificados com um processo por vez |
+| **Representação por procuração é `BLOCKED`** | o modelo não guarda CNPJ do emitente nem vínculo de procurador; não libere emissão por representação |
+
+### Como contribuir para fechar essas lacunas
+
+O que mais ajuda, em ordem de impacto — nenhum item exige certificado seu:
+
+1. **Documentação de integração real** (`docs/integrations/`): quem já credenciou NF-e/CT-e/MDF-e na sua
+   UF pode descrever o passo a passo que funcionou.
+2. **Fixture de XSD de outra UF** e teste de layout: amplia cobertura sem tocar em regra fiscal.
+3. **Amostra anonimizada** de XML rejeitado com o código de erro: vira caso de teste.
+4. **Relato de operação** — o que quebrou no seu deploy, tempo de subida, dificuldade de configuração.
+5. **Revisão de documentação** apontando frase que promete mais do que o código entrega.
+
+Antes de abrir PR, veja [`CONTRIBUTING.md`](CONTRIBUTING.md); para o que já foi decidido como fora de
+escopo, [`docs/ESCOPO-NEGATIVO.md`](docs/ESCOPO-NEGATIVO.md).
 
 ### Produção restrita (homologação) — exige A1 real
 
@@ -534,6 +564,18 @@ governamental carrega uma das marcas:
 
 Trecho **[A VALIDAR]** sempre vive atrás de um adapter substituível, com interface
 explícita. Nenhuma lacuna é preenchida com suposição silenciosa.
+
+## Suporte
+
+- **Dúvida de uso, ideia ou "como faço X"** → abra uma [issue](https://github.com/LMPrado-DZ23/open_notas_br/issues/new/choose)
+  com o template de melhoria, ou use as Discussions quando estiverem habilitadas
+  (passo a passo em `docs/maintainers/enable_discussions.md`).
+- **Bug** → template de bug, com ambiente, adaptador de SEFIN e logs sem dado pessoal.
+- **Vulnerabilidade** → **nunca** em issue pública; use [`SECURITY.md`](SECURITY.md).
+- **Antes de perguntar** → `docs/` tem arquitetura, matriz de cobertura por documento, roadmap e runbooks.
+
+Este é um projeto mantido por uma pessoa: resposta em dias, não em horas. Issue sem informação de
+ambiente e adaptador costuma ficar sem resposta — não por má vontade, por falta de dado para reproduzir.
 
 ## Licença
 
