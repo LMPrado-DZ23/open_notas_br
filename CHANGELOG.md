@@ -3,6 +3,13 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.4.2](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.4.1...v0.4.2) (2026-11-29)
+
+
+### Correções
+
+* **api:** mensagem de 401 aponta a documentacao de integracao ([#29](https://github.com/LMPrado-DZ23/open_notas_br/issues/29)) ([f188b4c](https://github.com/LMPrado-DZ23/open_notas_br/commit/f188b4cdb52ca95ebc1e2151defbe13e09c2c0f6))
+
 ## [0.4.1](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.4.0...v0.4.1) (2026-11-29)
 
 
