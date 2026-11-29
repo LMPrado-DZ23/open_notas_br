@@ -96,3 +96,9 @@ sources/oficiais/esquemas-oficiais-1.01/
 sources/oficiais/manual-adn-v1.1.txt
 # Árvores extraídas dos ZIPs oficiais (derivadas — o ZIP versionado é a fonte; hash no manifesto).
 sources/oficiais/nt009-xsd/
+
+# Artefatos de medição local (dumps de cobertura, saída de junit) — não são fonte.
+cov-*.txt
+cov*.txt
+resultado.xml
+*.ipynb_checkpoints/
