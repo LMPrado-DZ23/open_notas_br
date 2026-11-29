@@ -47,8 +47,16 @@ já adotados (`feat!` → major, `feat` → minor, `fix`/`docs`/`chore` → patc
 
 1. O PR entra em `main` com `check_ci` verde (9 verificações).
 2. O `release-please` abre/atualiza um PR de release com `CHANGELOG.md` e versão.
-3. O BDFL revisa o PR de release e faz merge — isso cria a tag e o GitHub Release.
-4. Nada é publicado em PyPI sem decisão explícita do BDFL; quando houver, usa Trusted Publishers.
+3. **O PR de release não recebe CI automático** — PRs abertos com o `GITHUB_TOKEN` não disparam outros
+   workflows (desenho do GitHub, para evitar loop). Decisão de 2026-11-29: **não usar PAT**. Quem mergeia
+   roda `python -m scripts.check_ci` local e cola a saída no PR antes do merge. O PR de release só muda
+   versão, manifesto e changelog — o risco é baixo e o custo de um PAT (segredo a rotacionar) é maior.
+   Um push humano no branch do PR de release **também** dispara o CI, e isso pode ser usado quando o
+   merge for por outra pessoa.
+4. O BDFL revisa o PR de release e faz merge — isso cria a tag e o GitHub Release.
+5. Nada é publicado em PyPI sem decisão explícita do BDFL. O job `publish` existe, mas está atrás da
+   variável `PUBLICAR_PYPI` e de um environment com reviewer; publicação é por OIDC (Trusted Publishing),
+   sem token.
 
 Estados de maturidade de uma capacidade (usados em toda a documentação) são exatamente quatro: `PASS`,
 `PARTIAL`, `NOT_TESTED`, `BLOCKED` — com evidência e limitação. **`PASS` exige execução reproduzível**,
