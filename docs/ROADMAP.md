@@ -1,7 +1,50 @@
-# Roadmap — 6 fases
+# Roadmap
 
 Cada fase tem Definition of Done verificável. Não se avança por calendário, e sim
 por evidência: teste passando, container healthy, chamada real respondendo.
+
+## Resumo
+
+Este bloco é a vista de leitura rápida. O detalhe por fase vem depois, com o Definition of Done
+original preservado — ele é o histórico que sustenta cada ✅.
+
+### ✅ Concluído
+
+| Capacidade | Nível de prova |
+|---|---|
+| Fundação: Compose com API, worker, PostgreSQL, Redis e `migrate` one-shot; `/health` e `/health/live` | containers `healthy`, teste |
+| Cofre de certificado A1 (AES-256-GCM, selado por tenant) e assinatura XMLDSig | teste |
+| Motor tributário (IBS/CBS, `cClassTrib`, apuração) | teste |
+| NFS-e padrão nacional: DPS → SEFIN, mTLS, consulta, cancelamento, DANFSe | **L1–L3**: mock, XSD e uma autorização real em Produção Restrita (25/11/2026) |
+| NF-e 4.00, CT-e 4.00, MDF-e 3.00: geração, XSD, assinatura, DANFE/DACTE/DAMDFE | **L1–L2** (mock e XSD); consulta de status real (`cStat 107`) |
+| Multi-tenancy: `tenant_id` da credencial, escopos, isolamento em todas as rotas | teste (~40 casos de outro tenant) |
+| Worker de fila (ARQ), lotes, webhooks HMAC, DLQ com replay | teste + receptor real |
+| Conectores DZ23 e Brizu, OpenAPI, coleção Postman | teste de contrato |
+| Observabilidade: métricas Prometheus, 7 alertas, runbooks | `promtool` + um ensaio ao vivo |
+| Gate de CI com 9 verificações, cobertura 100% de linha e ramo | CI verde |
+
+### 🚧 Em andamento / bloqueado por terceiro
+
+| Item | O que falta | Depende de |
+|---|---|---|
+| Credenciamento SEFAZ-GO para NF-e | transmitir de verdade | credenciamento do emitente |
+| CT-e e MDF-e: transmissão | rota que exponha o módulo já testado | credenciamento por UF |
+| NFC-e | CSC/`idToken`, QR Code e contingência | CSC da UF + leiaute |
+| NFS-e municipal (ABRASF) | cliente SOAP municipal real | contrato e URL por município |
+| Etiquetas Melhor Envio | chamada real ao provedor | credenciais OAuth2 do usuário |
+| Guias MAN/DNA/DAS | chamada real | credenciamento por prefeitura/estado |
+| Representação por procuração | modelo de emitente + procurador com vigência | decisão de produto |
+
+### 🎯 Próximos passos
+
+1. **Emissão em Produção (L4)** — só depois de credenciamento; hoje proibida e não exercitada.
+2. **Adaptadores faltantes** — municipal, NFC-e, guias de arrecadação.
+3. **Publicação no PyPI** — quando houver release estável; hoje o consumo é por `pip install -e .`.
+4. **Mypy estrito em `app/`** — **medido** em 2026-11-29: `mypy app --strict` dá **234 erros em 48
+   arquivos**. Não adotado agora; o plano incremental está na seção *Dívida técnica declarada*.
+5. **Pentest externo** e ensaio de carga concorrente multi-processo.
+
+
 
 ## Fase 1 — Fundação do repositório ✅ concluída
 
@@ -155,6 +198,28 @@ Detalhe de campos e decisões em [DOCUMENTOS-FISCAIS.md](DOCUMENTOS-FISCAIS.md).
 **Risco declarado (histórico):** NFP-e é estadual e heterogêneo; assim como NFS-e municipal, não
 será implementado pela metade. Se a UF alvo não estiver confirmada, a fase entra
 como adapter com layout por UF e apenas as UFs validadas habilitadas.
+
+## Dívida técnica declarada
+
+Dívida escondida vira promessa quebrada. Estas são medidas, com o número ao lado.
+
+| Dívida | Medida em 2026-11-29 | Plano |
+|---|---|---|
+| **Mypy estrito em `app/`** | `mypy app --strict` → **234 erros, 48 arquivos** | adotar por módulo, do mais isolado ao mais acoplado, sem afrouxar o gate atual (`mypy app src` já roda no CI com configuração não-estrita) |
+| **Carga concorrente** | não testada; idempotência verificada com **um** processo por vez | cenário k6/multi-worker antes de qualquer promessa de escala |
+| **Benchmark mock** | p95 **337 ms** contra alvo de **300 ms** (`scripts/benchmark_mock.py`, n=50) | investigar assinatura XMLDSig por emissão; alvo é de produto, não de autorizador |
+| **XSD oficial × fixture** | 10/10 idênticos ao pacote de 2026-11-24 (`tests/test_xsd_paridade.py`) | trocar o pacote quando houver leiaute novo, mantendo o teste como trava |
+| **Representação por procuração** | modelo sem CNPJ do emitente e sem vínculo de procurador | decisão de produto + migração; hoje `BLOCKED` |
+| **Pentest** | nenhum | contratar terceiro; a autoavaliação está em `docs/ARQUITETURA.md` |
+
+Ordem de adoção do mypy estrito, do menor risco ao maior:
+
+1. `app/core/` (configuração e utilitários, poucas dependências)
+2. `app/certificates/` e `app/tax/` (domínio fechado, bem testado)
+3. `app/nfse/`, `app/nfe/`, `app/cte/`, `app/mdfe/` (mais tipos de terceiro: `lxml`, `signxml`)
+4. `app/api/` e `app/db/` (mais acoplados a FastAPI e SQLAlchemy)
+
+Cada etapa é um PR com `[[tool.mypy.overrides]] module = [...]` + `strict = true`, sem tocar no resto.
 
 ## Critério de go-live
 
