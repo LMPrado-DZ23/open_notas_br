@@ -37,7 +37,6 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-          # Commits anteriores a este ponto não entram na conta: o histórico do CHANGELOG é preservado.
-          bootstrap-sha: 8371040
-          # Token padrão do repositório; usa GITHUB_TOKEN para abrir o PR de release.
+          # `bootstrap-sha` NÃO é input desta action (v4 ignorava e avisava "Unexpected input").
+          # Ele é chave do release-please-config.json — é lá que o histórico fica ancorado.
           token: ${{ secrets.GITHUB_TOKEN }}
