@@ -1,6 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
   "release-type": "python",
+  "bootstrap-sha": "8371040",
   "packages": {
     ".": {
       "release-type": "python",
@@ -13,14 +14,43 @@
     }
   },
   "changelog-sections": [
-    { "type": "feat", "section": "Funcionalidades" },
-    { "type": "fix", "section": "Correções" },
-    { "type": "perf", "section": "Desempenho" },
-    { "type": "refactor", "section": "Refatoração" },
-    { "type": "docs", "section": "Documentação" },
-    { "type": "test", "section": "Testes" },
-    { "type": "build", "section": "Build" },
-    { "type": "ci", "section": "CI", "hidden": true },
-    { "type": "chore", "section": "Manutenção", "hidden": true }
+    {
+      "type": "feat",
+      "section": "Funcionalidades"
+    },
+    {
+      "type": "fix",
+      "section": "Correções"
+    },
+    {
+      "type": "perf",
+      "section": "Desempenho"
+    },
+    {
+      "type": "refactor",
+      "section": "Refatoração"
+    },
+    {
+      "type": "docs",
+      "section": "Documentação"
+    },
+    {
+      "type": "test",
+      "section": "Testes"
+    },
+    {
+      "type": "build",
+      "section": "Build"
+    },
+    {
+      "type": "ci",
+      "section": "CI",
+      "hidden": true
+    },
+    {
+      "type": "chore",
+      "section": "Manutenção",
+      "hidden": true
+    }
   ]
 }
