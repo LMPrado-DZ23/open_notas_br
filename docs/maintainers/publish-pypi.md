@@ -60,6 +60,18 @@ aprovação.
 
 Para desligar: `gh variable delete PUBLICAR_PYPI`.
 
+### Publicar uma versão que já foi lançada
+
+Se o publisher for registrado **depois** de um release, não é preciso criar outro release: o workflow tem
+o input `publicar`, que libera o job sem depender de um release novo.
+
+```bash
+gh workflow run release-please.yml --ref main -f publicar=true
+```
+
+Ele constrói a partir do `main` atual e usa o índice configurado em `PYPI_REPOSITORY_URL`. Como a versão
+vem do `pyproject.toml`, confira que ela é a que você quer publicar.
+
 ## Passo 4 — mergear o PR de release
 
 Depois do TestPyPI verde, mergear o PR `chore(main): release X.Y.Z`. Isso cria tag e GitHub Release, e o

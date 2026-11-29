@@ -19,6 +19,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publicar:
+        description: "Publicar a versao atual no indice configurado (usa vars.PYPI_*)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -58,7 +63,9 @@ jobs:
   # Para produção, troque os dois primeiros para `pypi` e a URL padrão do PyPI.
   publish:
     needs: release-please
-    if: vars.PUBLICAR_PYPI == 'true' && needs.release-please.outputs.release_created == 'true'
+    if: >-
+      vars.PUBLICAR_PYPI == 'true' &&
+      (needs.release-please.outputs.release_created == 'true' || inputs.publicar)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: ${{ vars.PYPI_ENVIRONMENT || 'pypi' }}
