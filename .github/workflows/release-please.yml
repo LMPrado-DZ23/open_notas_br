@@ -63,9 +63,14 @@ jobs:
   # Para produção, troque os dois primeiros para `pypi` e a URL padrão do PyPI.
   publish:
     needs: release-please
+    # O nome do output mudou entre versões da action: v4 expõe `release_created`, v5 expõe
+    # `releases_created`. Testar os dois evita o job ficar `skipped` sem ninguém notar — foi o que
+    # aconteceu no release 0.4.2, publicado só pelo disparo manual.
     if: >-
       vars.PUBLICAR_PYPI == 'true' &&
-      (needs.release-please.outputs.release_created == 'true' || inputs.publicar)
+      (inputs.publicar ||
+       needs.release-please.outputs.release_created == 'true' ||
+       needs.release-please.outputs.releases_created == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: ${{ vars.PYPI_ENVIRONMENT || 'pypi' }}
