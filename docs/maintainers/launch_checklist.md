@@ -107,7 +107,15 @@ Regras que valem para todos os canais:
 >
 > Se você integra nota fiscal e quer contribuir: github.com/LMPrado-DZ23/open_notas_br
 
-## 6. Depois do lançamento
+## 6. Textos finais
+
+Os rascunhos das seções 3 a 5 acima estão consolidados, revisados e prontos para colar em
+[`launch_posts.md`](launch_posts.md) — um texto por canal (r/brdev, r/Python, Show HN, LinkedIn) mais o
+texto de submissão para newsletters, cada um com a lista do que **não** dizer.
+
+**Nada foi publicado.** A publicação é feita pelo mantenedor, nos canais onde ele tem conta.
+
+## 7. Depois do lançamento
 
 - [ ] Responder **todas** as issues em 48 h na primeira semana — silêncio mata projeto novo
 - [ ] Converter as dúvidas recorrentes em FAQ no README (não em resposta solta)

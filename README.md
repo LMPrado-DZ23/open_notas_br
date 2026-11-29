@@ -6,6 +6,7 @@
 [![API REST](https://img.shields.io/badge/API-REST-brightgreen.svg)](openapi.json)
 [![Cobertura 100%25](https://img.shields.io/badge/cobertura-100%25%20linha%20e%20ramo-brightgreen.svg)](https://github.com/LMPrado-DZ23/open_notas_br/commit/6f4b236)
 [![Versão](https://img.shields.io/github/v/release/LMPrado-DZ23/open_notas_br?label=vers%C3%A3o&color=blue)](CHANGELOG.md)
+[![PyPI](https://img.shields.io/pypi/v/notasbr?label=PyPI)](https://pypi.org/project/notasbr/)
 
 **Motor e microserviço open source de documentos fiscais brasileiros** — NFS-e
 (padrão nacional), NF-e, NFC-e, CT-e e MDF-e. Emissão multi-tenant por API REST,
@@ -96,6 +97,20 @@ selado com AES-256-GCM e `aad` do tenant — o blob de uma loja não abre em out
 > chamada **real** ao Melhor Envio depende de o lojista autorizar o aplicativo.
 > Até lá, `POST /fretes/cotacao` responde 409 explicando o próximo passo.
 
+
+## Instalar
+
+```bash
+pip install notasbr            # biblioteca de XML + serviço (app/)
+```
+
+O pacote publica **código**, não um serviço rodando: para subir a API, worker e banco, use o Compose
+abaixo. Ele existe para quem quer a biblioteca de auditoria/geração de XML em outro projeto, ou quer
+fixar uma versão em vez de instalar do repositório.
+
+> **`pip install notasbr` não emite em produção.** Emissão real depende de certificado A1 do emitente,
+> de configuração fiscal e — no caso de NF-e/CT-e/MDF-e — de credenciamento na SEFAZ da UF. Veja
+> [Production readiness](#production-readiness-o-que-pode-e-o-que-não-pode-ir-a-produção).
 
 ## Subir em um comando
 
