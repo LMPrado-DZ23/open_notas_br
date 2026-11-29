@@ -1,0 +1,43 @@
+# release-please: mantém CHANGELOG.md, versão no pyproject.toml, tag e GitHub Release.
+#
+# Como funciona aqui:
+#   1. PR entra em `main` com Conventional Commits (`feat:`, `fix:`, `docs:`...).
+#   2. Este workflow abre/atualiza um PR de release com o CHANGELOG e o bump de versão.
+#   3. O mantenedor revisa e faz merge desse PR — o release-please então cria a tag e o Release.
+#
+# Ancorado em 0.2.0 (`.release-please-manifest.json`): a versão atual vem do manifesto, não do histórico.
+# `bootstrap-sha` fixa o ponto de partida, para o release-please não tentar interpretar os commits
+# anteriores a este arquivo — o CHANGELOG de 0.1.0 e 0.2.0 já foi escrito à mão e **não é reescrito**.
+#
+# Publicação em PyPI: NÃO automatizada de propósito. Exige conta/Trusted Publisher no PyPI e decisão
+# explícita do mantenedor (ver GOVERNANCE.md). Quando for fazer, o passo é um job com
+# `pypa/gh-action-pypi-publish` e `permissions: id-token: write`, protegido por `environment: pypi`.
+
+name: release-please
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          # Commits anteriores a este ponto não entram na conta: o histórico do CHANGELOG é preservado.
+          bootstrap-sha: 8371040
+          # Token padrão do repositório; usa GITHUB_TOKEN para abrir o PR de release.
+          token: ${{ secrets.GITHUB_TOKEN }}

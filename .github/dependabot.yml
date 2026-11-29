@@ -1,0 +1,75 @@
+# Dependabot: atualizações semanais, agrupadas por ecossistema.
+#
+# Por que semanal e não diário: cada PR de dependência roda a suíte inteira (2.527 testes) e o gate de
+# 9 verificações. Diário geraria fila de PRs que ninguém revisa, e PR de dependência acumulado é pior que
+# PR nenhum. Segunda-feira de manhã dá a semana inteira para revisar.
+#
+# Segurança continua fora do ciclo semanal: alerta do Dependabot abre PR imediatamente, independente disto.
+
+version: 2
+
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Sao_Paulo"
+    open-pull-requests-limit: 5
+    versioning-strategy: "increase-if-necessary"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    groups:
+      # Ferramentas de desenvolvimento juntas: sobem sem risco de contrato fiscal.
+      dev-tools:
+        patterns:
+          - "ruff"
+          - "mypy"
+          - "pytest*"
+          - "types-*"
+        update-types: ["minor", "patch"]
+      # Runtime agrupado por família, para não abrir 8 PRs do ecossistema SQLAlchemy/Pydantic.
+      runtime:
+        patterns:
+          - "fastapi"
+          - "starlette"
+          - "pydantic*"
+          - "sqlalchemy"
+          - "asyncpg"
+          - "alembic"
+        update-types: ["minor", "patch"]
+    labels:
+      - "dependencies"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Sao_Paulo"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    labels:
+      - "dependencies"
+      - "ci"
+
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Sao_Paulo"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "build"
+    labels:
+      - "dependencies"
