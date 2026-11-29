@@ -102,3 +102,7 @@ cov-*.txt
 cov*.txt
 resultado.xml
 *.ipynb_checkpoints/
+
+# Resíduo de pip com build isolation interrompido (aparece se a instalação for morta no meio).
+pip-build-env-*
+pip-build-tracker-*
