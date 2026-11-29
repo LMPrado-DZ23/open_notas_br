@@ -118,8 +118,11 @@ reconfigurada para `mock` e é assim que está agora.
 
 ## Decisões humanas pendentes
 
-1. **E-mail de conduta** — `TODO` explícito no `CODE_OF_CONDUCT.md`.
-2. **E-mail de segurança** — declarado ausente; Security Advisories é o único canal hoje.
+1. ~~E-mail de conduta~~ — **resolvido em 2026-11-29** sem inventar endereço: o canal é o GitHub
+   Security Advisories, com título `Code of Conduct:`. Alias dedicado (`conduct@…`) entra aqui quando
+   existir.
+2. ~~E-mail de segurança~~ — **resolvido**: Private vulnerability reporting **habilitado** no repositório
+   (`{"enabled": true}`) e Advisories é o canal oficial. Nenhum e-mail pessoal publicado.
 3. **Publicar ou não no PyPI** — requer conta e Trusted Publisher.
 4. **Divulgar ou não** — os textos em `launch_checklist.md` são rascunho; nada foi publicado.
 

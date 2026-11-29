@@ -53,8 +53,18 @@ social ou a atuação como representante nomeado em um evento online ou offline.
 Casos de comportamento abusivo, de assédio ou de outra forma inaceitável podem ser reportados aos
 líderes da comunidade responsáveis pela aplicação.
 
-> **Canal de contato:** `TODO` — o mantenedor precisa preencher aqui o e-mail dedicado a conduta. Não
-> use o canal de segurança para este fim; `SECURITY.md` trata de vulnerabilidade técnica.
+> **Canal de contato:** use o canal privado do GitHub —
+> [Security Advisories](https://github.com/LMPrado-DZ23/open_notas_br/security/advisories/new) —
+> começando o título com **`Code of Conduct:`**. O relato fica privado, visível apenas para o mantenedor,
+> e não passa por issue pública.
+>
+> **Por que não um e-mail:** o projeto não tem endereço dedicado a conduta publicado, e apontar para o
+> e-mail pessoal do mantenedor convida a contato direto e assédio — exatamente o que este documento
+> existe para impedir. Um alias dedicado (`conduct@…`) será publicado aqui quando existir; até então, o
+> canal acima é o oficial e é confidencial.
+>
+> **Vulnerabilidade técnica não é assunto deste canal de conduta** — para isso existe o fluxo de
+> `SECURITY.md`, com o mesmo endereço e prazo de resposta declarado.
 
 Todas as reclamações serão analisadas e investigadas de forma rápida e justa.
 

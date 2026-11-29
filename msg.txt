@@ -1,0 +1,13 @@
+docs: fecha os dois canais de contato sem inventar e-mail
+
+CODE_OF_CONDUCT.md: o TODO virou canal real - GitHub Security Advisories com titulo 'Code of Conduct:'.
+O texto explica por que NAO se usa e-mail pessoal do mantenedor (convida a contato direto e assedio, que e
+justamente o que o documento existe para impedir) e deixa registrado que um alias conduct@ entra ali
+quando existir. Vulnerabilidade tecnica continua fora deste canal, apontando para SECURITY.md.
+
+SECURITY.md: nada a mudar - ele ja declarava, desde a rodada anterior, que nao existe e-mail publicado e
+que Advisories e o unico canal. A diferenca e que agora a afirmacao e verdade operacional e nao so texto:
+Private vulnerability reporting foi habilitado no repositorio e a API confirma enabled = true.
+
+IMPROVEMENTS.md: as duas decisoes pendentes de contato passam a constar como resolvidas, com a data e o
+que foi verificado - em vez de continuar listando TODO que nao existe mais.
