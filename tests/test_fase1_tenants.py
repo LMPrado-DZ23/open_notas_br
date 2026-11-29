@@ -88,6 +88,10 @@ class TestAutenticacao:
         resposta = await cliente.get("/v1/me")
         assert resposta.status_code == 401
         assert resposta.headers.get("WWW-Authenticate") == "ApiKey"
+        detalhe = resposta.json()["detail"]
+        assert isinstance(detalhe, str)
+        assert "X-API-Key" in detalhe
+        assert "docs/integrations/README.md" in detalhe
 
     async def test_chave_invalida_da_401(self, cliente) -> None:
         resposta = await cliente.get("/v1/me", headers=cabecalho("nb_chave_que_nao_existe"))

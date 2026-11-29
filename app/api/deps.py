@@ -70,7 +70,10 @@ async def tenant_atual(
     if not x_api_key:
         raise HTTPException(
             status_code=HTTP_401,
-            detail="header X-API-Key ausente",
+            detail=(
+                "header X-API-Key ausente; envie o header X-API-Key "
+                "(ver docs/integrations/README.md)"
+            ),
             headers={"WWW-Authenticate": "ApiKey"},
         )
     try:
