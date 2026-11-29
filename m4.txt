@@ -1,0 +1,21 @@
+release: 0.3.0 com changelog honesto e badge de versao dinamico
+
+Correcoes antes de publicar o release, todas encontradas ao revisar o PR do release-please:
+
+1. O PR listava ~300 linhas de commits antigos porque NAO existia tag v0.2.0 - sem tag, o release-please
+   vai ate o inicio do repositorio. Criada a tag v0.2.0 no commit 8371040 (estado em que pyproject ja
+   dizia 0.2.0), e o release passou a calcular o intervalo certo.
+
+2. Na regeneracao ele propos 0.2.1 (patch), porque o PR #2 entrou como squash `chore:` e o release-please
+   nao enxerga os `feat:` internos. Patch nao descreve o que o usuario recebe: ha capacidade nova
+   (bootstrap, notebook, release automatizado). Ajustado para 0.3.0.
+
+3. O CHANGELOG tinha uma secao `[Nao lancado]` com o detalhe real de tudo desde 0.2.0. Em vez de escrever
+   um resumo novo - que duplicaria ou apagaria detalhe - a secao foi renomeada para 0.3.0 com data e
+   ganhou duas linhas de contexto. Nenhuma linha de historico foi removida.
+
+4. Eu quase apaguei 599 linhas do CHANGELOG: a primeira tentativa cortou do cabecalho da secao nova ate o
+   rodape gerado. Detectado pelo diff (-599) e restaurado a partir do main antes de seguir.
+
+5. Badge de versao passou de estatico (0.2.0 escrito na mao, venceria a cada release) para
+   shields.io/github/v/release, que le a tag. Exemplo de /health atualizado para 0.3.0.

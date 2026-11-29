@@ -3,14 +3,11 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [0.2.1](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.2.0...v0.2.1) (2026-11-29)
+## [0.3.0](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.2.0...v0.3.0) (2026-11-29)
 
+Camada de produto open source: governança, prontidão declarada, release automatizado, DX e material de
+comunidade. Nenhum código de negócio foi alterado. O detalhe completo por commit está abaixo.
 
-### Documentação
-
-* Discussions (o que a API faz) e procedimento de publicacao no PyPI ([#17](https://github.com/LMPrado-DZ23/open_notas_br/issues/17)) ([902376e](https://github.com/LMPrado-DZ23/open_notas_br/commit/902376ee2f71e1afae418903668448fbc89c3b46))
-
-## [Não lançado]
 
 ### Adicionado — exportação dos dados do tenant (portabilidade)
 
