@@ -37,7 +37,7 @@ responde, não que uma nota foi autorizada.
 
 | Documento | Geração XML | XSD (versão · procedência) | Assinatura | Transmissão | Consulta | Cancelamento/eventos | Contingência | PDF | Nível máximo exercitado | Bloqueio externo |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **NFS-e** nacional | ✅ | v1.01 · fixture OpenAC (3 de 9 arquivos divergem do oficial de 24/11 — ver `docs/REQUISITOS-FONTES.md`) | ✅ XMLDSig RSA-SHA256 | ✅ **real** 25/11/2026 | ✅ | ✅ evento aceito (25/11) | ❌ não prevista no padrão | ✅ DANFSe | **homologação real (Produção Restrita)** | produção: habilitação municipal + certificado de produção |
+| **NFS-e** nacional | ✅ | v1.01 · **idêntico** ao pacote oficial de 24/11 (10 XSD conferidos por sha256 lendo o ZIP; teste `test_xsd_paridade`) | ✅ XMLDSig RSA-SHA256 | ✅ **real** 25/11/2026 | ✅ | ✅ evento aceito (25/11) | ❌ não prevista no padrão | ✅ DANFSe | **homologação real (Produção Restrita)** | produção: habilitação municipal + certificado de produção |
 | **NFS-e** municipal (ABRASF) | ✅ RPS/lote | 1.0/2.01/2.02/2.03/2.06 · declarado, **sem XSD do município** | ✅ | 🔒 **sem cliente SOAP municipal** | 🔒 | 🔒 | ❌ | ✅ | **mock** | contrato + URL + leiaute por município |
 | **NF-e** 4.00 | ✅ | 4.00 · fixture (115 XSD conferidos por SHA-256) | ✅ RSA-SHA1 (fixo no XSD) | 🔒 módulo pronto, **sem chamada** | ✅ **real** `cStat 107` (GO/ES/SC/TO/MT) | 🔒 | ❌ | ✅ DANFE | **homologação real só no status** | credenciamento SEFAZ-GO por emitente/UF |
 | **NFC-e** 65 | ❌ `mod="55"` fixo | 4.00 (mesmo leiaute) | — | 🔒 | 🔒 | 🔒 | ❌ | ✅ cupom (representação) | **PDF apenas** | CSC/`idToken` + QR + contingência definidos pela UF |
@@ -86,6 +86,27 @@ são do adaptador mock (execuções de 2026-11-27 no demo em container); a que c
 | nfse | homologacao | — (mock) | `6718062` | 2026-11-27 | 2 |
 
 `protocolo` nulo nas 4; `codigo_status` vazio nas 4 (coluna posterior às linhas).
+
+**Compromisso de integridade (decidido em 2026-11-29).** O XML autorizado **não é versionado**: contém
+CNPJ, endereço e série do certificado do emitente. Em vez de publicar o conteúdo, publica-se o
+**sha256** dele, que prova integridade sem expor dado:
+
+| Campo | Valor medido em 2026-11-29 |
+|---|---|
+| chave | `520025821122233300018100000000000022611076352769` |
+| `xml_autorizado` | 9.567 bytes |
+| **sha256 do XML** | `07242b9cd873233bc7e9759b6d78709cb3d4b9a15f0f6097cc4317aed1f27df3` |
+| `emitido_em` | 2026-11-25 23:21:45 UTC |
+| `cStat` no XML | `100` |
+
+Qualquer pessoa com acesso ao banco de desenvolvimento reverifica com:
+
+```sql
+select encode(sha256(convert_to(xml_autorizado, 'UTF8')), 'hex')
+from fiscal_documents where left(chave, 7) = '5200258';
+```
+
+Se o hash bater, o artefato é aquele — sem que o repositório carregue o documento fiscal.
 
 O XML que prova a autorização **existe**, mas no banco de desenvolvimento e **não versionado** no
 repositório — ele carrega CNPJ, endereço e série do certificado do emitente, e publicar isso é decisão

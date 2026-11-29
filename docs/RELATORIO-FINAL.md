@@ -88,8 +88,9 @@ Ser explícito aqui é parte da entrega.
    Evidência de L3, **reconferida em 2026-11-28** no banco de desenvolvimento: `xml_autorizado` de
    9.567 bytes contendo `<cStat>100</cStat>` e `ambGer`, `emitido_em` 2026-11-25 23:21:45 UTC. O artefato
    existe e é consultável; **não está versionado** porque contém CNPJ, endereço e série do certificado do
-   emitente — publicar é decisão do dono. Chave e ciclo em `docs/REFERENCIAS.md` §15; extração em
-   `docs/MATRIZ-COBERTURA.md`.
+   emitente. Decisão de 2026-11-29: publica-se o **sha256** do XML
+   (`07242b9cd873233bc7e9759b6d78709cb3d4b9a15f0f6097cc4317aed1f27df3`, 9.567 bytes) em vez do
+   conteúdo — integridade verificável sem expor dado. Chave e ciclo em `docs/REFERENCIAS.md` §15.
 2. **Produção fiscal: zero documentos.** Não há prova de habilitação do emitente nem de credenciamento.
 3. **Cobertura não mede qualidade de asserção.** 100% de linha e ramo diz que todo caminho executou; não
    diz que a asserção é a mais forte possível. A defesa é revisão — feita nas fatias, mas é julgamento,
@@ -148,7 +149,7 @@ python -m scripts.check_ci
   XMLDSig real. Não é tempo de autorização fiscal (sem rede, sem SEFIN).
 - **Sem pentest**; sem teste de carga concorrente multi-processo; sem ensaio de restore ao vivo.
 - **Representação por procuração**: `BLOCKED` por ausência de modelo (não guarda CNPJ do emitente).
-- **XSD**: a suíte valida contra fixture de terceiro (OpenAC); 3 arquivos divergem do pacote oficial.
+- **XSD**: a suíte valida contra o fixture, que é **idêntico byte a byte** ao pacote oficial de 24/11 (10 arquivos conferidos lendo o ZIP; `tests/test_xsd_paridade.py`). A procedência histórica é cópia via OpenAC — coincidir hoje não garante coincidir amanhã.
 
 ## 5.2 Próximos passos, por prioridade
 

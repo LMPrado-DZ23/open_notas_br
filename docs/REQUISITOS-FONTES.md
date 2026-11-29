@@ -34,6 +34,57 @@ não o transforma em regra: nada no fluxo de emissão o consulta para decidir co
 `BLOCKED` como regra executável e os tipos de condomínio do fixture de XSD (ver seção seguinte) não são
 contrato vigente.
 
+## Paridade fixture × pacote oficial de 2026-11-24 (corrigido em 2026-11-29)
+
+**Correção de um erro meu.** Em 2026-11-28 eu registrei que 3 dos 9 XSD do fixture divergiam do pacote
+oficial. A conclusão estava **errada**: eu comparei contra `sources/oficiais/esq-tmp/Schemas/1.01/`, que
+é **árvore extraída** — derivada, ignorada pelo git e não correspondente a este pacote. Lendo o **ZIP
+versionado** (`esquemas-xsd-producao-restrita-20261124.zip`, sha256 `1ca83c1a…`), os **10 XSD são
+idênticos byte a byte** ao fixture.
+
+| Arquivo | sha256 (ZIP = fixture) |
+|---|---|
+| `CNC_v1.00.xsd` | `7032188b…` |
+| `DPS_v1.01.xsd` | `fe45e525…` |
+| `evento_v1.01.xsd` | `986d0a1c…` |
+| `NFSe_v1.01.xsd` | `af0bd2d8…` |
+| `pedRegEvento_v1.01.xsd` | `e90b6816…` |
+| `tiposCnc_v1.00.xsd` | `af606b73…` |
+| `tiposComplexos_v1.01.xsd` | idêntico ao oficial |
+| `tiposEventos_v1.01.xsd` | idêntico ao oficial |
+| `tiposSimples_v1.01.xsd` | idêntico ao oficial |
+| `xmldsig-core-schema.xsd` | idêntico ao oficial |
+
+O que **continua verdadeiro**: a procedência do fixture é o projeto aberto OpenAC.Net.NFSe.Nacional
+(`tests/fixtures/schemas/nfse-1.01/ORIGEM.md`). A coincidência byte a byte com o pacote oficial desta
+data é um fato medido, não uma garantia de que versões futuras coincidam.
+
+**Trava contra regressão:** `tests/test_xsd_paridade.py` lê o ZIP (não a árvore extraída), compara os
+10 arquivos e falha nomeando o arquivo se fixture ou pacote mudarem. Foi esse teste que expôs o erro,
+porque comparava com a fonte errada e não fechava.
+
+**Estado:** a coluna "procedência" da `docs/MATRIZ-COBERTURA.md` foi corrigida para dizer "pacote oficial
+2026-11-24, idêntico ao fixture". `indDest` continua **não documentado** e a adoção formal do leiaute
+para produção segue pendente de regra de negócio — o fato de os bytes coincidirem não promove REQ-1 a
+`PASS`.
+
+## Verificação de código — Anexo VIII e condomínio (2026-11-28)
+
+Checagem por `grep` no código de produção e por consulta ao catálogo, para sustentar os estados
+`BLOCKED` de REQ-2 e REQ-3 com fato, não com declaração.
+
+| Verificação | Resultado |
+|---|---|
+| `110019000`, `020201`, `99.05.01` em `app/` e `src/` | **0 ocorrências** — nenhum roteamento, rejeição ou fallback depende deles |
+| `condomin` / `99.05.01` em `app/` e `src/` | **0 ocorrências** — não há regra operacional de condomínio |
+| Catálogo `cClassTrib` (`app/tax/data/classificacoes_ibscbs.json`, 168 entradas) | `200046` **presente** ("Operações com bens imóveis", vigência 2026-01-01); `110019000` e `020201` **ausentes** |
+| Uso de `200046` como regra | nenhum: o catálogo é dado de consulta (`GET /v1/tax/classificacoes`), não decide rota nem rejeita documento |
+
+**Conclusão:** os códigos do Anexo VIII permanecem **conteúdo informativo**. `200046` existir no catálogo
+não o transforma em regra: nada no fluxo de emissão o consulta para decidir comportamento. REQ-3 segue
+`BLOCKED` como regra executável e os tipos de condomínio do fixture de XSD (ver seção seguinte) não são
+contrato vigente.
+
 ## Divergência medida: fixtures de teste × pacote oficial de 2026-11-24
 
 Medido em 2026-11-28, arquivo a arquivo, `sha256` dos dois lados.
