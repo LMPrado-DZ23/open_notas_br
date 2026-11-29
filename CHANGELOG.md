@@ -3,6 +3,13 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.4.1](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.4.0...v0.4.1) (2026-11-29)
+
+
+### Documentação
+
+* **governanca:** decide nao usar PAT e documenta o CI do PR de release ([#25](https://github.com/LMPrado-DZ23/open_notas_br/issues/25)) ([10f96f4](https://github.com/LMPrado-DZ23/open_notas_br/commit/10f96f4d4c490cb9e2a5b9d13dd130232d45db44))
+
 ## [0.4.0](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.3.0...v0.4.0) (2026-11-29)
 
 
