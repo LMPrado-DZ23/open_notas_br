@@ -70,7 +70,7 @@ async def tenant_atual(
     if not x_api_key:
         raise HTTPException(
             status_code=HTTP_401,
-            detail="header X-API-Key ausente",
+            detail="header X-API-Key ausente — ver docs/integrations/README.md",
             headers={"WWW-Authenticate": "ApiKey"},
         )
     try:
@@ -80,7 +80,7 @@ async def tenant_atual(
     except CredencialInvalida as exc:
         raise HTTPException(
             status_code=HTTP_401,
-            detail="credencial inválida",
+            detail="credencial inválida — ver docs/integrations/README.md",
             headers={"WWW-Authenticate": "ApiKey"},
         ) from exc
     except TenantSuspenso as exc:
