@@ -1,0 +1,24 @@
+docs: registra o que a API faz no Discussions e prepara o PyPI
+
+O item 5 do roteiro pedia habilitar Discussions, reduzir para 3 categorias, fixar o post e publicar 5 good
+first issues. Feito o que a API permite:
+
+- Discussions habilitado (has_discussions = true);
+- post de boas-vindas publicado em Announcements (discussion #9);
+- 5 good first issues abertas (#10 a #14), com milestone 0.3.0 e etiquetas good first issue + help wanted
+  + topico (documentation/enhancement/tests).
+
+O que a API NAO permite, e agora esta registrado no documento em vez de parecer esquecimento:
+deleteDiscussionCategory e pinDiscussion nao existem no GraphQL do GitHub. Restam tres cliques na
+interface, descritos passo a passo.
+
+Tambem:
+- ISSUE_TEMPLATE/config.yml passa a apontar para /discussions no link de contato;
+- README deixa de dizer 'quando estiverem habilitadas';
+- docs/maintainers/publish-pypi.md (novo) traz o procedimento completo de Trusted Publisher com OIDC, o
+  aviso de que o nome do pacote e 'notasbr' e nao 'open-notas-br' (o nome no PyPI e imutavel depois do
+  primeiro upload) e o snippet exato do job de publicacao, que NAO foi adicionado de proposito: o pending
+  publisher exige login com 2FA no PyPI.
+
+O ambiente 'pypi' foi criado no GitHub com required reviewer (LMPrado-DZ23), entao quando o job existir
+ele pausa para aprovacao em vez de publicar sozinho.

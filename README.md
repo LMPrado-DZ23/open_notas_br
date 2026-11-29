@@ -572,9 +572,9 @@ explícita. Nenhuma lacuna é preenchida com suposição silenciosa.
 
 ## Suporte
 
-- **Dúvida de uso, ideia ou "como faço X"** → abra uma [issue](https://github.com/LMPrado-DZ23/open_notas_br/issues/new/choose)
-  com o template de melhoria, ou use as Discussions quando estiverem habilitadas
-  (passo a passo em `docs/maintainers/enable_discussions.md`).
+- **Dúvida de uso, ideia ou "como faço X"** → use as
+  [Discussions](https://github.com/LMPrado-DZ23/open_notas_br/discussions) (Q&A ou Ideas). Issue é para
+  defeito reproduzível e proposta com escopo.
 - **Bug** → template de bug, com ambiente, adaptador de SEFIN e logs sem dado pessoal.
 - **Vulnerabilidade** → **nunca** em issue pública; use [`SECURITY.md`](SECURITY.md).
 - **Antes de perguntar** → `docs/` tem arquitetura, matriz de cobertura por documento, roadmap e runbooks.

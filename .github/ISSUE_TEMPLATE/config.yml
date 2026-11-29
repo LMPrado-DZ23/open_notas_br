@@ -7,5 +7,5 @@ contact_links:
     about: Não abra issue pública para vulnerabilidade. Use o canal privado descrito em SECURITY.md.
 
   - name: Perguntas, ideias e ajuda de uso
-    url: https://github.com/LMPrado-DZ23/open_notas_br/blob/main/README.md#suporte
-    about: Antes de abrir issue, veja a seção de suporte do README e a documentação em docs/.
+    url: https://github.com/LMPrado-DZ23/open_notas_br/discussions
+    about: Dúvida de uso e ideia crua vão em Discussions (Q&A ou Ideas), não em issue. Veja também README#suporte.
