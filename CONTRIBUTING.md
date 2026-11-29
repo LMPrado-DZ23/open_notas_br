@@ -63,6 +63,22 @@ O `check_ci` é a fonte de verdade do que o CI aceita: lint, formatação, tipag
 segredos, dependências, contrato OpenAPI, manifesto dos 115 XSD, integridade dos XSD
 e schema da DPS. **Se o `check_ci` passa, o CI passa.**
 
+### Receitas para rodar menos
+
+Quando o ajuste é localizado, filtre em vez de rodar a suíte inteira em loop:
+
+```bash
+pytest tests/test_emissao.py -k cancelamento  # -k filtra testes pelo nome
+pytest -x                                     # para no primeiro erro
+pytest -q --lf                                # só os que falharam na última rodada
+```
+
+O caminho `tests/test_emissao.py` é um exemplo — troque pelo arquivo do ajuste
+(para cancelamento, existem `tests/test_cancelamento.py` e
+`tests/test_evento_cancelamento.py`). As receitas são só filtros do pytest: nenhuma
+delas depende de serviço externo. **Antes do PR, o `check_ci` completo continua
+obrigatório.**
+
 Cobertura é piso de configuração, não sugestão: `fail_under = 100` com
 `branch = true` no `pyproject.toml`. Um caminho novo sem teste falha o gate — e é
 intencional.
