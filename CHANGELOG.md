@@ -3,6 +3,19 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.4.0](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.3.0...v0.4.0) (2026-11-29)
+
+
+### Funcionalidades
+
+* **dx:** bootstrap valida o fluxo e nao depende de atualizar o pip ([#22](https://github.com/LMPrado-DZ23/open_notas_br/issues/22)) ([5c241f8](https://github.com/LMPrado-DZ23/open_notas_br/commit/5c241f87fa5da271cf1258f707be901389ee4df3))
+
+
+### Documentação
+
+* **catalogo:** documenta codigos de cancelamento (refs [#13](https://github.com/LMPrado-DZ23/open_notas_br/issues/13)) ([#21](https://github.com/LMPrado-DZ23/open_notas_br/issues/21)) ([df55cbd](https://github.com/LMPrado-DZ23/open_notas_br/commit/df55cbd7335acde2df85f2bbb151c792d077dfa5))
+* **contributing:** adiciona receitas de testes isolados (refs [#12](https://github.com/LMPrado-DZ23/open_notas_br/issues/12)) ([#20](https://github.com/LMPrado-DZ23/open_notas_br/issues/20)) ([469b1bc](https://github.com/LMPrado-DZ23/open_notas_br/commit/469b1bc08f0b5362c9b0dd0e07deebcd4d3e5be2))
+
 ## [0.3.0](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.2.0...v0.3.0) (2026-11-29)
 
 Camada de produto open source: governança, prontidão declarada, release automatizado, DX e material de
