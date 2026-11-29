@@ -3,7 +3,11 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [0.3.0](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.2.0...v0.3.0) (2026-11-29)
+
+Camada de produto open source: governança, prontidão declarada, release automatizado, DX e material de
+comunidade. Nenhum código de negócio foi alterado. O detalhe completo por commit está abaixo.
+
 
 ### Adicionado — exportação dos dados do tenant (portabilidade)
 

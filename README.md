@@ -5,7 +5,7 @@
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![API REST](https://img.shields.io/badge/API-REST-brightgreen.svg)](openapi.json)
 [![Cobertura 100%25](https://img.shields.io/badge/cobertura-100%25%20linha%20e%20ramo-brightgreen.svg)](https://github.com/LMPrado-DZ23/open_notas_br/commit/6f4b236)
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-0.2.0-blue.svg)](CHANGELOG.md)
+[![Versão](https://img.shields.io/github/v/release/LMPrado-DZ23/open_notas_br?label=vers%C3%A3o&color=blue)](CHANGELOG.md)
 
 **Motor e microserviço open source de documentos fiscais brasileiros** — NFS-e
 (padrão nacional), NF-e, NFC-e, CT-e e MDF-e. Emissão multi-tenant por API REST,
@@ -113,7 +113,7 @@ curl http://localhost:8081/health
 ```
 
 ```json
-{"status":"ok","versao":"0.2.0","ambiente":"development","uptime_segundos":7.531,
+{"status":"ok","versao":"0.3.0","ambiente":"development","uptime_segundos":7.531,
  "verificacoes":{"database":{"ok":true,"detalhe":null},"redis":{"ok":true,"detalhe":null}}}
 ```
 
