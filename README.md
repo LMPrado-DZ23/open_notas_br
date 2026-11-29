@@ -539,6 +539,11 @@ motivo** — nunca aprovados silenciosamente.
 
 ## Documentação
 
+Guias de integração real, um por provedor: [`docs/integrations/`](docs/integrations/) —
+[SEFAZ-GO](docs/integrations/sefaz-go.md), [Melhor Envio](docs/integrations/melhor-envio.md),
+[DZ23](docs/integrations/dz23.md) e [Brizu](docs/integrations/brizu.md).
+
+
 - [Escopo e limites](docs/ESCOPO.md)
 - [Documentos fiscais e etiquetas](docs/DOCUMENTOS-FISCAIS.md)
 - [Arquitetura](docs/ARQUITETURA.md)
