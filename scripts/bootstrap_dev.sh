@@ -20,9 +20,11 @@ erro()  { printf '%s  xx %s %s\n'   "$VERMELHO" "$SEM" "$*" >&2; }
 passo() { printf '\n%s==>%s %s\n'    "$AZUL"    "$SEM" "$*"; }
 
 PULAR_CI=0
+ATUALIZAR_PIP=0
 for arg in "$@"; do
   case "$arg" in
     --sem-ci|--skip-ci) PULAR_CI=1 ;;
+    --atualizar-pip) ATUALIZAR_PIP=1 ;;
     -h|--help)
       sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
@@ -134,8 +136,16 @@ else
 fi
 ok "venv ativa ($(python -c 'import sys; print(sys.executable)'))"
 
-python -m pip install --upgrade pip --timeout 30 --retries 1 --progress-bar off
-ok "pip atualizado"
+if [ "$ATUALIZAR_PIP" -eq 1 ]; then
+  if python -m pip install --upgrade pip --timeout 10 --retries 0 \
+       --disable-pip-version-check --progress-bar off >/dev/null 2>&1; then
+    ok "pip atualizado"
+  else
+    aviso "nao foi possivel atualizar o pip; seguindo com o da venv"
+  fi
+else
+  ok "pip $(python -m pip --version | cut -d' ' -f2) (use --atualizar-pip para tentar atualizar)"
+fi
 
 # Instala só se o marcador não existir: reexecutar em ambiente pronto não deve
 # reinstalar 200 pacotes.
