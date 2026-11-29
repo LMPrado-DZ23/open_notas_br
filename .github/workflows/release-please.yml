@@ -40,3 +40,42 @@ jobs:
           # `bootstrap-sha` NÃO é input desta action (v4 ignorava e avisava "Unexpected input").
           # Ele é chave do release-please-config.json — é lá que o histórico fica ancorado.
           token: ${{ secrets.GITHUB_TOKEN }}
+
+  # Publicação no PyPI via OIDC (Trusted Publishing) — SEM token.
+  #
+  # Desligado por padrão: só roda quando a variável de repositório PUBLICAR_PYPI for 'true'.
+  # Sem o pending publisher registrado no PyPI, este job falha com 403 — por isso ele não roda por
+  # acidente num release comum.
+  #
+  # Para ensaiar no TestPyPI:
+  #   1. registre o pending publisher no test.pypi.org com Environment name = testpypi
+  #   2. crie o ambiente `testpypi` no GitHub
+  #   3. `gh variable set PYPI_ENVIRONMENT --body testpypi`
+  #   4. `gh variable set PYPI_REPOSITORY_URL --body https://test.pypi.org/legacy/`
+  #   5. `gh variable set PUBLICAR_PYPI --body true`
+  #   6. rode este workflow com workflow_dispatch e aprove o job
+  #
+  # Para produção, troque os dois primeiros para `pypi` e a URL padrão do PyPI.
+  publish:
+    needs: release-please
+    if: vars.PUBLICAR_PYPI == 'true' && needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ vars.PYPI_ENVIRONMENT || 'pypi' }}
+    permissions:
+      id-token: write # OIDC: é isto que substitui o token
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Construir sdist e wheel
+        run: |
+          python -m pip install --upgrade build
+          python -m build
+          ls -l dist/
+      - name: Publicar (OIDC, sem segredo)
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: ${{ vars.PYPI_REPOSITORY_URL || 'https://upload.pypi.org/legacy/' }}
