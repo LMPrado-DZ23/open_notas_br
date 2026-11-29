@@ -445,3 +445,25 @@ meia-medida foi revertida, não maquiada.
 Copiar a ordem dos elementos direto do `cte_v4.00.xsd` (`xs:sequence` de `ide`) em vez de
 iterar por tentativa e erro — mais barato e determinístico. Não fiz por falta de contexto,
 não por falta de fonte.
+
+---
+
+## Motivos de cancelamento da NFS-e
+
+No pedido de registro de evento, `c_motivo` aceita `1`, `2` ou `9` e `x_motivo` tem
+15 a 255 caracteres — limites lidos do XSD e registrados em `app/nfse/evento.py:21-22`.
+
+| `c_motivo` | Descrição |
+|---|---|
+| `1` | Erro na emissão |
+| `2` | Serviço não prestado |
+| `9` | Outros |
+
+**Fonte:** `app/nfse/evento.py:47` (`MOTIVOS_CANCELAMENTO`) — descrições copiadas do
+código, sem reescrita.
+
+**[A VALIDAR]** O próprio módulo marca os significados como `[INFERIDO]` do uso corrente
+(`app/nfse/evento.py:24-26`): o XSD traz apenas os valores permitidos, e o código não cita
+a fonte oficial que os define. Falta localizar essa fonte (leiaute 1.01 / manual da SEFIN)
+para promover a tabela a `[CONFIRMADO]`; até lá, o enquadramento do motivo precisa ser
+conferido com o contador, e `x_motivo` deve descrever o caso em 15–255 caracteres.
