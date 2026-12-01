@@ -81,6 +81,41 @@ fontes:
       Busca no texto extraído: `NT-009` 0, `indDest` 0, `condomin` 0, `110019000` 0, `020201` 0,
       `200046` 0, `Anexo VIII` 0, `99.05.01` 0. Não serve como fonte para REQ-1/3/4.
 
+  # ---------------------------------------------------------------- tabelas fiscais
+  # `F-ANEXO-B-NBS2`/`C`/`VII`/`VIII` já estavam registrados acima. Esta entrada fecha a lacuna que
+  # restava: a NCM, que não tinha fonte nem hash em `sources/`.
+  - id: F-CEST-CV142
+    requisito: [TAB-CEST]
+    orgao: confaz
+    titulo: "Convênio ICMS 142/2018 — página oficial (tabelas CEST em HTML)"
+    url_pagina: "https://www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18"
+    arquivo: sources/oficiais/confaz-cv142-18-20261201.html
+    bytes: 931840
+    sha256: ae6540b124d1be3653d8ec46ce98be0de93c07d8cd457f1107d0cafe90f0d23a
+    data_acesso: "2026-12-01"
+    versao_declarada: "Convênio ICMS 142/2018 consolidado na página (acesso 2026-12-01)"
+    status_coleta: coletado
+    limitacao: >
+      Não existe arquivo de máquina publicado pelo governo para CEST: a tabela vive nas <table> da página
+      do convênio. Extração por `scripts/extrair_cest.py`, que marca item revogado. 1.004 CEST distintos e
+      1.207 linhas; 27 contextos (anexos/segmentos).
+
+  - id: F-NCM-SISCOMEX
+    requisito: [TAB-NCM]
+    orgao: siscomex
+    titulo: "Nomenclatura Comum do Mercosul (NCM) — download JSON público"
+    url_pagina: "https://portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json"
+    arquivo: sources/oficiais/ncm-siscomex-20261201.json
+    bytes: 3149568
+    sha256: 7cfb1e78cb9a0b1e576563a1197dc38b893a6f871dd415cfc7dff0cd126c16de
+    data_acesso: "2026-12-01"
+    versao_declarada: "Vigente em 01/12/2026 — Resolução Gecex nº 926/2026"
+    status_coleta: coletado
+    limitacao: >
+      15.157 linhas e níveis de 2 a 8 dígitos. A tabela é versionada por vigência: cada linha traz
+      data de início e fim (`31/12/9999` = sem fim declarado). Não substitui a NCM da SEFAZ para
+      validação de nota — é a mesma nomenclatura federal publicada pelo Siscomex.
+
   - id: F-PORTARIAS-CGNFS-E
     requisito: [REQ-3]
     orgao: cgnfs-e

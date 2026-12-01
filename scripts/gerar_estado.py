@@ -173,6 +173,32 @@ REFORMA: dict[str, Celula] = {
 }
 
 
+#: Tabelas fiscais: dado de referência, não capacidade de documento. Cada linha cita o teste que
+#: sustenta o carregamento e a procedência registrada em `sources/manifest.yaml`.
+TABELAS: dict[str, tuple[Celula, str]] = {
+    "NCM (mercadoria)": (
+        Celula(PASS, "tests/test_tabelas_fiscais.py"),
+        "15.157 códigos — Siscomex, sha `7cfb1e78…`, Resolução Gecex 926/2026",
+    ),
+    "NBS (serviço)": (
+        Celula(PASS, "tests/test_tabelas_fiscais.py"),
+        "1.208 códigos — Anexo B NBS 2.0 v1.01, sha `1c07fd27…`",
+    ),
+    "CEST (substituição tributária)": (
+        Celula(PASS, "tests/test_tabelas_fiscais.py"),
+        "1.004 distintos / 1.207 linhas — Convênio ICMS 142/2018, sha `ae6540b1…`, revogado marcado",
+    ),
+    "cClassTrib (IBS/CBS)": (
+        Celula(PASS, "tests/test_tax_rtc.py"),
+        "168 linhas / 155 códigos, vigências 2026 e 2027 — calculadora RTC da Receita",
+    ),
+    "Municípios (IBGE)": (
+        Celula(PASS, "tests/test_ufs_e_municipios.py"),
+        "5.571 municípios, 27 UFs — seed do IBGE",
+    ),
+}
+
+
 def _rodar(comando: list[str]) -> str:
     saida = subprocess.run(comando, cwd=RAIZ, capture_output=True, text=True, check=False)
     if saida.returncode != 0:
@@ -231,6 +257,11 @@ def montar(medicoes: dict[str, str | int], testes: int) -> str:
         for celula in documento.values():
             totais[celula.estado] += 1
 
+    linhas_tabelas = [
+        f"| **{nome}** | {_celula(celula)} | {procedencia} |"
+        for nome, (celula, procedencia) in TABELAS.items()
+    ]
+
     linhas_reforma = [f"| **{nome}** | {_celula(celula)} |" for nome, celula in REFORMA.items()]
 
     linhas_matriz = []
@@ -281,6 +312,20 @@ citado existe: apagar o teste quebra a geração da página, não só a suíte.
 {chr(10).join(linhas_matriz)}
 
 **Totais das {sum(totais.values())} células:** {", ".join(f"{estado} {qtd}" for estado, qtd in totais.items())}.
+
+## Tabelas fiscais oficiais
+
+Dado de referência carregado do pacote, com a procedência em `sources/manifest.yaml`. Nenhuma
+dessas tabelas é digitada à mão: as três ausentes (NCM, NBS como tabela e CEST) entraram por
+script de extração sobre arquivo oficial, com `sha256` da origem gravado no JSON gerado.
+
+| Tabela | Estado e prova | Procedência |
+|---|---|---|
+{chr(10).join(linhas_tabelas)}
+
+**Limite honesto do CEST:** não existe tabela CEST em formato de máquina publicada pelo governo —
+a extração vem do HTML do Convênio ICMS 142/2018, e item marcado `REVOGADO` na origem não conta
+como vigente. Quem precisar de CEST por UF para MVA/PMPF continua sem fonte oficial estruturada.
 
 ## Reforma tributária (IBS/CBS)
 
