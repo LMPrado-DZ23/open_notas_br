@@ -312,6 +312,9 @@ Verificação de referência em `scripts/receptor_webhook.py` — validar o time
 
 ## Production readiness: o que pode e o que não pode ir a produção
 
+> Estado atual, célula por célula (documento × capacidade, com o teste ou o motivo do bloqueio):
+> **[`docs/ESTADO.md`](docs/ESTADO.md)** — artefato gerado e verificado no gate.
+
 Esta seção existe para não haver dúvida sobre o que está pronto.
 
 ### Limites do que está provado
@@ -514,8 +517,9 @@ por **homologação** (`ambiente: "homologacao"`).
 
 **Depende de validação humana antes de qualquer produção**
 
-- **Nada foi exercitado contra a SEFIN real**: não há certificado A1 nem
-  credenciamento neste ambiente. O contrato está implementado, não homologado.
+- **Nada foi exercitado contra a SEFIN em produção** (`tpAmb=1`): não há credenciamento. Em Produção
+  Restrita houve **uma** autorização real em 25/11/2026 (`docs/REFERENCIAS.md` §15); fora dela, o
+  contrato está implementado e não homologado.
 - **Versão do leiaute:** a produção usa o leiaute anterior até 30/11/2026 e passa
   à NT 009 em 01/12/2026; a homologação já está na NT 009. O adapter escolhe por
   data e ambiente.

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import pathlib
+import re
 import subprocess
 import sys
 from datetime import date
@@ -124,16 +125,12 @@ marcado na coluna "o que falta" — as células antigas diziam "AUSENTE" para co
 
 ## Estado fiscal por documento
 
-Prova por capacidade em `docs/MATRIZ-COBERTURA.md`; aqui é o resumo. "Módulo" = existe e é testado,
-**sem rota** (não é capacidade da API).
+**Movido.** A matriz por documento (geração, XSD, assinatura, transmissão, consulta, eventos,
+contingência, PDF) com o teste ou o motivo de bloqueio em cada célula vive em **`docs/ESTADO.md`**,
+gerado por `python -m scripts.gerar_estado` e conferido no gate.
 
-| Documento | Geração | Assinatura | Transmissão | Consulta | PDF |
-|---|---|---|---|---|---|
-| NFS-e | ✅ | ✅ | ✅ real (homologação) | ✅ | ✅ |
-| NF-e | ✅ | ✅ | 🔒 credenciamento | ✅ real (status) | ✅ |
-| NFC-e | ❌ falta CSC | ❌ | 🔒 | ❌ | ✅ |
-| CT-e | ✅ | ✅ | 🔒 módulo, sem rota | ✅ real (status) | ✅ |
-| MDF-e | ✅ | ✅ | 🔒 módulo, sem rota | ✅ real (status) | ✅ |
+A tabela que estava aqui ficou vencida: dizia "módulo, sem rota" para CT-e e MDF-e depois de as rotas
+`POST /v1/transportes/cte` e `/mdfe` existirem. Duas fontes de estado divergem; agora há uma só.
 
 ## Bloqueios externos
 
@@ -160,7 +157,12 @@ def main(argv: list[str] | None = None) -> int:
     conteudo = montar(estrutura, testes)
     if args.check:
         atual = PAINEL.read_text(encoding="utf-8") if PAINEL.is_file() else ""
-        if atual != conteudo:
+        # A data muda à meia-noite; comparar a linha faria o `--check` reprovar sem nenhuma mudança
+        # de medição. O que importa é o conteúdo medido.
+        sem_data = re.compile(
+            r"^> Gerado por `python -m scripts\.gerar_painel` em .*$", re.MULTILINE
+        )
+        if sem_data.sub("", atual) != sem_data.sub("", conteudo):
             print("painel divergiu do estado medido", file=sys.stderr)
             return 1
         print("painel em dia")

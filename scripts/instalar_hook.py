@@ -17,7 +17,19 @@ from pathlib import Path
 
 CONTEUDO = """#!/bin/sh
 # Gerado por scripts/instalar_hook.py — roda o mesmo que o CI roda.
-exec python -m scripts.check_ci
+#
+# Usa o Python da venv do projeto quando existe. Sem isso o hook pegava o `python` do PATH, que pode
+# ser um ambiente global com dependência conflitante (foi o que aconteceu: `starlette` de outra
+# ferramenta instalada na máquina quebrava o FastAPI e o commit era abortado por um problema que não
+# era do código).
+if [ -x .venv/Scripts/python.exe ]; then
+    PY=.venv/Scripts/python.exe
+elif [ -x .venv/bin/python ]; then
+    PY=.venv/bin/python
+else
+    PY=python
+fi
+exec "$PY" -m scripts.check_ci
 """
 
 

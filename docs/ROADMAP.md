@@ -223,6 +223,8 @@ Cada etapa é um PR com `[[tool.mypy.overrides]] module = [...]` + `strict = tru
 
 ## Critério de go-live
 
+> O estado atual de cada documento, com a prova célula a célula: **`docs/ESTADO.md`**.
+
 
 1. `docker compose up` sobe tudo e o healthcheck responde.
 2. Todos os testes passam, com cobertura ≥ 80% nos módulos fiscais e de segurança.

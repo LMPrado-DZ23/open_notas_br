@@ -1,6 +1,6 @@
 # Painel (vista derivada)
 
-> Gerado por `python -m scripts.gerar_painel` em 2026-11-28. **Não editar à mão.**
+> Gerado por `python -m scripts.gerar_painel` em 2026-11-30. **Não editar à mão.**
 > Fonte de verdade da intenção: `PLANO.md`. Do estado: código + testes medidos agora.
 
 ## Baseline medida
@@ -10,7 +10,7 @@
 | Rotas | 61 |
 | Tabelas ORM | 16 |
 | Migrations | 15 (head `0015`) |
-| Testes aprovados | 2527 |
+| Testes aprovados | 2541 |
 | Municípios no seed | 5571 (IBGE, 27 UFs) |
 | Postgres de teste | porta 55434, db `notasbr` |
 
@@ -43,16 +43,12 @@ marcado na coluna "o que falta" — as células antigas diziam "AUSENTE" para co
 
 ## Estado fiscal por documento
 
-Prova por capacidade em `docs/MATRIZ-COBERTURA.md`; aqui é o resumo. "Módulo" = existe e é testado,
-**sem rota** (não é capacidade da API).
+**Movido.** A matriz por documento (geração, XSD, assinatura, transmissão, consulta, eventos,
+contingência, PDF) com o teste ou o motivo de bloqueio em cada célula vive em **`docs/ESTADO.md`**,
+gerado por `python -m scripts.gerar_estado` e conferido no gate.
 
-| Documento | Geração | Assinatura | Transmissão | Consulta | PDF |
-|---|---|---|---|---|---|
-| NFS-e | ✅ | ✅ | ✅ real (homologação) | ✅ | ✅ |
-| NF-e | ✅ | ✅ | 🔒 credenciamento | ✅ real (status) | ✅ |
-| NFC-e | ❌ falta CSC | ❌ | 🔒 | ❌ | ✅ |
-| CT-e | ✅ | ✅ | 🔒 módulo, sem rota | ✅ real (status) | ✅ |
-| MDF-e | ✅ | ✅ | 🔒 módulo, sem rota | ✅ real (status) | ✅ |
+A tabela que estava aqui ficou vencida: dizia "módulo, sem rota" para CT-e e MDF-e depois de as rotas
+`POST /v1/transportes/cte` e `/mdfe` existirem. Duas fontes de estado divergem; agora há uma só.
 
 ## Bloqueios externos
 

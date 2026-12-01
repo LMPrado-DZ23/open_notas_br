@@ -1,0 +1,69 @@
+# Estado do projeto
+
+> Gerado por `python -m scripts.gerar_estado`. **Não editar à mão** — o gate
+> reprova (`scripts.gerar_estado --check`) quando este arquivo diverge do que o código mede.
+
+Este é o **único artefato de estado atual** do projeto. `README.md`, `docs/PAINEL.md`, o bloco de
+go-live de `docs/ROADMAP.md` e os próximos passos de `docs/RELATORIO-FINAL.md` apontam para cá.
+`docs/auditoria_inicial.md` é **histórico** e não descreve o estado de hoje.
+
+## Medições
+
+| Métrica | Valor |
+|---|---|
+| Commit | `f501310` (f50131055e3ea11ddd3bd9f0d462e6a2dec97c96) |
+| Data da medição | 2026-12-01 |
+| Testes coletados | 2541 |
+| Rotas na API | 61 |
+| Tabelas ORM | 16 |
+| Migrations | 15 (head `0015`) |
+
+Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
+se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
+sem mudar a decisão — a verificação de cobertura é a própria suíte.
+
+## Como ler a matriz
+
+| Estado | Significa |
+|---|---|
+| `PASS` | existe, tem teste que falha se a regra quebrar, e a fonte está no repositório |
+| `PARTIAL` | funciona no caminho exercitado, mas falta um pedaço declarado na própria célula |
+| `NOT_TESTED` | existe código, não existe prova; a célula diz o que falta |
+| `BLOCKED` | depende de fonte oficial, credencial ou leiaute que não está no repositório |
+
+Cada célula cita o teste que a sustenta **ou** o motivo do bloqueio. O gerador confere que o caminho
+citado existe: apagar o teste quebra a geração da página, não só a suíte.
+
+## Matriz por documento
+
+| Documento | geração | XSD | assinatura | transmissão | consulta | eventos | contingência | PDF |
+|---|---|---|---|---|---|---|---|---|
+| **NFS-e nacional** | **PASS** — `tests/test_nfse_dps.py` | **PASS** — `tests/test_leiaute_nt009_guard.py` | **PASS** — `tests/test_nfse_assinatura_rps.py` | **PARTIAL** — uma NFS-e autorizada em Produção Restrita (25/11/2026, cStat 100, docs/REFERENCIAS.md §15); Produção tpAmb=1 nunca exercitada e proibida | **PASS** — `tests/test_nfse_servico.py` | **PASS** — `tests/test_evento_cancelamento.py` | **BLOCKED** — o padrão nacional da NFS-e não prevê contingência | **PASS** — `tests/test_danfse.py` |
+| **NFS-e municipal (ABRASF)** | **PASS** — `tests/test_nfse_drivers_abrasf.py` | **BLOCKED** — não há XSD oficial por município em sources/ | **PASS** — `tests/test_nfse_driver_assinatura.py` | **BLOCKED** — não existe cliente SOAP municipal (transporte falso) | **BLOCKED** — sem cliente SOAP municipal e sem contrato por município | **BLOCKED** — depende do cliente SOAP municipal | **BLOCKED** — sem leiaute municipal com fonte oficial | **NOT_TESTED** — DANFSe municipal não tem fonte de layout oficial |
+| **NF-e** | **PASS** — `tests/test_nfe_gerador.py` | **PASS** — `tests/test_schemas_integridade.py` | **PASS** — `tests/test_assinatura_modulos.py` | **BLOCKED** — credenciamento na SEFAZ da UF; módulo testado e sem rota que transmita | **PARTIAL** — cStat 107 real medido em GO/ES/SC/TO/MT (REFERENCIAS §31), por script; a rota /v1/transportes/status cobre apenas CT-e e MDF-e | **BLOCKED** — cancelamento/CC-e/inutilização dependem de credenciamento | **BLOCKED** — SVC/EPEC não implementados | **PASS** — `tests/test_danfe.py` |
+| **NFC-e** | **BLOCKED** — app/nfe/gerador.py fixa mod=55; sem QR Code/CSC não há XML válido | **BLOCKED** — mesma razão da geração | **BLOCKED** — não há XML de NFC-e para assinar | **BLOCKED** — CSC/idToken é do contribuinte, por UF | **BLOCKED** — depende de CSC por UF | **BLOCKED** — depende de CSC por UF | **BLOCKED** — contingência definida pela UF, sem fonte no repositório | **PASS** — `tests/test_cupom_dacte.py` |
+| **CT-e** | **PASS** — `tests/test_cte_gerador.py` | **PASS** — `tests/test_cte_schema.py` | **PASS** — `tests/test_assinatura_modulos.py` | **BLOCKED** — POST /v1/transportes/cte assina, valida e devolve o XML — não transmite (docs/integrations/sefaz-go.md) | **PASS** — `tests/test_rota_transportes_status.py` | **PARTIAL** — `tests/test_cte_evento.py` | **BLOCKED** — não implementada | **PASS** — `tests/test_cupom_dacte.py` |
+| **MDF-e** | **PASS** — `tests/test_mdfe_gerador.py` | **PASS** — `tests/test_mdfe_schema.py` | **PASS** — `tests/test_assinatura_modulos.py` | **BLOCKED** — POST /v1/transportes/mdfe assina, valida e devolve o XML — não transmite (docs/integrations/sefaz-go.md) | **PASS** — `tests/test_rota_transportes_status.py` | **BLOCKED** — encerramento/eventos dependem de credenciamento | **BLOCKED** — não implementada | **PASS** — `tests/test_damdfe.py` |
+
+**Totais das 48 células:** PASS 23, PARTIAL 3, NOT_TESTED 1, BLOCKED 21.
+
+## O que um `PASS` **não** diz
+
+- **Não diz que a SEFAZ aceita.** Aceitação é homologação: exige credencial, certificado do emitente e
+  ambiente do autorizador. O único caso real é o da linha `NFS-e nacional` → transmissão, em Produção
+  Restrita, e está registrado como `PARTIAL` porque Produção (`tpAmb=1`) nunca foi exercitada.
+- **Não diz que o leiaute é o vigente.** O corte da NT 009 (`leiaute()` em `app/nfse/constants.py`) muda a
+  produção em 2026-12-01; os testes de relógio cobrem o corte, não a publicação da SEFAZ.
+- **Não diz que existe PDF assinado.** DANFSe/DANFE/DACTE/DAMDFE são representação; não criam obrigação.
+- **Não diz que há pentest.** Isolamento entre tenants tem teste; auditoria adversarial externa não houve.
+
+## Bloqueios externos (o que destrava cada um)
+
+| Bloqueio | Destrava com |
+|---|---|
+| Transmissão de NF-e / CT-e / MDF-e | credenciamento do emitente na SEFAZ da UF |
+| NFC-e | CSC/`idToken` da UF, QR Code e contingência definidos por ela |
+| NFS-e municipal | contrato, URL e leiaute oficial do município |
+| Representação por procuração | modelo com CNPJ do emitente separado do certificado |
+| Guias MAN/DNA/DAS | credenciamento por prefeitura/estado e fonte oficial do layout |
+| Contingência (SVC/EPEC e equivalentes) | fonte oficial vigente por documento |

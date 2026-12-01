@@ -153,6 +153,9 @@ python -m scripts.check_ci
 
 ## 5.2 Próximos passos, por prioridade
 
+> O que está `PASS`, `PARTIAL`, `NOT_TESTED` e `BLOCKED` hoje, documento por documento, está em
+> **`docs/ESTADO.md`** — gerado e verificado no gate. Esta seção lista prioridade, não estado.
+
 | # | Passo | Por que primeiro | Depende de |
 |---|---|---|---|
 | 1 | Adotar o XSD oficial de 24/11 no lugar do fixture de terceiro, validando **os dois leiautes** | hoje "valida no XSD" significa "valida no fixture"; 3 arquivos divergem | trabalho local + decisão de leiaute |
