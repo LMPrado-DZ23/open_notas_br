@@ -11,9 +11,9 @@ go-live de `docs/ROADMAP.md` e os próximos passos de `docs/RELATORIO-FINAL.md` 
 
 | Métrica | Valor |
 |---|---|
-| Commit | `f501310` (f50131055e3ea11ddd3bd9f0d462e6a2dec97c96) |
+| Commit | `7d49483` (7d494831f7793866105875d99024ba987b9bff65) |
 | Data da medição | 2026-12-01 |
-| Testes coletados | 2541 |
+| Testes coletados | 2546 |
 | Rotas na API | 61 |
 | Tabelas ORM | 16 |
 | Migrations | 15 (head `0015`) |
@@ -46,6 +46,26 @@ citado existe: apagar o teste quebra a geração da página, não só a suíte.
 | **MDF-e** | **PASS** — `tests/test_mdfe_gerador.py` | **PASS** — `tests/test_mdfe_schema.py` | **PASS** — `tests/test_assinatura_modulos.py` | **BLOCKED** — POST /v1/transportes/mdfe assina, valida e devolve o XML — não transmite (docs/integrations/sefaz-go.md) | **PASS** — `tests/test_rota_transportes_status.py` | **BLOCKED** — encerramento/eventos dependem de credenciamento | **BLOCKED** — não implementada | **PASS** — `tests/test_damdfe.py` |
 
 **Totais das 48 células:** PASS 23, PARTIAL 3, NOT_TESTED 1, BLOCKED 21.
+
+## Reforma tributária (IBS/CBS)
+
+Coluna separada da matriz acima de propósito: o grupo `IBSCBS` não é capacidade do leiaute 4.00 — é
+acréscimo da reforma, e o que o repositório prova é apenas que o leiaute presente o **permite**
+(`minOccurs="0"`), não que alguma competência o **exija**.
+
+| Documento | Estado |
+|---|---|
+| **NF-e** | **BLOCKED** — `tests/test_nfe_reforma_sem_fonte.py` |
+| **NFS-e nacional** | **PASS** — `tests/test_leiaute_nt009_guard.py` |
+| **NFS-e municipal** | **BLOCKED** — sem leiaute municipal com fonte oficial |
+| **NFC-e** | **BLOCKED** — sem CSC e sem leiaute próprio |
+| **CT-e** | **BLOCKED** — sem PL de CT-e com fonte oficial em sources/ |
+| **MDF-e** | **BLOCKED** — sem PL de MDF-e com fonte oficial em sources/ |
+
+**NF-e, em detalhe:** emitir com IBS/CBS é recusado por `app/nfe/reforma.py` com mensagem que cita
+`tests/fixtures/schemas/nfe-4.00/leiauteNFe_v4.00.xsd:5251` e a falta do pacote oficial do PL em
+`sources/manifest.yaml`. Quando o pacote entrar com hash, a recusa vira emissão validada contra o XSD — e
+o teste `tests/test_nfe_reforma_sem_fonte.py` passa a exigir o grupo em vez da recusa.
 
 ## O que um `PASS` **não** diz
 

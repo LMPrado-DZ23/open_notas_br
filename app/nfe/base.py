@@ -99,8 +99,15 @@ class NotaFiscal:
     nome_transportadora: str | None = None
     informacoes_adicionais: str | None = field(default=None)
     dh_emissao: datetime | None = None
+    #: Pedido explícito de emitir com o grupo IBS/CBS da reforma. Hoje recusa: sem fonte oficial de
+    #: vigência em `sources/`, emitir exigiria inventar `CST`/`cClassTrib`. Ver `app/nfe/reforma.py`.
+    incluir_ibscbs: bool = False
 
     def validar(self) -> None:
+        if self.incluir_ibscbs:
+            from app.nfe.reforma import recusar_sem_fonte
+
+            recusar_sem_fonte()
         if not self.itens:
             raise ErroDeNFe("a nota precisa de ao menos um item")
         if not re.fullmatch(r"\d{14}", self.emitente.cnpj):
