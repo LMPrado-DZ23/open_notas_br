@@ -20,6 +20,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 
+from notasbr.cadastros import cnpj_valido, cpf_valido
+
 NS_NFE = "http://www.portalfiscal.inf.br/nfe"
 VERSAO = "4.00"
 
@@ -102,6 +104,10 @@ class NotaFiscal:
     #: Pedido explícito de emitir com o grupo IBS/CBS da reforma. Hoje recusa: sem fonte oficial de
     #: vigência em `sources/`, emitir exigiria inventar `CST`/`cClassTrib`. Ver `app/nfe/reforma.py`.
     incluir_ibscbs: bool = False
+    #: Validar o NCM contra a tabela oficial do Siscomex (`app/tax/ncm.py`), não só o formato de 8
+    #: dígitos. Desligado por padrão porque muda o comportamento de notas que já passavam — ligar é
+    #: decisão do integrador, e o teste cobre os dois modos.
+    validar_ncm: bool = False
 
     def validar(self) -> None:
         if self.incluir_ibscbs:
@@ -114,6 +120,17 @@ class NotaFiscal:
             raise ErroDeNFe("CNPJ do emitente deve ter 14 dígitos")
         if not re.fullmatch(r"\d{11}|\d{14}", self.destinatario.documento):
             raise ErroDeNFe("destinatário deve ser CPF (11) ou CNPJ (14)")
+        # Formato não basta: CPF/CNPJ com DV errado é rejeição na SEFAZ. A validação já existe na
+        # biblioteca (`notasbr.cadastros`) e não era usada aqui — 11 dígitos passavam como CPF válido.
+        if len(self.destinatario.documento) == 11:
+            if not cpf_valido(self.destinatario.documento):
+                raise ErroDeNFe(
+                    f"CPF do destinatário com dígito verificador inválido: {self.destinatario.documento}"
+                )
+        elif not cnpj_valido(self.destinatario.documento):
+            raise ErroDeNFe(
+                f"CNPJ do destinatário com dígito verificador inválido: {self.destinatario.documento}"
+            )
         if self.ambiente not in ("1", "2"):
             raise ErroDeNFe("ambiente deve ser '1' (produção) ou '2' (homologação)")
         if not self.emitente.crt:
@@ -121,6 +138,13 @@ class NotaFiscal:
         for indice, item in enumerate(self.itens, start=1):
             if not re.fullmatch(r"\d{8}", item.ncm):
                 raise ErroDeNFe(f"item {indice}: NCM deve ter 8 dígitos")
+            if self.validar_ncm:
+                from app.tax import ncm as tabela_ncm
+
+                if not tabela_ncm.existe(item.ncm, (self.dh_emissao or datetime.now()).date()):
+                    raise ErroDeNFe(
+                        f"item {indice}: NCM inexistente na tabela oficial ({item.ncm})"
+                    )
             if not re.fullmatch(r"\d{4}", item.cfop):
                 raise ErroDeNFe(f"item {indice}: CFOP deve ter 4 dígitos")
 

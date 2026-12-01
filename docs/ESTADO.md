@@ -11,9 +11,9 @@ go-live de `docs/ROADMAP.md` e os próximos passos de `docs/RELATORIO-FINAL.md` 
 
 | Métrica | Valor |
 |---|---|
-| Commit | `d0d433c` (d0d433c3eea333686c9d821ac914398205fd24b4) |
+| Commit | `c78d6ff` (c78d6ff997e223860effcb16a3aef5bbeb2a54e4) |
 | Data da medição | 2026-12-01 |
-| Testes coletados | 2557 |
+| Testes coletados | 2587 |
 | Rotas na API | 61 |
 | Tabelas ORM | 16 |
 | Migrations | 15 (head `0015`) |
@@ -46,6 +46,24 @@ citado existe: apagar o teste quebra a geração da página, não só a suíte.
 | **MDF-e** | **PASS** — `tests/test_mdfe_gerador.py` | **PASS** — `tests/test_mdfe_schema.py` | **PASS** — `tests/test_assinatura_modulos.py` | **BLOCKED** — POST /v1/transportes/mdfe assina, valida e devolve o XML — não transmite (docs/integrations/sefaz-go.md) | **PASS** — `tests/test_rota_transportes_status.py` | **BLOCKED** — encerramento/eventos dependem de credenciamento | **BLOCKED** — não implementada | **PASS** — `tests/test_damdfe.py` |
 
 **Totais das 48 células:** PASS 23, PARTIAL 3, NOT_TESTED 1, BLOCKED 21.
+
+## Tabelas fiscais oficiais
+
+Dado de referência carregado do pacote, com a procedência em `sources/manifest.yaml`. Nenhuma
+dessas tabelas é digitada à mão: as três ausentes (NCM, NBS como tabela e CEST) entraram por
+script de extração sobre arquivo oficial, com `sha256` da origem gravado no JSON gerado.
+
+| Tabela | Estado e prova | Procedência |
+|---|---|---|
+| **NCM (mercadoria)** | **PASS** — `tests/test_tabelas_fiscais.py` | 15.157 códigos — Siscomex, sha `7cfb1e78…`, Resolução Gecex 926/2026 |
+| **NBS (serviço)** | **PASS** — `tests/test_tabelas_fiscais.py` | 1.208 códigos — Anexo B NBS 2.0 v1.01, sha `1c07fd27…` |
+| **CEST (substituição tributária)** | **PASS** — `tests/test_tabelas_fiscais.py` | 1.004 distintos / 1.207 linhas — Convênio ICMS 142/2018, sha `ae6540b1…`, revogado marcado |
+| **cClassTrib (IBS/CBS)** | **PASS** — `tests/test_tax_rtc.py` | 168 linhas / 155 códigos, vigências 2026 e 2027 — calculadora RTC da Receita |
+| **Municípios (IBGE)** | **PASS** — `tests/test_ufs_e_municipios.py` | 5.571 municípios, 27 UFs — seed do IBGE |
+
+**Limite honesto do CEST:** não existe tabela CEST em formato de máquina publicada pelo governo —
+a extração vem do HTML do Convênio ICMS 142/2018, e item marcado `REVOGADO` na origem não conta
+como vigente. Quem precisar de CEST por UF para MVA/PMPF continua sem fonte oficial estruturada.
 
 ## Reforma tributária (IBS/CBS)
 
