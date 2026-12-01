@@ -106,3 +106,6 @@ resultado.xml
 # Resíduo de pip com build isolation interrompido (aparece se a instalação for morta no meio).
 pip-build-env-*
 pip-build-tracker-*
+
+# Diretório temporário que o pytest cria no cwd quando o tmp do sistema não é gravável.
+pytest-of-*/

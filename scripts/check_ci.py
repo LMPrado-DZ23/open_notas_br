@@ -54,6 +54,13 @@ CHECAGENS: tuple[Checagem, ...] = (
         "schema da DPS",
         [sys.executable, "-m", "pytest", "tests/test_schema_dps.py", "-q"],
     ),
+    # A página de estado é a fonte única do estado fiscal por documento. Sem `--check` no gate ela
+    # envelhece como as tabelas que substituiu — o painel dizia "módulo, sem rota" para CT-e/MDF-e
+    # depois de as rotas existirem. Este `--check` também falha se um teste citado for apagado.
+    Checagem(
+        "estado do projeto",
+        [sys.executable, "-m", "scripts.gerar_estado", "--check"],
+    ),
     # `alembic check` responde "as migrations reproduzem os modelos?". Ficou fora por tempo
     # demais: o drift de defaults e do índice de `frete_credenciais` sobreviveu até a auditoria
     # §24 justamente porque nenhum gate olhava para isso.
