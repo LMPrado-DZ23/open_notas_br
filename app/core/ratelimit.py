@@ -14,9 +14,11 @@ Decisões:
   cota; IP erra nos dois sentidos (NAT agrupa, proxy distribui).
 - **`Retry-After` calculado**, não fixo: devolver 60 s quando faltam 3 s faz o
   cliente dormir à toa.
-- **Falha aberta**: se o storage cair, o limite **não** derruba a requisição. Em
-  sistema fiscal, ficar sem atender é pior que atender acima da cota por alguns
-  segundos. O evento é registrado para alerta.
+- **Falha aberta por padrão, fechada por opção**: se o storage cair, o limite **não** derruba a
+  requisição — em sistema fiscal, ficar sem atender é pior que atender acima da cota por alguns
+  segundos. Quem opera exposto à internet pode ligar `RATE_LIMIT_FAIL_CLOSED=true` e então o storage
+  indisponível vira **503** com `Retry-After`, em vez de deixar passar. A escolha é do operador, e o
+  middleware distingue 429 (cota) de 503 (limitador indisponível) no corpo do problema.
 
 Ainda **não está ligado** ao middleware: plugar muda comportamento de todas as
 rotas e exige rodar a suíte inteira para provar regressão zero.
@@ -75,6 +77,8 @@ class ResultadoLimite:
     limite: int
     restante: int
     retry_after_s: int
+    #: `True` quando a decisão veio de falha do storage em modo fail-closed, não de cota excedida.
+    indisponivel: bool = False
 
     def cabecalhos(self) -> dict[str, str]:
         """Headers que o cliente usa para se autorregular."""
@@ -97,6 +101,7 @@ class Limitador:
         limite: int = LIMITE_PADRAO,
         janela_s: int = JANELA_PADRAO_S,
         prefixo: str = "rl:tenant:",
+        falha_fechada: bool = False,
     ) -> None:
         if limite <= 0:
             raise ValueError("limite deve ser positivo")
@@ -106,9 +111,14 @@ class Limitador:
         self._limite = limite
         self._janela_s = janela_s
         self._prefixo = prefixo
+        self._falha_fechada = falha_fechada
 
     async def verificar(self, tenant_id: str, *, custo: int = 1) -> ResultadoLimite:
-        """Conta `custo` e decide. Storage indisponível => permite (falha aberta)."""
+        """Conta `custo` e decide.
+
+        Storage indisponível permite (falha aberta) por padrão; com `falha_fechada=True` a resposta é
+        negar, sinalizando `indisponivel=True` para o chamador distinguir de cota estourada.
+        """
         if custo <= 0:
             raise ValueError("custo deve ser positivo")
         chave = f"{self._prefixo}{tenant_id}"
@@ -121,6 +131,15 @@ class Limitador:
             for _ in range(custo):
                 total = await self._armazenamento.incrementar(chave, self._janela_s)
         except Exception:
+            if self._falha_fechada:
+                return ResultadoLimite(
+                    permitido=False,
+                    total=self._limite,
+                    limite=self._limite,
+                    restante=0,
+                    retry_after_s=self._janela_s,
+                    indisponivel=True,
+                )
             return ResultadoLimite(
                 permitido=True,
                 total=0,

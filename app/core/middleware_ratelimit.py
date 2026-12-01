@@ -8,8 +8,10 @@ A cota é por **tenant autenticado**, nunca por IP: NAT agrupa clientes distinto
 distribui o mesmo cliente. Quando não há API key válida, cai para o IP — senão uma
 requisição anônima ilimitada seria a porta de entrada.
 
-Falha aberta: se o armazenamento do limitador falhar, a requisição **passa**. Em sistema
-fiscal, ficar sem atender é pior que atender acima da cota por alguns segundos.
+Falha aberta por padrão: se o armazenamento do limitador falhar, a requisição **passa**. Em sistema
+fiscal, ficar sem atender é pior que atender acima da cota por alguns segundos. Com
+`RATE_LIMIT_FAIL_CLOSED=true` a escolha inverte: storage fora vira **503** com `Retry-After`, e o corpo
+diz que o limitador está indisponível — não que a cota estourou.
 """
 
 from __future__ import annotations
@@ -56,6 +58,7 @@ class MiddlewareRateLimit(BaseHTTPMiddleware):
             armazenamento or ArmazenamentoMemoria(),
             limite=settings.rate_limit_por_minuto,
             janela_s=60,
+            falha_fechada=settings.rate_limit_fail_closed,
         )
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
@@ -65,6 +68,24 @@ class MiddlewareRateLimit(BaseHTTPMiddleware):
         resultado = await self._limitador.verificar(_chave_do_pedido(request))
         if not resultado.permitido:
             from fastapi.responses import JSONResponse
+
+            if resultado.indisponivel:
+                return JSONResponse(
+                    status_code=503,
+                    content={
+                        "type": "https://opennotas.dev/errors/rate-limit-indisponivel",
+                        "title": "Limitador de cota indisponível",
+                        "status": 503,
+                        "detail": (
+                            "o armazenamento do limitador está fora e o modo fail-closed está ligado; "
+                            "a requisição foi recusada em vez de passar sem cota"
+                        ),
+                        "origem": "INTERNO",
+                        "retryable": True,
+                    },
+                    headers=resultado.cabecalhos(),
+                    media_type="application/problem+json",
+                )
 
             return JSONResponse(
                 status_code=429,
