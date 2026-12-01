@@ -61,19 +61,14 @@ jobs:
   #   6. rode este workflow com workflow_dispatch e aprove o job
   #
   # Para produção, troque os dois primeiros para `pypi` e a URL padrão do PyPI.
-  publish:
+  # Decide se há o que publicar — SEM environment, para não pedir aprovação humana em todo push ao main.
+  decidir:
     needs: release-please
-    # A action v5 **não declara `outputs` em action.yml** — nenhum `needs.release-please.outputs.*`
-    # existe ali. Por isso 0.4.2 e 0.5.0 saíram só por disparo manual: o job ficava `skipped`.
-    # A decisão agora é medida, não inferida do output: publica quando a tag desta versão existe
-    # (o release foi criado) e a versão ainda NÃO está no índice. Disparo manual força.
     if: vars.PUBLICAR_PYPI == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: ${{ vars.PYPI_ENVIRONMENT || 'pypi' }}
-    permissions:
-      id-token: write # OIDC: é isto que substitui o token
-      contents: read
+    timeout-minutes: 10
+    outputs:
+      publicar: ${{ steps.decidir.outputs.publicar }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -112,14 +107,44 @@ jobs:
             echo "Decisão: nada a publicar (sem tag nova ou versão já publicada)."
             echo "publicar=false" >> "$GITHUB_OUTPUT"
           fi
+
+  # Publica no PyPI via OIDC (Trusted Publishing) — SEM token.
+  #
+  # `environment` fica AQUI, não no job que decide: assim a aprovação humana é pedida só quando existe
+  # algo para publicar. Com o environment no job de decisão, todo push ao main virava uma solicitação de
+  # aprovação pendente (aconteceu em 2026-12-01 e as execuções ficaram travadas).
+  #
+  # Desligado por padrão: só roda quando a variável de repositório PUBLICAR_PYPI for 'true'.
+  #
+  # Para ensaiar no TestPyPI:
+  #   1. registre o pending publisher no test.pypi.org com Environment name = testpypi
+  #   2. crie o ambiente `testpypi` no GitHub
+  #   3. `gh variable set PYPI_ENVIRONMENT --body testpypi`
+  #   4. `gh variable set PYPI_REPOSITORY_URL --body https://test.pypi.org/legacy/`
+  #   5. `gh variable set PUBLICAR_PYPI --body true`
+  #   6. rode este workflow com workflow_dispatch e aprove o job
+  #
+  # Para produção, troque os dois primeiros para `pypi` e a URL padrão do PyPI.
+  publish:
+    needs: decidir
+    if: needs.decidir.outputs.publicar == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ vars.PYPI_ENVIRONMENT || 'pypi' }}
+    permissions:
+      id-token: write # OIDC: é isto que substitui o token
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
       - name: Construir sdist e wheel
-        if: steps.decidir.outputs.publicar == 'true'
         run: |
           python -m pip install --upgrade build
           python -m build
           ls -l dist/
       - name: Publicar (OIDC, sem segredo)
-        if: steps.decidir.outputs.publicar == 'true'
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           repository-url: ${{ vars.PYPI_REPOSITORY_URL || 'https://upload.pypi.org/legacy/' }}
