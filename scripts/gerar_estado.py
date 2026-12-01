@@ -161,6 +161,18 @@ MATRIZ: dict[str, dict[str, Celula]] = {
 }
 
 
+#: Reforma tributária (IBS/CBS) por documento. Coluna própria porque não é capacidade do leiaute 4.00:
+#: é um grupo novo que o leiaute presente PERMITE e cuja obrigatoriedade não está provada no repositório.
+REFORMA: dict[str, Celula] = {
+    "NF-e": Celula(BLOCKED, "tests/test_nfe_reforma_sem_fonte.py"),
+    "NFS-e nacional": Celula(PASS, "tests/test_leiaute_nt009_guard.py"),
+    "NFS-e municipal": Celula(BLOCKED, "motivo: sem leiaute municipal com fonte oficial"),
+    "NFC-e": Celula(BLOCKED, "motivo: sem CSC e sem leiaute próprio"),
+    "CT-e": Celula(BLOCKED, "motivo: sem PL de CT-e com fonte oficial em sources/"),
+    "MDF-e": Celula(BLOCKED, "motivo: sem PL de MDF-e com fonte oficial em sources/"),
+}
+
+
 def _rodar(comando: list[str]) -> str:
     saida = subprocess.run(comando, cwd=RAIZ, capture_output=True, text=True, check=False)
     if saida.returncode != 0:
@@ -219,6 +231,8 @@ def montar(medicoes: dict[str, str | int], testes: int) -> str:
         for celula in documento.values():
             totais[celula.estado] += 1
 
+    linhas_reforma = [f"| **{nome}** | {_celula(celula)} |" for nome, celula in REFORMA.items()]
+
     linhas_matriz = []
     for nome, colunas in MATRIZ.items():
         celulas = " | ".join(_celula(colunas[coluna]) for coluna in COLUNAS)
@@ -267,6 +281,21 @@ citado existe: apagar o teste quebra a geração da página, não só a suíte.
 {chr(10).join(linhas_matriz)}
 
 **Totais das {sum(totais.values())} células:** {", ".join(f"{estado} {qtd}" for estado, qtd in totais.items())}.
+
+## Reforma tributária (IBS/CBS)
+
+Coluna separada da matriz acima de propósito: o grupo `IBSCBS` não é capacidade do leiaute 4.00 — é
+acréscimo da reforma, e o que o repositório prova é apenas que o leiaute presente o **permite**
+(`minOccurs="0"`), não que alguma competência o **exija**.
+
+| Documento | Estado |
+|---|---|
+{chr(10).join(linhas_reforma)}
+
+**NF-e, em detalhe:** emitir com IBS/CBS é recusado por `app/nfe/reforma.py` com mensagem que cita
+`tests/fixtures/schemas/nfe-4.00/leiauteNFe_v4.00.xsd:5251` e a falta do pacote oficial do PL em
+`sources/manifest.yaml`. Quando o pacote entrar com hash, a recusa vira emissão validada contra o XSD — e
+o teste `tests/test_nfe_reforma_sem_fonte.py` passa a exigir o grupo em vez da recusa.
 
 ## O que um `PASS` **não** diz
 
