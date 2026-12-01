@@ -205,7 +205,7 @@ Dívida escondida vira promessa quebrada. Estas são medidas, com o número ao l
 
 | Dívida | Medida em 2026-11-29 | Plano |
 |---|---|---|
-| **Mypy estrito em `app/`** | `mypy app --strict` → **234 erros, 48 arquivos** | adotar por módulo, do mais isolado ao mais acoplado, sem afrouxar o gate atual (`mypy app src` já roda no CI com configuração não-estrita) |
+| **Mypy estrito em `app/`** | `mypy app --strict` → **233 erros, 47 arquivos** (medido em 2026-12-01). `app/core` já está **em strict, com 0 erros**, por override no `pyproject.toml`; o gate não-estrito (`mypy app src`) continua verde | próxima etapa: `app/certificates` e `app/tax`, depois documentos, depois `api`/`db` |
 | **Carga concorrente** | não testada; idempotência verificada com **um** processo por vez | cenário k6/multi-worker antes de qualquer promessa de escala |
 | **Benchmark mock** | p95 **337 ms** contra alvo de **300 ms** (`scripts/benchmark_mock.py`, n=50) | investigar assinatura XMLDSig por emissão; alvo é de produto, não de autorizador |
 | **XSD oficial × fixture** | 10/10 idênticos ao pacote de 2026-11-24 (`tests/test_xsd_paridade.py`) | trocar o pacote quando houver leiaute novo, mantendo o teste como trava |

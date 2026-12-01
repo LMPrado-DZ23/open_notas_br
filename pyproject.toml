@@ -131,6 +131,25 @@ plugins = ["pydantic.mypy"]
 # 93 erros em "library stubs not installed" — ruído que escondia os erros do nosso código.
 # Instalar `types-lxml`/`types-reportlab` seria dependência nova (regra 11); a exceção aqui
 # não silencia nada do projeto, só a falta de stubs de terceiro.
+# `app/core` é o pacote mais isolado do projeto (configuração, cripto, métricas, resiliência).
+# Adoção incremental do strict: começa por aqui, sem forçar o resto do código a mudar de uma vez
+# e sem `ignore` genérico para esconder erro.
+# `strict = true` em override vaza para o resto do projeto (o mypy trata `strict` como opção global).
+# Por isso as flags do strict são listadas explicitamente, escopadas em `app/core`.
+[[tool.mypy.overrides]]
+module = ["app.core", "app.core.*"]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_untyped_calls = true
+disallow_untyped_decorators = true
+disallow_any_generics = true
+check_untyped_defs = true
+warn_return_any = true
+warn_unused_ignores = true
+strict_equality = true
+extra_checks = true
+no_implicit_reexport = true
+
 [[tool.mypy.overrides]]
 module = ["lxml.*", "reportlab.*"]
 ignore_missing_imports = true

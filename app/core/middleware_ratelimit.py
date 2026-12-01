@@ -20,6 +20,7 @@ import hashlib
 
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.types import ASGIApp
 
 from app.core.config import Settings
 from app.core.ratelimit import ArmazenamentoContagem, ArmazenamentoMemoria, Limitador
@@ -47,7 +48,7 @@ class MiddlewareRateLimit(BaseHTTPMiddleware):
 
     def __init__(
         self,
-        app,
+        app: ASGIApp,
         *,
         settings: Settings,
         armazenamento: ArmazenamentoContagem | None = None,
