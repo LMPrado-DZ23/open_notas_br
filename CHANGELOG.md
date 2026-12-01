@@ -3,6 +3,25 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.5.0](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.4.2...v0.5.0) (2026-12-01)
+
+
+### Funcionalidades
+
+* **docs:** pagina unica de estado com matriz por documento e --check no gate ([#34](https://github.com/LMPrado-DZ23/open_notas_br/issues/34)) ([7d49483](https://github.com/LMPrado-DZ23/open_notas_br/commit/7d494831f7793866105875d99024ba987b9bff65))
+* **nfe:** recusa explicita de IBS/CBS enquanto faltar fonte oficial do PL ([#35](https://github.com/LMPrado-DZ23/open_notas_br/issues/35)) ([de7b898](https://github.com/LMPrado-DZ23/open_notas_br/commit/de7b8984bb42f21ae04e9ad389ab7fcf7118b276))
+* **rate-limit:** modo fail-closed opcional e prova de idempotencia com dois contextos ([#37](https://github.com/LMPrado-DZ23/open_notas_br/issues/37)) ([f8497bb](https://github.com/LMPrado-DZ23/open_notas_br/commit/f8497bbc89c59533d4b5387cf124b29e4d63c79d))
+
+
+### Documentação
+
+* posts finais de lancamento e pip install notasbr no README ([#32](https://github.com/LMPrado-DZ23/open_notas_br/issues/32)) ([f501310](https://github.com/LMPrado-DZ23/open_notas_br/commit/f50131055e3ea11ddd3bd9f0d462e6a2dec97c96))
+
+
+### Testes
+
+* **fiscal:** assercoes que quebram se a regra enfraquecer, com prova por mutacao ([#36](https://github.com/LMPrado-DZ23/open_notas_br/issues/36)) ([d0d433c](https://github.com/LMPrado-DZ23/open_notas_br/commit/d0d433c3eea333686c9d821ac914398205fd24b4))
+
 ## [0.4.2](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.4.1...v0.4.2) (2026-11-29)
 
 
