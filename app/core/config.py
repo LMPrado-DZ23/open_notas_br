@@ -106,6 +106,9 @@ class Settings(BaseSettings):
 
     rate_limit_habilitado: bool = False
     rate_limit_por_minuto: int = 60
+    #: Fail-closed: com o storage do limitador fora, nega (503) em vez de deixar passar.
+    #: Desligado por padrão porque negar emissão legítima é pior que atender acima da cota.
+    rate_limit_fail_closed: bool = False
 
     #: Se `true`, `/health` responde 503 quando o worker não está batendo. Padrão `false`
     #: porque API e worker escalam separado: uma API sem worker continua servindo leitura e
