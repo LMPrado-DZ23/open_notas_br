@@ -4,8 +4,10 @@ Regra desta página: **medição ou recusa**. Se a contagem de testes, as rotas 
 citada não puder ser medida/lida, o gerador aborta em vez de gravar um número plausível. Foi o defeito
 que o gerador do painel já corrigiu uma vez (gravou `Testes: 0` quando o regex não casou).
 
-A matriz por documento é **dado deste arquivo**, não prosa espalhada em quatro documentos. Cada célula
-carrega estado (`PASS` / `PARTIAL` / `NOT_TESTED` / `BLOCKED`) e uma referência:
+A classificação por capacidade **não** mora mais aqui: ela é gerada em `docs/MATRIZ-CAPACIDADES.md` a
+partir de `scripts/matriz.py` (três dimensões). Esta página mede o que o repositório tem e resume a
+matriz por documento. O bloco abaixo cobre apenas tabelas fiscais e reforma, que carregam estado simples
+(`PASS` / `PARTIAL` / `NOT_TESTED` / `BLOCKED`) e uma referência:
 
 - caminho de teste ou de documento **que precisa existir** — o gerador falha se sumir;
 - ou `motivo: ...`, quando o estado é `BLOCKED` / `NOT_TESTED` por falta de fonte, credencial ou código.
@@ -26,6 +28,8 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import date
+
+from scripts import matriz as matriz_capacidades
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
 DESTINO = RAIZ / "docs" / "ESTADO.md"
@@ -54,115 +58,7 @@ class Celula:
             raise ErroDeMedicao(f"evidência citada não existe no repositório: {self.ref}")
 
 
-COLUNAS = (
-    "geração",
-    "XSD",
-    "assinatura",
-    "transmissão",
-    "consulta",
-    "eventos",
-    "contingência",
-    "PDF",
-)
-
-#: Matriz por documento. Fonte do estado fiscal do projeto — o resto da documentação aponta para cá.
-MATRIZ: dict[str, dict[str, Celula]] = {
-    "NFS-e nacional": {
-        "geração": Celula(PASS, "tests/test_nfse_dps.py"),
-        "XSD": Celula(PASS, "tests/test_leiaute_nt009_guard.py"),
-        "assinatura": Celula(PASS, "tests/test_nfse_assinatura_rps.py"),
-        "transmissão": Celula(
-            PARTIAL,
-            "motivo: uma NFS-e autorizada em Produção Restrita (25/11/2026, cStat 100, "
-            "docs/REFERENCIAS.md §15); Produção tpAmb=1 nunca exercitada e proibida",
-        ),
-        "consulta": Celula(PASS, "tests/test_nfse_servico.py"),
-        "eventos": Celula(PASS, "tests/test_evento_cancelamento.py"),
-        "contingência": Celula(
-            BLOCKED, "motivo: o padrão nacional da NFS-e não prevê contingência"
-        ),
-        "PDF": Celula(PASS, "tests/test_danfse.py"),
-    },
-    "NFS-e municipal (ABRASF)": {
-        "geração": Celula(PASS, "tests/test_nfse_drivers_abrasf.py"),
-        "XSD": Celula(BLOCKED, "motivo: não há XSD oficial por município em sources/"),
-        "assinatura": Celula(PASS, "tests/test_nfse_driver_assinatura.py"),
-        "transmissão": Celula(
-            BLOCKED, "motivo: não existe cliente SOAP municipal (transporte falso)"
-        ),
-        "consulta": Celula(
-            BLOCKED, "motivo: sem cliente SOAP municipal e sem contrato por município"
-        ),
-        "eventos": Celula(BLOCKED, "motivo: depende do cliente SOAP municipal"),
-        "contingência": Celula(BLOCKED, "motivo: sem leiaute municipal com fonte oficial"),
-        "PDF": Celula(NOT_TESTED, "motivo: DANFSe municipal não tem fonte de layout oficial"),
-    },
-    "NF-e": {
-        "geração": Celula(PASS, "tests/test_nfe_gerador.py"),
-        "XSD": Celula(PASS, "tests/test_schemas_integridade.py"),
-        "assinatura": Celula(PASS, "tests/test_assinatura_modulos.py"),
-        "transmissão": Celula(
-            BLOCKED,
-            "motivo: credenciamento na SEFAZ da UF; módulo testado e sem rota que transmita",
-        ),
-        "consulta": Celula(
-            PARTIAL,
-            "motivo: cStat 107 real medido em GO/ES/SC/TO/MT (REFERENCIAS §31), por script; "
-            "a rota /v1/transportes/status cobre apenas CT-e e MDF-e",
-        ),
-        "eventos": Celula(
-            BLOCKED, "motivo: cancelamento/CC-e/inutilização dependem de credenciamento"
-        ),
-        "contingência": Celula(BLOCKED, "motivo: SVC/EPEC não implementados"),
-        "PDF": Celula(PASS, "tests/test_danfe.py"),
-    },
-    "NFC-e": {
-        "geração": Celula(
-            BLOCKED, "motivo: app/nfe/gerador.py fixa mod=55; sem QR Code/CSC não há XML válido"
-        ),
-        "XSD": Celula(BLOCKED, "motivo: mesma razão da geração"),
-        "assinatura": Celula(BLOCKED, "motivo: não há XML de NFC-e para assinar"),
-        "transmissão": Celula(BLOCKED, "motivo: CSC/idToken é do contribuinte, por UF"),
-        "consulta": Celula(BLOCKED, "motivo: depende de CSC por UF"),
-        "eventos": Celula(BLOCKED, "motivo: depende de CSC por UF"),
-        "contingência": Celula(
-            BLOCKED, "motivo: contingência definida pela UF, sem fonte no repositório"
-        ),
-        "PDF": Celula(PASS, "tests/test_cupom_dacte.py"),
-    },
-    "CT-e": {
-        "geração": Celula(PASS, "tests/test_cte_gerador.py"),
-        "XSD": Celula(PASS, "tests/test_cte_schema.py"),
-        "assinatura": Celula(PASS, "tests/test_assinatura_modulos.py"),
-        "transmissão": Celula(
-            BLOCKED,
-            "motivo: POST /v1/transportes/cte assina, valida e devolve o XML — não transmite "
-            "(docs/integrations/sefaz-go.md)",
-        ),
-        "consulta": Celula(PASS, "tests/test_rota_transportes_status.py"),
-        "eventos": Celula(PARTIAL, "tests/test_cte_evento.py"),
-        "contingência": Celula(BLOCKED, "motivo: não implementada"),
-        "PDF": Celula(PASS, "tests/test_cupom_dacte.py"),
-    },
-    "MDF-e": {
-        "geração": Celula(PASS, "tests/test_mdfe_gerador.py"),
-        "XSD": Celula(PASS, "tests/test_mdfe_schema.py"),
-        "assinatura": Celula(PASS, "tests/test_assinatura_modulos.py"),
-        "transmissão": Celula(
-            BLOCKED,
-            "motivo: POST /v1/transportes/mdfe assina, valida e devolve o XML — não transmite "
-            "(docs/integrations/sefaz-go.md)",
-        ),
-        "consulta": Celula(PASS, "tests/test_rota_transportes_status.py"),
-        "eventos": Celula(BLOCKED, "motivo: encerramento/eventos dependem de credenciamento"),
-        "contingência": Celula(BLOCKED, "motivo: não implementada"),
-        "PDF": Celula(PASS, "tests/test_damdfe.py"),
-    },
-}
-
-
-#: Reforma tributária (IBS/CBS) por documento. Coluna própria porque não é capacidade do leiaute 4.00:
-#: é um grupo novo que o leiaute presente PERMITE e cuja obrigatoriedade não está provada no repositório.
+#: Estado da reforma tributária (IBS/CBS) por documento: é recusa ou permissão de leiaute, não capacidade.
 REFORMA: dict[str, Celula] = {
     "NF-e": Celula(BLOCKED, "tests/test_nfe_reforma_sem_fonte.py"),
     "NFS-e nacional": Celula(PASS, "tests/test_leiaute_nt009_guard.py"),
@@ -243,6 +139,27 @@ def medir_estrutura() -> dict[str, str | int]:
     }
 
 
+def _resumo_por_documento() -> list[str]:
+    """Uma linha por documento, contando as três dimensões da matriz de capacidades.
+
+    A contagem é derivada de `scripts/matriz.py`; esta página não classifica nada por conta própria.
+    """
+    linhas: list[str] = []
+    for documento in matriz_capacidades.DOCUMENTOS:
+        celulas = [c for c in matriz_capacidades.CELULAS if c.documento == documento]
+        implementadas = sum(1 for c in celulas if str(c.implementacao) == "IMPLEMENTED")
+        andamento = sum(
+            1 for c in celulas if str(c.implementacao) in ("IMPLEMENTATION_PENDING", "IN_PROGRESS")
+        )
+        nao_iniciadas = sum(1 for c in celulas if str(c.implementacao) == "NOT_STARTED")
+        homologadas = sum(1 for c in celulas if str(c.validacao) == "HOMOLOGATED")
+        linhas.append(
+            f"| **{documento}** | {len(celulas)} | {implementadas} | {andamento} | "
+            f"{nao_iniciadas} | {homologadas} |"
+        )
+    return linhas
+
+
 def _celula(celula: Celula) -> str:
     if celula.ref.startswith("motivo:"):
         texto = celula.ref[len("motivo:") :].strip()
@@ -252,10 +169,7 @@ def _celula(celula: Celula) -> str:
 
 
 def montar(medicoes: dict[str, str | int], testes: int) -> str:
-    totais = {estado: 0 for estado in (PASS, PARTIAL, NOT_TESTED, BLOCKED)}
-    for documento in MATRIZ.values():
-        for celula in documento.values():
-            totais[celula.estado] += 1
+    resumo = _resumo_por_documento()
 
     linhas_tabelas = [
         f"| **{nome}** | {_celula(celula)} | {procedencia} |"
@@ -263,11 +177,6 @@ def montar(medicoes: dict[str, str | int], testes: int) -> str:
     ]
 
     linhas_reforma = [f"| **{nome}** | {_celula(celula)} |" for nome, celula in REFORMA.items()]
-
-    linhas_matriz = []
-    for nome, colunas in MATRIZ.items():
-        celulas = " | ".join(_celula(colunas[coluna]) for coluna in COLUNAS)
-        linhas_matriz.append(f"| **{nome}** | {celulas} |")
 
     return f"""# Estado do projeto
 
@@ -293,25 +202,27 @@ Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
 sem mudar a decisão — a verificação de cobertura é a própria suíte.
 
-## Como ler a matriz
+## Como ler o estado
 
-| Estado | Significa |
+O estado por capacidade vive em **[`docs/MATRIZ-CAPACIDADES.md`](MATRIZ-CAPACIDADES.md)**, gerado por
+`scripts/gerar_matriz.py`, com três dimensões independentes por célula: **implementação**, **validação** e
+**dependência**. Esta página resume por documento — ela não repete a classificação de cada capacidade, para
+não existirem duas verdades.
+
+| Dimensão | Valores |
 |---|---|
-| `PASS` | existe, tem teste que falha se a regra quebrar, e a fonte está no repositório |
-| `PARTIAL` | funciona no caminho exercitado, mas falta um pedaço declarado na própria célula |
-| `NOT_TESTED` | existe código, não existe prova; a célula diz o que falta |
-| `BLOCKED` | depende de fonte oficial, credencial ou leiaute que não está no repositório |
+| Implementação | `NOT_STARTED`, `IMPLEMENTATION_PENDING`, `IN_PROGRESS`, `IMPLEMENTED`, `NOT_APPLICABLE` |
+| Validação | `NONE`, `TESTED_LOCAL`, `TESTED_INTEGRATION`, `HOMOLOGATED`, `PRODUCTION_VALIDATED` |
+| Dependência | `NONE`, `CERTIFICADO_A1`, `CREDENCIAMENTO`, `CSC`, `CONTRATO_MUNICIPAL`, `FONTE_OFICIAL_INDISPONIVEL`, `AUTORIZACAO_DO_DONO` |
 
-Cada célula cita o teste que a sustenta **ou** o motivo do bloqueio. O gerador confere que o caminho
-citado existe: apagar o teste quebra a geração da página, não só a suíte.
+Regra que a matriz faz valer: **falta de código é `NOT_STARTED` com dependência `NONE`**, nunca bloqueio
+externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que dispense a capacidade.
 
-## Matriz por documento
+## Resumo por documento
 
-| Documento | {(" | ".join(COLUNAS))} |
-|---|{"|".join(["---"] * len(COLUNAS))}|
-{chr(10).join(linhas_matriz)}
-
-**Totais das {sum(totais.values())} células:** {", ".join(f"{estado} {qtd}" for estado, qtd in totais.items())}.
+| Documento | Células | Implementadas | Em andamento | Não iniciadas | Homologadas |
+|---|---|---|---|---|---|
+{chr(10).join(resumo)}
 
 ## Tabelas fiscais oficiais
 
@@ -329,7 +240,7 @@ como vigente. Quem precisar de CEST por UF para MVA/PMPF continua sem fonte ofic
 
 ## Reforma tributária (IBS/CBS)
 
-Coluna separada da matriz acima de propósito: o grupo `IBSCBS` não é capacidade do leiaute 4.00 — é
+Seção separada do resumo por documento de propósito: o grupo `IBSCBS` não é capacidade do leiaute 4.00 — é
 acréscimo da reforma, e o que o repositório prova é apenas que o leiaute presente o **permite**
 (`minOccurs="0"`), não que alguma competência o **exija**.
 

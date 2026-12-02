@@ -11,7 +11,7 @@ go-live de `docs/ROADMAP.md` e os próximos passos de `docs/RELATORIO-FINAL.md` 
 
 | Métrica | Valor |
 |---|---|
-| Commit | `5e31e5c` (5e31e5c8929e132c875e68ffd9218000bb156d43) |
+| Commit | `0caf8c8` (0caf8c8a3ae1b77268948873d036bc802db0853a) |
 | Data da medição | 2026-12-02 |
 | Testes coletados | 2677 |
 | Rotas na API | 68 |
@@ -22,30 +22,32 @@ Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
 sem mudar a decisão — a verificação de cobertura é a própria suíte.
 
-## Como ler a matriz
+## Como ler o estado
 
-| Estado | Significa |
+O estado por capacidade vive em **[`docs/MATRIZ-CAPACIDADES.md`](MATRIZ-CAPACIDADES.md)**, gerado por
+`scripts/gerar_matriz.py`, com três dimensões independentes por célula: **implementação**, **validação** e
+**dependência**. Esta página resume por documento — ela não repete a classificação de cada capacidade, para
+não existirem duas verdades.
+
+| Dimensão | Valores |
 |---|---|
-| `PASS` | existe, tem teste que falha se a regra quebrar, e a fonte está no repositório |
-| `PARTIAL` | funciona no caminho exercitado, mas falta um pedaço declarado na própria célula |
-| `NOT_TESTED` | existe código, não existe prova; a célula diz o que falta |
-| `BLOCKED` | depende de fonte oficial, credencial ou leiaute que não está no repositório |
+| Implementação | `NOT_STARTED`, `IMPLEMENTATION_PENDING`, `IN_PROGRESS`, `IMPLEMENTED`, `NOT_APPLICABLE` |
+| Validação | `NONE`, `TESTED_LOCAL`, `TESTED_INTEGRATION`, `HOMOLOGATED`, `PRODUCTION_VALIDATED` |
+| Dependência | `NONE`, `CERTIFICADO_A1`, `CREDENCIAMENTO`, `CSC`, `CONTRATO_MUNICIPAL`, `FONTE_OFICIAL_INDISPONIVEL`, `AUTORIZACAO_DO_DONO` |
 
-Cada célula cita o teste que a sustenta **ou** o motivo do bloqueio. O gerador confere que o caminho
-citado existe: apagar o teste quebra a geração da página, não só a suíte.
+Regra que a matriz faz valer: **falta de código é `NOT_STARTED` com dependência `NONE`**, nunca bloqueio
+externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que dispense a capacidade.
 
-## Matriz por documento
+## Resumo por documento
 
-| Documento | geração | XSD | assinatura | transmissão | consulta | eventos | contingência | PDF |
-|---|---|---|---|---|---|---|---|---|
-| **NFS-e nacional** | **PASS** — `tests/test_nfse_dps.py` | **PASS** — `tests/test_leiaute_nt009_guard.py` | **PASS** — `tests/test_nfse_assinatura_rps.py` | **PARTIAL** — uma NFS-e autorizada em Produção Restrita (25/11/2026, cStat 100, docs/REFERENCIAS.md §15); Produção tpAmb=1 nunca exercitada e proibida | **PASS** — `tests/test_nfse_servico.py` | **PASS** — `tests/test_evento_cancelamento.py` | **BLOCKED** — o padrão nacional da NFS-e não prevê contingência | **PASS** — `tests/test_danfse.py` |
-| **NFS-e municipal (ABRASF)** | **PASS** — `tests/test_nfse_drivers_abrasf.py` | **BLOCKED** — não há XSD oficial por município em sources/ | **PASS** — `tests/test_nfse_driver_assinatura.py` | **BLOCKED** — não existe cliente SOAP municipal (transporte falso) | **BLOCKED** — sem cliente SOAP municipal e sem contrato por município | **BLOCKED** — depende do cliente SOAP municipal | **BLOCKED** — sem leiaute municipal com fonte oficial | **NOT_TESTED** — DANFSe municipal não tem fonte de layout oficial |
-| **NF-e** | **PASS** — `tests/test_nfe_gerador.py` | **PASS** — `tests/test_schemas_integridade.py` | **PASS** — `tests/test_assinatura_modulos.py` | **BLOCKED** — credenciamento na SEFAZ da UF; módulo testado e sem rota que transmita | **PARTIAL** — cStat 107 real medido em GO/ES/SC/TO/MT (REFERENCIAS §31), por script; a rota /v1/transportes/status cobre apenas CT-e e MDF-e | **BLOCKED** — cancelamento/CC-e/inutilização dependem de credenciamento | **BLOCKED** — SVC/EPEC não implementados | **PASS** — `tests/test_danfe.py` |
-| **NFC-e** | **BLOCKED** — app/nfe/gerador.py fixa mod=55; sem QR Code/CSC não há XML válido | **BLOCKED** — mesma razão da geração | **BLOCKED** — não há XML de NFC-e para assinar | **BLOCKED** — CSC/idToken é do contribuinte, por UF | **BLOCKED** — depende de CSC por UF | **BLOCKED** — depende de CSC por UF | **BLOCKED** — contingência definida pela UF, sem fonte no repositório | **PASS** — `tests/test_cupom_dacte.py` |
-| **CT-e** | **PASS** — `tests/test_cte_gerador.py` | **PASS** — `tests/test_cte_schema.py` | **PASS** — `tests/test_assinatura_modulos.py` | **BLOCKED** — POST /v1/transportes/cte assina, valida e devolve o XML — não transmite (docs/integrations/sefaz-go.md) | **PASS** — `tests/test_rota_transportes_status.py` | **PARTIAL** — `tests/test_cte_evento.py` | **BLOCKED** — não implementada | **PASS** — `tests/test_cupom_dacte.py` |
-| **MDF-e** | **PASS** — `tests/test_mdfe_gerador.py` | **PASS** — `tests/test_mdfe_schema.py` | **PASS** — `tests/test_assinatura_modulos.py` | **BLOCKED** — POST /v1/transportes/mdfe assina, valida e devolve o XML — não transmite (docs/integrations/sefaz-go.md) | **PASS** — `tests/test_rota_transportes_status.py` | **BLOCKED** — encerramento/eventos dependem de credenciamento | **BLOCKED** — não implementada | **PASS** — `tests/test_damdfe.py` |
-
-**Totais das 48 células:** PASS 23, PARTIAL 3, NOT_TESTED 1, BLOCKED 21.
+| Documento | Células | Implementadas | Em andamento | Não iniciadas | Homologadas |
+|---|---|---|---|---|---|
+| **NFS-e nacional** | 17 | 11 | 0 | 1 | 6 |
+| **NFS-e municipal (ABRASF)** | 17 | 4 | 1 | 12 | 0 |
+| **NF-e (55)** | 17 | 5 | 4 | 8 | 0 |
+| **NFC-e (65)** | 17 | 2 | 0 | 13 | 0 |
+| **CT-e (57)** | 17 | 6 | 3 | 7 | 0 |
+| **MDF-e (58)** | 17 | 6 | 3 | 6 | 0 |
 
 ## Tabelas fiscais oficiais
 
@@ -67,7 +69,7 @@ como vigente. Quem precisar de CEST por UF para MVA/PMPF continua sem fonte ofic
 
 ## Reforma tributária (IBS/CBS)
 
-Coluna separada da matriz acima de propósito: o grupo `IBSCBS` não é capacidade do leiaute 4.00 — é
+Seção separada do resumo por documento de propósito: o grupo `IBSCBS` não é capacidade do leiaute 4.00 — é
 acréscimo da reforma, e o que o repositório prova é apenas que o leiaute presente o **permite**
 (`minOccurs="0"`), não que alguma competência o **exija**.
 

@@ -37,9 +37,11 @@ multi-tenant, open source, Brasil.
 > | Rotas | **68** | `python -m scripts.gerar_estado --check` |
 > | Pacote | `notasbr 0.6.0` no PyPI | `pip install notasbr` |
 >
-> A matriz por documento × capacidade (PASS/PARTIAL/NOT_TESTED/BLOCKED), com o teste que sustenta
-> cada célula, é [`docs/ESTADO.md`](docs/ESTADO.md) — gerada e conferida no gate. Números aqui são
-> um retrato datado; a página gerada é a fonte de verdade.
+> O estado **por capacidade**, em três dimensões (implementação, validação, dependência), é
+> [`docs/MATRIZ-CAPACIDADES.md`](docs/MATRIZ-CAPACIDADES.md). [`docs/ESTADO.md`](docs/ESTADO.md) mede o que o
+> repositório tem (testes, rotas, migrations) e resume a matriz por documento; a rastreabilidade
+> requisito → fonte → teste é [`docs/RASTREABILIDADE.md`](docs/RASTREABILIDADE.md). Números aqui são um
+> retrato datado; as páginas geradas são a fonte de verdade.
 
 > ### ✅ Emissão real validada contra a SEFIN
 >
