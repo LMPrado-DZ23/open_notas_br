@@ -137,13 +137,13 @@ def _recusar_extras(pedido: PedidoNfeIn) -> None:
         )
 
 
-def montar_nota(pedido: PedidoNfeIn) -> NotaFiscal:
+def montar_nota(pedido: PedidoNfeIn, *, numero: int = 1, serie: int = 1) -> NotaFiscal:
     """Converte o pedido no domínio do gerador, recusando o que ele não expressa."""
     _recusar_extras(pedido)
 
     nota = NotaFiscal(
-        numero=1,
-        serie=1,
+        numero=numero,
+        serie=serie,
         emitente=Emitente(
             cnpj=pedido.emitente.cnpj,
             nome=pedido.emitente.nome,

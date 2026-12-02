@@ -11,13 +11,13 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| implementacao | `IMPLEMENTATION_PENDING` | 11 |
-| implementacao | `IMPLEMENTED` | 34 |
+| implementacao | `IMPLEMENTATION_PENDING` | 10 |
+| implementacao | `IMPLEMENTED` | 35 |
 | implementacao | `NOT_APPLICABLE` | 10 |
 | implementacao | `NOT_STARTED` | 47 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 67 |
-| validacao | `TESTED_INTEGRATION` | 4 |
+| validacao | `NONE` | 64 |
+| validacao | `TESTED_INTEGRATION` | 7 |
 | validacao | `TESTED_LOCAL` | 25 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 1 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
@@ -78,9 +78,9 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) |  |
 | validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | XSD 4.00 versionado, validado no teste |
 | assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) |  |
-| transmissão | `IMPLEMENTATION_PENDING` | `NONE` | `CREDENCIAMENTO` |  | app/nfe/soap.py e transporte.py existem; nenhuma rota os liga |
-| autorização síncrona | `IMPLEMENTATION_PENDING` | `NONE` | `CREDENCIAMENTO` |  |  |
-| autorização assíncrona | `IMPLEMENTATION_PENDING` | `NONE` | `CREDENCIAMENTO` |  | lote assíncrono: app/nfe/lote.py é esqueleto |
+| transmissão | `IMPLEMENTATION_PENDING` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emissao_servico.py`](../tests/test_nfe_emissao_servico.py) | servico.emitir() liga gerar→assinar→XSD→reservar→transmitir com transporte falso e respostas do leiaute (100/204/539/105/timeout); falta a rota HTTP expor |
+| autorização síncrona | `IMPLEMENTATION_PENDING` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emissao_servico.py`](../tests/test_nfe_emissao_servico.py) | cStat 100 com protocolo e procNFe persistidos; falta rota |
+| autorização assíncrona | `IMPLEMENTATION_PENDING` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emissao_servico.py`](../tests/test_nfe_emissao_servico.py) | cStat 105 guarda recibo; falta a consulta de recibo (F2) |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | consulta por chave/situação | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | cancelamento | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
@@ -91,7 +91,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | contingência | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  | SVC/EPEC dependem de fonte oficial e de transmissão |
 | representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
 | armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
-| numeração | `IMPLEMENTATION_PENDING` | `TESTED_INTEGRATION` | `NONE` |  | tabela numeracao_nfe + reserva atômica (INSERT .. ON CONFLICT .. RETURNING) testadas com dois contextos de banco; falta a rota de emissão chamar |
+| numeração | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfe_emissao_servico.py`](../tests/test_nfe_emissao_servico.py) | reserva atômica chamada por servico.emitir(); a sequência avança 1, 2 e o número é consumido mesmo quando o envio fica sem confirmação |
 
 ### NFC-e (65)
 
