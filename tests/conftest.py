@@ -142,12 +142,15 @@ async def tenant_pronto(cliente, sessao_db, transporte_falso):
     tenant = dados["tenant"]
     cabecalho = dados["cabecalho"]
 
-    await cliente.post(
+    # Falha de upload aqui tem de estourar no fixture: engolir o status fazia o teste falhar depois com
+    # "certificado ausente", escondendo a causa real.
+    enviado = await cliente.post(
         "/v1/me/certificados",
         files={"arquivo": ("c.pfx", gerar_pfx(), "application/x-pkcs12")},
         data={"senha": SENHA.decode(), "apelido": "a1"},
         headers=cabecalho,
     )
+    assert enviado.status_code in (200, 201), enviado.text
 
     # Endpoint oficial: uma linha da tabela `webservices_sefaz`, como em produção.
     for servico in (ServicoSefaz.NFE_AUTORIZACAO, ServicoSefaz.NFE_STATUS):
