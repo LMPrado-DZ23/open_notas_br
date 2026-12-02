@@ -3545,6 +3545,75 @@
         }
       }
     },
+    "/v1/nfe/recibos/{recibo}": {
+      "post": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Consulta o recibo do lote assíncrono e aplica o desfecho nos documentos",
+        "operationId": "consultar_recibo_v1_nfe_recibos__recibo__post",
+        "parameters": [
+          {
+            "name": "recibo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Recibo"
+            }
+          },
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Uf"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoReciboOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfe/emitir": {
       "post": {
         "tags": [
@@ -7991,6 +8060,62 @@
           "cstat"
         ],
         "title": "ReconciliacaoOut"
+      },
+      "ResultadoReciboOut": {
+        "properties": {
+          "recibo": {
+            "type": "string",
+            "title": "Recibo"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "processado": {
+            "type": "boolean",
+            "title": "Processado"
+          },
+          "em_processamento": {
+            "type": "boolean",
+            "title": "Em Processamento"
+          },
+          "autorizadas": {
+            "type": "integer",
+            "title": "Autorizadas",
+            "default": 0
+          },
+          "documentos_atualizados": {
+            "type": "integer",
+            "title": "Documentos Atualizados",
+            "default": 0
+          },
+          "chaves": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Chaves"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recibo",
+          "cstat",
+          "processado",
+          "em_processamento"
+        ],
+        "title": "ResultadoReciboOut"
       },
       "RotacionarChaveIn": {
         "properties": {

@@ -82,26 +82,13 @@ def _validar_chave(chave: str) -> str:
     return chave
 
 
-async def _consultar(
-    *,
-    chave: str,
-    uf: str,
-    url: str,
-    ambiente: str,
-    transporte: TransporteSOAP,
-    uf_circuito: str,
-) -> bytes:
-    """Chamada protegida por circuito + retentativa (consulta é idempotente)."""
-    pedido = montar_consSitNFe(chave=chave, ambiente=ambiente)
-    validar_pedido(pedido)
-
+async def _protegido(*, uf_circuito: str, chamada, transporte: TransporteSOAP) -> bytes:
+    """Executa a chamada sob circuito + retentativa (consulta é idempotente) e devolve o XML fiscal."""
     try:
         resposta = await executar(
             registro_padrao,
             chave_sefaz(uf_circuito, "consulta"),
-            lambda: com_retentativa(
-                lambda: ClienteSefaz(transporte).chamar(url=url, xml_fiscal=pedido)
-            ),
+            lambda: com_retentativa(chamada),
             erros_transitorios=(ErroTransporte, RetentativasEsgotadas),
         )
     except CircuitoAberto as exc:
@@ -131,8 +118,12 @@ async def situacao_nfe(
 ) -> SituacaoOut:
     chave = _validar_chave(chave)
     url = await _url_consulta(db, uf=uf, ambiente=AmbienteFiscal.HOMOLOGACAO)
-    bruto = await _consultar(
-        chave=chave, uf=uf, url=url, ambiente="2", transporte=transporte, uf_circuito=uf
+    pedido = montar_consSitNFe(chave=chave, ambiente="2")
+    validar_pedido(pedido)
+    bruto = await _protegido(
+        uf_circuito=uf,
+        transporte=transporte,
+        chamada=lambda: ClienteSefaz(transporte).chamar(url=url, xml_fiscal=pedido),
     )
     situacao = interpretar_retorno(bruto)
     return SituacaoOut(
