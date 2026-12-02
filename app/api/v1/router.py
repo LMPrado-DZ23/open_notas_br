@@ -20,6 +20,7 @@ from app.api.v1 import (
     municipios,
     observabilidade,
     representacoes,
+    tabelas,
     tax,
     tenants,
     transportes,
@@ -39,6 +40,7 @@ router.include_router(certificados.router)
 router.include_router(emissoes.router)
 router.include_router(cnpj.router)
 router.include_router(tax.router)
+router.include_router(tabelas.router)
 router.include_router(auditoria.router)
 router.include_router(apuracoes.router)
 router.include_router(lotes.router)

@@ -87,3 +87,22 @@ def valido_para_dps(codigo: str | None) -> bool:
     """Se o código tem os 9 dígitos do `cNBS` **e** existe na lista oficial."""
     normalizado = normalizar(codigo)
     return len(normalizado) == DIGITOS_DPS and existe(normalizado)
+
+
+def buscar_texto(termo: str, *, limite: int = 20) -> tuple[ItemNbs, ...]:
+    """Busca por código ou descrição; mesma regra de relevância das outras tabelas."""
+    from app.tax.busca import normalizar_limite, posicao_na_descricao, ranquear, sem_acento
+
+    alvo = sem_acento(termo)
+    if not alvo:
+        return ()
+    _, indice = _tabela()
+    achados: list[tuple[int, int, str, ItemNbs]] = []
+    for entrada in indice.values():
+        posicao = ranquear(entrada.codigo, entrada.descricao, alvo)
+        if posicao is not None:
+            achados.append(
+                (posicao, posicao_na_descricao(entrada.descricao, alvo), entrada.codigo, entrada)
+            )
+    achados.sort(key=lambda item: (item[0], item[1], len(item[2]), item[2]))
+    return tuple(item[3] for item in achados[: normalizar_limite(limite)])

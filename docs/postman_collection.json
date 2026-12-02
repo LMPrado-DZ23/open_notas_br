@@ -1747,6 +1747,188 @@
       ]
     },
     {
+      "name": "tabelas",
+      "item": [
+        {
+          "name": "Busca CEST por código, NCM ou descrição (só vigente)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tabelas/cest",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tabelas",
+                "cest"
+              ]
+            },
+            "description": "Item revogado na origem **não** aparece aqui: a busca serve para montar pedido."
+          }
+        },
+        {
+          "name": "Consulta um CEST por código (inclui revogado, com a flag)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tabelas/cest/{codigo}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tabelas",
+                "cest",
+                "{codigo}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Busca NBS por código ou descrição",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tabelas/nbs",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tabelas",
+                "nbs"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Consulta uma NBS por código",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tabelas/nbs/{codigo}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tabelas",
+                "nbs",
+                "{codigo}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Busca NCM por código ou descrição",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tabelas/ncm",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tabelas",
+                "ncm"
+              ]
+            },
+            "description": "Busca textual. Código exato primeiro, depois prefixo, trecho e descrição.\n\nNão valida vigência na busca (o item pode estar em transição); a consulta por código valida."
+          }
+        },
+        {
+          "name": "Consulta um NCM por código (com vigência)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tabelas/ncm/{codigo}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tabelas",
+                "ncm",
+                "{codigo}"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
       "name": "tenants",
       "item": [
         {

@@ -120,6 +120,60 @@ export interface Cancelamento {
   x_motivo: string;
 }
 
+export interface Procedencia {
+  fonte: string;
+  sha256_origem: string;
+  extraido_em: string;
+  aviso?: string | null;
+}
+
+export interface ItemNcm {
+  codigo: string;
+  descricao: string;
+  inicio: string;
+  fim: string;
+  vigente: boolean;
+}
+
+export interface ListaNcm {
+  total: number;
+  tamanho_tabela: number;
+  itens: ItemNcm[];
+  procedencia: Procedencia;
+}
+
+export interface ItemNbs {
+  codigo: string;
+  descricao: string;
+  formato_origem: string;
+  nivel: number;
+}
+
+export interface ListaNbs {
+  total: number;
+  tamanho_tabela: number;
+  itens: ItemNbs[];
+  procedencia: Procedencia;
+}
+
+export interface ItemCest {
+  cest: string;
+  item: string;
+  descricao: string;
+  ncms: string[];
+  ncm_texto: string;
+  ncm_parcial: boolean;
+  revogado: boolean;
+  contexto: string;
+}
+
+export interface ListaCest {
+  total: number;
+  tamanho_tabela: number;
+  itens: ItemCest[];
+  procedencia: Procedencia;
+}
+
 export interface Opcoes {
   baseUrl?: string;
   apiKey?: string;
@@ -260,5 +314,39 @@ export class ClienteNotas {
       throw new ErroApi(problema);
     }
     return resposta.arrayBuffer();
+  }
+
+  /** `GET /v1/tabelas/ncm?q=` — busca por código ou descrição (sem acento). */
+  buscarNcm(termo: string, limite = 20): Promise<ListaNcm> {
+    const consulta = new URLSearchParams({ q: termo, limite: String(limite) });
+    return this.pedir<ListaNcm>(`/v1/tabelas/ncm?${consulta.toString()}`);
+  }
+
+  /** `GET /v1/tabelas/ncm/{codigo}` — consulta com vigência opcional. */
+  consultarNcm(codigo: string, quando?: string): Promise<ItemNcm> {
+    const consulta = quando ? `?quando=${encodeURIComponent(quando)}` : "";
+    return this.pedir<ItemNcm>(`/v1/tabelas/ncm/${encodeURIComponent(codigo)}${consulta}`);
+  }
+
+  /** `GET /v1/tabelas/nbs?q=` */
+  buscarNbs(termo: string, limite = 20): Promise<ListaNbs> {
+    const consulta = new URLSearchParams({ q: termo, limite: String(limite) });
+    return this.pedir<ListaNbs>(`/v1/tabelas/nbs?${consulta.toString()}`);
+  }
+
+  /** `GET /v1/tabelas/nbs/{codigo}` */
+  consultarNbs(codigo: string): Promise<ItemNbs> {
+    return this.pedir<ItemNbs>(`/v1/tabelas/nbs/${encodeURIComponent(codigo)}`);
+  }
+
+  /** `GET /v1/tabelas/cest?q=` — só CEST vigente. */
+  buscarCest(termo: string, limite = 20): Promise<ListaCest> {
+    const consulta = new URLSearchParams({ q: termo, limite: String(limite) });
+    return this.pedir<ListaCest>(`/v1/tabelas/cest?${consulta.toString()}`);
+  }
+
+  /** `GET /v1/tabelas/cest/{codigo}` — inclui revogado, com a flag. */
+  consultarCest(codigo: string): Promise<ItemCest[]> {
+    return this.pedir<ItemCest[]>(`/v1/tabelas/cest/${encodeURIComponent(codigo)}`);
   }
 }

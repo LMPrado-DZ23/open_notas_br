@@ -108,3 +108,25 @@ def vigente_em(codigo: str | None, quando: date) -> bool:
     """Igual a `existe(codigo, quando)`, com o argumento de data obrigatório."""
     entrada = buscar(codigo)
     return entrada is not None and entrada.vigente_em(quando)
+
+
+def buscar_texto(termo: str, *, limite: int = 20) -> tuple[Ncm, ...]:
+    """Busca por código ou descrição, sem acento e sem diferenciar maiúsculas.
+
+    Ordena por relevância (`app/tax/busca.py`): código exato, prefixo, trecho do código, descrição.
+    """
+    from app.tax.busca import normalizar_limite, posicao_na_descricao, ranquear, sem_acento
+
+    alvo = sem_acento(termo)
+    if not alvo:
+        return ()
+    _, indice = _tabela()
+    achados: list[tuple[int, int, str, Ncm]] = []
+    for entrada in indice.values():
+        posicao = ranquear(entrada.codigo, entrada.descricao, alvo)
+        if posicao is not None:
+            achados.append(
+                (posicao, posicao_na_descricao(entrada.descricao, alvo), entrada.codigo, entrada)
+            )
+    achados.sort(key=lambda item: (item[0], item[1], len(item[2]), item[2]))
+    return tuple(item[3] for item in achados[: normalizar_limite(limite)])
