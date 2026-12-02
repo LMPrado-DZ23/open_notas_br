@@ -1,0 +1,19 @@
+{
+  "name": "@opennotasbr/client",
+  "version": "0.1.0",
+  "description": "Cliente TypeScript para a API do open_notas_br — apenas as rotas que existem",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist", "README.md"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "@types/node": "^22.0.0"
+  }
+}
