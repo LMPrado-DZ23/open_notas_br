@@ -9,7 +9,7 @@ valer.
 ## ADR-001 — v0.1 é auditoria offline, não emissão
 
 **Data:** 2026-11-25
-**Estado:** aceita
+**Estado:** **substituída pela ADR-008** (2026-12-02) — mantida como histórico do porquê
 
 **Contexto.** O repositório começa só com LICENSE. "Notas fiscais" admite dois
 produtos muito diferentes: um emissor/transmissor (gera XML, assina, envia à
@@ -173,6 +173,51 @@ processo rodando e torna o defeito visível com o nome da regra.
 
 ---
 
+## ADR-008 — A plataforma emite e transmite; a ADR-001 está substituída
+
+**Data:** 2026-12-02
+**Estado:** aceita — **substitui a ADR-001**
+**Substitui:** ADR-001 ("v0.1 é auditoria offline, não emissão")
+
+**Contexto.** A ADR-001 decidiu, em 2026-11-25, que o produto seria um **conferente offline** de XML de
+terceiros, porque emitir e transmitir não seria verificável sem certificado A1 e credenciamento. Desde
+então o repositório passou de conferente a emissor: NFS-e nacional com autorização real em Produção
+Restrita, NF-e/CT-e/MDF-e gerando e assinando XML validado em XSD, cofre de certificados, worker/DLQ,
+webhooks assinados, catálogo de erros e idempotência concorrente. A premissa da ADR-001 caiu por dois
+motivos: (a) existe certificado do dono e existe um caminho de homologação exercitado; (b) a maior parte
+do pipeline é testável sem rede, com XSD oficial, transporte falso e respostas reais de leiaute.
+
+**Decisão.** O produto é uma **plataforma fiscal própria, multiempresa e comercializável**, que gera,
+valida, assina, **transmite**, consulta, registra eventos, armazena e administra documentos fiscais
+eletrônicos diretamente com os autorizadores oficiais. Transmissão, eventos, contingência, NFC-e, motor
+tributário, painel web, SaaS e os documentos de expansão (NFCom, NF3e, BP-e, NFAg, CT-e OS) passam a ser
+**escopo**, não escopo negativo. O núcleo de auditoria XML (`src/notasbr`) continua existindo e continua
+sendo usado — como validador do XML que a plataforma produz.
+
+**Motivo.** O objetivo do dono mudou de "não depender de intermediário para *conferir*" para "não depender
+de intermediário para *emitir*". Manter a ADR-001 vigente faria o planejamento tratar transmissão como
+proibida, quando ela é a entrega central. Preservar o que existe é obrigatório, mas preservar uma decisão
+que contradiz o objetivo seria usar documentação para impedir o produto.
+
+**Consequências.**
+- Positivo: o mapa de fases (F0–F18) passa a ter base documental; transmissão deixa de ser "fora de escopo".
+- Positivo: o que já funciona (NFS-e nacional, geração/assinatura, cofre, idempotência) é **reaproveitado**,
+  não reescrito.
+- Negativo: capacity ausente (NFC-e, eventos, contingência) deixa de poder ser rotulada como "bloqueio
+  externo". Falta de código é `NOT_STARTED` com dependência `NONE`.
+- Negativo: aumenta a superfície de segurança e a exigência de homologação — tratadas em F7 e F17.
+- Invariante mantida: **nenhuma transmissão em produção (`tpAmb=1`) sem autorização escrita do dono**, por
+  emitente e por operação (A6). A mudança de escopo não afrouxa essa trava.
+
+**Alternativas descartadas.**
+- Manter a ADR-001 e tratar transmissão como "extensão opcional": contradiz o objetivo e faria cada fase
+  reabrir a mesma discussão.
+- Recomeçar o repositório como emissor do zero: descartaria NFS-e nacional já autorizada, cofre, XSDs,
+  idempotência e 2.677 testes — violaria a regra de preservação (A2).
+- Emitir só via intermediário: é exatamente a dependência que o projeto existe para eliminar.
+
+---
+
 ## ADRs da plataforma (`docs/adr/`)
 
 A série acima (ADR-001 a ADR-007) é do **núcleo de auditoria XML** (`src/notasbr`) e usa numeração
@@ -191,4 +236,4 @@ Regra prática: decisão que muda **como o projeto é construído** (dependênci
 ferramenta) vai para `docs/adr/`. Decisão que muda **o que o núcleo afirma sobre um XML** fica aqui,
 numerada como `ADR-NNN`.
 
-atualizado por dsh em 2026-11-27
+atualizado por dsh em 2026-12-02

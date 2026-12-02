@@ -1,0 +1,208 @@
+# Matriz de capacidades — documento x capacidade x ambiente x dependência
+
+> **Gerado por `python -m scripts.gerar_matriz`. Não edite à mão.**
+> O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
+> ou se um caminho de teste/evidência citado não existir.
+
+**102 células** — 6 documentos x 17 capacidades.
+O ambiente não é uma coluna separada porque o **nível de validação já o determina**: `TESTED_LOCAL` é local/mock, `TESTED_INTEGRATION` é transporte falso com respostas reais, `HOMOLOGATED` é protocolo real em homologação/produção restrita e `PRODUCTION_VALIDATED` é produção.
+
+## 1. Contagem por dimensão
+
+| Dimensão | Valor | Células |
+|---|---|---|
+| implementacao | `IMPLEMENTATION_PENDING` | 11 |
+| implementacao | `IMPLEMENTED` | 34 |
+| implementacao | `NOT_APPLICABLE` | 10 |
+| implementacao | `NOT_STARTED` | 47 |
+| validacao | `HOMOLOGATED` | 6 |
+| validacao | `NONE` | 68 |
+| validacao | `TESTED_INTEGRATION` | 3 |
+| validacao | `TESTED_LOCAL` | 25 |
+| dependencia | `AUTORIZACAO_DO_DONO` | 1 |
+| dependencia | `CONTRATO_MUNICIPAL` | 12 |
+| dependencia | `CREDENCIAMENTO` | 28 |
+| dependencia | `CSC` | 9 |
+| dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 1 |
+| dependencia | `NONE` | 51 |
+
+## 2. Células
+
+### NFS-e nacional
+
+| Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|
+| geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
+| validação XSD | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`docs/REFERENCIAS.md`](../docs/REFERENCIAS.md) | XSD da DPS aceito pela SEFIN na autorização real (§15) |
+| assinatura | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`docs/REFERENCIAS.md`](../docs/REFERENCIAS.md) | assinatura aceita na autorização real (§15) |
+| transmissão | `IMPLEMENTED` | `HOMOLOGATED` | `AUTORIZACAO_DO_DONO` | [`docs/REFERENCIAS.md`](../docs/REFERENCIAS.md) | Produção Restrita (tpAmb=2) real; produção (tpAmb=1) nunca exercitada, por A6 |
+| autorização síncrona | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`docs/REFERENCIAS.md`](../docs/REFERENCIAS.md) | cStat 100 em Produção Restrita |
+| autorização assíncrona | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Manual NFS-e nacional: autorização síncrona por DPS; não há lote/recibo |
+| consulta de recibo | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Manual NFS-e nacional: não há recibo de lote no padrão nacional |
+| consulta por chave/situação | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`tests/test_nfse_servico.py`](../tests/test_nfse_servico.py) |  |
+| cancelamento | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`tests/test_cancelamento.py`](../tests/test_cancelamento.py) | ciclo real: emitir → consultar → cancelar |
+| carta de correção | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Manual NFS-e nacional: correção é por substituição, não por CC-e |
+| inutilização | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Manual NFS-e nacional: numeração de DPS não tem inutilização |
+| manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Padrão nacional da NFS-e não define manifestação do destinatário |
+| distribuição DF-e | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_roteamento.py`](../tests/test_nfse_roteamento.py) | ADN implementado; sem chamada real |
+| contingência | `NOT_STARTED` | `NONE` | `NONE` |  | padrão nacional não define contingência; falta decisão/fonte |
+| representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
+| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
+| numeração | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_concorrencia_numeracao.py`](../tests/test_concorrencia_numeracao.py) | UPDATE ... RETURNING, provado com dois contextos de banco |
+
+### NFS-e municipal (ABRASF)
+
+| Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|
+| geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_drivers_abrasf.py`](../tests/test_nfse_drivers_abrasf.py) |  |
+| validação XSD | `IMPLEMENTATION_PENDING` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` |  | XSD por versão de ABRASF/município |
+| assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_drivers_abrasf.py`](../tests/test_nfse_drivers_abrasf.py) |  |
+| transmissão | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  | sem cliente SOAP municipal |
+| autorização síncrona | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| autorização assíncrona | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| consulta de recibo | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| consulta por chave/situação | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| cancelamento | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| carta de correção | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| inutilização | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| manifestação do destinatário | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| distribuição DF-e | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| contingência | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
+| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
+| numeração | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+
+### NF-e (55)
+
+| Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|
+| geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) |  |
+| validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | XSD 4.00 versionado, validado no teste |
+| assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) |  |
+| transmissão | `IMPLEMENTATION_PENDING` | `NONE` | `CREDENCIAMENTO` |  | app/nfe/soap.py e transporte.py existem; nenhuma rota os liga |
+| autorização síncrona | `IMPLEMENTATION_PENDING` | `NONE` | `CREDENCIAMENTO` |  |  |
+| autorização assíncrona | `IMPLEMENTATION_PENDING` | `NONE` | `CREDENCIAMENTO` |  | lote assíncrono: app/nfe/lote.py é esqueleto |
+| consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| consulta por chave/situação | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| cancelamento | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| carta de correção | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| inutilização | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| manifestação do destinatário | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| distribuição DF-e | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| contingência | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  | SVC/EPEC dependem de fonte oficial e de transmissão |
+| representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
+| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
+| numeração | `IMPLEMENTATION_PENDING` | `NONE` | `NONE` |  | reserva por tenant+série+modelo ainda não existe para NF-e |
+
+### NFC-e (65)
+
+| Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|
+| geração | `NOT_STARTED` | `NONE` | `NONE` |  | gerador fixa mod=55; modelo 65 recusa com NFCE_NAO_SUPORTADA |
+| validação XSD | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| assinatura | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| transmissão | `NOT_STARTED` | `NONE` | `CSC` |  |  |
+| autorização síncrona | `NOT_STARTED` | `NONE` | `CSC` |  |  |
+| autorização assíncrona | `NOT_STARTED` | `NONE` | `CSC` |  |  |
+| consulta de recibo | `NOT_STARTED` | `NONE` | `CSC` |  |  |
+| consulta por chave/situação | `NOT_STARTED` | `NONE` | `CSC` |  |  |
+| cancelamento | `NOT_STARTED` | `NONE` | `CSC` |  |  |
+| carta de correção | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e não admite carta de correção; correção é por cancelamento |
+| inutilização | `NOT_STARTED` | `NONE` | `CSC` |  |  |
+| manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e é documento de consumidor final; não há manifestação |
+| distribuição DF-e | `NOT_STARTED` | `NONE` | `CSC` |  |  |
+| contingência | `NOT_STARTED` | `NONE` | `CSC` |  | tpEmis 9 (offline) exige CSC e regra de reenvio por UF |
+| representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) | cupom/DANFE NFC-e gerado a partir do XML |
+| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
+| numeração | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+
+### CT-e (57)
+
+| Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|
+| geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
+| validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
+| assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
+| transmissão | `IMPLEMENTATION_PENDING` | `NONE` | `CREDENCIAMENTO` |  | app/cte/transmissao.py tem 32 linhas de esqueleto |
+| autorização síncrona | `IMPLEMENTATION_PENDING` | `NONE` | `CREDENCIAMENTO` |  |  |
+| autorização assíncrona | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_rota_transportes_status.py`](../tests/test_rota_transportes_status.py) | status do serviço por UF é real (SVRS); consulta de chave não |
+| cancelamento | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| carta de correção | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| inutilização | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | CT-e não tem manifestação do destinatário; tem desacordo e eventos próprios |
+| distribuição DF-e | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| contingência | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
+| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
+| numeração | `IMPLEMENTATION_PENDING` | `NONE` | `NONE` |  |  |
+
+### MDF-e (58)
+
+| Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|
+| geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
+| validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
+| assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
+| transmissão | `IMPLEMENTATION_PENDING` | `NONE` | `CREDENCIAMENTO` |  | app/mdfe/transmissao.py tem 27 linhas de esqueleto |
+| autorização síncrona | `IMPLEMENTATION_PENDING` | `NONE` | `CREDENCIAMENTO` |  |  |
+| autorização assíncrona | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_rota_transportes_status.py`](../tests/test_rota_transportes_status.py) | status do serviço por UF é real (SVRS) |
+| cancelamento | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| carta de correção | `NOT_APPLICABLE` | `NONE` | `NONE` |  | MDF-e não tem CC-e; tem encerramento e cancelamento |
+| inutilização | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | MDF-e não tem manifestação do destinatário |
+| distribuição DF-e | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| contingência | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
+| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
+| numeração | `IMPLEMENTATION_PENDING` | `NONE` | `NONE` |  |  |
+
+## 3. Antes → depois (por que a classificação mudou)
+
+| Capacidade | Antes (`ESTADO.md`) | Agora (três dimensões) |
+|---|---|---|
+| NFC-e: geração, XSD, assinatura | BLOCKED (CSC) | NOT_STARTED · NONE — faltava código, não credencial |
+| NF-e: transmissão | BLOCKED (credenciamento) | IMPLEMENTATION_PENDING · CREDENCIAMENTO — módulos existem, rota não |
+| NF-e: eventos | BLOCKED | NOT_STARTED · CREDENCIAMENTO — nenhum evento implementado |
+| NF-e: contingência | BLOCKED | NOT_STARTED · CREDENCIAMENTO — depende de transmissão |
+| CT-e/MDF-e: transmissão | BLOCKED | IMPLEMENTATION_PENDING · CREDENCIAMENTO — esqueleto de 32/27 linhas |
+| CT-e/MDF-e: eventos | PARTIAL/BLOCKED | NOT_STARTED · CREDENCIAMENTO — nenhum evento implementado |
+| NFS-e nacional: transmissão | PARTIAL | HOMOLOGATED em produção restrita · AUTORIZACAO_DO_DONO para produção |
+| IBS/CBS na NF-e | BLOCKED | IMPLEMENTATION_PENDING · FONTE_OFICIAL_INDISPONIVEL — falta PL com hash |
+
+## 4. Legenda
+
+**implementacao**
+
+- `NOT_STARTED` — código não escrito
+- `IMPLEMENTATION_PENDING` — existe base, falta ligar/completar
+- `IN_PROGRESS` — em construção
+- `IMPLEMENTED` — existe e é usado
+- `NOT_APPLICABLE` — o autorizador não define a capacidade (fonte citada)
+
+**validacao**
+
+- `NONE` — nada provado
+- `TESTED_LOCAL` — teste local / mock, sem rede
+- `TESTED_INTEGRATION` — transporte falso com respostas reais de leiaute
+- `HOMOLOGATED` — protocolo real em homologação/produção restrita
+- `PRODUCTION_VALIDATED` — produção autorizada pelo dono
+
+**dependencia**
+
+- `NONE` — nada externo bloqueia
+- `CERTIFICADO_A1` — certificado A1
+- `CREDENCIAMENTO` — credenciamento na SEFAZ da UF
+- `CSC` — CSC/`idToken` da NFC-e
+- `CONTRATO_MUNICIPAL` — contrato/credencial municipal
+- `FONTE_OFICIAL_INDISPONIVEL` — fonte oficial não localizada (pesquisa registrada)
+- `AUTORIZACAO_DO_DONO` — autorização escrita do dono (A6)
+
+## 5. O que esta matriz não prova
+
+- **Não** prova que o autorizador aceita o documento: isso é `HOMOLOGATED`, com protocolo.
+- `TESTED_INTEGRATION` prova o pipeline contra o leiaute (respostas reais gravadas), não contra a SEFAZ.
+- Cobertura de linha/ramo em 100% não implica nenhuma célula `IMPLEMENTED`; são medidas diferentes.

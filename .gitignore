@@ -104,8 +104,13 @@ resultado.xml
 *.ipynb_checkpoints/
 
 # Resíduo de pip com build isolation interrompido (aparece se a instalação for morta no meio).
+# Qualquer `pip-*` na raiz é lixo de instalação interrompida: nunca é fonte, nunca é fixture.
+pip-*/
 pip-build-env-*
 pip-build-tracker-*
+pip-download-*
+pip-ephem-wheel-cache-*
+pip-install-*
 
 # Diretório temporário que o pytest cria no cwd quando o tmp do sistema não é gravável.
 pytest-of-*/
