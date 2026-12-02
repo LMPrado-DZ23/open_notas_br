@@ -1,44 +1,69 @@
-# Escopo negativo — o que o v10.0 §3.3 exclui
+# Escopo negativo — o que continua fora
 
-Documento complementar ao `docs/ROADMAP.md` (que descreve as 6 fases entregues). Aqui está
-o que **não** entra, com o motivo e a dependência técnica. Registrar o que não se faz evita
-que a ausência seja lida como esquecimento.
+> **Substitui** a versão de 2026-11 (que excluía transmissão, eventos, contingência, NFC-e, motor
+> tributário, painel e SaaS). A mudança está na **[ADR-008](DECISOES.md)**: a plataforma emite e
+> transmite. Este documento lista o que **ainda** fica fora — e por quê.
+>
+> Regra: "fora" só vale por decisão registrada ou por fonte oficial inexistente. **Falta de código não é
+> escopo negativo**: é tarefa pendente com dependência `NONE`.
 
-## Fora de escopo por decisão (v10.0 §3.3)
+## 1. Fora por decisão de produto
 
-| Documento | Motivo | Dependência para entrar |
+| Item | Motivo | Reabrir exige |
 |---|---|---|
-| **NF3e** (energia, modelo 66) | leiaute e mercado próprios; nenhuma base no repositório | XSD oficial, webservice por UF, domínio de faturamento de energia |
-| **NFCom** (telecom, modelo 62) | leiaute específico de serviços de comunicação | XSD oficial e o MOC correspondente |
-| **BP-e** (bilhete de passagem, modelo 63) | leiaute próprio de transporte de passageiros | XSD oficial e regras do setor |
-| **NFAg** (agronegócio) | padrão em implantação, sem estabilidade suficiente | definição do padrão pela SEFAZ |
+| **Representação por procuração** (emitir por terceiro com certificado de outrem) | ADR 0005: o modelo não separa CNPJ do emitente do certificado; sem fonte oficial que defina a titularidade, seria risco jurídico | ADR nova + fonte oficial + decisão do dono |
+| **Emissão fiscal em produção sem autorização escrita** | A6: ação irreversível e de responsabilidade do emitente | autorização do dono por emitente e por operação |
+| **Regra fiscal sem fonte oficial com hash** | A4: inventar alíquota/CFOP/CST seria fraude, não funcionalidade | baixar e registrar a fonte em `sources/` |
+| **Gateway de cobrança específico** | escolha comercial do dono | decisão do dono (registrada em `DEPENDENCIAS-DO-DONO.md`) |
+| **Pentest externo** | contratação | decisão do dono (F16 recomenda) |
 
-Nenhum deles foi "quase implementado": não existe geração, assinatura, transmissão nem
-representação para eles. O transporte SOAP (item 3 da auditoria) é pré-requisito comum e
-ele próprio está bloqueado por credenciamento.
+## 2. Fora até existir fonte oficial (dependência `FONTE_OFICIAL_INDISPONIVEL`)
 
-## Autorização em produção real — fora de escopo nesta execução
-
-O mesmo §3.3 exclui autorização em SEFAZ real de produção: exige certificado de produção,
-contrato e homologação prévia aprovada. Emitir em produção sem essa cadeia seria violação
-legal, não atalho técnico.
-
-## Pendências reais — bloqueios, não escopo
-
-| Item | Bloqueio | Como destrava |
+| Item | O que falta | Onde será registrado |
 |---|---|---|
-| F9.1 cotação Melhor Envio | OAuth do proprietário | abrir a URL de autorização no navegador |
-| F9.3–F9.6 / item 3 (SOAP) | credenciamento NF-e em GO | credenciar a empresa no portal da SEFAZ-GO |
-| Item 1 drivers multi-prefeitura | URL/leiaute oficial por provedor | obter a documentação de cada prefeitura |
-| `pip-audit` no CI | dependência nova | ADR justificando (R9) |
+| IBS/CBS/IS no XML da NF-e | pacote PL oficial com hash em `sources/` | `docs/RASTREABILIDADE.md` (F6) |
+| QR Code / CSC da NFC-e | NT vigente por UF e versão | F3 |
+| Regras municipais de NFS-e (ABRASF e outros) | contrato, URL e leiaute por município | F9 |
+| Documentos de expansão (NFCom 62, NF3e 66, BP-e 63, NFAg, CT-e OS 67) | XSD e MOC oficiais | F18 |
 
-## Ordem sugerida quando o bloqueio cair
+Enquanto a fonte não existe, a capacidade **não** é implementada com regra inventada: a célula da matriz
+fica `IMPLEMENTATION_PENDING` (ou `NOT_STARTED`) com dependência `FONTE_OFICIAL_INDISPONIVEL` e a pesquisa
+registrada (URLs consultadas, data, resultado).
 
-1. `NFeStatusServico` — a chamada mais barata; confirma certificado, URL e envelope juntos
-2. Autorização síncrona com uma nota de teste em homologação
-3. Consulta e recibo do lote assíncrono
-4. Cancelamento; depois CC-e
-5. Contingência (SVC/EPEC) — só depois que o caminho normal funciona
-6. Inutilização de numeração
+## 3. Fora até o dono fornecer credencial (dependência externa)
+
+| Item | Credencial | Efeito |
+|---|---|---|
+| Transmissão NF-e/CT-e/MDF-e em homologação | certificado A1 + credenciamento na UF | código existe; evidência real fica `TESTED_INTEGRATION` até haver protocolo |
+| NFC-e | CSC/`idToken` | QR Code não é gerado sem CSC |
+| NFS-e municipal | contrato/credencial do município | driver só entra com fonte e teste |
+| Cobrança SaaS | gateway escolhido pelo dono | F14 planeja, não integra |
+| Primeira emissão em produção | autorização escrita do dono | bloqueio permanente por desenho (A6) |
+
+Regra: **credencial ausente bloqueia somente a célula afetada** — o resto da fase continua (A7).
+
+## 4. O que deixou de ser escopo negativo (antes → depois)
+
+| Capacidade | Antes (2026-11) | Agora |
+|---|---|---|
+| Transmissão NF-e | "fora de escopo nesta execução" | **escopo** (F1) |
+| Eventos NF-e (cancelamento, CC-e, inutilização, manifestação) | fora | **escopo** (F2) |
+| DF-e / distribuição | fora | **escopo** (F2) |
+| Contingência (SVC/EPEC/offline) | fora | **escopo** (F5) |
+| NFC-e (geração, XSD, assinatura, transmissão, CSC) | bloqueada | **escopo** (F3) |
+| Motor tributário (CSOSN/ST/DIFAL/IPI/PIS/COFINS) | fora | **escopo** (F11) |
+| Painel web | fora | **escopo** (F8) |
+| SaaS, planos, admin master | fora | **escopo** (F14) |
+| NFCom/NF3e/BP-e/NFAg/CT-e OS | fora | **escopo** (F18), condicionado a fonte oficial |
+| NFS-e municipal | fora | **escopo** (F9), condicionado a contrato |
+
+## 5. Ordem sugerida quando uma dependência cair
+
+1. `NFeStatusServico` — chamada mais barata; confirma certificado, URL e envelope juntos.
+2. Autorização síncrona com uma nota de teste em homologação.
+3. Consulta e recibo do lote assíncrono.
+4. Cancelamento; depois CC-e.
+5. Contingência — só depois que o caminho normal funciona.
+6. Inutilização de numeração.
 
 Contingência sobre caminho normal quebrado esconde o problema em vez de resolvê-lo.

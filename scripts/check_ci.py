@@ -61,6 +61,13 @@ CHECAGENS: tuple[Checagem, ...] = (
         "estado do projeto",
         [sys.executable, "-m", "scripts.gerar_estado", "--check"],
     ),
+    # Matriz de capacidades com três dimensões (implementação, validação, dependência). O `--check`
+    # falha se a página divergir do código **ou** se um teste/evidência citado não existir — foi assim
+    # que caminhos de teste inventados apareceram na primeira geração.
+    Checagem(
+        "matriz de capacidades",
+        [sys.executable, "-m", "scripts.gerar_matriz", "--check"],
+    ),
     # `alembic check` responde "as migrations reproduzem os modelos?". Ficou fora por tempo
     # demais: o drift de defaults e do índice de `frete_credenciais` sobreviveu até a auditoria
     # §24 justamente porque nenhum gate olhava para isso.
