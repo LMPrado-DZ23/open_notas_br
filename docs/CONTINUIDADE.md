@@ -7,7 +7,7 @@
 
 ## 1. Fase atual
 
-**F0 — Auditoria inicial, reorientação e fundações.** Em andamento.
+**F0 — Auditoria inicial, reorientação e fundações.** **CONCLUÍDA** em 2026-12-02.
 
 | Entregável do F0 | Estado |
 |---|---|
@@ -23,15 +23,20 @@
 | SAST + SBOM no CI (C1) | ✅ bandit no gate, pip-audit + CycloneDX no CI (ADR 0006) |
 | Relatório separando cobertura de teste × funcional × fiscal (B3) | ✅ `docs/COBERTURA.md`, gate `--check` |
 
-## 2. Próxima tarefa (ordem exata)
+## 2. Próxima fase — F1 (NF-e modelo 55: transmissão ponta a ponta)
 
-1. **C1 — SAST e SBOM no CI**: `bandit`/regras S + `cyclonedx-py`; ADR nova porque é ferramenta nova
-   (ADR 0002 exige justificativa).
-3. **Unificar `docs/ESTADO.md` → matriz**: o ESTADO ainda é uma segunda verdade sobre capacidades;
-   `gerar_estado` deve passar a derivar da matriz (ou ser aposentado com redirecionamento).
-4. **XSW**: teste adversarial de XML Signature Wrapping no validador de assinatura (pode entrar em F1, mas
-   a issue precisa existir antes de expor transmissão).
-5. **F0 fecha** com gate verde e a tabela "antes → depois" (já na matriz).
+1. **Correções C2 antes de expor transmissão**: escopos legados amplos (`null` = tudo), rate limiting
+   fail-open e concorrência multiprocesso (ADR 0001 para auth admin fica para F7).
+2. **Trava de numeração por `tenant + série + modelo`** e reserva transacional para NF-e (hoje só existe
+   para DPS da NFS-e).
+3. **Ligar `app/nfe/soap.py` + `transporte.py` a uma rota** `POST /v1/nfe/emitir`: gerar → validar → assinar
+   → XSD → reservar número → transmitir → persistir protocolo e `procNFe`.
+4. **Transporte falso com respostas reais de leiaute**: 100, rejeições, 204/539 (duplicidade), 105 (em
+   processamento), timeout, autorizador fora do ar, certificado vencido, resposta duplicada.
+5. **Reconciliação de retorno desconhecido**: timeout após envio = consultar situação antes de reenviar.
+6. **Teste adversarial de XSW** no validador de assinatura, antes de qualquer transmissão.
+7. Célula `NF-e (55) × transmissão` só vira `TESTED_INTEGRATION` quando os itens acima estiverem verdes;
+   `HOMOLOGATED` só com protocolo real (dependência D2).
 
 ## 3. Comandos do dia a dia
 

@@ -23,8 +23,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
 | dependencia | `CREDENCIAMENTO` | 28 |
 | dependencia | `CSC` | 9 |
-| dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 1 |
-| dependencia | `NONE` | 51 |
+| dependencia | `NONE` | 52 |
 
 ## 2. Células
 
@@ -55,7 +54,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
 |---|---|---|---|---|---|
 | geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_drivers_abrasf.py`](../tests/test_nfse_drivers_abrasf.py) |  |
-| validação XSD | `IMPLEMENTATION_PENDING` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` |  | XSD por versão de ABRASF/município |
+| validação XSD | `IMPLEMENTATION_PENDING` | `NONE` | `NONE` |  | XSD por versão de ABRASF/município ainda não baixado (F9) — é dívida nossa, não bloqueio externo |
 | assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_drivers_abrasf.py`](../tests/test_nfse_drivers_abrasf.py) |  |
 | transmissão | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  | sem cliente SOAP municipal |
 | autorização síncrona | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
@@ -171,7 +170,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | CT-e/MDF-e: transmissão | BLOCKED | IMPLEMENTATION_PENDING · CREDENCIAMENTO — esqueleto de 32/27 linhas |
 | CT-e/MDF-e: eventos | PARTIAL/BLOCKED | NOT_STARTED · CREDENCIAMENTO — nenhum evento implementado |
 | NFS-e nacional: transmissão | PARTIAL | HOMOLOGATED em produção restrita · AUTORIZACAO_DO_DONO para produção |
-| IBS/CBS na NF-e | BLOCKED | IMPLEMENTATION_PENDING · FONTE_OFICIAL_INDISPONIVEL — falta PL com hash |
+| IBS/CBS na NF-e | BLOCKED | IMPLEMENTATION_PENDING · NONE — PL oficial a baixar em F6; não é bloqueio externo |
 
 ## 4. Legenda
 
