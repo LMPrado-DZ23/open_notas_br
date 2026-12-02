@@ -109,3 +109,7 @@ pip-build-tracker-*
 
 # Diretório temporário que o pytest cria no cwd quando o tmp do sistema não é gravável.
 pytest-of-*/
+
+# Cliente TypeScript
+clients/typescript/node_modules/
+clients/typescript/dist/
