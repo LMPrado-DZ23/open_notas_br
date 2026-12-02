@@ -1,6 +1,7 @@
 """notasbr — auditoria offline de documentos fiscais brasileiros.
 
-O pacote não faz transmissão para a SEFAZ e não emite documento fiscal. Ele lê
+O pacote não fala com a SEFAZ; a transmissão é feita pela API (que ele também pode chamar via
+`notasbr.Cliente`). Ele lê
 XML de NF-e, NFC-e e CT-e e responde, regra por regra, o que está inconsistente.
 
 Uso mínimo::
@@ -13,6 +14,7 @@ Uso mínimo::
 
 from .auditor import auditar_arquivo, auditar_bytes
 from .chave import ChaveAcesso, calcular_dv, chave_valida
+from .cliente import Cliente, ErroApi, ErroDeRede, Resposta
 from .erros import (
     ChaveInvalida,
     DocumentoNaoSuportado,
@@ -30,10 +32,14 @@ __all__ = [
     "Achado",
     "ChaveAcesso",
     "ChaveInvalida",
+    "Cliente",
     "DocumentoNaoSuportado",
+    "ErroApi",
+    "ErroDeRede",
     "NotaFiscalError",
     "Pulada",
     "Relatorio",
+    "Resposta",
     "Resumo",
     "Severidade",
     "XmlInvalido",

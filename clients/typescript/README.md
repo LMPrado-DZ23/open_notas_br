@@ -115,6 +115,29 @@ O cliente e o catálogo de erros são verificados no CI por `tests/test_cliente_
 API sem entrada na união `CodigoErro` quebra o build — e erro fora da união vira "desconhecido" no ERP.
 
 
+## Equivalente em Python
+
+O pacote `notasbr` traz `notasbr.Cliente` com os mesmos métodos e os mesmos códigos de erro, sem dependência
+de runtime (transporte via `urllib`):
+
+```python
+from notasbr import Cliente, ErroApi
+
+import os
+
+cliente = Cliente("https://api.opennotas.dev", api_key=os.environ["OPENNOTAS_API_KEY"])
+
+nota = cliente.emitir_nfe(pedido, idempotency_key="pedido-1234")
+if nota["autorizada"]:
+    open("danfe.pdf", "wb").write(cliente.danfe_nfe(nota["chave"]))
+elif nota["recibo"]:
+    lote = cliente.consultar_recibo(nota["recibo"], "GO")
+```
+
+O contrato é o mesmo nos dois SDKs, e ambos são verificados no CI contra o OpenAPI: rota sem método ou
+código de erro fora da união quebra o build.
+
+
 ## Instalação local
 
 ```bash

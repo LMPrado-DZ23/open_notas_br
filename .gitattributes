@@ -10,3 +10,8 @@
 * text=auto
 data/xsd_manifest.json -text
 *.xsd -text
+# Proveniência dos schemas (`ORIGEM.md`) entra no manifesto SHA-256: também precisa ser `-text`.
+# Histórico (02/12/2026): o `git mv` de `tests/fixtures/schemas` para `src/notasbr/schemas` reescreveu os
+# `.md` com CRLF no Windows, o hash mudou e a integridade passou no CI (Linux) e falhou aqui. Mesma causa
+# dos `.xsd`, mesma correção.
+src/notasbr/schemas/**/*.md -text

@@ -1,0 +1,235 @@
+"""Cliente HTTP da API — SDK Python (`notasbr.Cliente`).
+
+Regra de honestidade, igual à do cliente TypeScript: **só existe método para rota que existe**. Método que
+sempre levanta erro transfere a mentira para o autocomplete de quem integra.
+
+Sem dependência de runtime: o transporte padrão usa `urllib` da biblioteca padrão. O transporte é injetável
+para teste (e para quem quiser plugar outro cliente HTTP), e nenhum teste deste projeto abre socket.
+
+Erro é tipado por **código estável**: o ERP compara `codigo`, nunca a mensagem — mensagem muda com
+português, código não.
+"""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from typing import Any, Final, Protocol
+
+CODIGO_TIMEOUT: Final = "AUTORIZADOR_INACESSIVEL"
+
+
+class ErroDeRede(Exception):
+    """Não foi possível falar com a API (DNS, conexão, TLS). Transitório por natureza."""
+
+
+class ErroApi(Exception):
+    """Resposta de erro da API, com o `codigo` estável do catálogo preservado."""
+
+    def __init__(
+        self,
+        *,
+        status: int,
+        codigo: str | None = None,
+        mensagem: str = "",
+        proxima_acao: str | None = None,
+        retryable: bool | None = None,
+        corpo: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(mensagem or f"HTTP {status}")
+        self.status = status
+        self.codigo = codigo
+        self.mensagem = mensagem
+        self.proxima_acao = proxima_acao
+        self.retryable = status >= 500 if retryable is None else retryable
+        self.corpo = corpo or {}
+
+
+@dataclass(frozen=True, slots=True)
+class Resposta:
+    """Resposta crua do transporte: status, corpo e cabeçalhos."""
+
+    status: int
+    corpo: bytes
+    cabecalhos: dict[str, str] = field(default_factory=dict)
+
+
+class Transporte(Protocol):
+    """Contrato mínimo de transporte: recebe método/URL/corpo e devolve `Resposta`."""
+
+    def __call__(
+        self,
+        metodo: str,
+        url: str,
+        *,
+        corpo: bytes | None,
+        cabecalhos: dict[str, str],
+        timeout: float,
+    ) -> Resposta: ...
+
+
+def transporte_urllib(
+    metodo: str,
+    url: str,
+    *,
+    corpo: bytes | None,
+    cabecalhos: dict[str, str],
+    timeout: float,
+) -> Resposta:
+    """Transporte padrão (biblioteca padrão). Erro de rede vira `ErroDeRede`, não `ErroApi`."""
+    # Só http(s): `urlopen` aceita `file://` e `ftp://`, e um `base_url` manipulado viraria leitura local.
+    if not url.startswith(("http://", "https://")):
+        raise ErroDeRede(f"esquema de URL não permitido: {url.split(':', 1)[0]}")
+    requisicao = urllib.request.Request(url, data=corpo, headers=cabecalhos, method=metodo)
+    try:
+        # `nosec B310` na própria chamada (bandit exige na linha do call): o esquema é validado acima,
+        # só http/https passam, e `test_esquema_nao_http_e_recusado` prova a recusa de `file://`.
+        with urllib.request.urlopen(requisicao, timeout=timeout) as resposta:  # nosec B310
+            return Resposta(
+                status=resposta.status,
+                corpo=resposta.read(),
+                cabecalhos={chave.lower(): valor for chave, valor in resposta.headers.items()},
+            )
+    except urllib.error.HTTPError as exc:
+        # Erro HTTP **é** resposta: corpo e código do catálogo vêm dele.
+        return Resposta(
+            status=exc.code,
+            corpo=exc.read(),
+            cabecalhos={chave.lower(): valor for chave, valor in exc.headers.items()},
+        )
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise ErroDeRede(str(exc)) from exc
+
+
+class Cliente:
+    """Cliente da API fiscal.
+
+    O `base_url` inclui o `/v1` se você quiser encurtar os caminhos? Não: os métodos montam `/v1/...`. Passe
+    só a origem (`https://api.exemplo.com`).
+    """
+
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        *,
+        timeout: float = 30.0,
+        transporte: Transporte = transporte_urllib,
+    ) -> None:
+        if not base_url.startswith(("http://", "https://")):
+            raise ValueError("base_url precisa começar com http:// ou https://")
+        if not api_key:
+            raise ValueError("api_key é obrigatória")
+        # Barra final duplicaria em todo caminho ("//v1/nfe").
+        self._base = base_url.rstrip("/")
+        self._api_key = api_key
+        self._timeout = timeout
+        self._transporte = transporte
+
+    # --- infraestrutura -------------------------------------------------------------------------
+
+    def _pedir(
+        self,
+        metodo: str,
+        caminho: str,
+        *,
+        corpo: dict[str, Any] | None = None,
+        cabecalhos: dict[str, str] | None = None,
+    ) -> Resposta:
+        enviados = {"X-API-Key": self._api_key, "Accept": "application/json"}
+        if corpo is not None:
+            enviados["Content-Type"] = "application/json"
+        enviados.update(cabecalhos or {})
+
+        resposta = self._transporte(
+            metodo,
+            f"{self._base}{caminho}",
+            corpo=json.dumps(corpo).encode("utf-8") if corpo is not None else None,
+            cabecalhos=enviados,
+            timeout=self._timeout,
+        )
+        if resposta.status >= 400:
+            raise self._erro(resposta)
+        return resposta
+
+    @staticmethod
+    def _erro(resposta: Resposta) -> ErroApi:
+        try:
+            problema = json.loads(resposta.corpo.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            problema = {}
+        return ErroApi(
+            status=resposta.status,
+            codigo=problema.get("codigo"),
+            mensagem=problema.get("detail") or problema.get("title") or "",
+            proxima_acao=problema.get("proxima_acao"),
+            retryable=problema.get("retryable"),
+            corpo=problema,
+        )
+
+    def _json(self, resposta: Resposta) -> dict[str, Any]:
+        try:
+            dados = json.loads(resposta.corpo.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise ErroDeRede(f"resposta não é JSON: {exc}") from exc
+        if not isinstance(dados, dict):
+            raise ErroDeRede("resposta JSON não é um objeto")
+        return dados
+
+    # --- NF-e -----------------------------------------------------------------------------------
+
+    def gerar_nfe(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/nfe/gerar` — XML assinado, **sem** transmissão."""
+        return self._json(self._pedir("POST", "/v1/nfe/gerar", corpo=pedido))
+
+    def emitir_nfe(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/nfe/emitir` — transmite.
+
+        A chave de idempotência é obrigatória e é o **único** retry seguro: repetir a mesma chave devolve o
+        mesmo documento (`ja_existia: True`) em vez de criar outro.
+        """
+        if not idempotency_key:
+            raise ValueError("idempotency_key é obrigatória: é o que impede emissão duplicada")
+        resposta = self._pedir(
+            "POST",
+            "/v1/nfe/emitir",
+            corpo=pedido,
+            cabecalhos={"Idempotency-Key": idempotency_key},
+        )
+        return self._json(resposta)
+
+    def status_nfe(self, uf: str, ambiente: str = "2") -> dict[str, Any]:
+        """`GET /v1/nfe/status`. `cStat 107` **não** é autorização de documento."""
+        return self._json(self._pedir("GET", f"/v1/nfe/status?uf={uf}&ambiente={ambiente}"))
+
+    def situacao_nfe(self, chave: str, uf: str) -> dict[str, Any]:
+        """`GET /v1/nfe/{chave}/situacao` — não altera nada."""
+        return self._json(self._pedir("GET", f"/v1/nfe/{chave}/situacao?uf={uf}"))
+
+    def reconciliar_nfe(self, chave: str, uf: str) -> dict[str, Any]:
+        """`POST /v1/nfe/{chave}/reconciliar` — resolve `SEM_CONF` antes de reenviar."""
+        return self._json(self._pedir("POST", f"/v1/nfe/{chave}/reconciliar?uf={uf}"))
+
+    def consultar_recibo(self, recibo: str, uf: str) -> dict[str, Any]:
+        """`POST /v1/nfe/recibos/{recibo}` — desfecho do lote assíncrono (`105`)."""
+        return self._json(self._pedir("POST", f"/v1/nfe/recibos/{recibo}?uf={uf}"))
+
+    def danfe_nfe(self, chave: str) -> bytes:
+        """`GET /v1/nfe/{chave}/danfe` — PDF (só documento autorizado)."""
+        resposta = self._pedir("GET", f"/v1/nfe/{chave}/danfe")
+        if not resposta.corpo.startswith(b"%PDF"):
+            raise ErroDeRede("a API respondeu sem PDF")
+        return resposta.corpo
+
+
+__all__ = [
+    "CODIGO_TIMEOUT",
+    "Cliente",
+    "ErroApi",
+    "ErroDeRede",
+    "Resposta",
+    "Transporte",
+    "transporte_urllib",
+]
