@@ -20,7 +20,7 @@ from app.db.models.invoice import FiscalDocument
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from sqlalchemy import select
 
-from tests.test_fase2_certificado import SENHA, gerar_pfx
+from tests.nfe_comum import tenant_com_escopo
 from tests.test_nfe_emissao_servico import (
     PEDIDO,
     _autorizada,
@@ -28,71 +28,6 @@ from tests.test_nfe_emissao_servico import (
 )
 
 NS = "http://www.portalfiscal.inf.br/nfe"
-
-
-@pytest.fixture
-def transporte_falso(app_teste):
-    """Sobrescreve a dependência do transporte: nenhuma chamada de rede no teste."""
-    estado = {"resposta": _retorno("<cStat>999</cStat><xMotivo>sonda</xMotivo>")}
-
-    class Dublê:
-        async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
-            return estado["resposta"]
-
-    app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: Dublê()
-    yield estado
-    app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
-
-
-async def _tenant_com_escopo(cliente) -> dict:
-    """Tenant com chave de escopo explícito.
-
-    `POST /v1/tenants` **não** aceita escopos (o contrato atual cria chave sem restrição); escopo se define
-    na rotação. Sem isso a transmissão recusa — que é exatamente o comportamento desejado (C2).
-    """
-    criado = await cliente.post(
-        "/v1/tenants",
-        json={"slug": f"nfe-emit-{uuid.uuid4().hex[:8]}", "nome": "NF-e Emissão"},
-    )
-    assert criado.status_code in (200, 201), criado.text
-    tenant = criado.json()
-    rotacao = await cliente.post(
-        "/v1/me/rotacionar-chave",
-        json={"escopos": ["leitura", "emissao"]},
-        headers={"X-API-Key": tenant["api_key"]},
-    )
-    assert rotacao.status_code == 200, rotacao.text
-    return {"tenant": tenant, "cabecalho": {"X-API-Key": rotacao.json()["api_key"]}}
-
-
-@pytest.fixture
-async def tenant_pronto(cliente, sessao_db, transporte_falso):
-    dados = await _tenant_com_escopo(cliente)
-    tenant = dados["tenant"]
-    cabecalho = dados["cabecalho"]
-
-    await cliente.post(
-        "/v1/me/certificados",
-        files={"arquivo": ("c.pfx", gerar_pfx(), "application/x-pkcs12")},
-        data={"senha": SENHA.decode(), "apelido": "a1"},
-        headers=cabecalho,
-    )
-
-    # Endpoint oficial: uma linha da tabela `webservices_sefaz`, como em produção.
-    for servico in (ServicoSefaz.NFE_AUTORIZACAO, ServicoSefaz.NFE_STATUS):
-        sessao_db.add(
-            WebserviceSefaz(
-                uf="GO",
-                ambiente="2",
-                servico=servico,
-                url="https://homologacao.sefaz.invalida/nfe/ws",
-                versao_soap="1.2",
-                versao_layout="4.00",
-                fonte_url="https://www.nfe.fazenda.gov.br/portal/",
-            )
-        )
-    await sessao_db.commit()
-    return {"tenant": tenant, "cabecalho": cabecalho}
 
 
 def _corpo(**extra):
@@ -240,7 +175,7 @@ class TestRecusas:
         assert resposta.json()["codigo"] == "TRANSMISSAO_NAO_DISPONIVEL"
 
     async def test_sem_certificado_devolve_422(self, cliente, sessao_db) -> None:
-        cabecalho = (await _tenant_com_escopo(cliente))["cabecalho"]
+        cabecalho = (await tenant_com_escopo(cliente))["cabecalho"]
         sessao_db.add(
             WebserviceSefaz(
                 uf="GO",
