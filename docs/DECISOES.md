@@ -231,6 +231,7 @@ deliberado — renumerar ADR aceita reescreveria histórico — mas é preciso s
 | [`0002-dependencias`](adr/0002-dependencias.md) | `pip check` agora; `pip-audit` com gatilho | 2026-11-26 | aceita e implementada |
 | [`0005-titularidade-e-representacao`](adr/0005-titularidade-e-representacao.md) | Representação por procuração bloqueada até fonte oficial; titular ≠ contribuinte | 2026-11-27 | aceita |
 | [`0003-traces`](adr/0003-traces.md) | OpenTelemetry não agora, com gatilho | 2026-11-27 | aceita (nada instalado) |
+| [`0006-sast-sbom`](adr/0006-sast-sbom.md) | SAST (bandit) no gate; pip-audit e SBOM no CI | 2026-12-02 | aceita e implementada |
 
 Regra prática: decisão que muda **como o projeto é construído** (dependência, auth, observabilidade,
 ferramenta) vai para `docs/adr/`. Decisão que muda **o que o núcleo afirma sobre um XML** fica aqui,

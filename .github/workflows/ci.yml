@@ -84,6 +84,27 @@ jobs:
       - name: Secret scanning
         run: python -m scripts.verificar_segredos
 
+      # SAST (ADR 0006): severidade media ou maior reprova. Roda tambem no gate local; repetir aqui
+      # garante que o PR nao depende de o autor ter rodado o gate.
+      - name: SAST (bandit)
+        run: python -m bandit -r app src -ll -q
+
+      # Auditoria de vulnerabilidades conhecidas (ADR 0006). Depende de rede; por isso fica no CI e
+      # nao no gate. Cache em diretorio do projeto: o default (%LOCALAPPDATA%) falha em runner.
+      - name: Auditoria de dependencias (pip-audit)
+        run: python -m pip_audit --progress-spinner off --cache-dir .cache/pip-audit
+
+      - name: SBOM (CycloneDX)
+        run: python -m cyclonedx_py environment --output-format json --output-file sbom.json --no-validate
+
+      - name: Guardar SBOM
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sbom
+          path: sbom.json
+          if-no-files-found: warn
+
       # Consistencia de dependencias (ADR 0002). Nao e varredura de CVE: isso exige base de
       # advisories e esta decidido com gatilho no ADR.
       - name: Dependencias consistentes (pip check)

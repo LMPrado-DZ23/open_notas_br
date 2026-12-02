@@ -46,7 +46,8 @@ def parse_seguro(dados: bytes, limite: int = LIMITE_PADRAO_BYTES) -> ET.Element:
                 "o notasbr recusa o arquivo por segurança"
             )
     try:
-        return ET.fromstring(dados)
+        # `_recusar_dtd` já rejeitou DOCTYPE/ENTITY e o tamanho é limitado acima; a guarda é a defesa.
+        return ET.fromstring(dados)  # nosec B314
     except ET.ParseError as exc:
         raise XmlInvalido(f"XML mal formado: {exc}") from exc
 

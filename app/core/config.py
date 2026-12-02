@@ -40,7 +40,10 @@ class Settings(BaseSettings):
     environment: Ambiente = "development"
     log_level: str = "INFO"
     log_json: bool = True
-    api_host: str = "0.0.0.0"
+    # `0.0.0.0` é intencional: a API roda em container e a exposição é decidida pelo Compose/rede.
+    # Não é serviço de internet direto — daí o `nosec` com motivo, em vez de escutar só em loopback e
+    # quebrar o `docker compose`.
+    api_host: str = "0.0.0.0"  # nosec B104
     api_port: int = 8080
     api_page_size_default: int = 50
     api_page_size_max: int = 200

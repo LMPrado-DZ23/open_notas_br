@@ -78,7 +78,7 @@
 
 | Ameaça | Controle atual | Lacuna | Fase |
 |---|---|---|---|
-| Dependência vulnerável | `pip check` no gate | **`pip-audit`/SAST/SBOM ausentes** | **F0/F7** |
+| Dependência vulnerável | `pip check` (conflito) + `pip-audit` (CVE) no CI + SBOM CycloneDX | base de advisories é externa; SBOM não é verificado contra o build | F7 |
 | Pacote comprometido | versões pinadas | hash de wheels no lock | F7 |
 | Build reproduzível | Dockerfile | multi-arch e provenance | F13 |
 
@@ -92,8 +92,8 @@
 ## 5. Critérios de saída do F0 para segurança
 
 - [x] Modelo de ameaças escrito.
-- [ ] SAST no CI com decisão registrada (ADR se ferramenta nova).
-- [ ] SBOM gerado na build.
+- [x] SAST no CI e no gate (bandit, ADR 0006).
+- [x] SBOM CycloneDX gerado no CI e publicado como artefato.
 - [ ] Teste de XSW no caminho de validação de assinatura (pode entrar em F1, mas com issue aberta no F0).
 - [ ] Relatório separando cobertura de teste × funcional × fiscal (B3).
 
