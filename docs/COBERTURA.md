@@ -8,7 +8,7 @@
 
 | Eixo | O que mede | Valor |
 |---|---|---|
-| Linha/ramo | caminhos de código executados pelos testes | **100%** de linha e ramo — 11512 statements, 2394 ramos (`.coverage`) |
+| Linha/ramo | caminhos de código executados pelos testes | **não medido nesta máquina** — rode a suíte com cobertura antes de gerar. |
 | Funcional | fluxos ponta a ponta exercitados pelo `demo_e2e` (sem rede) | **11 passos**, 20 verificações |
 | Fiscal | células da matriz de capacidades | **102 células**: 34 `IMPLEMENTED`, 11 `IMPLEMENTATION_PENDING`, 47 `NOT_STARTED` |
 

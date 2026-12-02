@@ -251,8 +251,7 @@ _CELULAS_NFSE_MUNICIPAL = (
         "validação XSD",
         Implementacao.IMPLEMENTATION_PENDING,
         Validacao.NONE,
-        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
-        nota="XSD por versão de ABRASF/município",
+        nota="XSD por versão de ABRASF/município ainda não baixado (F9) — é dívida nossa, não bloqueio externo",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
@@ -862,7 +861,7 @@ ANTES_DEPOIS: tuple[tuple[str, str, str], ...] = (
     (
         "IBS/CBS na NF-e",
         "BLOCKED",
-        "IMPLEMENTATION_PENDING · FONTE_OFICIAL_INDISPONIVEL — falta PL com hash",
+        "IMPLEMENTATION_PENDING · NONE — PL oficial a baixar em F6; não é bloqueio externo",
     ),
 )
 
