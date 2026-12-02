@@ -8,8 +8,8 @@ segurança.
 | Versão | Suportada | Observação |
 |---|---|---|
 | `main` (HEAD) | ✅ | recebe correção |
-| `0.5.x` | ✅ | linha atual (0.5.0 no PyPI) |
-| `0.4.x` e anteriores | ❌ | sem correção; atualize |
+| `0.6.x` | ✅ | linha atual (0.6.0 no PyPI) |
+| `0.5.x` e anteriores | ❌ | sem correção; atualize |
 | forks e branches de trabalho | ❌ | sem suporte |
 
 Como o software emite documento fiscal, **não há backport**: a correção sai na linha
