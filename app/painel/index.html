@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Notas BR — painel fiscal</title>
+<meta name="description" content="Painel para transmitir NF-e, consultar situação e baixar DANFE na plataforma Open Notas BR.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230b5d4a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="painel.css">
+</head>
+<body>
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="topo">
+  <div class="marca">
+    <span class="simbolo" aria-hidden="true">◧</span>
+    <div>
+      <h1>Open Notas BR</h1>
+      <p class="subtitulo">Emissão fiscal direto no autorizador</p>
+    </div>
+  </div>
+  <form class="credencial" id="form-credencial" autocomplete="off">
+    <div class="campo credencial-campo">
+      <label for="api-key">Chave da API</label>
+      <input id="api-key" name="api-key" type="password" autocomplete="off"
+             aria-describedby="api-key-ajuda" placeholder="cole a chave do tenant">
+      <p id="api-key-ajuda" class="ajuda">Fica só nesta aba (sessionStorage). Nunca vai a terceiros.</p>
+    </div>
+    <button type="submit" class="primario">Conectar</button>
+  </form>
+</header>
+
+<main id="conteudo">
+  <p class="aviso" role="note">
+    Este painel transmite de verdade. Emitir aqui <strong>envia a NF-e ao autorizador</strong> e consome numeração.
+  </p>
+
+  <div id="estado" class="estado" role="status" aria-live="polite">Desconectado.</div>
+
+  <section aria-labelledby="titulo-servico">
+    <h2 id="titulo-servico">Serviço do autorizador</h2>
+    <p class="ajuda">Consulta o status do serviço (cStat 107). Isso <strong>não</strong> é autorização de documento.</p>
+    <form id="form-status" class="linha">
+      <div class="campo">
+        <label for="uf-status">UF</label>
+        <input id="uf-status" name="uf" maxlength="2" required placeholder="GO">
+      </div>
+      <div class="campo">
+        <label for="ambiente-status">Ambiente</label>
+        <select id="ambiente-status" name="ambiente">
+          <option value="2">Homologação</option>
+          <option value="1">Produção</option>
+        </select>
+      </div>
+      <button type="submit" class="primario">Consultar status</button>
+    </form>
+    <output id="saida-status" class="saida" for="form-status"></output>
+  </section>
+
+  <section aria-labelledby="titulo-emitir">
+    <h2 id="titulo-emitir">Emitir NF-e</h2>
+    <p class="ajuda">
+      A chave de idempotência é gerada aqui e reutilizada se você repetir: a mesma chave devolve o mesmo
+      documento, em vez de emitir duas notas.
+    </p>
+    <form id="form-emitir">
+      <div class="campo">
+        <label for="pedido">Pedido (JSON)</label>
+        <textarea id="pedido" name="pedido" rows="10" spellcheck="false" required
+                  aria-describedby="pedido-ajuda"></textarea>
+        <p id="pedido-ajuda" class="ajuda">Cole o pedido no formato de <code>POST /v1/nfe/emitir</code>.</p>
+      </div>
+      <button type="submit" class="primario">Transmitir NF-e</button>
+    </form>
+    <output id="saida-emitir" class="saida" for="form-emitir"></output>
+  </section>
+
+  <section aria-labelledby="titulo-consulta">
+    <h2 id="titulo-consulta">Consultar e representar</h2>
+    <form id="form-consulta" class="linha">
+      <div class="campo largo">
+        <label for="chave">Chave de acesso (44 dígitos)</label>
+        <input id="chave" name="chave" inputmode="numeric" maxlength="44" minlength="44" required
+               aria-describedby="chave-ajuda">
+        <p id="chave-ajuda" class="ajuda">A chave da nota autorizada.</p>
+      </div>
+      <div class="campo">
+        <label for="uf-consulta">UF</label>
+        <input id="uf-consulta" name="uf" maxlength="2" required placeholder="GO">
+      </div>
+      <button type="submit" class="primario" data-acao="situacao">Consultar situação</button>
+      <button type="button" class="secundario" data-acao="reconciliar">Reconciliar</button>
+    </form>
+    <output id="saida-consulta" class="saida" for="form-consulta"></output>
+    <p class="ajuda">
+      Depois de autorizada, o DANFE fica em
+      <a id="link-danfe" href="#" aria-disabled="true">baixar DANFE (PDF)</a>.
+    </p>
+  </section>
+</main>
+
+<footer class="rodape">
+  <p>
+    <a href="/docs">Documentação da API</a> ·
+    <a href="/v1/nfe/status">Status (JSON)</a>
+  </p>
+</footer>
+
+<script src="painel.js" defer></script>
+</body>
+</html>

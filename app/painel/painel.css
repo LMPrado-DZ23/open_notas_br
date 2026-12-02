@@ -1,0 +1,222 @@
+/* Painel Open Notas BR — identidade própria, sem framework.
+ *
+ * Duas regras que este CSS tem de cumprir:
+ * 1. Contraste AA (4.5:1) para texto: as cores não são escolhidas "no olho", e o teste calcula o índice
+ *    real de cada par texto/fundo (tests/test_painel_web.py).
+ * 2. Foco sempre visível e movimento respeitando `prefers-reduced-motion`: teclado é caminho de primeira
+ *    classe, não fallback.
+ */
+
+:root {
+  --tinta: #10151c;
+  --tinta-suave: #46505d;
+  --papel: #fbfaf7;
+  --papel-alto: #ffffff;
+  --linha: #d7d2c8;
+  --acento: #0b5d4a;
+  --acento-claro: #e6f2ee;
+  --alerta: #8a3b12;
+  --alerta-claro: #fbeee6;
+  --raio: 10px;
+  --espaco: 1rem;
+  --sombra: 0 1px 2px rgb(16 21 28 / 8%), 0 8px 24px rgb(16 21 28 / 6%);
+  --fonte: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --fonte-ui: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --tinta: #eef1f4;
+    --tinta-suave: #b3bcc6;
+    --papel: #11161d;
+    --papel-alto: #171d26;
+    --linha: #2c3542;
+    --acento: #6ad3b4;
+    --acento-claro: #14312a;
+    --alerta: #ffb38a;
+    --alerta-claro: #33200f;
+    --sombra: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 32%);
+  }
+}
+
+* { box-sizing: border-box; }
+
+html { color-scheme: light dark; }
+
+body {
+  margin: 0;
+  padding: clamp(1rem, 3vw, 2.5rem) clamp(1rem, 4vw, 3rem) 4rem;
+  background: var(--papel);
+  color: var(--tinta);
+  font-family: var(--fonte-ui);
+  font-size: clamp(1rem, 0.35vw + 0.95rem, 1.0625rem);
+  line-height: 1.6;
+}
+
+.pular {
+  position: absolute;
+  left: -999px;
+  top: 0;
+  background: var(--acento);
+  color: var(--papel);
+  padding: 0.75rem 1rem;
+  border-radius: 0 0 var(--raio) 0;
+  z-index: 10;
+}
+.pular:focus { left: 0; }
+
+.topo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco);
+  align-items: flex-end;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--linha);
+  padding-bottom: var(--espaco);
+  margin-bottom: var(--espaco);
+}
+
+.marca { display: flex; gap: 0.75rem; align-items: center; }
+
+.simbolo {
+  font-size: 2rem;
+  line-height: 1;
+  color: var(--acento);
+}
+
+h1, h2 {
+  font-family: var(--fonte);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+h1 { font-size: clamp(1.5rem, 1.2vw + 1.2rem, 2rem); }
+h2 { font-size: 1.25rem; margin-top: 2.25rem; }
+
+.subtitulo { margin: 0.15rem 0 0; color: var(--tinta-suave); font-size: 0.9375rem; }
+
+.credencial {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-end;
+}
+.credencial label { font-size: 0.875rem; color: var(--tinta-suave); }
+.credencial-campo { flex: 0 1 min(26rem, 70vw); }
+.credencial .ajuda { max-width: 32ch; }
+
+.aviso {
+  background: var(--alerta-claro);
+  color: var(--alerta);
+  border-left: 4px solid var(--alerta);
+  padding: 0.75rem 1rem;
+  border-radius: 0 var(--raio) var(--raio) 0;
+  margin: 0 0 var(--espaco);
+}
+
+.estado {
+  font-size: 0.9375rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--raio);
+  border: 1px solid var(--linha);
+  background: var(--papel-alto);
+  margin-bottom: var(--espaco);
+}
+
+section { max-width: 60rem; }
+
+.linha { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
+
+.campo { display: flex; flex-direction: column; gap: 0.25rem; flex: 1 1 10rem; }
+.campo.largo { flex: 1 1 24rem; }
+
+label { font-weight: 600; font-size: 0.9375rem; }
+
+input, select, textarea, button {
+  font: inherit;
+  color: inherit;
+}
+
+input, select, textarea {
+  background: var(--papel-alto);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  padding: 0.55rem 0.7rem;
+  width: 100%;
+}
+
+textarea { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.875rem; }
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.ajuda { margin: 0; color: var(--tinta-suave); font-size: 0.875rem; }
+.ajuda code { font-size: 0.875em; }
+
+button {
+  border-radius: var(--raio);
+  padding: 0.6rem 1.1rem;
+  cursor: pointer;
+  border: 1px solid transparent;
+  font-weight: 600;
+}
+
+.primario { background: var(--acento); color: var(--papel); }
+.primario:hover { filter: brightness(1.08); }
+
+.secundario {
+  background: transparent;
+  border-color: var(--acento);
+  color: var(--acento);
+}
+.secundario:hover { background: var(--acento-claro); }
+
+.saida {
+  display: block;
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px dashed var(--linha);
+  border-radius: var(--raio);
+  background: var(--papel-alto);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-height: 2.5rem;
+  box-shadow: var(--sombra);
+}
+
+.saida:empty { display: none; }
+
+.rodape {
+  margin-top: 3rem;
+  border-top: 1px solid var(--linha);
+  padding-top: var(--espaco);
+  color: var(--tinta-suave);
+  font-size: 0.875rem;
+}
+
+a { color: var(--acento); }
+a[aria-disabled="true"] { color: var(--tinta-suave); pointer-events: none; text-decoration: line-through; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+
+@media (max-width: 40rem) {
+  .credencial { width: 100%; }
+  .credencial-campo { flex: 1 1 auto; }
+  .linha { flex-direction: column; align-items: stretch; gap: 0.5rem; }
+  /* Em coluna, `flex: 1` faria cada campo esticar e abrir buraco entre rótulo e próximo campo.
+     Precisa cobrir `.campo.largo` também: ele tem especificidade maior e voltaria a esticar. */
+  .campo,
+  .campo.largo { flex: 0 0 auto; }
+  button { width: 100%; }
+}
