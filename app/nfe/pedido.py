@@ -1,0 +1,221 @@
+"""Geração de NF-e a partir de um pedido do ERP — **sem autorizador**.
+
+Esta camada só monta e assina. Não existe transmissão aqui: o XML assinado é devolvido para quem chamou.
+
+O que o pedido aceita é exatamente o que o gerador e o leiaute 4.00 expressam:
+
+- item: `ncm`, `cfop`, `unidade`, `quantidade`, `valor_unitario`, `desconto`;
+- `desconto` vira `vDesc` **do item** e entra em `ICMSTot.vDesc`, com `vNF = vProd - vDesc`;
+- frete, seguro e outras despesas **recusam** (`FRETE_NAO_SUPORTADO`): o gerador escreve esses totais como
+  zero, e ratear seria inventar distribuição que o pedido não informa;
+- `incluir_ibscbs` recusa com `NFE_REFORMA_SEM_FONTE` (falta PL oficial com hash);
+- modelo 65 recusa com `NFCE_NAO_SUPORTADA`.
+
+O que **não** entra: CSOSN/ST/diferimento/IPI/PIS/COFINS/DIFAL. Não há campo no gerador nem tabela
+versionada que decida por eles — quem precisa disso hoje está fora deste contrato.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Annotated
+
+from pydantic import BaseModel, Field, field_validator
+
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.nfe.base import Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
+from app.nfe.gerador import gerar_nfe
+
+
+class _Endereco(BaseModel):
+    logradouro: str = Field(min_length=1, max_length=60)
+    numero: str = Field(min_length=1, max_length=60)
+    bairro: str = Field(min_length=1, max_length=60)
+    municipio: str = Field(min_length=1, max_length=60)
+    codigo_municipio: str = Field(min_length=7, max_length=7)
+    uf: str = Field(min_length=2, max_length=2)
+    cep: str = Field(min_length=8, max_length=8)
+
+
+class EmitenteIn(_Endereco):
+    cnpj: str = Field(min_length=14, max_length=14)
+    nome: str = Field(min_length=1, max_length=60)
+    ie: str = Field(min_length=1, max_length=14)
+    #: 1=Simples, 2=Simples com excesso, 3=Normal.
+    crt: str = Field(min_length=1, max_length=1)
+    telefone: str | None = Field(default=None, max_length=14)
+
+
+class DestinatarioIn(_Endereco):
+    #: CPF (11) ou CNPJ (14) — o dígito verificador é conferido pelo gerador.
+    documento: str = Field(min_length=11, max_length=14)
+    nome: str = Field(min_length=1, max_length=60)
+
+
+class ItemIn(BaseModel):
+    codigo: str = Field(default="SKU", min_length=1, max_length=60)
+    descricao: str = Field(min_length=1, max_length=120)
+    ncm: str = Field(min_length=8, max_length=8)
+    cfop: str = Field(min_length=4, max_length=4)
+    unidade: str = Field(min_length=1, max_length=6)
+    quantidade: Annotated[Decimal, Field(gt=0)]
+    valor_unitario: Annotated[Decimal, Field(ge=0)]
+    desconto: Annotated[Decimal, Field(ge=0)] = Decimal("0")
+    #: CST do ICMS no item. Padrão `00`; CSOSN não é suportado por este contrato.
+    cst: str = Field(default="00", min_length=2, max_length=3)
+    aliquota_icms: Annotated[Decimal, Field(ge=0, le=100)] = Decimal("0")
+    valor_icms: Annotated[Decimal, Field(ge=0)] = Decimal("0")
+
+    @field_validator("desconto")
+    @classmethod
+    def _desconto_nao_excede_item(cls, valor: Decimal, info: object) -> Decimal:
+        dados = getattr(info, "data", {})
+        bruto = Decimal(str(dados.get("quantidade", 0))) * Decimal(
+            str(dados.get("valor_unitario", 0))
+        )
+        if valor > bruto:
+            raise ValueError("desconto maior que quantidade * valor_unitario")
+        return valor
+
+
+class PedidoNfeIn(BaseModel):
+    """Pedido do ERP. `modelo` existe só para recusar 65 de forma explícita."""
+
+    emitente: EmitenteIn
+    destinatario: DestinatarioIn
+    itens: list[ItemIn] = Field(min_length=1, max_length=990)
+    natureza_operacao: str = Field(default="VENDA DE MERCADORIA", max_length=60)
+    modelo: str = Field(default="55", min_length=2, max_length=2)
+    ambiente: str = Field(default="2", min_length=1, max_length=1)
+    modalidade_frete: str = Field(default="9", min_length=1, max_length=1)
+    informacoes_adicionais: str | None = Field(default=None, max_length=5000)
+    #: Frete/seguro/outras despesas **não** são rateados: qualquer valor > 0 recusa.
+    frete: Annotated[Decimal, Field(ge=0)] = Decimal("0")
+    seguro: Annotated[Decimal, Field(ge=0)] = Decimal("0")
+    outras_despesas: Annotated[Decimal, Field(ge=0)] = Decimal("0")
+    incluir_ibscbs: bool = False
+    validar_ncm: bool = False
+
+
+class NfeGeradaOut(BaseModel):
+    """XML assinado e a chave de acesso — nada é transmitido."""
+
+    chave: str = Field(min_length=44, max_length=44)
+    xml: str
+    assinado: bool = True
+    transmitido: bool = False
+
+
+def _recusar_extras(pedido: PedidoNfeIn) -> None:
+    total_extras = pedido.frete + pedido.seguro + pedido.outras_despesas
+    if total_extras > 0:
+        raise ErroDeCliente(
+            CodigoErro.FRETE_NAO_SUPORTADO,
+            detalhe=(
+                "frete, seguro e outras despesas não são rateados pelo gerador; "
+                f"o pedido informou {total_extras}"
+            ),
+            frete=str(pedido.frete),
+            seguro=str(pedido.seguro),
+            outras_despesas=str(pedido.outras_despesas),
+        )
+    if pedido.modelo == "65":
+        raise ErroDeCliente(CodigoErro.NFCE_NAO_SUPORTADA)
+    if pedido.modelo != "55":
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe=f"modelo {pedido.modelo!r} não é NF-e (55)"
+        )
+    if pedido.incluir_ibscbs:
+        # Código do catálogo, não a exceção de biblioteca: sem isso a rota devolvia 500 para um pedido
+        # que o ERP precisa poder explicar ao usuário.
+        raise ErroDeCliente(
+            CodigoErro.NFE_REFORMA_SEM_FONTE,
+            detalhe=(
+                "emissão com IBS/CBS bloqueada: o leiaute presente permite o grupo, mas não há PL oficial "
+                "de vigência com hash em sources/manifest.yaml"
+            ),
+        )
+
+
+def montar_nota(pedido: PedidoNfeIn) -> NotaFiscal:
+    """Converte o pedido no domínio do gerador, recusando o que ele não expressa."""
+    _recusar_extras(pedido)
+
+    nota = NotaFiscal(
+        numero=1,
+        serie=1,
+        emitente=Emitente(
+            cnpj=pedido.emitente.cnpj,
+            nome=pedido.emitente.nome,
+            ie=pedido.emitente.ie,
+            crt=pedido.emitente.crt,
+            logradouro=pedido.emitente.logradouro,
+            numero=pedido.emitente.numero,
+            bairro=pedido.emitente.bairro,
+            municipio=pedido.emitente.municipio,
+            codigo_municipio=pedido.emitente.codigo_municipio,
+            uf=pedido.emitente.uf,
+            cep=pedido.emitente.cep,
+            telefone=pedido.emitente.telefone,
+        ),
+        destinatario=Destinatario(
+            documento=pedido.destinatario.documento,
+            nome=pedido.destinatario.nome,
+            logradouro=pedido.destinatario.logradouro,
+            numero=pedido.destinatario.numero,
+            bairro=pedido.destinatario.bairro,
+            municipio=pedido.destinatario.municipio,
+            codigo_municipio=pedido.destinatario.codigo_municipio,
+            uf=pedido.destinatario.uf,
+            cep=pedido.destinatario.cep,
+        ),
+        itens=[
+            Item(
+                codigo=item.codigo,
+                descricao=item.descricao,
+                ncm=item.ncm,
+                cfop=item.cfop,
+                unidade=item.unidade,
+                quantidade=item.quantidade,
+                valor_unitario=item.valor_unitario,
+                # `valor_total` é o BRUTO (vProd); o desconto viaja separado e vira `vDesc`.
+                valor_total=(item.quantidade * item.valor_unitario).quantize(Decimal("0.01")),
+                desconto=item.desconto,
+                cst=item.cst,
+                aliquota_icms=item.aliquota_icms,
+                valor_icms=item.valor_icms,
+            )
+            for item in pedido.itens
+        ],
+        natureza_operacao=pedido.natureza_operacao,
+        ambiente=pedido.ambiente,
+        modalidade_frete=pedido.modalidade_frete,
+        informacoes_adicionais=pedido.informacoes_adicionais,
+        validar_ncm=pedido.validar_ncm,
+    )
+    try:
+        nota.validar()
+    except ErroDeNFe as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    return nota
+
+
+def gerar_assinado(pedido: PedidoNfeIn, certificado: object) -> tuple[str, str]:
+    """Monta, assina e devolve `(chave, xml)`. Sem rede, sem transmissão."""
+    from app.nfe.assinatura import assinar_nfe
+
+    nota = montar_nota(pedido)
+    xml = gerar_nfe(nota)
+    assinado = assinar_nfe(xml, certificado)  # type: ignore[arg-type]
+    chave = _extrair_chave(assinado)
+    return chave, assinado.decode("utf-8")
+
+
+def _extrair_chave(xml: bytes) -> str:
+    """A chave está em `infNFe/@Id` como `NFe` + 44 dígitos."""
+    import re
+
+    achado = re.search(rb'Id="NFe(\d{44})"', xml)
+    if achado is None:  # pragma: no cover - o gerador sempre escreve o Id
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe="XML gerado sem chave de acesso")
+    return achado.group(1).decode("ascii")

@@ -77,6 +77,9 @@ class Item:
     valor_unitario: Decimal
     valor_total: Decimal
     cst: str
+    #: Desconto comercial do item. `valor_total` continua sendo o **bruto** (`vProd`); o desconto vira
+    #: `vDesc` no item e é somado em `ICMSTot.vDesc`, com `vNF = vProd - vDesc`.
+    desconto: Decimal = Decimal("0")
     icms_situacao: str = "00"  # CST ou CSOSN
     #: Alíquota do ICMS em percentual (ex.: 18.00). Zero para isento/ST.
     aliquota_icms: Decimal = Decimal("0")
@@ -136,6 +139,10 @@ class NotaFiscal:
         if not self.emitente.crt:
             raise ErroDeNFe("CRT do emitente é obrigatório")
         for indice, item in enumerate(self.itens, start=1):
+            if item.desconto < 0:
+                raise ErroDeNFe(f"item {indice}: desconto não pode ser negativo")
+            if item.desconto > item.valor_total:
+                raise ErroDeNFe(f"item {indice}: desconto maior que o valor do item")
             if not re.fullmatch(r"\d{8}", item.ncm):
                 raise ErroDeNFe(f"item {indice}: NCM deve ter 8 dígitos")
             if self.validar_ncm:

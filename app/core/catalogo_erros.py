@@ -47,6 +47,10 @@ class CodigoErro(StrEnum):
     REPRESENTACAO_BLOQUEADA = "REPRESENTACAO_BLOQUEADA"
     #: Contingência (SVC/EPEC/offline) pedida sem fonte oficial vigente por documento.
     CONTINGENCIA_NAO_SUPORTADA = "CONTINGENCIA_NAO_SUPORTADA"
+    #: Frete, seguro ou outras despesas no pedido de NF-e — o gerador não rateia, então o total divergiria.
+    FRETE_NAO_SUPORTADO = "FRETE_NAO_SUPORTADO"
+    #: Pedido de NF-e com dado inválido (item sem NCM, desconto negativo, endereço incompleto).
+    PEDIDO_INVALIDO = "PEDIDO_INVALIDO"
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +131,21 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "emita com o certificado do próprio emitente; o modelo não guarda o CNPJ do emitente "
             "separado do certificado (ADR 0005)"
         ),
+    ),
+    CodigoErro.FRETE_NAO_SUPORTADO: Definicao(
+        status=422,
+        titulo="Frete, seguro ou despesas não suportados",
+        mensagem="o gerador de NF-e não rateia frete, seguro nem outras despesas",
+        proxima_acao=(
+            "emita sem frete/seguro/outras despesas e ajuste o total no seu sistema; "
+            "rateio inventado faria o total divergir do pedido"
+        ),
+    ),
+    CodigoErro.PEDIDO_INVALIDO: Definicao(
+        status=422,
+        titulo="Pedido de NF-e inválido",
+        mensagem="o pedido tem dado inválido para montar a NF-e",
+        proxima_acao="corrija o campo citado em `detail` e envie de novo",
     ),
     CodigoErro.CONTINGENCIA_NAO_SUPORTADA: Definicao(
         status=501,

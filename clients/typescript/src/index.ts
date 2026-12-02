@@ -174,6 +174,50 @@ export interface ListaCest {
   procedencia: Procedencia;
 }
 
+export interface ItemPedidoNfe {
+  codigo?: string;
+  descricao: string;
+  ncm: string;
+  cfop: string;
+  unidade: string;
+  quantidade: number | string;
+  valor_unitario: number | string;
+  desconto?: number | string;
+  cst?: string;
+  aliquota_icms?: number | string;
+  valor_icms?: number | string;
+}
+
+export interface Endereco {
+  logradouro: string;
+  numero: string;
+  bairro: string;
+  municipio: string;
+  codigo_municipio: string;
+  uf: string;
+  cep: string;
+}
+
+export interface PedidoNfe {
+  emitente: Endereco & { cnpj: string; nome: string; ie: string; crt: string; telefone?: string };
+  destinatario: Endereco & { documento: string; nome: string };
+  itens: ItemPedidoNfe[];
+  natureza_operacao?: string;
+  modelo?: "55";
+  ambiente?: "1" | "2";
+  modalidade_frete?: string;
+  informacoes_adicionais?: string;
+  incluir_ibscbs?: boolean;
+  validar_ncm?: boolean;
+}
+
+export interface NfeGerada {
+  chave: string;
+  xml: string;
+  assinado: boolean;
+  transmitido: false;
+}
+
 export interface Opcoes {
   baseUrl?: string;
   apiKey?: string;
@@ -348,5 +392,19 @@ export class ClienteNotas {
   /** `GET /v1/tabelas/cest/{codigo}` — inclui revogado, com a flag. */
   consultarCest(codigo: string): Promise<ItemCest[]> {
     return this.pedir<ItemCest[]>(`/v1/tabelas/cest/${encodeURIComponent(codigo)}`);
+  }
+
+  /**
+   * `POST /v1/nfe/gerar` — monta e assina a NF-e e devolve o XML.
+   *
+   * **Não transmite**: `transmitido` é sempre `false`. Não há rota de transmissão; se o ERP precisar
+   * enviar à SEFAZ, isso é responsabilidade dele e exige credenciamento do emitente.
+   */
+  gerarNfe(pedido: PedidoNfe): Promise<NfeGerada> {
+    return this.pedir<NfeGerada>("/v1/nfe/gerar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
   }
 }
