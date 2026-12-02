@@ -11,6 +11,7 @@ O `PYTHONPATH` já é o `pyproject.toml` quem define (`pythonpath = ["src", "."]
 from __future__ import annotations
 
 import os
+import uuid
 
 import pytest
 from app.api.v1 import nfe_emissao
@@ -167,3 +168,19 @@ async def tenant_pronto(cliente, sessao_db, transporte_falso):
         )
     await sessao_db.commit()
     return {"tenant": tenant, "cabecalho": cabecalho}
+
+
+@pytest.fixture
+async def tenant_id(sessao_db):
+    """Tenant persistido, só o id. Para testes de serviço que não passam por HTTP."""
+    from app.db.models.tenant import Tenant
+
+    tenant = Tenant(
+        slug=f"tenant-servico-{uuid.uuid4().hex[:8]}",
+        nome="Tenant de serviço",
+        api_key_hash="hash",
+        api_key_prefix="prefixo",
+    )
+    sessao_db.add(tenant)
+    await sessao_db.commit()
+    return tenant.id

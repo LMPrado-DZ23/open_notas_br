@@ -3345,6 +3345,144 @@
         }
       }
     },
+    "/v1/nfe/{chave}/situacao": {
+      "get": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Consulta a situação da NF-e na SEFAZ (não altera nada)",
+        "operationId": "situacao_nfe_v1_nfe__chave__situacao_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Uf"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SituacaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfe/{chave}/reconciliar": {
+      "post": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Reconcilia documento sem confirmação: consulta a chave e grava o veredito",
+        "operationId": "reconciliar_nfe_v1_nfe__chave__reconciliar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Uf"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliacaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfe/emitir": {
       "post": {
         "tags": [
@@ -7727,6 +7865,71 @@
         "title": "ProvedorNFSe",
         "description": "Provedor/layout que responde pelo município."
       },
+      "ReconciliacaoOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "maxLength": 44,
+            "minLength": 44,
+            "title": "Chave"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "autorizada": {
+            "type": "boolean",
+            "title": "Autorizada",
+            "default": false
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "xml_autorizado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xml Autorizado",
+            "description": "procNFe montado a partir do XML assinado + protNFe da consulta"
+          },
+          "documento_autorizado": {
+            "type": "boolean",
+            "title": "Documento Autorizado",
+            "description": "true só quando havia protocolo e o documento foi atualizado",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "cstat"
+        ],
+        "title": "ReconciliacaoOut"
+      },
       "RotacionarChaveIn": {
         "properties": {
           "dias_validade": {
@@ -8159,6 +8362,53 @@
         ],
         "title": "SimulacaoOut",
         "description": "Resultado com procedência e ressalvas."
+      },
+      "SituacaoOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "maxLength": 44,
+            "minLength": 44,
+            "title": "Chave"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "autorizada": {
+            "type": "boolean",
+            "title": "Autorizada",
+            "default": false
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "cstat"
+        ],
+        "title": "SituacaoOut"
       },
       "StatusApuracao": {
         "type": "string",
