@@ -62,6 +62,28 @@ Estados de maturidade de uma capacidade (usados em toda a documentação) são e
 `PARTIAL`, `NOT_TESTED`, `BLOCKED` — com evidência e limitação. **`PASS` exige execução reproduzível**,
 não leitura de código.
 
+## Merge: esperar o check existir, não só "parecer verde"
+
+Regra criada depois de um erro real (2026-12-02, PR #50): um PR só de documentação foi mergeado quando o
+`gh pr checks` respondia `no checks reported`. O gate local estava verde e o CI do `main` passou depois, mas
+o merge aconteceu **sem** o check obrigatório ter rodado no PR — o que a regra do projeto proíbe.
+
+Procedimento obrigatório antes de qualquer merge:
+
+```bash
+gh pr checks <numero> --watch --interval 20    # espera registrar e concluir
+```
+
+Só mergear quando `Testes e lint` e `Contrato e schemas oficiais` aparecerem como **pass**. `no checks
+reported` significa "ainda não registrou" (ou o workflow não disparou), **nunca** "pode mergear".
+
+Se o check não aparecer em alguns minutos, investigue o `workflow_run` antes de mergear: PR sem check é PR
+sem prova.
+
+**Proteção de branch** (exigir esses dois checks) não está habilitada porque, se o nome do check divergir,
+ela trava todos os merges do repositório e a correção exige ação de administrador. Está registrada como
+issue para decisão do dono.
+
 ## Sucessão e continuidade
 
 Se o BDFL ficar indisponível por mais de 90 dias, os Maintainers podem indicar um sucessor, registrando
