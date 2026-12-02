@@ -71,11 +71,18 @@ o merge aconteceu **sem** o check obrigatório ter rodado no PR — o que a regr
 Procedimento obrigatório antes de qualquer merge:
 
 ```bash
-gh pr checks <numero> --watch --interval 20    # espera registrar e concluir
+python -m scripts.merge_seguro <numero>
 ```
 
-Só mergear quando `Testes e lint` e `Contrato e schemas oficiais` aparecerem como **pass**. `no checks
-reported` significa "ainda não registrou" (ou o workflow não disparou), **nunca** "pode mergear".
+O comando espera os checks, lê o estado de cada um e **só então** mergeia; recusa se algum obrigatório
+estiver ausente, pendente ou reprovado. A regra deixou de depender de disciplina em 2026-12-02: o PR #61 foi
+mergeado com `Testes e lint` **reprovado** (cobertura 99,96%) porque o `gh pr checks --watch` devolveu exit 1
+e o comando seguinte rodou mesmo assim. Disciplina falhou; a partir daí a decisão é código
+(`scripts/merge_seguro.py`, testado em `tests/test_merge_seguro.py`).
+
+`gh pr checks <numero> --watch` continua sendo o comando de leitura, mas **não** é suficiente: o exit code
+precisa ser checado. `no checks reported` significa "ainda não registrou" (ou o workflow não disparou),
+**nunca** "pode mergear".
 
 Se o check não aparecer em alguns minutos, investigue o `workflow_run` antes de mergear: PR sem check é PR
 sem prova.
