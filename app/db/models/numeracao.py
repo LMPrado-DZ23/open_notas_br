@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import BigInteger, ForeignKey, Integer, UniqueConstraint
+from sqlalchemy import BigInteger, ForeignKey, Integer, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, MixinId, MixinTimestamps
@@ -36,4 +36,7 @@ class NumeracaoNFe(Base, MixinId, MixinTimestamps):
     )
     serie: Mapped[int] = mapped_column(Integer, nullable=False)
     modelo: Mapped[int] = mapped_column(Integer, nullable=False)
-    proximo_numero: Mapped[int] = mapped_column(BigInteger, nullable=False, default=1)
+    # `server_default` igual ao da migration (0016): sem isso `alembic check` acusa drift de default.
+    proximo_numero: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, server_default=text("1")
+    )
