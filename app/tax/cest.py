@@ -126,3 +126,38 @@ def por_ncm(ncm: str | None) -> tuple[ItemCest, ...]:
         for item in itens
         if not item.revogado and alvo in item.ncms
     )
+
+
+def buscar_texto(termo: str, *, limite: int = 20) -> tuple[ItemCest, ...]:
+    """Busca por CEST, NCM ou descrição — **só itens vigentes**.
+
+    Item marcado `REVOGADO` na origem não é devolvido: a busca é para montar pedido, e código revogado não
+    vale. Quem precisa ver o revogado usa `buscar()` pelo código.
+    """
+    from app.tax.busca import normalizar_limite, posicao_na_descricao, ranquear, sem_acento
+
+    alvo = sem_acento(termo)
+    if not alvo:
+        return ()
+    _, indice = _tabela()
+    achados: list[tuple[int, int, str, str, ItemCest]] = []
+    for codigo, itens in indice.items():
+        for item in itens:
+            if item.revogado:
+                continue
+            posicao = ranquear(codigo, item.descricao, alvo)
+            if posicao is None and alvo in item.ncms:
+                # NCM vinculado é chave de busca: o ERP conhece a mercadoria, não o CEST.
+                posicao = 2
+            if posicao is not None:
+                achados.append(
+                    (
+                        posicao,
+                        posicao_na_descricao(item.descricao, alvo),
+                        codigo,
+                        item.descricao,
+                        item,
+                    )
+                )
+    achados.sort(key=lambda achado: (achado[0], achado[1], achado[2], achado[3]))
+    return tuple(achado[4] for achado in achados[: normalizar_limite(limite)])

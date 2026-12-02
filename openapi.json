@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT"
     },
-    "version": "0.2.0"
+    "version": "0.4.2"
   },
   "paths": {
     "/health/live": {
@@ -2825,6 +2825,451 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ClassificacaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tabelas/ncm": {
+      "get": {
+        "tags": [
+          "tabelas"
+        ],
+        "summary": "Busca NCM por código ou descrição",
+        "description": "Busca textual. Código exato primeiro, depois prefixo, trecho e descrição.\n\nNão valida vigência na busca (o item pode estar em transição); a consulta por código valida.",
+        "operationId": "buscar_ncm_v1_tabelas_ncm_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Código ou trecho da descrição",
+              "default": "",
+              "title": "Q"
+            },
+            "description": "Código ou trecho da descrição"
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Máximo de itens na resposta",
+              "default": 20,
+              "title": "Limite"
+            },
+            "description": "Máximo de itens na resposta"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaNcmOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tabelas/ncm/{codigo}": {
+      "get": {
+        "tags": [
+          "tabelas"
+        ],
+        "summary": "Consulta um NCM por código (com vigência)",
+        "operationId": "consultar_ncm_v1_tabelas_ncm__codigo__get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "quando",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Data da operação (padrão: hoje)",
+              "title": "Quando"
+            },
+            "description": "Data da operação (padrão: hoje)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemNcmOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Código não existe na tabela oficial"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tabelas/nbs": {
+      "get": {
+        "tags": [
+          "tabelas"
+        ],
+        "summary": "Busca NBS por código ou descrição",
+        "operationId": "buscar_nbs_v1_tabelas_nbs_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Código ou trecho da descrição",
+              "default": "",
+              "title": "Q"
+            },
+            "description": "Código ou trecho da descrição"
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Máximo de itens na resposta",
+              "default": 20,
+              "title": "Limite"
+            },
+            "description": "Máximo de itens na resposta"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaNbsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tabelas/nbs/{codigo}": {
+      "get": {
+        "tags": [
+          "tabelas"
+        ],
+        "summary": "Consulta uma NBS por código",
+        "operationId": "consultar_nbs_v1_tabelas_nbs__codigo__get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemNbsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tabelas/cest": {
+      "get": {
+        "tags": [
+          "tabelas"
+        ],
+        "summary": "Busca CEST por código, NCM ou descrição (só vigente)",
+        "description": "Item revogado na origem **não** aparece aqui: a busca serve para montar pedido.",
+        "operationId": "buscar_cest_v1_tabelas_cest_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Código ou trecho da descrição",
+              "default": "",
+              "title": "Q"
+            },
+            "description": "Código ou trecho da descrição"
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Máximo de itens na resposta",
+              "default": 20,
+              "title": "Limite"
+            },
+            "description": "Máximo de itens na resposta"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaCestOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tabelas/cest/{codigo}": {
+      "get": {
+        "tags": [
+          "tabelas"
+        ],
+        "summary": "Consulta um CEST por código (inclui revogado, com a flag)",
+        "operationId": "consultar_cest_v1_tabelas_cest__codigo__get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemCestOut"
+                  },
+                  "title": "Response Consultar Cest V1 Tabelas Cest  Codigo  Get"
                 }
               }
             }
@@ -5912,6 +6357,209 @@
         ],
         "title": "ItemCarrinho"
       },
+      "ItemCestOut": {
+        "properties": {
+          "cest": {
+            "type": "string",
+            "title": "Cest"
+          },
+          "item": {
+            "type": "string",
+            "title": "Item"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "ncms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ncms"
+          },
+          "ncm_texto": {
+            "type": "string",
+            "title": "Ncm Texto"
+          },
+          "ncm_parcial": {
+            "type": "boolean",
+            "title": "Ncm Parcial"
+          },
+          "revogado": {
+            "type": "boolean",
+            "title": "Revogado"
+          },
+          "contexto": {
+            "type": "string",
+            "title": "Contexto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cest",
+          "item",
+          "descricao",
+          "ncms",
+          "ncm_texto",
+          "ncm_parcial",
+          "revogado",
+          "contexto"
+        ],
+        "title": "ItemCestOut"
+      },
+      "ItemNbsOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "formato_origem": {
+            "type": "string",
+            "title": "Formato Origem"
+          },
+          "nivel": {
+            "type": "integer",
+            "title": "Nivel"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "descricao",
+          "formato_origem",
+          "nivel"
+        ],
+        "title": "ItemNbsOut"
+      },
+      "ItemNcmOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "inicio": {
+            "type": "string",
+            "title": "Inicio"
+          },
+          "fim": {
+            "type": "string",
+            "title": "Fim"
+          },
+          "vigente": {
+            "type": "boolean",
+            "title": "Vigente"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "descricao",
+          "inicio",
+          "fim",
+          "vigente"
+        ],
+        "title": "ItemNcmOut"
+      },
+      "ListaCestOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "tamanho_tabela": {
+            "type": "integer",
+            "title": "Tamanho Tabela"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemCestOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          },
+          "procedencia": {
+            "$ref": "#/components/schemas/Procedencia"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "tamanho_tabela",
+          "itens",
+          "procedencia"
+        ],
+        "title": "ListaCestOut"
+      },
+      "ListaNbsOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "tamanho_tabela": {
+            "type": "integer",
+            "title": "Tamanho Tabela"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemNbsOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          },
+          "procedencia": {
+            "$ref": "#/components/schemas/Procedencia"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "tamanho_tabela",
+          "itens",
+          "procedencia"
+        ],
+        "title": "ListaNbsOut"
+      },
+      "ListaNcmOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Itens devolvidos nesta resposta (não o tamanho da tabela)"
+          },
+          "tamanho_tabela": {
+            "type": "integer",
+            "title": "Tamanho Tabela"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemNcmOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          },
+          "procedencia": {
+            "$ref": "#/components/schemas/Procedencia"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "tamanho_tabela",
+          "itens",
+          "procedencia"
+        ],
+        "title": "ListaNcmOut"
+      },
       "LoteDetalheOut": {
         "properties": {
           "id": {
@@ -6358,6 +7006,42 @@
           "uf"
         ],
         "title": "ParteIn"
+      },
+      "Procedencia": {
+        "properties": {
+          "fonte": {
+            "type": "string",
+            "title": "Fonte"
+          },
+          "sha256_origem": {
+            "type": "string",
+            "title": "Sha256 Origem",
+            "description": "Hash do arquivo oficial de origem"
+          },
+          "extraido_em": {
+            "type": "string",
+            "title": "Extraido Em"
+          },
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fonte",
+          "sha256_origem",
+          "extraido_em"
+        ],
+        "title": "Procedencia",
+        "description": "De onde o dado veio — sem isso, a resposta é alegação."
       },
       "ProvedorFiscal": {
         "type": "string",
