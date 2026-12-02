@@ -409,18 +409,22 @@ _CELULAS_NFE = (
     _c(
         "NF-e (55)",
         "autorização assíncrona",
-        Implementacao.IMPLEMENTATION_PENDING,
+        Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
-        evidencia="tests/test_nfe_emissao_servico.py",
-        nota="cStat 105 guarda recibo; falta a consulta de recibo (F2)",
+        evidencia="tests/test_nfe_recibo.py",
+        nota="105 guarda recibo e o desfecho vem por POST /v1/nfe/recibos/{recibo}; HOMOLOGATED só com "
+        "protocolo real (D2)",
     ),
     _c(
         "NF-e (55)",
         "consulta de recibo",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_nfe_recibo.py",
+        nota="consReciNFe validado no XSD oficial; 104 aplica protocolo e procNFe por chave, 105 não altera "
+        "nada, chave de outro emitente é ignorada",
     ),
     _c(
         "NF-e (55)",

@@ -11,13 +11,13 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| implementacao | `IMPLEMENTATION_PENDING` | 8 |
-| implementacao | `IMPLEMENTED` | 38 |
+| implementacao | `IMPLEMENTATION_PENDING` | 7 |
+| implementacao | `IMPLEMENTED` | 40 |
 | implementacao | `NOT_APPLICABLE` | 10 |
-| implementacao | `NOT_STARTED` | 46 |
+| implementacao | `NOT_STARTED` | 45 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 63 |
-| validacao | `TESTED_INTEGRATION` | 9 |
+| validacao | `NONE` | 62 |
+| validacao | `TESTED_INTEGRATION` | 10 |
 | validacao | `TESTED_LOCAL` | 24 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 1 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
@@ -80,8 +80,8 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) |  |
 | transmissão | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emitir_rota.py`](../tests/test_nfe_emitir_rota.py) | POST /v1/nfe/emitir: idempotencia, escopo explicito, URL so da tabela oficial e concorrencia de dois clientes sem numero repetido; HOMOLOGATED so com protocolo real (D2) |
 | autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emitir_rota.py`](../tests/test_nfe_emitir_rota.py) | POST /v1/nfe/emitir devolve protocolo e procNFe; HOMOLOGATED só com protocolo real |
-| autorização assíncrona | `IMPLEMENTATION_PENDING` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emissao_servico.py`](../tests/test_nfe_emissao_servico.py) | cStat 105 guarda recibo; falta a consulta de recibo (F2) |
-| consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| autorização assíncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_recibo.py`](../tests/test_nfe_recibo.py) | 105 guarda recibo e o desfecho vem por POST /v1/nfe/recibos/{recibo}; HOMOLOGATED só com protocolo real (D2) |
+| consulta de recibo | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_recibo.py`](../tests/test_nfe_recibo.py) | consReciNFe validado no XSD oficial; 104 aplica protocolo e procNFe por chave, 105 não altera nada, chave de outro emitente é ignorada |
 | consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_consulta.py`](../tests/test_nfe_consulta.py) | GET /v1/nfe/{chave}/situacao e POST .../reconciliar com consSitNFe validado no XSD oficial (PL 010d, REFERENCIAS §17); 217 marca NAO_CONSTA e não autoriza; status do serviço é outra coisa |
 | cancelamento | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | carta de correção | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |

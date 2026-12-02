@@ -30,6 +30,7 @@ from app.nfe.consulta import (
     validar_pedido,
     validar_retorno,
 )
+from app.nfe.recibo import ResultadoRecibo
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
 
 NS = "http://www.portalfiscal.inf.br/nfe"
@@ -119,6 +120,47 @@ async def reconciliar(
 __all__ = [
     "DocumentoNaoEncontrado",
     "ResultadoReconciliacao",
+    "aplicar_recibo",
     "montar_procnfe",
     "reconciliar",
 ]
+
+
+async def aplicar_recibo(
+    sessao: AsyncSession, *, tenant_id: uuid.UUID, resultado: ResultadoRecibo
+) -> list[uuid.UUID]:
+    """Aplica o desfecho de um lote assíncrono aos documentos do tenant.
+
+    Só atualiza chave que pertence ao tenant — o retorno da SEFAZ pode trazer chaves de outros emitentes
+    quando o recibo é de lote compartilhado, e gravar isso seria escrever documento alheio.
+
+    Devolve os ids dos documentos que passaram a autorizados.
+    """
+    autorizados: list[uuid.UUID] = []
+    for item in resultado.resultados:
+        documento = await sessao.scalar(
+            select(FiscalDocument).where(
+                FiscalDocument.tenant_id == tenant_id,
+                FiscalDocument.chave == item.chave,
+            )
+        )
+        if documento is None:
+            continue
+
+        xml_autorizado: bytes | None = None
+        if item.autorizada and item.protocolo_xml and documento.xml_assinado:
+            xml_autorizado = montar_procnfe(
+                documento.xml_assinado.encode("utf-8"), item.protocolo_xml
+            )
+
+        documento.codigo_status = (
+            "AUTORIZADA" if xml_autorizado else (item.cstat[:10] if item.cstat else None)
+        )
+        documento.mensagem_status = (item.motivo or "")[:500] or None
+        if xml_autorizado:
+            documento.protocolo = item.protocolo
+            documento.xml_autorizado = xml_autorizado.decode("utf-8")
+            autorizados.append(documento.id)
+
+    await sessao.commit()
+    return autorizados
