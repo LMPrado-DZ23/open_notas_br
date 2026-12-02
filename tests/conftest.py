@@ -13,9 +13,13 @@ from __future__ import annotations
 import os
 
 import pytest
+from app.api.v1 import nfe_emissao
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
 from tests import suporte
 from tests.construir import cte, nfe
+from tests.nfe_comum import retorno_nfe, tenant_com_escopo
+from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 # ---------------------------------------------------------------------------
 # Ambiente da aplicação — precisa acontecer ANTES de importar `app.*`, porque a
@@ -111,3 +115,52 @@ async def cliente(app_teste):
     transporte = ASGITransport(app=app_teste)
     async with AsyncClient(transport=transporte, base_url="http://test") as http:
         yield http
+
+
+# --- Fixtures compartilhadas de NF-e -------------------------------------------------
+# Nasceram em `test_nfe_emitir_rota.py`; a auditoria também precisa delas. Ficam aqui para não
+# duplicar: fixture duplicada em dois módulos diverge com o tempo.
+
+
+@pytest.fixture
+def transporte_falso(app_teste):
+    """Sobrescreve a dependência do transporte: nenhuma chamada de rede no teste."""
+    estado = {"resposta": retorno_nfe("<cStat>999</cStat><xMotivo>sonda</xMotivo>")}
+
+    class Dublê:
+        async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            return estado["resposta"]
+
+    app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: Dublê()
+    yield estado
+    app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
+
+
+@pytest.fixture
+async def tenant_pronto(cliente, sessao_db, transporte_falso):
+    dados = await tenant_com_escopo(cliente)
+    tenant = dados["tenant"]
+    cabecalho = dados["cabecalho"]
+
+    await cliente.post(
+        "/v1/me/certificados",
+        files={"arquivo": ("c.pfx", gerar_pfx(), "application/x-pkcs12")},
+        data={"senha": SENHA.decode(), "apelido": "a1"},
+        headers=cabecalho,
+    )
+
+    # Endpoint oficial: uma linha da tabela `webservices_sefaz`, como em produção.
+    for servico in (ServicoSefaz.NFE_AUTORIZACAO, ServicoSefaz.NFE_STATUS):
+        sessao_db.add(
+            WebserviceSefaz(
+                uf="GO",
+                ambiente="2",
+                servico=servico,
+                url="https://homologacao.sefaz.invalida/nfe/ws",
+                versao_soap="1.2",
+                versao_layout="4.00",
+                fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+            )
+        )
+    await sessao_db.commit()
+    return {"tenant": tenant, "cabecalho": cabecalho}

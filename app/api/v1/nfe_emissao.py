@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.certificates import service as certificados
+from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
@@ -195,6 +196,16 @@ async def emitir_nfe(
         # Circuito aberto = a UF está fora. Não chamamos o autorizador (evita queimar timeout) e dizemos
         # quanto falta — mas o documento pode ter sido recebido antes: a mensagem manda consultar.
         metricas.registrar_emissao(autorizador=pedido.emitente.uf.upper(), resultado="indisponivel")
+        await auditoria.registrar(
+            db,
+            acao="nfe.emitir",
+            recurso_tipo="fiscal_document",
+            ator=tenant.api_key_prefix,
+            tenant_id=tenant.id,
+            resultado="indisponivel",
+            detalhe={"uf": pedido.emitente.uf.upper(), "serie": pedido.serie},
+        )
+        await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=(
@@ -206,10 +217,40 @@ async def emitir_nfe(
         # O documento já foi commitado antes do envio: pode ter sido recebido. Conta como ambígua, nunca
         # como indisponível — são alertas diferentes ("pode duplicar" x "não saiu").
         metricas.registrar_emissao(autorizador=pedido.emitente.uf.upper(), resultado="ambigua")
+        await auditoria.registrar(
+            db,
+            acao="nfe.emitir",
+            recurso_tipo="fiscal_document",
+            ator=tenant.api_key_prefix,
+            tenant_id=tenant.id,
+            resultado="ambigua",
+            detalhe={"uf": pedido.emitente.uf.upper(), "serie": pedido.serie},
+        )
+        await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador não respondeu",
         ) from exc
+
+    await auditoria.registrar(
+        db,
+        acao="nfe.emitir",
+        recurso_tipo="fiscal_document",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        recurso_id=resultado.chave,
+        resultado="autorizada" if resultado.autorizada else "rejeitada",
+        detalhe={
+            "chave": resultado.chave,
+            "cstat": resultado.cstat,
+            "uf": pedido.emitente.uf.upper(),
+            "serie": resultado.serie,
+            "numero": resultado.numero,
+            "protocolo": resultado.protocolo,
+            "recibo": resultado.recibo,
+            "idempotency_key": idempotency_key,
+        },
+    )
 
     # Desfecho do leiaute: autorizada (com protocolo) ou rejeitada. É o que o alerta consome.
     metricas.registrar_emissao(

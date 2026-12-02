@@ -82,6 +82,18 @@
 | Pacote comprometido | versões pinadas | hash de wheels no lock | F7 |
 | Build reproduzível | Dockerfile | multi-arch e provenance | F13 |
 
+## 3.1 Fechado na F1 (transmissão de NF-e)
+
+| Ameaça | Controle | Prova |
+|---|---|---|
+| Repúdio do emitente ("não fui eu que emiti") | Trilha append-only `auditoria_eventos`: um evento por tentativa, com chave, `cStat`, protocolo e prefixo da credencial | `tests/test_auditoria.py::TestAuditoriaDaEmissao` |
+| Adulteração da trilha (UPDATE/DELETE, por bug ou SQL direto) | **Trigger no Postgres** recusa `UPDATE` e `DELETE`; não é promessa de código | `tests/test_auditoria.py::TestImutabilidade` |
+| Vazamento pela própria auditoria | `detalhe` só aceita lista fechada de campos fiscais; `ator` é o **prefixo** da chave, nunca a chave | `tests/test_auditoria.py::TestDetalhe` |
+| SSRF por URL de autorizador | URL vem só de `webservices_sefaz`, por UF/ambiente | `tests/test_nfe_emitir_rota.py::TestRecusas` |
+| Emissão por chave legada ampla | Transmissão exige escopo **declarado**; `api_key_escopos is None` → 403 | idem |
+| Duplicidade por timeout | Documento commitado antes do envio; falha de transporte fica `ambigua` e o texto manda consultar antes de reenviar | `tests/test_nfe_emissao_servico.py`, `tests/test_auditoria.py` |
+| Insistência com a UF fora | Circuito por UF: cinco falhas transitórias abrem; a sexta **não chama** o autorizador | `tests/test_nfe_emitir_rota.py::TestCircuito` |
+
 ## 4. Riscos aceitos conscientemente (até a fase indicada)
 
 1. **Auth admin estática** (ADR 0001) — aceita até F7, porque as rotas admin são internas e o risco é de
@@ -94,7 +106,7 @@
 - [x] Modelo de ameaças escrito.
 - [x] SAST no CI e no gate (bandit, ADR 0006).
 - [x] SBOM CycloneDX gerado no CI e publicado como artefato.
-- [ ] Teste de XSW no caminho de validação de assinatura (pode entrar em F1, mas com issue aberta no F0).
+- [x] Teste de XSW no caminho de validação de assinatura (`tests/test_xsw_assinatura.py`, fechado em F1).
 - [ ] Relatório separando cobertura de teste × funcional × fiscal (B3).
 
 ## 6. Como este documento é usado

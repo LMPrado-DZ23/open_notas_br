@@ -1,0 +1,81 @@
+"""Trilha de auditoria append-only (C1).
+
+A tabela `auditoria_eventos` guarda **o que aconteceu**, não o que a aplicação gostaria que tivesse
+acontecido. O banco recusa `UPDATE` e `DELETE` por trigger; este módulo só escreve.
+
+Regras de conteúdo, porque auditoria que vaza é segundo incidente:
+
+- `detalhe` recebe **apenas** campos de uma lista fechada (`CHAVES_PERMITIDAS`). Chave de acesso, código de
+  status, UF, série e número são identificadores fiscais públicos; certificado, senha, CSC, token e
+  payload de cliente não entram — nem por engano, nem "temporariamente para depurar".
+- `ator` é a identificação da credencial (prefixo da API key), nunca a chave inteira: quem lê a auditoria
+  não deve poder autenticar com ela.
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models.auditoria import AuditoriaEvento
+
+#: Campos aceitos em `detalhe`. Qualquer outro é descartado — a lista é a defesa, não o chamador.
+CHAVES_PERMITIDAS = frozenset(
+    {
+        "chave",
+        "cstat",
+        "uf",
+        "ambiente",
+        "serie",
+        "numero",
+        "protocolo",
+        "recibo",
+        "motivo",
+        "idempotency_key",
+        "modelo",
+    }
+)
+
+
+class DetalheInvalido(ValueError):
+    """Campo fora da lista: recusar é melhor que gravar PII sem perceber."""
+
+
+def _limpar_detalhe(detalhe: dict[str, Any] | None) -> dict[str, Any] | None:
+    if detalhe is None:
+        return None
+    proibidas = sorted(set(detalhe) - CHAVES_PERMITIDAS)
+    if proibidas:
+        raise DetalheInvalido("campo não permitido na auditoria: " + ", ".join(proibidas))
+    return {chave: str(valor) for chave, valor in detalhe.items() if valor is not None}
+
+
+async def registrar(
+    sessao: AsyncSession,
+    *,
+    acao: str,
+    recurso_tipo: str,
+    ator: str,
+    tenant_id: uuid.UUID | None = None,
+    recurso_id: str | None = None,
+    resultado: str | None = None,
+    detalhe: dict[str, Any] | None = None,
+) -> AuditoriaEvento:
+    """Grava um evento. Não faz commit: entra na transação de quem chamou."""
+    evento = AuditoriaEvento(
+        tenant_id=tenant_id,
+        acao=acao,
+        recurso_tipo=recurso_tipo,
+        recurso_id=recurso_id,
+        ator=ator,
+        resultado=resultado,
+        detalhe=_limpar_detalhe(detalhe),
+    )
+    sessao.add(evento)
+    await sessao.flush()
+    return evento
+
+
+__all__ = ["CHAVES_PERMITIDAS", "DetalheInvalido", "registrar"]

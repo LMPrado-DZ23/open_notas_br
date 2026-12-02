@@ -9,6 +9,7 @@
 | Número | Assunto | Branch / PR | Autor | Data |
 |---|---|---|---|---|
 | `0016` | Numeração de NF-e por `tenant + série + modelo` (trava transacional de emissão) | `feat/f1-numeracao-nfe` | DSH | 2026-12-02 |
+| `0017` | Auditoria append-only (`auditoria_eventos`) com trigger que recusa UPDATE/DELETE | `feat/f1-auditoria` | DSH | 2026-12-02 |
 
 ## Convenções
 
