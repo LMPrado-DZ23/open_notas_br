@@ -97,6 +97,17 @@ def main(argv: list[str] | None = None) -> int:
     while True:
         listagem = _gh("pr", "checks", str(args.pr), "--json", "name,state")
         if listagem.returncode != 0:
+            # "no checks reported" = o run ainda não registrou (ou o workflow não disparou). É o caso do
+            # PR #50, e a resposta certa é esperar até o prazo — nunca assumir verde.
+            if "no checks reported" in (listagem.stderr or "").lower():
+                if time.monotonic() >= prazo:
+                    print(
+                        "nenhum check registrou dentro do prazo; nada será mergeado.",
+                        file=sys.stderr,
+                    )
+                    return 1
+                time.sleep(args.intervalo)
+                continue
             print(f"não foi possível ler os checks: {listagem.stderr}", file=sys.stderr)
             return 1
         checks = json.loads(listagem.stdout or "[]")
