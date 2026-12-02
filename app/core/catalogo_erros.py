@@ -1,0 +1,194 @@
+"""Catálogo estável de erros de cliente — o que o ERP precisa para decidir a próxima ação.
+
+O DZ23 precisa distinguir duas coisas: **"não chame de novo"** (capacidade não existe, escopo faltando,
+documento não suportado) e **"tente de novo"** (timeout, 5xx, pré-condição transitória). Status HTTP
+sozinho não responde isso; o corpo responde, e é por isso que cada erro carrega um `codigo` estável.
+
+Contrato do corpo (RFC 7807 + três campos nossos):
+
+- `codigo` — identificador estável, em caixa alta. É o que o cliente compara; nunca a mensagem.
+- `detail` — mensagem em português do Brasil, legível por quem opera o ERP.
+- `proxima_acao` — o que fazer sem abrir o código. Existe porque "erro 422" não ajuda o suporte.
+- `retryable` — `false` significa "não insista"; `true` significa "pode tentar de novo".
+
+**Regra de honestidade desta tabela:** só entra código para caminho que existe de verdade. Capacidade sem
+rota não vira rota por causa do catálogo — ela fica registrada como pendência de contrato em
+`docs/integrations/dz23.md`, com o código que o cliente deve tratar **se** a rota for criada. Criar
+endpoint de emissão para "ter o erro" seria pior que não ter o erro.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+
+from app.core.errors import BASE_URI, OrigemErro, Problema
+
+
+class CodigoErro(StrEnum):
+    """Códigos estáveis. Renomear qualquer um deles é quebra de contrato com o ERP."""
+
+    #: A chave não tem o escopo exigido pelo método (`leitura` ou `emissao`).
+    ESCOPO_INSUFICIENTE = "ESCOPO_INSUFICIENTE"
+    #: O tenant não tem certificado A1 ativo — nada que exija assinatura pode seguir.
+    CERTIFICADO_AUSENTE = "CERTIFICADO_AUSENTE"
+    #: O certificado ativo está fora da validade declarada.
+    CERTIFICADO_VENCIDO = "CERTIFICADO_VENCIDO"
+    #: Município sem aderência ao padrão nacional da NFS-e — o emissor nacional não o atende.
+    MUNICIPIO_NAO_ADERENTE = "MUNICIPIO_NAO_ADERENTE"
+    #: NFC-e (`mod=65`) não é gerada: falta CSC, QR Code e contingência da UF.
+    NFCE_NAO_SUPORTADA = "NFCE_NAO_SUPORTADA"
+    #: NF-e com grupo IBS/CBS pedida sem PL oficial de vigência em `sources/`.
+    NFE_REFORMA_SEM_FONTE = "NFE_REFORMA_SEM_FONTE"
+    #: Pedido de transmissão de NF-e/CT-e/MDF-e: estes documentos geram e assinam, não transmitem.
+    TRANSMISSAO_NAO_DISPONIVEL = "TRANSMISSAO_NAO_DISPONIVEL"
+    #: Procuração / certificado de terceiro — bloqueado pelo ADR 0005 (o modelo não guarda CNPJ do
+    #: emitente separado do certificado).
+    REPRESENTACAO_BLOQUEADA = "REPRESENTACAO_BLOQUEADA"
+    #: Contingência (SVC/EPEC/offline) pedida sem fonte oficial vigente por documento.
+    CONTINGENCIA_NAO_SUPORTADA = "CONTINGENCIA_NAO_SUPORTADA"
+
+
+@dataclass(frozen=True, slots=True)
+class Definicao:
+    """Tudo que o cliente precisa saber sem abrir o código."""
+
+    status: int
+    titulo: str
+    mensagem: str
+    proxima_acao: str
+    retryable: bool = False
+    origem: OrigemErro = OrigemErro.VALIDACAO
+
+
+CATALOGO: dict[CodigoErro, Definicao] = {
+    CodigoErro.ESCOPO_INSUFICIENTE: Definicao(
+        status=403,
+        titulo="Escopo da chave insuficiente",
+        mensagem="a chave de API não tem o escopo exigido por este método",
+        proxima_acao=(
+            "use uma chave com `emissao` para escrever, ou `leitura` para consultar; "
+            "ou rotacione a chave com os escopos necessários"
+        ),
+    ),
+    CodigoErro.CERTIFICADO_AUSENTE: Definicao(
+        status=422,
+        titulo="Certificado digital ausente",
+        mensagem="o tenant não tem certificado A1 ativo",
+        proxima_acao="envie o A1 em POST /v1/me/certificados e ative com POST /v1/me/certificados/{id}/ativar",
+    ),
+    CodigoErro.CERTIFICADO_VENCIDO: Definicao(
+        status=422,
+        titulo="Certificado digital vencido",
+        mensagem="o certificado ativo está fora do período de validade",
+        proxima_acao="envie um A1 válido e ative; a assinatura não passa com certificado vencido",
+    ),
+    CodigoErro.MUNICIPIO_NAO_ADERENTE: Definicao(
+        status=422,
+        titulo="Município não aderente ao padrão nacional",
+        mensagem="o município do emitente não está no padrão nacional da NFS-e",
+        proxima_acao=(
+            "confirme `municipio_ibge` na configuração fiscal; município fora do padrão nacional exige "
+            "driver municipal, que não existe com fonte oficial"
+        ),
+    ),
+    CodigoErro.NFCE_NAO_SUPORTADA: Definicao(
+        status=422,
+        titulo="NFC-e não suportada",
+        mensagem="NFC-e (modelo 65) não é gerada por este serviço",
+        proxima_acao=(
+            "use NFS-e para serviço; NFC-e exige CSC/`idToken` da UF e QR Code, que não estão no "
+            "repositório. Não há rota de emissão para modelo 65"
+        ),
+    ),
+    CodigoErro.NFE_REFORMA_SEM_FONTE: Definicao(
+        status=422,
+        titulo="NF-e com IBS/CBS bloqueada",
+        mensagem="emissão com o grupo IBS/CBS está bloqueada: falta o PL oficial de vigência",
+        proxima_acao=(
+            "emita sem `incluir_ibscbs`; o grupo exige `CST`/`cClassTrib` de fonte oficial com hash, "
+            "que não está em sources/manifest.yaml"
+        ),
+    ),
+    CodigoErro.TRANSMISSAO_NAO_DISPONIVEL: Definicao(
+        status=501,
+        titulo="Transmissão não disponível",
+        mensagem="este documento gera e assina XML; a transmissão não está disponível",
+        proxima_acao=(
+            "use a rota de geração e transmita pelo seu próprio meio; transmissão exige credenciamento "
+            "do emitente na UF"
+        ),
+    ),
+    CodigoErro.REPRESENTACAO_BLOQUEADA: Definicao(
+        status=409,
+        titulo="Representação por procuração bloqueada",
+        mensagem="emissão por procurador ou com certificado de terceiro está bloqueada",
+        proxima_acao=(
+            "emita com o certificado do próprio emitente; o modelo não guarda o CNPJ do emitente "
+            "separado do certificado (ADR 0005)"
+        ),
+    ),
+    CodigoErro.CONTINGENCIA_NAO_SUPORTADA: Definicao(
+        status=501,
+        titulo="Contingência não suportada",
+        mensagem="não há contingência (SVC/EPEC/offline) implementada",
+        proxima_acao=(
+            "aguarde a fonte oficial de contingência por documento; nenhum modo alternativo é ativado "
+            "por parâmetro"
+        ),
+    ),
+}
+
+
+class ErroDeCliente(Exception):
+    """Erro de cliente com código do catálogo.
+
+    Existe para a rota não montar `JSONResponse` à mão: o handler registrado no app converte esta
+    exceção em `application/problem+json` com `codigo`, `proxima_acao` e `retryable`.
+    """
+
+    def __init__(
+        self,
+        codigo: CodigoErro,
+        *,
+        detalhe: str | None = None,
+        **extras: object,
+    ) -> None:
+        super().__init__(detalhe or definicao(codigo).mensagem)
+        self.codigo = codigo
+        self.detalhe = detalhe
+        self.extras = extras
+
+
+def definicao(codigo: CodigoErro) -> Definicao:
+    return CATALOGO[codigo]
+
+
+def problema(
+    codigo: CodigoErro,
+    *,
+    detalhe: str | None = None,
+    instancia: str | None = None,
+    **extras: object,
+) -> Problema:
+    """Monta o `Problema` do código, com `codigo` e `proxima_acao` no corpo.
+
+    `detalhe` sobrescreve a mensagem padrão quando o caso concreto tem informação útil (por exemplo,
+    quais escopos a chave tem). O `codigo` **nunca** muda por causa disso.
+    """
+    item = definicao(codigo)
+    campos: dict[str, object] = {
+        "codigo": str(codigo),
+        "proxima_acao": item.proxima_acao,
+        **extras,
+    }
+    return Problema(
+        titulo=item.titulo,
+        status=item.status,
+        detalhe=detalhe or item.mensagem,
+        tipo=f"{BASE_URI}/{str(codigo).lower().replace('_', '-')}",
+        origem=item.origem,
+        retryable=item.retryable,
+        instancia=instancia,
+        extras=campos,
+    )

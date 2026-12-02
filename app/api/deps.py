@@ -13,6 +13,7 @@ import logging
 from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
@@ -50,12 +51,14 @@ def _exigir_escopo(tenant: Tenant, metodo: str) -> None:
         return
     exigido = "leitura" if metodo.upper() in METODOS_DE_LEITURA else "emissao"
     if exigido not in escopos:
-        raise HTTPException(
-            status_code=HTTP_403,
-            detail=(
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe=(
                 f"a chave não tem o escopo `{exigido}`. "
                 f"Escopos desta chave: {', '.join(sorted(escopos)) or 'nenhum'}"
             ),
+            escopo_exigido=exigido,
+            escopos=sorted(escopos),
         )
 
 

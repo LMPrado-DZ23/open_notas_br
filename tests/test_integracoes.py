@@ -27,6 +27,16 @@ async def tenant(cliente) -> dict[str, Any]:
     return resposta.json()
 
 
+PEDIDO = {
+    "evento_id": "venda-sem-cert-1",
+    "valor": 150.5,
+    "descricao": "Corte + barba",
+    "competencia": "2026-11",
+    "cliente": {"nome": "Ana Silva", "documento": "11144477735"},
+    "pedido_id": "PED-99",
+}
+
+
 def cabecalho(tenant: dict[str, Any]) -> dict[str, str]:
     return {"X-API-Key": tenant["api_key"]}
 
@@ -219,3 +229,34 @@ class TestIsolamento:
             headers={"X-API-Key": outra_chave},
         )
         assert segunda.status_code != 200 or segunda.json()["ja_existia"] is False
+
+
+class TestSemCertificado:
+    """Pré-requisito do tenant: o parceiro precisa de 4xx com código, não de 500."""
+
+    async def test_venda_sem_certificado_devolve_codigo(self, cliente, tenant, app_teste) -> None:
+        app_teste.dependency_overrides[get_settings] = lambda: Settings(
+            environment="test", nfse_adapter="mock"
+        )
+        await cliente.put(
+            "/v1/me/config-fiscal",
+            json={
+                "municipio_ibge": "3550308",
+                "uf": "SP",
+                "ambiente": "homologacao",
+                "codigo_tributacao_nacional": "010701",
+                "serie_dps": "1",
+                "aliquota_iss": 0.05,
+            },
+            headers=cabecalho(tenant),
+        )
+
+        resposta = await cliente.post(
+            "/v1/integracoes/dz23/vendas", json=PEDIDO, headers=cabecalho(tenant)
+        )
+
+        assert resposta.status_code == 422, resposta.text
+        corpo = resposta.json()
+        assert corpo["codigo"] == "CERTIFICADO_AUSENTE"
+        assert corpo["proxima_acao"]
+        app_teste.dependency_overrides.clear()

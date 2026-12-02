@@ -47,6 +47,16 @@ _RE_CNPJ_ALFA = re.compile(r"\b([0-9A-Z]{12}\d{2})\b")
 
 
 class ErroCertificado(Exception):
+    """Certificado ilegível, vencido ou com senha errada.
+
+    `codigo` é opcional e carrega o identificador do catálogo (`app/core/catalogo_erros.py`) quando o caso
+    tem código estável — hoje, certificado vencido. Sem ele, o handler mantém o corpo antigo.
+    """
+
+    def __init__(self, mensagem: str, *, codigo: str | None = None) -> None:
+        super().__init__(mensagem)
+        self.codigo = codigo
+
     """Falha ao abrir ou usar o certificado A1."""
 
 

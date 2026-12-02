@@ -113,7 +113,14 @@ async def rotacionar_chave(
         db,
         tenant.id,
         dias_validade=(corpo.dias_validade if corpo else None),
-        escopos=([str(e) for e in corpo.escopos] if corpo and corpo.escopos else None),
+        # `escopos=[]` NÃO pode virar `None`: omitir significa "sem restrição" (chave legada), mas lista
+        # vazia significa "nenhum escopo" e precisa negar tudo. A rota convertia as duas em `None` com
+        # `if corpo.escopos`, reabrindo no HTTP o fail-open que o serviço já havia fechado.
+        escopos=(
+            [str(e) for e in corpo.escopos]
+            if corpo is not None and corpo.escopos is not None
+            else None
+        ),
     )
     await db.commit()
     return TenantKeyRotacionadaOut(

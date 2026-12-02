@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.certificates.service import ErroDeCertificadoDeTenant
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import Invoice
@@ -128,10 +129,10 @@ async def _processar(
         documento = await emissao_service.emitir(
             db, tenant, invoice, adapter=_montar_adapter(settings)
         )
-    except (
-        emissao_service.ConfiguracaoFiscalAusente,
-        emissao_service.CertificadoAusente,
-    ) as exc:
+    except emissao_service.CertificadoAusente as exc:
+        await db.rollback()
+        raise ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE, detalhe=str(exc)) from exc
+    except emissao_service.ConfiguracaoFiscalAusente as exc:
         await db.rollback()
         raise HTTPException(
             status_code=HTTP_422,
