@@ -9,22 +9,78 @@
  * - tenant, configuração fiscal e certificado A1;
  * - venda paga → NFS-e pelo conector DZ23 (idempotente por `evento_id`);
  * - emissão direta de NFS-e, consulta, cancelamento, representação (PDF) e DANFSe;
+ * - NF-e modelo 55: gerar, **emitir**, status do serviço, situação por chave, reconciliação, recibo e DANFE;
  * - erro tipado com `codigo` estável (o ERP compara código, nunca mensagem).
  *
  * O contrato completo está em `docs/integrations/dz23.md`.
  */
 
+/** Resultado de `POST /v1/nfe/emitir`. `autorizada` só é `true` com protocolo do autorizador. */
+export interface NfeEmitida {
+  chave: string;
+  numero: number;
+  serie: number;
+  cstat: string;
+  autorizada: boolean;
+  protocolo: string | null;
+  recibo: string | null;
+  motivo: string | null;
+  xml_autorizado: string | null;
+  ja_existia: boolean;
+}
+
+/** `GET /v1/nfe/status`. */
+export interface NfeStatus {
+  uf: string;
+  ambiente: string;
+  cstat: string;
+  motivo: string | null;
+  circuito: string;
+  observacao: string;
+}
+
+/** `GET /v1/nfe/{chave}/situacao`. */
+export interface NfeSituacao {
+  chave: string;
+  cstat: string;
+  motivo: string | null;
+  autorizada: boolean;
+  protocolo: string | null;
+}
+
+/** `POST /v1/nfe/{chave}/reconciliar`. */
+export interface NfeReconciliacao extends NfeSituacao {
+  xml_autorizado: string | null;
+  documento_autorizado: boolean;
+}
+
+/** `POST /v1/nfe/recibos/{recibo}`. */
+export interface NfeRecibo {
+  recibo: string;
+  cstat: string;
+  motivo: string | null;
+  processado: boolean;
+  em_processamento: boolean;
+  autorizadas: number;
+  documentos_atualizados: number;
+  chaves: string[];
+}
+
 /** Códigos estáveis do catálogo de erros. Comparar `codigo`, nunca `message`. */
 export type CodigoErro =
-  | "ESCOPO_INSUFICIENTE"
+  | "AUTORIZADOR_INACESSIVEL"
   | "CERTIFICADO_AUSENTE"
   | "CERTIFICADO_VENCIDO"
+  | "CONTINGENCIA_NAO_SUPORTADA"
+  | "DOCUMENTO_NAO_ENCONTRADO"
+  | "ESCOPO_INSUFICIENTE"
+  | "IDEMPOTENCIA_EM_ANDAMENTO"
   | "MUNICIPIO_NAO_ADERENTE"
   | "NFCE_NAO_SUPORTADA"
   | "NFE_REFORMA_SEM_FONTE"
-  | "TRANSMISSAO_NAO_DISPONIVEL"
+  | "PEDIDO_INVALIDO"
   | "REPRESENTACAO_BLOQUEADA"
-  | "CONTINGENCIA_NAO_SUPORTADA";
+  | "TRANSMISSAO_NAO_DISPONIVEL";
 
 /** Corpo `application/problem+json` devolvido pela API. */
 export interface Problema {
@@ -395,10 +451,9 @@ export class ClienteNotas {
   }
 
   /**
-   * `POST /v1/nfe/gerar` — monta e assina a NF-e e devolve o XML.
+   * `POST /v1/nfe/gerar` — monta e assina a NF-e e devolve o XML, **sem transmitir** (`transmitido: false`).
    *
-   * **Não transmite**: `transmitido` é sempre `false`. Não há rota de transmissão; se o ERP precisar
-   * enviar à SEFAZ, isso é responsabilidade dele e exige credenciamento do emitente.
+   * Para transmitir use `emitirNfe`. Esta rota existe para quem quer o XML na mão (conferência, arquivo).
    */
   gerarNfe(pedido: PedidoNfe): Promise<NfeGerada> {
     return this.pedir<NfeGerada>("/v1/nfe/gerar", {
@@ -406,5 +461,68 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+  }
+  /**
+   * `POST /v1/nfe/emitir` — transmite de verdade.
+   *
+   * Exige chave com escopo explícito e `Idempotency-Key`. Repetir a **mesma** chave devolve o mesmo
+   * documento (`ja_existia: true`), então o retry do lado do cliente é seguro apenas com a chave repetida.
+   */
+  emitirNfe(pedido: PedidoNfe, idempotencyKey: string): Promise<NfeEmitida> {
+    return this.pedir<NfeEmitida>("/v1/nfe/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v1/nfe/status` — situação do serviço de autorização. `cStat 107` **não** é autorização. */
+  statusNfe(uf: string, ambiente: "1" | "2" = "2"): Promise<NfeStatus> {
+    return this.pedir<NfeStatus>(`/v1/nfe/status?uf=${encodeURIComponent(uf)}&ambiente=${ambiente}`);
+  }
+
+  /** `GET /v1/nfe/{chave}/situacao` — o que a SEFAZ responde sobre a chave (não altera nada). */
+  consultarSituacaoNfe(chave: string, uf: string): Promise<NfeSituacao> {
+    return this.pedir<NfeSituacao>(
+      `/v1/nfe/${encodeURIComponent(chave)}/situacao?uf=${encodeURIComponent(uf)}`,
+    );
+  }
+
+  /**
+   * `POST /v1/nfe/{chave}/reconciliar` — resolve documento em `SEM_CONF`.
+   *
+   * Use **depois** de um `AUTORIZADOR_INACESSIVEL`: consulta a chave e aplica o veredito, evitando
+   * reenvio às cegas (que duplicaria).
+   */
+  reconciliarNfe(chave: string, uf: string): Promise<NfeReconciliacao> {
+    return this.pedir<NfeReconciliacao>(
+      `/v1/nfe/${encodeURIComponent(chave)}/reconciliar?uf=${encodeURIComponent(uf)}`,
+      { method: "POST" },
+    );
+  }
+
+  /** `POST /v1/nfe/recibos/{recibo}` — desfecho do lote assíncrono (`105`). */
+  consultarReciboNfe(recibo: string, uf: string): Promise<NfeRecibo> {
+    return this.pedir<NfeRecibo>(
+      `/v1/nfe/recibos/${encodeURIComponent(recibo)}?uf=${encodeURIComponent(uf)}`,
+      { method: "POST" },
+    );
+  }
+
+  /** `GET /v1/nfe/{chave}/danfe` — PDF do DANFE; só documento autorizado. */
+  async danfeNfe(chave: string): Promise<ArrayBuffer> {
+    const resposta = await this.http(`${this.baseUrl}/v1/nfe/${encodeURIComponent(chave)}/danfe`, {
+      headers: this.cabecalhos(),
+    });
+    if (!resposta.ok) {
+      const problema = (await resposta.json().catch(() => ({
+        status: resposta.status,
+        title: resposta.statusText,
+        detail: resposta.statusText,
+        type: "about:blank",
+      }))) as Problema;
+      throw new ErroApi(problema);
+    }
+    return resposta.arrayBuffer();
   }
 }
