@@ -104,6 +104,13 @@ class NotaFiscal:
     nome_transportadora: str | None = None
     informacoes_adicionais: str | None = field(default=None)
     dh_emissao: datetime | None = None
+    #: Frete, seguro e outras despesas acessórias. Entram em `ICMSTot` e no `vNF`
+    #: (`vNF = vProd - vDesc + vFrete + vSeg + vOutro`), como o leiaute define. Zero preserva o
+    #: comportamento anterior, e não há rateio por item: o leiaute aceita o valor no total.
+    valor_frete: Decimal = Decimal("0")
+    valor_seguro: Decimal = Decimal("0")
+    outras_despesas: Decimal = Decimal("0")
+
     #: Pedido explícito de emitir com o grupo IBS/CBS da reforma. Hoje recusa: sem fonte oficial de
     #: vigência em `sources/`, emitir exigiria inventar `CST`/`cClassTrib`. Ver `app/nfe/reforma.py`.
     incluir_ibscbs: bool = False

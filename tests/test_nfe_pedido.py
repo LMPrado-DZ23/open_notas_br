@@ -7,7 +7,8 @@ O que estes testes provam:
 
 - total fecha no centavo com desconto (`vProd - vDesc = vNF`), e `vDesc` aparece no item e no total;
 - sem desconto, o comportamento antigo continua (vNF = soma dos itens);
-- frete/seguro/outras despesas **recusam** com código, em vez de ratear por conta própria;
+- frete/seguro/outras despesas **entram no total** (`vNF = vProd - vDesc + vFrete + vSeg + vOutro`);
+- frete > 0 com modalidade 9 ("sem ocorrência de transporte") recusa por contradição do leiaute;
 - modelo 65 recusa com `NFCE_NAO_SUPORTADA`; modelo desconhecido com `PEDIDO_INVALIDO`;
 - IBS/CBS recusa com `NFE_REFORMA_SEM_FONTE` (fonte oficial ausente);
 - pedido inválido (NCM com 7 dígitos, desconto acima do item) recusa com `PEDIDO_INVALIDO`;
@@ -118,16 +119,46 @@ class TestTotais:
 
 
 class TestRecusas:
-    def test_frete_recusa_em_vez_de_ratear(self) -> None:
+    def test_frete_seguro_e_outras_entram_no_total(self) -> None:
+        """`vNF = vProd - vDesc + vFrete + vSeg + vOutro`: 100 - 10 + 15 + 5 + 2 = 112,00."""
+        pedido = _pedido(
+            frete="15.00",
+            seguro="5.00",
+            outras_despesas="2.00",
+            modalidade_frete="0",
+            itens=[{**PEDIDO["itens"][0], "desconto": "10.00"}],  # type: ignore[index]
+        )
+        raiz = _xml(pedido)
+
+        def total(tag: str) -> str | None:
+            return raiz.findtext(f".//{NS}total/{NS}ICMSTot/{NS}{tag}")
+
+        assert total("vProd") == "100.00"
+        assert total("vDesc") == "10.00"
+        assert total("vFrete") == "15.00"
+        assert total("vSeg") == "5.00"
+        assert total("vOutro") == "2.00"
+        assert total("vNF") == "112.00"
+        assert raiz.findtext(f".//{NS}pag/{NS}detPag/{NS}vPag") == "112.00"
+
+    def test_total_com_frete_valida_no_xsd(self) -> None:
+        """O total fechado não basta: o XML tem de continuar válido no leiaute."""
+        pedido = _pedido(frete="15.00", modalidade_frete="0")
+        from app.nfe.assinatura import assinar_nfe
+        from app.nfe.gerador import gerar_nfe
+
+        # O XSD do leiaute exige `Signature` dentro de `NFe`: validar XML sem assinar daria falso negativo.
+        assinado = assinar_nfe(gerar_nfe(montar_nota(pedido)), _certificado())
+        schema = etree.XMLSchema(etree.parse(str(XSD)))
+        raiz = etree.fromstring(assinado)
+        assert schema.validate(raiz), schema.error_log
+
+    def test_frete_com_modalidade_sem_transporte_recusa(self) -> None:
+        """`modFrete=9` é "sem ocorrência de transporte": cobrar frete com ele é contraditório."""
         with pytest.raises(ErroDeCliente) as erro:
             montar_nota(_pedido(frete="15.00"))
-        assert erro.value.codigo is CodigoErro.FRETE_NAO_SUPORTADO
-
-    def test_seguro_e_outras_despesas_tambem(self) -> None:
-        for campo in ("seguro", "outras_despesas"):
-            with pytest.raises(ErroDeCliente) as erro:
-                montar_nota(_pedido(**{campo: "1.00"}))
-            assert erro.value.codigo is CodigoErro.FRETE_NAO_SUPORTADO
+        assert erro.value.codigo is CodigoErro.PEDIDO_INVALIDO
+        assert "modalidade" in str(erro.value)
 
     def test_modelo_65_recusa_como_nfce(self) -> None:
         with pytest.raises(ErroDeCliente) as erro:
@@ -265,12 +296,24 @@ class TestRota:
         assert resposta.status_code == 422
         assert resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
 
-    async def test_frete_recusa_pela_rota(self, cliente, pronto) -> None:
+    async def test_frete_com_modalidade_sem_transporte_recusa_pela_rota(
+        self, cliente, pronto
+    ) -> None:
+        """Frete com `modFrete=9` é contraditório; a rota devolve o código do pedido inválido."""
         resposta = await cliente.post(
             "/v1/nfe/gerar", json={**PEDIDO, "frete": "10.00"}, headers=pronto
         )
         assert resposta.status_code == 422
-        assert resposta.json()["codigo"] == "FRETE_NAO_SUPORTADO"
+        assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+
+    async def test_frete_valido_e_aceito_pela_rota(self, cliente, pronto) -> None:
+        resposta = await cliente.post(
+            "/v1/nfe/gerar",
+            json={**PEDIDO, "frete": "10.00", "modalidade_frete": "0"},
+            headers=pronto,
+        )
+        assert resposta.status_code == 201, resposta.text
+        assert "<Signature" in resposta.json()["xml"]
 
     async def test_nfce_recusa_pela_rota(self, cliente, pronto) -> None:
         resposta = await cliente.post(
