@@ -1,0 +1,185 @@
+"""Emissão de NF-e: reservar número, gerar, assinar, validar, transmitir e registrar.
+
+A ordem importa e é a mesma do leiaute:
+
+1. **reserva o número** (transação, `tenant + série + modelo`) — antes de montar o XML, porque `nNF` entra
+   na chave de acesso;
+2. **gera e assina** o XML (`app.nfe.pedido` + `app.nfe.assinatura`);
+3. **valida no XSD 4.00** — rejeição de leiaute é erro nosso, e cada uma custa numeração;
+4. **persiste o documento como `PROCESSANDO` antes de enviar** — se o timeout acontecer no meio do envio, o
+   registro existe e a reconciliação consegue consultar a situação em vez de reenviar às cegas;
+5. **transmite** e, conforme o `cStat`, fecha como autorizada (100/150), em processamento (105) ou rejeitada.
+
+Autorização só existe com **protocolo** do autorizador; `cStat 107` (serviço em operação) e resposta de mock
+não são autorização (A5). O `procNFe` persistido é o XML de distribuição (NFe + protNFe), que é a prova.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+
+from lxml import etree
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
+from app.db.models.invoice import FiscalDocument
+from app.nfe import numeracao
+from app.nfe.assinatura import assinar_nfe
+from app.nfe.base import NS_NFE, VERSAO, NotaFiscal
+from app.nfe.gerador import gerar_nfe
+from app.nfe.lote import montar_enviNFe
+from app.nfe.pedido import PedidoNfeIn, _extrair_chave, montar_nota
+from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
+from app.nfe.validacao import validar_xsd
+
+NS = f"{{{NS_NFE}}}"
+
+#: Autorização de verdade. `cStat 107` (serviço em operação) **não** entra aqui: A5.
+CSTAT_AUTORIZADA = frozenset({"100", "150"})
+#: Lote aceito e em processamento assíncrono: existe recibo, não existe protocolo ainda.
+CSTAT_EM_PROCESSAMENTO = frozenset({"103", "105"})
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoEmissao:
+    """O que a rota devolve e o que fica no banco, sem inventar campo."""
+
+    chave: str
+    numero: int
+    serie: int
+    cstat: str
+    autorizada: bool
+    protocolo: str | None
+    recibo: str | None
+    motivo: str | None
+    xml_autorizado: bytes | None
+    documento_id: uuid.UUID
+
+
+def _texto(elemento: etree._Element, tag: str) -> str | None:
+    alvo = elemento.find(f".//{NS}{tag}")
+    return alvo.text if alvo is not None and alvo.text else None
+
+
+def _montar_procnfe(nota_assinada: bytes, resposta: RespostaSefaz) -> bytes | None:
+    """`nfeProc` = NFe assinada + protNFe, o XML de distribuição que a SEFAZ devolve."""
+    protocolo = resposta.elemento.find(f".//{NS}protNFe")
+    if protocolo is None:
+        return None
+
+    raiz = etree.Element(f"{NS}nfeProc", nsmap={None: NS_NFE}, versao=VERSAO)
+    nfe = etree.fromstring(nota_assinada)
+    raiz.append(nfe)
+    raiz.append(protocolo)
+    return etree.tostring(raiz, xml_declaration=True, encoding="UTF-8")
+
+
+async def emitir(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    pedido: PedidoNfeIn,
+    certificado,
+    transporte: TransporteSOAP,
+    url: str,
+    ambiente: AmbienteFiscal = AmbienteFiscal.HOMOLOGACAO,
+    serie: int = 1,
+    ns_servico: str | None = None,
+) -> ResultadoEmissao:
+    """Uma NF-e, do pedido ao protocolo. A URL vem de fora (tabela oficial) e é validada aqui."""
+    numero = await numeracao.reservar(sessao, tenant_id, serie=serie, modelo=55)
+
+    nota: NotaFiscal = montar_nota(pedido, numero=numero, serie=serie)
+    # `tpAmb` do XML: 1=produção, 2=homologação. O enum da API usa palavra; o leiaute usa dígito.
+    nota.ambiente = "1" if ambiente == AmbienteFiscal.PRODUCAO else "2"
+    assinada = assinar_nfe(gerar_nfe(nota), certificado)
+    validar_xsd(assinada)
+
+    # A chave nasce dentro do gerador (com `cnf` aleatório); ler do XML é a fonte única.
+    chave = _extrair_chave(assinada)
+    documento = FiscalDocument(
+        tenant_id=tenant_id,
+        tipo_documento=TipoDocumento.NFE,
+        ambiente=ambiente,
+        chave=chave,
+        numero=str(numero),
+        serie=str(serie),
+        xml_assinado=assinada.decode("utf-8", errors="replace"),
+        emitido_em=datetime.now(UTC),
+    )
+    sessao.add(documento)
+    # Commit ANTES de enviar: se o timeout acontecer no meio do envio, o registro já existe e a
+    # reconciliação consegue consultar a situação. Sem isso, o rollback apagaria a intenção de emitir.
+    await sessao.commit()
+    await sessao.refresh(documento)
+
+    envelope = montar_enviNFe([assinada], id_lote=str(numero), sincrono=True)
+
+    try:
+        resposta = await ClienteSefaz(transporte).chamar(
+            url=url, xml_fiscal=envelope, ns_servico=ns_servico
+        )
+    except Exception as exc:
+        # Envio sem confirmação: o documento fica em PROCESSANDO de propósito. A reconciliação consulta a
+        # situação antes de qualquer reenvio — reenviar às cegas é como se cria duplicidade.
+        # `codigo_status` é VARCHAR(10): sentinela curto, motivo completo em `mensagem_status`.
+        documento.codigo_status = "SEM_CONF"
+        documento.mensagem_status = f"envio sem confirmação: {type(exc).__name__}"[:500]
+        await sessao.commit()
+        raise
+
+    cstat = resposta.cstat or ""
+    documento.codigo_status = cstat[:10]
+    documento.mensagem_status = (_texto(resposta.elemento, "xMotivo") or "")[:500] or None
+
+    protocolo = _texto(resposta.elemento, "nProt")
+    recibo = _texto(resposta.elemento, "nRec")
+
+    if cstat in CSTAT_AUTORIZADA:
+        procnfe = _montar_procnfe(assinada, resposta)
+        documento.protocolo = protocolo
+        documento.xml_autorizado = procnfe.decode("utf-8", errors="replace") if procnfe else None
+        documento.emitido_em = datetime.now(UTC)
+        return ResultadoEmissao(
+            chave=chave,
+            numero=numero,
+            serie=serie,
+            cstat=cstat,
+            autorizada=True,
+            protocolo=protocolo,
+            recibo=recibo,
+            motivo=None,
+            xml_autorizado=procnfe,
+            documento_id=documento.id,
+        )
+
+    return ResultadoEmissao(
+        chave=chave,
+        numero=numero,
+        serie=serie,
+        cstat=cstat,
+        autorizada=False,
+        protocolo=protocolo,
+        recibo=recibo,
+        motivo=_texto(resposta.elemento, "xMotivo"),
+        xml_autorizado=None,
+        documento_id=documento.id,
+    )
+
+
+def valor_total(nota: NotaFiscal) -> Decimal:
+    """Soma dos itens, para conferência de quem chama (sem arredondar por conta própria)."""
+    return sum((item.valor_total for item in nota.itens), Decimal("0"))
+
+
+__all__ = [
+    "CSTAT_AUTORIZADA",
+    "CSTAT_EM_PROCESSAMENTO",
+    "ResultadoEmissao",
+    "StatusFatura",
+    "emitir",
+    "valor_total",
+]

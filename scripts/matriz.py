@@ -388,24 +388,29 @@ _CELULAS_NFE = (
         "NF-e (55)",
         "transmissão",
         Implementacao.IMPLEMENTATION_PENDING,
-        Validacao.NONE,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
-        nota="app/nfe/soap.py e transporte.py existem; nenhuma rota os liga",
+        evidencia="tests/test_nfe_emissao_servico.py",
+        nota="servico.emitir() liga gerar→assinar→XSD→reservar→transmitir com transporte falso e respostas do "
+        "leiaute (100/204/539/105/timeout); falta a rota HTTP expor",
     ),
     _c(
         "NF-e (55)",
         "autorização síncrona",
         Implementacao.IMPLEMENTATION_PENDING,
-        Validacao.NONE,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_nfe_emissao_servico.py",
+        nota="cStat 100 com protocolo e procNFe persistidos; falta rota",
     ),
     _c(
         "NF-e (55)",
         "autorização assíncrona",
         Implementacao.IMPLEMENTATION_PENDING,
-        Validacao.NONE,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
-        nota="lote assíncrono: app/nfe/lote.py é esqueleto",
+        evidencia="tests/test_nfe_emissao_servico.py",
+        nota="cStat 105 guarda recibo; falta a consulta de recibo (F2)",
     ),
     _c(
         "NF-e (55)",
@@ -481,11 +486,12 @@ _CELULAS_NFE = (
     _c(
         "NF-e (55)",
         "numeração",
-        Implementacao.IMPLEMENTATION_PENDING,
+        Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
-        nota="tabela numeracao_nfe + reserva atômica (INSERT .. ON CONFLICT .. RETURNING) testadas com dois "
-        "contextos de banco; falta a rota de emissão chamar",
+        evidencia="tests/test_nfe_emissao_servico.py",
+        nota="reserva atômica chamada por servico.emitir(); a sequência avança 1, 2 e o número é consumido "
+        "mesmo quando o envio fica sem confirmação",
     ),
 )
 

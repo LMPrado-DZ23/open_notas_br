@@ -107,6 +107,10 @@ class Settings(BaseSettings):
     admin_habilitado: bool = False
     admin_api_key: str | None = None
 
+    #: Diretório dos XSD usados em tempo de execução para validar antes de transmitir.
+    #: Hoje aponta para o diretório de fixtures; empacotar como dado instalável é tarefa da F13.
+    nfe_schemas_dir: str = "tests/fixtures/schemas"
+
     rate_limit_habilitado: bool = False
     rate_limit_por_minuto: int = 60
     #: Fail-closed: com o storage do limitador fora, nega (503) em vez de deixar passar.
