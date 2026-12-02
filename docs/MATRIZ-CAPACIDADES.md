@@ -17,8 +17,8 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | implementacao | `NOT_STARTED` | 46 |
 | validacao | `HOMOLOGATED` | 6 |
 | validacao | `NONE` | 63 |
-| validacao | `TESTED_INTEGRATION` | 8 |
-| validacao | `TESTED_LOCAL` | 25 |
+| validacao | `TESTED_INTEGRATION` | 9 |
+| validacao | `TESTED_LOCAL` | 24 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 1 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
 | dependencia | `CREDENCIAMENTO` | 28 |
@@ -45,7 +45,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Padrão nacional da NFS-e não define manifestação do destinatário |
 | distribuição DF-e | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_roteamento.py`](../tests/test_nfse_roteamento.py) | ADN implementado; sem chamada real |
 | contingência | `NOT_STARTED` | `NONE` | `NONE` |  | padrão nacional não define contingência; falta decisão/fonte |
-| representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
+| representação (PDF) | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfe_danfe.py`](../tests/test_nfe_danfe.py) | GET /v1/nfe/{chave}/danfe: só documento com protocolo, procNFe validado no XSD antes de virar papel, PDF real e no-store; nota não autorizada recusa |
 | armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
 | numeração | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_concorrencia_numeracao.py`](../tests/test_concorrencia_numeracao.py) | UPDATE ... RETURNING, provado com dois contextos de banco |
 

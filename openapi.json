@@ -3483,6 +3483,68 @@
         }
       }
     },
+    "/v1/nfe/{chave}/danfe": {
+      "get": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Gera o DANFE (PDF) de uma NF-e autorizada",
+        "operationId": "danfe_da_nfe_v1_nfe__chave__danfe_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF do DANFE",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "404": {
+            "description": "Chave não pertence a documento deste tenant"
+          },
+          "409": {
+            "description": "Documento existe mas não está autorizado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfe/emitir": {
       "post": {
         "tags": [

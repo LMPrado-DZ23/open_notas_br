@@ -8,7 +8,7 @@
 
 | Eixo | O que mede | Valor |
 |---|---|---|
-| Linha/ramo | caminhos de código executados pelos testes | **não medido nesta máquina** — rode a suíte com cobertura antes de gerar. |
+| Linha/ramo | caminhos de código executados pelos testes | **100%** de linha e ramo — 36 statements, 6 ramos (`.coverage`) |
 | Funcional | fluxos ponta a ponta exercitados pelo `demo_e2e` (sem rede) | **11 passos**, 20 verificações |
 | Fiscal | células da matriz de capacidades | **102 células**: 38 `IMPLEMENTED`, 8 `IMPLEMENTATION_PENDING`, 46 `NOT_STARTED` |
 
@@ -45,8 +45,8 @@ Não é teste unitário: é o caminho completo (tenant → config → certificad
 | Implementação | `IMPLEMENTATION_PENDING` | 8 |
 | Implementação | `NOT_STARTED` | 46 |
 | Validação | `HOMOLOGATED` | 6 |
-| Validação | `TESTED_INTEGRATION` | 8 |
-| Validação | `TESTED_LOCAL` | 25 |
+| Validação | `TESTED_INTEGRATION` | 9 |
+| Validação | `TESTED_LOCAL` | 24 |
 | Validação | `NONE` | 63 |
 
 Fonte: [`docs/MATRIZ-CAPACIDADES.md`](MATRIZ-CAPACIDADES.md) (gerada por `scripts/gerar_matriz.py`).
