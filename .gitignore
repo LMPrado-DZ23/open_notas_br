@@ -118,3 +118,7 @@ pytest-of-*/
 # Cliente TypeScript
 clients/typescript/node_modules/
 clients/typescript/dist/
+
+# Artefatos de segurança gerados em CI/build (ADR 0006).
+sbom.json
+.cache/pip-audit/

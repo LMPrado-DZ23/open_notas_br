@@ -77,6 +77,10 @@ dev = [
   "httpx>=0.27",
   # Extrator de texto de PDF, usado no teste de fidelidade XML -> PDF.
   "pypdf>=5.0",
+  # Segurança (ADR 0006): SAST no gate, auditoria de dependências e SBOM no CI.
+  "bandit>=1.7",
+  "pip-audit>=2.7",
+  "cyclonedx-bom>=4.1",
 ]
 
 [project.urls]

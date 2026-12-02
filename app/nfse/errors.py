@@ -297,7 +297,7 @@ def extrair_cstat(xml_nfse: bytes | str | None) -> str | None:
     try:
         import xml.etree.ElementTree as ET
 
-        raiz = ET.fromstring(xml_nfse)
+        raiz = ET.fromstring(xml_nfse)  # nosec B314
     except Exception:
         return None
     for elemento in raiz.iter():

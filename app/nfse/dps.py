@@ -473,7 +473,8 @@ def dps_para_bytes(entrada: DpsInput) -> bytes:
 def extrair_id(dps_xml: bytes) -> str | None:
     """Lê o `Id` de `infDPS` de uma DPS já montada."""
     try:
-        raiz = ET.fromstring(dps_xml)
+        # `dps_xml` é gerado por este módulo; não vem de terceiro. Sem DTD por construção.
+        raiz = ET.fromstring(dps_xml)  # nosec B314
     except ET.ParseError:
         return None
     for elemento in raiz.iter():

@@ -37,6 +37,12 @@ CHECAGENS: tuple[Checagem, ...] = (
     # Regra dura do projeto (nunca versionar chave/senha/PEM) não tinha verificação nenhuma:
     # dependia de disciplina. Este scanner varre o índice do git e não ecoa o valor achado.
     Checagem("segredos", [sys.executable, "-m", "scripts.verificar_segredos"]),
+    # SAST de Python (ADR 0006): severidade média ou maior reprova. Offline e determinístico, por isso
+    # está no gate; `pip-audit` (rede) e SBOM ficam no CI.
+    Checagem(
+        "SAST (bandit)",
+        [sys.executable, "-m", "bandit", "-r", "app", "src", "-ll", "-q"],
+    ),
     # Consistência de dependências (ADR 0002). Offline e determinístico; **não** é varredura
     # de CVE — isso exige base de advisories e fica decidido com gatilho no próprio ADR.
     Checagem("dependencias", [sys.executable, "-m", "pip", "check"]),
@@ -73,6 +79,12 @@ CHECAGENS: tuple[Checagem, ...] = (
     Checagem(
         "rastreabilidade",
         [sys.executable, "-m", "scripts.gerar_rastreabilidade", "--check"],
+    ),
+    # B3: cobertura em tres eixos (linha/ramo, funcional, fiscal). Reprova se a lista de fluxos do
+    # demo_e2e ou as contagens da matriz divergirem do codigo.
+    Checagem(
+        "cobertura em tres eixos",
+        [sys.executable, "-m", "scripts.gerar_cobertura", "--check"],
     ),
     # `alembic check` responde "as migrations reproduzem os modelos?". Ficou fora por tempo
     # demais: o drift de defaults e do índice de `frete_credenciais` sobreviveu até a auditoria

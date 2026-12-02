@@ -20,14 +20,12 @@
 | Modelo de ameaças (`docs/SEGURANCA/AMEACAS.md`) | ✅ |
 | Matriz de 3 dimensões gerada por script (B1) | ✅ 102 células, gate `--check` |
 | `docs/RASTREABILIDADE.md` gerada (B2) | ✅ 15 requisitos, gate `--check` |
-| SAST + SBOM no CI (C1) | ⬜ |
-| Relatório separando cobertura de teste × funcional × fiscal (B3) | ⬜ |
+| SAST + SBOM no CI (C1) | ✅ bandit no gate, pip-audit + CycloneDX no CI (ADR 0006) |
+| Relatório separando cobertura de teste × funcional × fiscal (B3) | ✅ `docs/COBERTURA.md`, gate `--check` |
 
 ## 2. Próxima tarefa (ordem exata)
 
-1. **B3 — três coberturas**: relatório separando cobertura de linha/ramo, cobertura funcional (fluxos E2E)
-   e cobertura fiscal (células da matriz). Hoje o gate só reporta a primeira.
-2. **C1 — SAST e SBOM no CI**: `bandit`/regras S + `cyclonedx-py`; ADR nova porque é ferramenta nova
+1. **C1 — SAST e SBOM no CI**: `bandit`/regras S + `cyclonedx-py`; ADR nova porque é ferramenta nova
    (ADR 0002 exige justificativa).
 3. **Unificar `docs/ESTADO.md` → matriz**: o ESTADO ainda é uma segunda verdade sobre capacidades;
    `gerar_estado` deve passar a derivar da matriz (ou ser aposentado com redirecionamento).
