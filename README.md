@@ -9,9 +9,13 @@
 [![PyPI](https://img.shields.io/pypi/v/notasbr?label=PyPI)](https://pypi.org/project/notasbr/)
 
 **Motor e microserviço open source de documentos fiscais brasileiros** — NFS-e
-(padrão nacional), NF-e, NFC-e, CT-e e MDF-e. Emissão multi-tenant por API REST,
-auditoria de XML, geração local de DANFSe/DANFE/DACTE/DAMDFE e etiquetas de volume,
-apuração com guias plugáveis, fila de trabalho e webhook assinado.
+(padrão nacional), NF-e, CT-e e MDF-e. Emissão multi-tenant por API REST, auditoria de
+XML, geração local de DANFSe/DANFE/DACTE/DAMDFE e etiquetas de volume, apuração com
+guias plugáveis, fila de trabalho e webhook assinado.
+
+> **NFC-e não é gerada** (`mod="55"` fixo; falta CSC/`idToken`, QR Code e contingência).
+> O pedido de modelo 65 devolve `422 NFCE_NAO_SUPORTADA` — nunca um documento pela metade.
+> O estado completo, documento por documento, está em [`docs/ESTADO.md`](docs/ESTADO.md).
 
 > Feito para plugar em qualquer ERP, CRM, e-commerce ou plataforma de serviços.
 > Integração nativa com **[DZ23](https://dz23.com.br)** e **[Brizu](https://brizu.com.br)**;
@@ -21,6 +25,21 @@ apuração com guias plugáveis, fila de trabalho e webhook assinado.
 SEFAZ, DANFSe, DANFE, DACTE, DAMDFE, Reforma Tributária, IBS, CBS, certificado
 digital A1, assinatura XMLDSig, Melhor Envio, etiqueta de envio, Python, FastAPI,
 multi-tenant, open source, Brasil.
+
+> ### Estado em 2026-12-02 (versão 0.6.0)
+>
+> | Medida | Valor | Como conferir |
+> |---|---|---|
+> | Testes | **2.677** | `pytest --collect-only -q` |
+> | Cobertura | **100%** de linha e ramo (11.512 statements, 2.394 ramos) | `pytest --cov=app --cov=src/notasbr` |
+> | Gate | **10/10** checagens | `python -m scripts.check_ci` |
+> | Demonstração ponta a ponta | **20/20** verificações, sem rede | `python -m scripts.demo_e2e` |
+> | Rotas | **68** | `python -m scripts.gerar_estado --check` |
+> | Pacote | `notasbr 0.6.0` no PyPI | `pip install notasbr` |
+>
+> A matriz por documento × capacidade (PASS/PARTIAL/NOT_TESTED/BLOCKED), com o teste que sustenta
+> cada célula, é [`docs/ESTADO.md`](docs/ESTADO.md) — gerada e conferida no gate. Números aqui são
+> um retrato datado; a página gerada é a fonte de verdade.
 
 > ### ✅ Emissão real validada contra a SEFIN
 >
@@ -204,7 +223,7 @@ open_notas_br/
 │   ├── batches/ webhooks/    # Fase 5
 │   └── integrations/{dz23,brizu}/  # Fase 6
 ├── src/notasbr/              # biblioteca de auditoria de XML (sem dependências)
-├── tests/                    # 2.527 testes
+├── tests/                    # 2.677 testes
 ├── docs/                     # arquitetura, decisões, escopo, referências, roadmap
 └── openapi.json              # contrato gerado do FastAPI
 ```
@@ -299,16 +318,43 @@ curl -X POST http://127.0.0.1:8081/v1/integracoes/brizu/atendimentos \
 | `200` | evento já processado; devolve a nota existente |
 | `422` | payload inválido **ou** tenant sem config fiscal/certificado |
 
-A distinção importa: `422` com `{"motivo": "tenant_sem_pre_requisito"}` significa
-que o parceiro não deve retentar — falta cadastro do lado do tenant. Qualquer
-retentativa com o mesmo `evento_id` é segura.
+A distinção importa: `422` com `{"codigo": "CERTIFICADO_AUSENTE"}` significa que o parceiro **não deve
+retentar** — falta cadastro do lado do tenant. Configuração fiscal ausente mantém
+`{"motivo": "tenant_sem_pre_requisito"}` por compatibilidade. Qualquer retentativa com o mesmo
+`evento_id` é segura (e `409 IDEMPOTENCIA_EM_ANDAMENTO` pede retentar depois).
 
 ### Webhook de volta
 
 Configurado em `POST /v1/me/webhook`. Assinatura
 `X-Notasbr-Signature: t=<timestamp>,v1=<hmac>` sobre `"<timestamp>.<corpo>"`.
-Verificação de referência em `scripts/receptor_webhook.py` — validar o timestamp
-é obrigatório, senão um corpo capturado pode ser reenviado.
+Verificação de referência em `scripts/receptor_webhook.py` e exemplo executável em
+[`examples/webhook_verificacao.py`](examples/webhook_verificacao.py) (`--self-test` mostra quatro rejeições).
+Validar o timestamp é obrigatório — janela de **300 s** —, senão um corpo capturado pode ser reenviado.
+O mesmo contrato existe em TypeScript em [`clients/typescript/src/webhook.ts`](clients/typescript/src/webhook.ts).
+
+## Quando a API diz "não" (erros com código estável)
+
+Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`, `proxima_acao` e
+`retryable`. O ERP compara **código**, nunca mensagem: `retryable: false` significa **não insista**.
+
+| Código | HTTP | Quando |
+|---|---|---|
+| `ESCOPO_INSUFICIENTE` | 403 | chave sem `leitura`/`emissao` para o método |
+| `CERTIFICADO_AUSENTE` | 422 | tenant sem A1 ativo |
+| `CERTIFICADO_VENCIDO` | 422 | A1 fora da validade |
+| `MUNICIPIO_NAO_ADERENTE` | 422 | município fora do padrão nacional |
+| `NFCE_NAO_SUPORTADA` | 422 | pedido de modelo 65 |
+| `NFE_REFORMA_SEM_FONTE` | 422 | NF-e com `incluir_ibscbs` (falta PL oficial) |
+| `FRETE_NAO_SUPORTADO` | 422 | frete/seguro/outras despesas na NF-e |
+| `PEDIDO_INVALIDO` | 422 | dado inválido no pedido de NF-e |
+| `TRANSMISSAO_NAO_DISPONIVEL` | 501 | pedido de transmissão (não há rota) |
+| `REPRESENTACAO_BLOQUEADA` | 409 | procuração / certificado de terceiro (ADR 0005) |
+| `CONTINGENCIA_NAO_SUPORTADA` | 501 | SVC/EPEC/offline (não há rota) |
+| `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | mesma chave em processamento — `retryable: true` |
+
+O catálogo vive em [`app/core/catalogo_erros.py`](app/core/catalogo_erros.py) e tem teste por código
+(`tests/test_catalogo_erros.py`). Capacidade sem rota **não** ganhou endpoint só para devolver erro:
+está declarada em [`docs/integrations/dz23.md`](docs/integrations/dz23.md).
 
 ## Production readiness: o que pode e o que não pode ir a produção
 
@@ -335,22 +381,28 @@ Esta seção existe para não haver dúvida sobre o que está pronto.
   versionado** porque carrega CNPJ, endereço e série do certificado do emitente — publicar é decisão do
   dono. A chave e o ciclo estão em `docs/REFERENCIAS.md` §15; o comando de extração está em
   `docs/MATRIZ-COBERTURA.md`.
-- Achados abertos conhecidos estão listados em `docs/auditoria_inicial.md` (§130 e seguintes), com
-  gravidade e dono da decisão — inclusive o fail-open de `escopos: []` na rotação de chave.
+- **`escopos: []` nega tudo** e `null` (omitido) mantém a chave legada sem restrição, de propósito. O
+  fail-open que existia na rota de rotação foi fechado em `app/api/v1/tenants.py` e tem teste HTTP dos
+  dois casos (`tests/test_catalogo_erros.py`, `tests/test_correcoes_escopos.py`).
 
 ### Pronto e verificado
 
 | Área | Evidência |
 |---|---|
 | `docker compose up` sobe API, worker, PostgreSQL e Redis | 4 containers `healthy`, `/health` 200 |
-| **2.527 testes** passando | `pytest -q` |
-| Cobertura de **linha e ramo em 100%** (10.965 statements, 2.304 ramos, 0 descobertos / 0 parciais) — medido no CI (Linux) | `pytest --cov=app --cov=src/notasbr --cov-report=term-missing`; `branch = true` e `fail_under = 100` no `pyproject.toml` |
-| Fluxo fim-a-fim mockado | `python -m scripts.demo_e2e` → **18/18 verificações** |
+| **2.673 testes** passando | `pytest -q` |
+| Cobertura de **linha e ramo em 100%** (11.512 statements, 2.394 ramos, 0 descobertos / 0 parciais) — medido no CI (Linux) | `pytest --cov=app --cov=src/notasbr --cov-report=term-missing`; `branch = true` e `fail_under = 100` no `pyproject.toml` |
+| Fluxo fim-a-fim mockado | `python -m scripts.demo_e2e` → **20/20 verificações** |
 | Cofre A1 AES-256-GCM, assinatura XMLDSig | testes de cifra/decifra e validação de assinatura |
 | Webhook HMAC-SHA256 com retry/backoff | receptor real recebeu e validou a assinatura |
 | Idempotência em emissão, lote e parceiros | reenvio devolve 200 com a nota existente |
 | Configuração documentada sem divergir do código | teste compara `.env.example` com `Settings` |
-| Gate de CI completo (lint, formatação, tipos, segredos, deps, contrato OpenAPI, 115 XSD) | `python -m scripts.check_ci` → **9/9** |
+| Gate de CI completo (lint, formatação, tipos, segredos, deps, contrato OpenAPI, 115 XSD, DPS, **estado**) | `python -m scripts.check_ci` → **10/10** |
+| Erro de cliente com **código estável** no corpo (12 códigos) | `app/core/catalogo_erros.py`, `tests/test_catalogo_erros.py` |
+| Consulta das tabelas oficiais (NCM, NBS, CEST) com procedência | `GET /v1/tabelas/*`, `tests/test_rotas_tabelas.py` |
+| NF-e de pedido até **XML assinado** (sem transmitir) | `POST /v1/nfe/gerar`, validado no XSD 4.00 em `tests/test_nfe_pedido.py` |
+| Idempotência concorrente provada com dois contextos de banco | `tests/test_concorrencia_numeracao.py` |
+| Cliente TypeScript só das rotas existentes | `clients/typescript/`, `tsc --noEmit` |
 
 ### Quais riscos você assume ao adotar hoje
 
@@ -415,7 +467,8 @@ etiquetas.
 
 | Item | Situação |
 |---|---|
-| Emissão de NF-e | **pilha completa até o fio**: geração, assinatura (RSA-SHA1 fixo no XSD), validação PL_010h, envelope `enviNFe`, envelope SOAP 1.2, cliente com classificação de erro, transporte HTTP mTLS e ciclo de autorização. **Chamada real pendente de credenciamento em GO** — nenhum teste tocou a SEFAZ |
+| Emissão de NF-e | **geração e assinatura por rota**: `POST /v1/nfe/gerar` devolve XML assinado que valida no XSD 4.00 versionado. **Transmissão não existe** — exige credenciamento do emitente na UF |
+| NF-e com IBS/CBS | **`BLOCKED`** com código `NFE_REFORMA_SEM_FONTE`: o leiaute permite o grupo (`minOccurs=0`), mas falta o PL oficial de vigência com hash em `sources/` |
 | Emissão de NFC-e | representação (cupom, QR local) pronta; **sem CSC e sem transmissão** |
 | Emissão de CT-e / MDF-e | **geração, assinatura e validação contra o XSD oficial** prontas, com rotas `POST /v1/transportes/cte` e `/mdfe`. Transmissão ao autorizador pendente de credenciamento |
 | NFP-e | **fora de escopo** — não há padrão nacional publicado (ver `docs/DOCUMENTOS-FISCAIS.md`) |
@@ -435,7 +488,7 @@ existe** — nunca PDF incompleto.
 - Migração inicial com as 9 tabelas, sem drift (`alembic check`).
 - Multi-tenant com API key, rotação, isolamento e configuração fiscal por município.
 - Worker ARQ com batimento e healthcheck próprio.
-- 2.527 testes passando; `openapi.json` gerado do app.
+- 2.677 testes passando; `openapi.json` gerado do app e conferido no gate.
 
 **Caminho real da emissão (Fases 2–4 implementadas; transmissão pendente de credenciamento)**
 
@@ -525,7 +578,7 @@ por **homologação** (`ambiente: "homologacao"`).
   data e ambiente.
 - **Lista de municípios com `aderenteEmissorNacional = 1`** não verificada.
 - **Cota e contrato da API Serpro** não exercitados.
-- **MDF-e** entra na Fase 8; **etiquetas de volume** já estão prontas; **NFP-e** foi removido do escopo.
+- **MDF-e** tem rota de geração/assinatura (`POST /v1/transportes/mdfe`); **etiquetas de volume** prontas; **NFP-e** fora do escopo.
 
 ### Para emitir de verdade, você precisa de
 
@@ -561,6 +614,14 @@ motivo** — nunca aprovados silenciosamente.
 Guias de integração real, um por provedor: [`docs/integrations/`](docs/integrations/) —
 [SEFAZ-GO](docs/integrations/sefaz-go.md), [Melhor Envio](docs/integrations/melhor-envio.md),
 [DZ23](docs/integrations/dz23.md) e [Brizu](docs/integrations/brizu.md).
+
+Para quem vai integrar agora:
+
+- [**Entrega para o DZ23**](docs/ENTREGA-DZ23.md) — o que chamar hoje, o que responde erro estável e o
+  que depende de credencial do dono.
+- [Cliente TypeScript](clients/typescript/) — tipos e métodos **só** das rotas que existem.
+- [Verificação de webhook](examples/webhook_verificacao.py) — HMAC, janela de 300 s, `--self-test`.
+- [Runbook da primeira emissão em produção](docs/runbooks/primeira-emissao-producao.md) — checklist do dono.
 
 
 - [Escopo e limites](docs/ESCOPO.md)
@@ -607,8 +668,8 @@ MIT. Veja [LICENSE](LICENSE).
 
 ## Estado fiscal verificado
 
-Medido por comando, não por memória. A fonte de verdade é `docs/auditoria_inicial.md` §15
-e `docs/PAINEL.md` (regenerável com `python -m scripts.gerar_painel`).
+Medido por comando, não por memória. A fonte de verdade é [`docs/ESTADO.md`](docs/ESTADO.md) — gerada por
+`python -m scripts.gerar_estado` e conferida no gate (`--check`). `docs/auditoria_inicial.md` é histórico.
 
 | Documento | Geração | Assinatura | Transmissão | Consulta/Eventos | PDF |
 |---|---|---|---|---|---|
