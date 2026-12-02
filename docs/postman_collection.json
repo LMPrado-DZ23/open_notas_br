@@ -1689,6 +1689,44 @@
       "name": "nfe",
       "item": [
         {
+          "name": "Emite a NF-e: reserva número, assina, valida e transmite",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfe/emitir",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfe",
+                "emitir"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"55\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Gera e assina a NF-e (não transmite)",
           "request": {
             "method": "POST",
@@ -1717,7 +1755,7 @@
             "description": "Monta, assina e devolve o XML. A chave de acesso vai junto para o ERP guardar.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"55\",\n  \"ambiente\": \"2\",\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"55\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"

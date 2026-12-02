@@ -53,6 +53,8 @@ class CodigoErro(StrEnum):
     PEDIDO_INVALIDO = "PEDIDO_INVALIDO"
     #: Outra requisição com a mesma chave de idempotência está em andamento (trava ocupada).
     IDEMPOTENCIA_EM_ANDAMENTO = "IDEMPOTENCIA_EM_ANDAMENTO"
+    #: Autorizador não respondeu (timeout, conexão recusada, 5xx). Transitório: retentar com a MESMA chave.
+    AUTORIZADOR_INACESSIVEL = "AUTORIZADOR_INACESSIVEL"
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +144,16 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "emita sem frete/seguro/outras despesas e ajuste o total no seu sistema; "
             "rateio inventado faria o total divergir do pedido"
         ),
+    ),
+    CodigoErro.AUTORIZADOR_INACESSIVEL: Definicao(
+        status=504,
+        titulo="Autorizador inacessível",
+        mensagem="o autorizador não respondeu dentro do tempo; o documento pode ter sido recebido",
+        proxima_acao=(
+            "repita a MESMA requisição com a mesma Idempotency-Key; antes de reenviar, consulte a situação "
+            "pelo identificador devolvido"
+        ),
+        retryable=True,
     ),
     CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO: Definicao(
         status=409,

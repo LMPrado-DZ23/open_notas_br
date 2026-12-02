@@ -87,6 +87,8 @@ class PedidoNfeIn(BaseModel):
     natureza_operacao: str = Field(default="VENDA DE MERCADORIA", max_length=60)
     modelo: str = Field(default="55", min_length=2, max_length=2)
     ambiente: str = Field(default="2", min_length=1, max_length=1)
+    #: Série da NF-e. A numeração da SEFAZ é por série/modelo; o default preserva o contrato anterior.
+    serie: int = Field(default=1, ge=1, le=999)
     modalidade_frete: str = Field(default="9", min_length=1, max_length=1)
     informacoes_adicionais: str | None = Field(default=None, max_length=5000)
     #: Frete/seguro/outras despesas **não** são rateados: qualquer valor > 0 recusa.

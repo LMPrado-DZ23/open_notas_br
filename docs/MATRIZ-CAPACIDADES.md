@@ -11,8 +11,8 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| implementacao | `IMPLEMENTATION_PENDING` | 10 |
-| implementacao | `IMPLEMENTED` | 35 |
+| implementacao | `IMPLEMENTATION_PENDING` | 8 |
+| implementacao | `IMPLEMENTED` | 37 |
 | implementacao | `NOT_APPLICABLE` | 10 |
 | implementacao | `NOT_STARTED` | 47 |
 | validacao | `HOMOLOGATED` | 6 |
@@ -78,8 +78,8 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) |  |
 | validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | XSD 4.00 versionado, validado no teste |
 | assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) |  |
-| transmissão | `IMPLEMENTATION_PENDING` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emissao_servico.py`](../tests/test_nfe_emissao_servico.py) | servico.emitir() liga gerar→assinar→XSD→reservar→transmitir com transporte falso e respostas do leiaute (100/204/539/105/timeout); falta a rota HTTP expor |
-| autorização síncrona | `IMPLEMENTATION_PENDING` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emissao_servico.py`](../tests/test_nfe_emissao_servico.py) | cStat 100 com protocolo e procNFe persistidos; falta rota |
+| transmissão | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emitir_rota.py`](../tests/test_nfe_emitir_rota.py) | servico.emitir() liga gerar→assinar→XSD→reservar→transmitir com transporte falso e respostas do leiaute (100/204/539/105/timeout); falta a rota HTTP expor |
+| autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emitir_rota.py`](../tests/test_nfe_emitir_rota.py) | POST /v1/nfe/emitir devolve protocolo e procNFe; HOMOLOGATED só com protocolo real |
 | autorização assíncrona | `IMPLEMENTATION_PENDING` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emissao_servico.py`](../tests/test_nfe_emissao_servico.py) | cStat 105 guarda recibo; falta a consulta de recibo (F2) |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | consulta por chave/situação | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
