@@ -273,3 +273,36 @@ class TestRecusas:
             "/v1/nfe/emitir", json=_corpo(), headers=tenant_pronto["cabecalho"]
         )
         assert resposta.status_code == 422
+
+
+class TestConcorrencia:
+    async def test_dois_clientes_simultaneos_nao_repetem_numero(
+        self, cliente, tenant_pronto, transporte_falso, app_teste
+    ) -> None:
+        """Dois POST simultâneos, chaves de idempotência diferentes: números distintos.
+
+        A resposta do transporte é a mesma para os dois (não autorizada), então o que se prova aqui é a
+        numeração — a reserva atômica por tenant+série+modelo, chamada pela rota.
+        """
+        import asyncio
+
+        from httpx import ASGITransport, AsyncClient
+
+        cabecalho = tenant_pronto["cabecalho"]
+        transporte_falso["resposta"] = _retorno("<cStat>999</cStat><xMotivo>sonda</xMotivo>")
+
+        async def emitir(chave: str) -> int:
+            transporte = ASGITransport(app=app_teste)
+            async with AsyncClient(transport=transporte, base_url="http://test") as http:
+                resposta = await http.post(
+                    "/v1/nfe/emitir",
+                    json=_corpo(),
+                    headers={**cabecalho, "Idempotency-Key": chave},
+                )
+                assert resposta.status_code == 201, resposta.text
+                return int(resposta.json()["numero"])
+
+        primeiro, segundo = await asyncio.gather(emitir("conc-a-0001"), emitir("conc-b-0002"))
+
+        assert primeiro != segundo, "dois pedidos simultâneos receberam o mesmo número"
+        assert {primeiro, segundo} == {1, 2}

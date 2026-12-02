@@ -78,7 +78,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) |  |
 | validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | XSD 4.00 versionado, validado no teste |
 | assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) |  |
-| transmissão | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emitir_rota.py`](../tests/test_nfe_emitir_rota.py) | servico.emitir() liga gerar→assinar→XSD→reservar→transmitir com transporte falso e respostas do leiaute (100/204/539/105/timeout); falta a rota HTTP expor |
+| transmissão | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emitir_rota.py`](../tests/test_nfe_emitir_rota.py) | POST /v1/nfe/emitir: idempotencia, escopo explicito, URL so da tabela oficial e concorrencia de dois clientes sem numero repetido; HOMOLOGATED so com protocolo real (D2) |
 | autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emitir_rota.py`](../tests/test_nfe_emitir_rota.py) | POST /v1/nfe/emitir devolve protocolo e procNFe; HOMOLOGATED só com protocolo real |
 | autorização assíncrona | `IMPLEMENTATION_PENDING` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emissao_servico.py`](../tests/test_nfe_emissao_servico.py) | cStat 105 guarda recibo; falta a consulta de recibo (F2) |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |

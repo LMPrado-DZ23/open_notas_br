@@ -23,21 +23,25 @@
 | SAST + SBOM no CI (C1) | ✅ bandit no gate, pip-audit + CycloneDX no CI (ADR 0006) |
 | Relatório separando cobertura de teste × funcional × fiscal (B3) | ✅ `docs/COBERTURA.md`, gate `--check` |
 
-## 2. Próxima fase — F1 (NF-e modelo 55: transmissão ponta a ponta)
+## 2. Fase atual — F1 (NF-e modelo 55: transmissão ponta a ponta)
 
-1. **Correções C2 antes de expor transmissão** — em andamento: rate limit já usa contador no Redis
-   (janela única para N processos) e falha fechada por padrão; falta escopo explícito para transmissão
-   (chave legada `null`). O teste adversarial de XSW já existe e a defesa está implementada.
-2. **Trava de numeração por `tenant + série + modelo`** e reserva transacional para NF-e (hoje só existe
-   para DPS da NFS-e).
-3. **Ligar `app/nfe/soap.py` + `transporte.py` a uma rota** `POST /v1/nfe/emitir`: gerar → validar → assinar
-   → XSD → reservar número → transmitir → persistir protocolo e `procNFe`.
-4. **Transporte falso com respostas reais de leiaute**: 100, rejeições, 204/539 (duplicidade), 105 (em
-   processamento), timeout, autorizador fora do ar, certificado vencido, resposta duplicada.
-5. **Reconciliação de retorno desconhecido**: timeout após envio = consultar situação antes de reenviar.
-6. **Teste adversarial de XSW** no validador de assinatura, antes de qualquer transmissão.
-7. Célula `NF-e (55) × transmissão` só vira `TESTED_INTEGRATION` quando os itens acima estiverem verdes;
-   `HOMOLOGATED` só com protocolo real (dependência D2).
+Feito e verificado:
+
+1. numeração por `tenant+série+modelo` reservada no banco (migration `0016`, teste de roundtrip);
+2. `servico.emitir()`: gera → assina → valida XSD → reserva → persiste `PROCESSANDO` antes de enviar →
+   transmite → persiste protocolo e `procNFe`; timeout deixa `SEM_CONF`;
+3. `POST /v1/nfe/emitir` com escopo explícito, `Idempotency-Key`, URL só da tabela oficial (SSRF) e
+   concorrência de dois clientes sem repetir número;
+4. frete/seguro/outras despesas no total, com `vNF` fechando no centavo e XSD validado.
+
+Falta para fechar a F1:
+
+1. **reconciliação** de retorno desconhecido: consulta por chave/recibo para resolver `SEM_CONF` antes de
+   qualquer reenvio (a rota de consulta é F2, mas o fluxo de reconciliação é exigência da F1);
+2. **circuit breaker e health check por autorizador** ligados ao envio de NF-e (o módulo `app/core/circuit.py`
+   existe; hoje não é usado nesta rota);
+3. **devoluções, remessas, complementares e interestaduais** — finalidade/CFOP por operação, com fonte;
+4. **catálogo de rejeições** com orientação por `cStat` (hoje o motivo vem do leiaute, sem tradução).
 
 ## 3. Comandos do dia a dia
 

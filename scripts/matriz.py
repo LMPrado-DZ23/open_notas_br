@@ -391,8 +391,8 @@ _CELULAS_NFE = (
         Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_nfe_emitir_rota.py",
-        nota="servico.emitir() liga gerar→assinar→XSD→reservar→transmitir com transporte falso e respostas do "
-        "leiaute (100/204/539/105/timeout); falta a rota HTTP expor",
+        nota="POST /v1/nfe/emitir: idempotencia, escopo explicito, URL so da tabela oficial e concorrencia "
+        "de dois clientes sem numero repetido; HOMOLOGATED so com protocolo real (D2)",
     ),
     _c(
         "NF-e (55)",
