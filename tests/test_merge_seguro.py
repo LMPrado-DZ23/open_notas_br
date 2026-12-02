@@ -7,7 +7,7 @@ motivou: PR #61 mergeado com `Testes e lint` reprovado porque a decisão vivia n
 from __future__ import annotations
 
 import pytest
-from scripts.merge_seguro import EXIGIDOS, decidir
+from scripts.merge_seguro import EXIGIDOS, decidir, todas_concluidas
 
 
 def _checks(**estados: str) -> list[dict[str, str]]:
@@ -56,3 +56,24 @@ class TestDecidir:
     def test_estados_de_falha_recusam(self, estado: str) -> None:
         ok, _ = decidir(_checks(Testes_e_lint="SUCCESS", Contrato_e_schemas_oficiais=estado))
         assert ok is False
+
+
+class TestTodasConcluidas:
+    def test_verdades_estao_concluidas(self) -> None:
+        assert todas_concluidas(
+            _checks(Testes_e_lint="SUCCESS", Contrato_e_schemas_oficiais="FAILURE")
+        )
+
+    @pytest.mark.parametrize(
+        "estado", ["PENDING", "IN_PROGRESS", "QUEUED", "WAITING", "REQUESTED", "EXPECTED", ""]
+    )
+    def test_estado_pendente_nao_esta_concluido(self, estado: str) -> None:
+        """O caso do PR #63: run recém-enfileirado aparecia como pendente e o merge seria recusado à toa."""
+        assert (
+            todas_concluidas(_checks(Testes_e_lint="SUCCESS", Contrato_e_schemas_oficiais=estado))
+            is False
+        )
+
+    def test_lista_vazia_nao_esta_concluida(self) -> None:
+        """O caso do PR #50: nenhum check registrado não pode ser lido como "concluído"."""
+        assert todas_concluidas([]) is False
