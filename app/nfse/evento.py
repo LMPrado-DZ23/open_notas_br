@@ -1,7 +1,7 @@
 """Pedido de registro de evento da NFS-e — cancelamento.
 
 Estrutura tirada do **XSD oficial**, não de memória (`tiposEventos_v1.01.xsd`,
-versionado em `tests/fixtures/schemas/nfse-1.01/`):
+versionado em `src/notasbr/schemas/nfse-1.01/`):
 
 `pedRegEvento` → `infPedReg` (atributo `Id`) com
 

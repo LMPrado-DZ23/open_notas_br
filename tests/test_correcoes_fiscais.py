@@ -12,20 +12,20 @@
 
 from __future__ import annotations
 
-import pathlib
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
 from app.certificates import cofre as modulo_cofre
 from app.core.fiscal import dh_emi
+from app.core.schemas import raiz_schemas
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.gerador import gerar_nfe
 from lxml import etree
 
 from tests.test_nfe_gerador import nota
 
-SCHEMAS = pathlib.Path(__file__).resolve().parent / "fixtures" / "schemas" / "nfe-4.00"
+SCHEMAS = raiz_schemas() / "nfe-4.00"
 
 
 class TestDhEmi:

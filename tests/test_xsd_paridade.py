@@ -6,7 +6,7 @@ cometido: `sources/oficiais/esq-tmp/` é derivada e pode estar velha — compara
 2026-11-28, a conclusão falsa de que três arquivos divergiam do oficial.
 
 Medido em 2026-11-29 lendo o ZIP: os **10 XSD são idênticos byte a byte** ao fixture
-`tests/fixtures/schemas/nfse-1.01/`. A procedência histórica declarada em `ORIGEM.md` (cópia via projeto
+`src/notasbr/schemas/nfse-1.01/`. A procedência histórica declarada em `ORIGEM.md` (cópia via projeto
 OpenAC) continua registrada; o que muda é que ela **coincide** com o pacote oficial desta data.
 
 Este teste trava isso: se o fixture ou o pacote mudarem, a falha diz qual arquivo e obriga a revisar
@@ -20,10 +20,11 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from app.core.schemas import raiz_schemas
 
 RAIZ = Path(__file__).resolve().parent.parent
 PACOTE = RAIZ / "sources" / "oficiais" / "esquemas-xsd-producao-restrita-20261124.zip"
-FIXTURE = RAIZ / "tests" / "fixtures" / "schemas" / "nfse-1.01"
+FIXTURE = raiz_schemas() / "nfse-1.01"
 
 #: Todos os XSD do pacote oficial de 2026-11-24. Idênticos ao fixture na data da medição.
 ARQUIVOS = (

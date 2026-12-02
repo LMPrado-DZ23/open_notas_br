@@ -21,9 +21,10 @@ import hashlib
 import zipfile
 from pathlib import Path
 
+from app.core.schemas import raiz_schemas
 from app.nfse import constants
 
-DIR_SCHEMAS = Path(__file__).parent / "fixtures" / "schemas" / "nfse-1.01"
+DIR_SCHEMAS = raiz_schemas() / "nfse-1.01"
 ZIP_OFICIAL = (
     Path(__file__).resolve().parent.parent
     / "sources"

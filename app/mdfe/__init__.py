@@ -3,18 +3,19 @@
 Mesma função do validador de CT-e: existir **antes** do gerador, para que ele nasça validado.
 Sem isso, o gerador produz XML bem formado e inválido, e o erro só aparece no autorizador.
 
-Schema: `tests/fixtures/schemas/mdfe-3.00/mdfe_v3.00.xsd`, procedência em `ORIGEM.md` e hash
+Schema: `src/notasbr/schemas/mdfe-3.00/mdfe_v3.00.xsd`, procedência em `ORIGEM.md` e hash
 em `data/xsd_manifest.json`.
 """
 
 from __future__ import annotations
 
 from functools import lru_cache
-from pathlib import Path
 
 from lxml import etree
 
-DIR_SCHEMAS = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "schemas" / "mdfe-3.00"
+from app.core.schemas import raiz_schemas
+
+DIR_SCHEMAS = raiz_schemas() / "mdfe-3.00"
 SCHEMA_PRINCIPAL = DIR_SCHEMAS / "mdfe_v3.00.xsd"
 
 
@@ -27,7 +28,7 @@ def _validador() -> etree.XMLSchema:
     if not SCHEMA_PRINCIPAL.is_file():
         raise ErroMDFe(
             f"schema do MDF-e ausente em {SCHEMA_PRINCIPAL}; "
-            "veja tests/fixtures/schemas/mdfe-3.00/ORIGEM.md"
+            "veja src/notasbr/schemas/mdfe-3.00/ORIGEM.md"
         )
     try:
         return etree.XMLSchema(etree.parse(str(SCHEMA_PRINCIPAL)))

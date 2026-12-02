@@ -10,9 +10,8 @@ contribuinte e depende de chamada real.
 
 from __future__ import annotations
 
-import pathlib
-
 import pytest
+from app.core.schemas import raiz_schemas
 from app.nfse.eventos_tipos import (
     TIPOS_DO_CONTRIBUINTE,
     TIPOS_EVENTO,
@@ -23,7 +22,7 @@ from app.nfse.eventos_tipos import (
 )
 from lxml import etree
 
-SCHEMAS = pathlib.Path(__file__).resolve().parent / "fixtures" / "schemas" / "nfse-1.01"
+SCHEMAS = raiz_schemas() / "nfse-1.01"
 CHAVE = "355030" + "11222333000181" + "9" * 30
 OUTRA_CHAVE = "355030" + "11222333000181" + "7" * 30
 CNPJ = "11222333000181"

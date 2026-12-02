@@ -2,7 +2,7 @@
 
 Situação medida em 2026-12-01, sem interpretação:
 
-- O leiaute NF-e 4.00 presente em `tests/fixtures/schemas/nfe-4.00/` **permite** o grupo de reforma:
+- O leiaute NF-e 4.00 presente em `src/notasbr/schemas/nfe-4.00/` **permite** o grupo de reforma:
   `leiauteNFe_v4.00.xsd:5251` declara `<xs:element name="IBSCBS" type="TTribNFe" minOccurs="0">`, e o tipo
   `TTribNFe` (`DFeTiposBasicos_v1.00.xsd:310`) exige `CST` e `cClassTrib` **quando o grupo existe**.
 - Permitir não é exigir. Nada nesses arquivos diz que uma competência específica passe a **obrigar** o
@@ -23,7 +23,7 @@ from app.nfe.base import ErroDeNFe
 #: Texto único da recusa. Citar arquivo e linha é o que permite conferir sem acreditar.
 MOTIVO = (
     "emissão de NF-e com IBS/CBS está bloqueada: o leiaute presente permite o grupo "
-    "(IBSCBS minOccurs=0 em tests/fixtures/schemas/nfe-4.00/leiauteNFe_v4.00.xsd:5251), mas "
+    "(IBSCBS minOccurs=0 em src/notasbr/schemas/nfe-4.00/leiauteNFe_v4.00.xsd:5251), mas "
     "sources/manifest.yaml não traz o pacote oficial do PL com a data de vigência. "
     "Sem fonte oficial com hash não se emite CST/cClassTrib por inferência."
 )

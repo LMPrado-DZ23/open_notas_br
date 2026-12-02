@@ -249,7 +249,7 @@ acréscimo da reforma, e o que o repositório prova é apenas que o leiaute pres
 {chr(10).join(linhas_reforma)}
 
 **NF-e, em detalhe:** emitir com IBS/CBS é recusado por `app/nfe/reforma.py` com mensagem que cita
-`tests/fixtures/schemas/nfe-4.00/leiauteNFe_v4.00.xsd:5251` e a falta do pacote oficial do PL em
+`src/notasbr/schemas/nfe-4.00/leiauteNFe_v4.00.xsd:5251` e a falta do pacote oficial do PL em
 `sources/manifest.yaml`. Quando o pacote entrar com hash, a recusa vira emissão validada contra o XSD — e
 o teste `tests/test_nfe_reforma_sem_fonte.py` passa a exigir o grupo em vez da recusa.
 

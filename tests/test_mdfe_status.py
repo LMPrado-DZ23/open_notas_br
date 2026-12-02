@@ -12,7 +12,7 @@ from app.mdfe.consulta import (
 )
 from lxml import etree
 
-SCHEMA = "tests/fixtures/schemas/mdfe-3.00/consStatServMDFe_v3.00.xsd"
+SCHEMA = "src/notasbr/schemas/mdfe-3.00/consStatServMDFe_v3.00.xsd"
 
 
 class TestMontagem:

@@ -436,6 +436,7 @@ def _verificar_integridade_dos_schemas(settings: Settings) -> None:
         ErroDeIntegridade,
         ModoVerificacao,
         carregar_manifesto,
+        raiz_schemas,
         verificar,
     )
 
@@ -449,7 +450,9 @@ def _verificar_integridade_dos_schemas(settings: Settings) -> None:
                 extra={"caminho": str(MANIFESTO_PADRAO), "efeito": "integridade nao verificada"},
             )
             return
-        verificar("tests/fixtures/schemas", manifesto, modo=modo)
+        # `raiz_schemas()`: no wheel não existe `tests/`. A checagem silenciosa num caminho inexistente
+        # daria "integridade ok" sem verificar nada — pior que não verificar.
+        verificar(raiz_schemas(), manifesto, modo=modo)
     except ErroDeIntegridade:
         logger.error("xsd_integridade_falhou", extra={"modo": modo.value})
         raise

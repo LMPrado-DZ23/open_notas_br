@@ -41,7 +41,7 @@ def ids_do_manifesto() -> set[str]:
     """Ids de fonte registrados nos dois estoques de procedência.
 
     - `sources/manifest.yaml`: documentos e páginas oficiais, com url/órgão/data/sha256.
-    - `data/xsd_manifest.json`: schemas versionados em `tests/fixtures/schemas`, com hash por arquivo.
+    - `data/xsd_manifest.json`: schemas versionados em `src/notasbr/schemas`, com hash por arquivo.
       Citados aqui com o prefixo `xsd:` (ex.: `xsd:nfe-4.00/leiauteNFe_v4.00.xsd`).
     """
     ids: set[str] = set()
@@ -116,7 +116,7 @@ REQUISITOS: tuple[Requisito, ...] = (
         "xsd:nfe-4.00/leiauteNFe_v4.00.xsd",
         "app/nfe/gerador.py",
         "tests/test_nfe_pedido.py",
-        observacao="XSD em tests/fixtures/schemas/nfe-4.00",
+        observacao="XSD em src/notasbr/schemas/nfe-4.00",
     ),
     Requisito(
         "R-009",

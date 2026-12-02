@@ -7,11 +7,11 @@ um código que não aponta para a causa.
 
 from __future__ import annotations
 
-import pathlib
 from datetime import datetime
 from decimal import Decimal
 
 import pytest
+from app.core.schemas import raiz_schemas
 from app.db.models.enums import AmbienteFiscal
 from app.nfse.constants import FUSO_BR
 from app.nfse.dps import DpsInput, Prestador, Tomador, dps_para_bytes
@@ -22,7 +22,7 @@ from lxml import etree
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 NSDS = "http://www.w3.org/2000/09/xmldsig#"
-SCHEMAS = pathlib.Path(__file__).resolve().parent / "fixtures" / "schemas" / "nfse-1.01"
+SCHEMAS = raiz_schemas() / "nfse-1.01"
 
 
 @pytest.fixture(scope="module")

@@ -12,7 +12,7 @@ from app.cte.consulta_situacao import (
 )
 from lxml import etree
 
-SCHEMA = "tests/fixtures/schemas/cte-4.00/consSitCTe_v4.00.xsd"
+SCHEMA = "src/notasbr/schemas/cte-4.00/consSitCTe_v4.00.xsd"
 CHAVE = "52" + "9" * 42
 
 
