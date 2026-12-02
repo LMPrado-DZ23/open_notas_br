@@ -3,6 +3,29 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.6.0](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.5.0...v0.6.0) (2026-12-02)
+
+
+### Funcionalidades
+
+* **erros:** catalogo estavel de erro de cliente para o DZ23 (fase 1) ([#43](https://github.com/LMPrado-DZ23/open_notas_br/issues/43)) ([f270700](https://github.com/LMPrado-DZ23/open_notas_br/commit/f270700a8562b9319be7166c24d86c9ba7678ad8))
+* **nfe:** geracao de NF-e de pedido ate XML assinado, sem autorizador (fase 4) ([#46](https://github.com/LMPrado-DZ23/open_notas_br/issues/46)) ([b70b638](https://github.com/LMPrado-DZ23/open_notas_br/commit/b70b638c53a0fc8f9c1ed5d04bffe2dbc121ebff))
+* **tabelas:** rotas de consulta de NCM, NBS e CEST (fase 3) ([#45](https://github.com/LMPrado-DZ23/open_notas_br/issues/45)) ([8ef30fa](https://github.com/LMPrado-DZ23/open_notas_br/commit/8ef30fa55d2e189bb0af40972ec3ac5464b83190))
+* **tax:** tabelas NCM, NBS e CEST de fonte oficial, e DV de CPF/CNPJ na NF-e ([#41](https://github.com/LMPrado-DZ23/open_notas_br/issues/41)) ([d52d98e](https://github.com/LMPrado-DZ23/open_notas_br/commit/d52d98e69903182f1eac78594b6bc13ecad8208e))
+
+
+### Correções
+
+* **idempotencia:** trava por (tenant, chave) tambem no conector DZ23 (fase 5) ([#47](https://github.com/LMPrado-DZ23/open_notas_br/issues/47)) ([1e31a96](https://github.com/LMPrado-DZ23/open_notas_br/commit/1e31a96c47aa0a6c23df8e3e8bc1ae72826eea0a))
+
+
+### Documentação
+
+* **dz23:** contrato que o codigo aguenta, cliente TypeScript e exemplo de webhook (fase 2) ([#44](https://github.com/LMPrado-DZ23/open_notas_br/issues/44)) ([bb25580](https://github.com/LMPrado-DZ23/open_notas_br/commit/bb25580600af9b1d2adc9203cd64cb725c67bc82))
+* **entrega:** evidencia real do bootstrap e fechamento da issue 16 ([#49](https://github.com/LMPrado-DZ23/open_notas_br/issues/49)) ([944950f](https://github.com/LMPrado-DZ23/open_notas_br/commit/944950f001df746ab37dfe69c5b6978c762caaf1))
+* **entrega:** runbook de producao, ENTREGA-DZ23 e testes da issue 14 (fase 6) ([#48](https://github.com/LMPrado-DZ23/open_notas_br/issues/48)) ([b4241e4](https://github.com/LMPrado-DZ23/open_notas_br/commit/b4241e42227571e3cb144c6aa822b8c86d898db8))
+* **estado:** regenera a pagina no commit final da entrega ([#50](https://github.com/LMPrado-DZ23/open_notas_br/issues/50)) ([ec622ba](https://github.com/LMPrado-DZ23/open_notas_br/commit/ec622bad3ddf8ab21c6dd9945b14018eed9534dd))
+
 ## [0.5.0](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.4.2...v0.5.0) (2026-12-01)
 
 
