@@ -25,8 +25,9 @@
 
 ## 2. Próxima fase — F1 (NF-e modelo 55: transmissão ponta a ponta)
 
-1. **Correções C2 antes de expor transmissão**: escopos legados amplos (`null` = tudo), rate limiting
-   fail-open e concorrência multiprocesso (ADR 0001 para auth admin fica para F7).
+1. **Correções C2 antes de expor transmissão** — em andamento: rate limit já usa contador no Redis
+   (janela única para N processos) e falha fechada por padrão; falta escopo explícito para transmissão
+   (chave legada `null`) e o teste de XSW.
 2. **Trava de numeração por `tenant + série + modelo`** e reserva transacional para NF-e (hoje só existe
    para DPS da NFS-e).
 3. **Ligar `app/nfe/soap.py` + `transporte.py` a uma rota** `POST /v1/nfe/emitir`: gerar → validar → assinar

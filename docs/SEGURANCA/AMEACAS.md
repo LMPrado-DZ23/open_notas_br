@@ -69,7 +69,7 @@
 
 | Ameaça | Controle atual | Lacuna | Fase |
 |---|---|---|---|
-| Flood por API key | rate limit | **fail-open e concorrência multiprocesso** (C2) | **F1** |
+| Flood por API key | rate limit com contador no Redis (uma janela para N processos) e falha **fechada** por padrão (503) | falta limite por plano e alerta de abuso | F14 |
 | Emissão em massa acidental | idempotência + numeração atômica | limites por plano | F14 |
 | Fila travada / DLQ crescendo | worker + DLQ + replay | alerta | F13 |
 | Negação por payload gigante | limites de upload | teste de tamanho | F7 |
