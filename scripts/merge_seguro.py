@@ -25,12 +25,16 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 
 #: Checks que o GOVERNANCE exige. Faltar um deles é motivo de recusa, não de "talvez".
 EXIGIDOS: tuple[str, ...] = ("Testes e lint", "Contrato e schemas oficiais")
 
 #: Estados que o `gh` usa para check concluído com sucesso.
 VERDES = {"SUCCESS", "SKIPPED", "NEUTRAL"}
+
+#: Estados em que o check ainda não concluiu — esperar, nunca "assumir verde".
+PENDENTES = {"PENDING", "IN_PROGRESS", "QUEUED", "WAITING", "REQUESTED", "EXPECTED", ""}
 
 
 def decidir(checks: list[dict[str, str]], exigidos: tuple[str, ...] = EXIGIDOS) -> tuple[bool, str]:
@@ -57,6 +61,15 @@ def decidir(checks: list[dict[str, str]], exigidos: tuple[str, ...] = EXIGIDOS) 
     return True, "todos os checks verdes"
 
 
+def todas_concluidas(checks: list[dict[str, str]]) -> bool:
+    """True quando existe pelo menos um check e **nenhum** está pendente.
+
+    Lista vazia devolve `False` de propósito: "nenhum check registrado" é o caso do PR #50, e tratar isso
+    como concluído foi exatamente o erro que originou esta ferramenta.
+    """
+    return bool(checks) and all(c.get("state", "").upper() not in PENDENTES for c in checks)
+
+
 def _gh(*args: str, check: bool = False) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["gh", *args],
@@ -73,20 +86,32 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("pr", type=int)
     parser.add_argument("--metodo", choices=("squash", "merge", "rebase"), default="squash")
     parser.add_argument("--intervalo", type=int, default=20)
+    parser.add_argument(
+        "--espera-s", type=int, default=2400, help="prazo total esperando os checks"
+    )
     args = parser.parse_args(argv)
 
     print(f"aguardando checks do PR #{args.pr}...", flush=True)
-    espera = _gh("pr", "checks", str(args.pr), "--watch", "--interval", str(args.intervalo))
-    if espera.returncode != 0:
-        print("checks não ficaram verdes; nada será mergeado.", file=sys.stderr)
-        print(espera.stdout[-2000:], file=sys.stderr)
-        return 1
+    prazo = time.monotonic() + args.espera_s
+    checks: list[dict[str, str]] = []
+    while True:
+        listagem = _gh("pr", "checks", str(args.pr), "--json", "name,state")
+        if listagem.returncode != 0:
+            print(f"não foi possível ler os checks: {listagem.stderr}", file=sys.stderr)
+            return 1
+        checks = json.loads(listagem.stdout or "[]")
 
-    listagem = _gh("pr", "checks", str(args.pr), "--json", "name,state")
-    if listagem.returncode != 0:
-        print(f"não foi possível ler os checks: {listagem.stderr}", file=sys.stderr)
-        return 1
-    checks = json.loads(listagem.stdout or "[]")
+        # `--watch` sozinho devolve assim que o gh acha que terminou; um run recém-enfileirado pode
+        # aparecer como pendente e o merge seria recusado sem motivo. Aqui espera de fato.
+        if todas_concluidas(checks):
+            break
+        if time.monotonic() >= prazo:
+            print(
+                "tempo esgotado esperando os checks concluírem; nada será mergeado.",
+                file=sys.stderr,
+            )
+            return 1
+        time.sleep(args.intervalo)
 
     ok, motivo = decidir(checks)
     if not ok:

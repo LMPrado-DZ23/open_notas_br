@@ -16,8 +16,8 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | implementacao | `NOT_APPLICABLE` | 10 |
 | implementacao | `NOT_STARTED` | 47 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 68 |
-| validacao | `TESTED_INTEGRATION` | 3 |
+| validacao | `NONE` | 67 |
+| validacao | `TESTED_INTEGRATION` | 4 |
 | validacao | `TESTED_LOCAL` | 25 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 1 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
@@ -91,7 +91,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | contingência | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  | SVC/EPEC dependem de fonte oficial e de transmissão |
 | representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
 | armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
-| numeração | `IMPLEMENTATION_PENDING` | `NONE` | `NONE` |  | reserva por tenant+série+modelo ainda não existe para NF-e |
+| numeração | `IMPLEMENTATION_PENDING` | `TESTED_INTEGRATION` | `NONE` |  | tabela numeracao_nfe + reserva atômica (INSERT .. ON CONFLICT .. RETURNING) testadas com dois contextos de banco; falta a rota de emissão chamar |
 
 ### NFC-e (65)
 

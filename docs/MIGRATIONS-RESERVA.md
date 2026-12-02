@@ -1,0 +1,27 @@
+# Reserva de migrations
+
+> Regra (E4): **uma migration por vez**, com número reservado aqui **antes** de começar, e rebase obrigatório
+> se `main` andar. Mexer em `alembic/versions/` dentro de um PR que não reservou a numeração é motivo de
+> bloqueio no review — dois PRs com `revision` igual quebram a cadeia.
+
+## Reservas ativas
+
+| Número | Assunto | Branch / PR | Autor | Data |
+|---|---|---|---|---|
+| `0016` | Numeração de NF-e por `tenant + série + modelo` (trava transacional de emissão) | `feat/f1-numeracao-nfe` | DSH | 2026-12-02 |
+
+## Convenções
+
+- `revision` = quatro dígitos (`0016`), `down_revision` = o head anterior (`0015`).
+- Toda migration tem `downgrade()` funcional e teste `upgrade → downgrade → upgrade`
+  (`tests/test_migration_roundtrip.py`, no banco dedicado `notasbr_migracoes`).
+- Tabela nova: colunas NOT NULL com `server_default` ou preenchidas na mesma migration; nada de default
+  "provisório" que fique para sempre.
+- Índice/constraint com nome explícito, seguindo a convenção de `alembic` do projeto.
+- PR que adiciona migration **regenera** `docs/ESTADO.md` no mesmo PR (o gate compara).
+
+## Histórico
+
+| Data | Mudança |
+|---|---|
+| 2026-12-02 | arquivo criado; `0016` reservado para a numeração de NF-e |
