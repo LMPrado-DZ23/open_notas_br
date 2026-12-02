@@ -93,6 +93,7 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
 
     total_bruto = Decimal("0")
     total_icms = Decimal("0")
+    total_desconto = Decimal("0")
     for numero, item in enumerate(nota.itens, start=1):
         det = _sub(inf, "det", None)
         det.set("nItem", str(numero))
@@ -106,12 +107,15 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
         _sub(prod, "qCom", _t(item.quantidade, 4))
         _sub(prod, "vUnCom", _t(item.valor_unitario, 10))
         _sub(prod, "vProd", _t(item.valor_total))
+        if item.desconto:
+            _sub(prod, "vDesc", _t(item.desconto))
         _sub(prod, "cEANTrib", "SEM GTIN")
         _sub(prod, "uTrib", item.unidade)
         _sub(prod, "qTrib", _t(item.quantidade, 4))
         _sub(prod, "vUnTrib", _t(item.valor_unitario, 10))
         _sub(prod, "indTot", "1")
         total_bruto += item.valor_total
+        total_desconto += item.desconto
         total_icms += item.valor_icms
 
         imposto = _sub(det, "imposto", None)
@@ -152,14 +156,14 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
     _sub(icms_tot, "vProd", _t(total_bruto))
     _sub(icms_tot, "vFrete", _t(Decimal("0")))
     _sub(icms_tot, "vSeg", _t(Decimal("0")))
-    _sub(icms_tot, "vDesc", _t(Decimal("0")))
+    _sub(icms_tot, "vDesc", _t(total_desconto))
     _sub(icms_tot, "vII", _t(Decimal("0")))
     _sub(icms_tot, "vIPI", _t(Decimal("0")))
     _sub(icms_tot, "vIPIDevol", _t(Decimal("0")))
     _sub(icms_tot, "vPIS", _t(Decimal("0")))
     _sub(icms_tot, "vCOFINS", _t(Decimal("0")))
     _sub(icms_tot, "vOutro", _t(Decimal("0")))
-    _sub(icms_tot, "vNF", _t(total_bruto))
+    _sub(icms_tot, "vNF", _t(total_bruto - total_desconto))
 
     transp = _sub(inf, "transp", None)
     _sub(transp, "modFrete", nota.modalidade_frete)
@@ -172,7 +176,7 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
     pag = _sub(inf, "pag", None)
     det_pag = _sub(pag, "detPag", None)
     _sub(det_pag, "tPag", "01")
-    _sub(det_pag, "vPag", _t(total_bruto))
+    _sub(det_pag, "vPag", _t(total_bruto - total_desconto))
     if nota.informacoes_adicionais:
         # UM `infAdic` com `infCpl` dentro. Antes criava dois: um vazio e outro com o
         # texto, e o XSD (maxOccurs=1) recusava toda NF-e com informação adicional.

@@ -78,7 +78,9 @@ def test_documento_cita_apenas_codigos_do_catalogo() -> None:
     suspeitos = {
         item
         for item in citados
-        if item.endswith(("_INSUFICIENTE", "_AUSENTE", "_VENCIDO", "_SUPORTADA"))
+        if item.endswith(
+            ("_INSUFICIENTE", "_AUSENTE", "_VENCIDO", "_SUPORTADA", "_SUPORTADO", "_INVALIDO")
+        )
     }
     faltando = sorted(suspeitos - conhecidos)
     assert not faltando, f"dz23.md cita código que não está no catálogo: {faltando}"

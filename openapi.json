@@ -3287,6 +3287,64 @@
         }
       }
     },
+    "/v1/nfe/gerar": {
+      "post": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Gera e assina a NF-e (não transmite)",
+        "description": "Monta, assina e devolve o XML. A chave de acesso vai junto para o ERP guardar.",
+        "operationId": "gerar_nfe_assinada_v1_nfe_gerar_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoNfeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NfeGeradaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Pedido inválido, modelo 65, frete ou IBS/CBS pedidos"
+          },
+          "409": {
+            "description": "Pré-requisito do tenant (certificado)"
+          }
+        }
+      }
+    },
     "/v1/tax/audit/{registro_id}": {
       "get": {
         "tags": [
@@ -5494,6 +5552,77 @@
         ],
         "title": "DescargaIn"
       },
+      "DestinatarioIn": {
+        "properties": {
+          "logradouro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Logradouro"
+          },
+          "numero": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "bairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Bairro"
+          },
+          "municipio": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Municipio"
+          },
+          "codigo_municipio": {
+            "type": "string",
+            "maxLength": 7,
+            "minLength": 7,
+            "title": "Codigo Municipio"
+          },
+          "uf": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Uf"
+          },
+          "cep": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 8,
+            "title": "Cep"
+          },
+          "documento": {
+            "type": "string",
+            "maxLength": 14,
+            "minLength": 11,
+            "title": "Documento"
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nome"
+          }
+        },
+        "type": "object",
+        "required": [
+          "logradouro",
+          "numero",
+          "bairro",
+          "municipio",
+          "codigo_municipio",
+          "uf",
+          "cep",
+          "documento",
+          "nome"
+        ],
+        "title": "DestinatarioIn"
+      },
       "DocumentoOut": {
         "properties": {
           "id": {
@@ -5821,75 +5950,6 @@
         ],
         "title": "EmissaoOut",
         "description": "Resultado de uma emissão."
-      },
-      "EmitenteIn": {
-        "properties": {
-          "cnpj": {
-            "type": "string",
-            "maxLength": 14,
-            "minLength": 14,
-            "title": "Cnpj"
-          },
-          "nome": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Nome"
-          },
-          "ie": {
-            "type": "string",
-            "maxLength": 14,
-            "minLength": 2,
-            "title": "Ie"
-          },
-          "municipio_ibge": {
-            "type": "string",
-            "maxLength": 7,
-            "minLength": 7,
-            "pattern": "^\\d{7}$",
-            "title": "Municipio Ibge"
-          },
-          "municipio": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Municipio"
-          },
-          "uf": {
-            "type": "string",
-            "maxLength": 2,
-            "minLength": 2,
-            "title": "Uf"
-          },
-          "logradouro": {
-            "type": "string",
-            "maxLength": 60,
-            "title": "Logradouro",
-            "default": "RUA A"
-          },
-          "numero": {
-            "type": "string",
-            "maxLength": 60,
-            "title": "Numero",
-            "default": "S/N"
-          },
-          "bairro": {
-            "type": "string",
-            "maxLength": 60,
-            "title": "Bairro",
-            "default": "CENTRO"
-          }
-        },
-        "type": "object",
-        "required": [
-          "cnpj",
-          "nome",
-          "ie",
-          "municipio_ibge",
-          "municipio",
-          "uf"
-        ],
-        "title": "EmitenteIn"
       },
       "EnderecoOut": {
         "properties": {
@@ -6408,6 +6468,122 @@
         ],
         "title": "ItemCestOut"
       },
+      "ItemIn": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Codigo",
+            "default": "SKU"
+          },
+          "descricao": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Descricao"
+          },
+          "ncm": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 8,
+            "title": "Ncm"
+          },
+          "cfop": {
+            "type": "string",
+            "maxLength": 4,
+            "minLength": 4,
+            "title": "Cfop"
+          },
+          "unidade": {
+            "type": "string",
+            "maxLength": 6,
+            "minLength": 1,
+            "title": "Unidade"
+          },
+          "quantidade": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantidade"
+          },
+          "valor_unitario": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Unitario"
+          },
+          "desconto": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Desconto",
+            "default": "0"
+          },
+          "cst": {
+            "type": "string",
+            "maxLength": 3,
+            "minLength": 2,
+            "title": "Cst",
+            "default": "00"
+          },
+          "aliquota_icms": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota Icms",
+            "default": "0"
+          },
+          "valor_icms": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Icms",
+            "default": "0"
+          }
+        },
+        "type": "object",
+        "required": [
+          "descricao",
+          "ncm",
+          "cfop",
+          "unidade",
+          "quantidade",
+          "valor_unitario"
+        ],
+        "title": "ItemIn"
+      },
       "ItemNbsOut": {
         "properties": {
           "codigo": {
@@ -6721,7 +6897,7 @@
             "title": "Chave"
           },
           "emitente": {
-            "$ref": "#/components/schemas/EmitenteIn"
+            "$ref": "#/components/schemas/app__mdfe__schemas__EmitenteIn"
           },
           "uf_inicio": {
             "type": "string",
@@ -6819,6 +6995,37 @@
           "nome"
         ],
         "title": "MunicipioCarregamentoIn"
+      },
+      "NfeGeradaOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "maxLength": 44,
+            "minLength": 44,
+            "title": "Chave"
+          },
+          "xml": {
+            "type": "string",
+            "title": "Xml"
+          },
+          "assinado": {
+            "type": "boolean",
+            "title": "Assinado",
+            "default": true
+          },
+          "transmitido": {
+            "type": "boolean",
+            "title": "Transmitido",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "xml"
+        ],
+        "title": "NfeGeradaOut",
+        "description": "XML assinado e a chave de acesso — nada é transmitido."
       },
       "OpcaoOut": {
         "properties": {
@@ -7006,6 +7213,121 @@
           "uf"
         ],
         "title": "ParteIn"
+      },
+      "PedidoNfeIn": {
+        "properties": {
+          "emitente": {
+            "$ref": "#/components/schemas/app__nfe__pedido__EmitenteIn"
+          },
+          "destinatario": {
+            "$ref": "#/components/schemas/DestinatarioIn"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemIn"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Itens"
+          },
+          "natureza_operacao": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Natureza Operacao",
+            "default": "VENDA DE MERCADORIA"
+          },
+          "modelo": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Modelo",
+            "default": "55"
+          },
+          "ambiente": {
+            "type": "string",
+            "maxLength": 1,
+            "minLength": 1,
+            "title": "Ambiente",
+            "default": "2"
+          },
+          "modalidade_frete": {
+            "type": "string",
+            "maxLength": 1,
+            "minLength": 1,
+            "title": "Modalidade Frete",
+            "default": "9"
+          },
+          "informacoes_adicionais": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Informacoes Adicionais"
+          },
+          "frete": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Frete",
+            "default": "0"
+          },
+          "seguro": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Seguro",
+            "default": "0"
+          },
+          "outras_despesas": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Outras Despesas",
+            "default": "0"
+          },
+          "incluir_ibscbs": {
+            "type": "boolean",
+            "title": "Incluir Ibscbs",
+            "default": false
+          },
+          "validar_ncm": {
+            "type": "boolean",
+            "title": "Validar Ncm",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "emitente",
+          "destinatario",
+          "itens"
+        ],
+        "title": "PedidoNfeIn",
+        "description": "Pedido do ERP. `modelo` existe só para recusar 65 de forma explícita."
       },
       "Procedencia": {
         "properties": {
@@ -8382,6 +8704,172 @@
           "tem_segredo"
         ],
         "title": "WebhookConfigOut"
+      },
+      "app__mdfe__schemas__EmitenteIn": {
+        "properties": {
+          "cnpj": {
+            "type": "string",
+            "maxLength": 14,
+            "minLength": 14,
+            "title": "Cnpj"
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nome"
+          },
+          "ie": {
+            "type": "string",
+            "maxLength": 14,
+            "minLength": 2,
+            "title": "Ie"
+          },
+          "municipio_ibge": {
+            "type": "string",
+            "maxLength": 7,
+            "minLength": 7,
+            "pattern": "^\\d{7}$",
+            "title": "Municipio Ibge"
+          },
+          "municipio": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Municipio"
+          },
+          "uf": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Uf"
+          },
+          "logradouro": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Logradouro",
+            "default": "RUA A"
+          },
+          "numero": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Numero",
+            "default": "S/N"
+          },
+          "bairro": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Bairro",
+            "default": "CENTRO"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cnpj",
+          "nome",
+          "ie",
+          "municipio_ibge",
+          "municipio",
+          "uf"
+        ],
+        "title": "EmitenteIn"
+      },
+      "app__nfe__pedido__EmitenteIn": {
+        "properties": {
+          "logradouro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Logradouro"
+          },
+          "numero": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "bairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Bairro"
+          },
+          "municipio": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Municipio"
+          },
+          "codigo_municipio": {
+            "type": "string",
+            "maxLength": 7,
+            "minLength": 7,
+            "title": "Codigo Municipio"
+          },
+          "uf": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Uf"
+          },
+          "cep": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 8,
+            "title": "Cep"
+          },
+          "cnpj": {
+            "type": "string",
+            "maxLength": 14,
+            "minLength": 14,
+            "title": "Cnpj"
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nome"
+          },
+          "ie": {
+            "type": "string",
+            "maxLength": 14,
+            "minLength": 1,
+            "title": "Ie"
+          },
+          "crt": {
+            "type": "string",
+            "maxLength": 1,
+            "minLength": 1,
+            "title": "Crt"
+          },
+          "telefone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 14
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telefone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "logradouro",
+          "numero",
+          "bairro",
+          "municipio",
+          "codigo_municipio",
+          "uf",
+          "cep",
+          "cnpj",
+          "nome",
+          "ie",
+          "crt"
+        ],
+        "title": "EmitenteIn"
       }
     }
   },
