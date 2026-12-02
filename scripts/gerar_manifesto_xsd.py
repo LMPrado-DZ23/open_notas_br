@@ -15,7 +15,7 @@ from pathlib import Path
 
 from app.core.schemas import MANIFESTO_PADRAO, carregar_manifesto, gerar_manifesto
 
-RAIZ_SCHEMAS = Path("tests/fixtures/schemas")
+RAIZ_SCHEMAS = Path("src/notasbr/schemas")
 
 
 def main(argv: list[str] | None = None) -> int:

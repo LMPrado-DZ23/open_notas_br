@@ -11,9 +11,9 @@ go-live de `docs/ROADMAP.md` e os próximos passos de `docs/RELATORIO-FINAL.md` 
 
 | Métrica | Valor |
 |---|---|
-| Commit | `99b2c24` (99b2c2494a93ccfbf0c5450fb1709286a251afd1) |
+| Commit | `a96d008` (a96d0084348c53e74f3fce1e940aee41716450bd) |
 | Data da medição | 2026-12-02 |
-| Testes coletados | 2830 |
+| Testes coletados | 2835 |
 | Rotas na API | 74 |
 | Tabelas ORM | 18 |
 | Migrations | 17 (head `0017`) |
@@ -83,7 +83,7 @@ acréscimo da reforma, e o que o repositório prova é apenas que o leiaute pres
 | **MDF-e** | **BLOCKED** — sem PL de MDF-e com fonte oficial em sources/ |
 
 **NF-e, em detalhe:** emitir com IBS/CBS é recusado por `app/nfe/reforma.py` com mensagem que cita
-`tests/fixtures/schemas/nfe-4.00/leiauteNFe_v4.00.xsd:5251` e a falta do pacote oficial do PL em
+`src/notasbr/schemas/nfe-4.00/leiauteNFe_v4.00.xsd:5251` e a falta do pacote oficial do PL em
 `sources/manifest.yaml`. Quando o pacote entrar com hash, a recusa vira emissão validada contra o XSD — e
 o teste `tests/test_nfe_reforma_sem_fonte.py` passa a exigir o grupo em vez da recusa.
 

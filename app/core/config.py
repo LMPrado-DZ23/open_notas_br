@@ -108,8 +108,8 @@ class Settings(BaseSettings):
     admin_api_key: str | None = None
 
     #: Diretório dos XSD usados em tempo de execução para validar antes de transmitir.
-    #: Hoje aponta para o diretório de fixtures; empacotar como dado instalável é tarefa da F13.
-    nfe_schemas_dir: str = "tests/fixtures/schemas"
+    #: Vazio = resolve o pacote instalado (`notasbr/schemas`). Só preencha para apontar outro conjunto.
+    nfe_schemas_dir: str = ""
 
     rate_limit_habilitado: bool = False
     rate_limit_por_minuto: int = 60

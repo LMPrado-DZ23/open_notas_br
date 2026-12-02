@@ -12,10 +12,10 @@ Dois erros que o schema pegou e que a leitura do nome do campo não pegava:
 
 from __future__ import annotations
 
-import pathlib
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
+from app.core.schemas import raiz_schemas
 from app.nfse.evento import (
     MOTIVOS_CANCELAMENTO,
     ErroDeEvento,
@@ -29,7 +29,7 @@ from lxml import etree
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
-SCHEMAS = pathlib.Path(__file__).resolve().parent / "fixtures" / "schemas" / "nfse-1.01"
+SCHEMAS = raiz_schemas() / "nfse-1.01"
 CHAVE = "355030" + "11222333000181" + "9" * 30
 CNPJ = "11222333000181"
 

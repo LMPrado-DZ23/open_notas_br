@@ -1,7 +1,7 @@
 """Geração de NF-e: pedido → XML assinado que valida no XSD 4.00 versionado.
 
 O aceite desta fase é explícito: o XML gerado precisa **validar contra o XSD** que está em
-`tests/fixtures/schemas/nfe-4.00/`. Não basta "parecer certo" — o schema é o juiz.
+`src/notasbr/schemas/nfe-4.00/`. Não basta "parecer certo" — o schema é o juiz.
 
 O que estes testes provam:
 
@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.schemas import raiz_schemas
 from app.nfe.pedido import PedidoNfeIn, gerar_assinado, montar_nota
 from app.nfe.reforma import ReformaSemFonte, recusar_sem_fonte
 from lxml import etree
@@ -30,7 +31,7 @@ from lxml import etree
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 RAIZ = Path(__file__).resolve().parent.parent
-XSD = RAIZ / "tests" / "fixtures" / "schemas" / "nfe-4.00" / "nfe_v4.00.xsd"
+XSD = raiz_schemas() / "nfe-4.00" / "nfe_v4.00.xsd"
 NS = "{http://www.portalfiscal.inf.br/nfe}"
 
 PEDIDO = {

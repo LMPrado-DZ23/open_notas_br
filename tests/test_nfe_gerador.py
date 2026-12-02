@@ -10,11 +10,11 @@ trava a decisão para ninguém "modernizar" para SHA-256 e quebrar a validação
 
 from __future__ import annotations
 
-import pathlib
 from datetime import datetime
 from decimal import Decimal
 
 import pytest
+from app.core.schemas import raiz_schemas
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.base import (
     Destinatario,
@@ -29,7 +29,7 @@ from lxml import etree
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
-SCHEMAS = pathlib.Path(__file__).resolve().parent / "fixtures" / "schemas" / "nfe-4.00"
+SCHEMAS = raiz_schemas() / "nfe-4.00"
 NSDS = "http://www.w3.org/2000/09/xmldsig#"
 
 

@@ -17,7 +17,7 @@ from pathlib import Path
 from lxml import etree
 
 XS = "{http://www.w3.org/2001/XMLSchema}"
-DIR = Path("tests/fixtures/schemas/cte-4.00")
+DIR = Path("src/notasbr/schemas/cte-4.00")
 
 
 def rotulo(elemento) -> str:

@@ -96,6 +96,10 @@ notasbr = "notasbr.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/notasbr", "app"]
+# Os XSD são **dado de runtime**, não fixture de teste: a validação antes de transmitir lê estes arquivos.
+# `force-include` garante que continuem no wheel mesmo se algum dia a árvore for filtrada.
+[tool.hatch.build.targets.wheel.force-include]
+"src/notasbr/schemas" = "notasbr/schemas"
 
 [tool.ruff]
 line-length = 100

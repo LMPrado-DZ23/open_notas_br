@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import pathlib
 from datetime import datetime
 from decimal import Decimal
 
 import pytest
+from app.core.schemas import raiz_schemas
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.base import Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
 from app.nfe.gerador import gerar_nfe
@@ -21,7 +21,7 @@ from lxml import etree
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
-SCHEMAS = pathlib.Path(__file__).resolve().parent / "fixtures" / "schemas" / "nfe-4.00"
+SCHEMAS = raiz_schemas() / "nfe-4.00"
 
 
 @pytest.fixture(scope="module")

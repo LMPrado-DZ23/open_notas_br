@@ -4,7 +4,7 @@ O gerador de CT-e ainda não existe; esta camada existe para que ele nasça **va
 isso, o gerador produz XML que parece correto e é recusado na primeira transmissão, sem
 indicar o campo errado.
 
-Schema: `tests/fixtures/schemas/cte-4.00/cte_v4.00.xsd`, obtido do Portal do Conhecimento de
+Schema: `src/notasbr/schemas/cte-4.00/cte_v4.00.xsd`, obtido do Portal do Conhecimento de
 Transporte Eletrônico (origem, data e hash em `ORIGEM.md` e `data/xsd_manifest.json`).
 """
 
@@ -12,12 +12,12 @@ from __future__ import annotations
 
 import enum
 from functools import lru_cache
-from pathlib import Path
 
 from lxml import etree
 
-RAIZ = Path(__file__).resolve().parents[2]
-DIR_SCHEMAS = RAIZ / "tests" / "fixtures" / "schemas" / "cte-4.00"
+from app.core.schemas import raiz_schemas
+
+DIR_SCHEMAS = raiz_schemas() / "cte-4.00"
 #: Schema raiz do CT-e (modelo 57). Os demais são incluídos por `xs:import`.
 SCHEMA_PRINCIPAL = DIR_SCHEMAS / "cte_v4.00.xsd"
 
@@ -67,7 +67,7 @@ def _validador() -> etree.XMLSchema:
     if not SCHEMA_PRINCIPAL.is_file():
         raise ErroCTe(
             f"schema do CT-e ausente em {SCHEMA_PRINCIPAL}; "
-            "veja tests/fixtures/schemas/cte-4.00/ORIGEM.md"
+            "veja src/notasbr/schemas/cte-4.00/ORIGEM.md"
         )
     try:
         return etree.XMLSchema(etree.parse(str(SCHEMA_PRINCIPAL)))

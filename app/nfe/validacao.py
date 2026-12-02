@@ -4,9 +4,9 @@ Por que validar **antes** de enviar: a SEFAZ rejeita o lote inteiro por erro de 
 consome numeração e tempo. Validar localmente transforma "rejeição 215/225" em erro de programação
 detectável no CI.
 
-Dívida declarada (F13): os schemas vivem hoje em `tests/fixtures/schemas`, que é diretório de teste. Para
-rodar como produto, eles precisam ir para um pacote de dados instalável; enquanto isso, o caminho é
-configurável e a ausência do schema produz erro explícito — nunca "passou porque não achei".
+Os schemas são **dado instalável** desde a F13: vivem em `src/notasbr/schemas/` e vão no wheel
+(`[tool.setuptools.package-data]`). O caminho continua configurável (`NFE_SCHEMAS_DIR`), e a ausência do
+schema produz erro explícito — nunca "passou porque não achei".
 """
 
 from __future__ import annotations
@@ -16,15 +16,27 @@ from pathlib import Path
 from lxml import etree
 
 from app.core.config import get_settings
+from app.core.schemas import raiz_schemas
 
 
 class ErroValidacaoNFe(Exception):
     """XML assinado não valida no XSD: defeito nosso, não do autorizador."""
 
 
+def _base(schemas_dir: Path | None = None) -> Path:
+    """Diretório dos schemas: explícito > configuração > pacote instalado.
+
+    Nunca cai em diretório de teste: em produção o `src/` não existe, e um fallback silencioso para
+    `tests/` daria "schema encontrado" em desenvolvimento e erro obscuro no servidor.
+    """
+    if schemas_dir is not None:
+        return Path(schemas_dir)
+    configurado = get_settings().nfe_schemas_dir
+    return Path(configurado) if configurado else raiz_schemas()
+
+
 def _caminho_schema(versao: str, schemas_dir: Path | None = None) -> Path:
-    base = Path(schemas_dir or get_settings().nfe_schemas_dir)
-    return base / f"nfe-{versao}" / "nfe_v4.00.xsd"
+    return _base(schemas_dir) / f"nfe-{versao}" / "nfe_v4.00.xsd"
 
 
 def validar_xml(
@@ -35,8 +47,7 @@ def validar_xml(
     Genérico porque a NF-e não é o único leiaute que passa por aqui: consulta de situação e retorno usam os
     próprios XSD, e cada um tem de ser validado no seu (validar consulta no schema da NF-e não provaria nada).
     """
-    base = Path(schemas_dir or get_settings().nfe_schemas_dir)
-    caminho = base / f"nfe-{versao}" / arquivo
+    caminho = _base(schemas_dir) / f"nfe-{versao}" / arquivo
     if not caminho.exists():
         raise ErroValidacaoNFe(
             f"schema {arquivo} não encontrado em {caminho}: sem ele não há validação antes de transmitir"

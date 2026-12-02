@@ -17,7 +17,7 @@ from app.cte.consulta import (
 from lxml import etree
 
 XS = "{http://www.w3.org/2001/XMLSchema}"
-SCHEMA = "tests/fixtures/schemas/cte-4.00/consStatServCTe_v4.00.xsd"
+SCHEMA = "src/notasbr/schemas/cte-4.00/consStatServCTe_v4.00.xsd"
 
 
 class TestMontagem:

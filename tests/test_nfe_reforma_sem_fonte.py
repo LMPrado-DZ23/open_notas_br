@@ -72,7 +72,7 @@ def test_pedido_de_ibscbs_recusa_citando_a_fonte_que_falta() -> None:
     mensagem = str(excinfo.value)
     assert mensagem == MOTIVO
     # A recusa precisa ser acionável: onde está o leiaute e o que falta.
-    assert "tests/fixtures/schemas/nfe-4.00/leiauteNFe_v4.00.xsd" in mensagem
+    assert "src/notasbr/schemas/nfe-4.00/leiauteNFe_v4.00.xsd" in mensagem
     assert "sources/manifest.yaml" in mensagem
     assert "PL" in mensagem
 

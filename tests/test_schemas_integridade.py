@@ -88,10 +88,10 @@ class TestVerificacao:
 
 class TestManifestoReal:
     def test_schemas_do_repositorio_conferem(self) -> None:
-        """O manifesto versionado bate com os arquivos em `tests/fixtures/schemas`."""
+        """O manifesto versionado bate com os arquivos em `src/notasbr/schemas`."""
         manifesto = carregar_manifesto(MANIFESTO_PADRAO)
         assert manifesto, "manifesto deve existir e não estar vazio"
-        divergencias = verificar("tests/fixtures/schemas", manifesto)
+        divergencias = verificar("src/notasbr/schemas", manifesto)
         assert divergencias == [], [d.caminho for d in divergencias]
 
     def test_manifesto_cobre_as_duas_familias(self) -> None:

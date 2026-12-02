@@ -30,6 +30,17 @@ logger = logging.getLogger(__name__)
 MANIFESTO_PADRAO = Path("data/xsd_manifest.json")
 
 
+def raiz_schemas() -> Path:
+    """Diretório de schemas **instalado junto do pacote** (`notasbr/schemas`).
+
+    Existe para o runtime não depender do layout do repositório: no wheel, `src/` não existe. Em
+    desenvolvimento o caminho aponta para `src/notasbr/schemas` porque é de lá que o pacote é importado.
+    """
+    import notasbr
+
+    return Path(notasbr.__file__).resolve().parent / "schemas"
+
+
 class ModoVerificacao(StrEnum):
     WARN = "warn"
     STRICT = "strict"

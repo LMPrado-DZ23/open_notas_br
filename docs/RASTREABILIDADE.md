@@ -37,7 +37,7 @@ tratado como lacuna.
 - `R-001` — XSD aceito pela SEFIN na autorização real (docs/REFERENCIAS.md §15)
 - `R-004` — 15.157 códigos; busca por texto não valida item de nota (8 dígitos)
 - `R-005` — item revogado é excluído da busca
-- `R-008` — XSD em tests/fixtures/schemas/nfe-4.00
+- `R-008` — XSD em src/notasbr/schemas/nfe-4.00
 - `R-009` — regra técnica (W3C XMLDSig), não norma fiscal brasileira
 - `R-010` — regra de engenharia; provada com dois contextos de banco
 - `R-011` — regra de autorização interna

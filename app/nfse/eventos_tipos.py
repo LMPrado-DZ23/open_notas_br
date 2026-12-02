@@ -2,7 +2,7 @@
 
 **O que este módulo codifica**: a *estrutura* que o schema exige — nome do grupo,
 campos, obrigatoriedade e tipo de cada campo. Isso é `[CONFIRMADO]`, porque veio de
-`tiposEventos_v1.01.xsd` (versionado em `tests/fixtures/schemas/nfse-1.01/`).
+`tiposEventos_v1.01.xsd` (versionado em `src/notasbr/schemas/nfse-1.01/`).
 
 **O que este módulo NÃO codifica**: o significado de negócio de cada evento. As
 descrições em `descricao` são `[INFERIDO]` do nome do grupo e do uso corrente, não

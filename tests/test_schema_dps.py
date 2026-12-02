@@ -7,16 +7,16 @@ gerada valida, erro de estrutura está descartado antes de qualquer chamada à S
 O que ele **não** prova: aceitação pela SEFIN. Validação de schema é forma; regra
 de negócio (cadastro do município, serviço, alíquota) é outra camada.
 
-Schemas em `tests/fixtures/schemas/nfse-1.01/` — ver `ORIGEM.md`.
+Schemas em `src/notasbr/schemas/nfse-1.01/` — ver `ORIGEM.md`.
 """
 
 from __future__ import annotations
 
-import pathlib
 from datetime import datetime
 from decimal import Decimal
 
 import pytest
+from app.core.schemas import raiz_schemas
 from app.db.models.enums import AmbienteFiscal
 from app.nfse.constants import FUSO_BR
 from app.nfse.dps import DpsInput, Prestador, Tomador, dps_para_bytes
@@ -25,14 +25,14 @@ from lxml import etree
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
-SCHEMAS = pathlib.Path(__file__).resolve().parent / "fixtures" / "schemas" / "nfse-1.01"
+SCHEMAS = raiz_schemas() / "nfse-1.01"
 
 
 @pytest.fixture(scope="module")
 def schema_dps() -> etree.XMLSchema:
-    caminho = SCHEMAS / "DPS_v1.01.xsd"
+    caminho = raiz_schemas() / "nfse-1.01" / "DPS_v1.01.xsd"
     if not caminho.is_file():  # pragma: no cover - fixture versionada
-        pytest.skip(f"schema ausente: {caminho}")
+        pytest.fail(f"schema ausente no pacote: {caminho}")
     return etree.XMLSchema(etree.parse(str(caminho)))
 
 
