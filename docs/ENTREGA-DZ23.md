@@ -110,4 +110,30 @@ Com `NFSE_ADAPTER=mock`, o caminho venda → NFS-e roda sem certificado e sem SE
 | Contingência / CC-e / inutilização / manifestação | `BLOCKED` | fonte oficial e transmissão |
 | NFS-e municipal (ABRASF) | `BLOCKED` | contrato e URL por município |
 | Representação por procuração | `BLOCKED` (ADR 0005) | modelo sem CNPJ do emitente separado do certificado |
-| Bootstrap do zero (`scripts/bootstrap_dev.sh`) | ver issue #16 | rede/Docker no ambiente; não é bug de código provado |
+| Bootstrap do zero (`scripts/bootstrap_dev.sh`) | **validado em 2026-12-02** | ver seção 7 |
+
+## 7. Bootstrap do zero — saída real (issue #16)
+
+Executado em Git Bash (`C:\Program Files\Git\bin\bash.exe`), Windows, com Docker de pé:
+
+```bash
+bash scripts/bootstrap_dev.sh --sem-ci
+```
+
+- **1ª execução:** `exit=0` — pré-requisitos, venv, dependências, migrações (`banco no head (0015)`) e stack.
+- **2ª e 3ª execuções:** `exit=0` com
+
+  ```
+  ==> Ambiente virtual e dependências
+    ok  dependências já instaladas (pulando pip install)
+  ```
+
+  e `sha256` do `.env` **idêntico** antes e depois (`831663457d4d7904...`), ou seja: nada foi reinstalado e
+  o `.env` existente não foi reescrito.
+
+Observação de honestidade: o `.env` deste checkout **não contém** `MASTER_ENCRYPTION_KEY` (tem
+`ENVIRONMENT`, `NFSE_ADAPTER` e as chaves do Melhor Envio). A garantia verificada é a que o script promete —
+não regravar um `.env` existente —, e ela vale porque o arquivo ficou byte a byte igual. O caminho em que o
+script **gera** a chave só acontece quando o `.env` não existe; esse caminho não foi exercitado nesta máquina.
+
+Com isso a issue #16 fecha com evidência, sem fallback inventado.
