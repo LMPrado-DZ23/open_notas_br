@@ -263,6 +263,65 @@ fontes:
     status_coleta: coletado
     limitacao: "Tema 28: procuração eletrônica é concedida no Portal de Serviços da RFB para os serviços da NFS-e e o vínculo é validado na alternância de perfil; emitente segue sendo o outorgante. NÃO cita o código de serviço 00233 e NÃO documenta API de consulta de vigência/revogação"
 
+  - id: F-XSD-NFE-PL-010D
+    requisito: [REQ-2]
+    orgao: receita-federal
+    titulo: "Schemas XML NF-e/NFC-e — Pacote de Liberação 010d v1.03 (CNPJ alfanumérico, NT 2026.004 v1.01)"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w="
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=%20pBOYTXBtbk="
+    arquivo: sources/oficiais/nfe/
+    bytes: 67813
+    sha256: 45ceefe4dfbbfec93958283b650a2f1e1734784f4770d070b9907754de081d9b
+    data_acesso: "2026-12-02"
+    versao_declarada: "010d v1.03, publicado em 10/07/2026 (ZIP)"
+    conteudo: "consSitNFe_v4.00.xsd, retConsSitNFe_v4.00.xsd, leiauteConsSitNFe_v4.00.xsd"
+    status_coleta: coletado
+    limitacao: >
+      O sha256 e os bytes são do ZIP informado pelo dono; só os XSD extraídos foram versionados. Os pacotes
+      010e–010h trazem apenas arquivos alterados, por isso a consulta de situação veio do 010d v1.03, o mais
+      recente da página que contém esse serviço.
+
+  - id: F-XSD-NFE-CONSSIT-4.00
+    requisito: [REQ-2]
+    orgao: receita-federal
+    titulo: "consSitNFe_v4.00.xsd — pedido de consulta da situação da NF-e"
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=%20pBOYTXBtbk="
+    arquivo: sources/oficiais/nfe/consSitNFe_v4.00.xsd
+    bytes: 577
+    sha256: 44d816a725553a0c53508be919629c9235b42c5d41c358a05be8fdf61945f5c1
+    data_acesso: "2026-12-02"
+    versao_declarada: "4.00 (nome do arquivo)"
+    status_coleta: coletado
+    limitacao: >
+      Inclui `leiauteConsSitNFe_v4.00.xsd`; os dois arquivos são necessários juntos para o schema compilar.
+
+  - id: F-XSD-NFE-RETCONSSIT-4.00
+    requisito: [REQ-2]
+    orgao: receita-federal
+    titulo: "retConsSitNFe_v4.00.xsd — retorno da consulta da situação da NF-e"
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=%20pBOYTXBtbk="
+    arquivo: sources/oficiais/nfe/retConsSitNFe_v4.00.xsd
+    bytes: 611
+    sha256: 8b7188d6fe9e879ca057bfb68600746c7491d2e092e3dc5121a6cd5aa79272d5
+    data_acesso: "2026-12-02"
+    versao_declarada: "4.00 (nome do arquivo)"
+    status_coleta: coletado
+
+  - id: F-XSD-NFE-LEIAUTE-CONSSIT-4.00
+    requisito: [REQ-2]
+    orgao: receita-federal
+    titulo: "leiauteConsSitNFe_v4.00.xsd — tipos TConsSitNFe/TRetConsSitNFe"
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=%20pBOYTXBtbk="
+    arquivo: sources/oficiais/nfe/leiauteConsSitNFe_v4.00.xsd
+    bytes: 20523
+    sha256: 646e3a6bd26720b12a1322d5d25181504d82175c3650e14a1120dfb65895b618
+    data_acesso: "2026-12-02"
+    versao_declarada: "4.00 (nome do arquivo)"
+    status_coleta: coletado
+    limitacao: >
+      Inclui `tiposBasico_v4.00.xsd` e `xmldsig-core-schema_v1.01.xsd`, ambos já no repositório com o mesmo
+      conteúdo do pacote (o `xmldsig` do ZIP é CRLF; o local é LF, então o sha256 difere só por isso).
+
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"
