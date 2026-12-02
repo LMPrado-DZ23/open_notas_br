@@ -18,22 +18,22 @@
 | `docs/CONTINUIDADE.md` (este) | ✅ |
 | Limpeza de artefatos + `.gitignore` | ✅ (`pip-*`, `*.log`, `resultado.xml`) |
 | Modelo de ameaças (`docs/SEGURANCA/AMEACAS.md`) | ✅ |
-| Matriz de 3 dimensões gerada por script (B1) | ⬜ em implementação |
-| `docs/RASTREABILIDADE.md` gerada (B2) | ⬜ depende da matriz |
+| Matriz de 3 dimensões gerada por script (B1) | ✅ 102 células, gate `--check` |
+| `docs/RASTREABILIDADE.md` gerada (B2) | ✅ 15 requisitos, gate `--check` |
 | SAST + SBOM no CI (C1) | ⬜ |
 | Relatório separando cobertura de teste × funcional × fiscal (B3) | ⬜ |
 
 ## 2. Próxima tarefa (ordem exata)
 
-1. **Matriz B1**: evoluir `scripts/gerar_estado.py` (ou criar `scripts/gerar_matriz.py`) para produzir
-   `docs/MATRIZ-CAPACIDADES.md` com as três dimensões por célula, e falhar se o caminho de teste citado não
-   existir.
-2. **RASTREABILIDADE B2**: requisito → fonte (`sources/manifest.yaml`) → implementação → teste → evidência
-   → ambiente; gate falha em requisito obrigatório sem fonte.
-3. **Gate**: `--check` das duas páginas geradas.
-4. **CI**: SAST (ex.: `ruff` com regras S + `bandit`), SBOM (`cyclonedx-py`), decisão registrada em ADR se
-   adicionar ferramenta (ADR 0002 exige).
-5. **F0 fecha** com a tabela "antes → depois" da matriz e o gate verde.
+1. **B3 — três coberturas**: relatório separando cobertura de linha/ramo, cobertura funcional (fluxos E2E)
+   e cobertura fiscal (células da matriz). Hoje o gate só reporta a primeira.
+2. **C1 — SAST e SBOM no CI**: `bandit`/regras S + `cyclonedx-py`; ADR nova porque é ferramenta nova
+   (ADR 0002 exige justificativa).
+3. **Unificar `docs/ESTADO.md` → matriz**: o ESTADO ainda é uma segunda verdade sobre capacidades;
+   `gerar_estado` deve passar a derivar da matriz (ou ser aposentado com redirecionamento).
+4. **XSW**: teste adversarial de XML Signature Wrapping no validador de assinatura (pode entrar em F1, mas
+   a issue precisa existir antes de expor transmissão).
+5. **F0 fecha** com gate verde e a tabela "antes → depois" (já na matriz).
 
 ## 3. Comandos do dia a dia
 
