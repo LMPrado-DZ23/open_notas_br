@@ -69,9 +69,10 @@ Hoje o software **gera e assina**; **não transmite**. A transmissão é do dono
 - [ ] **3.5** Transmitir pelo canal do dono. Este software não tem rota para isso e não vai ganhar uma por
       conveniência: transmissão exige credenciamento e responsabilidade do emitente.
 
-O que o pedido **não** aceita hoje (código de erro no contrato): frete/seguro/outras despesas
-(`FRETE_NAO_SUPORTADO`), IBS/CBS (`NFE_REFORMA_SEM_FONTE`), modelo 65 (`NFCE_NAO_SUPORTADA`),
-CSOSN/ST/IPI/PIS/COFINS/DIFAL (sem campo no gerador — fora do contrato).
+O que o pedido **não** aceita hoje (código de erro no contrato): IBS/CBS (`NFE_REFORMA_SEM_FONTE`),
+modelo 65 (`NFCE_NAO_SUPORTADA`), CSOSN/ST/IPI/PIS/COFINS/DIFAL (sem campo no gerador — fora do
+contrato). Frete, seguro e outras despesas **entram** no total; frete > 0 exige modalidade diferente
+de 9 ("sem ocorrência de transporte").
 
 ## 4. CT-e e MDF-e
 

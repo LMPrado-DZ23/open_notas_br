@@ -6,8 +6,8 @@ O que o pedido aceita é exatamente o que o gerador e o leiaute 4.00 expressam:
 
 - item: `ncm`, `cfop`, `unidade`, `quantidade`, `valor_unitario`, `desconto`;
 - `desconto` vira `vDesc` **do item** e entra em `ICMSTot.vDesc`, com `vNF = vProd - vDesc`;
-- frete, seguro e outras despesas **recusam** (`FRETE_NAO_SUPORTADO`): o gerador escreve esses totais como
-  zero, e ratear seria inventar distribuição que o pedido não informa;
+- frete, seguro e outras despesas **entram no total** (`vNF`), com regra de coerência do leiaute:
+  frete > 0 exige modalidade de frete diferente de 9 ("sem ocorrência de transporte");
 - `incluir_ibscbs` recusa com `NFE_REFORMA_SEM_FONTE` (falta PL oficial com hash);
 - modelo 65 recusa com `NFCE_NAO_SUPORTADA`.
 
@@ -109,17 +109,16 @@ class NfeGeradaOut(BaseModel):
 
 
 def _recusar_extras(pedido: PedidoNfeIn) -> None:
-    total_extras = pedido.frete + pedido.seguro + pedido.outras_despesas
-    if total_extras > 0:
+    # Frete/seguro/outras passam a valer (F1): entram em `ICMSTot` e no `vNF`.
+    # Regra do leiaute, não invenção nossa: `modFrete=9` significa "sem ocorrência de transporte", então
+    # cobrar frete com modalidade 9 é pedido contraditório — recusar é mais honesto que emitir assim.
+    if pedido.frete > 0 and pedido.modalidade_frete == "9":
         raise ErroDeCliente(
-            CodigoErro.FRETE_NAO_SUPORTADO,
+            CodigoErro.PEDIDO_INVALIDO,
             detalhe=(
-                "frete, seguro e outras despesas não são rateados pelo gerador; "
-                f"o pedido informou {total_extras}"
+                "frete > 0 exige modalidade de frete diferente de 9 (9 = sem ocorrência de transporte); "
+                f"o pedido informou modalidade {pedido.modalidade_frete!r}"
             ),
-            frete=str(pedido.frete),
-            seguro=str(pedido.seguro),
-            outras_despesas=str(pedido.outras_despesas),
         )
     if pedido.modelo == "65":
         raise ErroDeCliente(CodigoErro.NFCE_NAO_SUPORTADA)
@@ -192,6 +191,9 @@ def montar_nota(pedido: PedidoNfeIn, *, numero: int = 1, serie: int = 1) -> Nota
         natureza_operacao=pedido.natureza_operacao,
         ambiente=pedido.ambiente,
         modalidade_frete=pedido.modalidade_frete,
+        valor_frete=pedido.frete,
+        valor_seguro=pedido.seguro,
+        outras_despesas=pedido.outras_despesas,
         informacoes_adicionais=pedido.informacoes_adicionais,
         validar_ncm=pedido.validar_ncm,
     )
