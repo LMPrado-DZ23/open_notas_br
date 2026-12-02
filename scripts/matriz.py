@@ -387,21 +387,21 @@ _CELULAS_NFE = (
     _c(
         "NF-e (55)",
         "transmissão",
-        Implementacao.IMPLEMENTATION_PENDING,
+        Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
-        evidencia="tests/test_nfe_emissao_servico.py",
+        evidencia="tests/test_nfe_emitir_rota.py",
         nota="servico.emitir() liga gerar→assinar→XSD→reservar→transmitir com transporte falso e respostas do "
         "leiaute (100/204/539/105/timeout); falta a rota HTTP expor",
     ),
     _c(
         "NF-e (55)",
         "autorização síncrona",
-        Implementacao.IMPLEMENTATION_PENDING,
+        Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
-        evidencia="tests/test_nfe_emissao_servico.py",
-        nota="cStat 100 com protocolo e procNFe persistidos; falta rota",
+        evidencia="tests/test_nfe_emitir_rota.py",
+        nota="POST /v1/nfe/emitir devolve protocolo e procNFe; HOMOLOGATED só com protocolo real",
     ),
     _c(
         "NF-e (55)",

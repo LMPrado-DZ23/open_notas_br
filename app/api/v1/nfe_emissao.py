@@ -1,0 +1,217 @@
+"""`POST /v1/nfe/emitir` — NF-e de pedido até protocolo, com transmissão.
+
+Diferente de `/v1/nfe/gerar`, esta rota **transmite**. Por isso ela é mais exigente que as demais:
+
+- **escopo explícito**: chave legada sem `escopos` (isto é, `null`, sem restrição) **não** transmite. É o
+  risco C2 fechado onde importa: uma chave antiga e ampla não pode emitir em produção por omissão.
+- **`Idempotency-Key` obrigatória**: a mesma chave devolve o mesmo documento; a trava é por
+  `(tenant, chave)` e é o que impede duas transmissões concorrentes do mesmo pedido.
+- **URL só da tabela oficial** (`webservices_sefaz`), por UF e ambiente — sem host vindo do corpo (SSRF).
+- **sem endpoint** para a UF/ambiente → `TRANSMISSAO_NAO_DISPONIVEL` (501), não 500.
+- **timeout** → `AUTORIZADOR_INACESSIVEL` (504, `retryable`), com o documento em `SEM_CONF`: a resposta diz
+  para repetir a **mesma** chave e consultar antes de reenviar.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Depends, Header
+from pydantic import BaseModel, Field
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import tenant_atual
+from app.certificates import service as certificados
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.idempotencia import travar
+from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
+from app.db.models.invoice import FiscalDocument, Invoice
+from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from app.db.session import get_session
+from app.nfe import servico as emissao
+from app.nfe.pedido import PedidoNfeIn
+from app.nfe.transporte import ErroTransporte, TransporteHTTP, TransporteSOAP
+
+router = APIRouter(prefix="/nfe", tags=["nfe"])
+
+MODELO_NFE = "55"
+HTTP_200 = 200
+HTTP_201 = 201
+
+
+class NfeEmitidaOut(BaseModel):
+    """Resultado da transmissão. `autorizada` só é `true` com protocolo do autorizador (A5)."""
+
+    chave: str = Field(description="Chave de acesso (44 dígitos)")
+    numero: int
+    serie: int
+    cstat: str = Field(description="cStat do leiaute")
+    autorizada: bool
+    protocolo: str | None = None
+    recibo: str | None = None
+    motivo: str | None = None
+    xml_autorizado: str | None = Field(
+        default=None, description="procNFe (NFe + protNFe); presente só quando autorizada"
+    )
+    ja_existia: bool = False
+
+
+def obter_transporte() -> TransporteSOAP:
+    """Transporte HTTP real (mTLS). Testes sobrescrevem esta dependência com um dublê."""
+    return TransporteHTTP()
+
+
+def _exigir_escopo_de_transmissao(tenant: Tenant) -> None:
+    """Transmissão exige escopo **declarado**: chave legada (sem lista) não emite por omissão.
+
+    Só o caso `None` é tratado aqui: chave com lista e sem `emissao` já é barrada por `deps._exigir_escopo`
+    em qualquer método que não seja leitura, antes de chegar ao handler. Duplicar a checagem criaria um
+    ramo que nenhum request alcança — cobertura morta disfarçada de defesa.
+    """
+    if tenant.api_key_escopos is None:
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe=(
+                "transmissão exige chave com escopo explícito; esta chave é anterior ao conceito de escopo "
+                "e não tem restrição declarada"
+            ),
+            proxima_acao="emita uma chave nova com escopo 'emissao' e use-a para transmitir",
+        )
+
+
+async def _url_do_autorizador(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) -> str:
+    """Endpoint da tabela oficial. Sem linha, a transmissão não existe para essa UF/ambiente."""
+    consulta = select(WebserviceSefaz.url).where(
+        WebserviceSefaz.modelo == MODELO_NFE,
+        WebserviceSefaz.uf == uf.upper(),
+        WebserviceSefaz.ambiente == ("1" if ambiente == AmbienteFiscal.PRODUCAO else "2"),
+        WebserviceSefaz.servico == ServicoSefaz.NFE_AUTORIZACAO,
+    )
+    url = (await db.execute(consulta)).scalar_one_or_none()
+    if url is None:
+        raise ErroDeCliente(
+            CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+            detalhe=f"sem endpoint de autorização de NF-e para {uf.upper()} no ambiente {ambiente}",
+        )
+    return url
+
+
+async def _documento_existente(
+    db: AsyncSession, tenant_id: uuid.UUID, chave_idempotencia: str
+) -> FiscalDocument | None:
+    fatura = await db.scalar(
+        select(Invoice).where(
+            Invoice.tenant_id == tenant_id, Invoice.idempotency_key == chave_idempotencia
+        )
+    )
+    if fatura is None:
+        return None
+    return await db.scalar(select(FiscalDocument).where(FiscalDocument.invoice_id == fatura.id))
+
+
+@router.post(
+    "/emitir",
+    response_model=NfeEmitidaOut,
+    status_code=HTTP_201,
+    summary="Emite a NF-e: reserva número, assina, valida e transmite",
+    responses={
+        200: {"description": "Requisição repetida com a mesma Idempotency-Key"},
+        403: {"description": "Chave sem escopo explícito de emissão"},
+        422: {"description": "Pedido inválido ou certificado ausente"},
+        501: {"description": "Sem endpoint de autorização para a UF/ambiente"},
+        504: {"description": "Autorizador inacessível — repetir a mesma chave"},
+    },
+)
+async def emitir_nfe(
+    pedido: PedidoNfeIn,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=120),
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> NfeEmitidaOut:
+    _exigir_escopo_de_transmissao(tenant)
+    await travar(db, tenant.id, idempotency_key)
+
+    existente = await _documento_existente(db, tenant.id, idempotency_key)
+    if existente is not None and existente.protocolo:
+        return NfeEmitidaOut(
+            chave=existente.chave or "",
+            numero=int(existente.numero or 0),
+            serie=int(existente.serie or 1),
+            cstat=existente.codigo_status or "",
+            autorizada=True,
+            protocolo=existente.protocolo,
+            xml_autorizado=existente.xml_autorizado,
+            ja_existia=True,
+        )
+
+    registro = await certificados.ativo(db, tenant.id)
+    if registro is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="nenhum certificado A1 ativo: a NF-e precisa ser assinada pelo emitente",
+        )
+
+    ambiente = AmbienteFiscal.PRODUCAO if pedido.ambiente == "1" else AmbienteFiscal.HOMOLOGACAO
+    url = await _url_do_autorizador(db, uf=pedido.emitente.uf, ambiente=ambiente)
+    certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+
+    fatura = Invoice(
+        tenant_id=tenant.id,
+        idempotency_key=idempotency_key,
+        status=StatusFatura.PENDENTE,
+        tipo_documento=TipoDocumento.NFE,
+        valor_servico="0",
+        descricao_servico="NF-e emitida por /v1/nfe/emitir",
+        competencia=None,
+    )
+    db.add(fatura)
+    await db.flush()
+
+    try:
+        resultado = await emissao.emitir(
+            db,
+            tenant_id=tenant.id,
+            pedido=pedido,
+            certificado=certificado,
+            transporte=transporte,
+            url=url,
+            ambiente=ambiente,
+            serie=pedido.serie,
+        )
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=str(exc) or "o autorizador não respondeu",
+        ) from exc
+
+    # `emitir()` devolve o id do documento que ele mesmo criou nesta sessão: vínculo direto, sem `get`
+    # com ramo de "não achei" que nunca acontece.
+    await db.execute(
+        update(FiscalDocument)
+        .where(FiscalDocument.id == resultado.documento_id)
+        .values(invoice_id=fatura.id)
+    )
+    fatura.status = StatusFatura.AUTORIZADA if resultado.autorizada else StatusFatura.PROCESSANDO
+    await db.commit()
+
+    return NfeEmitidaOut(
+        chave=resultado.chave,
+        numero=resultado.numero,
+        serie=resultado.serie,
+        cstat=resultado.cstat,
+        autorizada=resultado.autorizada,
+        protocolo=resultado.protocolo,
+        recibo=resultado.recibo,
+        motivo=resultado.motivo,
+        xml_autorizado=(
+            resultado.xml_autorizado.decode("utf-8", errors="replace")
+            if resultado.xml_autorizado
+            else None
+        ),
+    )
+
+
+__all__ = ["NfeEmitidaOut", "obter_transporte", "router"]

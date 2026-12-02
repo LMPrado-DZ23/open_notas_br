@@ -15,11 +15,15 @@ import json
 import pytest
 from app.core.catalogo_erros import CATALOGO, CodigoErro, ErroDeCliente, definicao, problema
 
+#: Status aceitos no catálogo. `504` entrou em F1 para autorizador inacessível: é resultado de cliente
+#: documentado e retentável (`retryable=True`), não erro de servidor genérico. `500` continua proibido.
+STATUS_ACEITOS = (403, 409, 422, 501, 504)
+
 
 def test_todo_codigo_tem_definicao_completa() -> None:
     for codigo in CodigoErro:
         item = definicao(codigo)
-        assert item.status in (403, 409, 422, 501), f"{codigo}: status inesperado"
+        assert item.status in STATUS_ACEITOS, f"{codigo}: status inesperado"
         assert item.titulo.strip(), f"{codigo}: título vazio"
         assert item.mensagem.strip(), f"{codigo}: mensagem vazia"
         assert item.proxima_acao.strip(), f"{codigo}: sem próxima ação"

@@ -3345,6 +3345,83 @@
         }
       }
     },
+    "/v1/nfe/emitir": {
+      "post": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Emite a NF-e: reserva número, assina, valida e transmite",
+        "operationId": "emitir_nfe_v1_nfe_emitir_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoNfeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NfeEmitidaOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Requisição repetida com a mesma Idempotency-Key"
+          },
+          "403": {
+            "description": "Chave sem escopo explícito de emissão"
+          },
+          "422": {
+            "description": "Pedido inválido ou certificado ausente"
+          },
+          "501": {
+            "description": "Sem endpoint de autorização para a UF/ambiente"
+          },
+          "504": {
+            "description": "Autorizador inacessível — repetir a mesma chave"
+          }
+        }
+      }
+    },
     "/v1/tax/audit/{registro_id}": {
       "get": {
         "tags": [
@@ -6996,6 +7073,92 @@
         ],
         "title": "MunicipioCarregamentoIn"
       },
+      "NfeEmitidaOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave",
+            "description": "Chave de acesso (44 dígitos)"
+          },
+          "numero": {
+            "type": "integer",
+            "title": "Numero"
+          },
+          "serie": {
+            "type": "integer",
+            "title": "Serie"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat",
+            "description": "cStat do leiaute"
+          },
+          "autorizada": {
+            "type": "boolean",
+            "title": "Autorizada"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "recibo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recibo"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "xml_autorizado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xml Autorizado",
+            "description": "procNFe (NFe + protNFe); presente só quando autorizada"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "numero",
+          "serie",
+          "cstat",
+          "autorizada"
+        ],
+        "title": "NfeEmitidaOut",
+        "description": "Resultado da transmissão. `autorizada` só é `true` com protocolo do autorizador (A5)."
+      },
       "NfeGeradaOut": {
         "properties": {
           "chave": {
@@ -7250,6 +7413,13 @@
             "minLength": 1,
             "title": "Ambiente",
             "default": "2"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Serie",
+            "default": 1
           },
           "modalidade_frete": {
             "type": "string",
