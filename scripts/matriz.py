@@ -482,9 +482,10 @@ _CELULAS_NFE = (
         "NF-e (55)",
         "numeração",
         Implementacao.IMPLEMENTATION_PENDING,
-        Validacao.NONE,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
-        nota="reserva por tenant+série+modelo ainda não existe para NF-e",
+        nota="tabela numeracao_nfe + reserva atômica (INSERT .. ON CONFLICT .. RETURNING) testadas com dois "
+        "contextos de banco; falta a rota de emissão chamar",
     ),
 )
 
