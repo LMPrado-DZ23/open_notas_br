@@ -36,6 +36,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe import servico as emissao
 from app.nfe.pedido import PedidoNfeIn
+from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteHTTP, TransporteSOAP
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
@@ -331,19 +332,22 @@ async def status_nfe(
 
     chave_circuito = chave_sefaz(uf, "status")
     consulta = montar_consStatServ(uf=uf.upper(), ambiente=ambiente)
+    # Consulta é idempotente: repetir aqui é seguro (diferente de autorização, que nunca se repete).
     try:
         resposta = await executar(
             registro_padrao,
             chave_circuito,
-            lambda: ClienteSefaz(transporte).chamar(url=url, xml_fiscal=consulta),
-            erros_transitorios=(ErroTransporte,),
+            lambda: com_retentativa(
+                lambda: ClienteSefaz(transporte).chamar(url=url, xml_fiscal=consulta)
+            ),
+            erros_transitorios=(ErroTransporte, RetentativasEsgotadas),
         )
     except CircuitoAberto as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf.upper()}; tente em {exc.retry_after_s:.0f}s",
         ) from exc
-    except ErroTransporte as exc:
+    except (ErroTransporte, RetentativasEsgotadas) as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador não respondeu",
