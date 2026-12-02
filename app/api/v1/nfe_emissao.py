@@ -26,6 +26,7 @@ from app.certificates import service as certificados
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
+from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
@@ -193,6 +194,7 @@ async def emitir_nfe(
     except CircuitoAberto as exc:
         # Circuito aberto = a UF está fora. Não chamamos o autorizador (evita queimar timeout) e dizemos
         # quanto falta — mas o documento pode ter sido recebido antes: a mensagem manda consultar.
+        metricas.registrar_emissao(autorizador=pedido.emitente.uf.upper(), resultado="indisponivel")
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=(
@@ -201,10 +203,19 @@ async def emitir_nfe(
             ),
         ) from exc
     except ErroTransporte as exc:
+        # O documento já foi commitado antes do envio: pode ter sido recebido. Conta como ambígua, nunca
+        # como indisponível — são alertas diferentes ("pode duplicar" x "não saiu").
+        metricas.registrar_emissao(autorizador=pedido.emitente.uf.upper(), resultado="ambigua")
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador não respondeu",
         ) from exc
+
+    # Desfecho do leiaute: autorizada (com protocolo) ou rejeitada. É o que o alerta consome.
+    metricas.registrar_emissao(
+        autorizador=pedido.emitente.uf.upper(),
+        resultado="autorizada" if resultado.autorizada else "rejeitada",
+    )
 
     # `emitir()` devolve o id do documento que ele mesmo criou nesta sessão: vínculo direto, sem `get`
     # com ramo de "não achei" que nunca acontece.
