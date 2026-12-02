@@ -68,6 +68,53 @@ Regras que o exemplo respeita:
 - janela de **300 s** (o `t` está dentro da mensagem assinada);
 - comparação em **tempo constante** (`timingSafeEqual`).
 
+## NF-e modelo 55
+
+Depois da F1 a NF-e **transmite de verdade**, e o cliente cobre o ciclo completo:
+
+```ts
+// 1. transmitir (a chave de idempotência é obrigatória e é o único retry seguro)
+const nota = await cliente.emitirNfe(pedido, "pedido-1234");
+
+if (nota.autorizada) {
+  // 2. baixar o DANFE do documento autorizado
+  const pdf = await cliente.danfeNfe(nota.chave);
+} else if (nota.recibo) {
+  // 3. lote assíncrono (cStat 105): o desfecho vem pelo recibo
+  const lote = await cliente.consultarReciboNfe(nota.recibo, "GO");
+}
+```
+
+| Método | Rota | Quando usar |
+|---|---|---|
+| `gerarNfe(pedido)` | `POST /v1/nfe/gerar` | quer o XML assinado **sem** transmitir |
+| `emitirNfe(pedido, chave)` | `POST /v1/nfe/emitir` | transmitir; repetir a **mesma** chave devolve o mesmo documento |
+| `statusNfe(uf, ambiente?)` | `GET /v1/nfe/status` | saber se a SEFAZ está respondendo (`cStat 107` **não** é autorização) |
+| `consultarSituacaoNfe(chave, uf)` | `GET /v1/nfe/{chave}/situacao` | o que a SEFAZ diz sobre a chave (não altera nada) |
+| `reconciliarNfe(chave, uf)` | `POST /v1/nfe/{chave}/reconciliar` | resolver documento em `SEM_CONF` **antes** de reenviar |
+| `consultarReciboNfe(recibo, uf)` | `POST /v1/nfe/recibos/{recibo}` | desfecho do lote assíncrono (`105`) |
+| `danfeNfe(chave)` | `GET /v1/nfe/{chave}/danfe` | PDF do DANFE; só documento autorizado |
+
+### Tratando `AUTORIZADOR_INACESSIVEL` (504)
+
+É o erro mais importante de operar: o envio pode ter chegado. **Não reenvie** — consulte primeiro:
+
+```ts
+try {
+  return await cliente.emitirNfe(pedido, chave);
+} catch (erro) {
+  if (erro instanceof ErroApi && erro.codigo === "AUTORIZADOR_INACESSIVEL") {
+    // a mesma chave de idempotência devolve o mesmo documento, se ele existir
+    return await cliente.reconciliarNfe(chaveDaNota, "GO");
+  }
+  throw erro;
+}
+```
+
+O cliente e o catálogo de erros são verificados no CI por `tests/test_cliente_typescript.py`: código novo na
+API sem entrada na união `CodigoErro` quebra o build — e erro fora da união vira "desconhecido" no ERP.
+
+
 ## Instalação local
 
 ```bash
