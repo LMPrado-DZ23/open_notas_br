@@ -591,3 +591,47 @@ class TestMunicipiosFiltros:
             "3550308",
             "3304557",
         }
+
+
+class TestStatusTransporteInvalido:
+    """Aceite da issue #14: caminho inválido da rota vira 4xx, offline, e nunca 500.
+
+    Bate na rota HTTP de verdade (não no handler interno), porque o alvo da issue é o caminho de erro
+    **pela rota**: `documento`/`ambiente` são `Literal` e `uf` tem tamanho fixo.
+    """
+
+    async def test_documento_fora_do_enum_devolve_422(self, cliente) -> None:
+        tenant = await criar_tenant(cliente, "status-doc-invalido")
+        resposta = await cliente.get(
+            "/v1/transportes/status?documento=nfe&uf=SP",
+            headers={"X-API-Key": tenant["api_key"]},
+        )
+        assert resposta.status_code == 422, resposta.text
+        assert "documento" in resposta.text
+
+    async def test_ambiente_fora_do_enum_devolve_422(self, cliente) -> None:
+        tenant = await criar_tenant(cliente, "status-amb-invalido")
+        resposta = await cliente.get(
+            "/v1/transportes/status?documento=cte&uf=SP&ambiente=9",
+            headers={"X-API-Key": tenant["api_key"]},
+        )
+        assert resposta.status_code == 422, resposta.text
+        assert "ambiente" in resposta.text
+
+    async def test_uf_com_tamanho_errado_devolve_422(self, cliente) -> None:
+        tenant = await criar_tenant(cliente, "status-uf-tamanho")
+        resposta = await cliente.get(
+            "/v1/transportes/status?documento=cte&uf=SAO",
+            headers={"X-API-Key": tenant["api_key"]},
+        )
+        assert resposta.status_code == 422, resposta.text
+
+    async def test_uf_sem_catalogo_devolve_503_e_nao_500(self, cliente) -> None:
+        """UF fora do catálogo é indisponibilidade (503), não erro do cliente e nunca 500."""
+        tenant = await criar_tenant(cliente, "status-uf-sem-catalogo")
+        resposta = await cliente.get(
+            "/v1/transportes/status?documento=mdfe&uf=ZZ",
+            headers={"X-API-Key": tenant["api_key"]},
+        )
+        assert resposta.status_code == 503, resposta.text
+        assert resposta.json()["status"] == 503
