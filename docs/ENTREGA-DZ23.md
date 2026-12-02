@@ -1,0 +1,113 @@
+# Entrega para o DZ23
+
+O que o ERP pode chamar **hoje**, o que responde erro estável e o que depende de credencial do dono.
+A fonte de verdade do estado é [`docs/ESTADO.md`](ESTADO.md); este documento é o recorte de integração.
+
+Medição desta entrega (2026-12-02): ver a seção [Placar](#placar) — os números são os do gerador, não texto
+escrito à mão.
+
+## 1. O que o DZ23 chama agora
+
+| Rota | Para quê | Teste que prova |
+|---|---|---|
+| `POST /v1/tenants` | criar tenant e obter a API key (aparece uma vez) | `tests/test_catalogo_erros.py`, `tests/test_fase1_tenants.py` |
+| `GET/PUT /v1/me/config-fiscal` | município, UF, ambiente, série, `cTribNac`, alíquota | `tests/test_fase1_config.py` |
+| `POST /v1/me/certificados` · `GET .../saude` · `POST .../{id}/ativar` | subir e ativar o A1; conferir validade | `tests/test_fase2_certificado.py` |
+| `POST /v1/integracoes/dz23/vendas` | venda paga → **NFS-e** (idempotente por `evento_id`) | `tests/test_integracoes.py`, `tests/test_concorrencia_numeracao.py` |
+| `POST /v1/emissoes` · `GET /v1/emissoes/{id}` | emissão direta de NFS-e e consulta | `tests/test_fase3_emissao.py`, `tests/test_idempotencia_concorrencia.py` |
+| `POST /v1/emissoes/{id}/cancelamento` | cancelar NFS-e nacional | `tests/test_cancelamento.py` |
+| `GET /v1/emissoes/{id}/representacao` · `/danfse` | PDF (DANFSe) | `tests/test_representacoes_rota.py` |
+| `GET /v1/tabelas/ncm` · `nbs` · `cest` (+ `/{codigo}`) | consultar tabelas oficiais com procedência | `tests/test_rotas_tabelas.py` |
+| `POST /v1/nfe/gerar` | gerar e **assinar** NF-e (não transmite) | `tests/test_nfe_pedido.py` |
+| `GET /v1/transportes/status` | status do serviço de CT-e/MDF-e por UF | `tests/test_rota_transportes_status.py` |
+| `POST /v1/transportes/cte` · `/mdfe` | gerar e assinar CT-e/MDF-e (não transmitem) | `tests/test_transporte_rotas.py` |
+| webhook do tenant | recebe `nota.autorizada` com HMAC | `examples/webhook_verificacao.py`, `clients/typescript/src/webhook.ts` |
+
+Cliente: [`clients/typescript/`](../clients/typescript/) — tipos e métodos **só** dessas rotas
+(`tsc --noEmit` exit 0). Contrato detalhado: [`docs/integrations/dz23.md`](integrations/dz23.md).
+
+## 2. O que responde erro estável (e o que não tem rota)
+
+Corpo `application/problem+json` com `codigo`, `detail`, `proxima_acao` e `retryable`.
+`retryable: false` = **não insista**.
+
+| Código | HTTP | Quando |
+|---|---|---|
+| `ESCOPO_INSUFICIENTE` | 403 | chave sem o escopo do método |
+| `CERTIFICADO_AUSENTE` | 422 | tenant sem A1 ativo |
+| `CERTIFICADO_VENCIDO` | 422 | A1 fora da validade |
+| `MUNICIPIO_NAO_ADERENTE` | 422 | município fora do padrão nacional |
+| `NFCE_NAO_SUPORTADA` | 422 | pedido de modelo 65 |
+| `NFE_REFORMA_SEM_FONTE` | 422 | NF-e com `incluir_ibscbs` |
+| `FRETE_NAO_SUPORTADO` | 422 | frete/seguro/outras despesas na NF-e |
+| `PEDIDO_INVALIDO` | 422 | dado inválido no pedido de NF-e |
+| `TRANSMISSAO_NAO_DISPONIVEL` | 501 | pedido de transmissão (sem rota) |
+| `REPRESENTACAO_BLOQUEADA` | 409 | procuração / certificado de terceiro (ADR 0005) |
+| `CONTINGENCIA_NAO_SUPORTADA` | 501 | SVC/EPEC/offline (sem rota) |
+| `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | mesma chave em processamento — `retryable: true` |
+
+**Sem endpoint, de propósito:** NFC-e, transmissão de NF-e/CT-e/MDF-e, contingência, procuração. Criar rota
+só para devolver erro faria o ERP acreditar que a capacidade existe.
+
+## 3. O que depende do dono
+
+| Item | Por que é do dono | Onde |
+|---|---|---|
+| Certificado A1 (ICP-Brasil) | identidade jurídica; segredo não passa por agente | AC credenciada |
+| Credenciamento na SEFAZ da UF | ato do contribuinte | portal da SEFAZ ([Goiás](https://goias.gov.br/economia/lista-de-servicos-da-receita-estadual-nota-fiscal-eletronica-nf-e-conhecimento-de-transporte-eletronico-ct-e/)) |
+| Habilitação no padrão nacional NFS-e | depende do município ser aderente | Portal Nacional da NFS-e |
+| CSC / `idToken` (NFC-e) | credencial por UF; **capacidade bloqueada** | portal da SEFAZ |
+| Série e numeração | decisão fiscal interna | — |
+| Credenciamento do transportador (CT-e/MDF-e) | ato do contribuinte | portal da SEFAZ |
+
+Passo a passo completo: [`docs/runbooks/primeira-emissao-producao.md`](runbooks/primeira-emissao-producao.md).
+
+## 4. Como subir e provar
+
+```bash
+# infra + API + worker (4 containers)
+docker compose up --build -d
+
+# gate do repositório (10 checagens)
+python -m scripts.check_ci
+
+# demonstração ponta a ponta, sem rede externa (20 verificações)
+python -m scripts.demo_e2e
+
+# suíte completa com cobertura (piso 100% de linha e ramo)
+python -m pytest -q --cov=app --cov=src/notasbr
+
+# cliente TypeScript (só rotas existentes)
+cd clients/typescript && npm install && npx tsc -p tsconfig.json --noEmit
+```
+
+Com `NFSE_ADAPTER=mock`, o caminho venda → NFS-e roda sem certificado e sem SEFAZ. **Produção
+(`tpAmb=1`) não faz parte desta entrega.**
+
+## 5. Placar desta rodada
+
+| Medida | Comando | Resultado |
+|---|---|---|
+| Gate | `python -m scripts.check_ci` | **10/10** |
+| Demo | `python -m scripts.demo_e2e` | **20/20 verificações** |
+| Testes | `python -m pytest --collect-only -q` | ver `docs/ESTADO.md` |
+| Cobertura | `pytest --cov=app --cov=src/notasbr` | 100% linha e ramo |
+| Rotas | `docs/ESTADO.md` (gerado) | ver página |
+| Cliente TS | `tsc --noEmit` | exit 0 |
+
+> Os números de testes e rotas vivem em `docs/ESTADO.md`, gerado por `python -m scripts.gerar_estado` e
+> conferido no gate (`--check`). Este documento não repete número para não envelhecer em silêncio.
+
+## 6. Pendências conhecidas (declaradas, não escondidas)
+
+| Pendência | Situação | O que falta |
+|---|---|---|
+| Transmissão NF-e/CT-e/MDF-e | `BLOCKED` | credenciamento do emitente; rota não existe |
+| NFC-e | `BLOCKED` | CSC/`idToken`, QR Code e contingência da UF |
+| IBS/CBS na NF-e | `BLOCKED` | PL oficial com hash em `sources/manifest.yaml` |
+| Frete/seguro/outras despesas na NF-e | `BLOCKED` | gerador não rateia; recusa com código |
+| CSOSN/ST/IPI/PIS/COFINS/DIFAL | fora do contrato | campo inexistente no gerador e sem tabela versionada |
+| Contingência / CC-e / inutilização / manifestação | `BLOCKED` | fonte oficial e transmissão |
+| NFS-e municipal (ABRASF) | `BLOCKED` | contrato e URL por município |
+| Representação por procuração | `BLOCKED` (ADR 0005) | modelo sem CNPJ do emitente separado do certificado |
+| Bootstrap do zero (`scripts/bootstrap_dev.sh`) | ver issue #16 | rede/Docker no ambiente; não é bug de código provado |
