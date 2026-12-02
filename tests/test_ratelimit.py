@@ -50,8 +50,10 @@ class TestCusto:
             await lim.verificar("t1", custo=0)
 
 
-class TestFalhaAberta:
-    async def test_storage_fora_do_ar_permite(self) -> None:
+class TestModoAbertoExplicito:
+    """O modo fail-open continua existindo, mas agora é escolha explícita do operador (C2/F1)."""
+
+    async def test_storage_fora_do_ar_permite_quando_configurado(self) -> None:
         class Quebrado:
             async def incrementar(self, chave: str, ttl_s: int) -> int:
                 raise RuntimeError("redis fora")
@@ -59,8 +61,9 @@ class TestFalhaAberta:
             async def consultar(self, chave: str) -> int:
                 raise RuntimeError("redis fora")
 
-        # Em sistema fiscal, ficar sem atender é pior que atender acima da cota.
-        resultado = await Limitador(Quebrado(), limite=1).verificar("t1")
+        # A frase antiga ("ficar sem atender é pior") virou configuração explícita, não padrão:
+        # o default agora fecha (503). Aqui se testa o modo aberto ligado de propósito.
+        resultado = await Limitador(Quebrado(), limite=1, falha_fechada=False).verificar("t1")
         assert resultado.permitido is True
         assert resultado.restante == 1
 

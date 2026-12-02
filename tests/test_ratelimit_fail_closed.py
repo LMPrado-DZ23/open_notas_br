@@ -52,8 +52,13 @@ async def _chamar(app: FastAPI, vezes: int = 1) -> list[int]:
 
 
 @pytest.mark.asyncio
-async def test_padrao_e_fail_open_quando_o_storage_cai() -> None:
-    """Mutação que derruba: trocar o default de `rate_limit_fail_closed` para True."""
+async def test_padrao_da_configuracao_e_fail_closed() -> None:
+    """C2/F1: storage fora não pode ser passe livre. Mutação que derruba: default voltar a False."""
+    assert Settings().rate_limit_fail_closed is True
+
+
+async def test_modo_aberto_e_permitido_quando_configurado() -> None:
+    """A opção continua existindo, mas deixou de ser o padrão: quem quiser, liga explicitamente."""
     codigos = await _chamar(
         _app(fail_closed=False, limite=10, armazenamento=ArmazenamentoQuebrado())
     )

@@ -14,11 +14,11 @@ Decisões:
   cota; IP erra nos dois sentidos (NAT agrupa, proxy distribui).
 - **`Retry-After` calculado**, não fixo: devolver 60 s quando faltam 3 s faz o
   cliente dormir à toa.
-- **Falha aberta por padrão, fechada por opção**: se o storage cair, o limite **não** derruba a
-  requisição — em sistema fiscal, ficar sem atender é pior que atender acima da cota por alguns
-  segundos. Quem opera exposto à internet pode ligar `RATE_LIMIT_FAIL_CLOSED=true` e então o storage
-  indisponível vira **503** com `Retry-After`, em vez de deixar passar. A escolha é do operador, e o
-  middleware distingue 429 (cota) de 503 (limitador indisponível) no corpo do problema.
+- **Falha fechada por padrão**: se o storage do limitador cair, a requisição é recusada com **503** e
+  `Retry-After` (não com 429) — o cliente distingue "cota" de "limitador indisponível". Antes o padrão
+  era aberto (passar sem cota), o que transformava a queda do Redis em passe livre; a fase F1 corrigiu
+  isso antes de existir rota de transmissão. `RATE_LIMIT_FAIL_CLOSED=false` continua disponível para
+  quem preferir atender acima da cota a recusar — a decisão fica explícita no ambiente.
 
 Ainda **não está ligado** ao middleware: plugar muda comportamento de todas as
 rotas e exige rodar a suíte inteira para provar regressão zero.
@@ -27,8 +27,9 @@ rotas e exige rodar a suíte inteira para provar regressão zero.
 from __future__ import annotations
 
 import time
+from collections.abc import Awaitable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol, cast
 
 JANELA_PADRAO_S = 60
 LIMITE_PADRAO = 60
@@ -101,7 +102,7 @@ class Limitador:
         limite: int = LIMITE_PADRAO,
         janela_s: int = JANELA_PADRAO_S,
         prefixo: str = "rl:tenant:",
-        falha_fechada: bool = False,
+        falha_fechada: bool = True,
     ) -> None:
         if limite <= 0:
             raise ValueError("limite deve ser positivo")
@@ -171,8 +172,8 @@ class ArmazenamentoRedis:
 
     Por que não só memória: com N instâncias da API, a cota em memória vira `N x limite` — o
     cliente descobre o limite real na prática, e o número documentado mente. Com Redis, a janela
-    é uma só. Falha do Redis **não** bloqueia: o `Limitador` trata a exceção como permissão
-    (fail-open, documentado em `docs/OPERACAO.md`).
+    é uma só. Falha do Redis é tratada pelo `Limitador`: por padrão **fecha** (503 com
+    `Retry-After`), e `RATE_LIMIT_FAIL_CLOSED=false` reverte para atender acima da cota.
 
     A janela é fixa por chave e recomeça pelo `EXPIRE` na primeira escrita: `INCR` é atômico, então
     duas instâncias não contam a mesma requisição duas vezes nem perdem incremento.
@@ -181,17 +182,26 @@ class ArmazenamentoRedis:
     def __init__(self, prefixo: str = "notasbr:rl:") -> None:
         self._prefixo = prefixo
 
+    # `INCR` e `EXPIRE` em duas chamadas têm uma janela: se o processo morrer entre elas, a chave fica
+    # sem TTL e o contador **nunca** volta a zero — o tenant fica bloqueado para sempre. O script roda
+    # no servidor, então incremento e janela são uma operação só.
+    _INCREMENTAR_COM_JANELA = """
+local atual = redis.call('INCR', KEYS[1])
+if atual == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
+return atual
+"""
+
     async def incrementar(self, chave: str, ttl_s: int) -> int:
         from app.core.redis import obter_redis
 
         cliente = obter_redis()
         nome = f"{self._prefixo}{chave}"
-        total = await cliente.incr(nome)
-        if total == 1:
-            # Só a primeira escrita define a janela; renovar a cada requisição tornaria o limite
-            # deslizante e a cota nunca fecharia.
-            await cliente.expire(nome, ttl_s)
-        return int(total)
+        # `redis.asyncio` tipa `eval` como `Awaitable[str] | str`; em runtime com decode_responses é
+        # sempre awaitable. O `cast` documenta isso sem `type: ignore` solto.
+        resultado = cast(
+            Awaitable[Any], cliente.eval(self._INCREMENTAR_COM_JANELA, 1, nome, str(ttl_s * 1000))
+        )
+        return int(await resultado)
 
     async def consultar(self, chave: str) -> int:
         from app.core.redis import obter_redis
