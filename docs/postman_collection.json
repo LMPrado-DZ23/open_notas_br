@@ -1763,6 +1763,35 @@
               }
             }
           }
+        },
+        {
+          "name": "Consulta o status do serviço de autorização de NF-e (não emite)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfe/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfe",
+                "status"
+              ]
+            },
+            "description": ""
+          }
         }
       ]
     },

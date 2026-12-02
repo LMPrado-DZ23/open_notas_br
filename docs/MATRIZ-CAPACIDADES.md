@@ -21,9 +21,9 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | validacao | `TESTED_LOCAL` | 25 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 1 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
-| dependencia | `CREDENCIAMENTO` | 28 |
+| dependencia | `CREDENCIAMENTO` | 27 |
 | dependencia | `CSC` | 9 |
-| dependencia | `NONE` | 52 |
+| dependencia | `NONE` | 53 |
 
 ## 2. Células
 
@@ -82,7 +82,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emitir_rota.py`](../tests/test_nfe_emitir_rota.py) | POST /v1/nfe/emitir devolve protocolo e procNFe; HOMOLOGATED só com protocolo real |
 | autorização assíncrona | `IMPLEMENTATION_PENDING` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emissao_servico.py`](../tests/test_nfe_emissao_servico.py) | cStat 105 guarda recibo; falta a consulta de recibo (F2) |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| consulta por chave/situação | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| consulta por chave/situação | `NOT_STARTED` | `NONE` | `NONE` |  | falta o XSD oficial de consSitNFe/retConsSitNFe no repositório (D14); com ele, F2 implementa. O status do serviço (consStatServ) já existe em GET /v1/nfe/status e não é consulta de nota (A5) |
 | cancelamento | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | carta de correção | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | inutilização | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |

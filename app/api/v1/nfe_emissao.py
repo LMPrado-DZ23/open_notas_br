@@ -24,7 +24,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.certificates import service as certificados
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
+from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
@@ -32,7 +34,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe import servico as emissao
 from app.nfe.pedido import PedidoNfeIn
-from app.nfe.transporte import ErroTransporte, TransporteHTTP, TransporteSOAP
+from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteHTTP, TransporteSOAP
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
@@ -170,17 +172,34 @@ async def emitir_nfe(
     db.add(fatura)
     await db.flush()
 
+    chave_circuito = chave_sefaz(pedido.emitente.uf, "autorizacao")
+
     try:
-        resultado = await emissao.emitir(
-            db,
-            tenant_id=tenant.id,
-            pedido=pedido,
-            certificado=certificado,
-            transporte=transporte,
-            url=url,
-            ambiente=ambiente,
-            serie=pedido.serie,
+        resultado = await executar(
+            registro_padrao,
+            chave_circuito,
+            lambda: emissao.emitir(
+                db,
+                tenant_id=tenant.id,
+                pedido=pedido,
+                certificado=certificado,
+                transporte=transporte,
+                url=url,
+                ambiente=ambiente,
+                serie=pedido.serie,
+            ),
+            erros_transitorios=(ErroTransporte,),
         )
+    except CircuitoAberto as exc:
+        # Circuito aberto = a UF está fora. Não chamamos o autorizador (evita queimar timeout) e dizemos
+        # quanto falta — mas o documento pode ter sido recebido antes: a mensagem manda consultar.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                f"circuito aberto para {pedido.emitente.uf.upper()}: falhas transitórias recentes; "
+                f"tente em {exc.retry_after_s:.0f}s"
+            ),
+        ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -215,3 +234,80 @@ async def emitir_nfe(
 
 
 __all__ = ["NfeEmitidaOut", "obter_transporte", "router"]
+
+
+class NfeStatusOut(BaseModel):
+    """Status do serviço de autorização. `cStat 107` NÃO é autorização (A5)."""
+
+    uf: str
+    ambiente: str = Field(description="homologacao ou producao")
+    cstat: str
+    motivo: str | None = None
+    circuito: str = Field(description="estado do circuito: fechado, aberto ou meio_aberto")
+    observacao: str = Field(
+        default="status do serviço não é autorização: nenhum documento foi emitido por esta consulta"
+    )
+
+
+@router.get(
+    "/status",
+    response_model=NfeStatusOut,
+    summary="Consulta o status do serviço de autorização de NF-e (não emite)",
+)
+async def status_nfe(
+    uf: str,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+    ambiente: str = "2",
+) -> NfeStatusOut:
+    from app.nfe.lote import montar_consStatServ
+
+    url = await db.scalar(
+        select(WebserviceSefaz.url).where(
+            WebserviceSefaz.modelo == MODELO_NFE,
+            WebserviceSefaz.uf == uf.upper(),
+            WebserviceSefaz.ambiente == ambiente,
+            WebserviceSefaz.servico == ServicoSefaz.NFE_STATUS,
+        )
+    )
+    if url is None:
+        raise ErroDeCliente(
+            CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+            detalhe=f"sem endpoint de status de NF-e para {uf.upper()} no ambiente {ambiente}",
+        )
+
+    chave_circuito = chave_sefaz(uf, "status")
+    consulta = montar_consStatServ(uf=uf.upper(), ambiente=ambiente)
+    try:
+        resposta = await executar(
+            registro_padrao,
+            chave_circuito,
+            lambda: ClienteSefaz(transporte).chamar(url=url, xml_fiscal=consulta),
+            erros_transitorios=(ErroTransporte,),
+        )
+    except CircuitoAberto as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto para {uf.upper()}; tente em {exc.retry_after_s:.0f}s",
+        ) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=str(exc) or "o autorizador não respondeu",
+        ) from exc
+
+    return NfeStatusOut(
+        uf=uf.upper(),
+        ambiente=("producao" if ambiente == "1" else "homologacao"),
+        cstat=resposta.cstat or "",
+        motivo=next(
+            (
+                elemento.text
+                for elemento in resposta.elemento.iter()
+                if elemento.tag.endswith("xMotivo")
+            ),
+            None,
+        ),
+        circuito=str(registro_padrao.obter(chave_circuito).estado),
+    )
