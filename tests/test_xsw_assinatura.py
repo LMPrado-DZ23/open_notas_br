@@ -98,6 +98,41 @@ class TestDocumentoIntegro:
         with pytest.raises(ErroAssinatura):
             exigir_documento_integro(ataque, certificado, alvo="infDPS")
 
+    def test_xml_malformado_recusa(self, certificado: CertificadoA1) -> None:
+        """Entrada quebrada não pode virar exceção crua do lxml no caminho de validação."""
+        with pytest.raises(ErroAssinatura, match="mal formado"):
+            exigir_documento_integro(b"<DPS><infDPS", certificado, alvo="infDPS")
+
+    def test_assinatura_sem_reference_recusa(self, certificado: CertificadoA1) -> None:
+        """Sem `Reference` não há como saber o que foi assinado: recusar, não adivinhar."""
+        raiz = etree.fromstring(_assinado(certificado))
+        assinatura = raiz.find(f".//{DS}Signature")
+        assert assinatura is not None
+        referencia = assinatura.find(f"{DS}SignedInfo/{DS}Reference")
+        assert referencia is not None
+        referencia.getparent().remove(referencia)
+
+        with pytest.raises(ErroAssinatura, match="sem Reference"):
+            exigir_documento_integro(
+                etree.tostring(raiz, xml_declaration=True, encoding="UTF-8"),
+                certificado,
+                alvo="infDPS",
+            )
+
+    def test_reference_uri_fora_do_documento_recusa(self, certificado: CertificadoA1) -> None:
+        """URI que não é `#id` (externa ou vazia) não pode ser aceita: apontaria para outro lugar."""
+        raiz = etree.fromstring(_assinado(certificado))
+        referencia = raiz.find(f".//{DS}Reference")
+        assert referencia is not None
+        referencia.set("URI", "https://exemplo.invalido/doc.xml")
+
+        with pytest.raises(ErroAssinatura, match="Reference URI"):
+            exigir_documento_integro(
+                etree.tostring(raiz, xml_declaration=True, encoding="UTF-8"),
+                certificado,
+                alvo="infDPS",
+            )
+
     def test_alvo_ausente_recusa(self, certificado: CertificadoA1) -> None:
         xml = _assinado(certificado)
         with pytest.raises(ErroAssinatura):
