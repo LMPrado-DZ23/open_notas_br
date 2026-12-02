@@ -68,6 +68,12 @@ CHECAGENS: tuple[Checagem, ...] = (
         "matriz de capacidades",
         [sys.executable, "-m", "scripts.gerar_matriz", "--check"],
     ),
+    # Rastreabilidade (B2): requisito -> fonte oficial -> implementacao -> teste -> evidencia. Reprova
+    # requisito obrigatorio sem fonte registrada e caminho citado que nao existe.
+    Checagem(
+        "rastreabilidade",
+        [sys.executable, "-m", "scripts.gerar_rastreabilidade", "--check"],
+    ),
     # `alembic check` responde "as migrations reproduzem os modelos?". Ficou fora por tempo
     # demais: o drift de defaults e do índice de `frete_credenciais` sobreviveu até a auditoria
     # §24 justamente porque nenhum gate olhava para isso.
