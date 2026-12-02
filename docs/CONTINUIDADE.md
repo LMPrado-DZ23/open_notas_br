@@ -32,7 +32,9 @@ Feito e verificado:
    transmite → persiste protocolo e `procNFe`; timeout deixa `SEM_CONF`;
 3. `POST /v1/nfe/emitir` com escopo explícito, `Idempotency-Key`, URL só da tabela oficial (SSRF) e
    concorrência de dois clientes sem repetir número;
-4. frete/seguro/outras despesas no total, com `vNF` fechando no centavo e XSD validado.
+4. frete/seguro/outras despesas no total, com `vNF` fechando no centavo e XSD validado;
+5. circuito por UF (`executar`) e `GET /v1/nfe/status` (consStatServ, sem confundir com autorização);
+6. métricas de emissão por autorizador e desfecho (`autorizada`, `rejeitada`, `ambigua`, `indisponivel`)
 
 Falta para fechar a F1:
 

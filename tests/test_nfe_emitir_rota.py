@@ -432,3 +432,66 @@ class TestStatusDoServico:
         resposta = await cliente.get("/v1/nfe/status?uf=SP", headers=tenant_pronto["cabecalho"])
         assert resposta.status_code == 501
         assert resposta.json()["codigo"] == "TRANSMISSAO_NAO_DISPONIVEL"
+
+
+class TestMetricasDaEmissao:
+    """Sem métrica não há alerta: o desfecho precisa ser contado por autorizador."""
+
+    @pytest.fixture(autouse=True)
+    def registro_limpo(self):
+        from app.core.metrics import registro as metricas
+
+        metricas.limpar()
+        yield metricas
+        metricas.limpar()
+
+    async def test_autorizada_conta_como_autorizada(
+        self, cliente, tenant_pronto, transporte_falso, registro_limpo
+    ) -> None:
+        sonda = await cliente.post(
+            "/v1/nfe/emitir",
+            json=_corpo(),
+            headers={**tenant_pronto["cabecalho"], "Idempotency-Key": "metrica-0001"},
+        )
+        transporte_falso["resposta"] = _autorizada(sonda.json()["chave"])
+        await cliente.post(
+            "/v1/nfe/emitir",
+            json=_corpo(),
+            headers={**tenant_pronto["cabecalho"], "Idempotency-Key": "metrica-0002"},
+        )
+        assert registro_limpo.emissoes()[("GO", "autorizada")] == 1
+
+    async def test_rejeicao_conta_como_rejeitada(
+        self, cliente, tenant_pronto, transporte_falso, registro_limpo
+    ) -> None:
+        transporte_falso["resposta"] = _retorno(
+            "<cStat>225</cStat><xMotivo>Falha no schema</xMotivo>"
+        )
+        await cliente.post(
+            "/v1/nfe/emitir",
+            json=_corpo(),
+            headers={**tenant_pronto["cabecalho"], "Idempotency-Key": "metrica-0003"},
+        )
+        assert registro_limpo.emissoes()[("GO", "rejeitada")] == 1
+
+    async def test_timeout_conta_como_ambigua_nao_indisponivel(
+        self, cliente, tenant_pronto, app_teste, registro_limpo
+    ) -> None:
+        """O documento já existe no banco: "pode ter sido recebido" é ambígua, não "não saiu"."""
+
+        class Demora:
+            async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+                raise TimeoutError("sem resposta")
+
+        app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: Demora()
+        try:
+            await cliente.post(
+                "/v1/nfe/emitir",
+                json=_corpo(),
+                headers={**tenant_pronto["cabecalho"], "Idempotency-Key": "metrica-0004"},
+            )
+        finally:
+            app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
+
+        assert registro_limpo.emissoes()[("GO", "ambigua")] == 1
+        assert ("GO", "indisponivel") not in registro_limpo.emissoes()
