@@ -18,11 +18,13 @@ import time
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -196,6 +198,14 @@ def criar_app() -> FastAPI:
     # Health no root (usado pelo healthcheck do container) e também sob /v1.
     app.include_router(health.router)
     app.include_router(v1_router, prefix="/v1")
+
+    # Painel web: mesma origem da API, sem build de frontend. `html=True` serve `index.html` na raiz.
+    # Fora de `/v1` de propósito: a UI não é contrato de integração e pode evoluir sem versionar a API.
+    app.mount(
+        "/painel",
+        StaticFiles(directory=str(Path(__file__).parent / "painel"), html=True),
+        name="painel",
+    )
 
     @app.get("/metrics", include_in_schema=False, tags=["meta"])
     async def metricas() -> Response:
