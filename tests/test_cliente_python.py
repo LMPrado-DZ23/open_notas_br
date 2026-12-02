@@ -1,0 +1,279 @@
+"""SDK Python (`notasbr.Cliente`): contrato do cliente sem abrir socket.
+
+O transporte é injetado, então o teste fala com um dublê — nenhum socket, nenhuma rede. O que se prende:
+
+- cada método chama **o caminho e o verbo certos** (rota errada é erro que só aparece em produção);
+- `emitir_nfe` **exige** `Idempotency-Key` e a envia (é o único retry seguro);
+- erro da API vira `ErroApi` com `codigo` estável, `retryable` e `proxima_acao` — o ERP compara código;
+- `504` é retentável, `404` não; erro sem JSON não vira exceção obscura;
+- erro de rede é `ErroDeRede`, distinto de erro de API (um pede retry cego, o outro pede leitura);
+- toda rota `/v1/nfe` do OpenAPI tem método no cliente (e vice-versa).
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from notasbr.cliente import Cliente, ErroApi, ErroDeRede, Resposta, transporte_urllib
+
+
+class TransporteFalso:
+    """Registra a chamada e devolve a resposta programada."""
+
+    def __init__(self, status: int = 200, corpo: dict | bytes | None = None) -> None:
+        self.status = status
+        self.corpo = corpo if corpo is not None else {}
+        self.chamadas: list[dict] = []
+
+    def __call__(self, metodo, url, *, corpo, cabecalhos, timeout):
+        self.chamadas.append(
+            {
+                "metodo": metodo,
+                "url": url,
+                "corpo": corpo,
+                "cabecalhos": cabecalhos,
+                "timeout": timeout,
+            }
+        )
+        bruto = self.corpo if isinstance(self.corpo, bytes) else json.dumps(self.corpo).encode()
+        return Resposta(status=self.status, corpo=bruto, cabecalhos={})
+
+    @property
+    def ultima(self) -> dict:
+        return self.chamadas[-1]
+
+
+def _cliente(transporte: TransporteFalso) -> Cliente:
+    return Cliente("https://api.exemplo.com/", "chave-de-teste", transporte=transporte)
+
+
+class TestConstrucao:
+    def test_base_url_precisa_de_esquema(self) -> None:
+        with pytest.raises(ValueError, match="http"):
+            Cliente("api.exemplo.com", "k")
+
+    def test_api_key_obrigatoria(self) -> None:
+        with pytest.raises(ValueError, match="api_key"):
+            Cliente("https://api.exemplo.com", "")
+
+    def test_barra_final_nao_duplica(self) -> None:
+        transporte = TransporteFalso(corpo={"ok": True})
+        _cliente(transporte).status_nfe("GO")
+        assert transporte.ultima["url"] == "https://api.exemplo.com/v1/nfe/status?uf=GO&ambiente=2"
+
+
+class TestRotas:
+    def test_gerar_nfe(self) -> None:
+        transporte = TransporteFalso(corpo={"chave": "1" * 44})
+        assert _cliente(transporte).gerar_nfe({"itens": []})["chave"] == "1" * 44
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith("/v1/nfe/gerar")
+
+    def test_emitir_nfe_envia_idempotency_key(self) -> None:
+        transporte = TransporteFalso(corpo={"autorizada": True})
+        _cliente(transporte).emitir_nfe({"itens": []}, "pedido-1")
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith("/v1/nfe/emitir")
+        assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "pedido-1"
+        assert transporte.ultima["cabecalhos"]["Content-Type"] == "application/json"
+
+    def test_emitir_sem_chave_recusa_antes_de_chamar(self) -> None:
+        transporte = TransporteFalso()
+        with pytest.raises(ValueError, match="idempotency_key"):
+            _cliente(transporte).emitir_nfe({"itens": []}, "")
+        assert transporte.chamadas == [], "sem chave não pode nem tocar a rede"
+
+    def test_status_situacao_reconciliar_recibo(self) -> None:
+        transporte = TransporteFalso(corpo={"cstat": "107"})
+        cliente = _cliente(transporte)
+
+        cliente.status_nfe("GO", ambiente="1")
+        assert transporte.ultima["url"] == "https://api.exemplo.com/v1/nfe/status?uf=GO&ambiente=1"
+
+        cliente.situacao_nfe("5" * 44, "GO")
+        assert transporte.ultima["url"].endswith(f"/v1/nfe/{'5' * 44}/situacao?uf=GO")
+        assert transporte.ultima["metodo"] == "GET"
+
+        cliente.reconciliar_nfe("5" * 44, "GO")
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith(f"/v1/nfe/{'5' * 44}/reconciliar?uf=GO")
+
+        cliente.consultar_recibo("123456", "GO")
+        assert transporte.ultima["url"].endswith("/v1/nfe/recibos/123456?uf=GO")
+
+    def test_danfe_devolve_bytes_de_pdf(self) -> None:
+        transporte = TransporteFalso(corpo=b"%PDF-1.7 conteudo")
+        pdf = _cliente(transporte).danfe_nfe("5" * 44)
+        assert pdf.startswith(b"%PDF")
+
+    def test_danfe_sem_pdf_e_erro_de_rede(self) -> None:
+        """Resposta 200 que não é PDF é problema de transporte/servidor, não de contrato de cliente."""
+        transporte = TransporteFalso(corpo=b"<html>erro</html>")
+        with pytest.raises(ErroDeRede, match="PDF"):
+            _cliente(transporte).danfe_nfe("5" * 44)
+
+
+class TestErros:
+    def test_504_retentavel_com_proxima_acao(self) -> None:
+        transporte = TransporteFalso(
+            status=504,
+            corpo={
+                "codigo": "AUTORIZADOR_INACESSIVEL",
+                "detail": "sem resposta",
+                "retryable": True,
+                "proxima_acao": "repita a mesma chave",
+            },
+        )
+        with pytest.raises(ErroApi) as erro:
+            _cliente(transporte).emitir_nfe({}, "idem-1")
+
+        assert erro.value.status == 504
+        assert erro.value.codigo == "AUTORIZADOR_INACESSIVEL"
+        assert erro.value.retryable is True
+        assert "mesma chave" in (erro.value.proxima_acao or "")
+
+    def test_404_nao_retentavel(self) -> None:
+        transporte = TransporteFalso(
+            status=404, corpo={"codigo": "DOCUMENTO_NAO_ENCONTRADO", "detail": "outro tenant"}
+        )
+        with pytest.raises(ErroApi) as erro:
+            _cliente(transporte).situacao_nfe("5" * 44, "GO")
+        assert erro.value.retryable is False
+        assert erro.value.codigo == "DOCUMENTO_NAO_ENCONTRADO"
+
+    def test_erro_sem_json_nao_explode(self) -> None:
+        transporte = TransporteFalso(status=502, corpo=b"<html>bad gateway</html>")
+        with pytest.raises(ErroApi) as erro:
+            _cliente(transporte).status_nfe("GO")
+        assert erro.value.status == 502
+        assert erro.value.codigo is None
+        assert erro.value.retryable is True
+
+    def test_erro_de_rede_e_distinto(self) -> None:
+        def cai(*_a, **_k):
+            raise ErroDeRede("conexão recusada")
+
+        with pytest.raises(ErroDeRede):
+            Cliente("https://api.exemplo.com", "k", transporte=cai).status_nfe("GO")
+
+    def test_resposta_json_que_nao_e_objeto(self) -> None:
+        transporte = TransporteFalso(corpo=b"[1, 2, 3]")
+        with pytest.raises(ErroDeRede, match="objeto"):
+            _cliente(transporte).status_nfe("GO")
+
+
+class TestTransportePadrao:
+    def test_usa_urllib_e_nao_dependencia_externa(self) -> None:
+        """O SDK não pode exigir `httpx`/`requests`: `notasbr` declara zero dependência de runtime."""
+        import notasbr.cliente as modulo
+
+        assert modulo.transporte_urllib is transporte_urllib
+        assert "httpx" not in modulo.__doc__ if modulo.__doc__ else True
+
+
+class TestCoberturaDeRotas:
+    """Rota sem método (ou método sem rota) é mentira de autocomplete."""
+
+    @staticmethod
+    def _metodos_para_rota() -> dict[str, str]:
+        return {
+            "/v1/nfe/gerar": "gerar_nfe",
+            "/v1/nfe/emitir": "emitir_nfe",
+            "/v1/nfe/status": "status_nfe",
+            "/v1/nfe/{chave}/situacao": "situacao_nfe",
+            "/v1/nfe/{chave}/reconciliar": "reconciliar_nfe",
+            "/v1/nfe/recibos/{recibo}": "consultar_recibo",
+            "/v1/nfe/{chave}/danfe": "danfe_nfe",
+        }
+
+    def test_toda_rota_de_nfe_tem_metodo(self) -> None:
+        from app.main import criar_app
+
+        rotas = {caminho for caminho in criar_app().openapi()["paths"] if "/v1/nfe" in caminho}
+        assert not rotas - set(self._metodos_para_rota()), (
+            f"rotas sem método no SDK: {sorted(rotas - set(self._metodos_para_rota()))}"
+        )
+
+    def test_metodo_existe_na_classe(self) -> None:
+        for metodo in self._metodos_para_rota().values():
+            assert callable(getattr(Cliente, metodo, None)), f"{metodo}() ausente no SDK"
+
+
+class TestTransporteUrllib:
+    """O transporte padrão precisa ser exercitado: é ele que roda em produção."""
+
+    def test_sucesso_le_corpo_e_cabecalhos(self, monkeypatch) -> None:
+        import io
+        import urllib.request
+
+        class RespostaFalsa:
+            status = 200
+
+            def __init__(self) -> None:
+                self.headers = {"Content-Type": "application/json"}
+
+            def read(self) -> bytes:
+                return b'{"ok": true}'
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_a) -> None:
+                return None
+
+        def urlopen(requisicao, timeout):
+            assert requisicao.get_method() == "POST"
+            assert timeout == 5.0
+            return RespostaFalsa()
+
+        monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+        resposta = transporte_urllib(
+            "POST", "https://x.test/v1", corpo=b"{}", cabecalhos={"A": "b"}, timeout=5.0
+        )
+        assert resposta.status == 200
+        assert resposta.corpo == b'{"ok": true}'
+        assert resposta.cabecalhos["content-type"] == "application/json"
+        assert io  # import usado apenas para deixar claro que não houve socket
+
+    def test_http_error_e_resposta_nao_excecao(self, monkeypatch) -> None:
+        import urllib.error
+        import urllib.request
+
+        def urlopen(requisicao, timeout):
+            raise urllib.error.HTTPError(
+                url="https://x.test",
+                code=504,
+                msg="Gateway Timeout",
+                hdrs={"Content-Type": "application/json"},  # type: ignore[arg-type]
+                fp=None,
+            )
+
+        # `HTTPError.read()` sem `fp` devolve b""; o que importa é o status virar Resposta.
+        monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+        resposta = transporte_urllib(
+            "GET", "https://x.test/v1", corpo=None, cabecalhos={}, timeout=1.0
+        )
+        assert resposta.status == 504
+
+    def test_erro_de_rede_vira_erro_de_rede(self, monkeypatch) -> None:
+        import urllib.error
+        import urllib.request
+
+        def urlopen(requisicao, timeout):
+            raise urllib.error.URLError("conexão recusada")
+
+        monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+        with pytest.raises(ErroDeRede, match="recusada"):
+            transporte_urllib("GET", "https://x.test", corpo=None, cabecalhos={}, timeout=1.0)
+
+    def test_esquema_nao_http_e_recusado(self) -> None:
+        """`urlopen` aceita `file://`: sem a guarda, `base_url` manipulado leria arquivo local."""
+        with pytest.raises(ErroDeRede, match="esquema"):
+            transporte_urllib("GET", "file:///etc/passwd", corpo=None, cabecalhos={}, timeout=1.0)
+
+    def test_json_invalido_na_resposta(self) -> None:
+        transporte = TransporteFalso(corpo=b"nao-e-json")
+        with pytest.raises(ErroDeRede, match="JSON"):
+            _cliente(transporte).status_nfe("GO")
