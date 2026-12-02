@@ -57,6 +57,8 @@ class TestAssinaturaComCertificadoVencido:
         with pytest.raises(ErroCertificado) as erro:
             await modulo.abrir_para_uso(None, _registro(), operacao="emissao")
 
+        # O ERP compara código, não mensagem: o caso vencido precisa do código estável no catálogo.
+        assert erro.value.codigo == "CERTIFICADO_VENCIDO"
         mensagem = str(erro.value)
         assert "venceu em" in mensagem
         assert f"{vencido:%d/%m/%Y}" in mensagem

@@ -25,6 +25,7 @@ from app.certificates.cofre import (
     abrir_pfx,
     selar_pfx,
 )
+from app.core.catalogo_erros import CodigoErro
 from app.core.config import Settings, get_settings
 from app.db.models.tenant import TenantCertificate
 
@@ -326,7 +327,8 @@ async def abrir_para_uso(
         raise ErroCertificado(
             f"o certificado A1 deste tenant venceu em "
             f"{certificado.valido_ate:%d/%m/%Y} e não pode assinar; "
-            "envie um certificado novo em POST /v1/me/certificados"
+            "envie um certificado novo em POST /v1/me/certificados",
+            codigo=str(CodigoErro.CERTIFICADO_VENCIDO),
         )
 
     await registrar_uso(sessao, registro, operacao=operacao, ambiente=ambiente)

@@ -29,6 +29,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.api.v1 import health
 from app.api.v1.router import router as v1_router
 from app.certificates.cofre import ErroCertificado
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings, validar_ambiente_de_execucao
 from app.core.crypto import ErroDeCriptografia
@@ -271,6 +272,21 @@ def criar_app() -> FastAPI:
 
         return Response(content=corpo, media_type="text/plain; version=0.0.4; charset=utf-8")
 
+    @app.exception_handler(ErroDeCliente)
+    async def _erro_de_cliente(request: Request, exc: ErroDeCliente) -> JSONResponse:
+        """Erro de cliente com `codigo` estável no corpo (catálogo único).
+
+        O status vem do catálogo, nunca de default da rota: 403 escopo, 422 dado/pré-requisito do tenant,
+        409 representação bloqueada, 501 capacidade ausente. Código e `proxima_acao` vão no corpo para o
+        ERP decidir entre "não chame de novo" e "tente de novo" sem interpretar mensagem.
+        """
+        corpo = problema(exc.codigo, detalhe=exc.detalhe, instancia=request.url.path, **exc.extras)
+        return JSONResponse(
+            status_code=corpo.status,
+            content=corpo.para_dict(),
+            media_type="application/problem+json",
+        )
+
     @app.exception_handler(CircuitoAberto)
     async def _circuito_aberto(request: Request, exc: CircuitoAberto) -> JSONResponse:
         """Serviço externo fora do ar: 503 com `Retry-After`, não 500.
@@ -301,7 +317,18 @@ def criar_app() -> FastAPI:
 
         Sem isto, `abrir_para_uso` levantando `ErroCertificado` virava erro de servidor — e o lojista
         não tinha como saber que o problema era o certificado dele.
+
+        Quando a exceção carrega `codigo`, o corpo usa o catálogo (`app/core/catalogo_erros.py`) e ganha
+        `codigo` + `proxima_acao`; o caso concreto do vencido tem código próprio, distinto de "ilegível".
         """
+        codigo = getattr(exc, "codigo", None)
+        if codigo:
+            corpo = problema(CodigoErro(codigo), detalhe=str(exc), instancia=request.url.path)
+            return JSONResponse(
+                status_code=corpo.status,
+                content=corpo.para_dict(),
+                media_type="application/problem+json",
+            )
         return JSONResponse(
             status_code=422,
             content={

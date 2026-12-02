@@ -73,13 +73,16 @@ class TestRotacao:
 
 class TestEnforcement:
     def test_lista_vazia_nega_leitura_e_emissao(self) -> None:
+        from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+
         tenant = SimpleNamespace(api_key_escopos=[])
 
         for metodo in ("GET", "POST"):
-            from fastapi import HTTPException
-
-            with pytest.raises(HTTPException) as erro:
+            with pytest.raises(ErroDeCliente) as erro:
                 deps._exigir_escopo(tenant, metodo)
+            # A negação é a mesma; o que mudou é o erro carregar o código do catálogo, que é o que o
+            # ERP compara. `status` vem do catálogo (403), não de um literal na rota.
+            assert erro.value.codigo is CodigoErro.ESCOPO_INSUFICIENTE
             assert "escopo" in str(erro.value).lower()
 
     def test_sem_restricao_permite(self) -> None:
@@ -89,9 +92,10 @@ class TestEnforcement:
         deps._exigir_escopo(SimpleNamespace(api_key_escopos=["leitura"]), "GET")
 
     def test_escopo_ausente_nega(self) -> None:
-        from fastapi import HTTPException
+        from app.core.catalogo_erros import CodigoErro, ErroDeCliente, definicao
 
-        with pytest.raises(HTTPException) as erro:
+        with pytest.raises(ErroDeCliente) as erro:
             deps._exigir_escopo(SimpleNamespace(api_key_escopos=["leitura"]), "POST")
 
-        assert erro.value.status_code == 403
+        assert erro.value.codigo is CodigoErro.ESCOPO_INSUFICIENTE
+        assert definicao(erro.value.codigo).status == 403
