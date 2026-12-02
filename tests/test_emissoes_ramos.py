@@ -176,6 +176,16 @@ class SessaoFalsa:
         self.executadas: list[Any] = []
 
     async def execute(self, consulta: Any, *_a: Any, **_k: Any) -> ResultadoFalso:
+        # A trava de idempotência é respondida à parte: `True` (adquirida), sem consumir a fila de
+        # resultados. A fila continua sendo, em cada teste, exatamente a sequência das consultas de dados.
+        if "pg_try_advisory_xact_lock" in str(consulta):
+            # Duas convenções convivem nos testes: os de rota põem um item na fila para a trava (muitas
+            # vezes `None`, de quando o resultado da trava nem era lido); os de serviço não põem nada.
+            # Aqui a trava **sempre** é adquirida neste dublê — a concorrência real é testada contra
+            # PostgreSQL, em `tests/test_concorrencia_numeracao.py`, não aqui.
+            if self._fila:
+                self._fila.pop(0)
+            return ResultadoFalso(True)
         self.executadas.append(consulta)
         if self._fila:
             proximo = self._fila.pop(0)

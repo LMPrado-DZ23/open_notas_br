@@ -7,7 +7,6 @@ para lote; a semântica de idempotência é a mesma e já está implementada.
 
 from __future__ import annotations
 
-import hashlib
 import uuid
 from datetime import date
 
@@ -22,7 +21,7 @@ from fastapi import (
 )
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,6 +29,7 @@ from app.api.deps import tenant_atual
 from app.assessment.service import competencia_de
 from app.certificates.service import CertificadoAmbiguo
 from app.core.config import Settings, get_settings
+from app.core.idempotencia import travar
 from app.core.metrics import registro
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -96,17 +96,6 @@ def _emissao_out(
         erro=invoice.erro,
         ja_existia=ja_existia,
     )
-
-
-def _trava_de_idempotencia(tenant_id: uuid.UUID, chave: str) -> int:
-    """Identificador de 64 bits (com sinal) para `pg_advisory_xact_lock`.
-
-    Derivado de (tenant, chave) por SHA-256: duas chaves diferentes caem em travas diferentes, e
-    o mesmo par sempre cai na mesma. Colisão é teoricamente possível e apenas serializa dois
-    pedidos distintos — não corrompe nada.
-    """
-    resumo = hashlib.sha256(f"{tenant_id}:{chave}".encode()).digest()[:8]
-    return int.from_bytes(resumo, "big", signed=True)
 
 
 def _payload_comparavel(payload: dict) -> dict:
@@ -220,10 +209,7 @@ async def emitir(
     #
     # `pg_advisory_xact_lock` é liberado no commit/rollback e o escopo é a chave, não a tabela:
     # duas emissões de tenants diferentes (ou de chaves diferentes) seguem em paralelo.
-    await db.execute(
-        text("select pg_advisory_xact_lock(:chave)"),
-        {"chave": _trava_de_idempotencia(tenant.id, chave)},
-    )
+    await travar(db, tenant.id, chave)
 
     existente = await _buscar_por_idempotencia(db, tenant.id, chave)
     if existente is not None:

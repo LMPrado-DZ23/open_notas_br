@@ -25,6 +25,7 @@ from app.api.deps import tenant_atual
 from app.certificates.service import ErroDeCertificadoDeTenant
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
+from app.core.idempotencia import travar
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import Invoice
 from app.db.models.tenant import Tenant
@@ -82,6 +83,11 @@ async def _processar(
         pedido: PedidoEmissao = conector.interpretar(payload)
     except ErroDeIntegracao as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
+
+    # Trava por (tenant, chave) antes de consultar: sem isto, dois clientes simultâneos com o mesmo
+    # `evento_id` passavam os dois pela consulta e o segundo morria na constraint única (erro para o
+    # parceiro onde a resposta correta é "este documento já existe").
+    await travar(db, tenant.id, pedido.idempotency_key)
 
     existente = await db.execute(
         select(Invoice).where(

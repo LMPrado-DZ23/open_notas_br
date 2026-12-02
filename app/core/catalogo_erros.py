@@ -51,6 +51,8 @@ class CodigoErro(StrEnum):
     FRETE_NAO_SUPORTADO = "FRETE_NAO_SUPORTADO"
     #: Pedido de NF-e com dado inválido (item sem NCM, desconto negativo, endereço incompleto).
     PEDIDO_INVALIDO = "PEDIDO_INVALIDO"
+    #: Outra requisição com a mesma chave de idempotência está em andamento (trava ocupada).
+    IDEMPOTENCIA_EM_ANDAMENTO = "IDEMPOTENCIA_EM_ANDAMENTO"
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,6 +142,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "emita sem frete/seguro/outras despesas e ajuste o total no seu sistema; "
             "rateio inventado faria o total divergir do pedido"
         ),
+    ),
+    CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO: Definicao(
+        status=409,
+        titulo="Requisição com a mesma chave em andamento",
+        mensagem="outra requisição com a mesma chave de idempotência ainda está sendo processada",
+        proxima_acao="aguarde e repita a mesma requisição; a chave de idempotência garante um só documento",
+        retryable=True,
     ),
     CodigoErro.PEDIDO_INVALIDO: Definicao(
         status=422,

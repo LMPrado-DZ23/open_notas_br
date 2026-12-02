@@ -92,12 +92,19 @@ class _SessaoComAnterior:
 
     def __init__(self, anterior: Invoice) -> None:
         self._anterior = anterior
+        self.ordem: list[str] = []
         self.adicionados: list[object] = []
         self.flushes = 0
         self.commits = 0
         self.rollbacks = 0
 
-    async def execute(self, *_a, **_k):
+    async def execute(self, consulta: object = None, *_a: object, **_k: object):
+        # A rota pega a trava antes de consultar a existência. O dublê separa as duas chamadas para o
+        # teste poder provar a ordem, e devolve `True` só para a trava.
+        if "pg_try_advisory_xact_lock" in str(consulta):
+            self.ordem.append("trava")
+            return _Resultado(True)
+        self.ordem.append("consulta")
         return _Resultado(self._anterior)
 
     def add(self, objeto: object) -> None:
@@ -121,6 +128,9 @@ class _Resultado:
         return self
 
     def first(self):
+        return self._item
+
+    def scalar_one_or_none(self) -> object:
         return self._item
 
 
