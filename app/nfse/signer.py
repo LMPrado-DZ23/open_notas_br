@@ -186,6 +186,65 @@ def exigir_assinatura_valida(xml: bytes | etree._Element, certificado: Certifica
         )
 
 
+NS_ASSINATURA = "{http://www.w3.org/2000/09/xmldsig#}"
+
+
+def exigir_documento_integro(
+    xml: bytes | etree._Element, certificado: CertificadoA1, *, alvo: str
+) -> None:
+    """Valida assinatura **amarrada ao elemento esperado** (defesa contra XSW).
+
+    `verificar` responde "a assinatura confere"; isso não basta quando o documento traz duas cópias do nó
+    assinado. O ataque de XML Signature Wrapping esconde a cópia legítima e deixa a forjada no lugar que o
+    sistema lê — a criptografia continua válida, o conteúdo não.
+
+    Aqui, antes de validar a criptografia:
+
+    1. existe **uma** `Signature` no documento;
+    2. o `Reference URI` aponta para um `Id` que aparece **exatamente uma vez**;
+    3. o elemento desse `Id` é do tipo `alvo` e é filho direto da raiz (posição esperada, não dentro de um
+       envelope criado pelo atacante).
+
+    Levanta `ErroAssinatura` em qualquer falha, inclusive quando faltam nós para checar.
+    """
+    dados = xml if isinstance(xml, bytes) else etree.tostring(xml)
+    try:
+        raiz = etree.fromstring(dados)
+    except etree.XMLSyntaxError as exc:
+        raise ErroAssinatura(f"XML mal formado: {exc}") from exc
+
+    assinaturas = raiz.findall(f".//{NS_ASSINATURA}Signature")
+    if len(assinaturas) != 1:
+        raise ErroAssinatura(
+            f"documento deve ter exatamente uma assinatura; encontradas {len(assinaturas)}"
+        )
+
+    referencia = assinaturas[0].find(f".//{NS_ASSINATURA}Reference")
+    if referencia is None:
+        raise ErroAssinatura("assinatura sem Reference: não há como saber o que foi assinado")
+    uri = referencia.get("URI") or ""
+    if not uri.startswith("#") or len(uri) < 2:
+        raise ErroAssinatura(f"Reference URI inesperado: {uri!r}")
+    ident = uri[1:]
+
+    candidatos = [elemento for elemento in raiz.iter() if elemento.get("Id") == ident]
+    if len(candidatos) != 1:
+        raise ErroAssinatura(
+            f"o Id assinado aparece {len(candidatos)} vez(es); esperado exatamente 1 (XSW)"
+        )
+    assinado = candidatos[0]
+    tipo = etree.QName(assinado).localname
+    if tipo != alvo:
+        raise ErroAssinatura(f"assinatura cobre <{tipo}>, esperado <{alvo}>")
+    if assinado.getparent() is not raiz:
+        raise ErroAssinatura(
+            f"<{alvo}> assinado não está na posição esperada (dentro de "
+            f"<{etree.QName(assinado.getparent()).localname}>): possível XML Signature Wrapping"
+        )
+
+    exigir_assinatura_valida(dados, certificado)
+
+
 def assinatura_sem_prefixo(xml: bytes) -> bool:
     """True se a tag `Signature` sai no formato que a SEFIN aceita.
 

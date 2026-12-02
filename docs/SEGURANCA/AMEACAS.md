@@ -43,7 +43,7 @@
 | Ameaça | Controle atual | Lacuna | Fase |
 |---|---|---|---|
 | XXE / expansão de entidade | parser recusa `DOCTYPE`; teste dedicado | — | — |
-| **XML Signature Wrapping (XSW)** | validação por `Id` + digest referenciado | falta teste adversarial com payload que move o `Signature` para outro nó | **F1 (antes de expor transmissão)** |
+| **XML Signature Wrapping (XSW)** | `exigir_documento_integro`: uma `Signature`, `Id` único, alvo na posição esperada, e só então valida a criptografia — com teste de ataque (`tests/test_xsw_assinatura.py`) | falta usar em todo caminho que consome XML de terceiro (entra com a rota de transmissão) | F1 |
 | XML malformado derruba o processo | `lxml` com parser endurecido; erros viram 422 | fuzz de XML | F7 |
 | Reuso de assinatura em outro documento | digest cobre `infNFe` | teste de reuso | F1 |
 
