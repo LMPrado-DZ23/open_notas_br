@@ -33,6 +33,7 @@
 | D11 | NT de QR Code/CSC vigente por UF | F3 | a obter quando D3 for prioridade |
 | D12 | Contratos/URLs municipais de NFS-e | F9 | depende de D4 |
 | D13 | XSD/MOC de NFCom, NF3e, BP-e, NFAg, CT-e OS | F18 | pesquisa por documento |
+| D14 | **Pacote de schemas NF-e (PL atual) com `consSitNFe_v4.00.xsd` e `retConsSitNFe_v4.00.xsd`** | consulta por chave e reconciliação de `SEM_CONF` (F1/F2) | **pesquisa feita em 2026-12-02**: o repositório tem os schemas de autorização e `consStatServ`, mas **não** os de consulta por chave; o portal da NF-e só entrega o pacote por download dinâmico, sem URL direta estável. Fonte primária consultada: `www.nfe.fazenda.gov.br/portal` (seção Schemas XML). Sem o arquivo, a consulta por chave não é implementada — inventar o leiaute seria pior que não ter |
 
 ## 4. Como cada dependência é registrada na matriz
 

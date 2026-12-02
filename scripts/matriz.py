@@ -424,7 +424,9 @@ _CELULAS_NFE = (
         "consulta por chave/situação",
         Implementacao.NOT_STARTED,
         Validacao.NONE,
-        Dependencia.CREDENCIAMENTO,
+        Dependencia.NONE,
+        nota="falta o XSD oficial de consSitNFe/retConsSitNFe no repositório (D14); com ele, F2 implementa. "
+        "O status do serviço (consStatServ) já existe em GET /v1/nfe/status e não é consulta de nota (A5)",
     ),
     _c(
         "NF-e (55)",

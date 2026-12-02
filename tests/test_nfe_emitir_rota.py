@@ -79,23 +79,35 @@ async def tenant_pronto(cliente, sessao_db, transporte_falso):
     )
 
     # Endpoint oficial: uma linha da tabela `webservices_sefaz`, como em produção.
-    sessao_db.add(
-        WebserviceSefaz(
-            uf="GO",
-            ambiente="2",
-            servico=ServicoSefaz.NFE_AUTORIZACAO,
-            url="https://homologacao.sefaz.invalida/nfe/ws",
-            versao_soap="1.2",
-            versao_layout="4.00",
-            fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+    for servico in (ServicoSefaz.NFE_AUTORIZACAO, ServicoSefaz.NFE_STATUS):
+        sessao_db.add(
+            WebserviceSefaz(
+                uf="GO",
+                ambiente="2",
+                servico=servico,
+                url="https://homologacao.sefaz.invalida/nfe/ws",
+                versao_soap="1.2",
+                versao_layout="4.00",
+                fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+            )
         )
-    )
     await sessao_db.commit()
     return {"tenant": tenant, "cabecalho": cabecalho}
 
 
 def _corpo(**extra):
     return {**PEDIDO, **extra}
+
+
+def _retorno_stat(conteudo: str) -> bytes:
+    """Resposta do `consStatServ` — elemento `retConsStatServ`, não `retEnviNFe`."""
+    return (
+        b'<?xml version="1.0" encoding="utf-8"?>'
+        b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope">'
+        b"<soap:Body>"
+        + f'<retConsStatServ xmlns="{NS}" versao="4.00">{conteudo}</retConsStatServ>'.encode()
+        + b"</soap:Body></soap:Envelope>"
+    )
 
 
 class TestCaminhoAutorizado:
@@ -306,3 +318,117 @@ class TestConcorrencia:
 
         assert primeiro != segundo, "dois pedidos simultâneos receberam o mesmo número"
         assert {primeiro, segundo} == {1, 2}
+
+
+class TestCircuito:
+    @pytest.fixture(autouse=True)
+    def circuito_limpo(self):
+        from app.core.resiliencia import registro_padrao
+
+        registro_padrao.resetar()
+        yield
+        registro_padrao.resetar()
+
+    async def test_cinco_timeouts_abrem_o_circuito_e_o_sexto_nao_chama_o_autorizador(
+        self, cliente, tenant_pronto, app_teste
+    ) -> None:
+        """Insistir com a UF fora queima timeout e atrasa a fila: o circuito corta na sexta."""
+        chamadas = {"n": 0}
+
+        class Demora:
+            async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+                chamadas["n"] += 1
+                raise TimeoutError("sem resposta")
+
+        app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: Demora()
+        try:
+            for indice in range(5):
+                resposta = await cliente.post(
+                    "/v1/nfe/emitir",
+                    json=_corpo(),
+                    headers={
+                        **tenant_pronto["cabecalho"],
+                        "Idempotency-Key": f"circuito-{indice:04d}",
+                    },
+                )
+                assert resposta.status_code == 504, resposta.text
+            assert chamadas["n"] == 5
+
+            sexta = await cliente.post(
+                "/v1/nfe/emitir",
+                json=_corpo(),
+                headers={**tenant_pronto["cabecalho"], "Idempotency-Key": "circuito-0005"},
+            )
+        finally:
+            app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
+
+        assert sexta.status_code == 504
+        assert sexta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert "circuito aberto" in sexta.json()["detail"].lower()
+        assert chamadas["n"] == 5, "com o circuito aberto o autorizador não pode ser chamado"
+
+
+class TestStatusDoServico:
+    @pytest.fixture(autouse=True)
+    def circuito_limpo(self):
+        from app.core.resiliencia import registro_padrao
+
+        registro_padrao.resetar()
+        yield
+        registro_padrao.resetar()
+
+    async def test_107_nao_e_autorizacao(self, cliente, tenant_pronto, transporte_falso) -> None:
+        """A5: status do serviço em operação não autoriza documento nenhum."""
+        transporte_falso["resposta"] = _retorno_stat(
+            "<cStat>107</cStat><xMotivo>Servico em operacao</xMotivo>"
+        )
+        resposta = await cliente.get("/v1/nfe/status?uf=GO", headers=tenant_pronto["cabecalho"])
+        assert resposta.status_code == 200, resposta.text
+        corpo = resposta.json()
+        assert corpo["cstat"] == "107"
+        assert "não é autorização" in corpo["observacao"]
+        assert corpo["circuito"] == "fechado"
+
+    async def test_timeout_no_status_devolve_504(self, cliente, tenant_pronto, app_teste) -> None:
+        class Demora:
+            async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+                raise TimeoutError("sem resposta")
+
+        app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: Demora()
+        try:
+            resposta = await cliente.get("/v1/nfe/status?uf=GO", headers=tenant_pronto["cabecalho"])
+        finally:
+            app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
+
+        assert resposta.status_code == 504
+        assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+
+    async def test_circuito_aberto_no_status_devolve_504(
+        self, cliente, tenant_pronto, app_teste
+    ) -> None:
+        """Depois de cinco falhas transitórias, o status também para de bater no autorizador."""
+        from app.core.resiliencia import chave_sefaz, registro_padrao
+
+        class Demora:
+            async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+                raise TimeoutError("sem resposta")
+
+        app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: Demora()
+        try:
+            for _ in range(5):
+                await cliente.get("/v1/nfe/status?uf=GO", headers=tenant_pronto["cabecalho"])
+            circuito = registro_padrao.obter(chave_sefaz("GO", "status"))
+            assert circuito.estado == "aberto"
+
+            resposta = await cliente.get("/v1/nfe/status?uf=GO", headers=tenant_pronto["cabecalho"])
+        finally:
+            app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
+            registro_padrao.resetar()
+
+        assert resposta.status_code == 504
+        assert "circuito aberto" in resposta.json()["detail"].lower()
+
+    async def test_uf_sem_endpoint_de_status_devolve_501(self, cliente, tenant_pronto) -> None:
+        resposta = await cliente.get("/v1/nfe/status?uf=SP", headers=tenant_pronto["cabecalho"])
+        assert resposta.status_code == 501
+        assert resposta.json()["codigo"] == "TRANSMISSAO_NAO_DISPONIVEL"

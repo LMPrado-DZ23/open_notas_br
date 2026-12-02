@@ -3422,6 +3422,76 @@
         }
       }
     },
+    "/v1/nfe/status": {
+      "get": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Consulta o status do serviço de autorização de NF-e (não emite)",
+        "operationId": "status_nfe_v1_nfe_status_get",
+        "parameters": [
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Uf"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "2",
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NfeStatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tax/audit/{registro_id}": {
       "get": {
         "tags": [
@@ -7189,6 +7259,53 @@
         ],
         "title": "NfeGeradaOut",
         "description": "XML assinado e a chave de acesso — nada é transmitido."
+      },
+      "NfeStatusOut": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente",
+            "description": "homologacao ou producao"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "circuito": {
+            "type": "string",
+            "title": "Circuito",
+            "description": "estado do circuito: fechado, aberto ou meio_aberto"
+          },
+          "observacao": {
+            "type": "string",
+            "title": "Observacao",
+            "default": "status do serviço não é autorização: nenhum documento foi emitido por esta consulta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uf",
+          "ambiente",
+          "cstat",
+          "circuito"
+        ],
+        "title": "NfeStatusOut",
+        "description": "Status do serviço de autorização. `cStat 107` NÃO é autorização (A5)."
       },
       "OpcaoOut": {
         "properties": {
