@@ -1794,6 +1794,36 @@
           }
         },
         {
+          "name": "Gera o DANFE (PDF) de uma NF-e autorizada",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfe/{chave}/danfe",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfe",
+                "{chave}",
+                "danfe"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Reconcilia documento sem confirmação: consulta a chave e grava o veredito",
           "request": {
             "method": "POST",

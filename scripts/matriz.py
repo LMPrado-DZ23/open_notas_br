@@ -218,8 +218,11 @@ _CELULAS_NFSE_NACIONAL = (
         "NFS-e nacional",
         "representação (PDF)",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_representacoes_rota.py",
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        evidencia="tests/test_nfe_danfe.py",
+        nota="GET /v1/nfe/{chave}/danfe: só documento com protocolo, procNFe validado no XSD antes de virar "
+        "papel, PDF real e no-store; nota não autorizada recusa",
     ),
     _c(
         "NFS-e nacional",
