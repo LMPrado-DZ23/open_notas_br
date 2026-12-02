@@ -185,3 +185,29 @@ class TestHonestidade:
         caminhos = " ".join(criar_app().openapi()["paths"])
         for funcionalidade in ("/v1/nfe/emitir", "/v1/nfe/status", "/reconciliar", "/danfe"):
             assert funcionalidade in caminhos, f"UI mostra {funcionalidade} sem backend"
+
+
+class TestListaDeNotas:
+    """A lista é a tela principal do painel: precisa ser acessível e não inventar autorização."""
+
+    def test_tabela_tem_caption_e_cabecalhos_com_escopo(self, html: str) -> None:
+        assert "<caption>" in html, "tabela sem <caption> não é navegável por leitor de tela"
+        assert html.count('scope="col"') >= 5
+
+    def test_colunas_essenciais(self, html: str) -> None:
+        for coluna in ("Chave", "Situação", "Protocolo", "DANFE"):
+            assert coluna in html, f"lista sem a coluna {coluna}"
+
+    def test_estado_vazio_explicito(self, html: str) -> None:
+        assert "Nenhuma nota carregada ainda" in html
+
+    def test_js_nao_usa_innerHTML(self, js: str) -> None:
+        """Dado fiscal vem do banco e do usuário: montar HTML por string é XSS esperando acontecer."""
+        assert "innerHTML" not in js
+        assert "textContent" in js
+
+    def test_selo_autorizada_so_com_autorizado(self, js: str) -> None:
+        assert 'nota.autorizado ? "Autorizada"' in js
+
+    def test_lista_pede_a_rota_certa(self, js: str) -> None:
+        assert 'documentos: "/v1/nfe/documentos"' in js

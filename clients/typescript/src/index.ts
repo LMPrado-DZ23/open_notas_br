@@ -66,6 +66,21 @@ export interface NfeRecibo {
   chaves: string[];
 }
 
+/** Página da lista de notas emitidas. `proxima_pagina` é cursor opaco. */
+export interface ListaDocumentos {
+  itens: Array<{
+    chave: string | null;
+    numero: string | null;
+    serie: string | null;
+    cstat: string | null;
+    motivo: string | null;
+    protocolo: string | null;
+    autorizado: boolean;
+    criado_em: string;
+  }>;
+  proxima_pagina: string | null;
+}
+
 /** Códigos estáveis do catálogo de erros. Comparar `codigo`, nunca `message`. */
 export type CodigoErro =
   | "AUTORIZADOR_INACESSIVEL"
@@ -462,6 +477,18 @@ export class ClienteNotas {
       body: JSON.stringify(pedido),
     });
   }
+  /** `GET /v1/nfe/documentos` — notas do tenant, mais recentes primeiro (cursor, não offset). */
+  listarDocumentos(opcoes: {
+    limite?: number;
+    cursor?: string;
+    apenasAutorizados?: boolean;
+  } = {}): Promise<ListaDocumentos> {
+    const parametros = new URLSearchParams({ limite: String(opcoes.limite ?? 20) });
+    if (opcoes.cursor) parametros.set("cursor", opcoes.cursor);
+    if (opcoes.apenasAutorizados) parametros.set("apenas_autorizados", "true");
+    return this.pedir<ListaDocumentos>(`/v1/nfe/documentos?${parametros.toString()}`);
+  }
+
   /**
    * `POST /v1/nfe/emitir` — transmite de verdade.
    *

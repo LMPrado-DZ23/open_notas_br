@@ -179,6 +179,24 @@ class Cliente:
         return dados
 
     # --- NF-e -----------------------------------------------------------------------------------
+    def listar_documentos(
+        self,
+        *,
+        limite: int = 20,
+        cursor: str | None = None,
+        apenas_autorizados: bool = False,
+    ) -> dict[str, Any]:
+        """`GET /v1/nfe/documentos` — notas do tenant, da mais recente para a mais antiga.
+
+        Paginação por `cursor` (não por `offset`): com emissão chegando, `offset` repete e pula documento.
+        Passe `dados["proxima_pagina"]` de volta em `cursor` para a página seguinte.
+        """
+        consulta = f"limite={limite}"
+        if cursor:
+            consulta += f"&cursor={cursor}"
+        if apenas_autorizados:
+            consulta += "&apenas_autorizados=true"
+        return self._json(self._pedir("GET", f"/v1/nfe/documentos?{consulta}"))
 
     def gerar_nfe(self, pedido: dict[str, Any]) -> dict[str, Any]:
         """`POST /v1/nfe/gerar` — XML assinado, **sem** transmissão."""

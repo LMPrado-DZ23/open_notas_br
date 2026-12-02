@@ -1003,3 +1003,24 @@ v1.03 é o mais recente da página que contém o serviço de consulta de situaç
 
 Os arquivos estão em `sources/oficiais/nfe/` (procedência) e `tests/fixtures/schemas/nfe-4.00/` (uso em
 teste), com o hash conferido por `scripts/gerar_manifesto_xsd.py`.
+
+## 18. Eventos da NF-e: envelope oficial e campos pela MOC (2026-12-02)
+
+Os eventos (cancelamento e carta de correção) exigiam dois tipos de fonte, e as duas foram obtidas:
+
+| O que | Fonte | Verificação |
+|---|---|---|
+| Envelope (`envEvento`, `retEnvEvento`, `procEventoNFe`) | Pacote **010d v1.03**, pasta `Evento/` | ZIP de 67.813 B, sha256 `45ceefe4…` — o mesmo da consulta |
+| Campos de cada evento | **MOC 7.0 — Visão Geral** (251 páginas) | PDF de 5.115.102 B, sha256 `cf4d23d4…`; §4.9 e §4.10 |
+| *(não obtido)* schema do detalhe | `envEventoCancNFe` / `envCCe` aparecem como `v9.99` no MOC | placeholders — não existe arquivo publicado |
+
+**Cancelamento (110111)** — MOC §4.9.1: `detEvento@versao`, `descEvento` = "Cancelamento", `nProt` (15, protocolo
+da NF-e cancelada), `xJust` (15 a 255 caracteres).
+
+**Carta de Correção (110110)** — MOC §4.10.1: `detEvento@versao`, `descEvento` = "Carta de Correção" (ou sem
+acento), `xCorrecao` (15 a 1000), `xCondUso` com o texto literal do § 1º-A do art. 7º do Convênio S/N de
+1970 — nas duas variantes (com e sem acentuação).
+
+Consequência declarada: o envelope `envEvento_v1.00.xsd` usa `xs:any` em `detEvento`, então **ele não valida o
+detalhe**. O detalhe é construído a partir da tabela da MOC e testado campo a campo; a validação de forma do
+envelope continua sendo feita pelo schema oficial.

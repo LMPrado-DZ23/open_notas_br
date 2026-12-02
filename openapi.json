@@ -3545,6 +3545,95 @@
         }
       }
     },
+    "/v1/nfe/documentos": {
+      "get": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Lista as NF-e emitidas por este tenant (mais recentes primeiro)",
+        "operationId": "listar_documentos_v1_nfe_documentos_get",
+        "parameters": [
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "apenas_autorizados",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Apenas Autorizados"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaDocumentosOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfe/recibos/{recibo}": {
       "post": {
         "tags": [
@@ -6039,59 +6128,6 @@
         ],
         "title": "DestinatarioIn"
       },
-      "DocumentoOut": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "tipo_documento": {
-            "type": "string",
-            "title": "Tipo Documento"
-          },
-          "ambiente": {
-            "type": "string",
-            "title": "Ambiente"
-          },
-          "chave": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Chave"
-          },
-          "emitido_em": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Emitido Em"
-          },
-          "tem_xml_autorizado": {
-            "type": "boolean",
-            "title": "Tem Xml Autorizado",
-            "default": false
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "tipo_documento",
-          "ambiente"
-        ],
-        "title": "DocumentoOut",
-        "description": "Documento fiscal gerado."
-      },
       "EmissaoDetalheOut": {
         "properties": {
           "invoice_id": {
@@ -6113,7 +6149,7 @@
           "documento": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DocumentoOut"
+                "$ref": "#/components/schemas/app__nfse__schemas__DocumentoOut"
               },
               {
                 "type": "null"
@@ -6321,7 +6357,7 @@
           "documento": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DocumentoOut"
+                "$ref": "#/components/schemas/app__nfse__schemas__DocumentoOut"
               },
               {
                 "type": "null"
@@ -7090,6 +7126,34 @@
           "procedencia"
         ],
         "title": "ListaCestOut"
+      },
+      "ListaDocumentosOut": {
+        "properties": {
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/app__api__v1__nfe_documentos__DocumentoOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          },
+          "proxima_pagina": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Pagina",
+            "description": "cursor opaco; ausente quando não há mais documentos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "itens"
+        ],
+        "title": "ListaDocumentosOut"
       },
       "ListaNbsOut": {
         "properties": {
@@ -9429,6 +9493,93 @@
         ],
         "title": "WebhookConfigOut"
       },
+      "app__api__v1__nfe_documentos__DocumentoOut": {
+        "properties": {
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "serie": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serie"
+          },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "autorizado": {
+            "type": "boolean",
+            "title": "Autorizado",
+            "description": "só é true com protocolo gravado (A5)"
+          },
+          "criado_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Criado Em"
+          }
+        },
+        "type": "object",
+        "required": [
+          "autorizado",
+          "criado_em"
+        ],
+        "title": "DocumentoOut",
+        "description": "Um documento como o painel precisa: identificação, desfecho e prova de autorização."
+      },
       "app__mdfe__schemas__EmitenteIn": {
         "properties": {
           "cnpj": {
@@ -9594,6 +9745,59 @@
           "crt"
         ],
         "title": "EmitenteIn"
+      },
+      "app__nfse__schemas__DocumentoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "tipo_documento": {
+            "type": "string",
+            "title": "Tipo Documento"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "emitido_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emitido Em"
+          },
+          "tem_xml_autorizado": {
+            "type": "boolean",
+            "title": "Tem Xml Autorizado",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tipo_documento",
+          "ambiente"
+        ],
+        "title": "DocumentoOut",
+        "description": "Documento fiscal gerado."
       }
     }
   },

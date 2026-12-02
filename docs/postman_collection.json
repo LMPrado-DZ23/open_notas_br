@@ -1689,6 +1689,35 @@
       "name": "nfe",
       "item": [
         {
+          "name": "Lista as NF-e emitidas por este tenant (mais recentes primeiro)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfe/documentos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfe",
+                "documentos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Emite a NF-e: reserva número, assina, valida e transmite",
           "request": {
             "method": "POST",
