@@ -1,0 +1,124 @@
+"""Reconciliação de documento sem confirmação: perguntar antes de reenviar.
+
+Fluxo que este módulo fecha (o item mais caro da F1):
+
+1. o envio da NF-e estourou o tempo e o documento ficou em `SEM_CONF`;
+2. reenviar às cegas pode duplicar (a SEFAZ talvez tenha autorizado);
+3. então **consulta-se a chave**: `100/150` → recupera protocolo e monta o `procNFe` a partir do XML assinado
+   que já está guardado; `217` → a chave não existe, o documento nunca foi autorizado e o número pode ser
+   reutilizado/reemitido; qualquer outro `cStat` → registra o motivo e mantém o estado.
+
+Regra A5 respeitada por construção: o documento só vira autorizado quando a consulta traz `protNFe`. Sem
+protocolo não há autorização — nem otimismo.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+
+from lxml import etree
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models.invoice import FiscalDocument
+from app.nfe.consulta import (
+    CSTAT_NAO_CONSTA,
+    SituacaoNFe,
+    interpretar_retorno,
+    montar_consSitNFe,
+    validar_pedido,
+    validar_retorno,
+)
+from app.nfe.transporte import ClienteSefaz, TransporteSOAP
+
+NS = "http://www.portalfiscal.inf.br/nfe"
+
+
+class DocumentoNaoEncontrado(Exception):
+    """A chave não pertence a documento deste tenant."""
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoReconciliacao:
+    chave: str
+    cstat: str
+    motivo: str | None
+    autorizada: bool
+    protocolo: str | None
+    xml_autorizado: bytes | None
+    documento_id: uuid.UUID
+
+
+def montar_procnfe(nfe_assinada: bytes, protocolo_xml: bytes) -> bytes:
+    """`nfeProc` = NFe assinada + `protNFe` da consulta, com a versão do leiaute."""
+    raiz = etree.Element(f"{{{NS}}}nfeProc", nsmap={None: NS}, versao="4.00")
+    raiz.append(etree.fromstring(nfe_assinada))
+    raiz.append(etree.fromstring(protocolo_xml))
+    return etree.tostring(raiz, encoding="utf-8", xml_declaration=True)
+
+
+async def reconciliar(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    chave: str,
+    transporte: TransporteSOAP,
+    url: str,
+    ambiente: str = "2",
+) -> ResultadoReconciliacao:
+    """Consulta a situação da chave e atualiza o documento.
+
+    O certificado não é parâmetro porque a consulta de situação **não é assinada** pelo leiaute: quem assina é
+    a autorização. Manter o parâmetro aqui só criaria a impressão de que a assinatura é usada.
+    """
+    documento = await sessao.scalar(
+        select(FiscalDocument).where(
+            FiscalDocument.tenant_id == tenant_id,
+            FiscalDocument.chave == chave,
+        )
+    )
+    if documento is None:
+        raise DocumentoNaoEncontrado(chave)
+
+    pedido = montar_consSitNFe(chave=chave, ambiente=ambiente)
+    validar_pedido(pedido)
+
+    resposta = await ClienteSefaz(transporte).chamar(url=url, xml_fiscal=pedido)
+    validar_retorno(resposta.xml_fiscal)
+    situacao: SituacaoNFe = interpretar_retorno(resposta.xml_fiscal)
+
+    xml_autorizado: bytes | None = None
+    if situacao.autorizada and situacao.protocolo_xml and documento.xml_assinado:
+        xml_autorizado = montar_procnfe(
+            documento.xml_assinado.encode("utf-8"), situacao.protocolo_xml
+        )
+
+    documento.codigo_status = (
+        "AUTORIZADA"
+        if xml_autorizado
+        else ("NAO_CONSTA" if situacao.cstat == CSTAT_NAO_CONSTA else situacao.cstat[:10])
+    )
+    documento.mensagem_status = (situacao.motivo or "")[:500] or None
+    if xml_autorizado:
+        documento.protocolo = situacao.protocolo
+        documento.xml_autorizado = xml_autorizado.decode("utf-8")
+    await sessao.commit()
+
+    return ResultadoReconciliacao(
+        chave=chave,
+        cstat=situacao.cstat,
+        motivo=situacao.motivo,
+        autorizada=xml_autorizado is not None,
+        protocolo=situacao.protocolo if xml_autorizado else None,
+        xml_autorizado=xml_autorizado,
+        documento_id=documento.id,
+    )
+
+
+__all__ = [
+    "DocumentoNaoEncontrado",
+    "ResultadoReconciliacao",
+    "montar_procnfe",
+    "reconciliar",
+]

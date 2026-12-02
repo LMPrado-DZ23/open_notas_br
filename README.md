@@ -353,6 +353,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `CONTINGENCIA_NAO_SUPORTADA` | 501 | SVC/EPEC/offline (não há rota) |
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | mesma chave em processamento — `retryable: true` |
 | `AUTORIZADOR_INACESSIVEL` | 504 | timeout/queda no envio — `retryable: true`, repetir a mesma chave |
+| `DOCUMENTO_NAO_ENCONTRADO` | 404 | chave de outro tenant ou inexistente |
 
 O catálogo vive em [`app/core/catalogo_erros.py`](app/core/catalogo_erros.py) e tem teste por código
 (`tests/test_catalogo_erros.py`). Capacidade sem rota **não** ganhou endpoint só para devolver erro:

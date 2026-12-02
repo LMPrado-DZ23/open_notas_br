@@ -51,6 +51,8 @@ class CodigoErro(StrEnum):
     PEDIDO_INVALIDO = "PEDIDO_INVALIDO"
     #: Outra requisição com a mesma chave de idempotência está em andamento (trava ocupada).
     IDEMPOTENCIA_EM_ANDAMENTO = "IDEMPOTENCIA_EM_ANDAMENTO"
+    #: A chave consultada não pertence a documento deste tenant (isolamento, não 500).
+    DOCUMENTO_NAO_ENCONTRADO = "DOCUMENTO_NAO_ENCONTRADO"
     #: Autorizador não respondeu (timeout, conexão recusada, 5xx). Transitório: retentar com a MESMA chave.
     AUTORIZADOR_INACESSIVEL = "AUTORIZADOR_INACESSIVEL"
 
@@ -133,6 +135,12 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "emita com o certificado do próprio emitente; o modelo não guarda o CNPJ do emitente "
             "separado do certificado (ADR 0005)"
         ),
+    ),
+    CodigoErro.DOCUMENTO_NAO_ENCONTRADO: Definicao(
+        status=404,
+        titulo="Documento não encontrado",
+        mensagem="a chave informada não corresponde a documento deste tenant",
+        proxima_acao="confira a chave; documentos de outra empresa não são acessíveis por esta credencial",
     ),
     CodigoErro.AUTORIZADOR_INACESSIVEL: Definicao(
         status=504,

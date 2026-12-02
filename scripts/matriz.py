@@ -422,11 +422,12 @@ _CELULAS_NFE = (
     _c(
         "NF-e (55)",
         "consulta por chave/situação",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.NONE,
-        nota="falta o XSD oficial de consSitNFe/retConsSitNFe no repositório (D14); com ele, F2 implementa. "
-        "O status do serviço (consStatServ) já existe em GET /v1/nfe/status e não é consulta de nota (A5)",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_nfe_consulta.py",
+        nota="GET /v1/nfe/{chave}/situacao e POST .../reconciliar com consSitNFe validado no XSD oficial "
+        "(PL 010d, REFERENCIAS §17); 217 marca NAO_CONSTA e não autoriza; status do serviço é outra coisa",
     ),
     _c(
         "NF-e (55)",

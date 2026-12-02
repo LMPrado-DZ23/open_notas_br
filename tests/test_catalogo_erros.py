@@ -15,9 +15,10 @@ import json
 import pytest
 from app.core.catalogo_erros import CATALOGO, CodigoErro, ErroDeCliente, definicao, problema
 
-#: Status aceitos no catálogo. `504` entrou em F1 para autorizador inacessível: é resultado de cliente
-#: documentado e retentável (`retryable=True`), não erro de servidor genérico. `500` continua proibido.
-STATUS_ACEITOS = (403, 409, 422, 501, 504)
+#: Status aceitos no catálogo. `504` entrou em F1 para autorizador inacessível (resultado de cliente
+#: documentado e retentável); `404` entrou com a consulta por chave, para chave de outro tenant —
+#: isolamento não é erro de servidor e não pode virar 500. `500` continua proibido.
+STATUS_ACEITOS = (403, 404, 409, 422, 501, 504)
 
 
 def test_todo_codigo_tem_definicao_completa() -> None:

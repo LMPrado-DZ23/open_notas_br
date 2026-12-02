@@ -12,18 +12,18 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 8 |
-| implementacao | `IMPLEMENTED` | 37 |
+| implementacao | `IMPLEMENTED` | 38 |
 | implementacao | `NOT_APPLICABLE` | 10 |
-| implementacao | `NOT_STARTED` | 47 |
+| implementacao | `NOT_STARTED` | 46 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 64 |
-| validacao | `TESTED_INTEGRATION` | 7 |
+| validacao | `NONE` | 63 |
+| validacao | `TESTED_INTEGRATION` | 8 |
 | validacao | `TESTED_LOCAL` | 25 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 1 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
-| dependencia | `CREDENCIAMENTO` | 27 |
+| dependencia | `CREDENCIAMENTO` | 28 |
 | dependencia | `CSC` | 9 |
-| dependencia | `NONE` | 53 |
+| dependencia | `NONE` | 52 |
 
 ## 2. Células
 
@@ -82,7 +82,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emitir_rota.py`](../tests/test_nfe_emitir_rota.py) | POST /v1/nfe/emitir devolve protocolo e procNFe; HOMOLOGATED só com protocolo real |
 | autorização assíncrona | `IMPLEMENTATION_PENDING` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emissao_servico.py`](../tests/test_nfe_emissao_servico.py) | cStat 105 guarda recibo; falta a consulta de recibo (F2) |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| consulta por chave/situação | `NOT_STARTED` | `NONE` | `NONE` |  | falta o XSD oficial de consSitNFe/retConsSitNFe no repositório (D14); com ele, F2 implementa. O status do serviço (consStatServ) já existe em GET /v1/nfe/status e não é consulta de nota (A5) |
+| consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_consulta.py`](../tests/test_nfe_consulta.py) | GET /v1/nfe/{chave}/situacao e POST .../reconciliar com consSitNFe validado no XSD oficial (PL 010d, REFERENCIAS §17); 217 marca NAO_CONSTA e não autoriza; status do serviço é outra coisa |
 | cancelamento | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | carta de correção | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | inutilização | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |

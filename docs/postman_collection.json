@@ -1792,6 +1792,66 @@
             },
             "description": ""
           }
+        },
+        {
+          "name": "Reconcilia documento sem confirmação: consulta a chave e grava o veredito",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfe/{chave}/reconciliar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfe",
+                "{chave}",
+                "reconciliar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Consulta a situação da NF-e na SEFAZ (não altera nada)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfe/{chave}/situacao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfe",
+                "{chave}",
+                "situacao"
+              ]
+            },
+            "description": ""
+          }
         }
       ]
     },
