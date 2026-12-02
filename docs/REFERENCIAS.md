@@ -971,3 +971,35 @@ Antes de enviar qualquer NF-e em produção:
 2. substituir `tests/fixtures/schemas/nfe-4.00/`;
 3. registrar a versão do PL aqui;
 4. reavaliar os campos novos (IBS/CBS) e o `enviNFe_v4.00.xsd` do lote.
+
+## 17. Schemas da consulta de situação da NF-e (2026-12-02)
+
+Os schemas de **consulta de situação** (`consSitNFe` / `retConsSitNFe`) não vinham no recorte do repositório:
+só havia `consStatServ` (status do serviço) e `consReciNFe` (recibo de lote assíncrono). Sem eles, a consulta
+por chave e a reconciliação de `SEM_CONF` ficavam bloqueadas — e inventar o leiaute seria pior que não ter.
+
+Fonte e procedência (verificado por hash, arquivo a arquivo):
+
+| Item | Valor |
+|---|---|
+| Órgão | Portal Nacional da NF-e (`www.nfe.fazenda.gov.br`) |
+| Página | `listaConteudo.aspx?tipoConteudo=BMPFMBoln3w=` (Schemas XML) |
+| Pacote | **010d v1.03**, publicado em 10/07/2026, NT 2026.004 v1.01 (CNPJ alfanumérico) |
+| ZIP | 67.813 B, sha256 `45ceefe4dfbbfec93958283b650a2f1e1734784f4770d070b9907754de081d9b` |
+| Obtido em | 2026-12-02 |
+
+| Arquivo | Bytes | sha256 |
+|---|---|---|
+| `consSitNFe_v4.00.xsd` | 577 | `44d816a725553a0c53508be919629c9235b42c5d41c358a05be8fdf61945f5c1` |
+| `retConsSitNFe_v4.00.xsd` | 611 | `8b7188d6fe9e879ca057bfb68600746c7491d2e092e3dc5121a6cd5aa79272d5` |
+| `leiauteConsSitNFe_v4.00.xsd` | 20.523 | `646e3a6bd26720b12a1322d5d25181504d82175c3650e14a1120dfb65895b618` |
+
+Cadeia de `include`: `consSitNFe`/`retConsSitNFe` → `leiauteConsSitNFe` → `tiposBasico` + `xmldsig-core-schema`.
+Os dois últimos já estavam no repositório com o **mesmo conteúdo** do pacote; o `xmldsig` do ZIP é CRLF e o
+local é LF, então o hash difere só por isso — registrado no manifesto.
+
+**Por que 010d e não 010h:** os pacotes 010e–010h trazem apenas os arquivos alterados por cada NT. O 010d
+v1.03 é o mais recente da página que contém o serviço de consulta de situação com os tipos completos.
+
+Os arquivos estão em `sources/oficiais/nfe/` (procedência) e `tests/fixtures/schemas/nfe-4.00/` (uso em
+teste), com o hash conferido por `scripts/gerar_manifesto_xsd.py`.
