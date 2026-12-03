@@ -2577,6 +2577,45 @@
           }
         },
         {
+          "name": "Emite CT-e: gera, assina, valida, transmite e persiste o protocolo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/transportes/cte/emitir",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "transportes",
+                "cte",
+                "emitir"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"papel_tomador\": {},\n  \"valor_total\": 0,\n  \"peso\": 0,\n  \"produto\": \"\",\n  \"data_emissao\": \"\",\n  \"rntrc\": \"\",\n  \"chaves_documentos\": [\n    \"\"\n  ],\n  \"ambiente\": \"homologacao\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Gera e assina um MDF-e (não transmite)",
           "request": {
             "method": "POST",
