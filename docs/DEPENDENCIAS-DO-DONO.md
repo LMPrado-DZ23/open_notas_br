@@ -53,8 +53,8 @@ tudo o que não depende do certificado é implementado e testado até `TESTED_IN
 
 | # | Fonte | O que destrava | Estado |
 |---|---|---|---|
-| D10 | Pacote PL de IBS/CBS/IS para NF-e/NFC-e/CT-e/MDF-e | F6 (reforma no XML) | **não localizado com hash**; pesquisa registrada em `docs/RASTREABILIDADE.md` |
-| D11 | NT de QR Code/CSC vigente por UF | F3 | a obter quando D3 for prioridade |
+| D10 | ~~Pacote oficial da reforma tributária para NF-e/NFC-e~~ **RESOLVIDO em 2026-12-03**: pacote **010h v1.03** (52.038 B, `bcbf6b27…`) traz `gIBSCBS`, `gIBS`, `gCBS`, `gIBSSN` e `gIBSCBSMono` em `DFeTiposBasicos_v1.00.xsd`; também a NT 2025.002 v1.53 e a LC 214/2025 | F6 | desbloqueado |
+| D11 | ~~Manuais de contingência e de NFC-e (QR Code, SVC)~~ **RESOLVIDO em 2026-12-03**: MOC 7.0 completo (visão geral + Anexos I a IV), DANFE NFC-e e QR Code v6.0, contingência offline v2.0, SVC-AN e SVC-RS, manual de contingência, todos com hash no manifesto | F3, F5 | desbloqueado |
 | D12 | Contratos/URLs municipais de NFS-e | F9 | depende de D4 |
 | D13 | XSD/MOC de NFCom, NF3e, BP-e, NFAg, CT-e OS | F18 | pesquisa por documento |
 | D17 | ~~Tabela do Simples com valor a deduzir~~ **RESOLVIDO em 2026-12-03** — o diagnóstico anterior estava **errado**: a LC 123/2006 traz a coluna, com o nome **"Valor a Deduzir (em R$)"** (5 ocorrências, uma por anexo). A busca anterior procurou "Parcela a Deduzir", que não existe no texto legal. Arquivos e hashes em `sources/manifest.yaml` | F11 | desbloqueado |
@@ -91,3 +91,23 @@ produção **autorizada por escrito**.
 | D22 | **Suporte humano e onboarding fiscal** (operação, não código) | atendimento ao cliente | pode ser combinado com F21 (contador) mas não substitui |
 |---|---|
 | 2026-12-02 | documento criado no F0; D6–D9 separadas de credenciais (são autorizações) |
+
+## Ações da DZ23 como software house em PR, SC e PA (dono, 2026-12-03)
+
+Estados que exigem cadastro/homologação do **software emissor** (não só do emitente). Enquanto não forem feitos,
+NF-e desses estados fica em `TESTED_INTEGRATION`, nunca `HOMOLOGATED` — e o onboarding avisa o cliente.
+
+| UF | O que a SEFAZ exige da software house | Quem faz | Efeito se faltar |
+|---|---|---|---|
+| **PR** | cadastro/homologação do software emissor no portal da SEFAZ-PR, com acompanhamento de versão | dono | transmissão de NF-e do PR não homologa |
+| **SC** | cadastro do software no sistema da SEFAZ-SC (credenciamento de emissor por software) | dono | idem |
+| **PA** | cadastro do software emissor na SEFAZ-PA | dono | idem |
+
+O que **não** muda: o credenciamento do **emitente** continua sendo por CNPJ. O cadastro da software house é
+requisito adicional desses três estados, não substitui o do cliente.
+
+Onde isso aparece no produto:
+- `data/ufs-credenciamento.json` (campo `exige_cadastro_software`) e `app/cadastro/credenciamento.py` mostram o
+  passo no onboarding (F14);
+- a matriz marca `CREDENCIAMENTO` como dependência dessas células, com nota citando este bloco;
+- a página pública de cobertura (F25) não anuncia PR, SC ou PA como prontos enquanto o cadastro não existir.

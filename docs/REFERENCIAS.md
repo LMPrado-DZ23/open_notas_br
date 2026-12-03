@@ -1104,3 +1104,32 @@ Duas particularidades que precisam ficar escritas, porque vão aparecer de novo:
    oficial: **não foi editado**. A carga trata o encoding como Latin-1 e o teste registra isso.
 
 Sobre o Simples, ver a correção na seção 21: a coluna existe na LC 123 e se chama "Valor a Deduzir (em R$)".
+
+## 23. Pacote de insumos de 2026-12-03: 204 arquivos, NF-e no 010h (2026-12-03)
+
+O dono entregou 204 arquivos (157,4 MB) com `MANIFESTO.tsv` (caminho, bytes, sha256, tipo, URL, descrição e data).
+Todos foram **conferidos antes de entrar**: 204/204 com bytes e sha256 iguais ao manifesto. O índice bruto está
+em `sources/insumos-2026-12-03.tsv`, e cada arquivo tem entrada própria em `sources/manifest.yaml`
+(`python -m scripts.registrar_insumos sources/insumos-2026-12-03.tsv --check` revalida).
+
+**NF-e: 010d → 010h.** O pacote `PL_010h_v1.03.zip` (52.038 B, `bcbf6b27…`) atualizou `nfe_v4.00.xsd`,
+`xmldsig-core-schema`, `tiposBasico_v1.03` do envelope de evento e trouxe `e110001`, `e110300` e `e412140`.
+Achado que evita diagnóstico errado: o `DFeTiposBasicos_v1.00.xsd` instalado **já era** byte-idêntico ao do 010h
+(mesmo sha256) e já continha `gIBSCBS`, `gIBS`, `gCBS`, `gIBSSN` e `gIBSCBSMono` — ou seja, a parte da reforma
+não mudou de bytes, só de registro. O `leiauteNFe_v4.00.xsd` também não mudou.
+
+**Três XSD oficiais com defeito — não editados, tratados na carga:**
+
+| Arquivo | Defeito | Tratamento |
+|---|---|---|
+| `resNFe_v1.01.xsd` | importa `xmldsig-core-schema_v1.01.xsd`, ausente no pacote v1.04 | cópia do 010d ao lado (mesmo hash) |
+| `retEnvConfRecebto_v1.00.xsd` | declara UTF-8, contém bytes Latin-1 (linha 6) | leitura como Latin-1 na carga |
+| `nfse v2-04.xsd` (ABRASF) | usa `minOccurs` em elemento global, proibido pelo padrão | cada driver municipal usa o XSD da própria prefeitura (D4/D12) |
+
+**Cobertura municipal.** `municipios-nfse-resumo.csv` (5.571 municípios) virou `data/municipios-nfse.json` por
+script com `--check` no gate. Números medidos: **3.550** atendidos pelo padrão nacional (aderiram ao emissor
+nacional) e **2.021** dependentes de driver próprio (F9). A priorização usa população e adesão.
+
+**Credenciamento por UF.** Só **GO** está `CONFERIDO`, com as páginas da SEFAZ-GO citadas no próprio JSON. As
+outras 26 UFs ficam `A_CONFIRMAR` e o onboarding mostra passo **genérico** — de propósito: UF sem roteiro
+conferido não recebe roteiro inventado.
