@@ -89,6 +89,7 @@ produção **autorizada por escrito**.
 | D20 | **Tecnologia e contas de loja** do app (F22) | F22 | PWA sobre o painel já é possível sem decisão; app nativo depende disso |
 | D21 | **Contrato com AC** para revenda de certificado digital (F14) | só a revenda | sem contrato, a funcionalidade não existe e não será anunciada |
 | D22 | **Suporte humano e onboarding fiscal** (operação, não código) | atendimento ao cliente | pode ser combinado com F21 (contador) mas não substitui |
+| D27 | **WSDL do `NFeDistribuicaoDFe`** (namespace, operação e wrapper SOAP) ou uma captura de POST válido | F19/F2 (consultar DF-e pela API) | o portal do Ambiente Nacional responde **403** para requisição de cliente não-browser; o pedido e o retorno já estão implementados e validados no XSD |
 |---|---|
 | 2026-12-02 | documento criado no F0; D6–D9 separadas de credenciais (são autorizações) |
 
