@@ -66,6 +66,19 @@ export interface NfeRecibo {
   chaves: string[];
 }
 
+/** Desfecho de uma inutilização de numeração. `homologada` só é `true` com cStat 102. */
+export interface NfeInutilizacao {
+  cuf: string;
+  ano: string;
+  serie: string;
+  numero_inicial: string;
+  numero_final: string;
+  cstat: string | null;
+  motivo: string | null;
+  protocolo: string | null;
+  homologada: boolean;
+}
+
 /** Desfecho de um evento de NF-e (cancelamento ou carta de correção). */
 export interface NfeEvento {
   chave: string;
@@ -564,6 +577,24 @@ export class ClienteNotas {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ correcao }),
+    });
+  }
+
+  /** `POST /v1/nfe/inutilizacao` — inutiliza faixa de numeração. `cStat 102` = homologada. */
+  inutilizarNumeracao(pedido: {
+    uf: string;
+    ano: string;
+    serie: number;
+    numero_inicial: number;
+    numero_final: number;
+    justificativa: string;
+    modelo?: string;
+    ambiente?: "homologacao" | "producao";
+  }): Promise<NfeInutilizacao> {
+    return this.pedir<NfeInutilizacao>("/v1/nfe/inutilizacao", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
     });
   }
 

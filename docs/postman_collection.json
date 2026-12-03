@@ -1794,6 +1794,44 @@
           }
         },
         {
+          "name": "Inutiliza faixa de numeração de NF-e (transmite ao autorizador)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfe/inutilizacao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfe",
+                "inutilizacao"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uf\": \"\",\n  \"ano\": \"\",\n  \"serie\": 0,\n  \"numero_inicial\": 0,\n  \"numero_final\": 0,\n  \"justificativa\": \"\",\n  \"modelo\": \"55\",\n  \"ambiente\": \"homologacao\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Consulta o recibo do lote assíncrono e aplica o desfecho nos documentos",
           "request": {
             "method": "POST",

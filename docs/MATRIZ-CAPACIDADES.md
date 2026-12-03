@@ -12,12 +12,12 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 7 |
-| implementacao | `IMPLEMENTED` | 42 |
+| implementacao | `IMPLEMENTED` | 43 |
 | implementacao | `NOT_APPLICABLE` | 10 |
-| implementacao | `NOT_STARTED` | 43 |
+| implementacao | `NOT_STARTED` | 42 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 60 |
-| validacao | `TESTED_INTEGRATION` | 12 |
+| validacao | `NONE` | 59 |
+| validacao | `TESTED_INTEGRATION` | 13 |
 | validacao | `TESTED_LOCAL` | 24 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 1 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
@@ -85,7 +85,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_consulta.py`](../tests/test_nfe_consulta.py) | GET /v1/nfe/{chave}/situacao e POST .../reconciliar com consSitNFe validado no XSD oficial (PL 010d, REFERENCIAS §17); 217 marca NAO_CONSTA e não autoriza; status do serviço é outra coisa |
 | cancelamento | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_eventos_transmissao.py`](../tests/test_nfe_eventos_transmissao.py) | evento 110111 com campos da MOC 7.0 §4.9.1, envelope validado no XSD oficial; HOMOLOGATED depende de credenciamento (D2) |
 | carta de correção | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_eventos_transmissao.py`](../tests/test_nfe_eventos_transmissao.py) | evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; HOMOLOGATED depende de credenciamento (D2) |
-| inutilização | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| inutilização | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_inutilizacao_rota.py`](../tests/test_nfe_inutilizacao_rota.py) | rota com faixa única no banco, cUF pela tabela do IBGE e 102/256 tratados; HOMOLOGATED depende de credenciamento (D2) |
 | manifestação do destinatário | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | distribuição DF-e | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | contingência | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  | SVC/EPEC dependem de fonte oficial e de transmissão |

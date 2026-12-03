@@ -130,6 +130,22 @@ class TestRotas:
         assert transporte.ultima["url"].endswith(f"/v1/nfe/{'5' * 44}/carta-correcao")
         assert b"correcao" in transporte.ultima["corpo"]
 
+    def test_inutilizar_numeracao(self) -> None:
+        transporte = TransporteFalso(corpo={"cstat": "102", "homologada": True})
+        pedido = {
+            "uf": "GO",
+            "ano": "26",
+            "serie": 1,
+            "numero_inicial": 10,
+            "numero_final": 12,
+            "justificativa": "Falha de energia durante a emissao",
+        }
+
+        assert _cliente(transporte).inutilizar_numeracao(pedido)["homologada"] is True
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith("/v1/nfe/inutilizacao")
+        assert b"numero_inicial" in transporte.ultima["corpo"]
+
     def test_danfe_devolve_bytes_de_pdf(self) -> None:
         transporte = TransporteFalso(corpo=b"%PDF-1.7 conteudo")
         pdf = _cliente(transporte).danfe_nfe("5" * 44)
@@ -216,6 +232,7 @@ class TestCoberturaDeRotas:
             "/v1/nfe/documentos": "listar_documentos",
             "/v1/nfe/{chave}/cancelar": "cancelar_nfe",
             "/v1/nfe/{chave}/carta-correcao": "carta_correcao_nfe",
+            "/v1/nfe/inutilizacao": "inutilizar_numeracao",
         }
 
     def test_toda_rota_de_nfe_tem_metodo(self) -> None:

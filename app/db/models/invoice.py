@@ -266,3 +266,49 @@ class NfeEvento(Base, MixinId):
         Index("ix_nfe_eventos_tenant_tipo", "tenant_id", "tipo_evento"),
         Index("ix_nfe_eventos_documento", "fiscal_document_id", "created_at"),
     )
+
+
+class NfeInutilizacao(Base, MixinId):
+    """Inutilização de faixa de numeração (modelo 55), com o protocolo do autorizador.
+
+    A faixa é única por emitente/série/ano por `UNIQUE` no banco: pedir a mesma faixa duas vezes é rejeição
+    na SEFAZ (256) e duas linhas contando a mesma história.
+    """
+
+    __tablename__ = "nfe_inutilizacoes"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    cuf: Mapped[str] = mapped_column(String(2), nullable=False)
+    ano: Mapped[str] = mapped_column(String(2), nullable=False)
+    cnpj: Mapped[str] = mapped_column(String(14), nullable=False)
+    modelo: Mapped[str] = mapped_column(String(2), nullable=False)
+    serie: Mapped[str] = mapped_column(String(3), nullable=False)
+    numero_inicial: Mapped[str] = mapped_column(String(9), nullable=False)
+    numero_final: Mapped[str] = mapped_column(String(9), nullable=False)
+    justificativa: Mapped[str] = mapped_column(String(255), nullable=False)
+    cstat: Mapped[str | None] = mapped_column(String(4))
+    motivo: Mapped[str | None] = mapped_column(Text)
+    protocolo: Mapped[str | None] = mapped_column(String(15))
+    xml_pedido: Mapped[str | None] = mapped_column(Text)
+    proc_inutilizacao: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()"), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "cnpj",
+            "modelo",
+            "serie",
+            "ano",
+            "numero_inicial",
+            "numero_final",
+            name="uq_nfe_inutilizacoes_faixa",
+        ),
+        Index("ix_nfe_inutilizacoes_tenant", "tenant_id", "created_at"),
+    )

@@ -463,9 +463,14 @@ _CELULAS_NFE = (
     _c(
         "NF-e (55)",
         "inutilização",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_nfe_inutilizacao_rota.py",
+        nota=(
+            "rota com faixa única no banco, cUF pela tabela do IBGE e 102/256 tratados; "
+            "HOMOLOGATED depende de credenciamento (D2)"
+        ),
     ),
     _c(
         "NF-e (55)",

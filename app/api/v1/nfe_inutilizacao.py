@@ -1,0 +1,233 @@
+"""Rota de inutilização: `POST /v1/nfe/inutilizacao`.
+
+Três decisões que a rota carrega:
+
+- **CNPJ vem do certificado**, não do corpo. Inutilização é ato do emitente; aceitar CNPJ do pedido deixaria
+  inutilizar faixa em nome de outro (o certificado é a identidade, o corpo é a intenção).
+- **cUF vem do certificado/UF do emitente**? Não: a UF do autorizador é a do emitente da faixa. Ela é
+  obrigatória no corpo porque o certificado guarda o CNPJ, não necessariamente a UF de credenciamento — e
+  chutar UF mandaria o pedido ao autorizador errado.
+- **faixa já inutilizada** devolve 409 com o protocolo existente, em vez de repetir a transmissão: repetir dá
+  rejeição 256 e não acrescenta prova.
+
+Escopo de transmissão, circuito por UF separado e auditoria nos dois desfechos.
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import tenant_atual
+from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
+from app.certificates import service as certificados
+from app.core import auditoria
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.circuit import CircuitoAberto
+from app.core.metrics import registro as metricas
+from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.ufs import UfDesconhecida, codigo_de
+from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from app.db.session import get_session
+from app.nfe.inutilizacao import MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA
+from app.nfe.inutilizacao_servico import (
+    FaixaJaInutilizada,
+    InutilizacaoRecusada,
+    inutilizar,
+)
+from app.nfe.transporte import ErroTransporte, TransporteSOAP
+from app.nfe.validacao import ErroValidacaoNFe
+
+router = APIRouter(prefix="/nfe", tags=["nfe"])
+
+MODELO_NFE = "55"
+
+
+class InutilizacaoIn(BaseModel):
+    uf: str = Field(min_length=2, max_length=2, description="sigla da UF do emitente (ex.: GO)")
+    ano: str = Field(min_length=2, max_length=4, description="ano da numeração (ex.: 26)")
+    serie: int = Field(ge=0, le=999)
+    numero_inicial: int = Field(ge=1, le=999_999_999)
+    numero_final: int = Field(ge=1, le=999_999_999)
+    justificativa: str = Field(min_length=MIN_JUSTIFICATIVA, max_length=MAX_JUSTIFICATIVA)
+    modelo: str = Field(default="55", pattern="^(55|65)$")
+    ambiente: str = Field(
+        default="homologacao",
+        pattern="^(homologacao|producao)$",
+        description="produção exige autorização escrita do dono (A6); o padrão é homologação",
+    )
+
+
+class InutilizacaoOut(BaseModel):
+    cuf: str
+    ano: str
+    serie: str
+    numero_inicial: str
+    numero_final: str
+    cstat: str | None = None
+    motivo: str | None = None
+    protocolo: str | None = None
+    homologada: bool = Field(description="true só com cStat 102")
+
+
+async def _url_inutilizacao(db: AsyncSession, *, uf: str, ambiente: str) -> str:
+    url = await db.scalar(
+        select(WebserviceSefaz.url).where(
+            WebserviceSefaz.modelo == MODELO_NFE,
+            WebserviceSefaz.uf == uf.upper(),
+            WebserviceSefaz.ambiente == ambiente,
+            WebserviceSefaz.servico == ServicoSefaz.NFE_INUTILIZACAO,
+        )
+    )
+    if url is None:
+        raise ErroDeCliente(
+            CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+            detalhe=f"sem endpoint de inutilização de NF-e para {uf.upper()}",
+        )
+    return url
+
+
+@router.post(
+    "/inutilizacao",
+    response_model=InutilizacaoOut,
+    summary="Inutiliza faixa de numeração de NF-e (transmite ao autorizador)",
+)
+async def inutilizar_numeracao(
+    pedido: InutilizacaoIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> InutilizacaoOut:
+    _exigir_escopo_de_transmissao(tenant)
+    # Valores do tenant capturados antes de qualquer transação: depois de commit/rollback o ORM expira os
+    # atributos e o acesso em código síncrono estoura MissingGreenlet em sessão assíncrona.
+    tenant_id = tenant.id
+    ator = tenant.api_key_prefix
+
+    registro_cert = await certificados.ativo(db, tenant_id)
+    if registro_cert is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="nenhum certificado A1 ativo: a inutilização precisa ser assinada pelo emitente",
+        )
+    certificado = await certificados.abrir_para_uso(db, registro_cert, operacao="assinatura")
+    if not certificado.cnpj:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="certificado sem CNPJ no titular: não há emitente para a inutilização",
+        )
+
+    ambiente = "1" if pedido.ambiente == "producao" else "2"
+    try:
+        # O leiaute pede `cUF` numérico (IBGE); a tabela de endpoints usa a sigla. Uma tabela oficial resolve.
+        cuf = codigo_de(pedido.uf)
+    except UfDesconhecida as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    url = await _url_inutilizacao(db, uf=pedido.uf, ambiente=ambiente)
+
+    async def chamada():
+        return await inutilizar(
+            db,
+            tenant_id=tenant_id,
+            cnpj=certificado.cnpj or "",
+            cuf=cuf,
+            ano=pedido.ano,
+            modelo=pedido.modelo,
+            serie=pedido.serie,
+            numero_inicial=pedido.numero_inicial,
+            numero_final=pedido.numero_final,
+            justificativa=pedido.justificativa,
+            url=url,
+            ns_servico="http://www.portalfiscal.inf.br/nfe/wsdl/NFeInutilizacao4",
+            certificado=certificado,
+            transporte=transporte,
+            tp_amb=ambiente,
+        )
+
+    try:
+        registro = await executar(
+            registro_padrao,
+            chave_sefaz(pedido.uf.upper(), "inutilizacao"),
+            chamada,
+            erros_transitorios=(ErroTransporte,),
+        )
+    except CircuitoAberto as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto para {pedido.uf.upper()}; tente em {exc.retry_after_s:.0f}s",
+        ) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=str(exc) or "o autorizador de inutilização não respondeu",
+        ) from exc
+    except ErroValidacaoNFe as exc:
+        # Validação local (faixa invertida, série fora da faixa): é erro de pedido, não do autorizador.
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    except FaixaJaInutilizada as exc:
+        anterior = exc.registro
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                f"faixa série {anterior.serie} nº {anterior.numero_inicial}-{anterior.numero_final} "
+                f"já inutilizada (cStat {anterior.cstat}, protocolo {anterior.protocolo})"
+            ),
+        ) from exc
+    except InutilizacaoRecusada as exc:
+        await auditoria.registrar(
+            db,
+            acao="nfe.inutilizacao.recusada",
+            recurso_tipo="nfe",
+            recurso_id=f"{pedido.serie}-{pedido.numero_inicial}-{pedido.numero_final}",
+            ator=ator,
+            tenant_id=tenant_id,
+            resultado="recusada",
+            detalhe={
+                "cstat": exc.cstat,
+                "uf": pedido.uf.upper(),
+                "serie": str(pedido.serie),
+                "motivo": exc.motivo,
+            },
+        )
+        await db.commit()
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"inutilização recusada pela SEFAZ (cStat {exc.cstat}): {exc.motivo or ''}".strip(),
+        ) from exc
+
+    await auditoria.registrar(
+        db,
+        acao="nfe.inutilizacao.registrada",
+        recurso_tipo="nfe",
+        recurso_id=f"{registro.serie}-{registro.numero_inicial}-{registro.numero_final}",
+        ator=ator,
+        tenant_id=tenant_id,
+        resultado="registrada",
+        detalhe={
+            "cstat": registro.cstat,
+            "protocolo": registro.protocolo,
+            "uf": registro.cuf,
+            "serie": registro.serie,
+            "numero": registro.numero_inicial,
+        },
+    )
+    await db.commit()
+    metricas.registrar_evento(tipo="inutilizacao", cstat=registro.cstat or "0000")
+
+    return InutilizacaoOut(
+        cuf=registro.cuf,
+        ano=registro.ano,
+        serie=registro.serie,
+        numero_inicial=registro.numero_inicial,
+        numero_final=registro.numero_final,
+        cstat=registro.cstat,
+        motivo=registro.motivo,
+        protocolo=registro.protocolo,
+        homologada=registro.homologada,
+    )
+
+
+__all__ = ["router"]

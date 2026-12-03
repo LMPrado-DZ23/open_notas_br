@@ -164,6 +164,7 @@ async def tenant_pronto(cliente, sessao_db, transporte_falso):
         ServicoSefaz.NFE_AUTORIZACAO,
         ServicoSefaz.NFE_STATUS,
         ServicoSefaz.NFE_RECEPCAO_EVENTO,
+        ServicoSefaz.NFE_INUTILIZACAO,
     ):
         sessao_db.add(
             WebserviceSefaz(

@@ -258,6 +258,14 @@ class Cliente:
             )
         )
 
+    def inutilizar_numeracao(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/nfe/inutilizacao` — inutiliza faixa de numeração (transmite).
+
+        `homologada` só é `true` com `cStat 102`. `256` significa que a faixa já estava inutilizada: o
+        autorizador confirma o fato, mas não há homologação nova.
+        """
+        return self._json(self._pedir("POST", "/v1/nfe/inutilizacao", corpo=pedido))
+
     def danfe_nfe(self, chave: str) -> bytes:
         """`GET /v1/nfe/{chave}/danfe` — PDF (só documento autorizado)."""
         resposta = self._pedir("GET", f"/v1/nfe/{chave}/danfe")
