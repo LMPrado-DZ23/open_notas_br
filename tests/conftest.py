@@ -126,10 +126,16 @@ async def cliente(app_teste):
 @pytest.fixture
 def transporte_falso(app_teste):
     """Sobrescreve a dependência do transporte: nenhuma chamada de rede no teste."""
-    estado = {"resposta": retorno_nfe("<cStat>999</cStat><xMotivo>sonda</xMotivo>")}
+    estado = {
+        "resposta": retorno_nfe("<cStat>999</cStat><xMotivo>sonda</xMotivo>"),
+        #: Substitui o comportamento inteiro (capturar o envelope, simular queda). `None` = devolve `resposta`.
+        "impl": None,
+    }
 
     class Dublê:
         async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            if estado["impl"] is not None:
+                return await estado["impl"](url=url, corpo=corpo, timeout_s=timeout_s)
             return estado["resposta"]
 
     app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: Dublê()
@@ -154,7 +160,11 @@ async def tenant_pronto(cliente, sessao_db, transporte_falso):
     assert enviado.status_code in (200, 201), enviado.text
 
     # Endpoint oficial: uma linha da tabela `webservices_sefaz`, como em produção.
-    for servico in (ServicoSefaz.NFE_AUTORIZACAO, ServicoSefaz.NFE_STATUS):
+    for servico in (
+        ServicoSefaz.NFE_AUTORIZACAO,
+        ServicoSefaz.NFE_STATUS,
+        ServicoSefaz.NFE_RECEPCAO_EVENTO,
+    ):
         sessao_db.add(
             WebserviceSefaz(
                 uf="GO",

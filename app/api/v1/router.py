@@ -23,6 +23,7 @@ from app.api.v1 import (
     nfe_danfe,
     nfe_documentos,
     nfe_emissao,
+    nfe_eventos,
     nfe_recibo,
     observabilidade,
     representacoes,
@@ -51,6 +52,7 @@ router.include_router(nfe.router)
 router.include_router(nfe_consulta.router)
 router.include_router(nfe_danfe.router)
 router.include_router(nfe_documentos.router)
+router.include_router(nfe_eventos.router)
 router.include_router(nfe_recibo.router)
 router.include_router(nfe_emissao.router)
 router.include_router(auditoria.router)

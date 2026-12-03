@@ -1,0 +1,297 @@
+"""Eventos de NF-e: cancelamento e carta de correção.
+
+A UF vem da **chave**, não do corpo: aceitar UF do cliente permitiria pedir o cancelamento de uma nota do
+Paraná ao autorizador de Goiás. O CNPJ do autor do evento vem do XML assinado do próprio documento — é o
+emitente que existe de fato, não um campo que o chamador escolhe.
+
+Autorização de acesso: a mesma das rotas de transmissão (`_exigir_escopo_de_transmissao`) — cancelar é ato
+fiscal, não leitura. Circuito por UF **separado do de consulta**: se o autorizador de evento cai, a consulta
+continua funcionando.
+
+Sem retentativa automática: evento repetido é tratado pelo autorizador com 573 (já registrado), e nós
+devolvemos isso como sucesso idempotente. Repetir às cegas com sequência nova só produziria lixo.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Depends
+from lxml import etree
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import tenant_atual
+from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
+from app.certificates import service as certificados
+from app.core import auditoria
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.circuit import CircuitoAberto
+from app.core.metrics import registro as metricas
+from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.db.models.enums import AmbienteFiscal
+from app.db.models.invoice import FiscalDocument
+from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from app.db.session import get_session
+from app.nfe.evento import TP_CANCELAMENTO, TP_CARTA_CORRECAO
+from app.nfe.evento_servico import (
+    DocumentoNaoAutorizado,
+    EventoRecusado,
+    registrar,
+)
+from app.nfe.transporte import (
+    ErroTransporte,
+    TransporteSOAP,
+    extrair_emitente,
+    extrair_uf_emitente,
+)
+
+router = APIRouter(prefix="/nfe", tags=["nfe"])
+
+MODELO_NFE = "55"
+
+
+class CancelamentoIn(BaseModel):
+    justificativa: str = Field(
+        min_length=15,
+        max_length=255,
+        description="15 a 255 caracteres (MOC 7.0 §4.9.1) — vai inteira para a SEFAZ",
+    )
+
+
+class CartaCorrecaoIn(BaseModel):
+    correcao: str = Field(
+        min_length=15,
+        max_length=1000,
+        description="15 a 1000 caracteres (MOC 7.0 §4.10.1)",
+    )
+
+
+class EventoOut(BaseModel):
+    chave: str
+    tipo_evento: str
+    sequencia: int
+    cstat: str
+    motivo: str | None = None
+    protocolo: str | None = None
+    registrado: bool = Field(description="true quando o evento está registrado no autorizador")
+    ja_estava_registrado: bool = Field(
+        default=False, description="true quando o autorizador respondeu 573 (duplicidade)"
+    )
+
+
+def _uf_da_chave(chave: str) -> str:
+    if len(chave) != 44 or not chave.isdigit():
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe="chave de acesso deve ter 44 dígitos"
+        )
+    return chave[:2]
+
+
+async def _url_evento(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) -> str:
+    url = await db.scalar(
+        select(WebserviceSefaz.url).where(
+            WebserviceSefaz.modelo == MODELO_NFE,
+            WebserviceSefaz.uf == uf,
+            WebserviceSefaz.ambiente == ("1" if ambiente == AmbienteFiscal.PRODUCAO else "2"),
+            WebserviceSefaz.servico == ServicoSefaz.NFE_RECEPCAO_EVENTO,
+        )
+    )
+    if url is None:
+        raise ErroDeCliente(
+            CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+            detalhe=f"sem endpoint de evento de NF-e para UF {uf} no ambiente {ambiente.value}",
+        )
+    return url
+
+
+async def _documento(db: AsyncSession, *, tenant_id: uuid.UUID, chave: str) -> FiscalDocument:
+    documento = await db.scalar(
+        select(FiscalDocument).where(
+            FiscalDocument.tenant_id == tenant_id,
+            FiscalDocument.chave == chave,
+            FiscalDocument.tipo_documento == "nfe",
+        )
+    )
+    if documento is None:
+        # 404, não 403: 403 confirmaria que a chave existe para outro tenant.
+        raise ErroDeCliente(CodigoErro.DOCUMENTO_NAO_ENCONTRADO, detalhe=f"chave {chave}")
+    return documento
+
+
+def _emitente(documento: FiscalDocument) -> tuple[str, str]:
+    """CNPJ e UF do emitente, lidos do XML assinado (não do pedido)."""
+    if not documento.xml_assinado:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA,
+            detalhe="documento sem XML assinado: não há emitente para assinar o evento",
+        )
+    try:
+        raiz = etree.fromstring(documento.xml_assinado.encode("utf-8"))
+    except etree.XMLSyntaxError as exc:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"XML do documento inválido: {exc}"
+        ) from exc
+    cnpj = extrair_emitente(raiz)
+    uf = extrair_uf_emitente(raiz)
+    if not cnpj or not uf:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA,
+            detalhe="XML do documento sem emit/CNPJ ou emit/enderEmit/UF",
+        )
+    return cnpj, uf
+
+
+async def _registrar(
+    *,
+    chave: str,
+    tipo: str,
+    texto: str,
+    tenant: Tenant,
+    db: AsyncSession,
+    transporte: TransporteSOAP,
+) -> EventoOut:
+    _exigir_escopo_de_transmissao(tenant)
+    _uf_da_chave(chave)  # valida formato; o cOrgao do evento sai da chave
+    documento = await _documento(db, tenant_id=tenant.id, chave=chave)
+    cnpj, uf = _emitente(documento)
+    url = await _url_evento(db, uf=uf, ambiente=documento.ambiente)
+
+    registro = await certificados.ativo(db, tenant.id)
+    if registro is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="nenhum certificado A1 ativo: o evento precisa ser assinado pelo emitente",
+        )
+    certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+
+    async def chamada():
+        return await registrar(
+            db,
+            tenant_id=tenant.id,
+            chave=chave,
+            tipo=tipo,
+            texto=texto,
+            cnpj=cnpj,
+            url=url,
+            ns_servico="http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4",
+            id_lote=str(int(uuid.uuid4().int % 10**15)),
+            certificado=certificado,
+            transporte=transporte,
+        )
+
+    try:
+        resultado = await executar(
+            registro_padrao,
+            chave_sefaz(uf, "evento"),
+            chamada,
+            erros_transitorios=(ErroTransporte,),
+        )
+    except CircuitoAberto as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto para {uf}; tente em {exc.retry_after_s:.0f}s",
+        ) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=str(exc) or "o autorizador de eventos não respondeu",
+        ) from exc
+    except DocumentoNaoAutorizado as exc:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA,
+            detalhe=f"documento {exc} não tem protocolo de autorização: não há o que cancelar",
+        ) from exc
+    except EventoRecusado as exc:
+        await auditoria.registrar(
+            db,
+            acao=f"nfe.evento.{tipo}.recusado",
+            recurso_tipo="nfe",
+            recurso_id=chave,
+            ator=tenant.api_key_prefix,
+            tenant_id=tenant.id,
+            resultado="recusado",
+            detalhe={"cstat": exc.cstat, "motivo": exc.motivo},
+        )
+        await db.commit()
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"evento recusado pela SEFAZ (cStat {exc.cstat}): {exc.motivo or ''}".strip(),
+        ) from exc
+
+    await auditoria.registrar(
+        db,
+        acao=f"nfe.evento.{tipo}.registrado",
+        recurso_tipo="nfe",
+        recurso_id=chave,
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        resultado="registrado",
+        detalhe={
+            "cstat": resultado.cstat,
+            "protocolo": resultado.protocolo,
+            "sequencia": resultado.sequencia,
+        },
+    )
+    await db.commit()
+    metricas.registrar_evento(tipo=tipo, cstat=resultado.cstat)
+
+    return EventoOut(
+        chave=resultado.chave,
+        tipo_evento=resultado.tipo_evento,
+        sequencia=resultado.sequencia,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        protocolo=resultado.protocolo,
+        registrado=resultado.registrado or resultado.ja_estava_registrado,
+        ja_estava_registrado=resultado.ja_estava_registrado,
+    )
+
+
+@router.post(
+    "/{chave}/cancelar",
+    response_model=EventoOut,
+    summary="Cancela a NF-e (evento 110111) — transmite ao autorizador",
+)
+async def cancelar_nfe(
+    chave: str,
+    pedido: CancelamentoIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoOut:
+    return await _registrar(
+        chave=chave,
+        tipo=TP_CANCELAMENTO,
+        texto=pedido.justificativa,
+        tenant=tenant,
+        db=db,
+        transporte=transporte,
+    )
+
+
+@router.post(
+    "/{chave}/carta-correcao",
+    response_model=EventoOut,
+    summary="Registra carta de correção (evento 110110) — transmite ao autorizador",
+)
+async def carta_correcao_nfe(
+    chave: str,
+    pedido: CartaCorrecaoIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoOut:
+    return await _registrar(
+        chave=chave,
+        tipo=TP_CARTA_CORRECAO,
+        texto=pedido.correcao,
+        tenant=tenant,
+        db=db,
+        transporte=transporte,
+    )
+
+
+__all__ = ["router"]

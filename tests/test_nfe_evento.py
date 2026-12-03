@@ -301,6 +301,21 @@ class TestRetorno:
         resultado = interpretar_retorno(xml)
         assert resultado.eventos == ()
 
+    def test_aceita_envelope_soap_em_bytes(self) -> None:
+        """O transporte entrega elemento; replay e teste entregam bytes com envelope SOAP."""
+        interno = (
+            b'<?xml version="1.0"?>'
+            b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+            + _retorno(eventos=((TP_CANCELAMENTO, "135", "ok"),))
+            .split(b"?>", 1)[1]
+            .strip()
+            .replace(b"retEnvEvento", b"retEnvEvento")
+            + b"</soap:Body></soap:Envelope>"
+        )
+        resultado = interpretar_retorno(interno)
+        assert resultado.cstat == "128"
+        assert resultado.eventos[0].registrado is True
+
     def test_doctype_recusado(self) -> None:
         with pytest.raises(ErroValidacaoNFe, match="DOCTYPE"):
             interpretar_retorno(b'<?xml version="1.0"?><!DOCTYPE x><retEnvEvento/>')

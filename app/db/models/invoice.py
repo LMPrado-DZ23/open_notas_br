@@ -222,3 +222,47 @@ class InvoiceEvent(Base, MixinId):
         Index("ix_invoice_events_tenant_tipo", "tenant_id", "tipo"),
         Index("ix_invoice_events_tenant_created", "tenant_id", "created_at"),
     )
+
+
+class NfeEvento(Base, MixinId):
+    """Evento de NF-e registrado no autorizador (cancelamento 110111, CC-e 110110).
+
+    Guarda o XML assinado **e** o `procEventoNFe` devolvido: é o par que prova o registro. `cStat` e
+    `protocolo_evento` ficam em colunas porque a listagem e a auditoria consultam por eles — procurar dentro
+    de XML não escala.
+    """
+
+    __tablename__ = "nfe_eventos"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    fiscal_document_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("fiscal_documents.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    #: Código oficial do evento (`110111`, `110110`) — nunca um rótulo nosso.
+    tipo_evento: Mapped[str] = mapped_column(String(6), nullable=False)
+    sequencia: Mapped[int] = mapped_column(Integer, nullable=False)
+    cstat: Mapped[str | None] = mapped_column(String(4))
+    motivo: Mapped[str | None] = mapped_column(Text)
+    protocolo_evento: Mapped[str | None] = mapped_column(String(15))
+    xml_evento: Mapped[str | None] = mapped_column(Text)
+    proc_evento: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()"), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "fiscal_document_id",
+            "tipo_evento",
+            "sequencia",
+            name="uq_nfe_eventos_documento_tipo_sequencia",
+        ),
+        Index("ix_nfe_eventos_tenant_tipo", "tenant_id", "tipo_evento"),
+        Index("ix_nfe_eventos_documento", "fiscal_document_id", "created_at"),
+    )

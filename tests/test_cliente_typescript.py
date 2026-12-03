@@ -67,6 +67,11 @@ ROTAS_COM_METODO = {
     ),
     "/v1/nfe/{chave}/danfe": ("danfeNfe", "/v1/nfe/${encodeURIComponent(chave)}/danfe"),
     "/v1/nfe/documentos": ("listarDocumentos", "/v1/nfe/documentos"),
+    "/v1/nfe/{chave}/cancelar": ("cancelarNfe", "/v1/nfe/${encodeURIComponent(chave)}/cancelar"),
+    "/v1/nfe/{chave}/carta-correcao": (
+        "cartaCorrecaoNfe",
+        "/v1/nfe/${encodeURIComponent(chave)}/carta-correcao",
+    ),
 }
 
 

@@ -2197,7 +2197,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CancelamentoIn"
+                "$ref": "#/components/schemas/app__api__v1__emissoes__CancelamentoIn"
               }
             }
           }
@@ -3617,6 +3617,146 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ListaDocumentosOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfe/{chave}/cancelar": {
+      "post": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Cancela a NF-e (evento 110111) — transmite ao autorizador",
+        "operationId": "cancelar_nfe_v1_nfe__chave__cancelar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v1__nfe_eventos__CancelamentoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfe/{chave}/carta-correcao": {
+      "post": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Registra carta de correção (evento 110110) — transmite ao autorizador",
+        "operationId": "carta_correcao_nfe_v1_nfe__chave__carta_correcao_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartaCorrecaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoOut"
                 }
               }
             }
@@ -5587,32 +5727,6 @@
         ],
         "title": "CTeIn"
       },
-      "CancelamentoIn": {
-        "properties": {
-          "c_motivo": {
-            "type": "string",
-            "title": "C Motivo",
-            "description": "Código do motivo: 1, 2 ou 9 (conforme o leiaute)",
-            "examples": [
-              "1"
-            ]
-          },
-          "x_motivo": {
-            "type": "string",
-            "maxLength": 255,
-            "minLength": 15,
-            "title": "X Motivo",
-            "description": "Descrição do motivo (15 a 255 caracteres, exigido pelo schema)"
-          }
-        },
-        "type": "object",
-        "required": [
-          "c_motivo",
-          "x_motivo"
-        ],
-        "title": "CancelamentoIn",
-        "description": "Pedido de cancelamento da NFS-e."
-      },
       "CancelamentoOut": {
         "properties": {
           "invoice_id": {
@@ -5654,6 +5768,22 @@
           "chave"
         ],
         "title": "CancelamentoOut"
+      },
+      "CartaCorrecaoIn": {
+        "properties": {
+          "correcao": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 15,
+            "title": "Correcao",
+            "description": "15 a 1000 caracteres (MOC 7.0 §4.10.1)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "correcao"
+        ],
+        "title": "CartaCorrecaoIn"
       },
       "CatalogoOut": {
         "properties": {
@@ -6629,6 +6759,68 @@
         ],
         "title": "EventoIn",
         "description": "Registro de evento do catálogo do leiaute."
+      },
+      "EventoOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "registrado": {
+            "type": "boolean",
+            "title": "Registrado",
+            "description": "true quando o evento está registrado no autorizador"
+          },
+          "ja_estava_registrado": {
+            "type": "boolean",
+            "title": "Ja Estava Registrado",
+            "description": "true quando o autorizador respondeu 573 (duplicidade)",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "tipo_evento",
+          "sequencia",
+          "cstat",
+          "registrado"
+        ],
+        "title": "EventoOut"
       },
       "EventoParceiroOut": {
         "properties": {
@@ -9493,6 +9685,32 @@
         ],
         "title": "WebhookConfigOut"
       },
+      "app__api__v1__emissoes__CancelamentoIn": {
+        "properties": {
+          "c_motivo": {
+            "type": "string",
+            "title": "C Motivo",
+            "description": "Código do motivo: 1, 2 ou 9 (conforme o leiaute)",
+            "examples": [
+              "1"
+            ]
+          },
+          "x_motivo": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 15,
+            "title": "X Motivo",
+            "description": "Descrição do motivo (15 a 255 caracteres, exigido pelo schema)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "c_motivo",
+          "x_motivo"
+        ],
+        "title": "CancelamentoIn",
+        "description": "Pedido de cancelamento da NFS-e."
+      },
       "app__api__v1__nfe_documentos__DocumentoOut": {
         "properties": {
           "chave": {
@@ -9579,6 +9797,22 @@
         ],
         "title": "DocumentoOut",
         "description": "Um documento como o painel precisa: identificação, desfecho e prova de autorização."
+      },
+      "app__api__v1__nfe_eventos__CancelamentoIn": {
+        "properties": {
+          "justificativa": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 15,
+            "title": "Justificativa",
+            "description": "15 a 255 caracteres (MOC 7.0 §4.9.1) — vai inteira para a SEFAZ"
+          }
+        },
+        "type": "object",
+        "required": [
+          "justificativa"
+        ],
+        "title": "CancelamentoIn"
       },
       "app__mdfe__schemas__EmitenteIn": {
         "properties": {

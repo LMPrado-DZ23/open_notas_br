@@ -117,6 +117,19 @@ class TestRotas:
         assert "cursor=abc" in url
         assert "apenas_autorizados=true" in url
 
+    def test_cancelar_e_carta_de_correcao(self) -> None:
+        transporte = TransporteFalso(corpo={"cstat": "135", "registrado": True})
+        cliente = _cliente(transporte)
+
+        cliente.cancelar_nfe("5" * 44, "Cliente desistiu da compra")
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith(f"/v1/nfe/{'5' * 44}/cancelar")
+        assert b"justificativa" in transporte.ultima["corpo"]
+
+        cliente.carta_correcao_nfe("5" * 44, "Corrigir o endereco de entrega")
+        assert transporte.ultima["url"].endswith(f"/v1/nfe/{'5' * 44}/carta-correcao")
+        assert b"correcao" in transporte.ultima["corpo"]
+
     def test_danfe_devolve_bytes_de_pdf(self) -> None:
         transporte = TransporteFalso(corpo=b"%PDF-1.7 conteudo")
         pdf = _cliente(transporte).danfe_nfe("5" * 44)
@@ -201,6 +214,8 @@ class TestCoberturaDeRotas:
             "/v1/nfe/recibos/{recibo}": "consultar_recibo",
             "/v1/nfe/{chave}/danfe": "danfe_nfe",
             "/v1/nfe/documentos": "listar_documentos",
+            "/v1/nfe/{chave}/cancelar": "cancelar_nfe",
+            "/v1/nfe/{chave}/carta-correcao": "carta_correcao_nfe",
         }
 
     def test_toda_rota_de_nfe_tem_metodo(self) -> None:

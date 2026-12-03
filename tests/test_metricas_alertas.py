@@ -137,3 +137,15 @@ class TestEndpointMetrics:
             segundo = chamadas["n"]
 
         assert segundo == primeiro, "o segundo scrape dentro de 5 s deve usar o cache"
+
+
+def test_eventos_conta_por_tipo_e_cstat() -> None:
+    """Rótulos fechados: código do evento e `cStat`, sem tenant e sem chave de acesso."""
+    from app.core.metrics import Registro
+
+    metricas = Registro()
+    metricas.registrar_evento(tipo="110111", cstat="135")
+    metricas.registrar_evento(tipo="110111", cstat="135")
+    metricas.registrar_evento(tipo="110110", cstat="573")
+
+    assert metricas.eventos() == {("110111", "135"): 2, ("110110", "573"): 1}

@@ -234,6 +234,30 @@ class Cliente:
         """`POST /v1/nfe/recibos/{recibo}` — desfecho do lote assíncrono (`105`)."""
         return self._json(self._pedir("POST", f"/v1/nfe/recibos/{recibo}?uf={uf}"))
 
+    def cancelar_nfe(self, chave: str, justificativa: str) -> dict[str, Any]:
+        """`POST /v1/nfe/{chave}/cancelar` — evento 110111 (MOC §4.9.1).
+
+        `cStat 573` volta com `ja_estava_registrado: true`: a nota já estava cancelada. Isso é **sucesso**,
+        não erro — repetir o cancelamento não cria evento novo.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v1/nfe/{chave}/cancelar",
+                corpo={"justificativa": justificativa},
+            )
+        )
+
+    def carta_correcao_nfe(self, chave: str, correcao: str) -> dict[str, Any]:
+        """`POST /v1/nfe/{chave}/carta-correcao` — evento 110110 (MOC §4.10.1)."""
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v1/nfe/{chave}/carta-correcao",
+                corpo={"correcao": correcao},
+            )
+        )
+
     def danfe_nfe(self, chave: str) -> bytes:
         """`GET /v1/nfe/{chave}/danfe` — PDF (só documento autorizado)."""
         resposta = self._pedir("GET", f"/v1/nfe/{chave}/danfe")

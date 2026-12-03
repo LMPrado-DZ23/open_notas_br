@@ -73,6 +73,7 @@ class Registro:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._series: dict[tuple[str, str, str], _Serie] = defaultdict(_Serie)
+        self._eventos: dict[tuple[str, str], int] = defaultdict(int)
         self._emissoes: dict[tuple[str, str], int] = defaultdict(int)
 
     def observar(self, *, metodo: str, rota: str, status: int, segundos: float) -> None:
@@ -90,6 +91,20 @@ class Registro:
         chave = (autorizador or "desconhecido", resultado or "desconhecido")
         with self._lock:
             self._emissoes[chave] += 1
+
+    def registrar_evento(self, *, tipo: str, cstat: str) -> None:
+        """Conta eventos de NF-e por tipo e `cStat`.
+
+        Rótulos fechados: `tipo` é código oficial (`110111`, `110110`) e `cstat` é código do leiaute — sem
+        chave de acesso, sem tenant.
+        """
+        chave = (tipo or "desconhecido", cstat or "desconhecido")
+        with self._lock:
+            self._eventos[chave] += 1
+
+    def eventos(self) -> dict[tuple[str, str], int]:
+        with self._lock:
+            return dict(self._eventos)
 
     def emissoes(self) -> dict[tuple[str, str], int]:
         with self._lock:
