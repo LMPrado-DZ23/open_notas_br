@@ -68,6 +68,13 @@ ROTAS_COM_METODO = {
     "/v1/nfe/{chave}/danfe": ("danfeNfe", "/v1/nfe/${encodeURIComponent(chave)}/danfe"),
     "/v1/nfe/documentos": ("listarDocumentos", "/v1/nfe/documentos"),
     "/v1/nfe/inutilizacao": ("inutilizarNumeracao", "/v1/nfe/inutilizacao"),
+    "/v1/cadastro/credenciamento": ("ufsCredenciamento", "/v1/cadastro/credenciamento"),
+    "/v1/cadastro/credenciamento/{uf}": (
+        "roteiroCredenciamento",
+        "/v1/cadastro/credenciamento/${encodeURIComponent(uf)}",
+    ),
+    "/v1/cadastro/nfse/cobertura": ("coberturaNfse", "/v1/cadastro/nfse/cobertura"),
+    "/v1/cadastro/nfse/municipios": ("municipiosNfse", "/v1/cadastro/nfse/municipios"),
     "/v1/tributario/calcular": ("calcularTributo", "/v1/tributario/calcular"),
     "/v1/tributario/codigos/{grupo}": (
         "codigosFiscais",

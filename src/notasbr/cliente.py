@@ -178,6 +178,41 @@ class Cliente:
             raise ErroDeRede("resposta JSON não é um objeto")
         return dados
 
+    # --- cadastro -------------------------------------------------------------------------------
+
+    def roteiro_credenciamento(self, uf: str, documento: str = "55") -> dict[str, Any]:
+        """`GET /v1/cadastro/credenciamento/{uf}` — passo a passo da UF para um documento.
+
+        `conferido: false` significa roteiro **genérico**: a tela deve avisar que o procedimento da UF não foi
+        confirmado. `exige_acao_da_software_house: true` (PR, SC e PA) significa que a ação é da software house,
+        não do cliente.
+        """
+        return self._json(
+            self._pedir("GET", f"/v1/cadastro/credenciamento/{uf}?documento={documento}")
+        )
+
+    def ufs_credenciamento(self) -> list[dict[str, Any]]:
+        """`GET /v1/cadastro/credenciamento` — UFs com roteiro próprio e estado de cada uma."""
+        dados = json.loads(self._pedir("GET", "/v1/cadastro/credenciamento").corpo.decode("utf-8"))
+        if not isinstance(dados, list):
+            raise ErroDeRede("a API respondeu sem lista de UFs")
+        return [dict(item) for item in dados]
+
+    def cobertura_nfse(self) -> dict[str, Any]:
+        """`GET /v1/cadastro/nfse/cobertura` — quantos municípios o padrão nacional atende."""
+        return self._json(self._pedir("GET", "/v1/cadastro/nfse/cobertura"))
+
+    def municipios_nfse(self, uf: str, limite: int = 50) -> list[dict[str, Any]]:
+        """`GET /v1/cadastro/nfse/municipios` — municípios da UF, priorizados por adesão e população."""
+        dados = json.loads(
+            self._pedir(
+                "GET", f"/v1/cadastro/nfse/municipios?uf={uf}&limite={limite}"
+            ).corpo.decode("utf-8")
+        )
+        if not isinstance(dados, list):
+            raise ErroDeRede("a API respondeu sem lista de municípios")
+        return [dict(item) for item in dados]
+
     # --- tributário -----------------------------------------------------------------------------
 
     def calcular_tributo(

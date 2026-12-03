@@ -38,5 +38,6 @@ __all__ = [
     "roteiro",
     "total",
     "ufs",
+    "ufs_com_roteiro",
     "ufs_conferidas",
 ]

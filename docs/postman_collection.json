@@ -308,6 +308,130 @@
       ]
     },
     {
+      "name": "cadastro",
+      "item": [
+        {
+          "name": "Lista as UFs com roteiro próprio e o estado de cada uma",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/cadastro/credenciamento",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cadastro",
+                "credenciamento"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Passo a passo de credenciamento da UF para um documento",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/cadastro/credenciamento/{uf}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cadastro",
+                "credenciamento",
+                "{uf}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cobertura da NFS-e nacional: quantos municípios o padrão atende",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/cadastro/nfse/cobertura",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cadastro",
+                "nfse",
+                "cobertura"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Municípios de uma UF, priorizados por adesão ao padrão nacional e população",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/cadastro/nfse/municipios",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cadastro",
+                "nfse",
+                "municipios"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
       "name": "certificados",
       "item": [
         {
