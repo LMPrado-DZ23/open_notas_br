@@ -116,7 +116,7 @@ class TestAutorizacao:
 
         assert resposta.status_code == 504, resposta.text
         assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
-        assert "protCTe" in resposta.json()["detail"]
+        assert "sem protocolo" in resposta.json()["detail"]
 
     async def test_rejeicao_persiste_motivo_e_nao_autoriza(
         self, cliente, tenant_pronto, endpoint_cte, transporte_falso, sessao_db

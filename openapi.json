@@ -5442,7 +5442,68 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CTeEmitidoOut"
+                  "$ref": "#/components/schemas/DocumentoEmitidoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transportes/mdfe/emitir": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Emite MDF-e: gera, assina, valida, transmite e persiste o protocolo",
+        "operationId": "emitir_mdfe_v1_transportes_mdfe_emitir_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MDFeTransmissaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoEmitidoOut"
                 }
               }
             }
@@ -5949,57 +6010,6 @@
         ],
         "title": "Body_gerar_representacao_v1_representacoes_post"
       },
-      "CTeEmitidoOut": {
-        "properties": {
-          "chave": {
-            "type": "string",
-            "title": "Chave"
-          },
-          "cstat": {
-            "type": "string",
-            "title": "Cstat"
-          },
-          "motivo": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Motivo"
-          },
-          "protocolo": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Protocolo"
-          },
-          "autorizado": {
-            "type": "boolean",
-            "title": "Autorizado",
-            "description": "true só com cStat 100/150 e protCTe gravado"
-          },
-          "em_processamento": {
-            "type": "boolean",
-            "title": "Em Processamento",
-            "default": false
-          }
-        },
-        "type": "object",
-        "required": [
-          "chave",
-          "cstat",
-          "autorizado"
-        ],
-        "title": "CTeEmitidoOut"
-      },
       "CTeIn": {
         "properties": {
           "numero": {
@@ -6201,8 +6211,7 @@
           "rntrc",
           "chaves_documentos"
         ],
-        "title": "CTeTransmissaoIn",
-        "description": "CT-e para transmissão: o payload de geração mais o ambiente."
+        "title": "CTeTransmissaoIn"
       },
       "CalculoIn": {
         "properties": {
@@ -6850,6 +6859,57 @@
           "nome"
         ],
         "title": "DestinatarioIn"
+      },
+      "DocumentoEmitidoOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "autorizado": {
+            "type": "boolean",
+            "title": "Autorizado",
+            "description": "true só com cStat 100/150 e protocolo gravado"
+          },
+          "em_processamento": {
+            "type": "boolean",
+            "title": "Em Processamento",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "cstat",
+          "autorizado"
+        ],
+        "title": "DocumentoEmitidoOut"
       },
       "EmissaoDetalheOut": {
         "properties": {
@@ -8374,6 +8434,111 @@
           "descargas"
         ],
         "title": "MDFeIn"
+      },
+      "MDFeTransmissaoIn": {
+        "properties": {
+          "numero": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Numero"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie"
+          },
+          "chave": {
+            "type": "string",
+            "maxLength": 44,
+            "minLength": 44,
+            "pattern": "^\\d{44}$",
+            "title": "Chave"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/app__mdfe__schemas__EmitenteIn"
+          },
+          "uf_inicio": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Uf Inicio"
+          },
+          "uf_fim": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Uf Fim"
+          },
+          "municipios_carregamento": {
+            "items": {
+              "$ref": "#/components/schemas/MunicipioCarregamentoIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Municipios Carregamento"
+          },
+          "valor_carga": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Carga"
+          },
+          "peso": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Peso"
+          },
+          "data_emissao": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Data Emissao"
+          },
+          "descargas": {
+            "items": {
+              "$ref": "#/components/schemas/DescargaIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Descargas"
+          },
+          "ambiente": {
+            "type": "string",
+            "pattern": "^(homologacao|producao)$",
+            "title": "Ambiente",
+            "description": "produção exige autorização escrita do dono (A6)",
+            "default": "homologacao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "numero",
+          "serie",
+          "chave",
+          "emitente",
+          "uf_inicio",
+          "uf_fim",
+          "municipios_carregamento",
+          "valor_carga",
+          "peso",
+          "data_emissao",
+          "descargas"
+        ],
+        "title": "MDFeTransmissaoIn"
       },
       "MunicipioCarregamentoIn": {
         "properties": {
