@@ -156,6 +156,8 @@ class ResultadoInutilizacao:
     motivo: str | None
     protocolo: str | None
     homologada: bool = False
+    #: O `retInutNFe` recebido, serializado: é o documento que prova o desfecho.
+    xml_retorno: bytes | None = None
 
 
 def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoInutilizacao:
@@ -187,6 +189,7 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoInutilizacao:
         motivo=texto("./nfe:infInut/nfe:xMotivo"),
         protocolo=texto("./nfe:infInut/nfe:nProt"),
         homologada=cstat == CSTAT_HOMOLOGADA,
+        xml_retorno=etree.tostring(raiz, encoding="utf-8"),
     )
 
 

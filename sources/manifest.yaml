@@ -388,6 +388,23 @@ fontes:
     versao_declarada: "4.00"
     status_coleta: coletado
 
+  - id: F-IBGE-UF
+    requisito: [REQ-2]
+    orgao: ibge
+    titulo: "Unidades da Federação com código IBGE e sigla"
+    url_pagina: "https://servicodados.ibge.gov.br/api/docs/localidades"
+    url_arquivo: "https://servicodados.ibge.gov.br/api/v1/localidades/estados"
+    arquivo: data/ibge_ufs.json
+    bytes: 2106
+    sha256: 639efe79f5d0e4847db64da7ee0f7495e4deb696a6a878732af5c1df633ca7a6
+    data_acesso: "2026-12-02"
+    versao_declarada: "API de localidades do IBGE (resposta de 2026-12-02)"
+    conteudo: "27 UFs com codigo (IBGE), sigla e nome"
+    status_coleta: coletado
+    limitacao: >
+      A resposta da API não traz número de versão. O hash do arquivo é o que fixa o conteúdo; a data de acesso
+      registra quando foi obtido.
+
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"
@@ -411,3 +428,18 @@ nao_encontrado:
     onde_procurei:
       - "páginas de documentação técnica da NFS-e"
     resultado: "não localizado nesta execução"
+  - requisito: REQ-2
+    procurado: "schemas de distribuicao DF-e (distDFeInt / retDistDFeInt v1.01)"
+    onde_procurei:
+      - "https://dfe-portal.svrs.rs.gov.br/Schemas/PRNFE/distDFeInt_v1.01.xsd"
+      - "https://dfe-portal.svrs.rs.gov.br/Schemas/PRNFE/retDistDFeInt_v1.01.xsd"
+      - "https://dfe-portal.svrs.rs.gov.br/Schemas/PRNFE/leiauteDistDFeInt_v1.01.xsd"
+      - "https://dfe-portal.svrs.rs.gov.br/Schemas/PL_009_V4/distDFeInt_v1.01.xsd"
+      - "https://dfe-portal.svrs.rs.gov.br/Schemas/AN/distDFeInt_v1.01.xsd"
+      - "https://dfe-portal.svrs.rs.gov.br/nfe/Documentos"
+      - "pacote oficial 010d v1.03 (26 arquivos) — sem pasta de distribuicao"
+    resultado: >
+      nao localizado em 2026-12-02: os quatro caminhos de schema responderam 404, o pacote 010d nao traz a
+      distribuicao, e a pagina /nfe/Documentos monta os links por JavaScript (HTML sem href para pacote).
+      Nenhum codigo de DF-e foi escrito: a celula fica IMPLEMENTATION_PENDING com FONTE_OFICIAL_INDISPONIVEL
+      ate o dono fornecer o pacote (D16).

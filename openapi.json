@@ -3774,6 +3774,67 @@
         }
       }
     },
+    "/v1/nfe/inutilizacao": {
+      "post": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Inutiliza faixa de numeração de NF-e (transmite ao autorizador)",
+        "operationId": "inutilizar_numeracao_v1_nfe_inutilizacao_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InutilizacaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InutilizacaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfe/recibos/{recibo}": {
       "post": {
         "tags": [
@@ -6976,6 +7037,143 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "InutilizacaoIn": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Uf",
+            "description": "sigla da UF do emitente (ex.: GO)"
+          },
+          "ano": {
+            "type": "string",
+            "maxLength": 4,
+            "minLength": 2,
+            "title": "Ano",
+            "description": "ano da numeração (ex.: 26)"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie"
+          },
+          "numero_inicial": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Numero Inicial"
+          },
+          "numero_final": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Numero Final"
+          },
+          "justificativa": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 15,
+            "title": "Justificativa"
+          },
+          "modelo": {
+            "type": "string",
+            "pattern": "^(55|65)$",
+            "title": "Modelo",
+            "default": "55"
+          },
+          "ambiente": {
+            "type": "string",
+            "pattern": "^(homologacao|producao)$",
+            "title": "Ambiente",
+            "description": "produção exige autorização escrita do dono (A6); o padrão é homologação",
+            "default": "homologacao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uf",
+          "ano",
+          "serie",
+          "numero_inicial",
+          "numero_final",
+          "justificativa"
+        ],
+        "title": "InutilizacaoIn"
+      },
+      "InutilizacaoOut": {
+        "properties": {
+          "cuf": {
+            "type": "string",
+            "title": "Cuf"
+          },
+          "ano": {
+            "type": "string",
+            "title": "Ano"
+          },
+          "serie": {
+            "type": "string",
+            "title": "Serie"
+          },
+          "numero_inicial": {
+            "type": "string",
+            "title": "Numero Inicial"
+          },
+          "numero_final": {
+            "type": "string",
+            "title": "Numero Final"
+          },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "homologada": {
+            "type": "boolean",
+            "title": "Homologada",
+            "description": "true só com cStat 102"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cuf",
+          "ano",
+          "serie",
+          "numero_inicial",
+          "numero_final",
+          "homologada"
+        ],
+        "title": "InutilizacaoOut"
       },
       "ItemCarrinho": {
         "properties": {
