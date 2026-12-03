@@ -2594,7 +2594,7 @@ fontes:
     url_arquivo: https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm
     arquivo: sources/oficiais/insumos-2026-12-03/lc-214-2025.htm
     bytes: 5403993
-    sha256: cfb0dd3cb65cb6d63e78a85b296399e70b2e2572cf76429bac9131314e6e3b0d
+    sha256: 147963f5f4f0a74562f7dfc92bf15b360993d5fd999a36506870a213be277aa8
     versao_declarada: >-
       texto compilado vigente em 2026-12-03
     status_coleta: >-
@@ -2605,7 +2605,9 @@ fontes:
       integral a partir de 2033; art. 347 remete a CBS de 2027-2028 a aliquota de referencia reduzida.
     limitacao: >-
       Nao fixa a aliquota da CBS de 2027 em diante nem o IBS de 2026: essas dependem de lei especifica e de
-      resolucao do Senado, e o motor RECUSA calcular nesses casos em vez de supor numero.
+      resolucao do Senado, e o motor RECUSA calcular nesses casos em vez de supor numero. O sha256 e do CONTEUDO
+      com fim de linha normalizado (CRLF -> LF): o git reescreve o fim de linha no checkout e o byte cru diverge
+      entre Windows e Linux - mesma causa ja registrada para data/municipios-nfse.json.
     data_acesso: '2026-12-03'
   - id: F-PL-010H-V1.03
     titulo: Schemas XML NF-e - Pacote de Liberacao 010h v1.03 (NT 2026.006 v1.00, NT 2026.008 v1.01 e NT 2026.005 v1.00)

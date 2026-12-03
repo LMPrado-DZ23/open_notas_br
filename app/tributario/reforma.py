@@ -26,13 +26,19 @@ com multa do destinatário e do fisco.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
 #: Arquivo da lei, para o consumidor conferir a fonte sem sair do repositório.
 ARQUIVO_DA_LEI = "sources/oficiais/insumos-2026-12-03/lc-214-2025.htm"
-SHA256_DA_LEI = "cfb0dd3cb65cb6d63e78a85b296399e70b2e2572cf76429bac9131314e6e3b0d"
+#: Hash sobre o conteúdo com fim de linha **normalizado** (`\\r\\n` -> `\\n`).
+#:
+#: O arquivo foi salvo com CRLF (é o que o Planalto entrega), mas o git pode reescrever o fim de linha no
+#: checkout — o mesmo problema já registrado para `data/municipios-nfse.json`. Comparar o byte cru faria o teste
+#: passar aqui e falhar no CI, como aconteceu; normalizar compara **conteúdo**, que é o que importa.
+SHA256_DA_LEI = "147963f5f4f0a74562f7dfc92bf15b360993d5fd999a36506870a213be277aa8"
 
 
 class AliquotaNaoFixadaEmLei(Exception):
@@ -164,6 +170,14 @@ def vigente_em(competencia: date | int) -> tuple[Aliquota | None, Aliquota | Non
     return cbs, ibs
 
 
+def sha256_da_lei() -> str:
+    """SHA-256 do conteúdo da lei com fim de linha normalizado — é o valor de `SHA256_DA_LEI`."""
+    from pathlib import Path as _Path
+
+    bruto = _Path(ARQUIVO_DA_LEI).read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(bruto).hexdigest()
+
+
 __all__ = [
     "ARQUIVO_DA_LEI",
     "SHA256_DA_LEI",
@@ -172,5 +186,6 @@ __all__ = [
     "aliquota_cbs",
     "aliquota_ibs",
     "ibs_por_ente",
+    "sha256_da_lei",
     "vigente_em",
 ]

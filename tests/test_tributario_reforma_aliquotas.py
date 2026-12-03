@@ -22,6 +22,7 @@ from app.tributario.reforma import (
     aliquota_cbs,
     aliquota_ibs,
     ibs_por_ente,
+    sha256_da_lei,
     vigente_em,
 )
 
@@ -44,10 +45,8 @@ class TestFonte:
         assert Path(ARQUIVO_DA_LEI).is_file()
 
     def test_sha256_confere(self) -> None:
-        import hashlib
-
-        real = hashlib.sha256(Path(ARQUIVO_DA_LEI).read_bytes()).hexdigest()
-        assert real == SHA256_DA_LEI
+        """Compara o conteúdo com fim de linha normalizado: o git pode reescrever CRLF no checkout, o byte cru não."""
+        assert sha256_da_lei() == SHA256_DA_LEI
 
 
 class TestCbs:
