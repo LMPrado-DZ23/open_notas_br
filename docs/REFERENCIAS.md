@@ -1200,3 +1200,26 @@ cookies/Referer); `www.nfe.fazenda.gov.br` responde 404. O handshake TLS conclui
 ambiente para testar mTLS.
 
 Nenhuma dessas referências é **evidência de homologação**: a célula de DF-e segue em `TESTED_LOCAL`.
+
+## 27. Contingência: o que a fonte oficial dá e o que não dá (2026-12-03)
+
+**Oficial, do leiaute** (`leiauteNFe_v4.00.xsd`, `enumeration` de `tpEmis`): 1 Normal; 2 Contingência FS; 3 Regime
+Especial NFF (NT 2021.002); 4 Contingência DPEC; 5 Contingência FSDA; 6 Contingência SVC-AN; 7 Contingência SVC-RS;
+9 Contingência off-line da NFC-e e da NF-e com DANFE Simplificado Tipo 2. O módulo `app/nfe/contingencia.py` fixa
+os códigos e um teste compara o conjunto com o XSD — se o leiaute mudar, o teste quebra.
+
+**Oficial, do portal** (mesma página `76f9367e…` já registrada): seção "Autorizadores em contingência" lista as UFs
+por SVC. Extraído do HTML salvo para `data/contingencia_uf.json`:
+
+| SVC | UFs | Quantas |
+|---|---|---|
+| **SVC-AN** | AC, AL, AP, CE, DF, ES, MG, PA, PB, PI, RJ, RN, RO, RR, RS, SC, SE, SP, TO | 19 |
+| **SVC-RS** | AM, BA, GO, MA, MS, MT, PE, PR | 8 |
+
+**Não disponível:** o schema do evento **EPEC** (`e110140`) não está nos pacotes recebidos (que trazem 110001,
+110300 e 412140) nem nas varreduras feitas. Sem ele não há campo nem ordem oficiais para emitir EPEC — e inventar
+seria pior do que não ter. Registrado como **D28**.
+
+Consequência para a matriz: a célula de contingência da NF-e sai de `NOT_STARTED` para **`IN_PROGRESS`** —
+classificação dos modos e roteamento UF → SVC implementados e testados; **emissão em contingência não**. Nenhum
+modo além do normal está `disponivel=True`, e o motivo aparece em texto para a tela.

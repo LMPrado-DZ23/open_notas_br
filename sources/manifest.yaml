@@ -2646,3 +2646,14 @@ nao_encontrado:
       distribuicao, e a pagina /nfe/Documentos monta os links por JavaScript (HTML sem href para pacote).
       Nenhum codigo de DF-e foi escrito: a celula fica IMPLEMENTATION_PENDING com FONTE_OFICIAL_INDISPONIVEL
       ate o dono fornecer o pacote (D16).
+  - requisito: REQ-20
+    procurado: "schema do evento EPEC (tpEvento 110140) para contingencia DPEC"
+    onde_procurei:
+      - "src/notasbr/schemas/nfe-evento-1.00/ (pacote do dono: so 110001, 110300 e 412140)"
+      - "src/notasbr/schemas/nfe-manifestacao-1.00/ (nao tem EPEC)"
+      - "sources/oficiais/insumos-2026-12-03/ (varredura por nome de arquivo)"
+    resultado: >
+      O leiaute do EPEC nao esta nos pacotes recebidos. Sem o XSD do evento nao ha campo, ordem nem validacao
+      oficiais para emitir EPEC, e inventar isso violaria a regra A4. A contingen cia SVC-AN/SVC-RS (mapa UF ->
+      autorizador) e o que da para fazer com fonte oficial disponivel: o mapa veio da pagina do portal NF-e.
+    encaminhamento: "D28 em DEPENDENCIAS-DO-DONO: pacote de schemas do EPEC (e110140)."
