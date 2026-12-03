@@ -1,0 +1,83 @@
+# Webhooks — contrato para quem integra
+
+O motor entrega eventos fiscais por HTTP POST assinado. **Verifique a assinatura**: sem isso, qualquer um que
+descubra a URL pode forjar "nota autorizada".
+
+## Padrão
+
+Seguimos o **Standard Webhooks** (https://www.standardwebhooks.com). Se você já usa uma biblioteca que verifica
+esse padrão, não precisa escrever verificador.
+
+| Cabeçalho | Conteúdo |
+|---|---|
+| `webhook-id` | identificador único da entrega (use para deduplicar) |
+| `webhook-timestamp` | segundos desde 1970, em UTC |
+| `webhook-signature` | uma ou mais assinaturas `v1,<base64>`, separadas por **espaço** |
+| `webhook-event` | tipo do evento (ex.: `nfe.autorizada`) |
+
+**Mensagem assinada:** `"{webhook-id}.{webhook-timestamp}.{corpo}"` — exatamente os bytes do corpo recebido.
+
+**Chave:** o segredo tem o formato `whsec_<base64>`; a chave HMAC é o base64 decodificado.
+
+```
+assinatura = base64( HMAC-SHA256( chave, f"{id}.{timestamp}.{corpo}" ) )
+```
+
+## Verificação, em ordem
+
+1. leia `webhook-id`, `webhook-timestamp` e `webhook-signature`;
+2. **rejeite** se `|agora − timestamp| > 300` segundos — isso é replay, não atraso;
+3. calcule a assinatura com o seu segredo e compare com **tempo constante** (não use `==`);
+4. **deduplique** por `webhook-id`: a entrega é *at least once*.
+
+Recusar replay é obrigatório: sem a checagem de tempo, um corpo válido capturado pode ser reenviado para sempre,
+porque a assinatura continuaria correta.
+
+## Rotação de segredo (janela de 72h)
+
+Quando o segredo é rotacionado, durante **72 horas** o motor assina com o **novo e o antigo** (duas entradas em
+`webhook-signature`). Aceite qualquer uma delas nesse período; depois da janela, só o novo vale.
+
+Sem a janela, rotacionar derruba a integração no minuto da troca. Com janela infinita, o segredo vazado continua
+válido para sempre. 72h é o meio-termo.
+
+## Respostas e retentativa
+
+| Sua resposta | O que o motor faz |
+|---|---|
+| `2xx` | entrega concluída |
+| `408`, `429`, `5xx` | retenta com backoff exponencial até o limite, depois DLQ |
+| outro `4xx` | **não retenta** — a recusa é do pedido, não indisponibilidade; vai para DLQ |
+
+Responda rápido: processe depois de responder. Timeout é tratado como falha transitória.
+
+## Compatibilidade
+
+Durante a transição, o mesmo POST traz também o cabeçalho legado `X-Notasbr-Signature: t=...,v1=<hmac-hex>`
+(mensagem `"{timestamp}.{corpo}"`), que será removido. **Novos integradores devem usar apenas o padrão.** A
+decisão e o plano de remoção estão na ADR-012 em `docs/DECISOES.md`.
+
+## Exemplo (Python, sem biblioteca)
+
+```python
+import base64, hashlib, hmac, time
+
+
+def confere(
+    segredo: str, corpo: bytes, cabecalho: dict[str, str], agora: int | None = None
+) -> bool:
+    chave = base64.b64decode(segredo.removeprefix("whsec_"))
+    momento = int(cabecalho["webhook-timestamp"])
+    if abs((agora or int(time.time())) - momento) > 300:
+        return False
+    esperado = base64.b64encode(
+        hmac.new(
+            chave, f"{cabecalho['webhook-id']}.{momento}.".encode() + corpo, hashlib.sha256
+        ).digest()
+    ).decode()
+    return any(
+        hmac.compare_digest(esperado, parte.split(",", 1)[1])
+        for parte in cabecalho["webhook-signature"].split(" ")
+        if parte.startswith("v1,")
+    )
+```

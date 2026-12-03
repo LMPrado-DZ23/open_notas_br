@@ -26,6 +26,7 @@ from app.core.crypto import Cofre, aad_do_tenant
 from app.db.models.enums import StatusWebhook
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
+from app.webhooks import standard
 from app.webhooks.assinatura import cabecalhos, gerar_segredo
 
 logger = logging.getLogger(__name__)
@@ -176,8 +177,14 @@ async def entregar(
     import json
 
     corpo = json.dumps(entrega.payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    cabecalho = cabecalhos(segredo, corpo, evento=entrega.tipo_evento, entrega_id=str(entrega.id))
-    entrega.assinatura = cabecalho["X-Notasbr-Signature"].split("v1=")[-1]
+    # Dois conjuntos de cabeçalhos durante a transição: o padrão (novo) e o nosso (legado, ADR-012). O
+    # integrador pode verificar com qualquer um, e o `webhook-signature` é o que fica gravado na entrega.
+    legado = cabecalhos(segredo, corpo, evento=entrega.tipo_evento, entrega_id=str(entrega.id))
+    padrao = standard.cabecalhos(
+        standard.de_bytes(segredo), corpo, entrega_id=str(entrega.id), evento=entrega.tipo_evento
+    )
+    cabecalho = {**legado, **padrao}
+    entrega.assinatura = padrao[standard.CABECALHO_ASSINATURA]
 
     proprio = cliente is None
     http = cliente or httpx.AsyncClient(timeout=TIMEOUT_ENTREGA_SEGUNDOS, follow_redirects=False)
