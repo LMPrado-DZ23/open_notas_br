@@ -107,6 +107,7 @@ class ClienteSefaz:
         ns_servico: str | None = None,
         soap_versao: str = "1.2",
         elemento_dados: str | None = None,
+        elemento_servico: str | None = None,
     ) -> RespostaSefaz:
         if not url.startswith("https://"):
             # R3: serviço fiscal em http é dado e credencial em texto claro.
@@ -117,6 +118,7 @@ class ClienteSefaz:
             ns_servico=ns_servico,
             soap_versao=soap_versao,
             elemento_dados=elemento_dados,
+            elemento_servico=elemento_servico,
         )
 
         try:

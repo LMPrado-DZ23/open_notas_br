@@ -475,16 +475,26 @@ _CELULAS_NFE = (
     _c(
         "NF-e (55)",
         "manifestação do destinatário",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CREDENCIAMENTO,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.CERTIFICADO_A1,
+        evidencia="tests/test_nfe_manifestacao_rota.py",
+        nota=(
+            "4 eventos (210200/210210/210220/210240) com o mapa do XSD oficial, assinatura por evento, rota e "
+            "persistência; falta A1 ICP-Brasil para transmitir. Endpoint do AN confirmado na página oficial"
+        ),
     ),
     _c(
         "NF-e (55)",
         "distribuição DF-e",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CREDENCIAMENTO,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.CERTIFICADO_A1,
+        evidencia="tests/test_nfe_dfe_servico.py",
+        nota=(
+            "distNSU/consNSU/consChNFe, docZip com teto de descompressão, dedup por NSU e controle de NSU; "
+            "namespace/SOAPAction por referências de terceiro corroboradas (D27-A aberto); WSDL oficial 403"
+        ),
     ),
     _c(
         "NF-e (55)",

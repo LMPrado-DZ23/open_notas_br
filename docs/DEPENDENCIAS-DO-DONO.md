@@ -89,7 +89,10 @@ produção **autorizada por escrito**.
 | D20 | **Tecnologia e contas de loja** do app (F22) | F22 | PWA sobre o painel já é possível sem decisão; app nativo depende disso |
 | D21 | **Contrato com AC** para revenda de certificado digital (F14) | só a revenda | sem contrato, a funcionalidade não existe e não será anunciada |
 | D22 | **Suporte humano e onboarding fiscal** (operação, não código) | atendimento ao cliente | pode ser combinado com F21 (contador) mas não substitui |
-| D27 | **WSDL do `NFeDistribuicaoDFe`** (namespace, operação e wrapper SOAP) ou uma captura de POST válido | F19/F2 (consultar DF-e pela API) | o portal do Ambiente Nacional responde **403** para requisição de cliente não-browser; o pedido e o retorno já estão implementados e validados no XSD |
+| D27-A | **WSDL oficial do `NFeDistribuicaoDFe`** (ou captura dele feita em máquina com saída liberada) | confirmar namespace, operação, `SOAPAction` e SOAP 1.2 como **contrato oficial** | os hosts do AN (`hom` e `www1`) respondem **403** a cliente automatizado; `www.nfe.fazenda.gov.br` responde 404. Ver `docs/INVESTIGACAO-WSDL-DFE.md` |
+| D27-B | — (concluído) cliente SOAP implementado com o contrato corroborado por NFePHP e Zeus DFe.NET | — | `app/nfe/dfe_servico.py`; falta só a confirmação oficial (D27-A) |
+| D27-C | — (concluído) testes locais com transporte falso, docZip com teto e controle de NSU | — | `tests/test_nfe_dfe_servico.py`, `tests/test_nfe_dfe.py` |
+| D27-D | **certificado A1 ICP-Brasil do emitente** + uma execução autorizada em homologação do AN | validar o contrato de verdade e registrar protocolo | não há A1 no ambiente (inventário de `*.pfx`/`*.p12` só achou CAs de desenvolvimento); homologação exige A6 do dono |
 |---|---|
 | 2026-12-02 | documento criado no F0; D6–D9 separadas de credenciais (são autorizações) |
 

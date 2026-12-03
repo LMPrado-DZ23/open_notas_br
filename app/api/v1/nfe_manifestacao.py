@@ -1,0 +1,213 @@
+"""Rota de manifestação do destinatário: registrar e consultar o histórico.
+
+Por que é uma rota e não parte da emissão: manifestação é sobre nota **de terceiro**, recebida por DF-e. Ela não
+exige que exista `fiscal_document` nosso — e é exatamente por isso que tem tabela própria.
+
+A URL vem da tabela `webservices_sefaz` (`NFeRecepcaoEvento`), a mesma linha que o cancelamento usa. **Sem linha
+na tabela, a rota recusa** com `TRANSMISSAO_NAO_DISPONIVEL`: melhor dizer que não há endpoint cadastrado do que
+inventar host.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Path
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import tenant_atual
+from app.certificates import service as certificados
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.ufs import sigla_de
+from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from app.db.session import get_session
+from app.nfe.manifestacao import DESCRICOES, ErroManifestacao
+from app.nfe.manifestacao_servico import (
+    ManifestacaoRecusada,
+    manifestacoes_da_chave,
+    manifestar,
+)
+from app.nfe.transporte import ErroTransporte, TransporteHTTP, TransporteSOAP
+
+router = APIRouter(prefix="/nfe", tags=["nfe"])
+
+MODELO_NFE = "55"
+TipoManifestacao = Literal["210200", "210210", "210220", "210240"]
+
+
+def obter_transporte() -> TransporteSOAP:
+    """Transporte HTTP real (mTLS). Testes sobrescrevem esta dependência."""
+    return TransporteHTTP()
+
+
+class ManifestacaoIn(BaseModel):
+    tipo: TipoManifestacao = Field(
+        description=(
+            "210200 confirmação da operação; 210210 ciência da operação; "
+            "210220 desconhecimento (exige justificativa); 210240 não realizada (exige justificativa)"
+        )
+    )
+    justificativa: str | None = Field(
+        default=None, max_length=255, description="obrigatória em 210220 e 210240"
+    )
+    ambiente: Literal["1", "2"] = "2"
+
+
+class ManifestacaoOut(BaseModel):
+    chave: str
+    tipo_evento: str
+    descricao: str
+    sequencia: int
+    cstat: str
+    motivo: str | None
+    protocolo: str | None
+    ja_estava_registrada: bool
+
+
+class ManifestacaoRegistradaOut(BaseModel):
+    chave: str
+    tipo_evento: str
+    sequencia: int
+    cstat: str
+    motivo: str | None
+    protocolo: str | None
+    registrada_em: datetime
+
+
+class HistoricoOut(BaseModel):
+    chave: str
+    manifestacoes: list[ManifestacaoRegistradaOut]
+
+
+async def _url_evento(db: AsyncSession, *, uf: str, ambiente: str) -> str:
+    url = await db.scalar(
+        select(WebserviceSefaz.url).where(
+            WebserviceSefaz.modelo == MODELO_NFE,
+            WebserviceSefaz.uf == uf,
+            WebserviceSefaz.ambiente == ambiente,
+            WebserviceSefaz.servico == ServicoSefaz.NFE_RECEPCAO_EVENTO,
+        )
+    )
+    if url is None:
+        raise ErroDeCliente(
+            CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+            detalhe=(
+                f"sem endpoint de eventos de NF-e cadastrado para {uf} no ambiente {ambiente}: "
+                "a manifestação não é enviada para host inventado"
+            ),
+        )
+    return url
+
+
+def _chave_valida(chave: str) -> str:
+    if len(chave) != 44 or not chave.isdigit():
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe="chave de acesso deve ter 44 dígitos"
+        )
+    return chave
+
+
+@router.post(
+    "/{chave}/manifestar",
+    response_model=ManifestacaoOut,
+    summary="Manifesta ao autorizador uma NF-e recebida (ciência, confirmação, desconhecimento, não realizada)",
+)
+async def manifestar_chave(
+    pedido: ManifestacaoIn,
+    chave: str = Path(min_length=44, max_length=44),
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> ManifestacaoOut:
+    _chave_valida(chave)
+
+    registro_certificado = await certificados.ativo(db, tenant.id)
+    if registro_certificado is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="nenhum certificado A1 ativo: a manifestação é assinada pelo destinatário",
+        )
+    certificado = await certificados.abrir_para_uso(db, registro_certificado, operacao="assinatura")
+    cnpj = getattr(certificado, "cnpj", None)
+    if not cnpj:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="certificado sem CNPJ no titular: não há destinatário para manifestar",
+        )
+
+    url = await _url_evento(db, uf=sigla_de(chave[:2]), ambiente=pedido.ambiente)
+
+    try:
+        resultado = await manifestar(
+            db,
+            tenant_id=tenant.id,
+            chave=chave,
+            tipo=pedido.tipo,
+            cnpj=cnpj,
+            url=url,
+            ambiente=pedido.ambiente,
+            certificado=certificado,
+            transporte=transporte,
+            justificativa=pedido.justificativa,
+        )
+    except ErroManifestacao as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    except ManifestacaoRecusada as exc:
+        # Recusa do autorizador: 422 com o `cStat` dele. Nem 500 (não é falha nossa) nem 5xx de
+        # indisponibilidade (o autorizador respondeu, e responder "volte depois" esconderia o motivo).
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"autorizador recusou a manifestação: {exc.cstat} {exc.motivo or ''}".strip(),
+        ) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"falha de transporte ao manifestar: {exc}",
+        ) from exc
+
+    return ManifestacaoOut(
+        chave=resultado.chave,
+        tipo_evento=resultado.tipo_evento,
+        descricao=DESCRICOES[resultado.tipo_evento],
+        sequencia=resultado.sequencia,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        protocolo=resultado.protocolo,
+        ja_estava_registrada=resultado.ja_estava_registrada,
+    )
+
+
+@router.get(
+    "/{chave}/manifestacoes",
+    response_model=HistoricoOut,
+    summary="Histórico de manifestações registradas do tenant para a chave",
+)
+async def historico(
+    chave: str = Path(min_length=44, max_length=44),
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> HistoricoOut:
+    _chave_valida(chave)
+    registros = await manifestacoes_da_chave(db, tenant.id, chave)
+    return HistoricoOut(
+        chave=chave,
+        manifestacoes=[
+            ManifestacaoRegistradaOut(
+                chave=registro.chave,
+                tipo_evento=registro.tipo_evento,
+                sequencia=registro.sequencia,
+                cstat=registro.cstat,
+                motivo=registro.motivo,
+                protocolo=registro.protocolo,
+                registrada_em=registro.created_at,
+            )
+            for registro in registros
+        ],
+    )
+
+
+__all__ = ["HistoricoOut", "ManifestacaoIn", "ManifestacaoOut", "obter_transporte", "router"]

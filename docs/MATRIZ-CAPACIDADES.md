@@ -12,16 +12,17 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 3 |
-| implementacao | `IMPLEMENTED` | 49 |
+| implementacao | `IMPLEMENTED` | 51 |
 | implementacao | `NOT_APPLICABLE` | 10 |
-| implementacao | `NOT_STARTED` | 40 |
+| implementacao | `NOT_STARTED` | 38 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 53 |
+| validacao | `NONE` | 51 |
 | validacao | `TESTED_INTEGRATION` | 19 |
-| validacao | `TESTED_LOCAL` | 24 |
+| validacao | `TESTED_LOCAL` | 26 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 1 |
+| dependencia | `CERTIFICADO_A1` | 2 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
-| dependencia | `CREDENCIAMENTO` | 28 |
+| dependencia | `CREDENCIAMENTO` | 26 |
 | dependencia | `CSC` | 9 |
 | dependencia | `NONE` | 52 |
 
@@ -86,8 +87,8 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | cancelamento | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_eventos_transmissao.py`](../tests/test_nfe_eventos_transmissao.py) | evento 110111 com campos da MOC 7.0 §4.9.1, envelope validado no XSD oficial; HOMOLOGATED depende de credenciamento (D2) |
 | carta de correção | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_eventos_transmissao.py`](../tests/test_nfe_eventos_transmissao.py) | evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; HOMOLOGATED depende de credenciamento (D2) |
 | inutilização | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_inutilizacao_rota.py`](../tests/test_nfe_inutilizacao_rota.py) | rota com faixa única no banco, cUF pela tabela do IBGE e 102/256 tratados; HOMOLOGATED depende de credenciamento (D2) |
-| manifestação do destinatário | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| distribuição DF-e | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| manifestação do destinatário | `IMPLEMENTED` | `TESTED_LOCAL` | `CERTIFICADO_A1` | [`tests/test_nfe_manifestacao_rota.py`](../tests/test_nfe_manifestacao_rota.py) | 4 eventos (210200/210210/210220/210240) com o mapa do XSD oficial, assinatura por evento, rota e persistência; falta A1 ICP-Brasil para transmitir. Endpoint do AN confirmado na página oficial |
+| distribuição DF-e | `IMPLEMENTED` | `TESTED_LOCAL` | `CERTIFICADO_A1` | [`tests/test_nfe_dfe_servico.py`](../tests/test_nfe_dfe_servico.py) | distNSU/consNSU/consChNFe, docZip com teto de descompressão, dedup por NSU e controle de NSU; namespace/SOAPAction por referências de terceiro corroboradas (D27-A aberto); WSDL oficial 403 |
 | contingência | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  | SVC/EPEC dependem de fonte oficial e de transmissão |
 | representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
 | armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |

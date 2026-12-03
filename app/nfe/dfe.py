@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import base64
 import binascii
-import gzip
+import zlib
 from dataclasses import dataclass
 
 from lxml import etree
@@ -33,6 +33,9 @@ VERSAO = "1.01"
 CSTAT_SEM_DOCUMENTO = "137"
 CSTAT_COM_DOCUMENTO = "138"
 CSTAT_CONSUMO_INDEVIDO = "656"
+#: Tetos de segurança do `docZip` — operacionais deste motor, não do leiaute.
+MAX_DOCZIP_B64 = 8 * 1024 * 1024
+MAX_DOCZIP_BYTES = 4 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,16 +166,43 @@ def _raiz(dados: bytes | etree._Element) -> etree._Element:
     return internos[0]
 
 
-def descomprimir_doc_zip(conteudo: str) -> bytes:
-    """`docZip` = base64 de gzip. Erro aqui é dado corrompido, não "sem documento"."""
+def descomprimir_doc_zip(
+    conteudo: str, *, max_bytes: int = MAX_DOCZIP_BYTES, max_entrada: int = MAX_DOCZIP_B64
+) -> bytes:
+    """`docZip` = base64 de gzip, **com teto de descompressão**.
+
+    `gzip.decompress` sem limite é bomba de descompressão: alguns KB viram gigabytes e derrubam o processo antes
+    de qualquer validação. Aqui a saída é lida em blocos por `zlib.decompressobj`, que para no teto.
+
+    Os limites são **operacionais deste motor**, não do leiaute: 8 MB de base64 e 4 MB de XML descomprimido —
+    acima do maior `procNFe` plausível e muito abaixo de qualquer coisa que ameace a memória.
+    """
+    if len(conteudo) > max_entrada:
+        raise ErroValidacaoNFe(
+            f"docZip com {len(conteudo)} caracteres excede o limite de {max_entrada}"
+        )
     try:
         bruto = base64.b64decode(conteudo, validate=True)
     except (binascii.Error, ValueError) as exc:
         raise ErroValidacaoNFe("docZip não é base64 válido") from exc
+
+    descompressor = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    saida = bytearray()
+    pendente = bruto
     try:
-        return gzip.decompress(bruto)
-    except (OSError, EOFError) as exc:
+        while pendente:
+            pedaco = descompressor.decompress(pendente, max_bytes + 1 - len(saida))
+            saida.extend(pedaco)
+            if len(saida) > max_bytes:
+                raise ErroValidacaoNFe(f"docZip descomprime acima do limite de {max_bytes} bytes")
+            pendente = descompressor.unconsumed_tail
+            if descompressor.eof:
+                break
+    except zlib.error as exc:
         raise ErroValidacaoNFe("docZip não é gzip válido") from exc
+    if not descompressor.eof:
+        raise ErroValidacaoNFe("docZip truncado: o fluxo gzip não terminou")
+    return bytes(saida)
 
 
 def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoDistDFe:
@@ -229,6 +259,8 @@ __all__ = [
     "CSTAT_COM_DOCUMENTO",
     "CSTAT_CONSUMO_INDEVIDO",
     "CSTAT_SEM_DOCUMENTO",
+    "MAX_DOCZIP_B64",
+    "MAX_DOCZIP_BYTES",
     "DocumentoDFe",
     "ResultadoDistDFe",
     "descomprimir_doc_zip",

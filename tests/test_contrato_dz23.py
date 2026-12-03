@@ -27,7 +27,9 @@ WEBHOOK_TS = RAIZ / "clients" / "typescript" / "src" / "webhook.ts"
 EXEMPLO_PY = RAIZ / "examples" / "webhook_verificacao.py"
 
 #: Nomes de método que não podem existir enquanto a rota não existir.
-PROIBIDOS = ("emitirNfce", "cartaCorrecao", "inutilizar", "manifestar")
+# `manifestar` saiu daqui quando a rota passou a existir (`POST /v1/nfe/{chave}/manifestar`). O que sobra
+# continua proibido porque continua sem rota: declarar método que só falha é mentira de contrato.
+PROIBIDOS = ("emitirNfce", "cartaCorrecao", "inutilizar")
 
 
 def _normalizar(caminho: str) -> str:
