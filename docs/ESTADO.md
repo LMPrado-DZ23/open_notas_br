@@ -11,9 +11,9 @@ go-live de `docs/ROADMAP.md` e os próximos passos de `docs/RELATORIO-FINAL.md` 
 
 | Métrica | Valor |
 |---|---|
-| Commit | `1b56e8a` (1b56e8a332aad3d6f1f998e2f58714c96eb6d433) |
+| Commit | `ba13c3f` (ba13c3f692bf033b640c4895c7703c8a18b1da9e) |
 | Data da medição | 2026-12-03 |
-| Testes coletados | 3266 |
+| Testes coletados | 3270 |
 | Rotas na API | 85 |
 | Tabelas ORM | 20 |
 | Migrations | 19 (head `0019`) |

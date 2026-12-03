@@ -46,8 +46,13 @@ class RoteiroUf:
 
     @property
     def conferido(self) -> bool:
-        """`False` quando o roteiro é genérico: a interface precisa avisar."""
+        """`False` quando o roteiro é genérico ou não confirmado: a interface precisa avisar."""
         return self.status == "CONFERIDO"
+
+    @property
+    def exige_acao_da_software_house(self) -> bool:
+        """PR, SC e PA exigem cadastro do sistema/desenvolvedor — ação da DZ23, não do cliente."""
+        return bool(self.exige_cadastro_software)
 
 
 @lru_cache(maxsize=1)
@@ -65,8 +70,15 @@ def _passos_de_documento(dados: dict[str, Any], documento: str) -> tuple[Passo, 
 
 
 def ufs_conferidas() -> tuple[str, ...]:
-    """UFs com roteiro lido na fonte oficial."""
-    return tuple(sorted(_dados()["ufs"]))
+    """UFs cujo roteiro foi **conferido** na fonte oficial.
+
+    `ufs` do arquivo inclui UFs com requisito conhecido mas credenciamento ainda não confirmado (PR, SC e PA,
+    que dependem de ação da DZ23 como software house). Contar todas como "conferidas" faria o onboarding
+    prometer precisão que não temos.
+    """
+    return tuple(
+        sorted(uf for uf, dados in _dados()["ufs"].items() if dados.get("status") == "CONFERIDO")
+    )
 
 
 def roteiro(uf: str, documento: str = "55") -> RoteiroUf:
@@ -111,7 +123,7 @@ def roteiro(uf: str, documento: str = "55") -> RoteiroUf:
 
 
 def documentos_da_uf(uf: str) -> tuple[str, ...]:
-    """Documentos com roteiro próprio nesta UF (vazio quando a UF é `A_CONFIRMAR`)."""
+    """Documentos com roteiro próprio nesta UF (vazio quando a UF nem aparece no arquivo)."""
     alvo = _dados()["ufs"].get(uf.upper())
     if alvo is None:
         return ()

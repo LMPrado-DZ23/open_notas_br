@@ -92,22 +92,45 @@ produção **autorizada por escrito**.
 |---|---|
 | 2026-12-02 | documento criado no F0; D6–D9 separadas de credenciais (são autorizações) |
 
-## Ações da DZ23 como software house em PR, SC e PA (dono, 2026-12-03)
+## DZ23 como software house: PR, SC e PA (levantamento de 2026-12-03)
 
-Estados que exigem cadastro/homologação do **software emissor** (não só do emitente). Enquanto não forem feitos,
-NF-e desses estados fica em `TESTED_INTEGRATION`, nunca `HOMOLOGATED` — e o onboarding avisa o cliente.
+**A plataforma não se credencia.** Quem se credencia é a **empresa emitente**, por CNPJ, IE e certificado. A
+exceção são **três UFs que exigem cadastro do SOFTWARE ou do desenvolvedor** — e aí a ação é da **DZ23**:
 
-| UF | O que a SEFAZ exige da software house | Quem faz | Efeito se faltar |
-|---|---|---|---|
-| **PR** | cadastro/homologação do software emissor no portal da SEFAZ-PR, com acompanhamento de versão | dono | transmissão de NF-e do PR não homologa |
-| **SC** | cadastro do software no sistema da SEFAZ-SC (credenciamento de emissor por software) | dono | idem |
-| **PA** | cadastro do software emissor na SEFAZ-PA | dono | idem |
+| UF | Exigência | Base oficial | Efeito se faltar | Quem faz |
+|---|---|---|---|---|
+| **PR** | **CSRT** da DZ23, guardado no cofre por UF (até 5 por UF) | Boletim SEFAZ-PR nº 005/2026, que remete à NPF 063/2012 | **NF-e do PR é REJEITADA** — obrigatório em produção desde **01/04/2026** | DZ23 |
+| **PR** | Cadastro do **sistema emissor** na Receita Estadual (NPF 063/2012), para NF-e, NFC-e e CT-e | NPF 063/2012 | NF-e/NFC-e/CT-e do PR não homologam | DZ23 |
+| **SC** | **PAF-NFC-e homologado por órgão técnico** + desenvolvedor credenciado (Ato DIAT 54/2026 e 56/2026) + AUPD (Ato DIAT 33/2023) | Atos DIAT citados | NFC-e de SC não homologa | DZ23 |
+| **PA** | **Cadastro de Software NFC-e** na SEFAZ-PA | portal da SEFAZ-PA | NFC-e do PA não homologa | DZ23 |
 
-O que **não** muda: o credenciamento do **emitente** continua sendo por CNPJ. O cadastro da software house é
-requisito adicional desses três estados, não substitui o do cliente.
+O que **não** muda: o credenciamento do emitente continua por CNPJ em todas as UFs. Cadastro de software house
+**não substitui** o do cliente.
+
+**CSRT — o que é e o que ainda falta decidir**
+- o `hashCSRT` é **SHA-1 + base64** sobre o CSRT concatenado com a chave de acesso;
+- o CSRT é **segredo da software house**, nunca do cliente: vai no cofre, por UF;
+- **SC**: fonte privada diz que o CSRT foi exigido e depois revogado por Ato DIAT — **NÃO CONFIRMADO**, conferir
+  antes de implementar;
+- **demais UFs**: nenhuma exigência oficial encontrada; CT-e/MDF-e têm `idCSRT`/`hashCSRT` no leiaute "a critério
+  da UF" (rejeições CT-e 868 e MDF-e 721).
+
+**`infRespTec` (motor, sem depender do dono além dos dados)**: o grupo vai em **toda** NF-e, NFC-e, CT-e e MDF-e e
+**não exige cadastro** — basta informar CNPJ, contato, e-mail e telefone da software house. Falta o dono fornecer
+esses dados de contato (D23).
+
+| Código | O que o dono precisa entregar | Destrava |
+|---|---|---|
+| **D23** | **Dados de contato da DZ23** para `infRespTec` (CNPJ já conhecido; falta nome do contato, e-mail e telefone) | `infRespTec` em todos os modelos |
+| **D24** | **CSRT do PR** (pedido pela DZ23 no portal da SEFAZ-PR) | NF-e do PR em produção |
+| **D25** | **Homologação PAF-NFC-e em SC** + credenciamento de desenvolvedor e AUPD | NFC-e de SC |
+| **D26** | **Cadastro de Software NFC-e no PA** | NFC-e do PA |
 
 Onde isso aparece no produto:
-- `data/ufs-credenciamento.json` (campo `exige_cadastro_software`) e `app/cadastro/credenciamento.py` mostram o
-  passo no onboarding (F14);
-- a matriz marca `CREDENCIAMENTO` como dependência dessas células, com nota citando este bloco;
-- a página pública de cobertura (F25) não anuncia PR, SC ou PA como prontos enquanto o cadastro não existir.
+- `data/ufs-credenciamento.json` traz PR, SC e PA com `exige_cadastro_software: true` e o passo a passo que o
+  onboarding mostra (com a marca de que a **ação é da DZ23**, não do cliente);
+- `app/cadastro/credenciamento.py` expõe `exige_acao_da_software_house` e mantém `ufs_conferidas()` só com GO:
+  requisito conhecido **não** é o mesmo que credenciamento confirmado;
+- a matriz mantém `CREDENCIAMENTO` como dependência dessas células, e a página de cobertura (F25) não anuncia
+  PR, SC ou PA como prontos.
+
