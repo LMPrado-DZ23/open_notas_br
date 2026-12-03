@@ -101,3 +101,13 @@ conhecido e está registrado como dívida.
 
 `C:\Users\lmpra\DZ23-Memoria` — handoffs em `50-handoffs/`, decisões em `10-decisoes/`.
 Ao fim de cada fase: escrever handoff com front-matter (`tipo`, `data`, `agente`, `tags`), sem segredos.
+
+## Plano de fases
+
+O mapa completo (F0 a F25, com grafo de dependências e critério de encerramento) está em
+`docs/PLANO-FASES.md`. A paridade funcional com Emitte, Spedy e Focus NFe está em
+`docs/PARIDADE-MERCADO.md`, mantida junto da matriz.
+
+F19–F25 entraram no grafo por adendo do dono (2026-12-03): recebimento completo, emissão automática por venda,
+módulo do contador, app móvel, integração com IA, cobrança dos clientes dos nossos clientes e operação fiscal
+visível. Nenhuma delas começa antes das dependências indicadas.
