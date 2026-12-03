@@ -65,6 +65,99 @@
         "CT-e exige CNPJ com CNAE de transporte; nao ha caminho de homologacao com CNPJ sem esse CNAE.",
         "Hipotese a confirmar na primeira transmissao: o mesmo credenciamento cobre homologacao e producao."
       ]
+    },
+    "PR": {
+      "status": "A_CONFIRMAR",
+      "credenciamento": "nao-encontrado-neste-levantamento",
+      "homologacao_separada": null,
+      "onde_gerar_csc": null,
+      "exige_cadastro_software": true,
+      "documentos": {
+        "55": {
+          "pre_requisitos": [
+            "cadastro do sistema emissor na Receita Estadual do PR (NPF 063/2012), acao da DZ23 como software house",
+            "CSRT da DZ23 valido para o PR, guardado no cofre"
+          ],
+          "passos": [
+            "A DZ23 cadastra o sistema emissor (NPF 063/2012)",
+            "A DZ23 obtem o CSRT na pagina da SEFAZ-PR (ate 5 por UF) e guarda no cofre",
+            "O emitente se credencia normalmente por CNPJ, IE e certificado"
+          ]
+        },
+        "65": {
+          "pre_requisitos": [
+            "mesmo cadastro de sistema emissor da NF-e no PR (NPF 063/2012)"
+          ],
+          "passos": [
+            "A DZ23 cadastra o sistema; o emitente se credencia por CNPJ, IE e certificado"
+          ]
+        },
+        "57": {
+          "pre_requisitos": [
+            "cadastro do sistema emissor no PR tambem cobre CT-e (NPF 063/2012)"
+          ],
+          "passos": [
+            "A DZ23 cadastra o sistema; o emitente precisa de CNAE de transporte"
+          ]
+        }
+      },
+      "observacoes": [
+        "CSRT e OBRIGATORIO na NF-e do PR em producao desde 01/04/2026 (Boletim SEFAZ-PR 005/2026). Sem CSRT a nota e REJEITADA.",
+        "A exigencia de credenciamento do emitente nesta UF nao foi confirmada no levantamento: conferir no portal antes de usar."
+      ]
+    },
+    "SC": {
+      "status": "A_CONFIRMAR",
+      "credenciamento": "nao-encontrado-neste-levantamento",
+      "homologacao_separada": null,
+      "onde_gerar_csc": null,
+      "exige_cadastro_software": true,
+      "documentos": {
+        "65": {
+          "pre_requisitos": [
+            "PAF-NFC-e homologado por orgao tecnico (acao da DZ23)",
+            "desenvolvedor credenciado na SEFAZ-SC (Ato DIAT 54/2026 e 56/2026)",
+            "AUPD conforme Ato DIAT 33/2023"
+          ],
+          "passos": [
+            "A DZ23 homologa o PAF-NFC-e por orgao tecnico",
+            "A DZ23 se credencia como desenvolvedor (Ato DIAT 54/2026 e 56/2026)",
+            "O emitente se credencia na SEFAZ-SC; o credenciamento e suspenso se o DTEC nao for cadastrado em 60 dias"
+          ]
+        },
+        "55": {
+          "pre_requisitos": [
+            "credenciamento exigido (RICMS/SC, Anexo 11) por CNPJ, IE e certificado"
+          ],
+          "passos": [
+            "O emitente se credencia; a DZ23 informa o infRespTec em toda nota"
+          ]
+        }
+      },
+      "observacoes": [
+        "CSRT em SC: fonte privada diz que foi exigido e depois revogado por Ato DIAT. NAO CONFIRMADO - conferir antes de implementar."
+      ]
+    },
+    "PA": {
+      "status": "A_CONFIRMAR",
+      "credenciamento": "nao-encontrado-neste-levantamento",
+      "homologacao_separada": null,
+      "onde_gerar_csc": null,
+      "exige_cadastro_software": true,
+      "documentos": {
+        "65": {
+          "pre_requisitos": [
+            "Cadastro de Software NFC-e na SEFAZ-PA (acao da DZ23 como software house)"
+          ],
+          "passos": [
+            "A DZ23 faz o Cadastro de Software NFC-e no portal da SEFAZ-PA",
+            "O emitente se credencia por CNPJ, IE e certificado"
+          ]
+        }
+      },
+      "observacoes": [
+        "Portal da SEFAZ-PA estava fora do ar no levantamento: reconferir."
+      ]
     }
   },
   "demais_ufs": {
@@ -77,5 +170,19 @@
       "Para NFC-e, gerar o CSC no portal da UF e guardar no cofre",
       "Para CT-e, confirmar se o CNAE do cadastro estadual e de transporte"
     ]
+  },
+  "responsavel_tecnico": {
+    "descricao": "O grupo infRespTec vai em TODA NF-e, NFC-e, CT-e e MDF-e e nao exige cadastro: basta informar. O CSRT e segredo da software house (DZ23), nunca do cliente, e vai no cofre por UF (no maximo 5 por UF). O hashCSRT e SHA-1 + base64 sobre o CSRT concatenado com a chave de acesso.",
+    "exige_cadastro": false,
+    "onde": [
+      "NF-e",
+      "NFC-e",
+      "CT-e",
+      "MDF-e"
+    ],
+    "quem_fornece": "DZ23 (CNPJ, contato, e-mail e telefone da software house)",
+    "csrt_obrigatorio_em": {
+      "PR": "NF-e em producao desde 01/04/2026 (Boletim SEFAZ-PR 005/2026)"
+    }
   }
 }

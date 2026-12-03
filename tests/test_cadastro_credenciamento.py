@@ -77,11 +77,37 @@ class TestCredenciamento:
         with pytest.raises(UfSemRoteiro, match="documento inválido"):
             credenciamento.roteiro("GO", "99")
 
-    def test_ufs_conferidas(self) -> None:
+    def test_ufs_conferidas_so_conta_status_conferido(self) -> None:
+        """PR, SC e PA têm requisito conhecido mas credenciamento não confirmado: não são "conferidas"."""
         assert credenciamento.ufs_conferidas() == ("GO",)
+
+    def test_pr_exige_csrt_e_cadastro_do_sistema(self) -> None:
+        roteiro = credenciamento.roteiro("PR", "55")
+        textos = " ".join(passo.detalhe or "" for passo in roteiro.passos)
+        assert roteiro.exige_acao_da_software_house is True
+        assert roteiro.conferido is False
+        assert "CSRT" in textos
+        assert "NPF 063/2012" in textos
+
+    def test_sc_exige_paf_nfce(self) -> None:
+        roteiro = credenciamento.roteiro("SC", "65")
+        textos = " ".join(passo.detalhe or "" for passo in roteiro.passos)
+        assert "PAF-NFC-e" in textos
+        assert "Ato DIAT 54/2026" in textos
+
+    def test_pa_exige_cadastro_de_software_nfce(self) -> None:
+        roteiro = credenciamento.roteiro("PA", "65")
+        textos = " ".join(passo.detalhe or "" for passo in roteiro.passos)
+        assert "Cadastro de Software NFC-e" in textos
+
+    def test_pr_sem_roteiro_de_mdfe_estoura(self) -> None:
+        """PR tem roteiro para 55/65/57; MDF-e não foi levantado — melhor erro que roteiro inventado."""
+        with pytest.raises(UfSemRoteiro, match="não tem roteiro"):
+            credenciamento.roteiro("PR", "58")
 
     def test_documentos_da_uf(self) -> None:
         assert set(credenciamento.documentos_da_uf("GO")) == {"55", "65", "57", "58"}
+        assert set(credenciamento.documentos_da_uf("SC")) == {"55", "65"}
         assert credenciamento.documentos_da_uf("SP") == ()
 
 
