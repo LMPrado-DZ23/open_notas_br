@@ -66,6 +66,7 @@ ROTAS_COM_METODO = {
         "/v1/nfe/recibos/${encodeURIComponent(recibo)}",
     ),
     "/v1/nfe/{chave}/danfe": ("danfeNfe", "/v1/nfe/${encodeURIComponent(chave)}/danfe"),
+    "/v1/nfe/documentos": ("listarDocumentos", "/v1/nfe/documentos"),
 }
 
 

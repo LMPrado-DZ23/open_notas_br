@@ -103,6 +103,20 @@ class TestRotas:
         cliente.consultar_recibo("123456", "GO")
         assert transporte.ultima["url"].endswith("/v1/nfe/recibos/123456?uf=GO")
 
+    def test_listar_documentos_monta_a_consulta(self) -> None:
+        transporte = TransporteFalso(corpo={"itens": [], "proxima_pagina": None})
+        _cliente(transporte).listar_documentos()
+        assert transporte.ultima["metodo"] == "GET"
+        assert transporte.ultima["url"].endswith("/v1/nfe/documentos?limite=20")
+
+    def test_listar_documentos_com_cursor_e_filtro(self) -> None:
+        transporte = TransporteFalso(corpo={"itens": [], "proxima_pagina": None})
+        _cliente(transporte).listar_documentos(limite=5, cursor="abc", apenas_autorizados=True)
+        url = transporte.ultima["url"]
+        assert "limite=5" in url
+        assert "cursor=abc" in url
+        assert "apenas_autorizados=true" in url
+
     def test_danfe_devolve_bytes_de_pdf(self) -> None:
         transporte = TransporteFalso(corpo=b"%PDF-1.7 conteudo")
         pdf = _cliente(transporte).danfe_nfe("5" * 44)
@@ -186,6 +200,7 @@ class TestCoberturaDeRotas:
             "/v1/nfe/{chave}/reconciliar": "reconciliar_nfe",
             "/v1/nfe/recibos/{recibo}": "consultar_recibo",
             "/v1/nfe/{chave}/danfe": "danfe_nfe",
+            "/v1/nfe/documentos": "listar_documentos",
         }
 
     def test_toda_rota_de_nfe_tem_metodo(self) -> None:

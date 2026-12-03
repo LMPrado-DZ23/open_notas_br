@@ -14,6 +14,7 @@ const ROTAS = {
   situacao: "/v1/nfe/{chave}/situacao",
   reconciliar: "/v1/nfe/{chave}/reconciliar",
   danfe: "/v1/nfe/{chave}/danfe",
+  documentos: "/v1/nfe/documentos",
 };
 
 const $ = (seletor) => document.querySelector(seletor);
@@ -196,3 +197,82 @@ $("#form-consulta").addEventListener("click", async (evento) => {
     anunciar("Falha na consulta.", true);
   }
 });
+
+// --- notas emitidas ---------------------------------------------------------------------------
+
+function celula(rotulo, texto, classe) {
+  const td = document.createElement("td");
+  td.dataset.rotulo = rotulo;
+  if (classe) td.className = classe;
+  td.textContent = texto;
+  return td;
+}
+
+function linhaNota(nota) {
+  const linha = document.createElement("tr");
+
+  linha.append(celula("Chave", nota.chave || "—", "chave"));
+  linha.append(celula("Número/série", `${nota.numero || "—"}/${nota.serie || "—"}`));
+
+  const situacao = document.createElement("td");
+  situacao.dataset.rotulo = "Situação";
+  const selo = document.createElement("span");
+  selo.className = `selo ${nota.autorizado ? "ok" : "pendente"}`;
+  selo.textContent = nota.autorizado ? "Autorizada" : nota.cstat || "Sem confirmação";
+  situacao.append(selo);
+  linha.append(situacao);
+
+  linha.append(celula("Protocolo", nota.protocolo || "—"));
+
+  const danfe = document.createElement("td");
+  danfe.dataset.rotulo = "DANFE";
+  if (nota.autorizado && nota.chave) {
+    const link = document.createElement("a");
+    link.href = ROTAS.danfe.replace("{chave}", encodeURIComponent(nota.chave));
+    link.textContent = "PDF";
+    danfe.append(link);
+  } else {
+    danfe.textContent = "—";
+  }
+  linha.append(danfe);
+
+  return linha;
+}
+
+async function carregarNotas() {
+  const corpo = $("#corpo-notas");
+  if (!chaveApi()) {
+    corpo.replaceChildren();
+    const aviso = document.createElement("tr");
+    aviso.append(celula("Aviso", "Conecte com a chave da API para ver as notas."));
+    corpo.append(aviso);
+    return;
+  }
+
+  try {
+    const resposta = await chamar("GET", `${ROTAS.documentos}?limite=20`);
+    const dados = await resposta.json();
+    corpo.replaceChildren();
+    if (!dados.itens.length) {
+      const vazio = document.createElement("tr");
+      vazio.append(celula("Aviso", "Nenhuma nota emitida ainda."));
+      corpo.append(vazio);
+      return;
+    }
+    corpo.append(...dados.itens.map(linhaNota));
+    anunciar(`${dados.itens.length} nota(s) na lista.`);
+  } catch (problema) {
+    corpo.replaceChildren();
+    const erro = document.createElement("tr");
+    erro.append(celula("Erro", problema.detail || "falha ao listar", "vazio"));
+    corpo.append(erro);
+    anunciar("Falha ao carregar a lista.", true);
+  }
+}
+
+$("#atualizar-notas").addEventListener("click", carregarNotas);
+
+// Depois de conectar, a lista é a primeira coisa útil a mostrar.
+$("#form-credencial").addEventListener("submit", () => carregarNotas());
+
+document.addEventListener("DOMContentLoaded", carregarNotas);

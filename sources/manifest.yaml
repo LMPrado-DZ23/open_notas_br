@@ -322,6 +322,42 @@ fontes:
       Inclui `tiposBasico_v4.00.xsd` e `xmldsig-core-schema_v1.01.xsd`, ambos já no repositório com o mesmo
       conteúdo do pacote (o `xmldsig` do ZIP é CRLF; o local é LF, então o sha256 difere só por isso).
 
+  - id: F-MOC-NFE-7.0
+    requisito: [REQ-2]
+    orgao: receita-federal
+    titulo: "Manual de Orientação do Contribuinte (MOC) NF-e/NFC-e 7.0 — Visão Geral"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFE/DownloadArquivoEstatico/?sistema=NFE&tipoArquivo=1&nomeArquivo=MOC7_Vis%C3%A3o_Geral.pdf"
+    arquivo: sources/oficiais/MOC7_Visao_Geral.pdf
+    bytes: 5115102
+    sha256: cf4d23d4a9e2b3765d04de1be1b06191e98663f6d9d4b98ca1ee3abc8f1fa64f
+    data_acesso: "2026-12-02"
+    versao_declarada: "7.0 (cabeçalho de cada página)"
+    conteudo: "251 páginas; seção 4.9 (evento 110111 Cancelamento) e 4.10 (110110 Carta de Correção)"
+    status_coleta: coletado
+    limitacao: >
+      O MOC descreve campos e regras, não o XML Schema do evento específico: os schemas `envEventoCancNFe`
+      e `envCCe` aparecem como `v9.99` (placeholder). Por isso o `detEvento` é construído a partir da tabela
+      de campos daqui e validado apenas no envelope (`envEvento_v1.00.xsd`, que usa `xs:any` no detalhe).
+
+  - id: F-XSD-NFE-EVENTO-1.00
+    requisito: [REQ-2]
+    orgao: receita-federal
+    titulo: "Schemas de evento da NF-e (envelope) — pacote 010d v1.03, pasta Evento/"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w="
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=%20pBOYTXBtbk="
+    arquivo: sources/oficiais/nfe/PL_010d_v1.03.zip
+    bytes: 67813
+    sha256: 45ceefe4dfbbfec93958283b650a2f1e1734784f4770d070b9907754de081d9b
+    data_acesso: "2026-12-02"
+    versao_declarada: "010d v1.03 (10/07/2026), NT 2026.004 v1.01"
+    conteudo: "envEvento_v1.00.xsd, leiauteEvento_v1.00.xsd, retEnvEvento_v1.00.xsd, procEventoNFe_v1.00.xsd, tiposBasico_v1.03/v4.00, xmldsig-core-schema_v1.01"
+    status_coleta: coletado
+    limitacao: >
+      O envelope valida a estrutura geral do evento, mas o conteúdo de `detEvento` é `xs:any`: forma do
+      detalhe não é verificada por este schema. O ZIP completo está versionado para que a extração seja
+      reproduzível.
+
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"

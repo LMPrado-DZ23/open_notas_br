@@ -76,6 +76,31 @@
     <output id="saida-emitir" class="saida" for="form-emitir"></output>
   </section>
 
+
+  <section aria-labelledby="titulo-notas">
+    <h2 id="titulo-notas">Notas emitidas</h2>
+    <p class="ajuda">
+      Últimas 20 NF-e deste tenant, da mais recente para a mais antiga. “Autorizada” só aparece com
+      protocolo gravado — status sem protocolo não é prova.
+    </p>
+    <button type="button" class="secundario" id="atualizar-notas">Atualizar lista</button>
+    <table class="notas">
+      <caption>Documentos emitidos por esta empresa</caption>
+      <thead>
+        <tr>
+          <th scope="col">Chave</th>
+          <th scope="col">Número/série</th>
+          <th scope="col">Situação</th>
+          <th scope="col">Protocolo</th>
+          <th scope="col">DANFE</th>
+        </tr>
+      </thead>
+      <tbody id="corpo-notas">
+        <tr><td colspan="5" class="vazio">Nenhuma nota carregada ainda.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
   <section aria-labelledby="titulo-consulta">
     <h2 id="titulo-consulta">Consultar e representar</h2>
     <form id="form-consulta" class="linha">
