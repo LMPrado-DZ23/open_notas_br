@@ -101,6 +101,82 @@
     </table>
   </section>
 
+
+  <section aria-labelledby="titulo-eventos">
+    <h2 id="titulo-eventos">Cancelar ou corrigir</h2>
+    <p class="ajuda">
+      Cancelamento e carta de correção <strong>vão à SEFAZ</strong> e não podem ser desfeitos por este painel.
+      A justificativa precisa de 15 a 255 caracteres; a correção, de 15 a 1000.
+    </p>
+    <form id="form-evento" class="coluna">
+      <div class="campo largo">
+        <label for="chave-evento">Chave de acesso (44 dígitos)</label>
+        <input id="chave-evento" name="chave" inputmode="numeric" maxlength="44" minlength="44" required
+               aria-describedby="evento-ajuda">
+        <p id="evento-ajuda" class="ajuda">Use a chave de uma nota já autorizada deste tenant.</p>
+      </div>
+      <div class="campo">
+        <label for="texto-evento" id="rotulo-texto-evento">Justificativa do cancelamento</label>
+        <textarea id="texto-evento" name="texto" rows="3" minlength="15" maxlength="1000" required
+                  aria-describedby="texto-ajuda"></textarea>
+        <p id="texto-ajuda" class="ajuda">Texto que fica registrado no evento fiscal.</p>
+      </div>
+      <div class="acoes">
+        <button type="submit" class="primario" data-acao="cancelar">Cancelar NF-e</button>
+        <button type="button" class="secundario" data-acao="corrigir">Registrar correção</button>
+      </div>
+    </form>
+    <output id="saida-evento" class="saida" for="form-evento"></output>
+  </section>
+
+  <section aria-labelledby="titulo-inutilizar">
+    <h2 id="titulo-inutilizar">Inutilizar numeração</h2>
+    <p class="ajuda">
+      Para faixa que <strong>nunca foi emitida</strong>. Número não usado e não inutilizado continua pendente na
+      SEFAZ. A faixa é única por série e ano: repetir é recusado antes de transmitir.
+    </p>
+    <form id="form-inutilizar">
+      <div class="linha">
+        <div class="campo">
+          <label for="uf-inut">UF</label>
+          <input id="uf-inut" name="uf" maxlength="2" required placeholder="GO">
+        </div>
+        <div class="campo">
+          <label for="ano-inut">Ano</label>
+          <input id="ano-inut" name="ano" inputmode="numeric" maxlength="2" required placeholder="26">
+        </div>
+        <div class="campo">
+          <label for="serie-inut">Série</label>
+          <input id="serie-inut" name="serie" inputmode="numeric" value="1" required>
+        </div>
+      </div>
+      <div class="linha">
+        <div class="campo">
+          <label for="inicial-inut">Número inicial</label>
+          <input id="inicial-inut" name="numero_inicial" inputmode="numeric" required>
+        </div>
+        <div class="campo">
+          <label for="final-inut">Número final</label>
+          <input id="final-inut" name="numero_final" inputmode="numeric" required>
+        </div>
+        <div class="campo">
+          <label for="ambiente-inut">Ambiente</label>
+          <select id="ambiente-inut" name="ambiente">
+            <option value="homologacao">Homologação</option>
+            <option value="producao">Produção</option>
+          </select>
+        </div>
+      </div>
+      <div class="campo">
+        <label for="justificativa-inut">Justificativa</label>
+        <textarea id="justificativa-inut" name="justificativa" rows="2" minlength="15" maxlength="255"
+                  required></textarea>
+      </div>
+      <button type="submit" class="primario">Inutilizar faixa</button>
+    </form>
+    <output id="saida-inutilizar" class="saida" for="form-inutilizar"></output>
+  </section>
+
   <section aria-labelledby="titulo-consulta">
     <h2 id="titulo-consulta">Consultar e representar</h2>
     <form id="form-consulta" class="linha">

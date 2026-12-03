@@ -211,3 +211,44 @@ class TestListaDeNotas:
 
     def test_lista_pede_a_rota_certa(self, js: str) -> None:
         assert 'documentos: "/v1/nfe/documentos"' in js
+
+
+class TestAcoesFiscais:
+    """O painel oferece três atos fiscais. Cada um precisa de rota real, aviso e confirmação."""
+
+    def test_secoes_presentes(self, html: str) -> None:
+        assert "titulo-eventos" in html
+        assert "titulo-inutilizar" in html
+        assert "Cancelar NF-e" in html
+        assert "Registrar correção" in html
+        assert "Inutilizar faixa" in html
+
+    def test_rotas_das_acoes_existem(self, js: str) -> None:
+        for rota in (
+            "/v1/nfe/{chave}/cancelar",
+            "/v1/nfe/{chave}/carta-correcao",
+            "/v1/nfe/inutilizacao",
+        ):
+            assert rota in js, f"painel sem rota {rota}"
+
+    def test_acao_irreversivel_pede_confirmacao(self, js: str) -> None:
+        """Ação que vai à SEFAZ não pode sair de um clique acidental."""
+        assert js.count("window.confirm") >= 2
+
+    def test_limites_da_moc_no_cliente(self, js: str) -> None:
+        """15..255 no cancelamento e 15..1000 na correção — iguais aos do servidor."""
+        assert "minimo: 15, maximo: 255" in js
+        assert "minimo: 15, maximo: 1000" in js
+
+    def test_limite_do_html_acompanha(self, html: str) -> None:
+        assert 'minlength="15"' in html
+        assert 'maxlength="1000"' in html
+
+    def test_inutilizacao_avisa_que_e_faixa_nao_emitida(self, html: str) -> None:
+        assert "nunca foi emitida" in html
+        assert "continua pendente" in html
+
+    def test_inutilizacao_marca_homologacao(self, js: str) -> None:
+        """Sem `homologada` não há homologação nova — o painel não pode dizer "ok" para 256."""
+        assert "dados.homologada" in js
+        assert "Sem homologação nova" in js
