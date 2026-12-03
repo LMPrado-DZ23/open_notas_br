@@ -5,6 +5,23 @@
 > [`ESTADO.md`](ESTADO.md) (gerado por `scripts/gerar_estado.py`). Se este arquivo divergir dos dois, os dois
 > estão certos e este está desatualizado — corrija aqui.
 
+## Fronteira com o DZ23 (Adendo 2, 2026-12-03)
+
+O **motor fiscal** roda por trás do DZ23 e é **API-first**: o usuário final vê as telas do DZ23, nunca as do
+motor. Isso muda a **ordem** e a **fronteira**, não o escopo final.
+
+| Dono | O que é dele |
+|---|---|
+| **DZ23** | telas, clientes, produtos, vendas, financeiro, cobrança (boleto/Pix/link), tela do contador, app |
+| **motor (aqui)** | cofre de certificados, séries e numeração, motor tributário, geração/assinatura/validação/transmissão, eventos, contingência, notas recebidas, DANFE/DACTE/DAMDFE/DANFSe, armazenamento fiscal, regras por UF e município |
+
+**Adiado no motor** (continua no plano, não é código pendente nosso): F8 painel próprio, telas da F14, F21 (tela),
+F22, editor visual da F20 e páginas públicas da F25. **F24 sai do motor**: é funcionalidade do DZ23; o motor
+expõe apenas o gatilho "pagamento confirmado → emitir".
+
+**Prioridade atual do motor:** F1–F7, F9–F13, F15–F17, F19 e o backend de F20/F25. Dentro disso, a F12 é a
+frente mais quente: é o que o DZ23 consome para montar as telas.
+
 ## Como ler
 
 | Símbolo | Significado |
@@ -26,24 +43,24 @@
 | F5 | Contingência (SVC-AN/SVC-RS, EPEC) | F1–F4 | ⬜ |
 | F6 | Reforma tributária no XML (IBS/CBS/IS) | F1 | ⚠️ fonte oficial da NT ainda não integrada; hoje o emissor **recusa** |
 | F7 | Gate aprofundado de segurança (ASVS 2, RBAC, MFA, rate limit fail-closed, LGPD) | F1–F6, F10–F12 | ⬜ |
-| F8 | Painel web das empresas | F12 (endpoints estáveis) | 🌗 painel com emissão, lista, eventos e inutilização |
+| F8 | Painel web das empresas | F12 (endpoints estáveis) | ⏸️ **adiado no motor (Adendo 2)**: as telas são do DZ23; o painel atual fica como referência |
 | F9 | NFS-e municipal (drivers plugáveis) | F0 | ⬜ |
 | F10 | NFS-e nacional (consolidação, eventos, DANFSe, ADN) | F0 | 🌗 produção restrita homologada; eventos em curso |
 | F11 | Motor tributário (regimes, tributos, códigos, vigência) | F0 | 🌗 catálogo de CST/CSOSN, cálculo com memória e Simples; alíquota estadual pendente de fonte |
 | F12 | API fiscal universal, SDKs e integrações | evolui com F1–F4, fecha depois | 🌗 81 rotas, SDK Python e TypeScript |
 | F13 | Infraestrutura e continuidade operacional (multi-arch, backups, restore, DR) | F0 | ⬜ |
-| F14 | SaaS comercial e administração master | F8, F12 | ⬜ |
+| F14 | SaaS comercial e administração master | F8, F12 | 🌗 backend primeiro: onboarding, limites e admin por API/CLI com RBAC (telas ficam com o DZ23) |
 | F15 | Performance, concorrência e escala | F12, F13 | ⬜ |
 | F16 | Auditoria independente de ponta a ponta | F0–F15 | ⬜ |
 | F17 | Homologação oficial e preparação produtiva | F16 | ⬜ |
 | F18 | Expansão de documentos (NFCom, NF3e, BP-e, NFAg, CT-e OS, DC-e) | F5 (pesquisa), F7 (implementação) | ⬜ |
 | F19 | Recebimento completo: NF-e via DistDFe, CT-e recebidos, NFS-e tomadas (ADN), manifestação automática e conclusiva, NSU sem lacuna, tela "Compras" | **F2** e **F10** | ⬜ |
 | F20 | Emissão automática por venda e conectores (Hotmart, Kiwify, Eduzz, Shopify, WooCommerce, Stripe, Mercado Pago, Asaas) + automações fiscais com fluxo visual | **F12** e **F11** | ⬜ |
-| F21 | Módulo do contador (carteira de clientes, acesso delegado e revogável, XML em lote) | **F8**, **F14** e **F7** | ⬜ |
-| F22 | Aplicativo móvel (PWA sobre o painel, depois Android/iOS) | **F8** e **F12** | ⬜ |
+| F21 | Módulo do contador (acesso delegado e revogável, XML em lote) | **F14** e **F7** | ⬜ backend; a tela é do DZ23 (Adendo 2) |
+| F22 | Aplicativo móvel | **F12** | ⏸️ **adiado no motor (Adendo 2)**: app é do DZ23 |
 | F23 | Integração com IA (llms.txt, OpenAPI completa, servidor MCP com escrita só sob confirmação) | **F12** e **F7** | ⬜ |
-| F24 | Cobrança dos clientes dos nossos clientes (boleto, Pix, link; sem custodiar dinheiro) | **F20** e **F14** | ⬜ |
-| F25 | Operação fiscal visível (monitor de autorizadores, cobertura municipal gerada da matriz, acompanhamento de NT, busca e relatórios, central de ajuda) | **F13** e **F9/F10** | ⬜ |
+| F24 | ~~Cobrança dos clientes dos nossos clientes~~ | — | ⏸️ **saiu do motor (Adendo 2)**: é do DZ23; o motor só expõe o gatilho "pagamento confirmado → emitir" |
+| F25 | Operação fiscal visível | **F13** e **F9/F10** | 🌗 backend no motor (dados de status e cobertura); páginas públicas são do DZ23 |
 
 ## Grafo de dependências (E5, atualizado)
 
@@ -69,6 +86,11 @@ F0  (sozinha)
      ├─ F24         ← F20, F14
      └─ F25         ← F13, F9/F10
 ```
+
+**Prioridade do motor (Adendo 2):** F12 primeiro — empresa e upload de certificado, séries, emissão,
+cancelamento, CC-e, inutilização, consulta, download XML/PDF, notas recebidas e manifestação, webhooks
+assinados, rejeições com código + causa + ação em português, cálculo com memória para pré-visualização,
+credenciamento por UF e situação da NFS-e por município. Depois F19, F5, F6 e F7.
 
 Regras que continuam valendo para as fases novas:
 

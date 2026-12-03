@@ -241,6 +241,37 @@ de ADR, não de parâmetro escondido; (c) valores já emitidos continuam explic�
 **O que esta ADR não faz.** Não define alíquota. Alíquota é legislação estadual/municipal, por produto e
 benefício; enquanto não estiver em `sources/`, o sistema não a inventa (A4).
 
+
+## ADR-010 — O motor fiscal é embutido no DZ23, API-first (Adendo 2)
+
+**Data:** 2026-12-03 · **Status:** aceita · **Substitui parcialmente:** a leitura de que este produto teria
+frontend próprio como entrega primária.
+
+**Contexto.** O DZ23 será um ERP completo (modelo Conta Azul) e precisa de um motor fiscal que rode por trás.
+Construir duas interfaces para o mesmo motor — uma do ERP e outra deste repositório — duplicaria tela, cadastro e
+manutenção, e criaria duas verdades sobre o mesmo documento fiscal.
+
+**Decisão.** Este repositório é o **motor fiscal**, consumido por API. O DZ23 é dono de telas, clientes,
+produtos, vendas, financeiro, cobrança, tela do contador e app. O motor é dono de cofre de certificados, séries
+e numeração, motor tributário, geração/assinatura/validação/transmissão, eventos, contingência, notas recebidas,
+representações (DANFE/DACTE/DAMDFE/DANFSe), armazenamento fiscal e regras por UF/município.
+
+**Consequências.**
+- Positivo: uma interface só, uma verdade só sobre o documento; o esforço vai para o que o ERP consome.
+- Positivo: **sem cadastro mestre duplicado** — o DZ23 envia os dados em cada emissão e o motor guarda o
+  snapshot fiscal do emitido.
+- Negativo: F8, telas da F14, F21 (tela), F22, editor visual da F20 e páginas públicas da F25 **saem da fila do
+  motor**; ficam registradas como adiadas, não como dívida técnica.
+- Negativo: o motor precisa de contrato estável e testado (SDK TypeScript) porque agora tem **um** consumidor
+  crítico e ele não pode quebrar a cada PR.
+- F24 (cobrança dos clientes dos nossos clientes) **sai do motor**: vira funcionalidade do DZ23, e o motor expõe
+  só o gatilho "pagamento confirmado → emitir".
+
+**Alternativas descartadas.**
+- Manter painel próprio como entrega: duplica o que o ERP vai fazer melhor e desvia esforço do backend fiscal.
+- Embutir o motor dentro do DZ23 como biblioteca: acoplaria o ciclo fiscal ao ciclo do ERP, e o motor precisa
+  sobreviver a mudanças de produto do ERP.
+
 ## ADRs da plataforma (`docs/adr/`)
 
 A série acima (ADR-001 a ADR-007) é do **núcleo de auditoria XML** (`src/notasbr`) e usa numeração
