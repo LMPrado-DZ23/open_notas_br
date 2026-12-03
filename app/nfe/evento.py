@@ -1,0 +1,317 @@
+"""Eventos da NF-e: cancelamento (110111) e carta de correção (110110).
+
+Envelope e estrutura vêm do **schema oficial** (pacote 010d, `envEvento_v1.00.xsd`). Os campos do `detEvento`
+vêm da **MOC 7.0** §4.9.1 e §4.10.1 — e isso precisa ficar explícito, porque o schema usa `xs:any` no
+detalhe: ele **não valida** o conteúdo do evento, só o envelope. Quem garante o detalhe é o teste campo a
+campo contra a tabela da MOC (`tests/test_nfe_evento.py`).
+
+Regras que o código impõe (e que a MOC exige):
+
+- `Id` do `infEvento` = `ID` + `tpEvento` + `chave` + `nSeqEvento` com dois dígitos;
+- `nSeqEvento` de 1 a 20 (o schema limita a 2 dígitos; a MOC usa 1..20 na prática);
+- cancelamento: `nProt` (protocolo da NF-e) e `xJust` de **15 a 255** caracteres;
+- CC-e: `xCorrecao` de **15 a 1000** e `xCondUso` com o texto **literal** do Convênio S/N (com ou sem acento).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Final
+
+from lxml import etree
+
+from app.nfe.assinatura import assinar_nfe
+from app.nfe.validacao import ErroValidacaoNFe, validar_xml
+
+NS: Final = "http://www.portalfiscal.inf.br/nfe"
+VERSAO_EVENTO: Final = "1.00"
+VERSAO_ENV: Final = "1.00"
+
+TP_CANCELAMENTO: Final = "110111"
+TP_CARTA_CORRECAO: Final = "110110"
+
+#: Texto literal exigido pela MOC §4.10.1 (variante com acentuação, que é a usada pela maioria das UFs).
+X_COND_USO: Final = (
+    "A Carta de Correcao e disciplinada pelo paragrafo 1o-A do art. 7o do Convenio S/N, de 15 de "
+    "dezembro de 1970 e pode ser utilizada para regularizacao de erro ocorrido na emissao de "
+    "documento fiscal, desde que o erro nao esteja relacionado com: I - as variaveis que determinam "
+    "o valor do imposto tais como: base de calculo, aliquota, diferenca de preco, quantidade, valor "
+    "da operacao ou da prestacao; II - a correcao de dados cadastrais que implique mudanca do "
+    "remetente ou do destinatario; III - a data de emissao ou de saida."
+)
+
+#: Faixas de tamanho da MOC. Fora delas a SEFAZ rejeita (e cada rejeição de evento consome sequência).
+MIN_JUSTIFICATIVA: Final = 15
+MAX_JUSTIFICATIVA: Final = 255
+MIN_CORRECAO: Final = 15
+MAX_CORRECAO: Final = 1000
+MAX_SEQUENCIA: Final = 20
+
+
+@dataclass(frozen=True, slots=True)
+class Evento:
+    """Dados comuns aos dois eventos do emitente."""
+
+    chave: str
+    cnpj: str
+    tp_amb: str
+    tp_evento: str
+    descricao: str
+    detalhe: dict[str, str]
+    sequencia: int = 1
+    quando: datetime | None = None
+
+    @property
+    def id(self) -> str:
+        """`ID` + tpEvento + chave + sequência (2 dígitos) — regra do schema e da MOC."""
+        return f"ID{self.tp_evento}{self.chave}{self.sequencia:02d}"
+
+    @property
+    def c_orgao(self) -> str:
+        """Órgão de recepção = UF do emitente, que são os dois primeiros dígitos da chave.
+
+        Fixar 91 ("ambiente nacional") seria errado para SEFAZ estadual: o evento de cancelamento é
+        recebido pela UF do emitente, e é essa UF que aparece no `cOrgao`.
+        """
+        return self.chave[:2]
+
+
+def _validar_comum(chave: str, cnpj: str, sequencia: int, tp_amb: str) -> None:
+    if len(chave) != 44 or not chave.isdigit():
+        raise ErroValidacaoNFe(f"chave da NF-e inválida: {chave!r}")
+    if len(cnpj) != 14 or not cnpj.isdigit():
+        raise ErroValidacaoNFe(f"CNPJ do autor do evento inválido: {cnpj!r}")
+    if not 1 <= sequencia <= MAX_SEQUENCIA:
+        raise ErroValidacaoNFe(f"sequência do evento fora de 1..{MAX_SEQUENCIA}: {sequencia}")
+    if tp_amb not in {"1", "2"}:
+        raise ErroValidacaoNFe(f"ambiente inválido: {tp_amb!r}")
+    if not 11 <= int(chave[:2]) <= 53:
+        raise ErroValidacaoNFe(f"código de UF inválido na chave: {chave[:2]!r}")
+
+
+def cancelamento(
+    *,
+    chave: str,
+    cnpj: str,
+    protocolo: str,
+    justificativa: str,
+    tp_amb: str = "2",
+    sequencia: int = 1,
+    quando: datetime | None = None,
+) -> Evento:
+    """Evento 110111 — MOC §4.9.1: `descEvento`, `nProt`, `xJust` (15 a 255)."""
+    _validar_comum(chave, cnpj, sequencia, tp_amb)
+    texto = justificativa.strip()
+    if not MIN_JUSTIFICATIVA <= len(texto) <= MAX_JUSTIFICATIVA:
+        raise ErroValidacaoNFe(
+            f"justificativa do cancelamento precisa ter {MIN_JUSTIFICATIVA} a "
+            f"{MAX_JUSTIFICATIVA} caracteres (MOC §4.9.1); recebido {len(texto)}"
+        )
+    if not protocolo.isdigit() or not 1 <= len(protocolo) <= 15:
+        raise ErroValidacaoNFe(f"protocolo da NF-e inválido: {protocolo!r}")
+
+    return Evento(
+        chave=chave,
+        cnpj=cnpj,
+        tp_amb=tp_amb,
+        tp_evento=TP_CANCELAMENTO,
+        descricao="Cancelamento",
+        detalhe={"nProt": protocolo, "xJust": texto},
+        sequencia=sequencia,
+        quando=quando,
+    )
+
+
+def carta_correcao(
+    *,
+    chave: str,
+    cnpj: str,
+    correcao: str,
+    tp_amb: str = "2",
+    sequencia: int = 1,
+    quando: datetime | None = None,
+) -> Evento:
+    """Evento 110110 — MOC §4.10.1: `descEvento`, `xCorrecao` (15 a 1000), `xCondUso` literal."""
+    _validar_comum(chave, cnpj, sequencia, tp_amb)
+    texto = correcao.strip()
+    if not MIN_CORRECAO <= len(texto) <= MAX_CORRECAO:
+        raise ErroValidacaoNFe(
+            f"correção precisa ter {MIN_CORRECAO} a {MAX_CORRECAO} caracteres "
+            f"(MOC §4.10.1); recebido {len(texto)}"
+        )
+
+    return Evento(
+        chave=chave,
+        cnpj=cnpj,
+        tp_amb=tp_amb,
+        tp_evento=TP_CARTA_CORRECAO,
+        descricao="Carta de Correção",
+        detalhe={"xCorrecao": texto, "xCondUso": X_COND_USO},
+        sequencia=sequencia,
+        quando=quando,
+    )
+
+
+def _data_hora(quando: datetime | None) -> str:
+    instante = quando or datetime.now(UTC)
+    if instante.tzinfo is None:
+        instante = instante.replace(tzinfo=UTC)
+    return instante.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+
+
+def montar_evento(evento: Evento) -> bytes:
+    """`evento` (sem assinatura): infEvento na ordem do schema + detEvento com os campos da MOC."""
+    raiz = etree.Element(f"{{{NS}}}evento", nsmap={None: NS}, versao=VERSAO_EVENTO)
+    info = etree.SubElement(raiz, f"{{{NS}}}infEvento", Id=evento.id)
+    etree.SubElement(info, f"{{{NS}}}cOrgao").text = evento.c_orgao
+    etree.SubElement(info, f"{{{NS}}}tpAmb").text = evento.tp_amb
+    etree.SubElement(info, f"{{{NS}}}CNPJ").text = evento.cnpj
+    etree.SubElement(info, f"{{{NS}}}chNFe").text = evento.chave
+    etree.SubElement(info, f"{{{NS}}}dhEvento").text = _data_hora(evento.quando)
+    etree.SubElement(info, f"{{{NS}}}tpEvento").text = evento.tp_evento
+    etree.SubElement(info, f"{{{NS}}}nSeqEvento").text = str(evento.sequencia)
+    etree.SubElement(info, f"{{{NS}}}verEvento").text = VERSAO_EVENTO
+
+    detalhe = etree.SubElement(info, f"{{{NS}}}detEvento", versao=VERSAO_EVENTO)
+    etree.SubElement(detalhe, f"{{{NS}}}descEvento").text = evento.descricao
+    for tag, valor in evento.detalhe.items():
+        etree.SubElement(detalhe, f"{{{NS}}}{tag}").text = valor
+
+    return etree.tostring(raiz, encoding="utf-8", xml_declaration=True)
+
+
+def assinar_evento(xml: bytes, certificado) -> bytes:
+    """Assina o `evento`: a `Signature` é **filha** de `evento`, e o schema a exige.
+
+    Reaproveita `assinar_nfe` porque o padrão de assinatura da NF-e é o mesmo (RSA-SHA1 + C14N 1.0): o
+    assinador escolhe o primeiro elemento com `Id`, que aqui é o `infEvento` — exatamente o alvo correto.
+    """
+    return assinar_nfe(xml, certificado)
+
+
+def montar_env_evento(eventos: list[bytes], *, id_lote: str) -> bytes:
+    """`envEvento` com até 20 eventos (limite do schema)."""
+    if not eventos:
+        raise ErroValidacaoNFe("lote de eventos vazio")
+    if len(eventos) > 20:
+        raise ErroValidacaoNFe(f"lote com {len(eventos)} eventos; o schema aceita no máximo 20")
+    if not id_lote.isdigit() or not 1 <= len(id_lote) <= 15:
+        raise ErroValidacaoNFe(f"idLote inválido: {id_lote!r}")
+
+    raiz = etree.Element(f"{{{NS}}}envEvento", nsmap={None: NS}, versao=VERSAO_ENV)
+    etree.SubElement(raiz, f"{{{NS}}}idLote").text = id_lote
+    for bruto in eventos:
+        raiz.append(etree.fromstring(bruto))
+    return etree.tostring(raiz, encoding="utf-8", xml_declaration=True)
+
+
+def validar_env_evento(xml: bytes, *, schemas_dir=None) -> None:
+    """Valida o envelope no schema oficial (`envEvento_v1.00.xsd`).
+
+    Lembrete que o código não esconde: este schema usa `xs:any` em `detEvento`, então ele valida a
+    **estrutura do envelope**, não os campos do evento. O detalhe é testado contra a MOC.
+    """
+    validar_xml(
+        xml,
+        arquivo="envEvento_v1.00.xsd",
+        schemas_dir=schemas_dir,
+        versao="evento-1.00",
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoEvento:
+    """Desfecho de um evento no retorno do lote."""
+
+    chave: str
+    tp_evento: str
+    cstat: str
+    motivo: str | None
+    protocolo: str | None
+    evento_xml: bytes | None = None
+
+    @property
+    def registrado(self) -> bool:
+        return self.cstat == "135"
+
+    @property
+    def duplicado(self) -> bool:
+        return self.cstat == "573"
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoLoteEventos:
+    id_lote: str | None
+    cstat: str
+    motivo: str | None
+    eventos: tuple[ResultadoEvento, ...] = ()
+
+    @property
+    def processado(self) -> bool:
+        """128 = lote de evento processado (é só com ele que há desfecho por evento)."""
+        return self.cstat == "128"
+
+
+def interpretar_retorno(xml_fiscal: bytes) -> ResultadoLoteEventos:
+    """Lê o `retEnvEvento`."""
+    if b"<!DOCTYPE" in xml_fiscal.upper():
+        raise ErroValidacaoNFe("resposta com DOCTYPE: recusada (ADR-005)")
+    try:
+        raiz = etree.fromstring(xml_fiscal)
+    except etree.XMLSyntaxError as exc:
+        raise ErroValidacaoNFe(f"resposta mal formada: {exc}") from exc
+
+    ns = {"nfe": NS}
+    if raiz.tag != f"{{{NS}}}retEnvEvento":
+        raise ErroValidacaoNFe("resposta não é retEnvEvento")
+
+    def texto(no: etree._Element, caminho: str) -> str | None:
+        valores = no.xpath(f"{caminho}/text()", namespaces=ns)
+        return valores[0].strip() if valores else None
+
+    resultados: list[ResultadoEvento] = []
+    for retorno in raiz.xpath("./nfe:retEvento", namespaces=ns):
+        info = retorno.xpath("./nfe:infEvento", namespaces=ns)
+        if not info:
+            continue
+        alvo = info[0]
+        resultados.append(
+            ResultadoEvento(
+                chave=texto(alvo, "./nfe:chNFe") or "",
+                tp_evento=texto(alvo, "./nfe:tpEvento") or "",
+                cstat=texto(alvo, "./nfe:cStat") or "",
+                motivo=texto(alvo, "./nfe:xMotivo"),
+                protocolo=texto(alvo, "./nfe:nProt"),
+                evento_xml=etree.tostring(retorno, encoding="utf-8"),
+            )
+        )
+
+    return ResultadoLoteEventos(
+        id_lote=texto(raiz, "./nfe:idLote"),
+        cstat=texto(raiz, "./nfe:cStat") or "",
+        motivo=texto(raiz, "./nfe:xMotivo"),
+        eventos=tuple(resultados),
+    )
+
+
+__all__ = [
+    "MAX_CORRECAO",
+    "MAX_JUSTIFICATIVA",
+    "MAX_SEQUENCIA",
+    "MIN_CORRECAO",
+    "MIN_JUSTIFICATIVA",
+    "TP_CANCELAMENTO",
+    "TP_CARTA_CORRECAO",
+    "VERSAO_EVENTO",
+    "X_COND_USO",
+    "Evento",
+    "ResultadoEvento",
+    "ResultadoLoteEventos",
+    "cancelamento",
+    "carta_correcao",
+    "interpretar_retorno",
+    "montar_env_evento",
+    "montar_evento",
+    "validar_env_evento",
+]
