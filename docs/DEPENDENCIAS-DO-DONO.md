@@ -33,6 +33,7 @@
 | D11 | NT de QR Code/CSC vigente por UF | F3 | a obter quando D3 for prioridade |
 | D12 | Contratos/URLs municipais de NFS-e | F9 | depende de D4 |
 | D13 | XSD/MOC de NFCom, NF3e, BP-e, NFAg, CT-e OS | F18 | pesquisa por documento |
+| D17 | **Resolução CGSN 140/2018** (Anexos I a V, com parcela a deduzir) ou tabela equivalente do Simples | F11 (cálculo do Simples) | a LC 123 foi obtida e **não traz** a coluna de dedução; a URL do gov.br respondeu 404 em 2026-12-03 |
 | D16 | Pacote oficial de **distribuição DF-e** (`distDFeInt` / `retDistDFeInt` v1.01) | F2 (DF-e / notas recebidas) | pesquisado em 2026-12-02 sem localizar (6 URLs, registradas em `sources/manifest.yaml`); o pacote 010d não traz a pasta |
 | D15 | ~~XSD/MOC dos eventos de NF-e (cancelamento e CC-e)~~ **RESOLVIDO em 2026-12-02**: pacote 010d traz o envelope de evento e a MOC 7.0 (§4.9/§4.10) documenta os campos; ambos em `sources/oficiais/` com sha256 | F2 (eventos) | desbloqueado — implementação segue |
 | D14 | ~~Pacote de schemas NF-e com `consSitNFe`/`retConsSitNFe`~~ **RESOLVIDO em 2026-12-02**: o dono baixou o pacote oficial **010d v1.03** (ZIP `exibirArquivo.aspx?conteudo=%20pBOYTXBtbk=`, 67.813 B, sha256 `45ceefe4…`) e entregou os três XSD (`consSitNFe`, `retConsSitNFe`, `leiauteConsSitNFe`); hashes conferem e os arquivos estão em `sources/oficiais/nfe/` e nas fixtures | consulta por chave e reconciliação (F1/F2) | desbloqueado — implementação segue em PR próprio |

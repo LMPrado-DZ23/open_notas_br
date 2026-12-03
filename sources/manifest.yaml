@@ -428,6 +428,18 @@ nao_encontrado:
     onde_procurei:
       - "páginas de documentação técnica da NFS-e"
     resultado: "não localizado nesta execução"
+  - requisito: REQ-11
+    procurado: "tabela oficial de aliquotas do Simples Nacional COM parcela a deduzir (Anexos I a V)"
+    onde_procurei:
+      - "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm (obtido: 1.644.422 B, sha256 a0d24496...)"
+      - "https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/legislacao/resolucoes/2018/resolucao-cgsn-no-140-de-22-de-maio-de-2018 (404)"
+    resultado: >
+      A LC 123/2006 foi baixada e confere a formula do art. 18 §1º-A (aliquota efetiva = (RBT12 x Aliq - PD) /
+      RBT12), mas os Anexos da lei NAO trazem a coluna "Parcela a Deduzir": zero ocorrencias no documento. Sem
+      PD nao ha como calcular a aliquota efetiva, e inventar PD seria pior que nao calcular. A tabela
+      operacional com PD esta na Resolucao CGSN 140/2018, que nao foi obtida (a URL do gov.br responde 404).
+      O HTML da LC 123 foi descartado do repositorio por nao ter uso enquanto a PD faltar; o hash fica aqui.
+    encaminhamento: "D17 em DEPENDENCIAS-DO-DONO: Resolucao CGSN 140/2018 (Anexos I a V) ou tabela equivalente."
   - requisito: REQ-2
     procurado: "schemas de distribuicao DF-e (distDFeInt / retDistDFeInt v1.01)"
     onde_procurei:
