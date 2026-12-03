@@ -11,13 +11,13 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| implementacao | `IMPLEMENTATION_PENDING` | 7 |
-| implementacao | `IMPLEMENTED` | 43 |
+| implementacao | `IMPLEMENTATION_PENDING` | 3 |
+| implementacao | `IMPLEMENTED` | 47 |
 | implementacao | `NOT_APPLICABLE` | 10 |
 | implementacao | `NOT_STARTED` | 42 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 59 |
-| validacao | `TESTED_INTEGRATION` | 13 |
+| validacao | `NONE` | 55 |
+| validacao | `TESTED_INTEGRATION` | 17 |
 | validacao | `TESTED_LOCAL` | 24 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 1 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
@@ -122,8 +122,8 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
 | validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
 | assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
-| transmissão | `IMPLEMENTATION_PENDING` | `NONE` | `CREDENCIAMENTO` |  | app/cte/transmissao.py tem 32 linhas de esqueleto |
-| autorização síncrona | `IMPLEMENTATION_PENDING` | `NONE` | `CREDENCIAMENTO` |  |  |
+| transmissão | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_transmissao.py`](../tests/test_cte_transmissao.py) | POST /v1/transportes/cte/emitir: transporte falso; falta credenciamento para homologar (D2) |
+| autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_transmissao.py`](../tests/test_cte_transmissao.py) | retCTe 100/103/105 e persistência de cteProc; sem protocolo não autoriza |
 | autorização assíncrona | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_rota_transportes_status.py`](../tests/test_rota_transportes_status.py) | status do serviço por UF é real (SVRS); consulta de chave não |
@@ -144,8 +144,8 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
 | validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
 | assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
-| transmissão | `IMPLEMENTATION_PENDING` | `NONE` | `CREDENCIAMENTO` |  | app/mdfe/transmissao.py tem 27 linhas de esqueleto |
-| autorização síncrona | `IMPLEMENTATION_PENDING` | `NONE` | `CREDENCIAMENTO` |  |  |
+| transmissão | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_mdfe_transmissao.py`](../tests/test_mdfe_transmissao.py) | POST /v1/transportes/mdfe/emitir: transporte falso; falta credenciamento para homologar (D2) |
+| autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_mdfe_transmissao.py`](../tests/test_mdfe_transmissao.py) | retMDFe 100/103/105 e persistência de mdfeProc; sem protocolo não autoriza |
 | autorização assíncrona | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_rota_transportes_status.py`](../tests/test_rota_transportes_status.py) | status do serviço por UF é real (SVRS) |

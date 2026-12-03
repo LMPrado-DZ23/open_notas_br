@@ -49,6 +49,7 @@ class TipoDocumento(enum.StrEnum):
     NFE = "nfe"
     NFCE = "nfce"
     CTE = "cte"
+    MDFE = "mdfe"
 
 
 class AmbienteFiscal(enum.StrEnum):
