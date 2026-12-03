@@ -1,0 +1,39 @@
+{
+  "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webservices.aspx",
+  "arquivo_origem": "sources/oficiais/insumos-2026-12-03/nfe-portal-webservices.aspx",
+  "fonte_sha256": "76f9367ed11500ab633e7ed66a8fe65bebda52403786967775bade40ae9e9578",
+  "data_acesso": "2026-12-03",
+  "procedencia": "oficial",
+  "observacao": "Secao 'Autorizadores em contingencia' da pagina oficial do portal NF-e: lista as UFs atendidas pela SVC-AN e pela SVC-RS. O mapa foi EXTRAIDO do HTML salvo, nao digitado de memoria.",
+  "svc_an": [
+    "AC",
+    "AL",
+    "AP",
+    "CE",
+    "DF",
+    "ES",
+    "MG",
+    "PA",
+    "PB",
+    "PI",
+    "RJ",
+    "RN",
+    "RO",
+    "RR",
+    "RS",
+    "SC",
+    "SE",
+    "SP",
+    "TO"
+  ],
+  "svc_rs": [
+    "AM",
+    "BA",
+    "GO",
+    "MA",
+    "MS",
+    "MT",
+    "PE",
+    "PR"
+  ]
+}

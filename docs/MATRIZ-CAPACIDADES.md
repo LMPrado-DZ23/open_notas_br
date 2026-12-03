@@ -13,16 +13,17 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 3 |
 | implementacao | `IMPLEMENTED` | 51 |
+| implementacao | `IN_PROGRESS` | 1 |
 | implementacao | `NOT_APPLICABLE` | 10 |
-| implementacao | `NOT_STARTED` | 38 |
+| implementacao | `NOT_STARTED` | 37 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 51 |
+| validacao | `NONE` | 50 |
 | validacao | `TESTED_INTEGRATION` | 19 |
-| validacao | `TESTED_LOCAL` | 26 |
+| validacao | `TESTED_LOCAL` | 27 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 1 |
-| dependencia | `CERTIFICADO_A1` | 2 |
+| dependencia | `CERTIFICADO_A1` | 3 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
-| dependencia | `CREDENCIAMENTO` | 26 |
+| dependencia | `CREDENCIAMENTO` | 25 |
 | dependencia | `CSC` | 9 |
 | dependencia | `NONE` | 52 |
 
@@ -89,7 +90,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | inutilização | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_inutilizacao_rota.py`](../tests/test_nfe_inutilizacao_rota.py) | rota com faixa única no banco, cUF pela tabela do IBGE e 102/256 tratados; HOMOLOGATED depende de credenciamento (D2) |
 | manifestação do destinatário | `IMPLEMENTED` | `TESTED_LOCAL` | `CERTIFICADO_A1` | [`tests/test_nfe_manifestacao_rota.py`](../tests/test_nfe_manifestacao_rota.py) | 4 eventos (210200/210210/210220/210240) com o mapa do XSD oficial, assinatura por evento, rota e persistência; falta A1 ICP-Brasil para transmitir. Endpoint do AN confirmado na página oficial |
 | distribuição DF-e | `IMPLEMENTED` | `TESTED_LOCAL` | `CERTIFICADO_A1` | [`tests/test_nfe_dfe_servico.py`](../tests/test_nfe_dfe_servico.py) | distNSU/consNSU/consChNFe, docZip com teto de descompressão, dedup por NSU e controle de NSU; namespace/SOAPAction por referências de terceiro corroboradas (D27-A aberto); WSDL oficial 403 |
-| contingência | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  | SVC/EPEC dependem de fonte oficial e de transmissão |
+| contingência | `IN_PROGRESS` | `TESTED_LOCAL` | `CERTIFICADO_A1` | [`tests/test_nfe_contingencia.py`](../tests/test_nfe_contingencia.py) | modos do tpEmis conferidos contra o leiaute e mapa UF -> SVC-AN/SVC-RS extraido do portal oficial; emissao em contingencia NAO implementada: EPEC sem schema em sources/ (D28) e SVC sem transmissao |
 | representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
 | armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
 | numeração | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfe_emissao_servico.py`](../tests/test_nfe_emissao_servico.py) | reserva atômica chamada por servico.emitir(); a sequência avança 1, 2 e o número é consumido mesmo quando o envio fica sem confirmação |
