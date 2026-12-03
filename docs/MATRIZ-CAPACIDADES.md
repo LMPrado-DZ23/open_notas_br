@@ -170,7 +170,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | CT-e/MDF-e: transmissão | BLOCKED | IMPLEMENTATION_PENDING · CREDENCIAMENTO — esqueleto de 32/27 linhas |
 | CT-e/MDF-e: eventos | PARTIAL/BLOCKED | NOT_STARTED · CREDENCIAMENTO — nenhum evento implementado |
 | NFS-e nacional: transmissão | PARTIAL | HOMOLOGATED em produção restrita · AUTORIZACAO_DO_DONO para produção |
-| IBS/CBS na NF-e | BLOCKED | IMPLEMENTATION_PENDING · NONE — PL oficial a baixar em F6; não é bloqueio externo |
+| IBS/CBS na NF-e | PARTIAL | IMPLEMENTATION_PENDING · NONE — pacote 010h traz gIBSCBS/gIBS/gCBS em DFeTiposBasicos; implementação em F6 |
 
 ## 4. Legenda
 

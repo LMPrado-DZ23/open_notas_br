@@ -1,0 +1,81 @@
+{
+  "fonte": {
+    "descricao": "Roteiro de credenciamento por UF, conferido nas páginas da SEFAZ de cada estado. Somente GO foi conferido até agora; as demais UFs estão como A_CONFIRMAR de propósito.",
+    "conferido_em": "2026-12-03",
+    "urLs_goias": [
+      "https://goias.gov.br/economia/nf-e-nota-fiscal-eletronica/",
+      "https://goias.gov.br/economia/nfc-e-nota-fiscal-do-consumidor-eletronica/",
+      "https://goias.gov.br/economia/ct-e-conhecimento-de-transporte-eletronico/",
+      "https://goias.gov.br/economia/mdf-e-manifesto-eletronico-de-documentos-fiscais/",
+      "https://goias.gov.br/economia/wp-content/uploads/sites/45/2015/09/LISTADECNAECT-e-a62.pdf"
+    ]
+  },
+  "ufs": {
+    "GO": {
+      "status": "CONFERIDO",
+      "credenciamento": "portal-uf-com-certificado",
+      "homologacao_separada": true,
+      "onde_gerar_csc": "https://nfe.sefaz.go.gov.br/nfeweb/jsp/SelecionarAmbienteCSC.jsf",
+      "exige_cadastro_software": true,
+      "documentos": {
+        "55": {
+          "pre_requisitos": [
+            "inscricao estadual (IE) ativa e situacao fiscal regular",
+            "e-CNPJ A1 valido",
+            "credenciamento no DT-e (Domicilio Tributario Eletronico)"
+          ],
+          "passos": [
+            "Credenciar no DT-e (Domicilio Tributario Eletronico)",
+            "Credenciar em https://nfeweb.sefaz.go.gov.br/nfeweb/sites/credenciamento/principal com o certificado",
+            "Cadastrar o software emissor no portal da SEFAZ-GO"
+          ]
+        },
+        "65": {
+          "pre_requisitos": [
+            "ja ser credenciado para NF-e (55) — nao ha credenciamento separado"
+          ],
+          "passos": [
+            "Gerar o CSC em https://nfe.sefaz.go.gov.br/nfeweb/jsp/SelecionarAmbienteCSC.jsf, escolhendo o ambiente",
+            "Guardar o CSC e o idToken no cofre do tenant (nunca em log)"
+          ]
+        },
+        "58": {
+          "pre_requisitos": [
+            "credenciamento automatico para quem emite NF-e ou CT-e"
+          ],
+          "passos": [
+            "Nenhum passo extra quando o emitente ja tem NF-e ou CT-e",
+            "Se aparecer Rejeicao 203, abrir chamado na central de atendimento da SEFAZ-GO"
+          ]
+        },
+        "57": {
+          "pre_requisitos": [
+            "cadastro estadual com CNAE de transporte (cargas intermunicipal, interestadual ou internacional, valores ou pessoas)",
+            "os mesmos passos de DT-e e do portal de credenciamento da NF-e"
+          ],
+          "passos": [
+            "Conferir o CNAE na lista oficial de CNAEs validos para CT-e",
+            "Credenciar no DT-e e no portal de credenciamento, como na NF-e",
+            "Sem CNAE de transporte o credenciamento de CT-e e indeferido"
+          ]
+        }
+      },
+      "observacoes": [
+        "Um CNPJ com IE em GO e credenciado para NF-e consegue homologar NF-e, NFC-e e MDF-e.",
+        "CT-e exige CNPJ com CNAE de transporte; nao ha caminho de homologacao com CNPJ sem esse CNAE.",
+        "Hipotese a confirmar na primeira transmissao: o mesmo credenciamento cobre homologacao e producao."
+      ]
+    }
+  },
+  "demais_ufs": {
+    "status": "A_CONFIRMAR",
+    "motivo": "O procedimento varia por UF e nao ha regra unica nacional. O onboarding mostra o passo a passo generico e pede confirmacao no portal da SEFAZ da UF.",
+    "passos_genericos": [
+      "Obter e-CNPJ A1 da empresa emitente",
+      "Confirmar no portal da SEFAZ da UF como se credencia (com certificado, automatico ou por DT-e)",
+      "Verificar se a UF exige credenciamento separado para homologacao",
+      "Para NFC-e, gerar o CSC no portal da UF e guardar no cofre",
+      "Para CT-e, confirmar se o CNAE do cadastro estadual e de transporte"
+    ]
+  }
+}

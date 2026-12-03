@@ -892,8 +892,9 @@ ANTES_DEPOIS: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "IBS/CBS na NF-e",
-        "BLOCKED",
-        "IMPLEMENTATION_PENDING · NONE — PL oficial a baixar em F6; não é bloqueio externo",
+        "PARTIAL",
+        "IMPLEMENTATION_PENDING · NONE — pacote 010h traz gIBSCBS/gIBS/gCBS em DFeTiposBasicos; "
+        "implementação em F6",
     ),
 )
 

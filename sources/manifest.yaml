@@ -269,7 +269,7 @@ fontes:
     titulo: "Schemas XML NF-e/NFC-e — Pacote de Liberação 010d v1.03 (CNPJ alfanumérico, NT 2026.004 v1.01)"
     url_pagina: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w="
     url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=%20pBOYTXBtbk="
-    arquivo: sources/oficiais/nfe/
+    arquivo: sources/oficiais/nfe/PL_010d_v1.03.zip
     bytes: 67813
     sha256: 45ceefe4dfbbfec93958283b650a2f1e1734784f4770d070b9907754de081d9b
     data_acesso: "2026-12-02"
@@ -473,6 +473,2046 @@ fontes:
     limitacao: >
       Derivado da LC 123 (hash acima). A 6a faixa NAO e continua nos cinco anexos, e o texto legal e assim -
       nao e erro de extracao. A tabela de partilha (percentual por tributo) nao foi extraida.
+  - id: F-INS-nfe-pl-010h-v1-03
+    requisito: [REQ-2]
+    titulo: "PL 010h v1.03 - NT 2026.006 v1.00, NT 2026.008 v1.01, NT 2026.005"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/PL_010h_v1.03.zip
+    bytes: 52038
+    sha256: bcbf6b277f79a6983d69016dfe0430f09b8a191997a4706a24938acddc18dc81
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=YhWikFoTxUo="
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nfe-pl-010f-v1-04
+    requisito: [REQ-2]
+    titulo: "PL 010f v1.04 - NT 2025.002 v1.50 (RTC) e NT 2026.007"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/PL_010f_v1.04.zip
+    bytes: 41682
+    sha256: b8589490a58a09a993a80e6ac4d7ed10f20892061ecfc56719337098d4b95998
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=8ITFuBLltXs="
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nfe-eventos-rtc-nt2025-002-v1-40
+    requisito: [REQ-2]
+    titulo: "Schemas dos eventos da NT 2025.002 v1.40 - RTC"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/eventos-RTC-NT2025.002-v1.40.zip
+    bytes: 24056
+    sha256: a4c57ce95b225cd8852f90bd6c39ca28ae551636ff3f67eb2602b9fa847129b2
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=kp0SXLu%20ZdI="
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nfe-evento-epec-nfe-v1-01
+    requisito: [REQ-2]
+    titulo: "Evento EPEC NF-e v1.01"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/evento-EPEC-NFe-v1.01.zip
+    bytes: 13991
+    sha256: b41ad266c9ea8d590519565c950851e7e1d995ea7f0b15615cba1605242148da
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=OPt9hJUGOv0="
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0, extract "
+    status_coleta: coletado
+  - id: F-INS-nfe-evento-epec-nfce-v1-00
+    requisito: [REQ-2]
+    titulo: "Evento EPEC NFC-e v1.00"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/evento-EPEC-NFCe-v1.00.zip
+    bytes: 8510
+    sha256: 96bf0d37a5cbed3d1f761ed289654b62104f0a0206b5f13caf7bca201d78b9c3
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=vJ6Ja1Upn2o="
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.2 MVS, extr"
+    status_coleta: coletado
+  - id: F-INS-nfe-evento-cancelamento-substituicao-nfce
+    requisito: [REQ-2]
+    titulo: "Evento NFC-e cancelamento por substituicao"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/evento-cancelamento-substituicao-NFCe.zip
+    bytes: 11212
+    sha256: 49a32c2c4dc64413f6ef47ed4756b54121ec56514d5352d6931b9bf43a0706a1
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=6UBZKIOo6qU="
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v6.3, extract "
+    status_coleta: coletado
+  - id: F-INS-nfe-evento-conciliacao-financeira
+    requisito: [REQ-2]
+    titulo: "Evento conciliacao financeira NF-e/NFC-e"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/evento-conciliacao-financeira.zip
+    bytes: 15926
+    sha256: 4c16fb5c42bd18ee6b741c4990867ca0240bc6271f233cfce0db2f336c382ca1
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=tL1S8quJtVE="
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0, extract "
+    status_coleta: coletado
+  - id: F-INS-nfe-evento-insucesso-entrega
+    requisito: [REQ-2]
+    titulo: "Evento insucesso na entrega"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/evento-insucesso-entrega.zip
+    bytes: 17852
+    sha256: 8b53a9ed1a41c51764f9dd31505e32c8f9ac595a3ed69a06f8c3f00b44e34610
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=qvyq5vuft74="
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0, extract "
+    status_coleta: coletado
+  - id: F-INS-nfe-evento-comprovante-entrega
+    requisito: [REQ-2]
+    titulo: "Evento comprovante de entrega"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/evento-comprovante-entrega.zip
+    bytes: 16788
+    sha256: 1a31dfffb5c4b30edac893a8c9cee976ca9f2389cf4f42c4cd1b8442b3d7d422
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=W9sYeScSDZg="
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v6.3, extract "
+    status_coleta: coletado
+  - id: F-INS-nfe-evento-ator-interessado
+    requisito: [REQ-2]
+    titulo: "Evento ator interessado - transportador"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/evento-ator-interessado.zip
+    bytes: 11704
+    sha256: f99fae935ed9c8cab4b04a5fcb3c22fffb603cd8e88394706fa5f09eed86c5b3
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=Y1hrcyzvncE="
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v6.3, extract "
+    status_coleta: coletado
+  - id: F-INS-nfe-evento-averbacao-v1-01
+    requisito: [REQ-2]
+    titulo: "Evento de averbacao v1.01"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/evento-averbacao-v1.01.zip
+    bytes: 12149
+    sha256: 0bcd7c93f7d6ad39b4f962866b5b5cd41b70dcc32529cdbfc12a98f139a613e1
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=G3fIxJUvAD8="
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nfe-consulta-gtin-nt2022-001
+    requisito: [REQ-2]
+    titulo: "Consulta GTIN NT 2022.001"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/consulta-GTIN-NT2022.001.zip
+    bytes: 3528
+    sha256: 3d7c95a407e124e7ba48e2455e1a5fb422aa989c73ac457bda2ad4c056a44aaf
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=xJdTH687/8s="
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v6.3, extract "
+    status_coleta: coletado
+  - id: F-INS-nfe-moc-moc-verso-7-0-nf-e-e-nfc-e
+    requisito: [REQ-2]
+    titulo: "Manual de Orientação ao Contribuinte - MOC - versão 7.0 - NF-e e NFC-e"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/manuais/MOC-MOC-verso-7.0-NF-e-e-NFC-e.pdf
+    bytes: 4304647
+    sha256: f664dcf94b77cabb32311620d85a7eb02cdf86adb2d4632ce178af2572dd2ad1
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=LrBx7WT9PuA%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 150 page(s)"
+    status_coleta: coletado
+  - id: F-INS-mdfe-mdfe-moc-mdf-e-viso-geral-verso-3-0b-agosto-2022
+    requisito: [REQ-2]
+    titulo: "MDFe-Manual de Orientação do Contribuinte - MDF-e - Visão Geral - Versão 3.0b - Agosto/2022"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/manuais/MDFe-MOC-MDF-e-Viso-Geral-Verso-3.0b-Agosto-2022.pdf
+    bytes: 1787193
+    sha256: f8501acf8880c6b6705d286ee56acf59657de491c92e9d45aba7c666119932d7
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=QWruTo%2FrvI8%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 82 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-anexo-i-leiaute-e-regra-de-validao-nf-e-e-nfc-e
+    requisito: [REQ-2]
+    titulo: "Anexo I - Leiaute e Regra de Validação - NF-e e NFC-e"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/manuais/Anexo-I-Leiaute-e-Regra-de-Validao-NF-e-e-NFC-e.pdf
+    bytes: 4106196
+    sha256: 5eb4cf2010b10b0b62f78197c4eb64025f24535d4c6e61158bc7806dd008f55d
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=J%20I%20v4eN00E%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 153 page(s)"
+    status_coleta: coletado
+  - id: F-INS-mdfe-mdfe-anexo-i-leiaute-rv
+    requisito: [REQ-2]
+    titulo: "MDFe-Anexo I - Leiaute e regras de validação"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/manuais/MDFe-Anexo-I-Leiaute-RV.pdf
+    bytes: 1441554
+    sha256: 823ca492144eb928821c8ac6d5440f7625397d7b90a770003256559c6d6abe78
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=%2FvyTwObecyA%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 45 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-anexo-ii-manual-especificaes-tcnicas-danfe-cdigo-barras
+    requisito: [REQ-2]
+    titulo: "Anexo II - Manual Especificações Técnicas - Danfe-Código-Barras"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/manuais/Anexo-II-Manual-Especificaes-Tcnicas-Danfe-Cdigo-Barras.pdf
+    bytes: 1345906
+    sha256: 729c04fd1374188c29eb21ca60342741b24a014003d4c2ff1bbb455bb1a6a60e
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=f%20NhsSn3%2F5M%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 28 page(s)"
+    status_coleta: coletado
+  - id: F-INS-mdfe-mdfe-anexo-ii-especif-damdfe
+    requisito: [REQ-2]
+    titulo: "MDFe-Anexo II - Manual de especificações técnicas do DAMDFE"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/manuais/MDFe-Anexo-II-Especif-DAMDFE.pdf
+    bytes: 1176532
+    sha256: b9a2e1198b4ec61bfa4c78763ed89cc7588507010f06ee20fb7d2531122fa277
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=9qiQQUap1l0%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 19 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-anexo-iii-manual-de-contingncia-nf-e
+    requisito: [REQ-2]
+    titulo: "Anexo III - Manual de Contingência - NF-e"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/manuais/Anexo-III-Manual-de-Contingncia-NF-e.pdf
+    bytes: 1369540
+    sha256: e1cfb9b6c5adc6a67062f66fd1699495fdec5dfdb93025768f87fe3782918dde
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=cMjGAyYrb%2Fs%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 21 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-cte-moc-ct-e-viso-geral-verso-4-0-fevereiro-2023
+    requisito: [REQ-2]
+    titulo: "CTe-Manual de Orientação do Contribuinte - CT-e - Visão Geral - Versão 4.0 - fevereiro/2023"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/manuais/CTe-MOC-CT-e-Viso-Geral-Verso-4.0-fevereiro-2023.pdf
+    bytes: 2117814
+    sha256: aa06733d7b45cac1ab31864a1ac14e9eb376409fb938e5d9065c3ce88356aac4
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=0eu1YksSGXM%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 102 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-anexo-iv-manual-de-contingncia-nfc-e
+    requisito: [REQ-2]
+    titulo: "Anexo IV - Manual de Contingência - NFC-e"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/manuais/Anexo-IV-Manual-de-Contingncia-NFC-e.pdf
+    bytes: 811631
+    sha256: 0b5ae1e88ae60b57d4f1d752316289ff55f7e10c7e1d405905325e9de2666b0e
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=fMhAfsQfE%20M%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 12 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-cte-anexo-i-leiaute-rv
+    requisito: [REQ-2]
+    titulo: "CTe-Anexo I - Leiaute e regras de validação"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/manuais/CTe-Anexo-I-Leiaute-RV.pdf
+    bytes: 2004822
+    sha256: 3ce1914e5171908f5e6b9f311b19ebb8562ce6b2a0084c541e3ad0b0ced65c9b
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=6aFNuknaWsc%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 110 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-especif-danfe-nfc-e-e-qr-code-verso-6-0
+    requisito: [REQ-2]
+    titulo: "Manual de especificações técnicas do DANFE_NFC-e e Qr_Code Versão 6.0"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/manuais/Especif-DANFE-NFC-e-e-Qr-Code-Verso-6.0.pdf
+    bytes: 1887904
+    sha256: bf906cc212f1edd19b1df7d1cdf4fbf5e73c3fec77567b6e69fa74453c95db5e
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=k%2FIuuaW4YiY%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 40 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-cte-anexo-ii-especif-dacte
+    requisito: [REQ-2]
+    titulo: "CTe-Anexo II - Manual de especificações técnicas do DACTE"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/manuais/CTe-Anexo-II-Especif-DACTE.pdf
+    bytes: 2202533
+    sha256: 803ab81d83b548fb5279bf3e39b0c629c6f81c19fb601764001d82f19baf554a
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=yIxPYTwmPQM%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 53 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-especif-da-contingncia-offline-para-nfc-e-verso-2-0
+    requisito: [REQ-2]
+    titulo: "Manual de Especificações da Contingência Offline para NFC-e - versão 2.0"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/manuais/Especif-da-Contingncia-Offline-para-NFC-e-verso-2.0.pdf
+    bytes: 574805
+    sha256: 5ff5c8fdc8a55ae91f2f6e7c29566a45ca7e3867c7b76877deb48911071cf06c
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=tG8%20fKpcfbM%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.5, 10 page(s)"
+    status_coleta: coletado
+  - id: F-INS-bpe-bp-e-nt-2026-005-rtc-sn-v-1-00
+    requisito: [REQ-2]
+    titulo: "Schemas XML BP-e - NT 2026.005 - RTC - SN - v.1.00 (Republicado em 11/11/2026)"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/esquemas/BP-e-NT-2026.005-RTC-SN-v.1.00.zip
+    bytes: 49699
+    sha256: 640d17430307295752ca87baabaf457204f2e7c16465bf92b072cc16643ad865
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=ysYXxjwjYyk%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nfe-manual-de-boas-prticas-no-desenvolvimento-de-emissor-de-nfc
+    requisito: [REQ-2]
+    titulo: "Manual de Boas Práticas no desenvolvimento de emissor de NFC-e - BP 2018.001 - versão 1.0"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/manuais/Manual-de-Boas-Prticas-no-desenvolvimento-de-emissor-de-NFC.pdf
+    bytes: 497088
+    sha256: 2c67883620011685c8de0e34100c8f0b5e731cad8c7cc6ad02a383aad6873333
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=R7Y%2FbEE%2FRM8%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.5 (zip deflate e"
+    status_coleta: coletado
+  - id: F-INS-bpe-bp-e-nt-2026-004-rtc-v-1-01
+    requisito: [REQ-2]
+    titulo: "Schemas XML BP-e - NT 2026.004 - RTC - v.1.01 (Republicado em 11/11/2026)"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/esquemas/BP-e-NT-2026.004-RTC-v.1.01.zip
+    bytes: 47090
+    sha256: 91f23932d95b5477ce6e1df0044b8cf9736548fa552135ea897b6b63f0c79212
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=oqjJXubRkb0%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nfe-manual-de-utilizao-da-sefaz-virtual-do-ambiente-nacional
+    requisito: [REQ-2]
+    titulo: "Manual de Utilização da Sefaz Virtual do Ambiente Nacional(ZIP)"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/manuais/Manual-de-Utilizao-da-Sefaz-Virtual-do-Ambiente-Nacional.zip
+    bytes: 759992
+    sha256: 8c0eb72e8aff312ee018006ce114e8146182ed3cb6511bae65e1580cdd6d2ae0
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=O2Op0gbMOvE%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0, extract "
+    status_coleta: coletado
+  - id: F-INS-cte-ct-e-nt-2026-005-rtc-sn-v-1-00
+    requisito: [REQ-2]
+    titulo: "Schemas XML CT-e - NT 2026.005 - RTC - SN - v.1.00 (Republicado em 11/11/2026)"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/esquemas/CT-e-NT-2026.005-RTC-SN-v.1.00.zip
+    bytes: 98680
+    sha256: 9e0610eacbe5d83d61fead11582c3d33a70ce204db9465221b1de6832992424c
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=jLXuXo1j17A%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nfe-manual-de-usurios-da-sefaz-virtual-rs
+    requisito: [REQ-2]
+    titulo: "Manual de Usuários da Sefaz Virtual - RS."
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/manuais/Manual-de-Usurios-da-Sefaz-Virtual-RS.pdf
+    bytes: 297205
+    sha256: b1ec0f62f39965d245b302f7875d616faf8718aa26cf8e1bf653a4b4b4507970
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=Nwgpbl6wSNI%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.4, 20 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-ct-e-nt-2026-004-rtc-v-1-01
+    requisito: [REQ-2]
+    titulo: "Schemas XML CT-e - NT 2026.004 - RTC - v.1.01 (Republicado em 11/11/2026)"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/esquemas/CT-e-NT-2026.004-RTC-v.1.01.zip
+    bytes: 95817
+    sha256: 88f3e1f94e7c7d26b3e47367d273c303fe2b4643bf2bf01c4cdbf5f05b4e7714
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=QwdGTKSlBAQ%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nfe-manual-do-emissor-de-nf-e
+    requisito: [REQ-2]
+    titulo: "Manual do Emissor de NF-e"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/manuais/Manual-do-Emissor-de-NF-e.pdf
+    bytes: 208466
+    sha256: 12b707c1c8b2de2a70699a64186f2709b2253e87f986242b571b1547cf534762
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=ZE7XRC1vqJ4%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.3, 25 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-ct-e-nt-2026-002-rtc-v-1-01
+    requisito: [REQ-2]
+    titulo: "Schemas XML CT-e - NT 2026.002 RTC v.1.01 (Publicado em 24/08/2026)"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/esquemas/CT-e-NT-2026.002-RTC-v.1.01.zip
+    bytes: 94374
+    sha256: e17c24816d3483e472e5c0750e99fa40d6c17af38f50c153fb79b66cfd79942c
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=qGIe20MvWf4%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-cte-ct-e-nt-2026-001-vincpgto-rtc-v1-01c
+    requisito: [REQ-2]
+    titulo: "Schemas XML CT-e - NT 2026.001 VincPgto RTC v1.01c (Publicado em 24/08/2026)"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/esquemas/CT-e-NT-2026.001-VincPgto-RTC-v1.01c.zip
+    bytes: 92766
+    sha256: 588751bb553014f32a570e7d1b2958b8208d2aa8ad55dd95404c3517d1187ba5
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=n7UzPbCmMkI%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nfe-manual-de-contingncia-da-nf-e-verso-1-01
+    requisito: [REQ-2]
+    titulo: "Manual de Contingência da NF-e - Versão 1.01"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/manuais/Manual-de-Contingncia-da-NF-e-Verso-1.01.pdf
+    bytes: 3437910
+    sha256: f3fe45d83743b025a2779cc89c40056b151216b7eb73fed06cbdb2a9e963d040
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=TanMatXmIAY%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.5, 52 page(s)"
+    status_coleta: coletado
+  - id: F-INS-bpe-bp-e-nt-2026-001-vincpgto-rtc-v-1-01b
+    requisito: [REQ-2]
+    titulo: "Schemas XML BP-e - NT 2026.001 VincPgto RTC v.1.01b (Publicado em 18/06/2026)"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/esquemas/BP-e-NT-2026.001-VincPgto-RTC-v.1.01b.zip
+    bytes: 46305
+    sha256: 2c05de3c7379c41a9cff1126a2feaa2f01624c555b9aa48d1546387bd354dfb7
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=TZec5oCNRwM%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2026-008-v1-02
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2026.008 v1.02 - Publicada em 02/12/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2026.008-v1.02.pdf
+    bytes: 463695
+    sha256: 49d4da8503c3e2bb6eee29c010dd9ad2d19baa1d416656687a3e3010e363d12e
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=rOcNQUi7Alw%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 8 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2026-006-v1-02
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2026.006 v1.02 - Publicada em 02/12/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2026.006-v1.02.pdf
+    bytes: 770624
+    sha256: 4d039fe427cb386f8c8eb55d1d580a2e83d01c02a7fe3eaedf6b4a358dc8eb1d
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=G%2FxTZsy3NEA%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 10 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-ct-e-nt-2025-001-rtc-1-14a-correo
+    requisito: [REQ-2]
+    titulo: "Schemas XML CT-e - NT 2025.001 - RTC 1.14a correção (Publicado em 16/06/2026)"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/esquemas/CT-e-NT-2025.001-RTC-1.14a-correo.zip
+    bytes: 89447
+    sha256: ef33c97392c4de2e87bc43b7151202bfe836d999feeb310f3e27a4a7b2c8554b
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=DeEWRezKyLo%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2026-005-v1-01
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2026.005 v1.01 - Publicada em 02/12/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2026.005-v1.01.pdf
+    bytes: 504183
+    sha256: 1fc8ba27a0aff4037aaad2a1a2af0f884f8b16d8f8ffc4d0be3b0468325ad897
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=zSgnErINMF8%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 12 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-ct-e-pl-4-00-nt-2026-001-v-1-01-corrigido
+    requisito: [REQ-2]
+    titulo: "Schemas XML CT-e - Pacote de Liberação 4.00 (ZIP) (ref. NT 2026.001 v.1.01 corrigido) (Publicado em 08/06/2026)"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/esquemas/CT-e-PL-4.00-NT-2026.001-v.1.01-corrigido.zip
+    bytes: 92782
+    sha256: 6d61b6a586f8afc7312761cd7d16450770d194b5eae1a84805431975bd1a3ee4
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=2oAI3pZFSWk%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2026-007-v1-11
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2026.007 v1.11 - Publicada em 30/10/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2026.007-v1.11.pdf
+    bytes: 782491
+    sha256: b13006ce48488111ac077356e137817545957db6748cdf41a3eeea21818dd4e8
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=HXzgTeht%205Q%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 11 page(s)"
+    status_coleta: coletado
+  - id: F-INS-bpe-bp-e-pl-4-00-nt-2025-001-v-1-14-e-nt-2025-002-v-1-06-p
+    requisito: [REQ-2]
+    titulo: "Schemas XML BP-e - Pacote de Liberação 4.00 (ZIP) (ref. NT 2025.001 v.1.14 e NT 2025.002 v.1.06) (Publicado em 07/04/2026)"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/esquemas/BP-e-PL-4.00-NT-2025.001-v.1.14-e-NT-2025.002-v.1.06-P.zip
+    bytes: 43137
+    sha256: 45f1c35657d29df3098f575ce2d8ce9babfe6842980a50fde8133d5322bf2b5b
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=3a5Pr2y2fKY%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-mdfe-mdf-e-pl-3-00b-nt-2025-001-v-1-03
+    requisito: [REQ-2]
+    titulo: "Schemas XML MDF-e - Pacote de Liberação 3.00b (ZIP) (ref. NT 2025.001 v.1.03) (Publicado em 10/10/2025)"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/esquemas/MDF-e-PL-3.00b-NT-2025.001-v.1.03.zip
+    bytes: 56523
+    sha256: 952b5fe7979789495bfd8d93b934501420336b3142bbd0304f79dc395d0d87b0
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=KnJNEIBHgBg%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2025-002-v1-53
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2025.002 v1.53 - Publicada em 30/10/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2025.002-v1.53.pdf
+    bytes: 2133453
+    sha256: d62445d7429806b0403b44818e252fea16107794319a029ac7025017e5f4e34c
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=BMcHSMEoepU%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 96 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-nt2023-002-v1-02
+    requisito: [REQ-2]
+    titulo: "Nota Técnica NT2023.002_v1.02 - Publicada em 27/10/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-NT2023.002-v1.02.pdf
+    bytes: 557310
+    sha256: e375b487fdb38c0f114dbc9fd4a0b109151d0a21e1770d738f5c5f9597758202
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=DCFRgnlk4g8%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 12 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-ct-e-nt-2026-005-v1-00
+    requisito: [REQ-2]
+    titulo: "CT-e-Nota Técnica 2026.005_v1.00 - Publicada em 30/10/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/notas-tecnicas/CT-e-NT-2026.005-v1.00.pdf
+    bytes: 896950
+    sha256: 7168ca6237d4ba365505bd258b66501ad9593aedb30a59441fdbd0a93f008837
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=tsiloeZ6vBw%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 12 page(s) (z"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2026-002-v-1-11
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2026.002 v.1.11 - Publicada em 01/10/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2026.002-v.1.11.pdf
+    bytes: 752233
+    sha256: 72c033b2c7490710f61488a14d0bb3d7bb54e5345aa8d33d6ff2c270c228f046
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=m8aACnFLK%2FY%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 24 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-ct-e-nt-2026-004-v1-01
+    requisito: [REQ-2]
+    titulo: "CT-e-Nota Técnica 2026.004_v1.01 - Publicada em 30/10/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/notas-tecnicas/CT-e-NT-2026.004-v1.01.pdf
+    bytes: 805543
+    sha256: 81bc605202f3d1b64b365aa9c5a0ccb0dc3d2ea9a7b7c1c7986cc83f9a7741d0
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=ir3st%2FsaoU0%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 9 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2026-010-v-1-00
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2026.010 v.1.00 - Publicada em 01/10/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2026.010-v.1.00.pdf
+    bytes: 712823
+    sha256: eadc5246235f37a55f8140ddcf84595c8ce77f2d760f111f7b85ddf389b8f484
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=ugn4MYF5PLg%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 9 page(s)"
+    status_coleta: coletado
+  - id: F-INS-bpe-bp-e-nt-bp-e-2026-004-v-1-00
+    requisito: [REQ-2]
+    titulo: "BP-e-Nota Técnica BP-e 2026.004 v.1.00 - Publicada em 01/10/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BP-e-NT-BP-e-2026.004-v.1.00.pdf
+    bytes: 791102
+    sha256: b09cab695f26ef5e3823c5d39fc76a5ddc7edc3a6ec984fae938c744f99a0b39
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=Fa%20ynqmiRww%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 8 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2021-003-v-1-50
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2021.003 - v.1.50 - Publicada em 25/09/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2021.003-v.1.50.pdf
+    bytes: 1240427
+    sha256: 28b7e26b1a515cdd8180084a71c6b8bf4eb6fa7745ecafba878fbeb75547b363
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=ENot2yWE72Q%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 52 page(s)"
+    status_coleta: coletado
+  - id: F-INS-bpe-bp-e-ta-nt-bp-e-ta-nt-2025-002-rtc-v2-00
+    requisito: [REQ-2]
+    titulo: "BP-e TA-Nota Técnica BP-e TA - Nota_Técnica_2025_002 - RTC_v2.00 - Publicada em 25/08/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BP-e-TA-NT-BP-e-TA-NT-2025-002-RTC-v2.00.pdf
+    bytes: 2455766
+    sha256: a91d18b81f7cbce4b756e7b3d1f33d0b41006bd80936e341a940a252cbd4a420
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=IjF66WihatE%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 83 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2023-003-v-1-40
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2023.003 v.1.40 - Publicada em 25/09/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2023.003-v.1.40.pdf
+    bytes: 685461
+    sha256: 18b8ce0d3f5fdf46b32bce5588f9f7bef88e123b07ac3bb1adf855339971f7f8
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=JSxhEY85vRU%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 9 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-ct-e-nt-ct-e-2026-002-v-1-01
+    requisito: [REQ-2]
+    titulo: "CT-e-Nota Técnica CT-e 2026.002 v.1.01 - Publicada em 04/08/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/notas-tecnicas/CT-e-NT-CT-e-2026.002-v.1.01.pdf
+    bytes: 806319
+    sha256: 604b6b61981a2f57e9c6256789c4f880f5d0b965c5bad857367583b5dd0ed473
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=nYNUxSrXYaU%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 12 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2026-009-v-1-00
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2026.009 v.1.00 - Publicada em 09/09/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2026.009-v.1.00.pdf
+    bytes: 310342
+    sha256: 50b7dec40bba8928b4d544feb4fdbd8c8bac16e37c99d926ddb2834cf246f15d
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=ADlgg2xjMZI%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 5 page(s)"
+    status_coleta: coletado
+  - id: F-INS-bpe-bp-e-nt-bp-e-2026-002-v-1-01
+    requisito: [REQ-2]
+    titulo: "BP-e-Nota Técnica BP-e 2026.002 v.1.01 - Publicada em 04/08/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BP-e-NT-BP-e-2026.002-v.1.01.pdf
+    bytes: 786976
+    sha256: 41a1ffbd52be79cbad4b687578162ca0918b0895ad74801f0d2fe6ae149925bc
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=Yh82ACQFsMw%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 9 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2014-001-v-1-41
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2014.001 v.1.41 - Publicada em 04/08/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2014.001-v.1.41.pdf
+    bytes: 814340
+    sha256: fa9218ddadcb35ca1233434a4dfd040243360d983c0d3f6b85e7756284a6fd19
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=9hgG%20%20cH8gA%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 22 page(s)"
+    status_coleta: coletado
+  - id: F-INS-mdfe-mdf-e-nt-mdf-e-2026-001-v-1-00
+    requisito: [REQ-2]
+    titulo: "MDF-e-Nota Técnica MDF-e 2026.001 v.1.00 - Publicada em 01/06/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/notas-tecnicas/MDF-e-NT-MDF-e-2026.001-v.1.00.pdf
+    bytes: 376568
+    sha256: d256b1bcaf2a67db5eace9ab0142637567122a1ecc93e82d6c00739b7c786599
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=F9WDPRCi0Bs%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 4 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2026-001-v-1-02b
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2026.001 v.1.02b - Publicada em 31/07/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2026.001-v.1.02b.pdf
+    bytes: 1010960
+    sha256: 703310f95bff855aad9a4a7004515ce29ffff343334c53f0c45e9b32390296cd
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=AlgHfV6gpAU%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 19 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-ct-e-nt-ct-e-2025-001-v-1-14b
+    requisito: [REQ-2]
+    titulo: "CT-e-Nota Técnica CT-e 2025.001 v.1.14b - Publicada em 30/04/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/notas-tecnicas/CT-e-NT-CT-e-2025.001-v.1.14b.pdf
+    bytes: 929483
+    sha256: c664274f51ef2efee5e9bf934fb18cf1a78289592420a6cf3efb2eba2c95ce70
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=k4vwqpRxU2M%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 21 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2014-002-v-1-40
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2014.002 - v.1.40 - Publicada em 03/07/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2014.002-v.1.40.pdf
+    bytes: 897753
+    sha256: 156dcb170e205c076a6da86aedf56a04afcec3aef8e373dd7fbf7ccb068da029
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=uWO2d%2FgTuWg%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 18 page(s)"
+    status_coleta: coletado
+  - id: F-INS-bpe-bp-e-nt-bpe-nt-2025-001-rtc-v1-14a
+    requisito: [REQ-2]
+    titulo: "BP-e-Nota Técnica BPe - Nota_Técnica_2025_001 - RTC_v1.14a - Publicada em 07/04/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BP-e-NT-BPe-NT-2025-001-RTC-v1.14a.pdf
+    bytes: 731002
+    sha256: f850d08ddbb97f4ca9116761f411efa8d3f7d4e46413cb3a9aea1e2030782050
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=fWXsUZ3%20Ygs%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 19 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2026-004-v-1-01
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2026.004 v.1.01 - Publicada em 08/06/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2026.004-v.1.01.pdf
+    bytes: 516956
+    sha256: 5f24a25351e790692754b07bbefac42ac67e70167a62a7806395d880f56675be
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=BTZQzgsO9Ws%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 14 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-ct-e-nt-ct-e-nt-2026-001-rtc-v1-01
+    requisito: [REQ-2]
+    titulo: "CT-e-Nota Técnica CT-e - Nota_Técnica_2026_001 - RTC_v1.01 - Publicada em 02/03/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/notas-tecnicas/CT-e-NT-CT-e-NT-2026-001-RTC-v1.01.pdf
+    bytes: 1171992
+    sha256: 71db07c561730a96892c418abb5222f9b75a8410e155b0f26d0bb72a80f0323f
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=9qjN8INgSkA%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 9 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2026-003-v-1-00
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2026.003 v.1.00 - Publicada em 25/05/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2026.003-v.1.00.pdf
+    bytes: 1666337
+    sha256: 2ef826027e0e8423ba9dc2f53ee7197f8bfdcc399a30459b72da977528600f13
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=2YdaBTIql%20k%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 25 page(s)"
+    status_coleta: coletado
+  - id: F-INS-bpe-bp-e-nt-bp-e-nt-2026-001-rtc-v1-01
+    requisito: [REQ-2]
+    titulo: "BP-e-Nota Técnica BP-e - Nota_Técnica_2026_001 - RTC_v1.01 - Publicada em 02/03/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BP-e-NT-BP-e-NT-2026-001-RTC-v1.01.pdf
+    bytes: 1134900
+    sha256: c4e211d0fb7dd53b5e12dd3feff0b416cae7f1b971ac0ca9435932a30680e5d5
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=S8%20Hzz5L3%2FI%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 9 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2024-003-v-1-10
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2024.003 v.1.10 - Publicada em 11/05/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2024.003-v.1.10.pdf
+    bytes: 481561
+    sha256: d7609f48772db2ccbff6784b3e51a138433733ddff3deba84640622f82397966
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=iamjHzm%204%2FI%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.4, 8 page(s)"
+    status_coleta: coletado
+  - id: F-INS-bpe-bp-e-nt-bpe-nt-2025-002-rtc-v1-05
+    requisito: [REQ-2]
+    titulo: "BP-e-Nota Técnica BPe - Nota_Técnica_2025_002 - RTC_v1.05 - Publicada em 26/01/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BP-e-NT-BPe-NT-2025-002-RTC-v1.05.pdf
+    bytes: 2509182
+    sha256: a1ade875d5151a985033d9b8488a66609406e3fac8cb2f80286fd62c6e85ff5a
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=sSiH9KMw5Wg%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.4, 80 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2020-001-v-1-60
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2020.001 v.1.60 - Publicada em 23/04/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2020.001-v.1.60.pdf
+    bytes: 1026288
+    sha256: f610878ad54708086aaa20dc668d714adf89cf109b8afbea687f69ef733efe46
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=%20WTd7iuD21s%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 19 page(s)"
+    status_coleta: coletado
+  - id: F-INS-mdfe-mdf-e-nt-mdf-e-nt-2025-001-v1-03
+    requisito: [REQ-2]
+    titulo: "MDF-e-Nota Técnica MDF-e - Nota_Técnica_2025_001 - v1.03 - Publicada em 10/10/2025"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/notas-tecnicas/MDF-e-NT-MDF-e-NT-2025-001-v1.03.pdf
+    bytes: 704169
+    sha256: c4b32be94eb484e7806daa280abba88738e156955a941a4ad6fe07b551f28037
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=Dnq7ypJaNN4%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 7 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2022-002-v-1-30a
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2022.002 v.1.30a - Publicada em 26/03/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2022.002-v.1.30a.pdf
+    bytes: 800143
+    sha256: 45b96f11d192afafba1d061b4f08eb1047c2609a60b940217a8a37921348b54f
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=NpWPjigODyU%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 13 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2025-001-v-1-03-corrigido
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2025.001. v.1.03 - Corrigido - Publicada em 29/09/2025"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2025.001.-v.1.03-Corrigido.pdf
+    bytes: 1028544
+    sha256: 333b69f71debe5040585b677b574bb13b39362aa7934b904edc59cdf83cded02
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=NvuzQGYd6E8%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 15 page(s)"
+    status_coleta: coletado
+  - id: F-INS-mdfe-mdf-e-nt-mdf-e-nt-2024-002-v1-01
+    requisito: [REQ-2]
+    titulo: "MDF-e-Nota Técnica MDF-e - Nota_Técnica_2024_002 - v1.01 - Publicada em 10/10/2025"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/notas-tecnicas/MDF-e-NT-MDF-e-NT-2024-002-v1.01.pdf
+    bytes: 485985
+    sha256: cf208429606a467e14e51f4cb12d06e003d8693032ca3dcf8c2b13369cc7a5f6
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=bv9OqZW%2FOeg%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 6 page(s)"
+    status_coleta: coletado
+  - id: F-INS-mdfe-mdf-e-nt-mdf-e-nt-2024-001-v1-02
+    requisito: [REQ-2]
+    titulo: "MDF-e-Nota Técnica MDF-e - Nota_Técnica_2024_001 - v1.02 - Publicada em 10/10/2025"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/notas-tecnicas/MDF-e-NT-MDF-e-NT-2024-001-v1.02.pdf
+    bytes: 434308
+    sha256: 8c4dc7667260605575fd8fc1660f3ea630b0988245bddd7b4d70d6fb3c0a3a81
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=JmpXlzvG79s%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 5 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2019-001-v-1-70
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2019.001.v.1.70 - Publicada em 18/08/2025"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2019.001.v.1.70.pdf
+    bytes: 744069
+    sha256: 8c03e1d53893f211b4967a5f6da0a1a5f9c46b0862e23ee5b63816657e79ff00
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=suszdTDFNOk%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 26 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-ct-e-dfe-nt-2024-001-v-1-10-ibs-cbs
+    requisito: [REQ-2]
+    titulo: "CT-e-DFe - Nota Técnica 2024.001.v.1.10 - IBS/CBS - Publicada em 11/12/24"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/notas-tecnicas/CT-e-DFe-NT-2024.001.v.1.10-IBS-CBS.pdf
+    bytes: 1229654
+    sha256: 43bcdb9d4040978900a235ea1f7d9f04c5a62ce2c01ca469478a9e537554cf7c
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=OK31wgvsgf0%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 16 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2018-005-v-1-52
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2018.005 v.1.52 - Publicada em 10/07/2025"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2018.005-v.1.52.pdf
+    bytes: 787598
+    sha256: c2c299ee59397a495c88b7b83826f39ca44e0d070bfeebbb9d9ff61d32a58ec7
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=vZguLua3oPM%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 28 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-ct-e-nt-2024-002-v-1-05
+    requisito: [REQ-2]
+    titulo: "CT-e-Nota Técnica 2024.002 - v.1.05 - Publicada em 15/10/2024"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/notas-tecnicas/CT-e-NT-2024.002-v.1.05.pdf
+    bytes: 1439397
+    sha256: a329f5fca8ff9ddbc354da338b18fd467670ae5368e7515965a0e5a94e77fd85
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=Y1psoH3SyAA%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 37 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2023-001-v-1-60
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2023.001 v.1.60 - Publicada em 09/06/2025"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2023.001-v.1.60.pdf
+    bytes: 1752521
+    sha256: 2b18d99fdb4989a12044cd491c176a2199ab19bb2462406a6ac03376b7701fe5
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=FZn7%20YawPY4%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.5, 46 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-tabela-de-cnpjs-alfa-cadastrados-no-ccc-de-homologacao
+    requisito: [REQ-2]
+    titulo: "Tabela de CNPJs alfa cadastrados no CCC de homologação"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/diversos/Tabela-de-CNPJs-alfa-cadastrados-no-CCC-de-homologacao.xlsx
+    bytes: 12366
+    sha256: 0eb77b381b7f0976ced798dba9ecf2b0f52103870c9c0bca37c4cdfa6831bacb
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=c3Q5Z5O3%2FbA%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Microsoft Excel 2007+"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2021-002-v-1-12
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2021.002 v.1.12 - Publicada em 28/01/2025"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2021.002-v.1.12.pdf
+    bytes: 1413784
+    sha256: a67d9e70cff61bdf6a0913bb5c7ca6b30d82332c0204d443e4671a8dd293d64e
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=hFtSfuCjY0A%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 22 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-alteraes-nos-schemas-pl-1-0-4b
+    requisito: [REQ-2]
+    titulo: "Alterações nos Schemas - Pacote de Liberação 1.0.4B"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/diversos/Alteraes-nos-Schemas-PL-1.0.4B.pdf
+    bytes: 122212
+    sha256: 1556b7f6eab0f46af422a76285dfb9cbbdccfc0487dcba68f7f6b38a824f3451
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=Jd9VnWmU9wY%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.4, 3 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2022-005-v-1-11
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2022.005 v.1.11 - Publicada em 11/10/2024"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2022.005-v.1.11.pdf
+    bytes: 401041
+    sha256: e6f12d52ceafb77d366769db9b59fbb15b1600c1b2ed58face5d6fa16a3295db
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=3jGaJGqngls%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 8 page(s)"
+    status_coleta: coletado
+  - id: F-INS-cte-arquivos-xslt-do-ct-e
+    requisito: [REQ-2]
+    titulo: "Arquivos XSLT do CT-e"
+    arquivo: sources/oficiais/insumos-2026-12-03/cte/diversos/Arquivos-XSLT-do-CT-e.zip
+    bytes: 47280
+    sha256: 9f71b141bca073a328d5371ecb6fdfe5a8dbc9a791f49edf537cb16921cde2f4
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=KaBbEe%20RnGg%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0, extract "
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2023-004-v-1-20
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2023.004 v.1.20 - Publicada em 07/10/2024"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2023.004-v.1.20.pdf
+    bytes: 714686
+    sha256: 1c6db64a5c32b176f8e60baf2ebbfed24632169ddfcd80632c1b5cc65b9ac71d
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=hoSIJ5lGBNc%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 16 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2024-001-v-1-20
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2024.001 v.1.20 - Publicada em 29/08/2024"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2024.001-v.1.20.pdf
+    bytes: 1186076
+    sha256: fc5e648cac11ed84e1107f273893776af2b9cfa748a0a5332748100e82e05b86
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=kIiniiSkpKc%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.5, 18 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2020-004-v-1-10
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2020.004 - v.1.10 - Publicada em 19/08/2024"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2020.004-v.1.10.pdf
+    bytes: 283581
+    sha256: f2c422ed3490793d674475a7edee7cfc34bd3819c4b880f2d3ae39c16a409f8a
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=6VJK0RTUooA%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 5 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2020-007-v-1-40
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2020.007 v.1.40 - Publicada em 02/08/2024"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2020.007-v.1.40.pdf
+    bytes: 503196
+    sha256: 9394c3d8cef55c1a2e6e05b7811bc05cc1f4e66f5190308a1bc6f9c92792bf1f
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=E1nOtSqZmEI%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 13 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2024-002-v-1-00
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2024.002 - v.1.00 - Publicada em 27/05/2024"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2024.002-v.1.00.pdf
+    bytes: 686392
+    sha256: 8ca5bff382332103108f0e6ea52eb8be0f9a61030774077f09289391ba03b7e7
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=sNOtscnJo6w%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 16 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2023-005-v-1-02
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2023.005 - v.1.02 - Publicada em 26/04/2024"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2023.005-v.1.02.pdf
+    bytes: 446464
+    sha256: ada7c7e3b7bd5e8d7ee5e2fdc4f5b8adb9f11b6d0fe449b6f97dbb366ac72a92
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=pHDvlSJIO00%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 16 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2016-003-v-3-70
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2016.003 - v.3.70 - Publicada em 09/01/2024"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2016.003-v.3.70.pdf
+    bytes: 513397
+    sha256: 340059cdaf7c7b1335221588a0e62e3ffdce404956547a0a941c4ac708fdc9d5
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=3AwHG%20inHoY%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 11 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2022-004-v1-10
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2022.004 - v1.10 - Publicada em 14/02/2023"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2022.004-v1.10.pdf
+    bytes: 387209
+    sha256: 58c4bfdbb0878a8240024317f376df57da595aa6cf726ef175ee4f4a097ea05d
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=DRupDGLKaP4%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 7 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2022-003-v-1-11
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2022.003 - v.1.11 - Publicada em 25/01/2023"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2022.003-v.1.11.pdf
+    bytes: 637034
+    sha256: 5eda1dbc0be00922e46972836fc81fa605772298ca6f80a96bac5210ba134e31
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=%2FC5jc3RZhNQ%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 15 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2021-004-v-1-35
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2021.004 - v.1.35 - Publicada em 01/11/2022"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2021.004-v.1.35.pdf
+    bytes: 803264
+    sha256: e33f067c25a024e3cddd99162baa337eaa7c090f4476c44af394059de3e3ae16
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=i0rK6ogxnx8%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 20 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2020-006-v-1-31
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2020.006 - v.1.31 - Publicada em 26/09/2022"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2020.006-v.1.31.pdf
+    bytes: 631533
+    sha256: 449c1816a67555082891be24f509c57b8e71096f3f8efaf9a71fcb79c2640600
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=%2FRFndRUpZJw%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 13 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2020-002-v-1-01
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2020.002 - v.1.01 - Publicada em 19/08/2022"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2020.002-v.1.01.pdf
+    bytes: 526916
+    sha256: 1b9f7d65e64df8f99c2f3636caf912943cb27c64f4f954ec2076a249bb71bc3e
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=zRz9Xc658tM%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 12 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2021-001-v-1-01
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2021.001 - v.1.01 - Publicada em 06/07/2022"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2021.001-v.1.01.pdf
+    bytes: 593627
+    sha256: 7a179b6af37e2cde32156ed30edf6d387447182daac2d06fe11687bc9b29be9b
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=JBybnXaa1QU%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 14 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2022-001-v-1-00
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2022.001 - v.1.00 - Publicada em 31/05/2022"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2022.001-v.1.00.pdf
+    bytes: 706974
+    sha256: de3174af7330d510f8fa4ec6b9f44047086be761f978029c6fbb660376fb1a22
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=WpIPyTpmMsM%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 11 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2020-005-v-1-21
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2020.005 - v.1.21 - Publicada em 15/10/2021"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2020.005-v.1.21.pdf
+    bytes: 524805
+    sha256: 3ce019a6ea73083d65a86123faa5ecb5ec4e76a32dd143e732079862682d7468
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=vcqS7b0oTnU%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.4, 24 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2020-003-v-1-00
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2020.003 - v.1.00 - Publicada em 25/06/2020"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2020.003-v.1.00.pdf
+    bytes: 439265
+    sha256: c68e46cf667adfdfef73c40423beb884ae589016584d780eba83c5d70f71274a
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=VbDaS9t%20yUE%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 7 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2018-001-v-1-10
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2018.001 - v.1.10 - Publicada em 27/02/2020"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2018.001-v.1.10.pdf
+    bytes: 490726
+    sha256: 68cddfe35273cbe0385497d5f2f6adca3b332c8da71dade66aa4836a936a14d1
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=JlPBgTc3TQo%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7 (zip deflate e"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2017-002-v-1-40
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2017.002 - v.1.40 - Publicada em 15/01/2020"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2017.002-v.1.40.pdf
+    bytes: 797536
+    sha256: 390d08e8621843b43a80a9d1fd1a6b359676834b229f3bcefd0b59cbac7ab833
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=O8deOg40iNU%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.5, 24 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2018-003-v-1-01
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2018.003 - v.1.01 - Publicada em 12/04/2019"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2018.003-v.1.01.pdf
+    bytes: 216086
+    sha256: d10873751b86934180a25c0e8a91b0be1808ee0355f5fdb51fd98b22e6652d42
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=gHRm%2FSYAvM0%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.3, 2 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2018-004-v-1-00
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2018.004 - v.1.00 - Publicada em 21/12/2018"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2018.004-v.1.00.pdf
+    bytes: 709017
+    sha256: 793c8130e74192e5874970533c05d6c9c66626e0d24826d3a6494e1bddc9eb75
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=DEisbx2XCIs%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.5, 12 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2017-001-v-1-50
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2017.001 - v.1.50 - Publicada em 07/12/2018"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2017.001-v.1.50.pdf
+    bytes: 727901
+    sha256: 3b16c2855ac3e7b023617cface92936560e57d8c3ea7f364e0d5409f75364bc5
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=5xfrYjX1kSo%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.5 (zip deflate e"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2016-002-v-1-61
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2016.002 - v.1.61 - Publicada em 10/09/2018"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2016.002-v.1.61.pdf
+    bytes: 1983509
+    sha256: 4fa4bb19dbedf7653f00768ed418216395ba3fd5a9cf189f473688556d6987f0
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=9bznzUXCXr0%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.5 (zip deflate e"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2016-001-v-1-40
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2016.001 - v.1.40 - Publicada em 16/07/2018"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2016.001-v.1.40.pdf
+    bytes: 105704
+    sha256: 0a60137242cc4c5cfdca07871f94fb1be257b74bc8c461caf893abab7ade39bf
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=Xvi%204M3GeHU%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.3, 5 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2018-002-v-1-00
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2018.002 - v.1.00 - Publicada em 23/04/2018"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2018.002-v.1.00.pdf
+    bytes: 335845
+    sha256: 33bccb4e33729acc5af60778b6f764dc6aa4e0ab7ec0b63293b4b9963b146a5e
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=HAYP6dvLy7I%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.4, 6 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2015-003-v-1-94
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2015.003 - v.1.94 - Publicada em 23/06/2017"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2015.003-v.1.94.pdf
+    bytes: 1597588
+    sha256: 5762af3d465a4ad1bde0afe67a4b249aac8b5aacc646f4863e0ddf4554dc1b91
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=2q67SVnECYk%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.4, 28 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-nt-2015-002-v-1-41
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2015.002 - v.1.41 - Publicada em 26/08/2016"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2015.002-v.1.41.pdf
+    bytes: 1090088
+    sha256: 2a64d979f6e0ead404b3ffcf21d3def2f58e763802b5329232751da3ab15ce16
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=iaOu3l1k9aE%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.5, 46 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nf3e-nf3e-pl-nt-2026-004-v-1-01
+    requisito: [REQ-2]
+    titulo: "Esquema XML NF3e - Pacote de Liberação NT 2026.004 v.1.01 (ZIP) - Publicado em 04/11/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nf3e/esquemas/NF3e-PL-NT-2026.004-v.1.01.zip
+    bytes: 47762
+    sha256: 15f0c12d042bfa805bf4d8d697a633a79abe8a5db2a75e74f9d43bf360cd34f4
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=OGLCqoR%2FcLo%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nf3e-nt-2026-004-v1-02
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2026.004 v1.02 - Publicada em 02/12/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nf3e/notas-tecnicas/NT-2026.004-v1.02.pdf
+    bytes: 871906
+    sha256: f5877d4f5726dd8df137a86790e47f3a3cff94b9c5dd659ee088ceec83be62b6
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=jAcXr%2FQGwUY%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 13 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-abi-moc-da-nf-e-abi-viso-geral-v-1-00a
+    requisito: [REQ-2]
+    titulo: "Manual de Orientação do Contribuinte da NF-e ABI - Visão Geral - v.1.00a - Publicado em 25/08/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe-abi/manuais/MOC-da-NF-e-ABI-Viso-Geral-v.1.00a.pdf
+    bytes: 1388595
+    sha256: bc783961cabab2da8208fcc10a7bca1bced198edf91715a62bdd9a84017422fd
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=UhFK521Fdfs%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 33 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-abi-anexo-i-leiaute-rv-nf-e-abi-v-1-00a
+    requisito: [REQ-2]
+    titulo: "Anexo I - Leiaute e Regras de Validação - NF-e ABI - v.1.00a - Publicado em 25/08/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe-abi/manuais/Anexo-I-Leiaute-RV-NF-e-ABI-v.1.00a.pdf
+    bytes: 1940774
+    sha256: 7a97941b85ce8dea990de51160e5b6f24e4e21df13a0ffec2e39203949326ce6
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=ntEFW2wZG%20w%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 54 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfe-abi-nfeabi-pl-n-001-v-1-06-nt-2026-001-v-1-00
+    requisito: [REQ-2]
+    titulo: "Schemas XML NFeABI - Pacote de Liberação nº 001 v.1.06 - NT 2026.001 v.1.00 - Publicado em 30/11/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe-abi/esquemas/NFeABI-PL-n-001-v.1.06-NT-2026.001-v.1.00.zip
+    bytes: 35262
+    sha256: 1318a04d671150233e0b3b01efaf235a9edc79f33f18cd2ace96b8e60dd208e6
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=x7rUTOqIxV8%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nfe-abi-nt-2026-001-v1-00
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2026.001 v1.00 - Publicada em 30/10/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe-abi/notas-tecnicas/NT-2026.001-v1.00.pdf
+    bytes: 1813814
+    sha256: 98cae11e3efd288a5ead4e6b455eca3ed75998ec27450c0507d9873228355d4c
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=vDwdfHkjfNc%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 43 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfag-moc-da-nfag-viso-geral-v-1-00l
+    requisito: [REQ-2]
+    titulo: "Manual de Orientação do Contribuinte da NFAg - Visão Geral - v.1.00l - Publicado em 25/08/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfag/manuais/MOC-da-NFAg-Viso-Geral-v.1.00l.pdf
+    bytes: 1949299
+    sha256: d516f19fea74278b897bac932b3deed4b54eeff93c6a057961b7b3da87721a7e
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=DNuxqMQyWc8%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 58 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfag-anexo-i-leiaute-rv-nfag-v-1-00l
+    requisito: [REQ-2]
+    titulo: "Anexo I - Leiaute e Regras de Validação - NFAg - v.1.00l - Publicado em 25/08/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfag/manuais/Anexo-I-Leiaute-RV-NFAg-v.1.00l.pdf
+    bytes: 1563670
+    sha256: 1ad290a11e8ca8add032ff76c95c3efc06d351b555f7abcf1ff69d35bcf81136
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=Xj90fR3QudU%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 50 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfag-anexo-ii-leiaute-danfag-nfag-v-1-02
+    requisito: [REQ-2]
+    titulo: "Anexo II - Leiaute DANFAG - NFAg - v.1.02 - Publicado em 25/08/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfag/manuais/Anexo-II-Leiaute-DANFAG-NFAg-v.1.02.pdf
+    bytes: 2622472
+    sha256: b4b67d5135e04417b0c8e31d11a83673dbbb8ad615ba8c7827bfa2dbc1eb38ab
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=aA8HsF1o6OE%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 20 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-it-2026-003-v1-00
+    requisito: [REQ-2]
+    titulo: "Informe Técnico 2026.003 v1.00 - Publicado em 30/10/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/informes-tecnicos/IT-2026.003-v1.00.pdf
+    bytes: 650780
+    sha256: 2118c85b0d7a03fa2daccc65c1ccdf7cff2cdd052d95261e49bd6f95167f0581
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=ubZJ18I0T78%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 3 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfag-nfag-pl-nt-2026-004-v-1-01
+    requisito: [REQ-2]
+    titulo: "Esquema XML NFAg - Pacote de Liberação NT 2026.004 v.1.01 (ZIP) - Publicado em 04/11/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfag/esquemas/NFAg-PL-NT-2026.004-v.1.01.zip
+    bytes: 38443
+    sha256: b2a6d77da9ce288d5b16e38ab84071f61fa344dc988bc5f3f7cb3a7f67b703cc
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=6BTfSAN9Umc%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-it-2025-002-v1-71
+    requisito: [REQ-2]
+    titulo: "Informe Técnico 2025.002 v1.71 - Publicado em 30/10/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/informes-tecnicos/IT-2025.002-v1.71.pdf
+    bytes: 4689092
+    sha256: 96fb4d462e5973096534e7c3cfef77b2ca1054bff5a4237a2c2a74726e162da1
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=WYEtloOC2CQ%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 13 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfag-nt-2026-004-v1-02
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2026.004 v1.02 - Publicada em 02/12/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfag/notas-tecnicas/NT-2026.004-v1.02.pdf
+    bytes: 848649
+    sha256: 9e1cb9cf166f568ee3546b624f36293e9ef62a8807c6116048d2299c495495a6
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=Oj1ZyxtN1ik%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 12 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-it-2023-002-v-2-10
+    requisito: [REQ-2]
+    titulo: "Informe Técnico 2023.002 - v.2.10 - Publicado em 04/09/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/informes-tecnicos/IT-2023.002-v.2.10.pdf
+    bytes: 245017
+    sha256: dd47206ec74040b391cf015ef1f1e55e158c0d3f8b339153667e64f379092b86
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=GyPA%2FcEjrMk%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 5 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfcom-nfcom-pl-nt-2026-005-v-1-00
+    requisito: [REQ-2]
+    titulo: "Esquema XML NFCom - Pacote de Liberação NT 2026.005 v.1.00 (ZIP) - Publicado em 04/11/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfcom/esquemas/NFCom-PL-NT-2026.005-v.1.00.zip
+    bytes: 42191
+    sha256: 88b84bd46f0142a768149dc697c27a9dee0e9ab8d340933cfd0735f5ae93f891
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=Sx6EKb5CQA8%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-it-2024-001-v-2-40
+    requisito: [REQ-2]
+    titulo: "Informe Técnico 2024.001 - v.2.40 - Publicado em 03/09/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/informes-tecnicos/IT-2024.001-v.2.40.pdf
+    bytes: 460147
+    sha256: bf4a2518b8614d66cc79f2d29c8c4dd49571f061062acce7d40b93250943f485
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=nCdXYyjCKQg%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 6 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfcom-nfcom-pl-nt-2026-004-v-1-01
+    requisito: [REQ-2]
+    titulo: "Esquema XML NFCom - Pacote de Liberação NT 2026.004 v.1.01 (ZIP) - Publicado em 04/11/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfcom/esquemas/NFCom-PL-NT-2026.004-v.1.01.zip
+    bytes: 39766
+    sha256: b2edf3435c0227eca4f86db71f88933eaca64b25fc1922ccf7d7bb6304baecd4
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=K1diCZP4Njw%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nfcom-nt-2026-005-v1-01
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2026.005 v1.01 - Publicada em 02/12/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfcom/notas-tecnicas/NT-2026.005-v1.01.pdf
+    bytes: 901214
+    sha256: 686a02619b85cb181c13cc922b673bd73b0aac1ff8eab08c23d01ba26cef0cf8
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=AFkvQjisOBs%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 12 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-it-2026-001-v-1-01-meios-de-pagamento
+    requisito: [REQ-2]
+    titulo: "Informe Técnico 2026.001 v.1.01 - meios de pagamento - Publicado em 25/08/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/informes-tecnicos/IT-2026.001-v.1.01-meios-de-pagamento.pdf
+    bytes: 575394
+    sha256: 1e58913755c4e617f30619448909dd9ef82b0c772bcd44dc85774e77bcd28900
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=vZg2QuZtVg0%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 3 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfcom-nt-2026-004-v1-02
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2026.004 v1.02 - Publicada em 02/12/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfcom/notas-tecnicas/NT-2026.004-v1.02.pdf
+    bytes: 803707
+    sha256: 3edceaca4df074719432cc86d6c645967d32117655e94264ade5beecc0d40d2a
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=VYWHFX9WGTg%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 10 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-it-2025-004-v-1-20
+    requisito: [REQ-2]
+    titulo: "Informe Técnico 2025.004 v.1.20 - Publicado em 25/08/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/informes-tecnicos/IT-2025.004-v.1.20.pdf
+    bytes: 351493
+    sha256: fa274f1a09148a96ffc43266a58342f45c499061b1f37b3e011665b562531c29
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=0rn5SbsoDi0%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 5 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfgas-moc-da-nfgas-viso-geral-v-1-00g
+    requisito: [REQ-2]
+    titulo: "Manual de Orientação do Contribuinte da NFGas - Visão Geral - v.1.00g - Publicado em 25/08/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfgas/manuais/MOC-da-NFGas-Viso-Geral-v.1.00g.pdf
+    bytes: 1886660
+    sha256: dcb9242dfd7f51342472c8917d4108dc418d07aed545c7d9ad4a98883e961eaf
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=DQamyi4Vkb8%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 58 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-it-2026-002-v-1-00
+    requisito: [REQ-2]
+    titulo: "Informe Técnico 2026.002 v.1.00 - Publicado em 12/05/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/informes-tecnicos/IT-2026.002-v.1.00.pdf
+    bytes: 511901
+    sha256: 80a40a1a5fac20f0e798467eab4e5a3a68732211e5db850469a64bac75fd07ca
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=p3diw3stE7w%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 4 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-it-2024-002-v-1-11
+    requisito: [REQ-2]
+    titulo: "Informe Técnico 2024.002 v.1.11 - Publicado em 06/03/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/informes-tecnicos/IT-2024.002-v.1.11.pdf
+    bytes: 388419
+    sha256: 19953feb5695e728cf15a91be144b7115b3079a31be5ba0fa6eb46af58db1172
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=6KiYymMwdyQ%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 4 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfgas-anexo-i-leiaute-rv-nfgas-v-1-00g
+    requisito: [REQ-2]
+    titulo: "Anexo I - Leiaute e Regras de Validação - NFGas - v.1.00g - Publicado em 25/08/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfgas/manuais/Anexo-I-Leiaute-RV-NFGas-v.1.00g.pdf
+    bytes: 1665018
+    sha256: e6c6d90f0771e6aed713db6fc4ade5cc9db890733b08a6d4ddd17ab6b14b27dd
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=p6XBPOBy5Co%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 50 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-it-2023-003-1-08
+    requisito: [REQ-2]
+    titulo: "Informe Técnico 2023.003.1.08 - Publicado em 05/12/2025"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/informes-tecnicos/IT-2023.003.1.08.pdf
+    bytes: 353819
+    sha256: 1540944fec21c889bab21af41d931bb124af71d892126fe321962303f5179bff
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=QurUUUf8Q1A%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 3 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfgas-anexo-ii-leiaute-danfgas-nfgas-v-1-00a
+    requisito: [REQ-2]
+    titulo: "Anexo II - Leiaute DANFGas - NFGas - v.1.00a - Publicado em 25/08/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfgas/manuais/Anexo-II-Leiaute-DANFGas-NFGas-v.1.00a.pdf
+    bytes: 1695989
+    sha256: 43e79e47152c26baf0ff3965ea44781a2f1ad7bd6535a8f6f07110b2dffa8261
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=iGqBljNqOTY%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 16 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-it-2025-003-v-1-00
+    requisito: [REQ-2]
+    titulo: "Informe Técnico 2025.003 - v.1.00 - Publicado em 11/06/2025"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/informes-tecnicos/IT-2025.003-v.1.00.pdf
+    bytes: 410785
+    sha256: c1b849609693bb5e152311786aa8430218a6d98b43cc6be16b13a02049b2fb92
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=VPJWnW2ypos%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.4, 3 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfgas-nfgas-pl-nt-2026-004-v-1-01
+    requisito: [REQ-2]
+    titulo: "Schemas XML NFGas - Pacote de Liberação NT 2026.004 v.1.01 (ZIP) - Publicado em 04/11/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfgas/esquemas/NFGas-PL-NT-2026.004-v.1.01.zip
+    bytes: 41058
+    sha256: bc2e83ea5c9021177ab6156404bbbfcffab5ce49bc0486487fbbadeae86dd0b1
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=DPkX3LKKVdA%3D"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-it-2023-004-v-1-03
+    requisito: [REQ-2]
+    titulo: "Informe Técnico 2023.004 - v.1.03 - Publicado em 25/02/2025"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/informes-tecnicos/IT-2023.004-v.1.03.pdf
+    bytes: 327930
+    sha256: 440a33ad31751980a96cbfc74d7a6a3c98961f484351254dc0f1a6385cd3de1f
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=l0TyVGUbrqs%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 3 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfgas-nt-2026-004-v1-02
+    requisito: [REQ-2]
+    titulo: "Nota Técnica 2026.004 v1.02 - Publicada em 02/12/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfgas/notas-tecnicas/NT-2026.004-v1.02.pdf
+    bytes: 798309
+    sha256: 3ceedda099492c0afa3bc133457ea87b6d7bb6bd2043d922d1d1b47a512a3b1e
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=y2%20ydg4SOtU%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 11 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-it-2025-001-v-1-00
+    requisito: [REQ-2]
+    titulo: "Informe Técnico 2025.001 - v.1.00 - Publicado em 18/02/2025"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/informes-tecnicos/IT-2025.001-v.1.00.pdf
+    bytes: 318371
+    sha256: ad5ea77d6a404481fc74b830dda3cf03dfa7ed0285893322a815bb7df20fb19c
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=HfcGH9K3i3E%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 3 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-it-2023-001-v-1-10
+    requisito: [REQ-2]
+    titulo: "Informe Técnico 2023.001 v.1.10 - Publicado em 18/11/2024"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/informes-tecnicos/IT-2023.001-v.1.10.pdf
+    bytes: 353879
+    sha256: 08b22fa3a28cf2c671e96cd74ecbb3495f0a7efc5c96cfbb57dec4f232ac51d4
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=e2WH33Ck%2F48%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 3 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-ato-tcnico-conjunto-n-13-2026
+    requisito: [REQ-2]
+    titulo: "Ato Técnico Conjunto nº 13/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/atos-tecnicos-rfb-cgibs/Ato-Tcnico-Conjunto-n-13-2026.pdf
+    bytes: 115740
+    sha256: ab2a6fb7478349af88cb8c2541446852a1cab1ad44f94953e00c31ebdf5f3d50
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=yj4S1gt2NpM%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.4, 2 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-ato-tcnico-conjunto-n-10-2026
+    requisito: [REQ-2]
+    titulo: "Ato Técnico Conjunto nº 10/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/atos-tecnicos-rfb-cgibs/Ato-Tcnico-Conjunto-n-10-2026.pdf
+    bytes: 167108
+    sha256: ed0fb21fe64544fa0171b47bae3c5359aad6c0b13f7095ef0fc3593b0b8bd468
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=smW4wB7T1Cs%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.4, 2 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-ato-tcnico-conjunto-n-08-2026
+    requisito: [REQ-2]
+    titulo: "Ato Técnico Conjunto nº 08/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/atos-tecnicos-rfb-cgibs/Ato-Tcnico-Conjunto-n-08-2026.pdf
+    bytes: 166186
+    sha256: c915a96104a9c28084f2f8d233f462d4c91d3262c70e923a9676145f593c0b08
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=BxFbAhMHvAo%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.4, 2 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-ato-tcnico-conjunto-n-2-2026
+    requisito: [REQ-2]
+    titulo: "Ato Técnico Conjunto nº 2/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/atos-tecnicos-rfb-cgibs/Ato-Tcnico-Conjunto-n-2-2026.pdf
+    bytes: 165111
+    sha256: 11cb025e36ac93168a61f35dd47c469c344ff65dd88be6bf45cb34826dba73e1
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=VNjdHjP3sDs%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.4, 2 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-ato-tcnico-conjunto-n-1-2026
+    requisito: [REQ-2]
+    titulo: "Ato Técnico Conjunto nº 1/2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/atos-tecnicos-rfb-cgibs/Ato-Tcnico-Conjunto-n-1-2026.pdf
+    bytes: 107050
+    sha256: b67ba6228b7f9b4d55e982187d8d89ea680b56e4e97753f20f569ab29a71b67f
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=J6f5HbhitlI%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.4, 2 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-ato-conjunto-rfb-cgibs-n-7-de-11-de-novembro-de-2026
+    requisito: [REQ-2]
+    titulo: "Ato conjunto RFB/CGIBS Nº 7, de 11 de novembro DE 2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/atos-conjuntos-rfb-cgibs/Ato-conjunto-RFB-CGIBS-N-7-de-11-de-novembro-DE-2026.pdf
+    bytes: 174367
+    sha256: df17be4eaff54cbfc1cc2c5f41a5987ae5f91d6da2525aa8ef0557acb97c2df1
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=fbGtSAqS8Qo%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.4, 3 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-ato-conjunto-rfb-cgibs-n-4-de-30-de-julho-de-2026
+    requisito: [REQ-2]
+    titulo: "Ato Conjunto RFB/CGIBS nº 4, de 30 de julho de 2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/atos-conjuntos-rfb-cgibs/Ato-Conjunto-RFB-CGIBS-n-4-de-30-de-julho-de-2026.pdf
+    bytes: 119007
+    sha256: 64ab779b13ad3df47530bf9a77a07cd42402ebd5b2cff5ede403b0169c0f7b99
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=esD6zF5PwcE%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.4, 3 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-ato-conjunto-rfb-cgibs-n-1-de-22-de-dezembro-de-2025
+    requisito: [REQ-2]
+    titulo: "Ato Conjunto RFB/CGIBS nº 1, de 22 de dezembro de 2025"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/atos-conjuntos-rfb-cgibs/Ato-Conjunto-RFB-CGIBS-n-1-de-22-de-dezembro-de-2025.pdf
+    bytes: 132565
+    sha256: 5354059c82c78902bd870ee241c068ecbe177cc36c3486867824d63195d257b7
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=5FAxxHGS5Ic%3D"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.4, 2 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-cclasstrib-cst-ibs-cbs-svrs
+    requisito: [REQ-2]
+    titulo: "Tabela cClassTrib e CST do IBS/CBS (18 CST, 173 cClassTrib), extraida da variavel dadosOriginais da pagina"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/tabelas/cClassTrib-CST-IBS-CBS-svrs.json
+    bytes: 4775505
+    sha256: c91b222f04eb3f99bbd41d3e56a5fc70ce3ed73753ead2b2835a72393c60e41c
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DFE/TabelaClassificacaoTributaria"
+    data_acesso: "2026-12-03"
+    tipo: "JSON extraido"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-svrs-tabelaclassificacaotributaria-pagina
+    requisito: [REQ-2]
+    titulo: "Pagina original da tabela cClassTrib (fonte do JSON)"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/tabelas/svrs-TabelaClassificacaoTributaria-pagina.html
+    bytes: 4189640
+    sha256: ec25840e74f1b220d2b4f5c4a1bcd20a53cca4c225186a07ceba3b91feffbd6e
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DFE/TabelaClassificacaoTributaria"
+    data_acesso: "2026-12-03"
+    tipo: "HTML"
+    status_coleta: coletado
+  - id: F-INS-dce-manual-dc-e-viso-geral
+    requisito: [REQ-2]
+    titulo: "SVRS DCE: Manual DC-e – Visão Geral.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DC-e-Viso-Geral.pdf
+    bytes: 2155683
+    sha256: a0383c6842f8ed06159c8b6b1332e79dcc585aedab252097cc429adee1371519
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DCE/DownloadArquivoEstatico/?sistema=DCE&tipoArquivo=1&nomeArquivo=Manual%20DC-e%20%E2%80%93%20Vis%C3%A3o%20Geral.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.5, 39 page(s)"
+    status_coleta: coletado
+  - id: F-INS-dce-manual-dc-e-anexo-i-leiaute-dc-e-e-regras-de-validao
+    requisito: [REQ-2]
+    titulo: "SVRS DCE: Manual DC-e – Anexo I – Leiaute DC-e e Regras de Validação .pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DC-e-Anexo-I-Leiaute-DC-e-e-Regras-de-Validao.pdf
+    bytes: 1474972
+    sha256: e06ea9c696e6652a7ceb41d7e64a3594a81bf3b2d077e24c5f87fe7a413a9b1d
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DCE/DownloadArquivoEstatico/?sistema=DCE&tipoArquivo=1&nomeArquivo=Manual%20DC-e%20%E2%80%93%20Anexo%20I%20%E2%80%93%20Leiaute%20DC-e%20e%20Regras%20de%20Valida%C3%A7%C3%A3o%20.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.5, 19 page(s)"
+    status_coleta: coletado
+  - id: F-INS-dce-manual-dce-anexo-ii-especificaes-tcnicas-da-dace-e-qr-code
+    requisito: [REQ-2]
+    titulo: "SVRS DCE: Manual DCe – Anexo II –  Especificações Técnicas da DACE e QR-Code.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DCe-Anexo-II-Especificaes-Tcnicas-da-DACE-e-QR-Code.pdf
+    bytes: 698183
+    sha256: c60b4b9aa0420cd82932ee98eee7ff666b17e73afc00fb9f8ccbb691e5ee3f67
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DCE/DownloadArquivoEstatico/?sistema=DCE&tipoArquivo=1&nomeArquivo=Manual%20DCe%20%E2%80%93%20Anexo%20II%20%E2%80%93%20%20Especifica%C3%A7%C3%B5es%20T%C3%A9cnicas%20da%20DACE%20e%20QR-Code.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.5, 10 page(s)"
+    status_coleta: coletado
+  - id: F-INS-dce-manual-dce-anexo-iii-manual-de-credenciamento-v1-10
+    requisito: [REQ-2]
+    titulo: "SVRS DCE: Manual DCe – Anexo III – Manual de Credenciamento v1.10.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DCe-Anexo-III-Manual-de-Credenciamento-v1.10.pdf
+    bytes: 580906
+    sha256: bd39f9e0a94860ba757c04719fdb9cc8ba33fdf75c96fd7b1b34d0a0b6b71bdd
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DCE/DownloadArquivoEstatico/?sistema=DCE&tipoArquivo=1&nomeArquivo=Manual%20DCe%20%E2%80%93%20Anexo%20III%20%E2%80%93%20Manual%20de%20Credenciamento%20v1.10.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.5, 5 page(s)"
+    status_coleta: coletado
+  - id: F-INS-dce-pl-dce-100-bt2024-001-svd-v1-00
+    requisito: [REQ-2]
+    titulo: "SVRS DCE: PL_DCe_100_BT2024.001_SVD_v1.00.zip"
+    arquivo: sources/oficiais/insumos-2026-12-03/dce/esquemas/PL-DCe-100-BT2024.001-SVD-v1.00.zip
+    bytes: 8597
+    sha256: 0249cbe22b37468babda8ab8e30e9a1b6c9fff22b7b0c41ed5de22745f443ad7
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DCE/DownloadArquivoEstatico/?sistema=DCE&tipoArquivo=2&nomeArquivo=PL_DCe_100_BT2024.001_SVD_v1.00.zip"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-dce-pl-dce-v1-00a-nt2024-001v1-00
+    requisito: [REQ-2]
+    titulo: "SVRS DCE: PL_DCe_v1.00a_NT2024.001v1.00.zip"
+    arquivo: sources/oficiais/insumos-2026-12-03/dce/esquemas/PL-DCe-v1.00a-NT2024.001v1.00.zip
+    bytes: 35717
+    sha256: 9530d6c15f44de07cf4acc18566196a381f11051b59af3c2e36e3c8473701a6a
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DCE/DownloadArquivoEstatico/?sistema=DCE&tipoArquivo=2&nomeArquivo=PL_DCe_v1.00a_NT2024.001v1.00.zip"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0, extract "
+    status_coleta: coletado
+  - id: F-INS-dce-pl-dce-v1-00a
+    requisito: [REQ-2]
+    titulo: "SVRS DCE: PL_DCe_v1.00a.zip"
+    arquivo: sources/oficiais/insumos-2026-12-03/dce/esquemas/PL-DCe-v1.00a.zip
+    bytes: 34407
+    sha256: 972ae915ee791ec756ea5e8e839dd3f7e402c503b853a37629e0fd7ece1509c7
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DCE/DownloadArquivoEstatico/?sistema=DCE&tipoArquivo=2&nomeArquivo=PL_DCe_v1.00a.zip"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-dce-nt2024-001-v1-40-alterao-de-leiaute-e-correes
+    requisito: [REQ-2]
+    titulo: "SVRS DCE: NT2024.001_v1.40 - Alteração de Leiaute e Correções.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/dce/notas-tecnicas/NT2024.001-v1.40-Alterao-de-Leiaute-e-Correes.pdf
+    bytes: 1303424
+    sha256: 6b43369971371bd33f6a16868b30268aa7a92cb482fc8b9970b038f418e4a44e
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DCE/DownloadArquivoEstatico/?sistema=DCE&tipoArquivo=3&nomeArquivo=NT2024.001_v1.40%20-%20Altera%C3%A7%C3%A3o%20de%20Leiaute%20e%20Corre%C3%A7%C3%B5es.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.5, 16 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-dfe-ntcj-2025-001-cnpj-alfa-v1-00
+    requisito: [REQ-2]
+    titulo: "SVRS DFE: DFe NTCJ 2025.001_CNPJ Alfa_v1.00.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/notas-tecnicas-conjuntas/DFe-NTCJ-2025.001-CNPJ-Alfa-v1.00.pdf
+    bytes: 962216
+    sha256: 671d546b24ad4682e267fc76a9eeca8f14ad15ead2be20721ee2aec5438cf964
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DFE/DownloadArquivoEstatico/?sistema=DFE&tipoArquivo=3&nomeArquivo=DFe%20NTCJ%202025.001_CNPJ%20Alfa_v1.00.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 15 page(s)"
+    status_coleta: coletado
+  - id: F-INS-mdfe-moc-mdfe-visaogeral-v3-00b
+    requisito: [REQ-2]
+    titulo: "SVRS MDFE: MOC_MDFe_VisaoGeral_v3.00b.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/manuais/MOC-MDFe-VisaoGeral-v3.00b.pdf
+    bytes: 1787193
+    sha256: f8501acf8880c6b6705d286ee56acf59657de491c92e9d45aba7c666119932d7
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/MDFE/DownloadArquivoEstatico/?sistema=MDFE&tipoArquivo=1&nomeArquivo=MOC_MDFe_VisaoGeral_v3.00b.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 82 page(s)"
+    status_coleta: coletado
+  - id: F-INS-mdfe-moc-mdfe-anexo-i-leiaute-e-regras-validao-v3-00b
+    requisito: [REQ-2]
+    titulo: "SVRS MDFE: MOC_MDFe_Anexo I_Leiaute e Regras Validação_v3.00b.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/manuais/MOC-MDFe-Anexo-I-Leiaute-e-Regras-Validao-v3.00b.pdf
+    bytes: 1441554
+    sha256: 823ca492144eb928821c8ac6d5440f7625397d7b90a770003256559c6d6abe78
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/MDFE/DownloadArquivoEstatico/?sistema=MDFE&tipoArquivo=1&nomeArquivo=MOC_MDFe_Anexo%20I_Leiaute%20e%20Regras%20Valida%C3%A7%C3%A3o_v3.00b.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 45 page(s)"
+    status_coleta: coletado
+  - id: F-INS-mdfe-moc-mdfe-anexo-ii-damdfe-v3-00b
+    requisito: [REQ-2]
+    titulo: "SVRS MDFE: MOC_MDFe_Anexo II - DAMDFE_v3.00b.docx"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/manuais/MOC-MDFe-Anexo-II-DAMDFE-v3.00b.docx
+    bytes: 1098855
+    sha256: a3febb3447be96bf059001532208e9dc026ac50199cc03a2bf3f3f877cd0855f
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/MDFE/DownloadArquivoEstatico/?sistema=MDFE&tipoArquivo=1&nomeArquivo=MOC_MDFe_Anexo%20II%20-%20DAMDFE_v3.00b.docx"
+    data_acesso: "2026-12-03"
+    tipo: "Microsoft Word 2007+"
+    status_coleta: coletado
+  - id: F-INS-mdfe-pl-mdfe-300b-nt012025-1-04
+    requisito: [REQ-2]
+    titulo: "SVRS MDFE: PL_MDFe_300b_NT012025_1.04.zip"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/esquemas/PL-MDFe-300b-NT012025-1.04.zip
+    bytes: 56846
+    sha256: fc53c880bd757d5b03b79de15dd7687259dfbfa38fed85e9ebb9c638b93854cc
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/MDFE/DownloadArquivoEstatico/?sistema=MDFE&tipoArquivo=2&nomeArquivo=PL_MDFe_300b_NT012025_1.04.zip"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-mdfe-pl-mdfedistdfe-100
+    requisito: [REQ-2]
+    titulo: "SVRS MDFE: PL_MDFeDistDFe_100.zip"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/esquemas/PL-MDFeDistDFe-100.zip
+    bytes: 7377
+    sha256: 2dc8844ca085da8b7ebfab631425a3542b45f75e632af58e95350d2d77ee8725
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/MDFE/DownloadArquivoEstatico/?sistema=MDFE&tipoArquivo=2&nomeArquivo=PL_MDFeDistDFe_100.zip"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v6.3, extract "
+    status_coleta: coletado
+  - id: F-INS-mdfe-mdfe-nota-tecnica-2026-001
+    requisito: [REQ-2]
+    titulo: "SVRS MDFE: MDFe_Nota_Tecnica_2026_001.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/notas-tecnicas/MDFe-Nota-Tecnica-2026-001.pdf
+    bytes: 564752
+    sha256: cf1ecb48d9c1baf9c541d5cf5edee4e44a7b88abdeb3c9d877af5519ae58b1da
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/MDFE/DownloadArquivoEstatico/?sistema=MDFE&tipoArquivo=3&nomeArquivo=MDFe_Nota_Tecnica_2026_001.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 4 page(s)"
+    status_coleta: coletado
+  - id: F-INS-mdfe-mdfe-nota-tecnica-2025-001-1-03
+    requisito: [REQ-2]
+    titulo: "SVRS MDFE: MDFe_Nota_Tecnica_2025_001_1.03.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/notas-tecnicas/MDFe-Nota-Tecnica-2025-001-1.03.pdf
+    bytes: 704169
+    sha256: c4b32be94eb484e7806daa280abba88738e156955a941a4ad6fe07b551f28037
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/MDFE/DownloadArquivoEstatico/?sistema=MDFE&tipoArquivo=3&nomeArquivo=MDFe_Nota_Tecnica_2025_001_1.03.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 7 page(s)"
+    status_coleta: coletado
+  - id: F-INS-mdfe-mdfe-nota-tecnica-2024-002-ctesimplificado-v1-01
+    requisito: [REQ-2]
+    titulo: "SVRS MDFE: MDFe_Nota_Tecnica_2024_002_CTeSimplificado_v1.01.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/notas-tecnicas/MDFe-Nota-Tecnica-2024-002-CTeSimplificado-v1.01.pdf
+    bytes: 486482
+    sha256: e32f0ef55f4b6d0e0ebe9a45662de853c27b9e6bdd74000562106243537d171a
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/MDFE/DownloadArquivoEstatico/?sistema=MDFE&tipoArquivo=3&nomeArquivo=MDFe_Nota_Tecnica_2024_002_CTeSimplificado_v1.01.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 6 page(s)"
+    status_coleta: coletado
+  - id: F-INS-mdfe-mdfe-nota-tecnica-2024-001-v1-02
+    requisito: [REQ-2]
+    titulo: "SVRS MDFE: MDFe_Nota_Tecnica_2024_001_v1.02.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/notas-tecnicas/MDFe-Nota-Tecnica-2024-001-v1.02.pdf
+    bytes: 434308
+    sha256: 8c4dc7667260605575fd8fc1660f3ea630b0988245bddd7b4d70d6fb3c0a3a81
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/MDFE/DownloadArquivoEstatico/?sistema=MDFE&tipoArquivo=3&nomeArquivo=MDFe_Nota_Tecnica_2024_001_v1.02.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 5 page(s)"
+    status_coleta: coletado
+  - id: F-INS-mdfe-mdfe-notatecnica-2015-002-ws-distribuicao-dfe-v1-03
+    requisito: [REQ-2]
+    titulo: "SVRS MDFE: MDFe_NotaTecnica_2015_002_WS_Distribuicao_DFE_v1.03.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/mdfe/notas-tecnicas/MDFe-NotaTecnica-2015-002-WS-Distribuicao-DFE-v1.03.pdf
+    bytes: 936555
+    sha256: 37b5f94e07911391e2908d2d51d03a4edae2a2cb8bc1c10503687f5d48af2213
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/MDFE/DownloadArquivoEstatico/?sistema=MDFE&tipoArquivo=3&nomeArquivo=MDFe_NotaTecnica_2015_002_WS_Distribuicao_DFE_v1.03.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 21 page(s)"
+    status_coleta: coletado
+  - id: F-INS-bpe-moc-bpe-visaogeral-v1-00b
+    requisito: [REQ-2]
+    titulo: "SVRS BPE: MOC_BPe_VisaoGeral_v1.00b.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/manuais/MOC-BPe-VisaoGeral-v1.00b.pdf
+    bytes: 1943617
+    sha256: bfa96ed9a3b5633ec2082d00a4058db1a282ada45e471479206ed2629221d147
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=1&nomeArquivo=MOC_BPe_VisaoGeral_v1.00b.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 69 page(s)"
+    status_coleta: coletado
+  - id: F-INS-bpe-moc-bpe-anexo-i-leiaute-v1-00b
+    requisito: [REQ-2]
+    titulo: "SVRS BPE: MOC_BPe_Anexo I_Leiaute_v1.00b.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/manuais/MOC-BPe-Anexo-I-Leiaute-v1.00b.pdf
+    bytes: 1040519
+    sha256: 04932dbaf4d0c6bafc18f4d21cc1c155af55b2faeb1edee26b86230c78dfdc83
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=1&nomeArquivo=MOC_BPe_Anexo%20I_Leiaute_v1.00b.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 24 page(s)"
+    status_coleta: coletado
+  - id: F-INS-bpe-moc-bpe-anexo-ii-dabpe-v1-00b
+    requisito: [REQ-2]
+    titulo: "SVRS BPE: MOC_BPe_Anexo II_DABPE_v1.00b.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/manuais/MOC-BPe-Anexo-II-DABPE-v1.00b.pdf
+    bytes: 1702623
+    sha256: 617683a38fbfa8bab3cee92cb8da234ec61e0883df4c50ffd6af1818a4ac490b
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=1&nomeArquivo=MOC_BPe_Anexo%20II_DABPE_v1.00b.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 19 page(s)"
+    status_coleta: coletado
+  - id: F-INS-bpe-pl-bpe-100b-nt2026-005-rtc-sn-1-01
+    requisito: [REQ-2]
+    titulo: "SVRS BPE: PL_BPe_100b_NT2026.005 RTC SN_1.01.zip"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/esquemas/PL-BPe-100b-NT2026.005-RTC-SN-1.01.zip
+    bytes: 50549
+    sha256: 596c4f883cf8a9a763108a29ce5753b3cdee44d0d14cfb7448d5ed8436c94fa2
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=2&nomeArquivo=PL_BPe_100b_NT2026.005%20RTC%20SN_1.01.zip"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-bpe-pl-bpe-100b-nt2026-004-rtc-1-02
+    requisito: [REQ-2]
+    titulo: "SVRS BPE: PL_BPe_100b_NT2026.004 RTC 1.02.zip"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/esquemas/PL-BPe-100b-NT2026.004-RTC-1.02.zip
+    bytes: 48087
+    sha256: f2f464729a2073a936e047e212e13891bffb151d07ce72afaa337719a96608ab
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=2&nomeArquivo=PL_BPe_100b_NT2026.004%20RTC%201.02.zip"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.0 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-bpe-bpe-nota-tecnica-2026-005-sn-v1-01
+    requisito: [REQ-2]
+    titulo: "SVRS BPE: BPe_Nota_Tecnica_2026_005_SN_v1.01.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BPe-Nota-Tecnica-2026-005-SN-v1.01.pdf
+    bytes: 900187
+    sha256: ac3460535dedf139d66358028ead91abf026e1ce0b404598eb857db101470c97
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=3&nomeArquivo=BPe_Nota_Tecnica_2026_005_SN_v1.01.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 12 page(s)"
+    status_coleta: coletado
+  - id: F-INS-bpe-bpe-nota-tecnica-2026-004-v1-02
+    requisito: [REQ-2]
+    titulo: "SVRS BPE: BPe_Nota_Tecnica_2026_004_v1.02.pdf"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BPe-Nota-Tecnica-2026-004-v1.02.pdf
+    bytes: 786550
+    sha256: 006f7c4c49d60d5d84bf7017258cba08fccda270c22a04c47a9b624a2b114e93
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=3&nomeArquivo=BPe_Nota_Tecnica_2026_004_v1.02.pdf"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 10 page(s)"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-tabela-it-2025-002-v-1-71-cclasstrib
+    requisito: [REQ-2]
+    titulo: "SVRS DFE: Tabela IT 2025.002 v.1.71 - cClassTrib.xlsx"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/tabelas/Tabela-IT-2025.002-v.1.71-cClassTrib.xlsx
+    bytes: 167016
+    sha256: d104ce4df4d2fd8ea6329ce794d8d8ce03855f3adc1692b99f5446d87c4c71f8
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DFE/DownloadArquivoEstatico/?sistema=DFE&tipoArquivo=12&nomeArquivo=Tabela%20IT%202025.002%20v.1.71%20-%20cClassTrib.xlsx"
+    data_acesso: "2026-12-03"
+    tipo: "Microsoft Excel 2007+"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-it-2025-002-v-1-70-ccredpres
+    requisito: [REQ-2]
+    titulo: "SVRS DFE: IT 2025.002 v.1.70 - cCredPres.xlsx"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/tabelas/IT-2025.002-v.1.70-cCredPres.xlsx
+    bytes: 32574
+    sha256: 5afee01483e532b342700f8c2786f95ba6cf91a4e23ceccfbeb34bf1afef9ee1
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DFE/DownloadArquivoEstatico/?sistema=DFE&tipoArquivo=12&nomeArquivo=IT%202025.002%20v.1.70%20-%20cCredPres.xlsx"
+    data_acesso: "2026-12-03"
+    tipo: "Microsoft Excel 2007+"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-tabela-de-meios-de-pagamento-04032026
+    requisito: [REQ-2]
+    titulo: "SVRS DFE: Tabela_de_meios_de_pagamento - 04032026.xlsx"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/tabelas/Tabela-de-meios-de-pagamento-04032026.xlsx
+    bytes: 20825
+    sha256: f85d4a6d50390f824921703d166d3f2f4ec637b7244fa922248ef14e782d8a2d
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/DFE/DownloadArquivoEstatico/?sistema=DFE&tipoArquivo=12&nomeArquivo=Tabela_de_meios_de_pagamento%20-%2004032026.xlsx"
+    data_acesso: "2026-12-03"
+    tipo: "Microsoft Excel 2007+"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-tabela-de-combustveis-sujeitos-tributao-monofsica-20241
+    requisito: [REQ-2]
+    titulo: "SVRS NFE: Tabela de Combustíveis Sujeitos à Tributação Monofásica-202412.xlsx"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/tabelas/Tabela-de-Combustveis-Sujeitos-Tributao-Monofsica-202412.xlsx
+    bytes: 27139
+    sha256: 1e2d3138ddeaab8eaf7e829eaec55c34db522ca676f1d6e80f404b33a4c6a7ae
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFE/DownloadArquivoEstatico/?sistema=NFE&tipoArquivo=12&nomeArquivo=Tabela%20de%20Combust%C3%ADveis%20Sujeitos%20%C3%A0%20Tributa%C3%A7%C3%A3o%20Monof%C3%A1sica-202412.xlsx"
+    data_acesso: "2026-12-03"
+    tipo: "Microsoft Excel 2007+"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-tabela-cbenef-x-cst-31-01-2020
+    requisito: [REQ-2]
+    titulo: "SVRS NFE: TABELA cBenef_X_CST 31_01_2020.xlsx"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/tabelas/TABELA-cBenef-X-CST-31-01-2020.xlsx
+    bytes: 150477
+    sha256: 8318d48d55b89b072565ac511048ebdb8fed6f1d47d462d68cc8acda189208d5
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFE/DownloadArquivoEstatico/?sistema=NFE&tipoArquivo=12&nomeArquivo=TABELA%20cBenef_X_CST%2031_01_2020.xlsx"
+    data_acesso: "2026-12-03"
+    tipo: "Microsoft Excel 2007+"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-ibge-municipios
+    requisito: [REQ-2]
+    titulo: "IBGE - API de localidades: todos os municipios com codigo IBGE (7 digitos)"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/tabelas/ibge-municipios.json
+    bytes: 2470039
+    sha256: cf005d0277172793bc3c3409a926aeae307dff6a3468d75c7edf8ffb7b49cf7a
+    url_arquivo: "https://servicodados.ibge.gov.br/api/v1/localidades/municipios"
+    data_acesso: "2026-12-03"
+    tipo: "JSON text data"
+    status_coleta: coletado
+  - id: F-INS-tabelas-e-informes-ibge-ufs
+    requisito: [REQ-2]
+    titulo: "IBGE - API de localidades: UFs"
+    arquivo: sources/oficiais/insumos-2026-12-03/tabelas-e-informes/tabelas/ibge-ufs.json
+    bytes: 2446
+    sha256: 7ca1368dea3af83cba1af84ae8a7e88f1173c97586831d086cc8b3c1ba9c6596
+    url_arquivo: "https://servicodados.ibge.gov.br/api/v1/localidades/estados"
+    data_acesso: "2026-12-03"
+    tipo: "JSON text data"
+    status_coleta: coletado
+  - id: F-INS-legislacao-lcp116-2003-lista-servicos-iss
+    requisito: [REQ-2]
+    titulo: "LC 116/2003 - ISS e lista de servicos (base do item_lista_servico da NFS-e)"
+    arquivo: sources/oficiais/insumos-2026-12-03/legislacao/lcp116-2003-lista-servicos-ISS.htm
+    bytes: 104392
+    sha256: 7ca9e2512b0d382b6d0cfb8fa20e533173921afcf026da91630da0119f32c5db
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp116.htm"
+    data_acesso: "2026-12-03"
+    tipo: "HTML document, Non-ISO extended-ASCII te"
+    status_coleta: coletado
+  - id: F-INS-legislacao-lcp214-2025-ibs-cbs-is
+    requisito: [REQ-2]
+    titulo: "LC 214/2025 - institui IBS, CBS e IS (reforma tributaria)"
+    arquivo: sources/oficiais/insumos-2026-12-03/legislacao/lcp214-2025-IBS-CBS-IS.htm
+    bytes: 5403923
+    sha256: 2ed29deeaa05a36d98b7f94990d57d3b333c8cd601f1b982ca25ca870e4147c4
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm"
+    data_acesso: "2026-12-03"
+    tipo: "HTML document, Non-ISO extended-ASCII te"
+    status_coleta: coletado
+  - id: F-INS-legislacao-ajuste-sinief-07-2005-nfe
+    requisito: [REQ-2]
+    titulo: "Ajuste SINIEF 07/2005 - institui NF-e"
+    arquivo: sources/oficiais/insumos-2026-12-03/legislacao/ajuste-sinief-07-2005-NFe.htm
+    bytes: 193059
+    sha256: 9d32839ced73cf52080bbac160e96f8f7a7155fe385c6486fc2e7fb0e9521038
+    url_arquivo: "https://www.confaz.fazenda.gov.br/legislacao/ajustes/2005/aj_007_05"
+    data_acesso: "2026-12-03"
+    tipo: "HTML document, Unicode text, UTF-8 text,"
+    status_coleta: coletado
+  - id: F-INS-legislacao-ajuste-sinief-09-2007-cte
+    requisito: [REQ-2]
+    titulo: "Ajuste SINIEF 09/2007 - institui CT-e"
+    arquivo: sources/oficiais/insumos-2026-12-03/legislacao/ajuste-sinief-09-2007-CTe.htm
+    bytes: 284868
+    sha256: dbd6440e9fa35208e639ec216a93ee388ba185202e656aa342923b7d34f02600
+    url_arquivo: "https://www.confaz.fazenda.gov.br/legislacao/ajustes/2007/aj_009_07"
+    data_acesso: "2026-12-03"
+    tipo: "HTML document, Unicode text, UTF-8 text,"
+    status_coleta: coletado
+  - id: F-INS-legislacao-ajuste-sinief-21-2010-mdfe
+    requisito: [REQ-2]
+    titulo: "Ajuste SINIEF 21/2010 - institui MDF-e"
+    arquivo: sources/oficiais/insumos-2026-12-03/legislacao/ajuste-sinief-21-2010-MDFe.htm
+    bytes: 119930
+    sha256: a4683ac08c6c0564d657f5dcc4249fcf729c2a4b7a836c054558045e3df3126f
+    url_arquivo: "https://www.confaz.fazenda.gov.br/legislacao/ajustes/2010/AJ_021_10"
+    data_acesso: "2026-12-03"
+    tipo: "HTML document, Unicode text, UTF-8 text,"
+    status_coleta: coletado
+  - id: F-INS-legislacao-ajuste-sinief-19-2016-nfce
+    requisito: [REQ-2]
+    titulo: "Ajuste SINIEF 19/2016 - institui NFC-e"
+    arquivo: sources/oficiais/insumos-2026-12-03/legislacao/ajuste-sinief-19-2016-NFCe.htm
+    bytes: 124885
+    sha256: 4253e31bedb7582f55fc553b3a887a986f97f49818e747ab04448a18cd32574b
+    url_arquivo: "https://www.confaz.fazenda.gov.br/legislacao/ajustes/2016/aj_019_16"
+    data_acesso: "2026-12-03"
+    tipo: "HTML document, Unicode text, UTF-8 text,"
+    status_coleta: coletado
+  - id: F-INS-nfe-portal-nfe-webservices
+    requisito: [REQ-2]
+    titulo: "Portal NF-e - relacao de web services por UF e ambiente"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe/portal-nfe-webservices.html
+    bytes: 56006
+    sha256: 4d5e6c7a16632934521b2569417b1f2c9a566982a43066659a7886eb4d9594bc
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/webServices.aspx"
+    data_acesso: "2026-12-03"
+    tipo: "HTML document, Unicode text, UTF-8 text,"
+    status_coleta: coletado
+  - id: F-INS-legislacao-cfop-convenio-sn-1970-vigente
+    requisito: [REQ-2]
+    titulo: "CONFAZ - tabela de CFOP vigente (Anexo do Convenio s/n 1970)"
+    arquivo: sources/oficiais/insumos-2026-12-03/legislacao/cfop-convenio-sn-1970-vigente.htm
+    bytes: 391815
+    sha256: 0c1c9389a5aa478e47a9d354f952d46366e257f2875eb7cad3489ed4cf89170b
+    url_arquivo: "https://www.confaz.fazenda.gov.br/legislacao/ajustes/sinief/cfop_cvsn_70_vigente"
+    data_acesso: "2026-12-03"
+    tipo: "HTML document, Unicode text, UTF-8 text,"
+    status_coleta: coletado
+  - id: F-INS-nfse-municipal-abrasf-abrasf-nfse-2-04-manual-orientacao-contribuinte
+    requisito: [REQ-2]
+    titulo: "ABRASF NFS-e 2.04 - Manual de Orientacao do Contribuinte"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfse-municipal-abrasf/ABRASF-NFSe-2.04-manual-orientacao-contribuinte.pdf
+    bytes: 2804684
+    sha256: 59cf8afaf3799ae5fae160ca25fe23d6c0bbd720a7e23c16e755d94f69e40e03
+    url_arquivo: "https://abrasf.org.br/biblioteca/arquivos-publicos/nfs-e-manual-de-orientacao-do-contribuinte-2-04/download"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 74 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfse-municipal-abrasf-abrasf-nfse-2-04-schemas
+    requisito: [REQ-2]
+    titulo: "ABRASF NFS-e 2.04 - schemas XSD"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfse-municipal-abrasf/ABRASF-NFSe-2.04-schemas.zip
+    bytes: 5976
+    sha256: fb072bd0711249211828e977bb6a09163a847c5536687ae454a79438725f349a
+    url_arquivo: "https://abrasf.org.br/biblioteca/arquivos-publicos/schema-nfse-v2-04/download"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v3.1, extract "
+    status_coleta: coletado
+  - id: F-INS-nfse-municipal-abrasf-abrasf-nfse-2-04-wsdl
+    requisito: [REQ-2]
+    titulo: "ABRASF NFS-e 2.04 - WSDL"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfse-municipal-abrasf/ABRASF-NFSe-2.04-wsdl.zip
+    bytes: 1267
+    sha256: 46f361f90aebb0dd86c6811d2eff72a7abd38803ed488d80b07eff30e53c86e3
+    url_arquivo: "https://abrasf.org.br/biblioteca/arquivos-publicos/wsdl-nfse-v2-04/download"
+    data_acesso: "2026-12-03"
+    tipo: "Zip archive data, made by v2.3 UNIX, ext"
+    status_coleta: coletado
+  - id: F-INS-nfse-municipal-abrasf-abrasf-nfse-2-04-erros-e-alertas
+    requisito: [REQ-2]
+    titulo: "ABRASF NFS-e 2.04 - erros e alertas"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfse-municipal-abrasf/ABRASF-NFSe-2.04-erros-e-alertas.xls
+    bytes: 232960
+    sha256: 1c06d66bbca6df3ade5809b17ae54dcf7844930aafa68b021546d0e528fe35d6
+    url_arquivo: "https://abrasf.org.br/biblioteca/arquivos-publicos/erros-e-alertas-nfs-e-2-04/download"
+    data_acesso: "2026-12-03"
+    tipo: "Composite Document File V2 Document, Lit"
+    status_coleta: coletado
+  - id: F-INS-nfse-municipal-abrasf-abrasf-nfse-2-04-codigos-de-hash
+    requisito: [REQ-2]
+    titulo: "ABRASF NFS-e 2.04 - codigos de hash dos arquivos"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfse-municipal-abrasf/ABRASF-NFSe-2.04-codigos-de-hash.pdf
+    bytes: 325027
+    sha256: d4c523b90cae6c61c8908b340423a5a52a874210d1ec51669b0c4308ef8db1f3
+    url_arquivo: "https://abrasf.org.br/biblioteca/arquivos-publicos/codigos-de-hash-nfs-e-2-04/download"
+    data_acesso: "2026-12-03"
+    tipo: "PDF document, version 1.7, 1 page(s)"
+    status_coleta: coletado
+  - id: F-INS-nfse-nacional-municipios-aderentes-20261124
+    requisito: [REQ-2]
+    titulo: "gov.br/nfse - lista oficial de municipios conveniados a NFS-e padrao nacional (24/11/2026)"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfse-nacional/municipios-aderentes-20261124.xlsx
+    bytes: 547668
+    sha256: eee8a3b86a4acca0740a6097356854bf142d5cd47a7ad39e2fa04b50bb1f2da1
+    url_arquivo: "https://www.gov.br/nfse/pt-br/municipios/monitoramento-adesoes/municipios-aderentes-20261124.xlsx"
+    data_acesso: "2026-12-03"
+    tipo: "Microsoft Excel 2007+"
+    status_coleta: coletado
+  - id: F-INS-nfse-nacional-municipios-nfse-resumo
+    requisito: [REQ-2]
+    titulo: "Resumo derivado da planilha oficial: UF, municipio, convenio, aderente ao Emissor Nacional, populacao"
+    arquivo: sources/oficiais/insumos-2026-12-03/nfse-nacional/municipios-nfse-resumo.csv
+    bytes: 410278
+    sha256: 7989ae0e88ce343eedb212f4981e76eb96f4530efcd4e057b4a42c70279ba10c
+    url_arquivo: "https://www.gov.br/nfse/pt-br/municipios/monitoramento-adesoes/municipios-aderentes-20261124.xlsx"
+    data_acesso: "2026-12-03"
+    tipo: "CSV derivado"
+    status_coleta: coletado
+  - id: F-INS-raiz-credenciamento-uf-e-municipios
+    requisito: [REQ-2]
+    titulo: "Levantamento de credenciamento por UF (27) e NFS-e por municipio"
+    arquivo: sources/oficiais/insumos-2026-12-03/CREDENCIAMENTO-UF-E-MUNICIPIOS.md
+    bytes: 16414
+    sha256: 68ad9a5a5bee63e6a27480d1944767ea142759b11e437923fd346d6d265a985a
+    url_arquivo: "varias (ver arquivo)"
+    data_acesso: "2026-12-03"
+    tipo: "Markdown derivado"
+    status_coleta: coletado
 
 nao_encontrado:
   - requisito: REQ-1
