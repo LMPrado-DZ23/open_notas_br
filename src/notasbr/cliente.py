@@ -178,6 +178,23 @@ class Cliente:
             raise ErroDeRede("resposta JSON não é um objeto")
         return dados
 
+    # --- catálogo de erros ----------------------------------------------------------------------
+
+    def catalogo_erros(self, origem: str | None = None) -> list[dict[str, Any]]:
+        """`GET /v1/erros` — códigos com causa (`mensagem`) e ação (`proxima_acao`).
+
+        `origem` filtra por SEFAZ, MUNICIPIO, VALIDACAO ou INTERNO.
+        """
+        sufixo = f"?origem={origem}" if origem else ""
+        dados = json.loads(self._pedir("GET", f"/v1/erros{sufixo}").corpo.decode("utf-8"))
+        if not isinstance(dados, list):
+            raise ErroDeRede("a API respondeu sem lista de erros")
+        return [dict(item) for item in dados]
+
+    def erro(self, codigo: str) -> dict[str, Any]:
+        """`GET /v1/erros/{codigo}` — detalhe de um código do catálogo."""
+        return self._json(self._pedir("GET", f"/v1/erros/{codigo}"))
+
     # --- cadastro -------------------------------------------------------------------------------
 
     def roteiro_credenciamento(self, uf: str, documento: str = "55") -> dict[str, Any]:

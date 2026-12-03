@@ -69,6 +69,8 @@ ROTAS_COM_METODO = {
     "/v1/nfe/documentos": ("listarDocumentos", "/v1/nfe/documentos"),
     "/v1/nfe/inutilizacao": ("inutilizarNumeracao", "/v1/nfe/inutilizacao"),
     "/v1/cadastro/credenciamento": ("ufsCredenciamento", "/v1/cadastro/credenciamento"),
+    "/v1/erros": ("catalogoErros", "/v1/erros"),
+    "/v1/erros/{codigo}": ("erro", "/v1/erros/${encodeURIComponent(codigo)}"),
     "/v1/cadastro/credenciamento/{uf}": (
         "roteiroCredenciamento",
         "/v1/cadastro/credenciamento/${encodeURIComponent(uf)}",
