@@ -81,6 +81,7 @@ ROTAS_COM_METODO = {
     "/v1/tributario/simular": ("simularDocumento", "/v1/tributario/simular"),
     "/v1/nfe/dfe/recebidos": ("recebidosDfe", "/v1/nfe/dfe/recebidos"),
     "/v1/nfe/dfe/controle": ("controleDfe", "/v1/nfe/dfe/controle"),
+    "/v1/nfe/dfe/consultar": ("consultarDfe", "/v1/nfe/dfe/consultar"),
     "/v1/nfe/{chave}/manifestar": ("manifestar", "/v1/nfe/{chave}/manifestar"),
     "/v1/nfe/{chave}/manifestacoes": ("manifestacoes", "/v1/nfe/{chave}/manifestacoes"),
     "/v1/tributario/codigos/{grupo}": (

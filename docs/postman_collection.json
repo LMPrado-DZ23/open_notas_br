@@ -1875,6 +1875,45 @@
       "name": "nfe",
       "item": [
         {
+          "name": "Consulta a distribuição DF-e no Ambiente Nacional e grava o que voltou",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfe/dfe/consultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfe",
+                "dfe",
+                "consultar"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ult_nsu\": \"\",\n  \"nsu\": \"\",\n  \"chave\": \"\",\n  \"ambiente\": \"2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa",
           "request": {
             "method": "GET",

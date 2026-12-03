@@ -707,6 +707,35 @@ export class ClienteNotas {
   }
 
   /**
+   * `POST /v1/nfe/dfe/consultar` — consulta o Ambiente Nacional e grava o que voltou.
+   *
+   * Informe **um** modo: `ult_nsu`, `nsu` ou `chave`. `consumo_indevido` verdadeiro significa **não repetir
+   * agora**.
+   */
+  consultarDfe(pedido: {
+    ult_nsu?: string;
+    nsu?: string;
+    chave?: string;
+    ambiente?: "1" | "2";
+  }): Promise<{
+    cstat: string;
+    motivo: string | null;
+    ultimo_nsu: string;
+    max_nsu: string;
+    documentos_gravados: number;
+    documentos_repetidos: number;
+    lacunas: string[];
+    consumo_indevido: boolean;
+    deve_continuar: boolean;
+  }> {
+    return this.pedir("/v1/nfe/dfe/consultar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
    * `POST /v1/nfe/{chave}/manifestar` — manifestação do destinatário.
    *
    * `210200` confirmação, `210210` **ciência**, `210220` desconhecimento, `210240` não realizada. `justificativa`

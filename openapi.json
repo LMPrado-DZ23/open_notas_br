@@ -3932,6 +3932,67 @@
         }
       }
     },
+    "/v1/nfe/dfe/consultar": {
+      "post": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Consulta a distribuição DF-e no Ambiente Nacional e grava o que voltou",
+        "operationId": "consultar_dfe_v1_nfe_dfe_consultar_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsultaIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfe/dfe/recebidos": {
       "get": {
         "tags": [
@@ -7445,6 +7506,118 @@
           "codigos"
         ],
         "title": "CodigosOut"
+      },
+      "ConsultaIn": {
+        "properties": {
+          "ult_nsu": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ult Nsu",
+            "description": "distNSU: a partir do último NSU recebido"
+          },
+          "nsu": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nsu",
+            "description": "consNSU: um NSU específico, para fechar lacuna"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave",
+            "description": "consChNFe: uma NF-e pela chave"
+          },
+          "ambiente": {
+            "type": "string",
+            "pattern": "^[12]$",
+            "title": "Ambiente",
+            "description": "1 produção, 2 homologação",
+            "default": "2"
+          }
+        },
+        "type": "object",
+        "title": "ConsultaIn"
+      },
+      "ConsultaOut": {
+        "properties": {
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "ultimo_nsu": {
+            "type": "string",
+            "title": "Ultimo Nsu"
+          },
+          "max_nsu": {
+            "type": "string",
+            "title": "Max Nsu"
+          },
+          "documentos_gravados": {
+            "type": "integer",
+            "title": "Documentos Gravados"
+          },
+          "documentos_repetidos": {
+            "type": "integer",
+            "title": "Documentos Repetidos"
+          },
+          "lacunas": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lacunas"
+          },
+          "consumo_indevido": {
+            "type": "boolean",
+            "title": "Consumo Indevido"
+          },
+          "deve_continuar": {
+            "type": "boolean",
+            "title": "Deve Continuar"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cstat",
+          "motivo",
+          "ultimo_nsu",
+          "max_nsu",
+          "documentos_gravados",
+          "documentos_repetidos",
+          "lacunas",
+          "consumo_indevido",
+          "deve_continuar"
+        ],
+        "title": "ConsultaOut"
       },
       "ControleOut": {
         "properties": {
