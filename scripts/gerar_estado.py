@@ -60,7 +60,7 @@ class Celula:
 
 #: Estado da reforma tributária (IBS/CBS) por documento: é recusa ou permissão de leiaute, não capacidade.
 REFORMA: dict[str, Celula] = {
-    "NF-e": Celula(BLOCKED, "tests/test_nfe_reforma_sem_fonte.py"),
+    "NF-e": Celula(PARTIAL, "tests/test_tributario_reforma_aliquotas.py"),
     "NFS-e nacional": Celula(PASS, "tests/test_leiaute_nt009_guard.py"),
     "NFS-e municipal": Celula(BLOCKED, "motivo: sem leiaute municipal com fonte oficial"),
     "NFC-e": Celula(BLOCKED, "motivo: sem CSC e sem leiaute próprio"),
@@ -248,10 +248,11 @@ acréscimo da reforma, e o que o repositório prova é apenas que o leiaute pres
 |---|---|
 {chr(10).join(linhas_reforma)}
 
-**NF-e, em detalhe:** emitir com IBS/CBS é recusado por `app/nfe/reforma.py` com mensagem que cita
-`src/notasbr/schemas/nfe-4.00/leiauteNFe_v4.00.xsd:5251` e a falta do pacote oficial do PL em
-`sources/manifest.yaml`. Quando o pacote entrar com hash, a recusa vira emissão validada contra o XSD — e
-o teste `tests/test_nfe_reforma_sem_fonte.py` passa a exigir o grupo em vez da recusa.
+**NF-e, em detalhe:** são **dois níveis**, e o `PARTIAL` reflete isso. As **alíquotas** que a LC 214/2025 fixa em
+número estão implementadas (`app/tributario/reforma.py`): CBS 0,9% em 2026 (art. 346), IBS de 0,10% a 1,20% de
+2027 a 2032 (art. 294, III), com recusa declarada onde a lei delega. O **grupo XML** (`IBSCBS`) continua recusado
+por `app/nfe/reforma.py`: falta o pacote oficial de schemas da reforma com hash em `sources/`. Quando ele entrar, a
+recusa (`tests/test_nfe_reforma_sem_fonte.py`) vira emissão validada contra o XSD.
 
 ## O que um `PASS` **não** diz
 

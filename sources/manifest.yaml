@@ -2586,6 +2586,103 @@ fontes:
     limitacao: >-
       REFERENCIA DE TERCEIRO. Fornece a SOAPAction e o namespace que o WSDL oficial daria.
     data_acesso: '2026-12-03'
+  - id: F-LC-214-2025
+    titulo: Lei Complementar 214/2025 - IBS, CBS e Imposto Seletivo (texto integral)
+    orgao: Presidencia da Republica - Casa Civil (Planalto)
+    requisito: REQ-21
+    url_pagina: https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm
+    url_arquivo: https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm
+    arquivo: sources/oficiais/insumos-2026-12-03/lc-214-2025.htm
+    bytes: 5403993
+    sha256: cfb0dd3cb65cb6d63e78a85b296399e70b2e2572cf76429bac9131314e6e3b0d
+    versao_declarada: >-
+      texto compilado vigente em 2026-12-03
+    status_coleta: >-
+      COLETADO
+    conteudo: >-
+      Art. 346 fixa a CBS em 0,9% para fatos geradores de 2026; art. 344 fixa o IBS de 2027-2028 em 0,05%
+      estadual e 0,05% municipal; art. 294, III escalona o IBS de 2029 a 2032 e delega o percentual
+      integral a partir de 2033; art. 347 remete a CBS de 2027-2028 a aliquota de referencia reduzida.
+    limitacao: >-
+      Nao fixa a aliquota da CBS de 2027 em diante nem o IBS de 2026: essas dependem de lei especifica e de
+      resolucao do Senado, e o motor RECUSA calcular nesses casos em vez de supor numero.
+    data_acesso: '2026-12-03'
+  - id: F-PL-010H-V1.03
+    titulo: Schemas XML NF-e - Pacote de Liberacao 010h v1.03 (NT 2026.006 v1.00, NT 2026.008 v1.01 e NT 2026.005 v1.00)
+    orgao: Portal Nacional da NF-e (Ministerio da Fazenda)
+    requisito: REQ-21
+    url_pagina: https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w%3D
+    url_arquivo: https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=
+    arquivo: sources/oficiais/insumos-2026-12-03/schemas-portal/PL_010h_v1.03.zip
+    bytes: 52038
+    sha256: bcbf6b277f79a6983d69016dfe0430f09b8a191997a4706a24938acddc18dc81
+    versao_declarada: >-
+      13/11/2026
+    status_coleta: >-
+      COLETADO
+    conteudo: >-
+      Os quatro XSD de NF-e (leiauteNFe, nfe_v4.00, tiposBasico, DFeTiposBasicos) sao BYTE-IDENTICOS aos que o repositorio ja tinha em src/notasbr/schemas/nfe-4.00/. O leiaute vigente ja e o do repositorio; o que faltava nao era o schema, era a regra de vigencia da NT 2025.002.
+    limitacao: >-
+      ZIP baixado do portal com o link exibido na pagina oficial; o arquivo e o pacote
+      original, sem reempacotamento.
+    data_acesso: '2026-12-03'
+  - id: F-EPEC-V1.01
+    titulo: Esquemas XML NF-e - Evento EPEC v1.01 (30/05/2014)
+    orgao: Portal Nacional da NF-e (Ministerio da Fazenda)
+    requisito: REQ-21
+    url_pagina: https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w%3D
+    url_arquivo: https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=
+    arquivo: sources/oficiais/insumos-2026-12-03/schemas-portal/Evento_EPEC_v1.01.zip
+    bytes: 13991
+    sha256: b41ad266c9ea8d590519565c950851e7e1d995ea7f0b15615cba1605242148da
+    versao_declarada: >-
+      30/05/2014
+    status_coleta: >-
+      COLETADO
+    conteudo: >-
+      Traz e110140, envEPEC, leiauteEPEC, procEPEC, retEnvEPEC e tiposBasico 1.03. Instalado em src/notasbr/schemas/nfe-epec-1.00/ e registrado em data/xsd_manifest.json. RESOLVE D28.
+    limitacao: >-
+      ZIP baixado do portal com o link exibido na pagina oficial; o arquivo e o pacote
+      original, sem reempacotamento.
+    data_acesso: '2026-12-03'
+  - id: F-RTC-EVENTOS-1.40
+    titulo: Esquema XML NF-e/NFC-e - Eventos da NT 2025.002 v1.40 - RTC
+    orgao: Portal Nacional da NF-e (Ministerio da Fazenda)
+    requisito: REQ-21
+    url_pagina: https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w%3D
+    url_arquivo: https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=
+    arquivo: sources/oficiais/insumos-2026-12-03/schemas-portal/Eventos_RTC_NT2025.002_v1.40.zip
+    bytes: 24056
+    sha256: a4c57ce95b225cd8852f90bd6c39ca28ae551636ff3f67eb2602b9fa847129b2
+    versao_declarada: >-
+      27/07/2026
+    status_coleta: >-
+      COLETADO
+    conteudo: >-
+      Eventos da reforma (e112110, e112120, e112130, e112140, e112150, e211xxx, e212xxx, e412xxx). Fonte para os eventos de IBS/CBS no XML; a implementacao dos eventos ainda nao foi feita.
+    limitacao: >-
+      ZIP baixado do portal com o link exibido na pagina oficial; o arquivo e o pacote
+      original, sem reempacotamento.
+    data_acesso: '2026-12-03'
+  - id: F-DISTDFE-V1.04
+    titulo: Esquemas XML NF-e - Pacote de Liberacao Distribuicao de DF-e v1.04
+    orgao: Portal Nacional da NF-e (Ministerio da Fazenda)
+    requisito: REQ-21
+    url_pagina: https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w%3D
+    url_arquivo: https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=
+    arquivo: sources/oficiais/insumos-2026-12-03/schemas-portal/Distribuicao_DFe_v1.04.zip
+    bytes: 7199
+    sha256: 9bd6d478dd04770016783a914111f3e2cc794c6a2f2b62ac7243fb101c138740
+    versao_declarada: >-
+      03/07/2026
+    status_coleta: >-
+      COLETADO
+    conteudo: >-
+      distDFeInt/retDistDFeInt v1.01, resNFe, resEvento e tiposDistDFe. Permite conferir os XSD de DF-e ja usados contra a versao oficial mais recente.
+    limitacao: >-
+      ZIP baixado do portal com o link exibido na pagina oficial; o arquivo e o pacote
+      original, sem reempacotamento.
+    data_acesso: '2026-12-03'
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"

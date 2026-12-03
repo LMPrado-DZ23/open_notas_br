@@ -502,10 +502,11 @@ _CELULAS_NFE = (
         Implementacao.IN_PROGRESS,
         Validacao.TESTED_LOCAL,
         Dependencia.CERTIFICADO_A1,
-        evidencia="tests/test_nfe_contingencia.py",
+        evidencia="tests/test_nfe_epec.py",
         nota=(
-            "modos do tpEmis conferidos contra o leiaute e mapa UF -> SVC-AN/SVC-RS extraido do portal oficial; "
-            "emissao em contingencia NAO implementada: EPEC sem schema em sources/ (D28) e SVC sem transmissao"
+            "EPEC (110140) monta, assina e valida no XSD oficial (pacote do portal, D28 resolvido); modos do tpEmis "
+            "conferidos contra o leiaute e mapa UF -> SVC-AN/SVC-RS do portal. Falta a TRANSMISSAO ao autorizador "
+            "de contingencia e o fluxo de entrada/saida com regularizacao"
         ),
     ),
     _c(

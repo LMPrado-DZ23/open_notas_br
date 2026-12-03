@@ -1,0 +1,19 @@
+exibirArquivo.aspx?conteudo=YhWikFoTxUo=	Schemas XML NF-e - Pacote de Liberação nº 010h v.1.03 - NT 2026.006 v.1.00, NT 2026.008 v.1.01 e NT 2026.005 v.1.00 (Publicado em 13/11/2026)
+exibirArquivo.aspx?conteudo=8ITFuBLltXs=	Schemas XML NF-e - Pacote de Liberação nº 010f v.1.04 - NT 2025.002 v.1.50 e NT 2026.007 v.1.00 (Publicado em 31/08/26)
+exibirArquivo.aspx?conteudo=c14derMqb2Y=	Schemas XML NF-e/NFC-e - Pacote de Liberação 010e_v.1.02 (ZIP) - NT 2025.002 v.1.40 , NT 2026.002 v.1.0 e NT 2026.003 v.1.0 - (Publicado em 10/07/2026)
+exibirArquivo.aspx?conteudo=kp0SXLu ZdI=	Esquema XML NF-e/NFC-e - Schema dos eventos da NT 2025.002 v.1.40 - RTC (ZIP). Publicado em 27/07/2026
+exibirArquivo.aspx?conteudo=IzuP2y0G6hk=	Esquemas XML NF-e - Pacote de Liberação Distribuição de DF-e v.1.04. Publicado em 03/07/2026 (ZIP)
+exibirArquivo.aspx?conteudo=OPt9hJUGOv0=	Esquemas XML NF-e - Pacote de Liberação Evento EPEC v1.01 (30/05/2014) (ZIP)
+exibirArquivo.aspx?conteudo=vJ6Ja1Upn2o=	Esquemas XML NF-e - Pacote de Liberação Evento EPEC NFCe v1.00 (07/05/2014) (ZIP)
+exibirArquivo.aspx?conteudo=HNw47nrc4Xk=	Esquema XML NF-e/NFC-e - Schema dos eventos da NT 2025.002 v.1.30 - RTC (ZIP). Publicado em 07/10/2025 - Atualizado em 30/10/2025
+exibirArquivo.aspx?conteudo=zOhiRJjtQHs=	Schemas XML NF-e - Pacote de Liberação nº 010e_v1.01 - NT 2025.002 v.1.40 , NT 2026.002 v.1.0 e NT 2026.003 v.1.0 - (Publicado em 26/06/2026)
+exibirArquivo.aspx?conteudo=mTqIpyaZCAU=	Esquemas XML NF-e - Pacote de Liberação Distribuição de DF-e v.1.03. Publicado em 23/06/2022 (ZIP)
+exibirArquivo.aspx?conteudo=zaSePUxCMcs=	Esquema XML NF-e/NFC-e - Pacote de Liberação nº 010b (Novo leiaute da NF-e, NT 2025.002 v.1.30, NT 2024.003 e NT 2025.001) (ZIP). Publicado em 07/10/2025
+exibirArquivo.aspx?conteudo=lM8atKSxb90=	Esquema XML NF-e/NFC-e - Pacote de Liberação nº 010b (Novo leiaute da NF-e, NT 2025.002 v.1.20, NT 2024.003 e NT 2025.001) (ZIP). Publicado em 20/08/2025
+exibirArquivo.aspx?conteudo=R3nupHT9LqA=	Esquema XML NF-e/NFC-e - Schema dos eventos da NT 2025.002 v.1.20 - RTC (ZIP). Publicado em 18/08/2025
+exibirArquivo.aspx?conteudo=r TFT/MIJ0E=	Esquema XML NF-e/NFC-e - Pacote de Liberação nº 010b (Novo leiaute da NF-e, NT 2025.002 v.1.20, NT 2024.003 e NT 2025.001) (ZIP). Publicado em 30/07/2025
+exibirArquivo.aspx?conteudo=T97MsW48FOM=	Esquema XML NF-e/NFC-e - Pacote de Liberação nº 010b (Novo leiaute da NF-e, NT 2025.002 v.1.10, NT 2024.003 e NT 2025.001) (ZIP). Publicado em 09/06/2025
+exibirArquivo.aspx?conteudo=WJZMmPlQAE4=	Esquema XML NF-e/NFC-e - Pacote de Liberação nº 010a (Novo leiaute da NF-e, NT 2025.002 v.1.01) (ZIP). Publicado em 15/04/2025
+exibirArquivo.aspx?conteudo=kGjQ86TloMI=	Esquemas XML NF-e - Pacote de Liberação Evento EPEC v1.00 (18/03/2014) (ZIP)
+exibirArquivo.aspx?conteudo=pyrpXvGG934=	Esquemas XML NF-e - Pacote de Liberação Distribuição de DF-e v1.00 (Atualizado em 19/09/14) (ZIP)
+exibirArquivo.aspx?conteudo=WJhjnLlVE6A=	Esquemas XML NF-e - Pacote de Liberação Distribuição de DF-e v1.02 (Atualizado em 25/10/16) (ZIP)
