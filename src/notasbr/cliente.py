@@ -248,6 +248,29 @@ class Cliente:
             )
         )
 
+    def consultar_dfe(
+        self,
+        *,
+        ult_nsu: str | None = None,
+        nsu: str | None = None,
+        chave: str | None = None,
+        ambiente: str = "2",
+    ) -> dict[str, Any]:
+        """`POST /v1/nfe/dfe/consultar` — consulta o Ambiente Nacional e grava o que voltou.
+
+        Informe **um** modo: `ult_nsu` (distNSU), `nsu` (consNSU) ou `chave` (consChNFe). A resposta traz `cstat`,
+        `lacunas` e `consumo_indevido`; quando `consumo_indevido` é verdadeiro, **não repita agora** — é o que
+        agrava o bloqueio.
+        """
+        corpo: dict[str, Any] = {"ambiente": ambiente}
+        if ult_nsu is not None:
+            corpo["ult_nsu"] = ult_nsu
+        if nsu is not None:
+            corpo["nsu"] = nsu
+        if chave is not None:
+            corpo["chave"] = chave
+        return self._json(self._pedir("POST", "/v1/nfe/dfe/consultar", corpo=corpo))
+
     def manifestar(
         self,
         chave: str,

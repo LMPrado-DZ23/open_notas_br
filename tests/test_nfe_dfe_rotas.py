@@ -9,6 +9,7 @@ integrador quebra.
 
 from __future__ import annotations
 
+import pytest
 from app.db.models.invoice import DfeControle
 from app.db.models.tenant import Tenant
 from app.nfe.dfe import DocumentoDFe, ResultadoDistDFe
@@ -150,3 +151,244 @@ class TestControle:
             select(DfeControle).where(DfeControle.tenant_id == tenant.id)
         )
         assert linha is None
+
+
+def _retorno_dfe(*, cstat: str = "138", nsu: str = "000000000000011") -> bytes:
+    import base64
+    import gzip
+
+    xml = f'<resNFe xmlns="{NS}"><chNFe>{CHAVE}</chNFe></resNFe>'.encode()
+    lote = (
+        f'<loteDistDFeInt><docZip NSU="{nsu}" schema="resNFe_v1.01.xsd">'
+        f"{base64.b64encode(gzip.compress(xml)).decode()}</docZip></loteDistDFeInt>"
+    )
+    interno = (
+        f'<retDistDFeInt xmlns="{NS}" versao="1.01"><tpAmb>2</tpAmb><verAplic>AN</verAplic>'
+        f"<cStat>{cstat}</cStat><xMotivo>Documento localizado</xMotivo>"
+        f"<dhResp>2026-12-03T10:00:00-03:00</dhResp><ultNSU>{nsu}</ultNSU>"
+        f"<maxNSU>{nsu}</maxNSU>{lote}</retDistDFeInt>"
+    )
+    return (
+        b'<?xml version="1.0" encoding="utf-8"?>'
+        b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+        + interno.encode()
+        + b"</soap:Body></soap:Envelope>"
+    )
+
+
+@pytest.fixture
+async def endpoints_an(sessao_db):
+    """Semeia os endpoints do AN no banco de teste, a partir do arquivo de dados.
+
+    O seed real (`scripts.registrar_endpoints_an`) roda contra o banco de desenvolvimento; o banco de teste nasce
+    vazio. Usar o **mesmo arquivo** aqui garante que teste e produção não divirjam sobre a URL.
+    """
+    import json
+    from pathlib import Path as _Path
+
+    from app.db.models.webservice_sefaz import ServicoSefaz, VersaoSOAP, WebserviceSefaz
+
+    dados = json.loads(_Path("data/endpoints_an.json").read_text(encoding="utf-8"))
+    for linha in dados:
+        sessao_db.add(
+            WebserviceSefaz(
+                uf=linha["uf"],
+                modelo=linha["modelo"],
+                ambiente=linha["ambiente"],
+                servico=ServicoSefaz(linha["servico"]),
+                url=linha["url"],
+                versao_soap=VersaoSOAP(linha["versao_soap"]),
+                versao_layout=linha["versao_layout"],
+                fonte_url=linha["fonte_url"],
+                autorizador=linha["autorizador"],
+            )
+        )
+    await sessao_db.commit()
+
+
+@pytest.fixture
+def transporte_dfe(app_teste):
+    from app.api.v1 import nfe_dfe
+
+    estado: dict[str, bytes] = {"resposta": _retorno_dfe()}
+
+    class Duble:
+        async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            return estado["resposta"]
+
+    app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: Duble()
+    yield estado
+    app_teste.dependency_overrides.pop(nfe_dfe.obter_transporte, None)
+
+
+class TestConsulta:
+    async def test_consulta_grava_e_devolve_resumo(
+        self, cliente, sessao_db, tenant_pronto, endpoints_an, transporte_dfe
+    ) -> None:
+        resposta = await cliente.post(
+            "/v1/nfe/dfe/consultar",
+            json={"ult_nsu": "0"},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert resposta.status_code == 200, resposta.text
+        corpo = resposta.json()
+        assert corpo["cstat"] == "138"
+        assert corpo["documentos_gravados"] == 1
+        assert corpo["ultimo_nsu"] == "000000000000011"
+        assert corpo["consumo_indevido"] is False
+
+        listagem = await cliente.get("/v1/nfe/dfe/recebidos", headers=tenant_pronto["cabecalho"])
+        assert listagem.json()["total"] == 1
+
+    async def test_dois_modos_e_422(self, cliente, tenant_pronto) -> None:
+        resposta = await cliente.post(
+            "/v1/nfe/dfe/consultar",
+            json={"ult_nsu": "0", "chave": CHAVE},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 422, resposta.text
+
+    async def test_nenhum_modo_e_422(self, cliente, tenant_pronto) -> None:
+        resposta = await cliente.post(
+            "/v1/nfe/dfe/consultar", json={}, headers=tenant_pronto["cabecalho"]
+        )
+        assert resposta.status_code == 422
+
+    async def test_ambiente_invalido_e_422(self, cliente, tenant_pronto) -> None:
+        resposta = await cliente.post(
+            "/v1/nfe/dfe/consultar",
+            json={"ult_nsu": "0", "ambiente": "3"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 422
+
+    async def test_sem_chave_e_401(self, cliente) -> None:
+        assert (
+            await cliente.post("/v1/nfe/dfe/consultar", json={"ult_nsu": "0"})
+        ).status_code == 401
+
+    async def test_sem_endpoint_do_an_e_501(self, cliente, sessao_db, tenant_pronto) -> None:
+        from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+        from sqlalchemy import delete
+
+        await sessao_db.execute(
+            delete(WebserviceSefaz).where(WebserviceSefaz.servico == ServicoSefaz.NFE_DISTRIBUICAO)
+        )
+        await sessao_db.commit()
+
+        resposta = await cliente.post(
+            "/v1/nfe/dfe/consultar",
+            json={"ult_nsu": "0"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 501, resposta.text
+        assert "DistribuicaoDFe" in resposta.json()["detail"]
+
+    async def test_intervalo_minimo_bloqueia_repeticao(
+        self, cliente, sessao_db, tenant_pronto, endpoints_an, transporte_dfe
+    ) -> None:
+        """Repetir de imediato é o que provoca 656: a rota recusa em vez de insistir."""
+        primeira = await cliente.post(
+            "/v1/nfe/dfe/consultar",
+            json={"ult_nsu": "0"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert primeira.status_code == 200, primeira.text
+
+        segunda = await cliente.post(
+            "/v1/nfe/dfe/consultar",
+            json={"ult_nsu": "0"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert segunda.status_code == 422, segunda.text
+        assert "consumo indevido" in segunda.json()["detail"]
+
+    async def test_consumo_indevido_nao_continua(
+        self, cliente, sessao_db, tenant_pronto, endpoints_an, transporte_dfe
+    ) -> None:
+        transporte_dfe["resposta"] = _retorno_dfe(cstat="656")
+        resposta = await cliente.post(
+            "/v1/nfe/dfe/consultar",
+            json={"nsu": "000000000000011"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.json()["consumo_indevido"] is True
+        assert resposta.json()["deve_continuar"] is False
+
+    async def test_falha_de_transporte_e_504(
+        self, cliente, tenant_pronto, endpoints_an, transporte_dfe
+    ) -> None:
+        transporte_dfe["resposta"] = b"<nao-e-soap/>"
+        resposta = await cliente.post(
+            "/v1/nfe/dfe/consultar",
+            json={"ult_nsu": "0"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 504, resposta.text
+
+
+class TestConsultaBordas:
+    async def test_sem_certificado_e_422(self, cliente, sessao_db, tenant_pronto) -> None:
+        from app.db.models.tenant import TenantCertificate
+        from sqlalchemy import delete
+
+        tenant = await _tenant_da_resposta(sessao_db, tenant_pronto)
+        await sessao_db.execute(
+            delete(TenantCertificate).where(TenantCertificate.tenant_id == tenant.id)
+        )
+        await sessao_db.commit()
+
+        resposta = await cliente.post(
+            "/v1/nfe/dfe/consultar",
+            json={"ult_nsu": "0"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 422, resposta.text
+        assert "certificado" in resposta.json()["detail"].lower()
+
+    async def test_certificado_sem_cnpj_e_422(self, cliente, tenant_pronto, monkeypatch) -> None:
+        from app.api.v1 import nfe_dfe
+
+        class SemCnpj:
+            cnpj = None
+
+        async def abrir(*args, **kwargs):
+            return SemCnpj()
+
+        monkeypatch.setattr(nfe_dfe.certificados, "abrir_para_uso", abrir)
+        resposta = await cliente.post(
+            "/v1/nfe/dfe/consultar",
+            json={"ult_nsu": "0"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 422, resposta.text
+        assert "CNPJ" in resposta.json()["detail"]
+
+    async def test_intervalo_libera_depois_do_piso(
+        self, cliente, sessao_db, tenant_pronto, endpoints_an, transporte_dfe
+    ) -> None:
+        """O piso é de tempo, não permanente: passado o intervalo, a consulta volta a ser aceita."""
+        from datetime import UTC, datetime, timedelta
+
+        from app.db.models.invoice import DfeControle
+        from app.nfe.dfe_repositorio import NSU_INICIAL
+
+        tenant = await _tenant_da_resposta(sessao_db, tenant_pronto)
+        sessao_db.add(
+            DfeControle(
+                tenant_id=tenant.id,
+                ultimo_nsu=NSU_INICIAL,
+                max_nsu=NSU_INICIAL,
+                updated_at=datetime.now(UTC) - timedelta(minutes=5),
+            )
+        )
+        await sessao_db.commit()
+
+        resposta = await cliente.post(
+            "/v1/nfe/dfe/consultar",
+            json={"ult_nsu": "0"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 200, resposta.text

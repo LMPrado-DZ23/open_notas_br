@@ -202,6 +202,24 @@ class TestRotas:
         transporte = TransporteFalso(corpo={"codigo": "PEDIDO_INVALIDO", "status": 422})
         assert _cliente(transporte).erro("PEDIDO_INVALIDO")["status"] == 422
 
+    def test_consultar_dfe_dist_nsu(self) -> None:
+        transporte = TransporteFalso(corpo={"cstat": "138"})
+        assert _cliente(transporte).consultar_dfe(ult_nsu="0")["cstat"] == "138"
+        assert transporte.ultima["url"].endswith("/v1/nfe/dfe/consultar")
+        assert b"ult_nsu" in transporte.ultima["corpo"]
+        assert b"nsu" in transporte.ultima["corpo"]
+
+    def test_consultar_dfe_por_nsu(self) -> None:
+        transporte = TransporteFalso(corpo={"cstat": "138"})
+        _cliente(transporte).consultar_dfe(nsu="42")
+        assert b'"nsu": "42"' in transporte.ultima["corpo"]
+
+    def test_consultar_dfe_por_chave(self) -> None:
+        transporte = TransporteFalso(corpo={"cstat": "138"})
+        _cliente(transporte).consultar_dfe(chave="5" * 44, ambiente="1")
+        assert b"chave" in transporte.ultima["corpo"]
+        assert b'"ambiente": "1"' in transporte.ultima["corpo"]
+
     def test_manifestar(self) -> None:
         transporte = TransporteFalso(corpo={"cstat": "135"})
         resultado = _cliente(transporte).manifestar("5" * 44, tipo="210210")
@@ -342,6 +360,7 @@ class TestCoberturaDeRotas:
             "/v1/tributario/simular": "simular_documento",
             "/v1/nfe/dfe/recebidos": "recebidos_dfe",
             "/v1/nfe/dfe/controle": "controle_dfe",
+            "/v1/nfe/dfe/consultar": "consultar_dfe",
             "/v1/nfe/{chave}/manifestar": "manifestar",
             "/v1/nfe/{chave}/manifestacoes": "manifestacoes",
             "/v1/tributario/codigos/{grupo}": "codigos_fiscais",

@@ -14,17 +14,29 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.certificates import service as certificados
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe.dfe_repositorio import controle_do_tenant, documentos_do_tenant
+from app.nfe.dfe_servico import ConsultaDFeInvalida, PedidoDFe, consultar
+from app.nfe.transporte import ErroTransporte, TransporteHTTP, TransporteSOAP
 
 router = APIRouter(prefix="/nfe/dfe", tags=["nfe"])
 
 LIMITE_PADRAO = 20
 LIMITE_MAXIMO = 100
+MODELO_NFE = "55"
+#: UF de registro do Ambiente Nacional na tabela `webservices_sefaz`.
+UF_AMBIENTE_NACIONAL = "AN"
+#: Guarda **operacional** (não é regra fiscal): evita laço de consulta. O intervalo oficial do autorizador não
+#: está fixado em fonte lida — inventá-lo seria pior do que ter um piso conservador e explícito.
+INTERVALO_MINIMO_SEGUNDOS = 60
 
 
 class DocumentoRecebidoOut(BaseModel):
@@ -47,6 +59,131 @@ class ControleOut(BaseModel):
     max_nsu: str
     lacunas: list[str] = Field(
         description="NSUs faltantes entre ultimo_nsu e max_nsu — pedir cada um com consNSU"
+    )
+
+
+def obter_transporte() -> TransporteSOAP:
+    """Transporte HTTP real (mTLS). Testes sobrescrevem esta dependência."""
+    return TransporteHTTP()
+
+
+class ConsultaIn(BaseModel):
+    ult_nsu: str | None = Field(
+        default=None, description="distNSU: a partir do último NSU recebido"
+    )
+    nsu: str | None = Field(
+        default=None, description="consNSU: um NSU específico, para fechar lacuna"
+    )
+    chave: str | None = Field(default=None, description="consChNFe: uma NF-e pela chave")
+    # `str` com `pattern` em vez de `Literal`: o valor entra em funções que esperam `str` (URL e serviço), e um
+    # `Literal` obrigaria conversão em cada chamada. O `pattern` dá o mesmo 422 para valor inválido.
+    ambiente: str = Field(default="2", pattern="^[12]$", description="1 produção, 2 homologação")
+
+
+class ConsultaOut(BaseModel):
+    cstat: str
+    motivo: str | None
+    ultimo_nsu: str
+    max_nsu: str
+    documentos_gravados: int
+    documentos_repetidos: int
+    lacunas: list[str]
+    consumo_indevido: bool
+    deve_continuar: bool
+
+
+async def _url_distribuicao(db: AsyncSession, *, ambiente: str) -> str:
+    url = await db.scalar(
+        select(WebserviceSefaz.url).where(
+            WebserviceSefaz.uf == UF_AMBIENTE_NACIONAL,
+            WebserviceSefaz.modelo == MODELO_NFE,
+            WebserviceSefaz.ambiente == ambiente,
+            WebserviceSefaz.servico == ServicoSefaz.NFE_DISTRIBUICAO,
+        )
+    )
+    if url is None:
+        raise ErroDeCliente(
+            CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+            detalhe=(
+                "sem endpoint de NFeDistribuicaoDFe cadastrado para o Ambiente Nacional no ambiente "
+                f"{ambiente}: rode scripts.registrar_endpoints_an"
+            ),
+        )
+    return url
+
+
+@router.post(
+    "/consultar",
+    response_model=ConsultaOut,
+    summary="Consulta a distribuição DF-e no Ambiente Nacional e grava o que voltou",
+)
+async def consultar_dfe(
+    pedido: ConsultaIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> ConsultaOut:
+    try:
+        alvo = PedidoDFe(ult_nsu=pedido.ult_nsu, nsu=pedido.nsu, chave=pedido.chave)
+    except ConsultaDFeInvalida as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+
+    registro_certificado = await certificados.ativo(db, tenant.id)
+    if registro_certificado is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="a consulta ao Ambiente Nacional exige certificado A1 ativo (mTLS)",
+        )
+    certificado = await certificados.abrir_para_uso(db, registro_certificado, operacao="consulta")
+    cnpj = getattr(certificado, "cnpj", None)
+    if not cnpj:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="certificado sem CNPJ no titular: não há interessado para consultar o DF-e",
+        )
+
+    controle = await controle_do_tenant(db, tenant.id, persistir=False)
+    if controle.updated_at is not None:
+        from datetime import UTC, datetime
+
+        desde = datetime.now(UTC) - controle.updated_at
+        if desde.total_seconds() < INTERVALO_MINIMO_SEGUNDOS:
+            raise ErroDeCliente(
+                CodigoErro.PEDIDO_INVALIDO,
+                detalhe=(
+                    "consulta em intervalo menor que "
+                    f"{INTERVALO_MINIMO_SEGUNDOS}s: repetir de imediato é o que provoca consumo indevido (656)"
+                ),
+            )
+
+    url = await _url_distribuicao(db, ambiente=pedido.ambiente)
+
+    try:
+        resumo = await consultar(
+            db,
+            tenant_id=tenant.id,
+            cnpj=cnpj,
+            pedido=alvo,
+            url=url,
+            ambiente=pedido.ambiente,
+            transporte=transporte,
+            uf=None,
+        )
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"falha de transporte no DF-e: {exc}"
+        ) from exc
+
+    return ConsultaOut(
+        cstat=resumo.resultado.cstat,
+        motivo=resumo.resultado.motivo,
+        ultimo_nsu=resumo.persistencia.ultimo_nsu,
+        max_nsu=resumo.persistencia.max_nsu,
+        documentos_gravados=resumo.persistencia.novos,
+        documentos_repetidos=resumo.persistencia.repetidos,
+        lacunas=list(resumo.persistencia.lacunas),
+        consumo_indevido=resumo.consumo_indevido,
+        deve_continuar=resumo.deve_continuar,
     )
 
 
