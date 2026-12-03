@@ -1152,3 +1152,27 @@ Semântica de `cStat` que muda o comportamento do cliente: **137** = nenhum docu
 
 Controle de NSU: guardar `ultNSU` e pedir `distNSU` com ele. **Lacuna** é `ultNSU` salvo < `ultNSU` devolvido sem
 todos os NSUs recebidos; fechar lacuna é `consNSU` com o NSU específico. `lacunas()` implementa esse cálculo.
+
+## 25. Manifestação do destinatário: ciência é 210210, não 210200 (2026-12-03)
+
+O **próprio XSD oficial** documenta o mapeamento em `leiauteConfRecebto_v1.00.xsd`, no elemento `tpEvento`:
+
+| `tpEvento` | `descEvento` (literal) | `xJust` |
+|---|---|---|
+| **210200** | `Confirmacao da Operacao` | não |
+| **210210** | `Ciencia da Operacao` | não |
+| **210220** | `Desconhecimento da Operacao` | sim |
+| **210240** | `Operacao nao Realizada` | sim |
+
+**Ciência da Operação é 210210**, e não 210200 como boa parte das referências de terceiro repete. Trocar os dois
+faz o autorizador registrar outra manifestação, e as duas "funcionam" — ninguém percebe até precisar provar quem
+deu ciência. `app/nfe/manifestacao.py` fixa o mapa a partir dos quatro XSD (`e210200` a `e210240`) e há teste que
+compara cada texto com a `enumeration` do schema correspondente.
+
+Envelope `envEvento`: `idLote` de 1 a 15 dígitos e **até 20 eventos**. A assinatura é **por evento** (`Signature`
+dentro de cada `infEvento`), não do envelope. `cOrgao` usa o código IBGE da UF; o schema manda **90** para o
+Ambiente Nacional.
+
+Defeito conhecido do pacote, já registrado na seção 22: `retEnvConfRecebto_v1.00.xsd` declara UTF-8 e contém bytes
+Latin-1. Como o motor **não valida retorno** em XSD (valida o pedido), o defeito não bloqueia nada; fica anotado
+para quem for usar esse arquivo.
