@@ -218,6 +218,29 @@ que contradiz o objetivo seria usar documentação para impedir o produto.
 
 ---
 
+
+## ADR-009 — Arredondamento de tributo: 2 casas por leiaute, modo por decisão documentada
+
+**Data:** 2026-12-03 · **Status:** aceita
+
+**Contexto.** O cálculo de tributo precisa fechar no centavo, e "arredondamento" é onde centavo some. Duas
+coisas diferentes estavam sendo tratadas como uma:
+
+- **quantas casas** — o leiaute da NF-e 4.00 diz: campos de valor têm 2 decimais. Isso é fonte, não escolha;
+- **qual modo** — o leiaute fixa as casas, mas **não** prescreve `ROUND_HALF_UP`, `ROUND_HALF_EVEN` nem
+  truncamento. Escolher sem dizer é o pior dos três caminhos.
+
+**Decisão.** Adotamos `ROUND_HALF_UP` (arredondamento comercial) em `app/tributario/calculo.py`, e o resultado
+carrega a declaração: `MemoriaDeCalculo` expõe `casas`, `modo`, `fonte_casas` e `fonte_modo`. A alíquota é
+**percentual** e a conversão para fração acontece dentro da função — alíquota em fração (0,18) e percentual (18)
+é a confusão que produz nota 100× errada.
+
+**Consequências.** (a) quem audita vê o critério no resultado, não no código-fonte; (b) mudar o modo é mudança
+de ADR, não de parâmetro escondido; (c) valores já emitidos continuam explicáveis pela memória gravada com eles.
+
+**O que esta ADR não faz.** Não define alíquota. Alíquota é legislação estadual/municipal, por produto e
+benefício; enquanto não estiver em `sources/`, o sistema não a inventa (A4).
+
 ## ADRs da plataforma (`docs/adr/`)
 
 A série acima (ADR-001 a ADR-007) é do **núcleo de auditoria XML** (`src/notasbr`) e usa numeração

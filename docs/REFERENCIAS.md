@@ -1059,3 +1059,19 @@ antes de o cálculo aceitar um código que não existe mais.
 **O que este catálogo não é**: ele não diz o que cada código significa, nem alíquota, nem quando o grupo se
 aplica. Isso vem do MOC/tabelas oficiais e será tratado nas próximas fatias da F11 — inventar significado
 seria pior que não ter.
+
+## 21. Cálculo de tributo: o que é fonte e o que é decisão (2026-12-03)
+
+Duas coisas diferentes foram separadas no cálculo:
+
+| Item | Natureza | Onde está |
+|---|---|---|
+| 2 casas decimais em campo de valor | **fonte** (leiaute NF-e 4.00) | `MemoriaDeCalculo.fonte_casas` |
+| Modo de arredondamento (`ROUND_HALF_UP`) | **decisão** (o leiaute não prescreve) | ADR-009 + `MemoriaDeCalculo.fonte_modo` |
+| Alíquota | **legislação** (estadual/municipal, por produto e benefício) | **não implementada**: entra como dado do chamador |
+
+Sobre as alíquotas do Simples: a LC 123/2006 foi baixada (1.644.422 B, sha256 `a0d24496…`) e confirma a fórmula
+do art. 18 §1º-A, mas os Anexos da lei **não trazem a coluna "Parcela a Deduzir"** — zero ocorrências no
+documento. Sem PD não há alíquota efetiva, e inventar PD seria pior que não calcular. A tabela operacional está
+na Resolução CGSN 140/2018, não obtida (URL do gov.br respondeu 404). Registrado como **D17**; o HTML da lei foi
+descartado do repositório por não ter uso enquanto a PD faltar, e o hash fica no manifesto.
