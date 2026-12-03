@@ -84,5 +84,10 @@ produção **autorizada por escrito**.
 ## 6. Histórico
 
 | Data | Mudança |
+| D18 | **Lista final de conectores** de F20 (Hotmart, Kiwify, Eduzz, Shopify, WooCommerce, Stripe, Mercado Pago, Asaas…) e **contas de teste** em cada plataforma | F20 inteira | a lista define o trabalho; sem conta de teste o conector fica em `TESTED_LOCAL` |
+| D19 | **Provedor de cobrança** (F24) e **provedor de autopreenchimento CNPJ/CEP** (F8) | F24 e parte de F8 | escolha comercial; nenhum dado de cartão será guardado por nós, por desenho |
+| D20 | **Tecnologia e contas de loja** do app (F22) | F22 | PWA sobre o painel já é possível sem decisão; app nativo depende disso |
+| D21 | **Contrato com AC** para revenda de certificado digital (F14) | só a revenda | sem contrato, a funcionalidade não existe e não será anunciada |
+| D22 | **Suporte humano e onboarding fiscal** (operação, não código) | atendimento ao cliente | pode ser combinado com F21 (contador) mas não substitui |
 |---|---|
 | 2026-12-02 | documento criado no F0; D6–D9 separadas de credenciais (são autorizações) |
