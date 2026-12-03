@@ -111,3 +111,23 @@ O mapa completo (F0 a F25, com grafo de dependências e critério de encerrament
 F19–F25 entraram no grafo por adendo do dono (2026-12-03): recebimento completo, emissão automática por venda,
 módulo do contador, app móvel, integração com IA, cobrança dos clientes dos nossos clientes e operação fiscal
 visível. Nenhuma delas começa antes das dependências indicadas.
+
+## Fronteira com o DZ23 (Adendo 2, 2026-12-03)
+
+Este repositório é o **motor fiscal** do DZ23, **API-first**: o usuário final nunca vê o motor. As telas, o
+cadastro de clientes/produtos/vendas, o financeiro e a cobrança são do DZ23.
+
+- **DZ23:** telas, clientes, produtos, vendas, financeiro, cobrança (boleto/Pix/link), tela do contador, app.
+- **motor:** cofre de certificados, séries e numeração, motor tributário, geração/assinatura/validação/
+  transmissão, eventos, contingência, notas recebidas (F19), DANFE/DACTE/DAMDFE/DANFSe, armazenamento fiscal,
+  regras por UF e município.
+- **Sem cadastro mestre duplicado:** o DZ23 envia os dados em cada emissão; o motor guarda o snapshot fiscal.
+
+**Adiado no motor:** F8 (painel próprio), telas da F14, F21 (tela), F22, editor visual da F20, páginas públicas
+da F25. **F24 saiu do motor** — vira funcionalidade do DZ23; o motor expõe o gatilho "pagamento confirmado →
+emitir".
+
+**Fila do motor agora:** F12 completa (o que o DZ23 consome para montar as telas), depois F19, F5, F6 e F7.
+Dentro da F12: empresa e upload de certificado, séries, emissão, cancelamento, CC-e, inutilização, consulta,
+download XML/PDF, notas recebidas e manifestação, webhooks assinados, rejeições com código + causa + ação,
+cálculo com memória para pré-visualização, credenciamento por UF e situação da NFS-e por município.
