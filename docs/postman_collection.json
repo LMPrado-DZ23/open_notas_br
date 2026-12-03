@@ -3279,6 +3279,44 @@
             },
             "description": ""
           }
+        },
+        {
+          "name": "Pré-visualiza o documento: valores e tributos por item, com memória, antes de emitir",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tributario/simular",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tributario",
+                "simular"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"itens\": [\n    {}\n  ],\n  \"tributos\": [\n    {}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
         }
       ]
     }

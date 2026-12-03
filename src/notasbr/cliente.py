@@ -248,6 +248,25 @@ class Cliente:
             )
         )
 
+    def simular_documento(
+        self,
+        *,
+        itens: list[dict[str, object]],
+        tributos: list[dict[str, object]],
+    ) -> dict[str, Any]:
+        """`POST /v1/tributario/simular` — prévia item a item com memória, antes de emitir.
+
+        `tributos` traz `tributo` e `aliquota` **informados por você**: o motor não define alíquota. A resposta
+        devolve valor por item, total de tributos e o critério de arredondamento aplicado.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                "/v1/tributario/simular",
+                corpo={"itens": itens, "tributos": tributos},
+            )
+        )
+
     def codigos_fiscais(self, grupo: str, tag: str = "CST") -> dict[str, Any]:
         """`GET /v1/tributario/codigos/{grupo}` — códigos oficiais daquele grupo."""
         return self._json(self._pedir("GET", f"/v1/tributario/codigos/{grupo}?tag={tag}"))

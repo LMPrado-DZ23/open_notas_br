@@ -2914,7 +2914,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SimulacaoIn"
+                "$ref": "#/components/schemas/app__tax__schemas__SimulacaoIn"
               }
             }
           }
@@ -2925,7 +2925,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SimulacaoOut"
+                  "$ref": "#/components/schemas/app__tax__schemas__SimulacaoOut"
                 }
               }
             }
@@ -4266,6 +4266,67 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CalculoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tributario/simular": {
+      "post": {
+        "tags": [
+          "tributario"
+        ],
+        "summary": "Pré-visualiza o documento: valores e tributos por item, com memória, antes de emitir",
+        "operationId": "simular_documento_v1_tributario_simular_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v1__tributario__SimulacaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__api__v1__tributario__SimulacaoOut"
                 }
               }
             }
@@ -8639,6 +8700,121 @@
         ],
         "title": "ItemNcmOut"
       },
+      "ItemSimulacaoIn": {
+        "properties": {
+          "descricao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descricao"
+          },
+          "quantidade": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantidade"
+          },
+          "valor_unitario": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Unitario"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base",
+            "description": "base alternativa ao total do item"
+          }
+        },
+        "type": "object",
+        "required": [
+          "quantidade",
+          "valor_unitario"
+        ],
+        "title": "ItemSimulacaoIn"
+      },
+      "ItemSimuladoOut": {
+        "properties": {
+          "descricao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descricao"
+          },
+          "quantidade": {
+            "type": "string",
+            "title": "Quantidade"
+          },
+          "valor_unitario": {
+            "type": "string",
+            "title": "Valor Unitario"
+          },
+          "valor_total": {
+            "type": "string",
+            "title": "Valor Total"
+          },
+          "base": {
+            "type": "string",
+            "title": "Base"
+          },
+          "tributos": {
+            "items": {
+              "$ref": "#/components/schemas/TributoCalculadoOut"
+            },
+            "type": "array",
+            "title": "Tributos"
+          },
+          "total_tributos": {
+            "type": "string",
+            "title": "Total Tributos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "descricao",
+          "quantidade",
+          "valor_unitario",
+          "valor_total",
+          "base",
+          "tributos",
+          "total_tributos"
+        ],
+        "title": "ItemSimuladoOut"
+      },
       "ListaCestOut": {
         "properties": {
           "total": {
@@ -9845,6 +10021,33 @@
         ],
         "title": "ReconciliacaoOut"
       },
+      "RegraIn": {
+        "properties": {
+          "tributo": {
+            "$ref": "#/components/schemas/Tributo"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota",
+            "description": "alíquota em PERCENTUAL: 18 = 18%"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tributo",
+          "aliquota"
+        ],
+        "title": "RegraIn"
+      },
       "ResultadoReciboOut": {
         "properties": {
           "recibo": {
@@ -10152,271 +10355,6 @@
           "verificacoes"
         ],
         "title": "SaudeOut"
-      },
-      "SimulacaoIn": {
-        "properties": {
-          "valor_servico": {
-            "anyOf": [
-              {
-                "type": "number",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Valor Servico"
-          },
-          "desconto_incondicional": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Desconto Incondicional",
-            "default": "0.00"
-          },
-          "reembolso_repasse": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Reembolso Repasse",
-            "description": "Reembolso/repasse/ressarcimento já tributado que não integra a base.",
-            "default": "0.00"
-          },
-          "deducao_reducao": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Deducao Reducao",
-            "description": "Dedução/redução de base em locação de imóveis e serviços médicos.",
-            "default": "0.00"
-          },
-          "iss": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Iss",
-            "default": "0.00"
-          },
-          "pis": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Pis",
-            "default": "0.00"
-          },
-          "cofins": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Cofins",
-            "default": "0.00"
-          },
-          "ano_fato_gerador": {
-            "type": "integer",
-            "maximum": 2100.0,
-            "minimum": 2026.0,
-            "title": "Ano Fato Gerador",
-            "default": 2026
-          },
-          "aliquota_cbs": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aliquota Cbs"
-          },
-          "aliquota_ibs": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aliquota Ibs"
-          },
-          "mei": {
-            "type": "boolean",
-            "title": "Mei",
-            "description": "MEI: bases de cálculo não aplicáveis (E1302).",
-            "default": false
-          },
-          "optante_pendente": {
-            "type": "boolean",
-            "title": "Optante Pendente",
-            "description": "Opção pelo Simples pendente.",
-            "default": false
-          }
-        },
-        "type": "object",
-        "required": [
-          "valor_servico"
-        ],
-        "title": "SimulacaoIn",
-        "description": "Entrada explícita do cálculo. Nada é inferido."
-      },
-      "SimulacaoOut": {
-        "properties": {
-          "base_calculo": {
-            "type": "string",
-            "title": "Base Calculo"
-          },
-          "ano_fato_gerador": {
-            "type": "integer",
-            "title": "Ano Fato Gerador"
-          },
-          "aliquota_cbs": {
-            "type": "string",
-            "title": "Aliquota Cbs"
-          },
-          "aliquota_ibs": {
-            "type": "string",
-            "title": "Aliquota Ibs"
-          },
-          "valor_cbs": {
-            "type": "string",
-            "title": "Valor Cbs"
-          },
-          "valor_ibs": {
-            "type": "string",
-            "title": "Valor Ibs"
-          },
-          "valor_total": {
-            "type": "string",
-            "title": "Valor Total"
-          },
-          "fonte_aliquota": {
-            "type": "string",
-            "title": "Fonte Aliquota"
-          },
-          "aliquota_ibs_uf": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aliquota Ibs Uf"
-          },
-          "aliquota_ibs_mun": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aliquota Ibs Mun"
-          },
-          "valor_ibs_uf": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Valor Ibs Uf"
-          },
-          "valor_ibs_mun": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Valor Ibs Mun"
-          },
-          "valido": {
-            "type": "boolean",
-            "title": "Valido"
-          },
-          "avisos": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Avisos"
-          },
-          "erros": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Erros"
-          }
-        },
-        "type": "object",
-        "required": [
-          "base_calculo",
-          "ano_fato_gerador",
-          "aliquota_cbs",
-          "aliquota_ibs",
-          "valor_cbs",
-          "valor_ibs",
-          "valor_total",
-          "fonte_aliquota",
-          "valido"
-        ],
-        "title": "SimulacaoOut",
-        "description": "Resultado com procedência e ressalvas."
       },
       "SituacaoOut": {
         "properties": {
@@ -11113,6 +11051,38 @@
         "title": "Tributo",
         "description": "Tributos que o motor sabe calcular aritmeticamente."
       },
+      "TributoCalculadoOut": {
+        "properties": {
+          "tributo": {
+            "$ref": "#/components/schemas/Tributo"
+          },
+          "base": {
+            "type": "string",
+            "title": "Base"
+          },
+          "aliquota": {
+            "type": "string",
+            "title": "Aliquota"
+          },
+          "valor": {
+            "type": "string",
+            "title": "Valor"
+          },
+          "modo": {
+            "type": "string",
+            "title": "Modo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tributo",
+          "base",
+          "aliquota",
+          "valor",
+          "modo"
+        ],
+        "title": "TributoCalculadoOut"
+      },
       "UfResumoOut": {
         "properties": {
           "uf": {
@@ -11662,6 +11632,73 @@
         ],
         "title": "EventoOut"
       },
+      "app__api__v1__tributario__SimulacaoIn": {
+        "properties": {
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemSimulacaoIn"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Itens"
+          },
+          "tributos": {
+            "items": {
+              "$ref": "#/components/schemas/RegraIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Tributos",
+            "description": "alíquotas informadas pelo chamador: o motor não define alíquota"
+          }
+        },
+        "type": "object",
+        "required": [
+          "itens",
+          "tributos"
+        ],
+        "title": "SimulacaoIn"
+      },
+      "app__api__v1__tributario__SimulacaoOut": {
+        "properties": {
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemSimuladoOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          },
+          "valor_produtos": {
+            "type": "string",
+            "title": "Valor Produtos"
+          },
+          "total_tributos": {
+            "type": "string",
+            "title": "Total Tributos"
+          },
+          "total_documento": {
+            "type": "string",
+            "title": "Total Documento"
+          },
+          "memoria": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Memoria"
+          }
+        },
+        "type": "object",
+        "required": [
+          "itens",
+          "valor_produtos",
+          "total_tributos",
+          "total_documento",
+          "memoria"
+        ],
+        "title": "SimulacaoOut"
+      },
       "app__mdfe__schemas__EmitenteIn": {
         "properties": {
           "cnpj": {
@@ -11880,6 +11917,271 @@
         ],
         "title": "DocumentoOut",
         "description": "Documento fiscal gerado."
+      },
+      "app__tax__schemas__SimulacaoIn": {
+        "properties": {
+          "valor_servico": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Servico"
+          },
+          "desconto_incondicional": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Desconto Incondicional",
+            "default": "0.00"
+          },
+          "reembolso_repasse": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Reembolso Repasse",
+            "description": "Reembolso/repasse/ressarcimento já tributado que não integra a base.",
+            "default": "0.00"
+          },
+          "deducao_reducao": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Deducao Reducao",
+            "description": "Dedução/redução de base em locação de imóveis e serviços médicos.",
+            "default": "0.00"
+          },
+          "iss": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Iss",
+            "default": "0.00"
+          },
+          "pis": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Pis",
+            "default": "0.00"
+          },
+          "cofins": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Cofins",
+            "default": "0.00"
+          },
+          "ano_fato_gerador": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2026.0,
+            "title": "Ano Fato Gerador",
+            "default": 2026
+          },
+          "aliquota_cbs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Cbs"
+          },
+          "aliquota_ibs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Ibs"
+          },
+          "mei": {
+            "type": "boolean",
+            "title": "Mei",
+            "description": "MEI: bases de cálculo não aplicáveis (E1302).",
+            "default": false
+          },
+          "optante_pendente": {
+            "type": "boolean",
+            "title": "Optante Pendente",
+            "description": "Opção pelo Simples pendente.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "valor_servico"
+        ],
+        "title": "SimulacaoIn",
+        "description": "Entrada explícita do cálculo. Nada é inferido."
+      },
+      "app__tax__schemas__SimulacaoOut": {
+        "properties": {
+          "base_calculo": {
+            "type": "string",
+            "title": "Base Calculo"
+          },
+          "ano_fato_gerador": {
+            "type": "integer",
+            "title": "Ano Fato Gerador"
+          },
+          "aliquota_cbs": {
+            "type": "string",
+            "title": "Aliquota Cbs"
+          },
+          "aliquota_ibs": {
+            "type": "string",
+            "title": "Aliquota Ibs"
+          },
+          "valor_cbs": {
+            "type": "string",
+            "title": "Valor Cbs"
+          },
+          "valor_ibs": {
+            "type": "string",
+            "title": "Valor Ibs"
+          },
+          "valor_total": {
+            "type": "string",
+            "title": "Valor Total"
+          },
+          "fonte_aliquota": {
+            "type": "string",
+            "title": "Fonte Aliquota"
+          },
+          "aliquota_ibs_uf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Ibs Uf"
+          },
+          "aliquota_ibs_mun": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Ibs Mun"
+          },
+          "valor_ibs_uf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Ibs Uf"
+          },
+          "valor_ibs_mun": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Ibs Mun"
+          },
+          "valido": {
+            "type": "boolean",
+            "title": "Valido"
+          },
+          "avisos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Avisos"
+          },
+          "erros": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Erros"
+          }
+        },
+        "type": "object",
+        "required": [
+          "base_calculo",
+          "ano_fato_gerador",
+          "aliquota_cbs",
+          "aliquota_ibs",
+          "valor_cbs",
+          "valor_ibs",
+          "valor_total",
+          "fonte_aliquota",
+          "valido"
+        ],
+        "title": "SimulacaoOut",
+        "description": "Resultado com procedência e ressalvas."
       }
     }
   },

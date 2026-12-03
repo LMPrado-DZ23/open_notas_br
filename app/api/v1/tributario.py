@@ -29,6 +29,7 @@ from app.tributario.calculo import (
     calcular,
 )
 from app.tributario.codigos import CodigoInvalido, codigos, grupos
+from app.tributario.simulacao import RegraTributo, simular
 
 router = APIRouter(prefix="/tributario", tags=["tributario"])
 
@@ -60,6 +61,54 @@ class CodigosOut(BaseModel):
     codigos: list[str]
 
 
+class ItemSimulacaoIn(BaseModel):
+    descricao: str | None = Field(default=None, max_length=120)
+    quantidade: Decimal = Field(gt=0)
+    valor_unitario: Decimal = Field(ge=0)
+    base: Decimal | None = Field(
+        default=None, ge=0, description="base alternativa ao total do item"
+    )
+
+
+class RegraIn(BaseModel):
+    tributo: Tributo
+    aliquota: Decimal = Field(ge=0, le=100, description="alíquota em PERCENTUAL: 18 = 18%")
+
+
+class SimulacaoIn(BaseModel):
+    itens: list[ItemSimulacaoIn] = Field(min_length=1, max_length=990)
+    tributos: list[RegraIn] = Field(
+        min_length=1,
+        description="alíquotas informadas pelo chamador: o motor não define alíquota",
+    )
+
+
+class TributoCalculadoOut(BaseModel):
+    tributo: Tributo
+    base: Decimal
+    aliquota: Decimal
+    valor: Decimal
+    modo: str
+
+
+class ItemSimuladoOut(BaseModel):
+    descricao: str | None
+    quantidade: Decimal
+    valor_unitario: Decimal
+    valor_total: Decimal
+    base: Decimal
+    tributos: list[TributoCalculadoOut]
+    total_tributos: Decimal
+
+
+class SimulacaoOut(BaseModel):
+    itens: list[ItemSimuladoOut]
+    valor_produtos: Decimal
+    total_tributos: Decimal
+    total_documento: Decimal
+    memoria: dict[str, str]
+
+
 @router.post(
     "/calcular",
     response_model=CalculoOut,
@@ -84,6 +133,52 @@ async def calcular_tributo(
         modo=memoria.modo,
         fonte_casas=memoria.fonte_casas,
         fonte_modo=memoria.fonte_modo,
+    )
+
+
+@router.post(
+    "/simular",
+    response_model=SimulacaoOut,
+    summary="Pré-visualiza o documento: valores e tributos por item, com memória, antes de emitir",
+)
+async def simular_documento(
+    pedido: SimulacaoIn,
+    tenant: Tenant = Depends(tenant_atual),
+) -> SimulacaoOut:
+    # O schema já barra os casos que o serviço também barra (lista vazia, quantidade zero, alíquota > 100):
+    # o `ErroDeCliente` do serviço existe para quem chama a função direto, e o tratamento global do app
+    # transforma em resposta com código do catálogo. Sem `try/except` redundante aqui.
+    resultado = simular(
+        itens=[item.model_dump() for item in pedido.itens],
+        regras=[RegraTributo(regra.tributo, regra.aliquota) for regra in pedido.tributos],
+    )
+
+    return SimulacaoOut(
+        itens=[
+            ItemSimuladoOut(
+                descricao=item.descricao,
+                quantidade=item.quantidade,
+                valor_unitario=item.valor_unitario,
+                valor_total=item.valor_total,
+                base=item.base,
+                tributos=[
+                    TributoCalculadoOut(
+                        tributo=memoria.tributo,
+                        base=memoria.base,
+                        aliquota=memoria.aliquota,
+                        valor=memoria.valor,
+                        modo=memoria.modo,
+                    )
+                    for memoria in item.tributos
+                ],
+                total_tributos=item.total_tributos,
+            )
+            for item in resultado.itens
+        ],
+        valor_produtos=resultado.valor_produtos,
+        total_tributos=resultado.total_tributos,
+        total_documento=resultado.total_documento,
+        memoria=resultado.memoria,
     )
 
 
