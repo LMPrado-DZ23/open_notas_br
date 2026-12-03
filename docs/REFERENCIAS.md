@@ -1223,3 +1223,61 @@ seria pior do que não ter. Registrado como **D28**.
 Consequência para a matriz: a célula de contingência da NF-e sai de `NOT_STARTED` para **`IN_PROGRESS`** —
 classificação dos modos e roteamento UF → SVC implementados e testados; **emissão em contingência não**. Nenhum
 modo além do normal está `disponivel=True`, e o motivo aparece em texto para a tela.
+
+## 28. Reforma tributária: alíquotas que a lei fixa em número (2026-12-03)
+
+**Fonte:** LC 214/2025, texto integral do Planalto, salvo em `sources/oficiais/insumos-2026-12-03/lc-214-2025.htm`
+(5.403.993 bytes, sha256 `cfb0dd3c…`).
+
+Uma hipótese minha caiu no caminho: comecei pela **Lei 14.902/2024** e ela trata de tributação de **veículos**
+(IPI, pegada de carbono), não das alíquotas de IBS/CBS de transição. O arquivo foi descartado, e a fonte correta é
+a LC 214/2025.
+
+| Tributo | Competência | Alíquota | Fundamento |
+|---|---|---|---|
+| CBS | **2026** | **0,9%** | art. 346 |
+| CBS | 2027-2028 | **não fixada** | art. 347: referência do art. 293, §4º, II, reduzida em 0,1 p.p. |
+| CBS | 2029+ | **não fixada** | arts. 353 a 359 (2027-2033) e 366/369 (2034-2035) |
+| IBS | 2026 | **não fixada** | 2026 é ano de teste da CBS; a lei não fixa IBS |
+| IBS | **2027-2028** | **0,10%** (0,05% estadual + 0,05% municipal) | art. 294, III, "a" e art. 344 |
+| IBS | **2029** | **0,30%** | art. 294, III, "b" |
+| IBS | **2030** | **0,60%** | art. 294, III, "c" |
+| IBS | **2031** | **0,90%** | art. 294, III, "d" |
+| IBS | **2032** | **1,20%** | art. 294, III, "e" |
+| IBS | 2033+ | **não fixada** | art. 294, III, "f": percentual integral por lei específica |
+
+Dois comportamentos que o código adota e o teste tranca:
+
+1. **onde a lei delega, o motor recusa** (`AliquotaNaoFixadaEmLei`, com o artigo no texto do erro). "0,1% por
+   analogia" em 2026 é exatamente o erro que o projeto proíbe;
+2. **o número é conferido contra o texto salvo**: um teste procura `0,9%` no art. 346 e `0,1%`/`0,3%`/`0,6%`/`0,9%`/`1,2%` no
+   art. 294. Transcrição errada quebra no teste, não na nota.
+
+Isto é a **alíquota**, não o grupo XML: emitir NF-e com `IBSCBS` continua bloqueado até o pacote oficial de
+schemas da reforma entrar em `sources/` com hash — a recusa de `app/nfe/reforma.py` não foi alterada.
+
+## 29. Pacotes oficiais baixados do portal (2026-12-03)
+
+Os links foram **extraídos do HTML** da página oficial de esquemas
+(`listaConteudo.aspx?tipoConteudo=BMPFMBoln3w%3D`), não digitados. Quatro pacotes baixados, validados como ZIP e
+registrados em `sources/manifest.yaml` com sha256:
+
+| Pacote | Bytes | sha256 | O que contém |
+|---|---|---|---|
+| PL 010h v1.03 (13/11/2026) | 52.038 | `bcbf6b27…` | `leiauteNFe`, `nfe_v4.00`, `tiposBasico`, `DFeTiposBasicos` |
+| Evento EPEC v1.01 (30/05/2014) | 13.991 | `b41ad266…` | `e110140`, `envEPEC`, `leiauteEPEC`, `procEPEC`, `retEnvEPEC` |
+| Eventos RTC NT 2025.002 v1.40 (27/07/2026) | 24.056 | `a4c57ce9…` | `e112110`…`e112150`, `e211xxx`, `e212xxx`, `e412xxx` |
+| Distribuição DF-e v1.04 (03/07/2026) | 7.199 | `9bd6d478…` | `distDFeInt`, `retDistDFeInt`, `resNFe`, `resEvento` |
+
+**Achado que muda o diagnóstico da F6:** os quatro XSD de NF-e do pacote 010h são **byte-idênticos** aos que o
+repositório já tinha (`leiauteNFe_v4.00.xsd` 357.036 B, mesmo sha256). Ou seja: o leiaute vigente **já está** aqui, e
+o que falta para emitir IBS/CBS não é schema — é a regra de vigência e os códigos (`CST`, `cClassTrib`) da NT
+2025.002.
+
+**D28 resolvido:** o pacote do EPEC trouxe `e110140_v1.00.xsd` e companhia. `app/nfe/epec.py` monta, assina e valida
+o `envEPEC` contra o XSD oficial; a transmissão ao autorizador de contingência continua pendente (endpoint de SVC e
+fluxo de entrada/saída), e isso está na matriz, não escondido.
+
+Ordem e hierarquia do EPEC que o XSD impõe (e que não se adivinha): `detEvento` = `descEvento`, `cOrgaoAutor`,
+`tpAutor`, `verAplic`, `dhEmi`, `tpNF`, `IE`, `dest`; e `vNF`/`vICMS`/`vST` ficam **dentro de `dest`**, junto de
+`UF` e CNPJ/CPF.

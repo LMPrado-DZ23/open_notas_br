@@ -93,7 +93,7 @@ produção **autorizada por escrito**.
 | D27-B | — (concluído) cliente SOAP implementado com o contrato corroborado por NFePHP e Zeus DFe.NET | — | `app/nfe/dfe_servico.py`; falta só a confirmação oficial (D27-A) |
 | D27-C | — (concluído) testes locais com transporte falso, docZip com teto e controle de NSU | — | `tests/test_nfe_dfe_servico.py`, `tests/test_nfe_dfe.py` |
 | D27-D | **certificado A1 ICP-Brasil do emitente** + uma execução autorizada em homologação do AN | validar o contrato de verdade e registrar protocolo | não há A1 no ambiente (inventário de `*.pfx`/`*.p12` só achou CAs de desenvolvimento); homologação exige A6 do dono |
-| D28 | **Pacote de schemas do evento EPEC** (`e110140` e o `leiauteEvento` correspondente) ou o PL/NT que o contenha | F5: contingência por EPEC (tpEmis 4) e regularização | os pacotes em `sources/` trazem 110001, 110300 e 412140, **não** o 110140; a pesquisa está registrada em `sources/manifest.yaml` (`nao_encontrado`) |
+| D28 | — **(resolvido em 2026-12-03)** schema do EPEC (`e110140`) obtido do portal oficial | — | `sources/oficiais/insumos-2026-12-03/schemas-portal/Evento_EPEC_v1.01.zip` (sha256 `b41ad266…`), instalado em `src/notasbr/schemas/nfe-epec-1.00/`; `app/nfe/epec.py` monta, assina e valida no XSD |
 |---|---|
 | 2026-12-02 | documento criado no F0; D6–D9 separadas de credenciais (são autorizações) |
 

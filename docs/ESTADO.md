@@ -11,9 +11,9 @@ go-live de `docs/ROADMAP.md` e os próximos passos de `docs/RELATORIO-FINAL.md` 
 
 | Métrica | Valor |
 |---|---|
-| Commit | `c19c4c2` (c19c4c23f427681f30329e4ec3ce120fbcdd6f5a) |
+| Commit | `e3cad3b` (e3cad3b1488aec479b82d23403bf3722c0f4b367) |
 | Data da medição | 2026-12-03 |
-| Testes coletados | 3575 |
+| Testes coletados | 3652 |
 | Rotas na API | 97 |
 | Tabelas ORM | 23 |
 | Migrations | 21 (head `0021`) |
@@ -75,17 +75,18 @@ acréscimo da reforma, e o que o repositório prova é apenas que o leiaute pres
 
 | Documento | Estado |
 |---|---|
-| **NF-e** | **BLOCKED** — `tests/test_nfe_reforma_sem_fonte.py` |
+| **NF-e** | **PARTIAL** — `tests/test_tributario_reforma_aliquotas.py` |
 | **NFS-e nacional** | **PASS** — `tests/test_leiaute_nt009_guard.py` |
 | **NFS-e municipal** | **BLOCKED** — sem leiaute municipal com fonte oficial |
 | **NFC-e** | **BLOCKED** — sem CSC e sem leiaute próprio |
 | **CT-e** | **BLOCKED** — sem PL de CT-e com fonte oficial em sources/ |
 | **MDF-e** | **BLOCKED** — sem PL de MDF-e com fonte oficial em sources/ |
 
-**NF-e, em detalhe:** emitir com IBS/CBS é recusado por `app/nfe/reforma.py` com mensagem que cita
-`src/notasbr/schemas/nfe-4.00/leiauteNFe_v4.00.xsd:5251` e a falta do pacote oficial do PL em
-`sources/manifest.yaml`. Quando o pacote entrar com hash, a recusa vira emissão validada contra o XSD — e
-o teste `tests/test_nfe_reforma_sem_fonte.py` passa a exigir o grupo em vez da recusa.
+**NF-e, em detalhe:** são **dois níveis**, e o `PARTIAL` reflete isso. As **alíquotas** que a LC 214/2025 fixa em
+número estão implementadas (`app/tributario/reforma.py`): CBS 0,9% em 2026 (art. 346), IBS de 0,10% a 1,20% de
+2027 a 2032 (art. 294, III), com recusa declarada onde a lei delega. O **grupo XML** (`IBSCBS`) continua recusado
+por `app/nfe/reforma.py`: falta o pacote oficial de schemas da reforma com hash em `sources/`. Quando ele entrar, a
+recusa (`tests/test_nfe_reforma_sem_fonte.py`) vira emissão validada contra o XSD.
 
 ## O que um `PASS` **não** diz
 
