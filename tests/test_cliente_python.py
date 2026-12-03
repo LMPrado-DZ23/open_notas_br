@@ -202,6 +202,13 @@ class TestRotas:
         transporte = TransporteFalso(corpo={"codigo": "PEDIDO_INVALIDO", "status": 422})
         assert _cliente(transporte).erro("PEDIDO_INVALIDO")["status"] == 422
 
+    def test_simular_documento(self) -> None:
+        transporte = TransporteFalso(corpo={"total_documento": "299.72"})
+        cliente = _cliente(transporte)
+        assert cliente.simular_documento(itens=[], tributos=[])["total_documento"] == "299.72"
+        assert transporte.ultima["url"].endswith("/v1/tributario/simular")
+        assert b"itens" in transporte.ultima["corpo"]
+
     def test_grupos_fiscais_devolve_lista(self) -> None:
         """A rota devolve lista, não objeto: `_json` exige dicionário, então este caminho é próprio."""
         transporte = TransporteFalso(corpo=b'["ICMS00", "ICMS40"]')
@@ -306,6 +313,7 @@ class TestCoberturaDeRotas:
             "/v1/cadastro/nfse/cobertura": "cobertura_nfse",
             "/v1/cadastro/nfse/municipios": "municipios_nfse",
             "/v1/tributario/calcular": "calcular_tributo",
+            "/v1/tributario/simular": "simular_documento",
             "/v1/tributario/codigos/{grupo}": "codigos_fiscais",
             "/v1/tributario/grupos": "grupos_fiscais",
         }

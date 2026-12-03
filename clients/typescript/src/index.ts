@@ -102,6 +102,23 @@ export interface MunicipioNfse {
   inicio_vigencia: string;
 }
 
+/** Resultado da simulação: valores por item, totais e o critério de arredondamento. */
+export interface SimulacaoDocumento {
+  itens: Array<{
+    descricao: string | null;
+    quantidade: string;
+    valor_unitario: string;
+    valor_total: string;
+    base: string;
+    tributos: Array<{ tributo: string; base: string; aliquota: string; valor: string; modo: string }>;
+    total_tributos: string;
+  }>;
+  valor_produtos: string;
+  total_tributos: string;
+  total_documento: string;
+  memoria: Record<string, string>;
+}
+
 /** Memória de cálculo devolvida pela API: valor, casas e o critério de arredondamento. */
 export interface CalculoTributo {
   tributo: string;
@@ -666,6 +683,27 @@ export class ClienteNotas {
     return this.pedir<MunicipioNfse[]>(
       `/v1/cadastro/nfse/municipios?uf=${encodeURIComponent(uf)}&limite=${limite}`,
     );
+  }
+
+  /**
+   * `POST /v1/tributario/simular` — prévia item a item com memória, antes de emitir.
+   *
+   * As alíquotas são **informadas por você**: o motor não define alíquota.
+   */
+  simularDocumento(pedido: {
+    itens: Array<{
+      descricao?: string;
+      quantidade: string | number;
+      valor_unitario: string | number;
+      base?: string | number;
+    }>;
+    tributos: Array<{ tributo: string; aliquota: string | number }>;
+  }): Promise<SimulacaoDocumento> {
+    return this.pedir<SimulacaoDocumento>("/v1/tributario/simular", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
   }
 
   /** `POST /v1/tributario/calcular` — aritmética com memória de cálculo.

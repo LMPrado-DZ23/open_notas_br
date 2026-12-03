@@ -95,6 +95,89 @@ class TestCalcular:
         assert resposta.status_code == 401
 
 
+class TestSimulacao:
+    async def test_previa_com_dois_itens(self, cliente, tenant_pronto) -> None:
+        resposta = await cliente.post(
+            "/v1/tributario/simular",
+            json={
+                "itens": [
+                    {"descricao": "A", "quantidade": "2", "valor_unitario": "100.00"},
+                    {"quantidade": "1", "valor_unitario": "50.50"},
+                ],
+                "tributos": [
+                    {"tributo": "ICMS", "aliquota": "18"},
+                    {"tributo": "PIS", "aliquota": "1.65"},
+                ],
+            },
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert resposta.status_code == 200, resposta.text
+        corpo = resposta.json()
+        assert corpo["valor_produtos"] == "250.50"
+        assert corpo["total_tributos"] == "49.22"
+        assert corpo["total_documento"] == "299.72"
+        assert corpo["itens"][0]["total_tributos"] == "39.30"
+        assert corpo["itens"][0]["tributos"][0]["modo"] == "ROUND_HALF_UP"
+        assert "ADR-009" in corpo["memoria"]["arredondamento"]
+
+    async def test_base_alternativa(self, cliente, tenant_pronto) -> None:
+        resposta = await cliente.post(
+            "/v1/tributario/simular",
+            json={
+                "itens": [{"quantidade": "1", "valor_unitario": "100.00", "base": "80.00"}],
+                "tributos": [{"tributo": "ICMS", "aliquota": "18"}],
+            },
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.json()["itens"][0]["base"] == "80.00"
+        assert resposta.json()["total_tributos"] == "14.40"
+
+    async def test_sem_tributo_e_422(self, cliente, tenant_pronto) -> None:
+        """Sem alíquota a prévia mentiria por omissão."""
+        resposta = await cliente.post(
+            "/v1/tributario/simular",
+            json={
+                "itens": [{"quantidade": "1", "valor_unitario": "10.00"}],
+                "tributos": [],
+            },
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 422
+
+    async def test_quantidade_zero_e_422(self, cliente, tenant_pronto) -> None:
+        resposta = await cliente.post(
+            "/v1/tributario/simular",
+            json={
+                "itens": [{"quantidade": "0", "valor_unitario": "10.00"}],
+                "tributos": [{"tributo": "ICMS", "aliquota": "18"}],
+            },
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 422
+
+    async def test_aliquota_acima_de_cem_e_422(self, cliente, tenant_pronto) -> None:
+        resposta = await cliente.post(
+            "/v1/tributario/simular",
+            json={
+                "itens": [{"quantidade": "1", "valor_unitario": "10.00"}],
+                "tributos": [{"tributo": "ICMS", "aliquota": "150"}],
+            },
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 422
+
+    async def test_sem_chave_e_401(self, cliente) -> None:
+        resposta = await cliente.post(
+            "/v1/tributario/simular",
+            json={
+                "itens": [{"quantidade": "1", "valor_unitario": "1.00"}],
+                "tributos": [{"tributo": "ICMS", "aliquota": "1"}],
+            },
+        )
+        assert resposta.status_code == 401
+
+
 class TestCodigos:
     async def test_grupo_de_icms(self, cliente, tenant_pronto) -> None:
         resposta = await cliente.get(
