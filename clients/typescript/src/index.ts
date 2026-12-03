@@ -66,6 +66,17 @@ export interface NfeRecibo {
   chaves: string[];
 }
 
+/** Código do catálogo de erros: causa (`mensagem`), ação (`proxima_acao`) e se adianta repetir. */
+export interface ErroCatalogo {
+  codigo: string;
+  status: number;
+  titulo: string;
+  mensagem: string;
+  proxima_acao: string;
+  retryable: boolean;
+  origem: string;
+}
+
 /** Roteiro de credenciamento de uma UF para um documento. `conferido: false` = roteiro genérico. */
 export interface RoteiroCredenciamento {
   uf: string;
@@ -615,6 +626,17 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ correcao }),
     });
+  }
+
+  /** `GET /v1/erros` — catálogo com causa e ação, opcionalmente filtrado por origem. */
+  catalogoErros(origem?: string): Promise<ErroCatalogo[]> {
+    const sufixo = origem ? `?origem=${encodeURIComponent(origem)}` : "";
+    return this.pedir<ErroCatalogo[]>(`/v1/erros${sufixo}`);
+  }
+
+  /** `GET /v1/erros/{codigo}` — detalhe de um código do catálogo. */
+  erro(codigo: string): Promise<ErroCatalogo> {
+    return this.pedir<ErroCatalogo>(`/v1/erros/${encodeURIComponent(codigo)}`);
   }
 
   /**

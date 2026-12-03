@@ -183,6 +183,25 @@ class TestRotas:
         with pytest.raises(ErroDeRede, match="lista de municípios"):
             cliente.municipios_nfse("GO")
 
+    def test_catalogo_de_erros(self) -> None:
+        transporte = TransporteFalso(corpo=b'[{"codigo": "PEDIDO_INVALIDO"}]')
+        cliente = _cliente(transporte)
+
+        assert cliente.catalogo_erros() == [{"codigo": "PEDIDO_INVALIDO"}]
+        assert transporte.ultima["url"].endswith("/v1/erros")
+
+        cliente.catalogo_erros("VALIDACAO")
+        assert transporte.ultima["url"].endswith("/v1/erros?origem=VALIDACAO")
+
+    def test_catalogo_de_erros_recusa_resposta_que_nao_e_lista(self) -> None:
+        transporte = TransporteFalso(corpo=b'{"itens": []}')
+        with pytest.raises(ErroDeRede, match="lista de erros"):
+            _cliente(transporte).catalogo_erros()
+
+    def test_detalhe_de_erro(self) -> None:
+        transporte = TransporteFalso(corpo={"codigo": "PEDIDO_INVALIDO", "status": 422})
+        assert _cliente(transporte).erro("PEDIDO_INVALIDO")["status"] == 422
+
     def test_grupos_fiscais_devolve_lista(self) -> None:
         """A rota devolve lista, não objeto: `_json` exige dicionário, então este caminho é próprio."""
         transporte = TransporteFalso(corpo=b'["ICMS00", "ICMS40"]')
@@ -281,6 +300,8 @@ class TestCoberturaDeRotas:
             "/v1/nfe/{chave}/carta-correcao": "carta_correcao_nfe",
             "/v1/nfe/inutilizacao": "inutilizar_numeracao",
             "/v1/cadastro/credenciamento": "ufs_credenciamento",
+            "/v1/erros": "catalogo_erros",
+            "/v1/erros/{codigo}": "erro",
             "/v1/cadastro/credenciamento/{uf}": "roteiro_credenciamento",
             "/v1/cadastro/nfse/cobertura": "cobertura_nfse",
             "/v1/cadastro/nfse/municipios": "municipios_nfse",

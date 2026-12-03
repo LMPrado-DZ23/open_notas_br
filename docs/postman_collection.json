@@ -1111,6 +1111,68 @@
       ]
     },
     {
+      "name": "erros",
+      "item": [
+        {
+          "name": "Lista o catálogo de erros com causa e ação",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/erros",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "erros"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Detalha um código de erro do catálogo",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/erros/{codigo}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "erros",
+                "{codigo}"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
       "name": "frete",
       "item": [
         {

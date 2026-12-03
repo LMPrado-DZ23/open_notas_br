@@ -14,6 +14,7 @@ from app.api.v1 import (
     consulta,
     credenciais,
     emissoes,
+    erros,
     fretes,
     health,
     integracoes,
@@ -44,6 +45,7 @@ router.include_router(health.router)
 router.include_router(consulta.router)
 router.include_router(municipios.router)
 router.include_router(cadastro.router)
+router.include_router(erros.router)
 router.include_router(credenciais.router)
 router.include_router(observabilidade.router)
 router.include_router(admin.router)

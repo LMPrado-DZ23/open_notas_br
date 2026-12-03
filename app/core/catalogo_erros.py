@@ -229,3 +229,12 @@ def problema(
         instancia=instancia,
         extras=campos,
     )
+
+
+__all__ = [
+    "CATALOGO",
+    "CodigoErro",
+    "Definicao",
+    "ErroDeCliente",
+    "OrigemErro",
+]

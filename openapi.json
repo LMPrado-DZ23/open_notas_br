@@ -609,6 +609,139 @@
         }
       }
     },
+    "/v1/erros": {
+      "get": {
+        "tags": [
+          "erros"
+        ],
+        "summary": "Lista o catálogo de erros com causa e ação",
+        "operationId": "listar_erros_v1_erros_get",
+        "parameters": [
+          {
+            "name": "origem",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "SEFAZ, MUNICIPIO, VALIDACAO ou INTERNO",
+              "title": "Origem"
+            },
+            "description": "SEFAZ, MUNICIPIO, VALIDACAO ou INTERNO"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ErroOut"
+                  },
+                  "title": "Response Listar Erros V1 Erros Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/erros/{codigo}": {
+      "get": {
+        "tags": [
+          "erros"
+        ],
+        "summary": "Detalha um código de erro do catálogo",
+        "operationId": "detalhar_erro_v1_erros__codigo__get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/credenciais-municipais": {
       "get": {
         "tags": [
@@ -7768,6 +7901,53 @@
           "tentativas"
         ],
         "title": "EntregaOut"
+      },
+      "ErroOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "status": {
+            "type": "integer",
+            "title": "Status",
+            "description": "HTTP que este código devolve"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "mensagem": {
+            "type": "string",
+            "title": "Mensagem",
+            "description": "o que aconteceu, sem jargão"
+          },
+          "proxima_acao": {
+            "type": "string",
+            "title": "Proxima Acao",
+            "description": "o que fazer agora"
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "Retryable",
+            "description": "false = repetir só multiplica erro"
+          },
+          "origem": {
+            "type": "string",
+            "title": "Origem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "status",
+          "titulo",
+          "mensagem",
+          "proxima_acao",
+          "retryable",
+          "origem"
+        ],
+        "title": "ErroOut"
       },
       "EstadoDependencia": {
         "properties": {
