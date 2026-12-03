@@ -405,6 +405,75 @@ fontes:
       A resposta da API não traz número de versão. O hash do arquivo é o que fixa o conteúdo; a data de acesso
       registra quando foi obtido.
 
+  - id: F-XSD-NFE-DFE-1.01
+    requisito: [REQ-2]
+    orgao: receita-federal
+    titulo: "Pacote oficial de distribuicao de DF-e v1.04 (03/07/2026)"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w="
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=IzuP2y0G6hk="
+    arquivo: sources/oficiais/nfe/distdfe-v1.04/PL_DistDFe_v1.04.zip
+    bytes: 7199
+    sha256: 9bd6d478dd04770016783a914111f3e2cc794c6a2f2b62ac7243fb101c138740
+    data_acesso: "2026-12-03"
+    versao_declarada: "v1.04 (03/07/2026)"
+    conteudo: "distDFeInt, retDistDFeInt, resEvento, resNFe e tiposDistDFe v1.01"
+    status_coleta: coletado
+    limitacao: >
+      `resNFe_v1.01.xsd` importa `xmldsig-core-schema_v1.01.xsd`, que NAO vem neste pacote; a copia veio do
+      pacote 010d (mesmo arquivo, ja versionado). O sha256 de cada XSD esta em
+      sources/oficiais/nfe/sha256-xsd-d16.txt e confere com os arquivos instalados.
+
+  - id: F-XSD-NFE-MANIFESTACAO-1.00
+    requisito: [REQ-2]
+    orgao: receita-federal
+    titulo: "Pacote oficial de evento de Manifestacao do Destinatario v1.01 (30/05/2014)"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w="
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=Q7x6aqhBAy4="
+    arquivo: sources/oficiais/nfe/manifestacao-v1.01/PL_EventoManDest_v1.01.zip
+    bytes: 12421
+    sha256: 05877dd4a4a42ea7e1b251a2c2ecc365d3c73f3a1a9794760486db7cbe2a116e
+    data_acesso: "2026-12-03"
+    versao_declarada: "v1.01 (30/05/2014)"
+    conteudo: "envConfRecebto, retEnvConfRecebto, procConfRecebtoNFe, leiauteConfRecebto e e210200/e210210/e210220/e210240 v1.00"
+    status_coleta: coletado
+    limitacao: >
+      `retEnvConfRecebto_v1.00.xsd` declara encoding UTF-8 mas contem bytes Latin-1 (linha 6). Defeito do
+      arquivo oficial: nao foi editado; a leitura trata o encoding (latin-1) e isso esta registrado em
+      REFERENCIAS secao 22.
+
+  - id: F-LC123-2006
+    requisito: [REQ-11]
+    orgao: congresso-nacional
+    titulo: "Lei Complementar 123/2006 - Simples Nacional (Anexos I a V com aliquota e valor a deduzir)"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm"
+    arquivo: sources/oficiais/lc123/lcp123.htm
+    bytes: 1644422
+    sha256: 5f5869f49e5d62e7546e3f2e4165eb0af21cfb9b21785ab89cadb1f65742a21f
+    data_acesso: "2026-12-03"
+    versao_declarada: "texto compilado do Planalto (com redacoes revogadas e anotacoes de vigencia)"
+    conteudo: "Anexos I a V: 6 faixas por anexo, aliquota nominal e VALOR A DEDUZIR (em R$)"
+    status_coleta: coletado
+    limitacao: >
+      O HTML do Planalto NAO e estavel byte a byte entre downloads (mesmo tamanho, hash diferente): atributos
+      `data-block-id` parecem aleatorios. Dois downloads deram a0d24496... e 5f5869f4.... O arquivo guardado e
+      o que vale, com o hash acima; o artefato operativo e o JSON derivado (sha256 bd056b93...).
+      Os anexos vigentes trazem "(Vide Lei Complementar no 214, de 2025)": a reforma muda a partilha do Simples
+      (IBS/CBS) e a vigencia por competencia precisa ser tratada antes de 2027.
+
+  - id: F-SIMPLES-ANEXOS-JSON
+    requisito: [REQ-11]
+    titulo: "Anexos I a V do Simples em JSON, extraidos do texto legal com validacao de continuidade"
+    arquivo: sources/oficiais/lc123/simples-anexos-I-a-V.json
+    bytes: 11975
+    sha256: bd056b93130236fe05ec5ce9f6efd1f4cad601d917fbfd1f7c13ef795a32b412
+    data_acesso: "2026-12-03"
+    status_coleta: coletado
+    conteudo: "5 anexos x 6 faixas: limite, aliquota nominal e valor a deduzir, com o texto original de cada celula"
+    limitacao: >
+      Derivado da LC 123 (hash acima). A 6a faixa NAO e continua nos cinco anexos, e o texto legal e assim -
+      nao e erro de extracao. A tabela de partilha (percentual por tributo) nao foi extraida.
+
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"

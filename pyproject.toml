@@ -105,6 +105,10 @@ packages = ["src/notasbr", "app"]
 line-length = 100
 target-version = "py312"
 src = ["src", "app", "tests"]
+# `sources/` guarda **artefato de origem**, não código do projeto: HTML do Planalto, ZIP oficial e os scripts
+# que o dono usou para extrair as tabelas. Aplicar o lint do projeto a eles exigiria reescrever a evidência
+# alheia — e evidência não se reescreve. A verificação deles é de hash (sources/manifest.yaml), não de estilo.
+extend-exclude = ["sources"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]

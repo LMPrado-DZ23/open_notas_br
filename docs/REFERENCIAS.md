@@ -1070,8 +1070,37 @@ Duas coisas diferentes foram separadas no cálculo:
 | Modo de arredondamento (`ROUND_HALF_UP`) | **decisão** (o leiaute não prescreve) | ADR-009 + `MemoriaDeCalculo.fonte_modo` |
 | Alíquota | **legislação** (estadual/municipal, por produto e benefício) | **não implementada**: entra como dado do chamador |
 
-Sobre as alíquotas do Simples: a LC 123/2006 foi baixada (1.644.422 B, sha256 `a0d24496…`) e confirma a fórmula
-do art. 18 §1º-A, mas os Anexos da lei **não trazem a coluna "Parcela a Deduzir"** — zero ocorrências no
-documento. Sem PD não há alíquota efetiva, e inventar PD seria pior que não calcular. A tabela operacional está
-na Resolução CGSN 140/2018, não obtida (URL do gov.br respondeu 404). Registrado como **D17**; o HTML da lei foi
-descartado do repositório por não ter uso enquanto a PD faltar, e o hash fica no manifesto.
+**Correção (2026-12-03): o diagnóstico acima estava errado.** A LC 123/2006 **traz** a coluna de dedução; ela se
+chama **"Valor a Deduzir (em R$)"**, não "Parcela a Deduzir" — a busca anterior usou o nome errado e concluiu
+que faltava. São 5 ocorrências no texto, uma por anexo. A Resolução CGSN 140/2018 não é necessária para isso.
+
+O que foi feito: o HTML da lei entrou em `sources/oficiais/lc123/` (1.644.422 B, sha256 `5f5869f4…`), e os cinco
+anexos foram extraídos para `simples-anexos-I-a-V.json` por script que **aborta em qualquer desvio de formato** e
+confere a continuidade das faixas 1 a 5 (dedução da faixa seguinte = dedução anterior + teto × diferença de
+alíquota). A **6ª faixa não é contínua** nos cinco anexos, e o texto legal é assim: não é erro de extração.
+
+Ressalva de estabilidade: o HTML do Planalto **não é byte-estável** entre downloads (mesmo tamanho, hashes
+diferentes: `a0d24496…` e `5f5869f4…`), provavelmente por atributos `data-block-id` aleatórios. O arquivo
+guardado e o hash dele são a referência; o artefato operativo é o JSON derivado.
+
+## 22. Distribuição DF-e e manifestação do destinatário (2026-12-03)
+
+Dois pacotes oficiais entraram, com hash conferido (`sources/manifest.yaml`):
+
+| Pacote | Bytes | sha256 | Conteúdo |
+|---|---|---|---|
+| Distribuição de DF-e **v1.04** (03/07/2026) | 7.199 | `9bd6d478…` | `distDFeInt`, `retDistDFeInt`, `resEvento`, `resNFe`, `tiposDistDFe` v1.01 |
+| Evento de **Manifestação do Destinatário v1.01** (30/05/2014) | 12.421 | `05877dd4…` | `envConfRecebto`, `retEnvConfRecebto`, `procConfRecebtoNFe`, `leiauteConfRecebto`, `e210200/210210/210220/210240` |
+
+Instalados em `src/notasbr/schemas/nfe-distdfe-1.01/` e `.../nfe-manifestacao-1.00/`; os 7 XSD principais
+compilam com `resolve_entities=False, no_network=True`. O sha256 individual de cada XSD está em
+`sources/oficiais/nfe/sha256-xsd-d16.txt` e confere arquivo por arquivo.
+
+Duas particularidades que precisam ficar escritas, porque vão aparecer de novo:
+
+1. **`resNFe_v1.01.xsd` importa `xmldsig-core-schema_v1.01.xsd`, que não vem no pacote v1.04.** A cópia veio do
+   pacote 010d (mesmo arquivo, mesmo hash). Sem ela, `resNFe` não compila.
+2. **`retEnvConfRecebto_v1.00.xsd` declara UTF-8 e contém bytes Latin-1** (linha 6). É defeito do arquivo
+   oficial: **não foi editado**. A carga trata o encoding como Latin-1 e o teste registra isso.
+
+Sobre o Simples, ver a correção na seção 21: a coluna existe na LC 123 e se chama "Valor a Deduzir (em R$)".
