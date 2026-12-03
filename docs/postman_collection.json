@@ -2616,6 +2616,86 @@
           }
         },
         {
+          "name": "Cancela um CT-e autorizado (evento 110111)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/transportes/cte/{chave}/cancelar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "transportes",
+                "cte",
+                "{chave}",
+                "cancelar"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"justificativa\": \"\",\n  \"ambiente\": \"homologacao\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Registra carta de correção de um CT-e autorizado (evento 110110)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/transportes/cte/{chave}/carta-correcao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "transportes",
+                "cte",
+                "{chave}",
+                "carta-correcao"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correcoes\": [\n    {}\n  ],\n  \"ambiente\": \"homologacao\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Gera e assina um MDF-e (não transmite)",
           "request": {
             "method": "POST",

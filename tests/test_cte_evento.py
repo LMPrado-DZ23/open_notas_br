@@ -1,12 +1,63 @@
-"""Evento de CT-e: parâmetros do WSDL e recusas de entrada."""
+"""Eventos de CT-e: montagem, assinatura, leitura do retorno e recusas.
+
+O que estes testes fixam, e por que cada um existe:
+
+- **`descEvento` e `xCondUso` vêm do XSD** (enumeração oficial). Se alguém "melhorar" a acentuação, o teste
+  contra o schema falha — e é isso que impede o autorizador de recusar por texto legal alterado;
+- **o Id fecha em 53 caracteres** porque o `pattern` do schema exige 3 dígitos de sequência. Isso não estava no
+  texto da documentação, foi descoberto validando;
+- **`retEventoCTe` distingue lote de evento**: `135` registrado, `573` duplicado (ambos sucesso), o resto recusa;
+- **entrada inválida é recusada antes da rede**: justificativa curta, protocolo vazio, correção vazia.
+"""
 
 from __future__ import annotations
 
 import pytest
-from app.cte.evento import ACAO, ELEMENTO_DADOS, NS_SERVICO, SOAP_VERSAO, montar_evento
+from app.certificates.cofre import CertificadoA1
+from app.core.schemas import raiz_schemas
+from app.cte.evento import (
+    ACAO,
+    DESC_CANCELAMENTO,
+    DESC_CCE,
+    ELEMENTO_DADOS,
+    NS_SERVICO,
+    SOAP_VERSAO,
+    TIPO_CANCELAMENTO,
+    TIPO_CARTA_CORRECAO,
+    X_COND_USO,
+    Correcao,
+    ErroEventoCTe,
+    assinar,
+    montar_cancelamento,
+    montar_carta_correcao,
+)
+from app.cte.evento_retorno import interpretar_retorno
+from app.nfe.validacao import ErroValidacaoNFe
+from lxml import etree
 
-CHAVE = "52" + "9" * 42
+from tests.test_fase2_certificado import SENHA, gerar_pfx
+
+NS_CTE = "http://www.portalfiscal.inf.br/cte"
+CHAVE = "52261211222333000181570010000000011000000019"
 CNPJ = "11222333000181"
+PROTOCOLO = "135260000000001"
+
+
+@pytest.fixture(scope="module")
+def certificado():
+    return CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
+
+
+def texto_do_xsd(arquivo: str, elemento: str) -> list[str]:
+    """Enumerações do elemento, lidas do próprio schema oficial."""
+    raiz = etree.parse(str(raiz_schemas() / "cte-4.00" / arquivo)).getroot()
+    valores: list[str] = []
+    for alvo in raiz.iter():
+        if etree.QName(alvo).localname == "element" and alvo.get("name") == elemento:
+            for enumeracao in alvo.iter():
+                if etree.QName(enumeracao).localname == "enumeration":
+                    valores.append(enumeracao.get("value") or "")
+    return valores
 
 
 class TestParametrosDoServico:
@@ -20,52 +71,157 @@ class TestParametrosDoServico:
         assert f"{NS_SERVICO}/cteRecepcaoEvento" == ACAO
 
 
-class TestMontagem:
-    def test_traz_chave_e_tipo_de_evento(self) -> None:
-        xml = montar_evento(chave=CHAVE, tipo_evento="110111", cnpj=CNPJ)
-        assert CHAVE.encode() in xml
-        assert b"<tpEvento>110111</tpEvento>" in xml
+class TestTextosOficiais:
+    def test_desc_cancelamento_e_o_do_schema(self) -> None:
+        assert DESC_CANCELAMENTO in texto_do_xsd("evCancCTe_v4.00.xsd", "descEvento")
 
-    def test_id_do_evento_combina_tipo_chave_e_sequencia(self) -> None:
-        xml = montar_evento(chave=CHAVE, tipo_evento="110111", cnpj=CNPJ, n_seq=2)
-        assert f"ID110111{CHAVE}02".encode() in xml
+    def test_desc_cce_e_o_do_schema(self) -> None:
+        assert DESC_CCE in texto_do_xsd("evCCeCTe_v4.00.xsd", "descEvento")
 
-    def test_chave_curta_recusa(self) -> None:
-        with pytest.raises(ValueError, match="44 dígitos"):
-            montar_evento(chave="1", tipo_evento="110111", cnpj=CNPJ)
-
-    def test_tipo_de_evento_invalido_recusa(self) -> None:
-        with pytest.raises(ValueError, match="6 dígitos"):
-            montar_evento(chave=CHAVE, tipo_evento="1101", cnpj=CNPJ)
-
-    def test_cnpj_do_emitente_vem_do_chamador(self) -> None:
-        # Hardcodar CNPJ numa função de biblioteca faria todo evento sair em nome de outra
-        # empresa. Este teste existe porque eu cometi exatamente esse erro.
-        xml = montar_evento(chave=CHAVE, tipo_evento="110111", cnpj=CNPJ)
-        assert CNPJ.encode() in xml
-        assert b"99999999000191" not in xml  # CNPJ alheio ao parâmetro não pode entrar
-
-    def test_cnpj_invalido_recusa(self) -> None:
-        with pytest.raises(ValueError, match="14 dígitos"):
-            montar_evento(chave=CHAVE, tipo_evento="110111", cnpj="123")
-
-    def test_sequencia_zero_recusa(self) -> None:
-        with pytest.raises(ValueError, match="sequência"):
-            montar_evento(chave=CHAVE, tipo_evento="110111", cnpj=CNPJ, n_seq=0)
+    def test_x_cond_uso_e_o_do_schema(self) -> None:
+        """Texto legal é copiado do XSD, não reescrito: mudar acento faz o autorizador recusar."""
+        assert X_COND_USO in texto_do_xsd("evCCeCTe_v4.00.xsd", "xCondUso")
 
 
-class TestEnvio:
-    """`enviar_evento` repassa `cnpj` ao XML.
+class TestCancelamento:
+    def test_monta_com_protocolo_e_justificativa(self) -> None:
+        xml = montar_cancelamento(
+            chave=CHAVE,
+            cnpj=CNPJ,
+            protocolo=PROTOCOLO,
+            justificativa="erro de digitacao no valor da prestacao",
+        )
+        raiz = etree.fromstring(xml)
+        assert raiz.find(f".//{{{NS_CTE}}}nProt").text == PROTOCOLO  # type: ignore[union-attr]
+        assert raiz.find(f".//{{{NS_CTE}}}descEvento").text == DESC_CANCELAMENTO  # type: ignore[union-attr]
+        assert raiz.find(f".//{{{NS_CTE}}}tpEvento").text == TIPO_CANCELAMENTO  # type: ignore[union-attr]
 
-    Regressão: a função chamava `montar_evento` sem `cnpj` e estourava
-    `TypeError: montar_evento() missing 1 required keyword-only argument: 'cnpj'`.
-    Só aparecia quando alguém realmente chamava `enviar_evento` — não havia teste de envio.
-    """
+    def test_id_usa_tres_digitos_de_sequencia(self) -> None:
+        """O `pattern` do schema exige 53 caracteres depois de 'ID': só fecha com 3 dígitos."""
+        xml = montar_cancelamento(
+            chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa="erro de digitacao no valor"
+        )
+        identificador = etree.fromstring(xml).find(f".//{{{NS_CTE}}}infEvento").get("Id")  # type: ignore[union-attr]
+        assert len(identificador) == 2 + 6 + 44 + 3
 
-    async def test_repassa_cnpj_e_chave_ao_xml(self) -> None:
+    def test_assinado_passa_no_xsd(self, certificado) -> None:
+        bruto = montar_cancelamento(
+            chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa="erro de digitacao no valor"
+        )
+        assinado = assinar(bruto, certificado)
+        assert b"Signature" in assinado
+
+    @pytest.mark.parametrize("justificativa", ["curta", "x" * 256, "   "])
+    def test_justificativa_fora_da_faixa(self, justificativa: str) -> None:
+        with pytest.raises(ErroEventoCTe, match="justificativa"):
+            montar_cancelamento(
+                chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa=justificativa
+            )
+
+    def test_sem_protocolo(self) -> None:
+        with pytest.raises(ErroEventoCTe, match="protocolo"):
+            montar_cancelamento(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                protocolo="  ",
+                justificativa="erro de digitacao no valor",
+            )
+
+    def test_chave_invalida(self) -> None:
+        with pytest.raises(ErroEventoCTe, match="44 dígitos"):
+            montar_cancelamento(
+                chave="1",
+                cnpj=CNPJ,
+                protocolo=PROTOCOLO,
+                justificativa="erro de digitacao no valor",
+            )
+
+    def test_cnpj_invalido(self) -> None:
+        with pytest.raises(ErroEventoCTe, match="CNPJ"):
+            montar_cancelamento(
+                chave=CHAVE,
+                cnpj="123",
+                protocolo=PROTOCOLO,
+                justificativa="erro de digitacao no valor",
+            )
+
+    @pytest.mark.parametrize("sequencia", [0, 1000])
+    def test_sequencia_fora_da_faixa(self, sequencia: int) -> None:
+        with pytest.raises(ErroEventoCTe, match="sequência"):
+            montar_cancelamento(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                protocolo=PROTOCOLO,
+                justificativa="erro de digitacao no valor",
+                n_seq=sequencia,
+            )
+
+
+class TestCartaCorrecao:
+    def test_monta_com_correcao_e_condicao_de_uso(self) -> None:
+        xml = montar_carta_correcao(
+            chave=CHAVE,
+            cnpj=CNPJ,
+            correcoes=(Correcao(grupo="ide", campo="natOp", valor="PRESTACAO DE SERVICO"),),
+        )
+        raiz = etree.fromstring(xml)
+        assert raiz.find(f".//{{{NS_CTE}}}grupoAlterado").text == "ide"  # type: ignore[union-attr]
+        assert raiz.find(f".//{{{NS_CTE}}}xCondUso").text == X_COND_USO  # type: ignore[union-attr]
+        assert raiz.find(f".//{{{NS_CTE}}}tpEvento").text == TIPO_CARTA_CORRECAO  # type: ignore[union-attr]
+
+    def test_item_opcional(self) -> None:
+        xml = montar_carta_correcao(
+            chave=CHAVE,
+            cnpj=CNPJ,
+            correcoes=(Correcao(grupo="infCte", campo="nroItem", valor="2", item=2),),
+        )
+        assert etree.fromstring(xml).find(f".//{{{NS_CTE}}}nroItemAlterado") is not None
+
+    def test_assinado_passa_no_xsd(self, certificado) -> None:
+        bruto = montar_carta_correcao(
+            chave=CHAVE,
+            cnpj=CNPJ,
+            correcoes=(Correcao(grupo="ide", campo="natOp", valor="PRESTACAO"),),
+        )
+        assert b"Signature" in assinar(bruto, certificado)
+
+    def test_sem_correcoes(self) -> None:
+        with pytest.raises(ErroEventoCTe, match="ao menos uma correção"):
+            montar_carta_correcao(chave=CHAVE, cnpj=CNPJ, correcoes=())
+
+    @pytest.mark.parametrize(
+        "correcao",
+        [
+            Correcao(grupo="", campo="natOp", valor="X"),
+            Correcao(grupo="ide", campo="", valor="X"),
+            Correcao(grupo="ide", campo="natOp", valor=""),
+            Correcao(grupo="x" * 21, campo="natOp", valor="X"),
+            Correcao(grupo="ide", campo="natOp", valor="X", item=0),
+        ],
+    )
+    def test_correcao_invalida(self, correcao: Correcao) -> None:
+        with pytest.raises(ErroEventoCTe):
+            montar_carta_correcao(chave=CHAVE, cnpj=CNPJ, correcoes=(correcao,))
+
+
+class TestValidacaoNoSchema:
+    def test_evento_recusado_pelo_schema(self, certificado) -> None:
+        """XML fora do leiaute não passa: `assinar` valida no XSD e recusa antes da rede."""
+        from app.cte.evento import assinar
+
+        invalido = (
+            b'<?xml version="1.0" encoding="UTF-8"?>'
+            b'<eventoCTe xmlns="http://www.portalfiscal.inf.br/cte" versao="4.00">'
+            b'<infEvento Id="ID1"><cOrgao>52</cOrgao></infEvento></eventoCTe>'
+        )
+        with pytest.raises(ErroEventoCTe, match="recusado pelo schema"):
+            assinar(invalido, certificado)
+
+    async def test_envio_assinado_chama_o_transporte(self) -> None:
+        """Com assinatura presente, o evento vai para o transporte — e a URL é a recebida."""
         from app.cte.evento import enviar_evento
 
-        class SefazFalso:
+        class SefazFalsa:
             def __init__(self) -> None:
                 self.chamadas: list[dict] = []
 
@@ -73,20 +229,76 @@ class TestEnvio:
                 self.chamadas.append(kwargs)
                 return "resposta"
 
-        sefaz = SefazFalso()
-        saida = await enviar_evento(
-            sefaz,
-            url="https://exemplo.invalid/cte",
-            chave=CHAVE,
-            tipo_evento="110111",
-            cnpj=CNPJ,
+        sefaz = SefazFalsa()
+        assinado = (
+            b'<eventoCTe xmlns="http://www.portalfiscal.inf.br/cte">'
+            b'<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"/></eventoCTe>'
+        )
+        resultado = await enviar_evento(
+            sefaz, url="https://exemplo/evento", evento_assinado=assinado
         )
 
-        assert saida == "resposta"
-        assert len(sefaz.chamadas) == 1
-        chamada = sefaz.chamadas[0]
-        assert chamada["url"] == "https://exemplo.invalid/cte"
-        assert CNPJ.encode() in chamada["xml_fiscal"]
-        assert CHAVE.encode() in chamada["xml_fiscal"]
-        assert chamada["elemento_dados"] == ELEMENTO_DADOS
-        assert chamada["soap_versao"] == SOAP_VERSAO
+        assert resultado == "resposta"
+        assert sefaz.chamadas[0]["url"] == "https://exemplo/evento"
+        assert sefaz.chamadas[0]["xml_fiscal"] == assinado
+
+    async def test_envio_sem_assinatura(self) -> None:
+        """Enviar evento sem `Signature` é recusado aqui, não na SEFAZ."""
+        from app.cte.evento import enviar_evento
+
+        with pytest.raises(ErroEventoCTe, match="assinado"):
+            await enviar_evento(None, url="https://exemplo", evento_assinado=b"<eventoCTe/>")  # type: ignore[arg-type]
+
+
+class TestRetorno:
+    def retorno(self, cstat: str = "135") -> bytes:
+        """`retEventoCTe` com o `infEvento` do evento (nível que importa)."""
+        return (
+            f'<retEventoCTe xmlns="{NS_CTE}" versao="4.00"><infEvento><tpAmb>2</tpAmb>'
+            "<verAplic>SVRS</verAplic><cOrgao>52</cOrgao>"
+            f"<cStat>{cstat}</cStat><xMotivo>Evento registrado</xMotivo><chCTe>{CHAVE}</chCTe>"
+            f"<tpEvento>{TIPO_CANCELAMENTO}</tpEvento><xEvento>Cancelamento</xEvento>"
+            "<nSeqEvento>1</nSeqEvento><dhRegEvento>2026-12-03T10:00:00-03:00</dhRegEvento>"
+            "<nProt>135260000000002</nProt></infEvento></retEventoCTe>"
+        ).encode()
+
+    def test_135_e_registrado(self) -> None:
+        resultado = interpretar_retorno(self.retorno())
+        assert resultado.registrado is True
+        assert resultado.aceito is True
+        assert resultado.protocolo == "135260000000002"
+        assert resultado.sequencia == "1"
+
+    def test_573_e_duplicado_e_conta_como_sucesso(self) -> None:
+        """Duplicidade não é falha: o evento já está registrado, e reenviar não muda nada."""
+        resultado = interpretar_retorno(self.retorno(cstat="573"))
+        assert resultado.duplicado is True
+        assert resultado.aceito is True
+        assert resultado.registrado is False
+
+    def test_recusa_nao_e_aceita(self) -> None:
+        resultado = interpretar_retorno(self.retorno(cstat="574"))
+        assert resultado.aceito is False
+        assert resultado.duplicado is False
+
+    def test_aceita_envelope_soap(self) -> None:
+        corpo = self.retorno().decode()
+        envelope = (
+            '<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+            f"{corpo}</soap:Body></soap:Envelope>"
+        ).encode()
+        assert interpretar_retorno(envelope).aceito is True
+
+    def test_resposta_que_nao_e_evento(self) -> None:
+        with pytest.raises(ErroValidacaoNFe, match="retEventoCTe"):
+            interpretar_retorno(b'<retCTe xmlns="http://www.portalfiscal.inf.br/cte"/>')
+
+    def test_resposta_mal_formada(self) -> None:
+        with pytest.raises(ErroValidacaoNFe, match="mal formada"):
+            interpretar_retorno(b"<retEventoCTe")
+
+    def test_doctype_recusado(self) -> None:
+        with pytest.raises(ErroValidacaoNFe, match="DOCTYPE"):
+            interpretar_retorno(
+                b'<!DOCTYPE x><retEventoCTe xmlns="http://www.portalfiscal.inf.br/cte"/>'
+            )

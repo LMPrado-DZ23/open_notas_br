@@ -3686,7 +3686,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EventoOut"
+                  "$ref": "#/components/schemas/app__api__v1__nfe_eventos__EventoOut"
                 }
               }
             }
@@ -3745,7 +3745,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CartaCorrecaoIn"
+                "$ref": "#/components/schemas/app__api__v1__nfe_eventos__CartaCorrecaoIn"
               }
             }
           }
@@ -3756,7 +3756,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EventoOut"
+                  "$ref": "#/components/schemas/app__api__v1__nfe_eventos__EventoOut"
                 }
               }
             }
@@ -5399,6 +5399,146 @@
         }
       }
     },
+    "/v1/transportes/cte/{chave}/cancelar": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Cancela um CT-e autorizado (evento 110111)",
+        "operationId": "cancelar_cte_v1_transportes_cte__chave__cancelar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v1__transportes_eventos__CancelamentoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transportes/cte/{chave}/carta-correcao": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Registra carta de correção de um CT-e autorizado (evento 110110)",
+        "operationId": "carta_correcao_cte_v1_transportes_cte__chave__carta_correcao_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v1__transportes_eventos__CartaCorrecaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/transportes/cte/emitir": {
       "post": {
         "tags": [
@@ -6345,22 +6485,6 @@
         ],
         "title": "CancelamentoOut"
       },
-      "CartaCorrecaoIn": {
-        "properties": {
-          "correcao": {
-            "type": "string",
-            "maxLength": 1000,
-            "minLength": 15,
-            "title": "Correcao",
-            "description": "15 a 1000 caracteres (MOC 7.0 §4.10.1)"
-          }
-        },
-        "type": "object",
-        "required": [
-          "correcao"
-        ],
-        "title": "CartaCorrecaoIn"
-      },
       "CatalogoOut": {
         "properties": {
           "fonte": {
@@ -6602,6 +6726,47 @@
           "codigos"
         ],
         "title": "CodigosOut"
+      },
+      "CorrecaoIn": {
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Grupo"
+          },
+          "campo": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Campo"
+          },
+          "valor": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Valor"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo",
+          "campo",
+          "valor"
+        ],
+        "title": "CorrecaoIn"
       },
       "CotacaoIn": {
         "properties": {
@@ -7412,68 +7577,6 @@
         ],
         "title": "EventoIn",
         "description": "Registro de evento do catálogo do leiaute."
-      },
-      "EventoOut": {
-        "properties": {
-          "chave": {
-            "type": "string",
-            "title": "Chave"
-          },
-          "tipo_evento": {
-            "type": "string",
-            "title": "Tipo Evento"
-          },
-          "sequencia": {
-            "type": "integer",
-            "title": "Sequencia"
-          },
-          "cstat": {
-            "type": "string",
-            "title": "Cstat"
-          },
-          "motivo": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Motivo"
-          },
-          "protocolo": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Protocolo"
-          },
-          "registrado": {
-            "type": "boolean",
-            "title": "Registrado",
-            "description": "true quando o evento está registrado no autorizador"
-          },
-          "ja_estava_registrado": {
-            "type": "boolean",
-            "title": "Ja Estava Registrado",
-            "description": "true quando o autorizador respondeu 573 (duplicidade)",
-            "default": false
-          }
-        },
-        "type": "object",
-        "required": [
-          "chave",
-          "tipo_evento",
-          "sequencia",
-          "cstat",
-          "registrado"
-        ],
-        "title": "EventoOut"
       },
       "EventoParceiroOut": {
         "properties": {
@@ -10726,6 +10829,193 @@
           "justificativa"
         ],
         "title": "CancelamentoIn"
+      },
+      "app__api__v1__nfe_eventos__CartaCorrecaoIn": {
+        "properties": {
+          "correcao": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 15,
+            "title": "Correcao",
+            "description": "15 a 1000 caracteres (MOC 7.0 §4.10.1)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "correcao"
+        ],
+        "title": "CartaCorrecaoIn"
+      },
+      "app__api__v1__nfe_eventos__EventoOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "registrado": {
+            "type": "boolean",
+            "title": "Registrado",
+            "description": "true quando o evento está registrado no autorizador"
+          },
+          "ja_estava_registrado": {
+            "type": "boolean",
+            "title": "Ja Estava Registrado",
+            "description": "true quando o autorizador respondeu 573 (duplicidade)",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "tipo_evento",
+          "sequencia",
+          "cstat",
+          "registrado"
+        ],
+        "title": "EventoOut"
+      },
+      "app__api__v1__transportes_eventos__CancelamentoIn": {
+        "properties": {
+          "justificativa": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 15,
+            "title": "Justificativa",
+            "description": "motivo do cancelamento, de 15 a 255 caracteres"
+          },
+          "ambiente": {
+            "type": "string",
+            "pattern": "^(homologacao|producao)$",
+            "title": "Ambiente",
+            "description": "produção exige autorização escrita do dono (A6)",
+            "default": "homologacao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "justificativa"
+        ],
+        "title": "CancelamentoIn"
+      },
+      "app__api__v1__transportes_eventos__CartaCorrecaoIn": {
+        "properties": {
+          "correcoes": {
+            "items": {
+              "$ref": "#/components/schemas/CorrecaoIn"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Correcoes"
+          },
+          "ambiente": {
+            "type": "string",
+            "pattern": "^(homologacao|producao)$",
+            "title": "Ambiente",
+            "description": "produção exige autorização escrita do dono (A6)",
+            "default": "homologacao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "correcoes"
+        ],
+        "title": "CartaCorrecaoIn"
+      },
+      "app__api__v1__transportes_eventos__EventoOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "aceito": {
+            "type": "boolean",
+            "title": "Aceito",
+            "description": "true para 135 (registrado) e 573 (duplicado)"
+          },
+          "duplicado": {
+            "type": "boolean",
+            "title": "Duplicado",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "tipo_evento",
+          "sequencia",
+          "cstat",
+          "aceito"
+        ],
+        "title": "EventoOut"
       },
       "app__mdfe__schemas__EmitenteIn": {
         "properties": {
