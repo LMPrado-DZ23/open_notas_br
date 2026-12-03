@@ -16,6 +16,30 @@
 | D4 | **Contrato/credencial municipal** de NFS-e (ABRASF e outros) | driver municipal | NFS-e municipal além do padrão nacional | F9 |
 | D5 | **Gateway de cobrança** (escolha comercial) | planos e cobrança | F14 só planeja; nada integra | F14 |
 
+
+## D2 — Roteiro de Goiás (informado pelo dono em 2026-12-03)
+
+Ordem de execução, do que destrava mais para o que destrava menos:
+
+| Passo | O que fazer | O que destrava |
+|---|---|---|
+| 1 | **e-CNPJ A1** da empresa emitente (ICP-Brasil, ~1 ano, `.pfx` + senha) | assinatura de qualquer documento |
+| 2 | **Credenciamento de NF-e na SEFAZ-GO** para um emitente **com Inscrição Estadual em GO** | NF-e (55) |
+| 3 | (mesmo credenciamento) | **NFC-e (65)** e **MDF-e (58)** ficam liberados junto — em GO não há credenciamento separado para esses dois |
+| 4 | CNPJ com **CNAE de transporte** | **CT-e (57)**; sem CNAE de transporte o credenciamento de CT-e não se aplica |
+| 5 | Homologação da UF, `tpAmb=2` | `HOMOLOGATED` nas células correspondentes |
+
+Duas ressalvas, registradas para não virarem promessa:
+
+- **“NFC-e e MDF-e saem no mesmo credenciamento”** é informação do dono sobre GO. A confirmar no portal da
+  SEFAZ-GO antes de declarar `HOMOLOGATED`; até lá a célula fica `TESTED_INTEGRATION`.
+- **CT-e depende de CNAE de transporte** — se o CNPJ do dono não tiver, CT-e fica em `TESTED_INTEGRATION` com
+  dependência de negócio, não de código. Nada de credenciar em nome de terceiro.
+
+Enquanto o certificado não chega, o compromisso é: **CT-e (57) e MDF-e (58) seguem como escopo obrigatório** e
+tudo o que não depende do certificado é implementado e testado até `TESTED_INTEGRATION` — geração, assinatura
+(com certificado de teste), validação XSD, eventos, cancelamento, encerramento, DACTE/DAMDFE e persistência.
+
 ## 2. Autorizações (não são credenciais, são decisões)
 
 | # | Item | O que destrava | Observação |
@@ -33,8 +57,8 @@
 | D11 | NT de QR Code/CSC vigente por UF | F3 | a obter quando D3 for prioridade |
 | D12 | Contratos/URLs municipais de NFS-e | F9 | depende de D4 |
 | D13 | XSD/MOC de NFCom, NF3e, BP-e, NFAg, CT-e OS | F18 | pesquisa por documento |
-| D17 | **Resolução CGSN 140/2018** (Anexos I a V, com parcela a deduzir) ou tabela equivalente do Simples | F11 (cálculo do Simples) | a LC 123 foi obtida e **não traz** a coluna de dedução; a URL do gov.br respondeu 404 em 2026-12-03 |
-| D16 | Pacote oficial de **distribuição DF-e** (`distDFeInt` / `retDistDFeInt` v1.01) | F2 (DF-e / notas recebidas) | pesquisado em 2026-12-02 sem localizar (6 URLs, registradas em `sources/manifest.yaml`); o pacote 010d não traz a pasta |
+| D17 | ~~Tabela do Simples com valor a deduzir~~ **RESOLVIDO em 2026-12-03** — o diagnóstico anterior estava **errado**: a LC 123/2006 traz a coluna, com o nome **"Valor a Deduzir (em R$)"** (5 ocorrências, uma por anexo). A busca anterior procurou "Parcela a Deduzir", que não existe no texto legal. Arquivos e hashes em `sources/manifest.yaml` | F11 | desbloqueado |
+| D16 | ~~Pacote oficial de distribuição DF-e e manifestação~~ **RESOLVIDO em 2026-12-03**: pacote DF-e v1.04 (7.199 B, `9bd6d478…`) e evento de Manifestação v1.01 (12.421 B, `05877dd4…`), ambos do Portal Nacional da NF-e; XSDs instalados e compilando | F2 (DF-e e manifestação) | desbloqueado |
 | D15 | ~~XSD/MOC dos eventos de NF-e (cancelamento e CC-e)~~ **RESOLVIDO em 2026-12-02**: pacote 010d traz o envelope de evento e a MOC 7.0 (§4.9/§4.10) documenta os campos; ambos em `sources/oficiais/` com sha256 | F2 (eventos) | desbloqueado — implementação segue |
 | D14 | ~~Pacote de schemas NF-e com `consSitNFe`/`retConsSitNFe`~~ **RESOLVIDO em 2026-12-02**: o dono baixou o pacote oficial **010d v1.03** (ZIP `exibirArquivo.aspx?conteudo=%20pBOYTXBtbk=`, 67.813 B, sha256 `45ceefe4…`) e entregou os três XSD (`consSitNFe`, `retConsSitNFe`, `leiauteConsSitNFe`); hashes conferem e os arquivos estão em `sources/oficiais/nfe/` e nas fixtures | consulta por chave e reconciliação (F1/F2) | desbloqueado — implementação segue em PR próprio |
 

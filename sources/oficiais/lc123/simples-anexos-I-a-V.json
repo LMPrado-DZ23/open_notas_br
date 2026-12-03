@@ -1,0 +1,441 @@
+{
+ "fonte": {
+  "norma": "Lei Complementar nº 123/2006, Anexos I a V (redação da LC 155/2016, vigência 01/01/2018)",
+  "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm",
+  "orgao": "Presidência da República - Planalto",
+  "obtido_em": "2026-12-03",
+  "arquivo": "lcp123.htm",
+  "bytes": 1644422,
+  "sha256": "5f5869f49e5d62e7546e3f2e4165eb0af21cfb9b21785ab89cadb1f65742a21f",
+  "observacao": "A coluna oficial chama-se 'Valor a Deduzir (em R$)'; 'Parcela a Deduzir' não aparece no texto legal."
+ },
+ "formula": "aliquota_efetiva = (RBT12 * aliquota_nominal - valor_a_deduzir) / RBT12  (LC 123/2006, art. 18, §1º-A)",
+ "verificacao_continuidade_entre_faixas": {
+  "faixas_1_a_5": "contínuas nos 5 anexos (20 transições conferem: ded[n+1] = ded[n] + teto[n] x (aliq[n+1] - aliq[n]))",
+  "faixa_6": "NÃO contínua nos 5 anexos. É assim no texto legal; não é erro de extração. Não 'corrigir' o valor.",
+  "divergencias_faixa_6": [
+   "Anexo I faixa 6: esperado 256500.0000, tabela 378000.00",
+   "Anexo II faixa 6: esperado 636300.0000, tabela 720000.00",
+   "Anexo III faixa 6: esperado 557640.0000, tabela 648000.00",
+   "Anexo IV faixa 6: esperado 579780.0000, tabela 828000.00",
+   "Anexo V faixa 6: esperado 332100.0000, tabela 540000.00"
+  ]
+ },
+ "anexos": {
+  "I": {
+   "titulo": "Alíquotas e Partilha do Simples Nacional – Comércio",
+   "faixas": [
+    {
+     "faixa": 1,
+     "receita_bruta_12m_de": "0.00",
+     "receita_bruta_12m_ate": "180000.00",
+     "aliquota_nominal_percentual": "4.00",
+     "valor_a_deduzir": "0",
+     "texto_original": [
+      "1a Faixa",
+      "Até 180.000,00",
+      "4,00%",
+      "-"
+     ]
+    },
+    {
+     "faixa": 2,
+     "receita_bruta_12m_de": "180000.01",
+     "receita_bruta_12m_ate": "360000.00",
+     "aliquota_nominal_percentual": "7.30",
+     "valor_a_deduzir": "5940.00",
+     "texto_original": [
+      "2a Faixa",
+      "De 180.000,01 a 360.000,00",
+      "7,30%",
+      "5.940,00"
+     ]
+    },
+    {
+     "faixa": 3,
+     "receita_bruta_12m_de": "360000.01",
+     "receita_bruta_12m_ate": "720000.00",
+     "aliquota_nominal_percentual": "9.50",
+     "valor_a_deduzir": "13860.00",
+     "texto_original": [
+      "3a Faixa",
+      "De 360.000,01 a 720.000,00",
+      "9,50%",
+      "13.860,00"
+     ]
+    },
+    {
+     "faixa": 4,
+     "receita_bruta_12m_de": "720000.01",
+     "receita_bruta_12m_ate": "1800000.00",
+     "aliquota_nominal_percentual": "10.70",
+     "valor_a_deduzir": "22500.00",
+     "texto_original": [
+      "4a Faixa",
+      "De 720.000,01 a 1.800.000,00",
+      "10,70%",
+      "22.500,00"
+     ]
+    },
+    {
+     "faixa": 5,
+     "receita_bruta_12m_de": "1800000.01",
+     "receita_bruta_12m_ate": "3600000.00",
+     "aliquota_nominal_percentual": "14.30",
+     "valor_a_deduzir": "87300.00",
+     "texto_original": [
+      "5a Faixa",
+      "De 1.800.000,01 a 3.600.000,00",
+      "14,30%",
+      "87.300,00"
+     ]
+    },
+    {
+     "faixa": 6,
+     "receita_bruta_12m_de": "3600000.01",
+     "receita_bruta_12m_ate": "4800000.00",
+     "aliquota_nominal_percentual": "19.00",
+     "valor_a_deduzir": "378000.00",
+     "texto_original": [
+      "6a Faixa",
+      "De 3.600.000,01 a 4.800.000,00",
+      "19,00%",
+      "378.000,00"
+     ]
+    }
+   ]
+  },
+  "II": {
+   "titulo": "Alíquotas e Partilha do Simples Nacional – Indústria",
+   "faixas": [
+    {
+     "faixa": 1,
+     "receita_bruta_12m_de": "0.00",
+     "receita_bruta_12m_ate": "180000.00",
+     "aliquota_nominal_percentual": "4.50",
+     "valor_a_deduzir": "0",
+     "texto_original": [
+      "1a Faixa",
+      "Até 180.000,00",
+      "4,50%",
+      "-"
+     ]
+    },
+    {
+     "faixa": 2,
+     "receita_bruta_12m_de": "180000.01",
+     "receita_bruta_12m_ate": "360000.00",
+     "aliquota_nominal_percentual": "7.80",
+     "valor_a_deduzir": "5940.00",
+     "texto_original": [
+      "2a Faixa",
+      "De 180.000,01 a 360.000,00",
+      "7,80%",
+      "5.940,00"
+     ]
+    },
+    {
+     "faixa": 3,
+     "receita_bruta_12m_de": "360000.01",
+     "receita_bruta_12m_ate": "720000.00",
+     "aliquota_nominal_percentual": "10.00",
+     "valor_a_deduzir": "13860.00",
+     "texto_original": [
+      "3a Faixa",
+      "De 360.000,01 a 720.000,00",
+      "10,00%",
+      "13.860,00"
+     ]
+    },
+    {
+     "faixa": 4,
+     "receita_bruta_12m_de": "720000.01",
+     "receita_bruta_12m_ate": "1800000.00",
+     "aliquota_nominal_percentual": "11.20",
+     "valor_a_deduzir": "22500.00",
+     "texto_original": [
+      "4a Faixa",
+      "De 720.000,01 a 1.800.000,00",
+      "11,20%",
+      "22.500,00"
+     ]
+    },
+    {
+     "faixa": 5,
+     "receita_bruta_12m_de": "1800000.01",
+     "receita_bruta_12m_ate": "3600000.00",
+     "aliquota_nominal_percentual": "14.70",
+     "valor_a_deduzir": "85500.00",
+     "texto_original": [
+      "5a Faixa",
+      "De 1.800.000,01 a 3.600.000,00",
+      "14,70%",
+      "85.500,00"
+     ]
+    },
+    {
+     "faixa": 6,
+     "receita_bruta_12m_de": "3600000.01",
+     "receita_bruta_12m_ate": "4800000.00",
+     "aliquota_nominal_percentual": "30.00",
+     "valor_a_deduzir": "720000.00",
+     "texto_original": [
+      "6a Faixa",
+      "De 3.600.000,01 a 4.800.000,00",
+      "30,00%",
+      "720.000,00"
+     ]
+    }
+   ]
+  },
+  "III": {
+   "titulo": "Alíquotas e Partilha do Simples Nacional - Receitas de locação de bens móveis e de prestação de serviços não relacionados no § 5 o -C do art. 18 desta Lei Complementar",
+   "faixas": [
+    {
+     "faixa": 1,
+     "receita_bruta_12m_de": "0.00",
+     "receita_bruta_12m_ate": "180000.00",
+     "aliquota_nominal_percentual": "6.00",
+     "valor_a_deduzir": "0",
+     "texto_original": [
+      "1a Faixa",
+      "Até 180.000,00",
+      "6,00%",
+      "–"
+     ]
+    },
+    {
+     "faixa": 2,
+     "receita_bruta_12m_de": "180000.01",
+     "receita_bruta_12m_ate": "360000.00",
+     "aliquota_nominal_percentual": "11.20",
+     "valor_a_deduzir": "9360.00",
+     "texto_original": [
+      "2a Faixa",
+      "De 180.000,01 a 360.000,00",
+      "11,20%",
+      "9.360,00"
+     ]
+    },
+    {
+     "faixa": 3,
+     "receita_bruta_12m_de": "360000.01",
+     "receita_bruta_12m_ate": "720000.00",
+     "aliquota_nominal_percentual": "13.50",
+     "valor_a_deduzir": "17640.00",
+     "texto_original": [
+      "3a Faixa",
+      "De 360.000,01 a 720.000,00",
+      "13,50%",
+      "17.640,00"
+     ]
+    },
+    {
+     "faixa": 4,
+     "receita_bruta_12m_de": "720000.01",
+     "receita_bruta_12m_ate": "1800000.00",
+     "aliquota_nominal_percentual": "16.00",
+     "valor_a_deduzir": "35640.00",
+     "texto_original": [
+      "4a Faixa",
+      "De 720.000,01 a 1.800.000,00",
+      "16,00%",
+      "35.640,00"
+     ]
+    },
+    {
+     "faixa": 5,
+     "receita_bruta_12m_de": "1800000.01",
+     "receita_bruta_12m_ate": "3600000.00",
+     "aliquota_nominal_percentual": "21.00",
+     "valor_a_deduzir": "125640.00",
+     "texto_original": [
+      "5a Faixa",
+      "De 1.800.000,01 a 3.600.000,00",
+      "21,00%",
+      "125.640,00"
+     ]
+    },
+    {
+     "faixa": 6,
+     "receita_bruta_12m_de": "3600000.01",
+     "receita_bruta_12m_ate": "4800000.00",
+     "aliquota_nominal_percentual": "33.00",
+     "valor_a_deduzir": "648000.00",
+     "texto_original": [
+      "6a Faixa",
+      "De 3.600.000,01 a 4.800.000,00",
+      "33,00%",
+      "648.000,00"
+     ]
+    }
+   ]
+  },
+  "IV": {
+   "titulo": "Alíquotas e Partilha do Simples Nacional – Receitas decorrentes da prestação de serviços relacionados no § 5 o -C do art. 18 desta Lei Complementar",
+   "faixas": [
+    {
+     "faixa": 1,
+     "receita_bruta_12m_de": "0.00",
+     "receita_bruta_12m_ate": "180000.00",
+     "aliquota_nominal_percentual": "4.50",
+     "valor_a_deduzir": "0",
+     "texto_original": [
+      "1a Faixa",
+      "Até 180.000,00",
+      "4,50%",
+      "-"
+     ]
+    },
+    {
+     "faixa": 2,
+     "receita_bruta_12m_de": "180000.01",
+     "receita_bruta_12m_ate": "360000.00",
+     "aliquota_nominal_percentual": "9.00",
+     "valor_a_deduzir": "8100.00",
+     "texto_original": [
+      "2a Faixa",
+      "De 180.000,01 a 360.000,00",
+      "9,00%",
+      "8.100,00"
+     ]
+    },
+    {
+     "faixa": 3,
+     "receita_bruta_12m_de": "360000.01",
+     "receita_bruta_12m_ate": "720000.00",
+     "aliquota_nominal_percentual": "10.20",
+     "valor_a_deduzir": "12420.00",
+     "texto_original": [
+      "3a Faixa",
+      "De 360.000,01 a 720.000,00",
+      "10,20%",
+      "12.420,00"
+     ]
+    },
+    {
+     "faixa": 4,
+     "receita_bruta_12m_de": "720000.01",
+     "receita_bruta_12m_ate": "1800000.00",
+     "aliquota_nominal_percentual": "14.00",
+     "valor_a_deduzir": "39780.00",
+     "texto_original": [
+      "4a Faixa",
+      "De 720.000,01 a 1.800.000,00",
+      "14,00%",
+      "39.780,00"
+     ]
+    },
+    {
+     "faixa": 5,
+     "receita_bruta_12m_de": "1800000.01",
+     "receita_bruta_12m_ate": "3600000.00",
+     "aliquota_nominal_percentual": "22.00",
+     "valor_a_deduzir": "183780.00",
+     "texto_original": [
+      "5a Faixa",
+      "De 1.800.000,01 a 3.600.000,00",
+      "22,00%",
+      "183.780,00"
+     ]
+    },
+    {
+     "faixa": 6,
+     "receita_bruta_12m_de": "3600000.01",
+     "receita_bruta_12m_ate": "4800000.00",
+     "aliquota_nominal_percentual": "33.00",
+     "valor_a_deduzir": "828000.00",
+     "texto_original": [
+      "6a Faixa",
+      "De 3.600.000,01 a 4.800.000,00",
+      "33,00%",
+      "828.000,00"
+     ]
+    }
+   ]
+  },
+  "V": {
+   "titulo": "Alíquotas e Partilha do Simples Nacional - Receitas decorrentes da prestação de serviços relacionados no § 5 o -I do art. 18 desta Lei Complementar",
+   "faixas": [
+    {
+     "faixa": 1,
+     "receita_bruta_12m_de": "0.00",
+     "receita_bruta_12m_ate": "180000.00",
+     "aliquota_nominal_percentual": "15.50",
+     "valor_a_deduzir": "0",
+     "texto_original": [
+      "1a Faixa",
+      "Até 180.000,00",
+      "15,50%",
+      "-"
+     ]
+    },
+    {
+     "faixa": 2,
+     "receita_bruta_12m_de": "180000.01",
+     "receita_bruta_12m_ate": "360000.00",
+     "aliquota_nominal_percentual": "18.00",
+     "valor_a_deduzir": "4500.00",
+     "texto_original": [
+      "2a Faixa",
+      "De 180.000,01 a 360.000,00",
+      "18,00%",
+      "4.500,00"
+     ]
+    },
+    {
+     "faixa": 3,
+     "receita_bruta_12m_de": "360000.01",
+     "receita_bruta_12m_ate": "720000.00",
+     "aliquota_nominal_percentual": "19.50",
+     "valor_a_deduzir": "9900.00",
+     "texto_original": [
+      "3a Faixa",
+      "De 360.000,01 a 720.000,00",
+      "19,50%",
+      "9.900,00"
+     ]
+    },
+    {
+     "faixa": 4,
+     "receita_bruta_12m_de": "720000.01",
+     "receita_bruta_12m_ate": "1800000.00",
+     "aliquota_nominal_percentual": "20.50",
+     "valor_a_deduzir": "17100.00",
+     "texto_original": [
+      "4a Faixa",
+      "De 720.000,01 a 1.800.000,00",
+      "20,50%",
+      "17.100,00"
+     ]
+    },
+    {
+     "faixa": 5,
+     "receita_bruta_12m_de": "1800000.01",
+     "receita_bruta_12m_ate": "3600000.00",
+     "aliquota_nominal_percentual": "23.00",
+     "valor_a_deduzir": "62100.00",
+     "texto_original": [
+      "5a Faixa",
+      "De 1.800.000,01 a 3.600.000,00",
+      "23,00%",
+      "62.100,00"
+     ]
+    },
+    {
+     "faixa": 6,
+     "receita_bruta_12m_de": "3600000.01",
+     "receita_bruta_12m_ate": "4800000.00",
+     "aliquota_nominal_percentual": "30.50",
+     "valor_a_deduzir": "540000.00",
+     "texto_original": [
+      "6a Faixa",
+      "De 3.600.000,01 a 4.800.000,00",
+      "30,50%",
+      "540.000,00"
+     ]
+    }
+   ]
+  }
+ }
+}
