@@ -38,6 +38,10 @@ CHAVES_PERMITIDAS = frozenset(
         # Sequência do evento fiscal (nSeqEvento): identificador público, como série e número. Sem ela a
         # trilha não distingue a primeira CC-e da terceira.
         "sequencia",
+        # Código oficial do evento (110111, 110110, 110001...) e o desfecho booleano. São identificadores
+        # públicos do leiaute, não dado de cliente: a trilha precisa deles para dizer QUAL evento foi registrado.
+        "tipo_evento",
+        "aceito",
     }
 )
 

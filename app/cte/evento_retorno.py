@@ -1,0 +1,89 @@
+"""Leitura do `retEventoCTe`: o evento foi registrado, duplicado ou recusado?
+
+O leiaute separa dois níveis, e confundir os dois é o erro clássico:
+
+- **lote**: `cStat 128` = "Lote de Evento Processado" — diz que o pedido foi processado, **não** que o evento
+  vale;
+- **evento**: `cStat 135` = "Evento registrado e vinculado ao CT-e" — esse sim é o registro;
+  `cStat 573` = "Duplicidade de evento" — já estava registrado, e tratar como falha faria o cliente reenviar
+  para sempre.
+
+`135` e `573` são sucesso, com significados diferentes; o resto é recusa, e o motivo vem no `xMotivo`.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from lxml import etree
+
+from app.nfe.validacao import ErroValidacaoNFe
+
+NS = "http://www.portalfiscal.inf.br/cte"
+CSTAT_REGISTRADO = {"135"}
+CSTAT_DUPLICADO = {"573"}
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoEventoCTe:
+    cstat: str
+    motivo: str | None
+    chave: str | None
+    tipo_evento: str | None
+    sequencia: str | None
+    protocolo: str | None
+    registrado: bool
+    duplicado: bool
+
+    @property
+    def aceito(self) -> bool:
+        """Registrado ou duplicado: nos dois casos o evento existe no autorizador."""
+        return self.registrado or self.duplicado
+
+
+def _raiz(dados: bytes | etree._Element) -> etree._Element:
+    if isinstance(dados, bytes):
+        if b"<!DOCTYPE" in dados.upper():
+            raise ErroValidacaoNFe("resposta com DOCTYPE: recusada (ADR-005)")
+        try:
+            raiz = etree.fromstring(dados)
+        except etree.XMLSyntaxError as exc:
+            raise ErroValidacaoNFe(f"resposta mal formada: {exc}") from exc
+    else:
+        raiz = dados
+
+    if raiz.tag == f"{{{NS}}}retEventoCTe":
+        return raiz
+    internos = raiz.xpath(".//cte:retEventoCTe", namespaces={"cte": NS})
+    if not internos:
+        raise ErroValidacaoNFe("resposta não é retEventoCTe")
+    return internos[0]
+
+
+def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoEventoCTe:
+    raiz = _raiz(dados)
+    ns = {"cte": NS}
+
+    def primeiro(caminho: str) -> str | None:
+        valores = raiz.xpath(f"{caminho}/text()", namespaces=ns)
+        return valores[0].strip() if valores else None
+
+    cstat = primeiro("./cte:infEvento/cte:cStat") or ""
+    return ResultadoEventoCTe(
+        cstat=cstat,
+        motivo=primeiro("./cte:infEvento/cte:xMotivo"),
+        chave=primeiro("./cte:infEvento/cte:chCTe"),
+        tipo_evento=primeiro("./cte:infEvento/cte:tpEvento"),
+        sequencia=primeiro("./cte:infEvento/cte:nSeqEvento"),
+        protocolo=primeiro("./cte:infEvento/cte:nProt"),
+        registrado=cstat in CSTAT_REGISTRADO,
+        duplicado=cstat in CSTAT_DUPLICADO,
+    )
+
+
+__all__ = [
+    "CSTAT_DUPLICADO",
+    "CSTAT_REGISTRADO",
+    "ResultadoEventoCTe",
+    "interpretar_retorno",
+]

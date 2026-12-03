@@ -12,12 +12,12 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 3 |
-| implementacao | `IMPLEMENTED` | 47 |
+| implementacao | `IMPLEMENTED` | 49 |
 | implementacao | `NOT_APPLICABLE` | 10 |
-| implementacao | `NOT_STARTED` | 42 |
+| implementacao | `NOT_STARTED` | 40 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 55 |
-| validacao | `TESTED_INTEGRATION` | 17 |
+| validacao | `NONE` | 53 |
+| validacao | `TESTED_INTEGRATION` | 19 |
 | validacao | `TESTED_LOCAL` | 24 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 1 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
@@ -127,8 +127,8 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | autorização assíncrona | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_rota_transportes_status.py`](../tests/test_rota_transportes_status.py) | status do serviço por UF é real (SVRS); consulta de chave não |
-| cancelamento | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| carta de correção | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| cancelamento | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_evento_rotas.py`](../tests/test_cte_evento_rotas.py) | evento 110111 com retEventoCTe 135/573; falta credenciamento para homologar (D2) |
+| carta de correção | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_evento_rotas.py`](../tests/test_cte_evento_rotas.py) | evento 110110 com xCondUso copiado do XSD; falta credenciamento para homologar (D2) |
 | inutilização | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | CT-e não tem manifestação do destinatário; tem desacordo e eventos próprios |
 | distribuição DF-e | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
