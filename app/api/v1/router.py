@@ -33,6 +33,7 @@ from app.api.v1 import (
     tenants,
     transportes,
     transportes_status,
+    tributario,
 )
 
 router = APIRouter()
@@ -55,6 +56,7 @@ router.include_router(nfe_danfe.router)
 router.include_router(nfe_documentos.router)
 router.include_router(nfe_eventos.router)
 router.include_router(nfe_inutilizacao.router)
+router.include_router(tributario.router)
 router.include_router(nfe_recibo.router)
 router.include_router(nfe_emissao.router)
 router.include_router(auditoria.router)

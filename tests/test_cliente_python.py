@@ -146,6 +146,28 @@ class TestRotas:
         assert transporte.ultima["url"].endswith("/v1/nfe/inutilizacao")
         assert b"numero_inicial" in transporte.ultima["corpo"]
 
+    def test_calcular_tributo_e_codigos(self) -> None:
+        transporte = TransporteFalso(corpo={"tributo": "ICMS", "valor": "180.00"})
+        cliente = _cliente(transporte)
+
+        assert cliente.calcular_tributo("ICMS", "1000.00", "18")["valor"] == "180.00"
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith("/v1/tributario/calcular")
+        assert b"aliquota" in transporte.ultima["corpo"]
+
+        cliente.codigos_fiscais("ICMS40")
+        assert transporte.ultima["url"].endswith("/v1/tributario/codigos/ICMS40?tag=CST")
+
+    def test_grupos_fiscais_devolve_lista(self) -> None:
+        """A rota devolve lista, não objeto: `_json` exige dicionário, então este caminho é próprio."""
+        transporte = TransporteFalso(corpo=b'["ICMS00", "ICMS40"]')
+        assert _cliente(transporte).grupos_fiscais() == ["ICMS00", "ICMS40"]
+
+    def test_grupos_fiscais_recusa_resposta_que_nao_e_lista(self) -> None:
+        transporte = TransporteFalso(corpo=b'{"itens": []}')
+        with pytest.raises(ErroDeRede, match="lista"):
+            _cliente(transporte).grupos_fiscais()
+
     def test_danfe_devolve_bytes_de_pdf(self) -> None:
         transporte = TransporteFalso(corpo=b"%PDF-1.7 conteudo")
         pdf = _cliente(transporte).danfe_nfe("5" * 44)
@@ -233,6 +255,9 @@ class TestCoberturaDeRotas:
             "/v1/nfe/{chave}/cancelar": "cancelar_nfe",
             "/v1/nfe/{chave}/carta-correcao": "carta_correcao_nfe",
             "/v1/nfe/inutilizacao": "inutilizar_numeracao",
+            "/v1/tributario/calcular": "calcular_tributo",
+            "/v1/tributario/codigos/{grupo}": "codigos_fiscais",
+            "/v1/tributario/grupos": "grupos_fiscais",
         }
 
     def test_toda_rota_de_nfe_tem_metodo(self) -> None:

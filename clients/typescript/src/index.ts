@@ -66,6 +66,18 @@ export interface NfeRecibo {
   chaves: string[];
 }
 
+/** Memória de cálculo devolvida pela API: valor, casas e o critério de arredondamento. */
+export interface CalculoTributo {
+  tributo: string;
+  base: string;
+  aliquota: string;
+  valor: string;
+  casas: number;
+  modo: string;
+  fonte_casas: string;
+  fonte_modo: string;
+}
+
 /** Desfecho de uma inutilização de numeração. `homologada` só é `true` com cStat 102. */
 export interface NfeInutilizacao {
   cuf: string;
@@ -578,6 +590,37 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ correcao }),
     });
+  }
+
+  /**
+   * `POST /v1/tributario/calcular` — aritmética com memória de cálculo.
+   *
+   * `aliquota` é **percentual**: `18` = 18%. A resposta traz `modo` e `fonte_*`.
+   */
+  calcularTributo(pedido: {
+    tributo: string;
+    base: string | number;
+    aliquota: string | number;
+  }): Promise<CalculoTributo> {
+    return this.pedir<CalculoTributo>("/v1/tributario/calcular", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        tributo: pedido.tributo,
+        base: String(pedido.base),
+        aliquota: String(pedido.aliquota),
+      }),
+    });
+  }
+
+  /** `GET /v1/tributario/codigos/{grupo}` — códigos oficiais do grupo. */
+  codigosFiscais(grupo: string, tag = "CST"): Promise<{ tag: string; grupo: string; codigos: string[] }> {
+    return this.pedir(`/v1/tributario/codigos/${encodeURIComponent(grupo)}?tag=${tag}`);
+  }
+
+  /** `GET /v1/tributario/grupos` — grupos de código disponíveis (lista). */
+  gruposFiscais(tag = "CST"): Promise<string[]> {
+    return this.pedir<string[]>(`/v1/tributario/grupos?tag=${tag}`);
   }
 
   /** `POST /v1/nfe/inutilizacao` — inutiliza faixa de numeração. `cStat 102` = homologada. */

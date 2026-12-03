@@ -178,6 +178,39 @@ class Cliente:
             raise ErroDeRede("resposta JSON não é um objeto")
         return dados
 
+    # --- tributário -----------------------------------------------------------------------------
+
+    def calcular_tributo(
+        self, tributo: str, base: str | float, aliquota: str | float
+    ) -> dict[str, Any]:
+        """`POST /v1/tributario/calcular` — aritmética com memória de cálculo.
+
+        `aliquota` é **percentual**: `18` significa 18%. A resposta traz `modo` e `fonte_*`: quem audita vê o
+        critério de arredondamento sem ler código.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                "/v1/tributario/calcular",
+                corpo={"tributo": tributo, "base": str(base), "aliquota": str(aliquota)},
+            )
+        )
+
+    def codigos_fiscais(self, grupo: str, tag: str = "CST") -> dict[str, Any]:
+        """`GET /v1/tributario/codigos/{grupo}` — códigos oficiais daquele grupo."""
+        return self._json(self._pedir("GET", f"/v1/tributario/codigos/{grupo}?tag={tag}"))
+
+    def grupos_fiscais(self, tag: str = "CST") -> list[str]:
+        """`GET /v1/tributario/grupos` — grupos de código disponíveis.
+
+        A rota devolve **lista**, não objeto: por isso não passa por `_json` (que exige dicionário).
+        """
+        resposta = self._pedir("GET", f"/v1/tributario/grupos?tag={tag}")
+        dados = json.loads(resposta.corpo.decode("utf-8"))
+        if not isinstance(dados, list):
+            raise ErroDeRede("a API respondeu sem lista de grupos")
+        return [str(item) for item in dados]
+
     # --- NF-e -----------------------------------------------------------------------------------
     def listar_documentos(
         self,
