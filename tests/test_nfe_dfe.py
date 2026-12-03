@@ -1,0 +1,255 @@
+"""Distribuição DF-e: pedido, retorno, descompressão e controle de NSU.
+
+O que se prova, e por que cada item importa:
+
+- **o pedido não é assinado**: o schema oficial não tem `ds:Signature`; a autenticação é o certificado no mTLS.
+  Assinar produziria XML inválido;
+- **NSU tem 15 dígitos com zeros à esquerda** (`pattern="[0-9]{15}"`): mandar `"0"` é recusado pelo XSD — foi o
+  que a validação mostrou na primeira tentativa;
+- **`cUFAutor` é código IBGE**, não sigla;
+- **`docZip` é base64 de gzip**: descomprimir é obrigatório, e dado corrompido é ignorado sem derrubar o lote;
+- **`cStat` 137/138/656** significam coisas diferentes: sem documento, com documento e consumo indevido (repetir
+  piora o bloqueio);
+- **`lacunas`** calcula o que faltou entre `ultNSU` e `maxNSU`, que é o que fecha NSU sem buraco.
+"""
+
+from __future__ import annotations
+
+import base64
+import gzip
+
+import pytest
+from app.nfe.dfe import (
+    CSTAT_COM_DOCUMENTO,
+    CSTAT_CONSUMO_INDEVIDO,
+    CSTAT_SEM_DOCUMENTO,
+    ResultadoDistDFe,
+    descomprimir_doc_zip,
+    interpretar_retorno,
+    lacunas,
+    montar_cons_chave,
+    montar_cons_nsu,
+    montar_dist_nsu,
+)
+from app.nfe.validacao import ErroValidacaoNFe
+from lxml import etree
+
+NS = "http://www.portalfiscal.inf.br/nfe"
+CNPJ = "11222333000181"
+CHAVE = "52261211222333000181550010000000011000000019"
+
+
+def retorno(
+    *,
+    cstat: str = "138",
+    ult_nsu: str = "000000000000010",
+    max_nsu: str = "000000000000010",
+    documentos: tuple[tuple[str, str, bytes], ...] = (),
+) -> bytes:
+    lote = ""
+    if documentos:
+        itens = "".join(
+            f'<docZip NSU="{nsu}" schema="{schema}">'
+            f"{base64.b64encode(gzip.compress(xml)).decode()}</docZip>"
+            for nsu, schema, xml in documentos
+        )
+        lote = f"<loteDistDFeInt>{itens}</loteDistDFeInt>"
+    return (
+        f'<retDistDFeInt xmlns="{NS}" versao="1.01"><tpAmb>2</tpAmb><verAplic>AN_1.0</verAplic>'
+        f"<cStat>{cstat}</cStat><xMotivo>Documento localizado</xMotivo>"
+        f"<dhResp>2026-12-03T10:00:00-03:00</dhResp><ultNSU>{ult_nsu}</ultNSU>"
+        f"<maxNSU>{max_nsu}</maxNSU>{lote}</retDistDFeInt>"
+    ).encode()
+
+
+class TestPedido:
+    def test_dist_nsu_passa_no_schema(self) -> None:
+        xml = montar_dist_nsu(cnpj=CNPJ, ult_nsu="10", uf="GO")
+        raiz = etree.fromstring(xml)
+        assert raiz.find(f"{{{NS}}}distNSU/{{{NS}}}ultNSU").text == "000000000000010"  # type: ignore[union-attr]
+
+    def test_nsu_vira_15_digitos(self) -> None:
+        """`pattern="[0-9]{15}"`: '0' cru é recusado pelo XSD, então o builder completa com zeros."""
+        assert b"000000000000000" in montar_dist_nsu(cnpj=CNPJ)
+
+    def test_nsu_grande_demais(self) -> None:
+        with pytest.raises(ErroValidacaoNFe, match="15 dígitos"):
+            montar_dist_nsu(cnpj=CNPJ, ult_nsu="1" * 16)
+
+    def test_nsu_nao_numerico(self) -> None:
+        with pytest.raises(ErroValidacaoNFe, match="15 dígitos"):
+            montar_cons_nsu(cnpj=CNPJ, nsu="abc")
+
+    def test_cufautor_e_codigo_ibge(self) -> None:
+        raiz = etree.fromstring(montar_dist_nsu(cnpj=CNPJ, uf="GO"))
+        assert raiz.find(f"{{{NS}}}cUFAutor").text == "52"  # type: ignore[union-attr]
+
+    def test_sem_uf_omite_cufautor(self) -> None:
+        raiz = etree.fromstring(montar_dist_nsu(cnpj=CNPJ))
+        assert raiz.find(f"{{{NS}}}cUFAutor") is None
+
+    def test_cnpj_invalido(self) -> None:
+        with pytest.raises(ErroValidacaoNFe, match="CNPJ"):
+            montar_dist_nsu(cnpj="123")
+
+    def test_ambiente_invalido(self) -> None:
+        with pytest.raises(ErroValidacaoNFe, match="ambiente"):
+            montar_dist_nsu(cnpj=CNPJ, ambiente="3")
+
+    def test_cons_nsu(self) -> None:
+        raiz = etree.fromstring(montar_cons_nsu(cnpj=CNPJ, nsu="42"))
+        assert raiz.find(f"{{{NS}}}consNSU/{{{NS}}}NSU").text == "000000000000042"  # type: ignore[union-attr]
+
+    def test_cons_chave(self) -> None:
+        raiz = etree.fromstring(montar_cons_chave(cnpj=CNPJ, chave=CHAVE))
+        assert raiz.find(f"{{{NS}}}consChNFe/{{{NS}}}chNFe").text == CHAVE  # type: ignore[union-attr]
+
+    def test_chave_invalida(self) -> None:
+        with pytest.raises(ErroValidacaoNFe, match="44 dígitos"):
+            montar_cons_chave(cnpj=CNPJ, chave="1")
+
+    def test_pedido_nao_tem_assinatura(self) -> None:
+        """O schema oficial não tem `ds:Signature`: a autenticação é o certificado no mTLS."""
+        assert b"Signature" not in montar_dist_nsu(cnpj=CNPJ)
+
+
+class TestValidacaoDoPedido:
+    def test_xml_invalido_e_recusado_pelo_schema(self) -> None:
+        from app.nfe.dfe import _validar
+
+        with pytest.raises(ErroValidacaoNFe, match="recusado pelo schema"):
+            _validar(b'<distDFeInt xmlns="http://www.portalfiscal.inf.br/nfe"/>')
+
+    def test_schema_ausente_avisa(self, tmp_path, monkeypatch) -> None:
+        import app.core.schemas as schemas
+        from app.nfe.dfe import _validar
+
+        monkeypatch.setattr(schemas, "raiz_schemas", lambda: tmp_path)
+        with pytest.raises(ErroValidacaoNFe, match="schema ausente"):
+            _validar(b"<distDFeInt/>")
+
+
+class TestDocZip:
+    def test_descomprime(self) -> None:
+        original = b"<resNFe/>"
+        assert descomprimir_doc_zip(base64.b64encode(gzip.compress(original)).decode()) == original
+
+    def test_base64_invalido(self) -> None:
+        with pytest.raises(ErroValidacaoNFe, match="base64"):
+            descomprimir_doc_zip("nao-e-base64!!")
+
+    def test_gzip_invalido(self) -> None:
+        with pytest.raises(ErroValidacaoNFe, match="gzip"):
+            descomprimir_doc_zip(base64.b64encode(b"nao e gzip").decode())
+
+
+class TestRetorno:
+    def test_com_documento(self) -> None:
+        resposta = interpretar_retorno(
+            retorno(documentos=(("000000000000010", "resNFe_v1.01.xsd", b"<resNFe/>"),))
+        )
+        assert resposta.cstat == CSTAT_COM_DOCUMENTO
+        assert resposta.tem_documento is True
+        assert resposta.documentos[0].nsu == "000000000000010"
+        assert resposta.documentos[0].schema == "resNFe_v1.01.xsd"
+        assert resposta.documentos[0].xml == b"<resNFe/>"
+
+    def test_sem_documento(self) -> None:
+        resposta = interpretar_retorno(
+            retorno(cstat=CSTAT_SEM_DOCUMENTO, ult_nsu="000000000000010")
+        )
+        assert resposta.tem_documento is False
+        assert resposta.ha_mais is False
+
+    def test_ha_mais_quando_ult_menor_que_max(self) -> None:
+        resposta = interpretar_retorno(
+            retorno(ult_nsu="000000000000010", max_nsu="000000000000020")
+        )
+        assert resposta.ha_mais is True
+
+    def test_consumo_indevido(self) -> None:
+        resposta = interpretar_retorno(retorno(cstat=CSTAT_CONSUMO_INDEVIDO))
+        assert resposta.consumo_indevido is True
+
+    def test_documento_corrompido_nao_derruba_o_lote(self) -> None:
+        """Um `docZip` ruim é ignorado; o resto do lote continua aproveitável."""
+        corpo = (
+            f'<retDistDFeInt xmlns="{NS}" versao="1.01"><tpAmb>2</tpAmb><verAplic>AN</verAplic>'
+            f"<cStat>138</cStat><xMotivo>ok</xMotivo><dhResp>2026-12-03T10:00:00-03:00</dhResp>"
+            "<ultNSU>000000000000002</ultNSU><maxNSU>000000000000002</maxNSU><loteDistDFeInt>"
+            '<docZip NSU="000000000000001" schema="resNFe_v1.01.xsd">nao-e-base64!!</docZip>'
+            f'<docZip NSU="000000000000002" schema="resNFe_v1.01.xsd">'
+            f"{base64.b64encode(gzip.compress(b'<resNFe/>')).decode()}</docZip>"
+            "</loteDistDFeInt></retDistDFeInt>"
+        ).encode()
+        resposta = interpretar_retorno(corpo)
+        assert len(resposta.documentos) == 1
+        assert resposta.documentos[0].nsu == "000000000000002"
+
+    def test_doczip_vazio_e_ignorado(self) -> None:
+        corpo = (
+            f'<retDistDFeInt xmlns="{NS}" versao="1.01"><tpAmb>2</tpAmb><verAplic>AN</verAplic>'
+            "<cStat>138</cStat><xMotivo>ok</xMotivo><dhResp>2026-12-03T10:00:00-03:00</dhResp>"
+            "<ultNSU>000000000000001</ultNSU><maxNSU>000000000000001</maxNSU><loteDistDFeInt>"
+            '<docZip NSU="000000000000001" schema="resNFe_v1.01.xsd">   </docZip>'
+            "</loteDistDFeInt></retDistDFeInt>"
+        ).encode()
+        assert interpretar_retorno(corpo).documentos == ()
+
+    def test_aceita_envelope_soap(self) -> None:
+        corpo = retorno().decode()
+        envelope = (
+            '<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+            f"{corpo}</soap:Body></soap:Envelope>"
+        ).encode()
+        assert interpretar_retorno(envelope).cstat == "138"
+
+    def test_aceita_elemento(self) -> None:
+        assert interpretar_retorno(etree.fromstring(retorno())).cstat == "138"
+
+    def test_resposta_que_nao_e_df_e(self) -> None:
+        with pytest.raises(ErroValidacaoNFe, match="retDistDFeInt"):
+            interpretar_retorno(b'<retConsSitNFe xmlns="http://www.portalfiscal.inf.br/nfe"/>')
+
+    def test_resposta_mal_formada(self) -> None:
+        with pytest.raises(ErroValidacaoNFe, match="mal formada"):
+            interpretar_retorno(b"<retDistDFeInt")
+
+    def test_doctype_recusado(self) -> None:
+        with pytest.raises(ErroValidacaoNFe, match="DOCTYPE"):
+            interpretar_retorno(
+                b'<!DOCTYPE x><retDistDFeInt xmlns="http://www.portalfiscal.inf.br/nfe"/>'
+            )
+
+    def test_nsu_nao_numerico_nao_quebra_ha_mais(self) -> None:
+        resposta = interpretar_retorno(retorno(ult_nsu="abc", max_nsu="def"))
+        assert resposta.ha_mais is False
+
+
+class TestLacunas:
+    def test_lacuna_entre_ult_e_max(self) -> None:
+        assert lacunas(
+            recebidos=("000000000000011",), ultimo_nsu="000000000000010", max_nsu="000000000000013"
+        ) == ("12", "13")
+
+    def test_sem_lacuna(self) -> None:
+        assert (
+            lacunas(
+                recebidos=("000000000000011", "000000000000012"),
+                ultimo_nsu="000000000000010",
+                max_nsu="000000000000012",
+            )
+            == ()
+        )
+
+    def test_nsu_invalido_devolve_vazio(self) -> None:
+        assert lacunas(recebidos=(), ultimo_nsu="x", max_nsu="y") == ()
+
+    def test_recebido_nao_numerico_e_ignorado(self) -> None:
+        assert lacunas(recebidos=("abc",), ultimo_nsu="0", max_nsu="2") == ("1", "2")
+
+
+class TestResultado:
+    def test_ha_mais_com_valor_invalido(self) -> None:
+        resultado = ResultadoDistDFe(cstat="138", motivo=None, ultimo_nsu="x", max_nsu="y")
+        assert resultado.ha_mais is False

@@ -1133,3 +1133,22 @@ nacional) e **2.021** dependentes de driver próprio (F9). A priorização usa p
 **Credenciamento por UF.** Só **GO** está `CONFERIDO`, com as páginas da SEFAZ-GO citadas no próprio JSON. As
 outras 26 UFs ficam `A_CONFIRMAR` e o onboarding mostra passo **genérico** — de propósito: UF sem roteiro
 conferido não recebe roteiro inventado.
+
+## 24. Distribuição DF-e: o que o schema diz (2026-12-03)
+
+Três fatos lidos no XSD oficial (`nfe-distdfe-1.01/distDFeInt_v1.01.xsd`), não em manual de terceiro:
+
+1. **o pedido não é assinado.** Não existe `ds:Signature` no `distDFeInt`; a autenticação é o certificado no
+   mTLS. Assinar o XML produziria documento inválido.
+2. **`NSU` tem 15 dígitos, com zeros à esquerda** (`TNSU` = `[0-9]{15}`). Enviar `"0"` é recusado pelo próprio
+   XSD — o valor é `000000000000000`. A validação contra o schema foi quem mostrou isso.
+3. **`cUFAutor` é código IBGE** (`TCodUfIBGE`), não sigla; é opcional.
+
+No retorno, `docZip` é **base64 de gzip** — descomprimir é obrigatório. O conteúdo pode ser `resNFe` (resumo),
+`procNFe` (nota inteira) ou `resEvento`.
+
+Semântica de `cStat` que muda o comportamento do cliente: **137** = nenhum documento localizado (não é erro),
+**138** = documento localizado, **656** = consumo indevido (repetir de imediato piora o bloqueio).
+
+Controle de NSU: guardar `ultNSU` e pedir `distNSU` com ele. **Lacuna** é `ultNSU` salvo < `ultNSU` devolvido sem
+todos os NSUs recebidos; fechar lacuna é `consNSU` com o NSU específico. `lacunas()` implementa esse cálculo.
