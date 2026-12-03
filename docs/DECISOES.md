@@ -296,6 +296,35 @@ dependência cujo comportamento apareça no contrato versionado.
 - Ignorar `components` no teste: enfraqueceria o contrato justamente onde ele protege o cliente.
 - Deixar `>=` e regenerar no CI: o arquivo versionado perderia sentido (seria sempre "o que o CI gerou hoje").
 
+
+## ADR-012 — Webhooks no padrão Standard Webhooks, com o formato próprio em depreciação
+
+**Data:** 2026-12-03 · **Status:** aceita
+
+**Contexto.** O formato de assinatura em uso foi **inventado aqui** (`X-Notasbr-Signature: t=...,v1=<hmac-hex>`,
+mensagem `"{t}.{corpo}"`) e estava marcado como `[INFERIDO]` no próprio módulo. Funciona, mas obriga cada
+integrador a escrever e manter o próprio verificador — e verificação de assinatura é justamente onde um erro
+passa despercebido até alguém forjar um evento.
+
+**Decisão.** Adotamos o **Standard Webhooks**: `webhook-id`/`webhook-timestamp`/`webhook-signature`, mensagem
+`"{id}.{timestamp}.{corpo}"`, assinatura `v1,<base64>`, segredo `whsec_<base64>`, tolerância de 300s e rotação
+com **janela de 72h** assinando com os dois segredos.
+
+Durante a transição o POST leva **os dois conjuntos de cabeçalhos**, e o legado será removido quando o DZ23
+migrar. `docs/WEBHOOKS.md` é o contrato publicado, com exemplo de verificação em Python sem biblioteca.
+
+**Consequências.**
+- Positivo: bibliotecas existentes verificam sem código nosso; menos chance de integração insegura.
+- Positivo: rotação deixa de derrubar a integração (72h de convivência) e o segredo antigo não fica válido para
+  sempre.
+- Negativo: dois formatos durante a transição; o legado precisa ser removido com data, não esquecido.
+- Invariante: **o segredo continua no cofre**, e o cabeçalho guardado na entrega passa a ser a assinatura do
+  padrão — o valor legado não é persistido.
+
+**Alternativas descartadas.**
+- Só o formato próprio: mantém o custo de integração e o risco de verificador errado em cada cliente.
+- Trocar sem convivência: quebraria o DZ23 no minuto do deploy.
+
 ## ADRs da plataforma (`docs/adr/`)
 
 A série acima (ADR-001 a ADR-007) é do **núcleo de auditoria XML** (`src/notasbr`) e usa numeração
