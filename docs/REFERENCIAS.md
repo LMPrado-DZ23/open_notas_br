@@ -1024,3 +1024,20 @@ acento), `xCorrecao` (15 a 1000), `xCondUso` com o texto literal do § 1º-A do 
 Consequência declarada: o envelope `envEvento_v1.00.xsd` usa `xs:any` em `detEvento`, então **ele não valida o
 detalhe**. O detalhe é construído a partir da tabela da MOC e testado campo a campo; a validação de forma do
 envelope continua sendo feita pelo schema oficial.
+
+## 19. Inutilização de numeração (2026-12-02)
+
+Mesma divisão dos eventos: estrutura pelo schema, campos pela MOC — e aqui os dois vieram de fontes diferentes.
+
+| O que | Fonte | Verificação |
+|---|---|---|
+| Campos (`xServ`, `cUF`, `ano`, `CNPJ`, `mod`, `serie`, `nNFIni`, `nNFFin`, `xJust` 15–255) | **MOC 7.0 §4.3.1** | PDF com sha256 `cf4d23d4…` |
+| `leiauteInutNFe` / `procInutNFe` v4.00 | pacote **010d v1.03** | uma das 26 entradas do ZIP `45ceefe4…` |
+| **`inutNFe_v4.00.xsd`** e **`retInutNFe_v4.00.xsd`** | portal da SVRS (`/Schemas/PRNFE/…`), servidos individualmente | 606 B `bdb5b01b…` e 623 B `f088a06d…` |
+
+O 010d **não traz** o elemento global `inutNFe`: ele só existe dentro de `TProcInutNFe`. Validar o pedido no
+`leiauteInutNFe` falhava com "no matching global declaration". O arquivo raiz foi baixado do mesmo portal que
+publica o MOC e está registrado no manifesto com hash.
+
+`Signature` é obrigatória em `inutNFe` (o schema exige), então a validação acontece **depois** de assinar —
+como na NF-e e nos eventos.

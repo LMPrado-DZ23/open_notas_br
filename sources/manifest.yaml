@@ -358,6 +358,36 @@ fontes:
       detalhe não é verificada por este schema. O ZIP completo está versionado para que a extração seja
       reproduzível.
 
+  - id: F-XSD-NFE-INUT-ROOT
+    requisito: [REQ-2]
+    orgao: receita-federal
+    titulo: "Schemas raiz de inutilização de NF-e (inutNFe e retInutNFe) 4.00"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/nfe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/Schemas/PRNFE/inutNFe_v4.00.xsd"
+    arquivo: sources/oficiais/nfe/inutNFe_v4.00.xsd
+    bytes: 606
+    sha256: bdb5b01bc77885756f4660bb14f120ae5f8853f962deb50fbf42c96df65b8f29
+    data_acesso: "2026-12-02"
+    versao_declarada: "4.00"
+    status_coleta: coletado
+    limitacao: >
+      O pacote 010d traz apenas `leiauteInutNFe` e `procInutNFe` (sem o elemento global `inutNFe`), então
+      validar o pedido nele falha com "no matching global declaration". Estes dois arquivos vieram do mesmo
+      portal, servidos individualmente; o par `retInutNFe` está no item seguinte.
+
+  - id: F-XSD-NFE-RETINUT-ROOT
+    requisito: [REQ-2]
+    orgao: receita-federal
+    titulo: "Schema raiz de retorno da inutilização (retInutNFe) 4.00"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/nfe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/Schemas/PRNFE/retInutNFe_v4.00.xsd"
+    arquivo: sources/oficiais/nfe/retInutNFe_v4.00.xsd
+    bytes: 623
+    sha256: f088a06df63d8b4e24a726b73ec3328cdb54a575a75351fbf4a9476934c9dafd
+    data_acesso: "2026-12-02"
+    versao_declarada: "4.00"
+    status_coleta: coletado
+
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"
