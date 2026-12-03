@@ -202,6 +202,15 @@ class TestRotas:
         transporte = TransporteFalso(corpo={"codigo": "PEDIDO_INVALIDO", "status": 422})
         assert _cliente(transporte).erro("PEDIDO_INVALIDO")["status"] == 422
 
+    def test_recebidos_dfe(self) -> None:
+        transporte = TransporteFalso(corpo={"total": 0, "documentos": []})
+        assert _cliente(transporte).recebidos_dfe(limite=5)["total"] == 0
+        assert "limite=5" in transporte.ultima["url"]
+
+    def test_controle_dfe(self) -> None:
+        transporte = TransporteFalso(corpo={"lacunas": []})
+        assert _cliente(transporte).controle_dfe()["lacunas"] == []
+
     def test_simular_documento(self) -> None:
         transporte = TransporteFalso(corpo={"total_documento": "299.72"})
         cliente = _cliente(transporte)
@@ -314,6 +323,8 @@ class TestCoberturaDeRotas:
             "/v1/cadastro/nfse/municipios": "municipios_nfse",
             "/v1/tributario/calcular": "calcular_tributo",
             "/v1/tributario/simular": "simular_documento",
+            "/v1/nfe/dfe/recebidos": "recebidos_dfe",
+            "/v1/nfe/dfe/controle": "controle_dfe",
             "/v1/tributario/codigos/{grupo}": "codigos_fiscais",
             "/v1/tributario/grupos": "grupos_fiscais",
         }
