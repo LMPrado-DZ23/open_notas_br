@@ -1,0 +1,253 @@
+"""Persistência do DF-e: sem duplicata sob reprocessamento e sem lacuna de NSU.
+
+Os dois critérios de aceite da F19 estão aqui:
+
+- **duplicata**: o mesmo lote gravado duas vezes não cria linha nova (nem estoura erro de `UNIQUE`);
+- **lacuna**: o controle segue o `ultNSU` devolvido pelo autorizador, e o que faltou entre ele e o `maxNSU`
+  aparece em `lacunas` para ser fechado com `consNSU`.
+
+Também se prova o que seria silencioso: `chave_do_xml` acha a chave quando o XML traz, e devolve `None` quando não
+traz — em vez de inventar uma.
+"""
+
+from __future__ import annotations
+
+import base64
+import gzip
+
+import pytest
+from app.db.models.invoice import DfeControle
+from app.db.models.tenant import Tenant
+from app.nfe.dfe import DocumentoDFe, ResultadoDistDFe, interpretar_retorno
+from app.nfe.dfe_repositorio import (
+    NSU_INICIAL,
+    chave_do_xml,
+    controle_do_tenant,
+    documentos_do_tenant,
+    guardar,
+)
+from sqlalchemy import select
+
+NS = "http://www.portalfiscal.inf.br/nfe"
+CHAVE = "52261211222333000181550010000000011000000019"
+
+
+def retorno(*, ult_nsu: str, max_nsu: str, documentos: tuple[tuple[str, bytes], ...] = ()) -> bytes:
+    lote = ""
+    if documentos:
+        itens = "".join(
+            f'<docZip NSU="{nsu}" schema="resNFe_v1.01.xsd">'
+            f"{base64.b64encode(gzip.compress(xml)).decode()}</docZip>"
+            for nsu, xml in documentos
+        )
+        lote = f"<loteDistDFeInt>{itens}</loteDistDFeInt>"
+    return (
+        f'<retDistDFeInt xmlns="{NS}" versao="1.01"><tpAmb>2</tpAmb><verAplic>AN</verAplic>'
+        f"<cStat>138</cStat><xMotivo>Documento localizado</xMotivo>"
+        f"<dhResp>2026-12-03T10:00:00-03:00</dhResp><ultNSU>{ult_nsu}</ultNSU>"
+        f"<maxNSU>{max_nsu}</maxNSU>{lote}</retDistDFeInt>"
+    ).encode()
+
+
+def res_nfe(chave: str = CHAVE) -> bytes:
+    return f'<resNFe xmlns="{NS}"><chNFe>{chave}</chNFe></resNFe>'.encode()
+
+
+async def _tenant(sessao_db) -> Tenant:
+    tenant = Tenant(
+        slug="dfe-teste", nome="DF-e Teste", api_key_prefix="dfe", api_key_hash="hash-dfe"
+    )
+    sessao_db.add(tenant)
+    await sessao_db.commit()
+    return tenant
+
+
+class TestControle:
+    async def test_cria_no_inicial(self, sessao_db) -> None:
+        tenant = await _tenant(sessao_db)
+        controle = await controle_do_tenant(sessao_db, tenant.id)
+        assert controle.ultimo_nsu == NSU_INICIAL
+        assert controle.max_nsu == NSU_INICIAL
+
+    async def test_reaproveita_o_existente(self, sessao_db) -> None:
+        tenant = await _tenant(sessao_db)
+        primeiro = await controle_do_tenant(sessao_db, tenant.id)
+        segundo = await controle_do_tenant(sessao_db, tenant.id)
+        assert primeiro.id == segundo.id
+
+
+class TestGuardar:
+    async def test_grava_documento_e_avanca_o_controle(self, sessao_db) -> None:
+        tenant = await _tenant(sessao_db)
+        resultado = interpretar_retorno(
+            retorno(
+                ult_nsu="000000000000001",
+                max_nsu="000000000000001",
+                documentos=(("000000000000001", res_nfe()),),
+            )
+        )
+
+        resumo = await guardar(sessao_db, tenant_id=tenant.id, resultado=resultado)
+
+        assert resumo.novos == 1
+        assert resumo.repetidos == 0
+        assert resumo.ultimo_nsu == "000000000000001"
+        assert resumo.ha_lacuna is False
+
+        documentos = await documentos_do_tenant(sessao_db, tenant.id)
+        assert len(documentos) == 1
+        assert documentos[0].chave == CHAVE
+
+    async def test_reprocessar_nao_duplica(self, sessao_db) -> None:
+        """O mesmo lote duas vezes: uma linha e um `repetido`, não erro de UNIQUE."""
+        tenant = await _tenant(sessao_db)
+        resultado = interpretar_retorno(
+            retorno(
+                ult_nsu="000000000000002",
+                max_nsu="000000000000002",
+                documentos=(("000000000000002", res_nfe()),),
+            )
+        )
+        await guardar(sessao_db, tenant_id=tenant.id, resultado=resultado)
+        resumo = await guardar(sessao_db, tenant_id=tenant.id, resultado=resultado)
+
+        assert resumo.novos == 0
+        assert resumo.repetidos == 1
+        assert len(await documentos_do_tenant(sessao_db, tenant.id)) == 1
+
+    async def test_lacuna_aparece_quando_autorizador_pula_nsu(self, sessao_db) -> None:
+        """`ultNSU` 3 com `maxNSU` 5 e sem os NSUs 4 e 5: a lacuna é dita, não escondida."""
+        tenant = await _tenant(sessao_db)
+        resultado = ResultadoDistDFe(
+            cstat="138",
+            motivo="ok",
+            ultimo_nsu="000000000000003",
+            max_nsu="000000000000005",
+            documentos=(DocumentoDFe(nsu="000000000000003", schema="resNFe", xml=res_nfe()),),
+        )
+
+        resumo = await guardar(sessao_db, tenant_id=tenant.id, resultado=resultado)
+
+        assert resumo.lacunas == ("4", "5")
+        assert resumo.ha_lacuna is True
+
+    async def test_controle_nao_recua(self, sessao_db) -> None:
+        """Resposta antiga (ultNSU menor) não faz o controle voltar."""
+        tenant = await _tenant(sessao_db)
+        await guardar(
+            sessao_db,
+            tenant_id=tenant.id,
+            resultado=ResultadoDistDFe(
+                cstat="138", motivo="ok", ultimo_nsu="000000000000010", max_nsu="000000000000010"
+            ),
+        )
+        resumo = await guardar(
+            sessao_db,
+            tenant_id=tenant.id,
+            resultado=ResultadoDistDFe(
+                cstat="137", motivo="sem", ultimo_nsu="000000000000004", max_nsu="000000000000004"
+            ),
+        )
+        assert resumo.ultimo_nsu == "000000000000010"
+        assert resumo.max_nsu == "000000000000010"
+
+    async def test_nsu_invalido_vira_inicial(self, sessao_db) -> None:
+        tenant = await _tenant(sessao_db)
+        resultado = ResultadoDistDFe(cstat="137", motivo="sem", ultimo_nsu="abc", max_nsu="xyz")
+        resumo = await guardar(sessao_db, tenant_id=tenant.id, resultado=resultado)
+        assert resumo.ultimo_nsu == NSU_INICIAL
+
+    async def test_documento_sem_chave_e_guardado_assim(self, sessao_db) -> None:
+        tenant = await _tenant(sessao_db)
+        resultado = interpretar_retorno(
+            retorno(
+                ult_nsu="000000000000007",
+                max_nsu="000000000000007",
+                documentos=(("000000000000007", f'<resNFe xmlns="{NS}"/>'.encode()),),
+            )
+        )
+        await guardar(sessao_db, tenant_id=tenant.id, resultado=resultado)
+        documentos = await documentos_do_tenant(sessao_db, tenant.id)
+        assert documentos[0].chave is None
+
+    async def test_isolamento_entre_tenants(self, sessao_db) -> None:
+        primeiro = await _tenant(sessao_db)
+        segundo = Tenant(
+            slug="dfe-outro", nome="Outro", api_key_prefix="out", api_key_hash="hash-out"
+        )
+        sessao_db.add(segundo)
+        await sessao_db.commit()
+
+        resultado = interpretar_retorno(
+            retorno(
+                ult_nsu="000000000000001",
+                max_nsu="000000000000001",
+                documentos=(("000000000000001", res_nfe()),),
+            )
+        )
+        await guardar(sessao_db, tenant_id=primeiro.id, resultado=resultado)
+
+        assert await documentos_do_tenant(sessao_db, segundo.id) == []
+        controle = await sessao_db.scalar(
+            select(DfeControle).where(DfeControle.tenant_id == segundo.id)
+        )
+        assert controle is None
+
+
+class TestChaveDoXml:
+    def test_acha_chave(self) -> None:
+        assert chave_do_xml(res_nfe()) == CHAVE
+
+    def test_acha_chave_de_evento(self) -> None:
+        xml = f'<resEvento xmlns="{NS}"><chNFe>{CHAVE}</chNFe></resEvento>'.encode()
+        assert chave_do_xml(xml) == CHAVE
+
+    def test_sem_chave(self) -> None:
+        assert chave_do_xml(f'<resNFe xmlns="{NS}"/>'.encode()) is None
+
+    def test_xml_invalido(self) -> None:
+        assert chave_do_xml(b"<resNFe") is None
+
+    def test_chave_com_tamanho_errado(self) -> None:
+        assert chave_do_xml(f'<resNFe xmlns="{NS}"><chNFe>123</chNFe></resNFe>'.encode()) is None
+
+
+class TestListagem:
+    async def test_ordena_do_maior_nsu(self, sessao_db) -> None:
+        tenant = await _tenant(sessao_db)
+        resultado = interpretar_retorno(
+            retorno(
+                ult_nsu="000000000000002",
+                max_nsu="000000000000002",
+                documentos=(
+                    ("000000000000001", res_nfe()),
+                    ("000000000000002", res_nfe()),
+                ),
+            )
+        )
+        await guardar(sessao_db, tenant_id=tenant.id, resultado=resultado)
+        documentos = await documentos_do_tenant(sessao_db, tenant.id)
+        assert [documento.nsu for documento in documentos] == [
+            "000000000000002",
+            "000000000000001",
+        ]
+
+    async def test_limite(self, sessao_db) -> None:
+        tenant = await _tenant(sessao_db)
+        resultado = interpretar_retorno(
+            retorno(
+                ult_nsu="000000000000003",
+                max_nsu="000000000000003",
+                documentos=tuple((f"00000000000000{indice}", res_nfe()) for indice in (1, 2, 3)),
+            )
+        )
+        await guardar(sessao_db, tenant_id=tenant.id, resultado=resultado)
+        assert len(await documentos_do_tenant(sessao_db, tenant.id, limite=2)) == 2
+
+
+@pytest.mark.parametrize("nsu", ["1", "000000000000001"])
+def test_normalizacao_aceita_variacoes(nsu: str) -> None:
+    """NSU curto é completado com zeros: a chave única do banco usa sempre 15 dígitos."""
+    from app.nfe.dfe_repositorio import _normalizar
+
+    assert _normalizar(nsu) == "000000000000001"

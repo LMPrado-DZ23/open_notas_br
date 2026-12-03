@@ -2537,6 +2537,16 @@ nao_encontrado:
     onde_procurei:
       - "páginas de documentação técnica da NFS-e"
     resultado: "não localizado nesta execução"
+  - requisito: REQ-19
+    procurado: "WSDL oficial do servico NFeDistribuicaoDFe (namespace, operacao e wrapper SOAP)"
+    onde_procurei:
+      - "https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx?WSDL (403 no PowerShell/IPv4)"
+    resultado: >
+      O portal do Ambiente Nacional respondeu HTTP 403 tanto em requisicao simples quanto com User-Agent de
+      navegador e sessao de cookies. Sem o WSDL nao ha fonte oficial para o namespace do servico nem para o
+      nome do elemento de dados, e inventar isso violaria a regra A4. O pedido e o retorno do distDFeInt JA
+      estao implementados e validados pelo XSD (app/nfe/dfe.py); o que falta e apenas o envelope SOAP.
+    encaminhamento: "D27 em DEPENDENCIAS-DO-DONO: WSDL do NFeDistribuicaoDFe (ou captura de um POST valido)."
   - requisito: REQ-11
     procurado: "tabela oficial de aliquotas do Simples Nacional COM parcela a deduzir (Anexos I a V)"
     onde_procurei:

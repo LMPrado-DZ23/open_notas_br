@@ -312,3 +312,55 @@ class NfeInutilizacao(Base, MixinId):
         ),
         Index("ix_nfe_inutilizacoes_tenant", "tenant_id", "created_at"),
     )
+
+
+class DfeDocumento(Base, MixinId, MixinTimestamps):
+    """Documento recebido por distribuição DF-e (resumo, nota inteira ou evento).
+
+    `UNIQUE (tenant_id, nsu)` é a regra de "sem duplicata sob reprocessamento": pedir o mesmo intervalo duas
+    vezes é o comportamento normal do DF-e, e sem a restrição o banco acumularia a mesma nota várias vezes.
+    """
+
+    __tablename__ = "dfe_documentos"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    #: NSU com 15 dígitos, como vem no `docZip` (`[0-9]{15}` no leiaute).
+    nsu: Mapped[str] = mapped_column(String(15), nullable=False)
+    #: `resNFe`, `procNFe`, `resEvento` — o `schema` declarado no `docZip`.
+    schema: Mapped[str] = mapped_column(String(40), nullable=False)
+    chave: Mapped[str | None] = mapped_column(String(44))
+    xml: Mapped[str] = mapped_column(Text, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "nsu", name="uq_dfe_documentos_tenant_nsu"),
+        Index("ix_dfe_documentos_tenant_chave", "tenant_id", "chave"),
+    )
+
+
+class DfeControle(Base, MixinId, MixinTimestamps):
+    """Último NSU conhecido por tenant — é o que evita lacuna e repetição.
+
+    Uma linha por tenant. `ultimo_nsu` é o que o autorizador devolveu em `ultNSU`, não "o maior que chegou":
+    quando o autorizador devolve menos do que entregou, a diferença é justamente a lacuna a fechar com
+    `consNSU`.
+    """
+
+    __tablename__ = "dfe_controle"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    ultimo_nsu: Mapped[str] = mapped_column(
+        String(15), nullable=False, server_default="000000000000000"
+    )
+    max_nsu: Mapped[str] = mapped_column(
+        String(15), nullable=False, server_default="000000000000000"
+    )
+
+    __table_args__ = (UniqueConstraint("tenant_id", name="uq_dfe_controle_tenant"),)

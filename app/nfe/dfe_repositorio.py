@@ -1,0 +1,165 @@
+"""Persistência do DF-e: guardar documento recebido sem duplicar, e controlar o NSU.
+
+Duas regras do aceite de F19 dependem deste módulo:
+
+1. **sem duplicata sob reprocessamento** — pedir o mesmo intervalo de NSU duas vezes é comportamento normal do
+   autorizador, e o `UNIQUE (tenant_id, nsu)` faz o banco recusar a segunda cópia. A inserção é idempotente:
+   reprocessar não duplica nem falha;
+2. **sem lacuna** — `ultNSU` gravado é o que o autorizador devolveu, não "o maior NSU que chegou". É com ele que
+   a próxima consulta continua, e é a diferença entre ele e o `maxNSU` que revela o que faltou.
+
+O módulo não fala com a rede: recebe `ResultadoDistDFe` já interpretado. Isso o torna testável sem autorizador e
+mantém a fronteira de responsabilidade clara.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models.invoice import DfeControle, DfeDocumento
+from app.nfe.dfe import ResultadoDistDFe, lacunas
+
+NSU_INICIAL = "000000000000000"
+
+
+@dataclass(frozen=True, slots=True)
+class ResumoPersistencia:
+    """O que entrou, o que já existia e o que ficou devendo."""
+
+    novos: int
+    repetidos: int
+    ultimo_nsu: str
+    max_nsu: str
+    lacunas: tuple[str, ...]
+
+    @property
+    def ha_lacuna(self) -> bool:
+        return bool(self.lacunas)
+
+
+def _normalizar(nsu: str) -> str:
+    """NSU sempre com 15 dígitos, como o leiaute exige; vazio/ inválido vira o inicial."""
+    if not nsu.isdigit():
+        return NSU_INICIAL
+    return nsu.zfill(15)
+
+
+async def controle_do_tenant(db: AsyncSession, tenant_id: uuid.UUID) -> DfeControle:
+    """Controle do tenant, criado no inicial se ainda não existir (sem exigir passo de onboarding)."""
+    controle = await db.scalar(select(DfeControle).where(DfeControle.tenant_id == tenant_id))
+    if controle is not None:
+        return controle
+    controle = DfeControle(tenant_id=tenant_id, ultimo_nsu=NSU_INICIAL, max_nsu=NSU_INICIAL)
+    db.add(controle)
+    await db.flush()
+    return controle
+
+
+def chave_do_xml(xml: bytes) -> str | None:
+    """Extrai a chave de acesso do XML recebido, quando ele traz uma.
+
+    `resEvento` traz `chNFe`, `resNFe`/`procNFe` trazem `chNFe` ou `chave`; quando não há, o documento é
+    guardado sem chave em vez de inventar uma.
+    """
+    from lxml import etree
+
+    try:
+        raiz = etree.fromstring(xml, etree.XMLParser(resolve_entities=False, no_network=True))
+    except etree.XMLSyntaxError:
+        return None
+    for candidato in raiz.iter():
+        nome = etree.QName(candidato).localname
+        if nome in {"chNFe", "chCTe", "chave"} and candidato.text:
+            valor = candidato.text.strip()
+            if len(valor) == 44 and valor.isdigit():
+                return valor
+    return None
+
+
+async def guardar(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    resultado: ResultadoDistDFe,
+) -> ResumoPersistencia:
+    """Grava os documentos do lote e atualiza o controle — idempotente por NSU."""
+    controle = await controle_do_tenant(db, tenant_id)
+    recebidos = tuple(documento.nsu for documento in resultado.documentos)
+
+    existentes = set(
+        (
+            await db.execute(
+                select(DfeDocumento.nsu).where(
+                    DfeDocumento.tenant_id == tenant_id,
+                    DfeDocumento.nsu.in_([_normalizar(nsu) for nsu in recebidos] or [NSU_INICIAL]),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    novos = 0
+    repetidos = 0
+    for documento in resultado.documentos:
+        nsu = _normalizar(documento.nsu)
+        if nsu in existentes:
+            repetidos += 1
+            continue
+        db.add(
+            DfeDocumento(
+                tenant_id=tenant_id,
+                nsu=nsu,
+                schema=documento.schema or "desconhecido",
+                chave=chave_do_xml(documento.xml),
+                xml=documento.xml.decode("utf-8", errors="replace"),
+            )
+        )
+        novos += 1
+
+    # O controle segue o que o autorizador disse; nunca "avança" para um NSU que não veio.
+    if int(_normalizar(resultado.ultimo_nsu)) >= int(controle.ultimo_nsu):
+        controle.ultimo_nsu = _normalizar(resultado.ultimo_nsu)
+    if int(_normalizar(resultado.max_nsu)) >= int(controle.max_nsu):
+        controle.max_nsu = _normalizar(resultado.max_nsu)
+
+    faltando = lacunas(
+        recebidos=recebidos,
+        ultimo_nsu=controle.ultimo_nsu,
+        max_nsu=controle.max_nsu,
+    )
+    await db.flush()
+    return ResumoPersistencia(
+        novos=novos,
+        repetidos=repetidos,
+        ultimo_nsu=controle.ultimo_nsu,
+        max_nsu=controle.max_nsu,
+        lacunas=faltando,
+    )
+
+
+async def documentos_do_tenant(
+    db: AsyncSession, tenant_id: uuid.UUID, *, limite: int = 50
+) -> list[DfeDocumento]:
+    """Documentos recebidos, do NSU mais recente para o mais antigo."""
+    resultado = await db.execute(
+        select(DfeDocumento)
+        .where(DfeDocumento.tenant_id == tenant_id)
+        .order_by(DfeDocumento.nsu.desc())
+        .limit(limite)
+    )
+    return list(resultado.scalars().all())
+
+
+__all__ = [
+    "NSU_INICIAL",
+    "ResumoPersistencia",
+    "chave_do_xml",
+    "controle_do_tenant",
+    "documentos_do_tenant",
+    "guardar",
+]
