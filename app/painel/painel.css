@@ -252,3 +252,12 @@ a[aria-disabled="true"] { color: var(--tinta-suave); pointer-events: none; text-
     color: var(--tinta-suave);
   }
 }
+
+.coluna { display: flex; flex-direction: column; gap: 0.75rem; max-width: 46rem; }
+/* Em coluna, `flex-basis` de `.campo.largo` viraria ALTURA e abriria buraco entre os campos. */
+.coluna .campo,
+.coluna .campo.largo { flex: 0 0 auto; }
+.acoes { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+@media (max-width: 40rem) {
+  .acoes { flex-direction: column; }
+}
