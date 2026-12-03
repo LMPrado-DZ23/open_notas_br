@@ -272,6 +272,30 @@ representações (DANFE/DACTE/DAMDFE/DANFSe), armazenamento fiscal e regras por 
 - Embutir o motor dentro do DZ23 como biblioteca: acoplaria o ciclo fiscal ao ciclo do ERP, e o motor precisa
   sobreviver a mudanças de produto do ERP.
 
+
+## ADR-011 — FastAPI fixado em versão exata por causa do contrato OpenAPI versionado
+
+**Data:** 2026-12-03 · **Status:** aceita
+
+**Contexto.** O repositório versiona `openapi.json` e o gate compara com o que é gerado. O CI instalou
+`fastapi 0.165.1` enquanto o ambiente local tinha `0.165.0`, e **um patch mudou o schema** `HTTPValidationError`
+/ `ValidationError`. Resultado: PR verde local e vermelho no CI, com a mensagem "openapi.json divergiu nos
+schemas". O código estava certo; a dependência é que não era reproduzível.
+
+**Decisão.** `fastapi` fica em versão **exata** (`==`) no extra `app`. A mesma lógica vale para qualquer
+dependência cujo comportamento apareça no contrato versionado.
+
+**Consequências.**
+- Positivo: o teste de contrato volta a significar algo — se ele falha, é o nosso código que mudou.
+- Positivo: subir versão vira PR explícito, com `openapi.json` regenerado e diff revisado; um patch que quebre
+  schema aparece como mudança visível, não como falha intermitente.
+- Negativo: atualização deixa de ser automática; correção de segurança exige PR — custo aceito para um contrato
+  que o DZ23 consome.
+
+**Alternativas descartadas.**
+- Ignorar `components` no teste: enfraqueceria o contrato justamente onde ele protege o cliente.
+- Deixar `>=` e regenerar no CI: o arquivo versionado perderia sentido (seria sempre "o que o CI gerou hoje").
+
 ## ADRs da plataforma (`docs/adr/`)
 
 A série acima (ADR-001 a ADR-007) é do **núcleo de auditoria XML** (`src/notasbr`) e usa numeração
