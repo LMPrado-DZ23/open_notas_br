@@ -2514,6 +2514,78 @@ fontes:
     tipo: "Markdown derivado"
     status_coleta: coletado
 
+  - id: F-NFE-PORTAL-WEBSERVICES
+    titulo: Portal Nacional da NF-e - pagina de Web Services (lista oficial de endpoints por UF e AN)
+    orgao: Portal Nacional da NF-e (Ministerio da Fazenda)
+    requisito: REQ-19
+    url_pagina: https://www.nfe.fazenda.gov.br/portal/webservices.aspx
+    url_arquivo: https://www.nfe.fazenda.gov.br/portal/webservices.aspx
+    arquivo: sources/oficiais/insumos-2026-12-03/nfe-portal-webservices.aspx
+    bytes: 56006
+    sha256: 76f9367ed11500ab633e7ed66a8fe65bebda52403786967775bade40ae9e9578
+    versao_declarada: >-
+      pagina vigente em 2026-12-03
+    status_coleta: >-
+      COLETADO
+    conteudo: >-
+      Lista oficial: secao 'Ambiente Nacional - (AN)' traz NFeDistribuicaoDFe 1.00 em https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx e RecepcaoEvento 4.00 em https://www.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx
+    limitacao: >-
+      Traz o endpoint de PRODUCAO do AN; nao traz o de homologacao nem o WSDL (o .asmx?WSDL responde 403 a cliente automatizado). O namespace e o wrapper SOAP nao estao nesta pagina.
+    data_acesso: '2026-12-03'
+  - id: F-SP-PORTAL-URL-WEBSERVICES
+    titulo: Portal da Fazenda de SP - URL dos Web Services da NF-e (lista oficial por UF)
+    orgao: Secretaria da Fazenda do Estado de Sao Paulo
+    requisito: REQ-19
+    url_pagina: https://portal.fazenda.sp.gov.br/servicos/nfe/Paginas/URL-WEBSERVICES.aspx
+    url_arquivo: https://portal.fazenda.sp.gov.br/servicos/nfe/Paginas/URL-WEBSERVICES.aspx
+    arquivo: sources/oficiais/insumos-2026-12-03/sp-portal-url-webservices.aspx
+    bytes: 115279
+    sha256: 4b65ab0c9eff746da0c2e9022aee29e6d6ac9cf6d98de7bc9585cff99296c998
+    versao_declarada: >-
+      pagina vigente em 2026-12-03
+    status_coleta: >-
+      COLETADO
+    conteudo: >-
+      Lista de URLs por UF; corrobora os hosts de autorizacao usados por SP e SVRS.
+    limitacao: >-
+      Nao cobre o Ambiente Nacional DC-e em detalhe nem publica WSDL.
+    data_acesso: '2026-12-03'
+  - id: T-NFEPHP-DISTDFE-DOC
+    titulo: NFePHP sped-nfe - documentacao do metodo DistDFe (envelope e resposta)
+    orgao: nfephp-org (codigo aberto, LGPL-3.0)
+    requisito: REQ-19
+    url_pagina: https://github.com/nfephp-org/sped-nfe/blob/master/docs/metodos/DistDFe.md
+    url_arquivo: https://raw.githubusercontent.com/nfephp-org/sped-nfe/master/docs/metodos/DistDFe.md
+    arquivo: sources/terceiros/dfe-referencias/nfephp-DistDFe.md
+    bytes: 74402
+    sha256: c5a9a64a72a821a2752eb57fd9479a566e930a229fb3209e22a8d653d96a76a7
+    versao_declarada: >-
+      branch master em 2026-12-03
+    status_coleta: >-
+      COLETADO
+    conteudo: >-
+      Mostra o envelope com nfeDistDFeInteresse (namespace http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribuicaoDFe) contendo nfeDadosMsg, e a resposta nfeDistDFeInteresseResponse/nfeDistDFeInteresseResult.
+    limitacao: >-
+      REFERENCIA DE TERCEIRO, nao contrato oficial: descreve o que a biblioteca faz, sem WSDL. Concorda com a Zeus DFe.NET.
+    data_acesso: '2026-12-03'
+  - id: T-ZEUS-DFE-NFE-DISTDFE
+    titulo: Zeus DFe.NET - NfeDistDFeInteresse.cs (classe de servico do DF-e)
+    orgao: ZeusAutomacao (codigo aberto)
+    requisito: REQ-19
+    url_pagina: https://github.com/ZeusAutomacao/DFe.NET/blob/master/NFe.Wsdl/DistribuicaoDFe/NfeDistDFeInteresse.cs
+    url_arquivo: https://raw.githubusercontent.com/ZeusAutomacao/DFe.NET/master/NFe.Wsdl/DistribuicaoDFe/NfeDistDFeInteresse.cs
+    arquivo: sources/terceiros/dfe-referencias/zeus-NfeDistDFeInteresse.cs
+    bytes: 4415
+    sha256: 41acf9c2ac36fd789bab7135e2caad937ee345cabe0a5685ac248601a2b40cbd
+    versao_declarada: >-
+      branch master em 2026-12-03
+    status_coleta: >-
+      COLETADO
+    conteudo: >-
+      SoapDocumentMethod('.../NFeDistribuicaoDFe/nfeDistDFeInteresse'), RequestNamespace .../NFeDistribuicaoDFe, metodo Execute([XmlElement(Namespace=.../NFeDistribuicaoDFe)] XmlNode nfeDadosMsg)
+    limitacao: >-
+      REFERENCIA DE TERCEIRO. Fornece a SOAPAction e o namespace que o WSDL oficial daria.
+    data_acesso: '2026-12-03'
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"

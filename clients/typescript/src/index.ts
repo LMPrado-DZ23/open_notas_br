@@ -102,6 +102,18 @@ export interface MunicipioNfse {
   inicio_vigencia: string;
 }
 
+/** Resultado de uma manifestação registrada. */
+export interface ManifestacaoRegistrada {
+  chave: string;
+  tipo_evento: string;
+  descricao: string;
+  sequencia: number;
+  cstat: string;
+  motivo: string | null;
+  protocolo: string | null;
+  ja_estava_registrada: boolean;
+}
+
 /** Documento recebido por distribuição DF-e. */
 export interface DocumentoRecebido {
   nsu: string;
@@ -692,6 +704,39 @@ export class ClienteNotas {
     return this.pedir<MunicipioNfse[]>(
       `/v1/cadastro/nfse/municipios?uf=${encodeURIComponent(uf)}&limite=${limite}`,
     );
+  }
+
+  /**
+   * `POST /v1/nfe/{chave}/manifestar` — manifestação do destinatário.
+   *
+   * `210200` confirmação, `210210` **ciência**, `210220` desconhecimento, `210240` não realizada. `justificativa`
+   * é obrigatória só nos dois últimos.
+   */
+  manifestar(
+    chave: string,
+    pedido: { tipo: "210200" | "210210" | "210220" | "210240"; justificativa?: string; ambiente?: "1" | "2" },
+  ): Promise<ManifestacaoRegistrada> {
+    return this.pedir<ManifestacaoRegistrada>(`/v1/nfe/${chave}/manifestar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v1/nfe/{chave}/manifestacoes` — histórico do que já foi registrado. */
+  manifestacoes(chave: string): Promise<{
+    chave: string;
+    manifestacoes: Array<{
+      chave: string;
+      tipo_evento: string;
+      sequencia: number;
+      cstat: string;
+      motivo: string | null;
+      protocolo: string | null;
+      registrada_em: string;
+    }>;
+  }> {
+    return this.pedir(`/v1/nfe/${chave}/manifestacoes`);
   }
 
   /**

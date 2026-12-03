@@ -13,6 +13,7 @@
 | `0018` | Eventos de NF-e (`nfe_eventos`): cancelamento e carta de correção vinculados ao documento | `feat/f2-eventos-transmissao` | DSH | 2026-12-02 |
 | `0019` | Inutilizações de numeração (`nfe_inutilizacoes`) com faixa única por emitente/série | `feat/f2-inutilizacao-rota` | DSH | 2026-12-02 |
 | `0020` | DF-e recebidos (`dfe_documentos`, único por tenant+NSU) e controle de NSU (`dfe_controle`) | `feat/f19-dfe-persistencia` |
+| `0021` | Manifestações do destinatário (`nfe_manifestacoes`), únicas por tenant+chave+tipo+sequência | `feat/f19-manifestacao-rota` |
 
 ## Convenções
 

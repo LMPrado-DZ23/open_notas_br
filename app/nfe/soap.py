@@ -37,11 +37,17 @@ def envelopar(
     ns_servico: str | None = None,
     soap_versao: str = "1.2",
     elemento_dados: str | None = None,
+    elemento_servico: str | None = None,
 ) -> bytes:
     """Embrulha o XML fiscal num envelope SOAP 1.1 ou 1.2.
 
     O `versao` fica no documento fiscal, não no envelope: o envelope SOAP 1.2 não tem
     atributo de versão de leiaute.
+
+    `elemento_servico` existe para o serviço de **dois níveis**: o `NFeDistribuicaoDFe` espera
+    `nfeDistDFeInteresse` *contendo* `nfeDadosMsg` (não `nfeDadosMsg` direto no `Body`). A estrutura vem de duas
+    implementações independentes (NFePHP e Zeus DFe.NET) que concordam entre si — ver
+    `docs/INVESTIGACAO-WSDL-DFE.md`; não é chute.
     """
     try:
         dados = etree.fromstring(xml_fiscal)
@@ -59,8 +65,14 @@ def envelopar(
     # O nome do wrapper é do WSDL do serviço, não do leiaute: NF-e usa `nfeDadosMsg` e CT-e usa
     # `cteDadosMsg`. Medido: com o nome de NF-e no serviço de CT-e, a SEFAZ responde 243
     # "XML Mal Formado"; com o nome certo, 107 "Serviço em Operação".
+    alvo = corpo
+    if elemento_servico:
+        # Namespace **padrão** no wrapper externo, como no envelope de referência do NFePHP: com prefixo `ns0` a
+        # estrutura é equivalente, mas o serviço do AN é antigo (ASMX) e o formato sem prefixo é o documentado.
+        ns = ns_servico or NS_NFE
+        alvo = etree.SubElement(corpo, f"{{{ns}}}{elemento_servico}", nsmap={None: ns})
     dados_msg = etree.SubElement(
-        corpo, f"{{{ns_servico or NS_NFE}}}{elemento_dados or ELEMENTO_DADOS}"
+        alvo, f"{{{ns_servico or NS_NFE}}}{elemento_dados or ELEMENTO_DADOS}"
     )
     dados_msg.append(dados)
 

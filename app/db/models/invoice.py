@@ -364,3 +364,40 @@ class DfeControle(Base, MixinId, MixinTimestamps):
     )
 
     __table_args__ = (UniqueConstraint("tenant_id", name="uq_dfe_controle_tenant"),)
+
+
+class NfeManifestacao(Base, MixinId, MixinTimestamps):
+    """Manifestação do destinatário (210200, 210210, 210220, 210240) sobre NF-e de terceiro.
+
+    Tabela própria, e não `nfe_eventos`, por um motivo concreto: `nfe_eventos.fiscal_document_id` é
+    **NOT NULL** e aponta para documento emitido **por nós**. Manifestação é sobre nota **recebida** — criar um
+    `fiscal_document` falso para caber ali seria mentir sobre a origem do documento.
+
+    `UNIQUE (tenant_id, chave, tipo_evento, sequencia)` impede registrar duas vezes a mesma manifestação sob
+    reprocessamento.
+    """
+
+    __tablename__ = "nfe_manifestacoes"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    chave: Mapped[str] = mapped_column(String(44), nullable=False)
+    #: Código oficial (`210200` confirmação, `210210` ciência, `210220` desconhecimento, `210240` não realizada).
+    tipo_evento: Mapped[str] = mapped_column(String(6), nullable=False)
+    sequencia: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    ambiente: Mapped[str] = mapped_column(String(1), nullable=False, default="2")
+    cstat: Mapped[str] = mapped_column(String(4), nullable=False)
+    motivo: Mapped[str | None] = mapped_column(Text)
+    protocolo: Mapped[str | None] = mapped_column(String(20))
+    #: Evento assinado, como foi enviado — é o que prova o que pedimos.
+    xml_evento: Mapped[str] = mapped_column(Text, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "chave", "tipo_evento", "sequencia", name="uq_nfe_manifestacoes_evento"
+        ),
+        Index("ix_nfe_manifestacoes_tenant_chave", "tenant_id", "chave"),
+    )

@@ -248,6 +248,29 @@ class Cliente:
             )
         )
 
+    def manifestar(
+        self,
+        chave: str,
+        *,
+        tipo: str,
+        justificativa: str | None = None,
+        ambiente: str = "2",
+    ) -> dict[str, Any]:
+        """`POST /v1/nfe/{chave}/manifestar` — manifestação do destinatário.
+
+        `tipo`: `210200` confirmação, `210210` ciência, `210220` desconhecimento, `210240` não realizada.
+        **Atenção:** ciência é **210210** (o XSD oficial é a fonte); `justificativa` é obrigatória só em 210220 e
+        210240.
+        """
+        corpo: dict[str, Any] = {"tipo": tipo, "ambiente": ambiente}
+        if justificativa is not None:
+            corpo["justificativa"] = justificativa
+        return self._json(self._pedir("POST", f"/v1/nfe/{chave}/manifestar", corpo=corpo))
+
+    def manifestacoes(self, chave: str) -> dict[str, Any]:
+        """`GET /v1/nfe/{chave}/manifestacoes` — histórico do que já foi registrado."""
+        return self._json(self._pedir("GET", f"/v1/nfe/{chave}/manifestacoes"))
+
     def recebidos_dfe(self, *, limite: int = 20) -> dict[str, Any]:
         """`GET /v1/nfe/dfe/recebidos` — documentos recebidos por distribuição DF-e.
 

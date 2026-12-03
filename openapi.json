@@ -4046,6 +4046,140 @@
         }
       }
     },
+    "/v1/nfe/{chave}/manifestar": {
+      "post": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Manifesta ao autorizador uma NF-e recebida (ciência, confirmação, desconhecimento, não realizada)",
+        "operationId": "manifestar_chave_v1_nfe__chave__manifestar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 44,
+              "maxLength": 44,
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManifestacaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManifestacaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfe/{chave}/manifestacoes": {
+      "get": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Histórico de manifestações registradas do tenant para a chave",
+        "operationId": "historico_v1_nfe__chave__manifestacoes_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 44,
+              "maxLength": 44,
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoricoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfe/documentos": {
       "get": {
         "tags": [
@@ -8434,6 +8568,27 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HistoricoOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "manifestacoes": {
+            "items": {
+              "$ref": "#/components/schemas/ManifestacaoRegistradaOut"
+            },
+            "type": "array",
+            "title": "Manifestacoes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "manifestacoes"
+        ],
+        "title": "HistoricoOut"
+      },
       "InutilizacaoIn": {
         "properties": {
           "uf": {
@@ -9458,6 +9613,168 @@
           "descargas"
         ],
         "title": "MDFeTransmissaoIn"
+      },
+      "ManifestacaoIn": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "210200",
+              "210210",
+              "210220",
+              "210240"
+            ],
+            "title": "Tipo",
+            "description": "210200 confirmação da operação; 210210 ciência da operação; 210220 desconhecimento (exige justificativa); 210240 não realizada (exige justificativa)"
+          },
+          "justificativa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Justificativa",
+            "description": "obrigatória em 210220 e 210240"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Ambiente",
+            "default": "2"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tipo"
+        ],
+        "title": "ManifestacaoIn"
+      },
+      "ManifestacaoOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "ja_estava_registrada": {
+            "type": "boolean",
+            "title": "Ja Estava Registrada"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "tipo_evento",
+          "descricao",
+          "sequencia",
+          "cstat",
+          "motivo",
+          "protocolo",
+          "ja_estava_registrada"
+        ],
+        "title": "ManifestacaoOut"
+      },
+      "ManifestacaoRegistradaOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "registrada_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Registrada Em"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "tipo_evento",
+          "sequencia",
+          "cstat",
+          "motivo",
+          "protocolo",
+          "registrada_em"
+        ],
+        "title": "ManifestacaoRegistradaOut"
       },
       "MunicipioCarregamentoIn": {
         "properties": {

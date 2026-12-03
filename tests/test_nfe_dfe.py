@@ -138,6 +138,25 @@ class TestDocZip:
         with pytest.raises(ErroValidacaoNFe, match="base64"):
             descomprimir_doc_zip("nao-e-base64!!")
 
+    def test_entrada_grande_demais_e_recusada(self) -> None:
+        """Teto de entrada: 8 MB de base64 é o máximo que este motor aceita decodificar."""
+        with pytest.raises(ErroValidacaoNFe, match="excede o limite"):
+            descomprimir_doc_zip("A" * 10, max_entrada=5)
+
+    def test_descompressao_limitada(self) -> None:
+        """Bomba de descompressão: 1 MB de zeros vira muito mais; o teto corta antes da memória."""
+        gigante = gzip.compress(b"\x00" * (2 * 1024 * 1024))
+        conteudo = base64.b64encode(gigante).decode()
+        with pytest.raises(ErroValidacaoNFe, match="acima do limite"):
+            descomprimir_doc_zip(conteudo, max_bytes=1024)
+
+    def test_gzip_truncado(self) -> None:
+        """Fluxo que não termina é dado corrompido, não documento vazio."""
+        completo = gzip.compress(b"<resNFe/>" * 200)
+        conteudo = base64.b64encode(completo[:-12]).decode()
+        with pytest.raises(ErroValidacaoNFe):
+            descomprimir_doc_zip(conteudo)
+
     def test_gzip_invalido(self) -> None:
         with pytest.raises(ErroValidacaoNFe, match="gzip"):
             descomprimir_doc_zip(base64.b64encode(b"nao e gzip").decode())

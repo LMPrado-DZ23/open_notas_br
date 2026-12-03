@@ -1176,3 +1176,27 @@ Ambiente Nacional.
 Defeito conhecido do pacote, já registrado na seção 22: `retEnvConfRecebto_v1.00.xsd` declara UTF-8 e contém bytes
 Latin-1. Como o motor **não valida retorno** em XSD (valida o pedido), o defeito não bloqueia nada; fica anotado
 para quem for usar esse arquivo.
+
+## 26. `NFeDistribuicaoDFe`: o que é oficial, o que é terceiro (2026-12-03)
+
+Investigação completa em `docs/INVESTIGACAO-WSDL-DFE.md`. Resumo do que tem peso probatório diferente:
+
+**Oficial:**
+- página do portal NF-e lista, na seção Ambiente Nacional, `NFeDistribuicaoDFe` **1.00** em
+  `https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx` e `RecepcaoEvento` **4.00** em
+  `https://www.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx` (sha256 `76f9367e…`);
+- o `distDFeInt` e o `retDistDFeInt` vêm do **XSD 1.01** já versionado.
+
+**Terceiro, corroborado entre duas implementações independentes:**
+- SOAP 1.2, namespace `http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribuicaoDFe`, operação
+  `nfeDistDFeInteresse`, `SOAPAction` = namespace/operação, entrada `nfeDadosMsg` dentro de
+  `nfeDistDFeInteresse`, retorno `nfeDistDFeInteresseResult` (NFePHP `c5a9a64a…`, Zeus DFe.NET `41acf9c2…`).
+
+**Sem fonte lida:** endpoint de homologação do AN (`hom.nfe.fazenda.gov.br`) — informado pelo dono.
+
+O **WSDL oficial não foi obtido**: `hom` e `www1` respondem **403** a cliente automatizado (GET e POST, com e sem
+cookies/Referer); `www.nfe.fazenda.gov.br` responde 404. O handshake TLS conclui nas duas pontas e o servidor
+**não exige certificado de cliente** — o bloqueio é de camada 7, não de mTLS. Também não há A1 ICP-Brasil neste
+ambiente para testar mTLS.
+
+Nenhuma dessas referências é **evidência de homologação**: a célula de DF-e segue em `TESTED_LOCAL`.
