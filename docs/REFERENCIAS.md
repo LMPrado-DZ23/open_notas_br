@@ -1041,3 +1041,21 @@ publica o MOC e está registrado no manifesto com hash.
 
 `Signature` é obrigatória em `inutNFe` (o schema exige), então a validação acontece **depois** de assinar —
 como na NF-e e nos eventos.
+
+## 20. Catálogo de códigos fiscais gerado do XSD (2026-12-03)
+
+O motor tributário (F11) precisa saber **quais CST e CSOSN existem em cada grupo** antes de calcular. A lista
+oficial não foi digitada: `data/codigos_fiscais.json` é **gerado** de `leiauteNFe_v4.00.xsd` (pacote 010d) por
+`scripts/gerar_codigos_fiscais.py`, com o sha256 do schema gravado no próprio arquivo.
+
+| Tag | Grupos | Entradas |
+|---|---|---|
+| `CST` | ICMS (00, 02, 10, 15, 20, 30, 40, 51, 53, 60, 61, 70, 90, Part, ST), PIS, COFINS, IPI | 22 grupos |
+| `CSOSN` | ICMSSN101/102/201/202/500/900 | 6 grupos |
+
+Total: **110 entradas**. O gate tem a checagem `catalogo fiscal`: se o XSD mudar e o JSON não, o gate reprova
+antes de o cálculo aceitar um código que não existe mais.
+
+**O que este catálogo não é**: ele não diz o que cada código significa, nem alíquota, nem quando o grupo se
+aplica. Isso vem do MOC/tabelas oficiais e será tratado nas próximas fatias da F11 — inventar significado
+seria pior que não ter.

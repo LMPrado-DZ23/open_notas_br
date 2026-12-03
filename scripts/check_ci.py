@@ -60,6 +60,12 @@ CHECAGENS: tuple[Checagem, ...] = (
         "schema da DPS",
         [sys.executable, "-m", "pytest", "tests/test_schema_dps.py", "-q"],
     ),
+    # Catálogo de CST/CSOSN é **derivado** do XSD: se o leiaute mudar e o JSON não, o motor tributário passa a
+    # aceitar código que não existe (ou a recusar código novo). O gate confere, não confia.
+    Checagem(
+        "catalogo fiscal",
+        [sys.executable, "-m", "scripts.gerar_codigos_fiscais", "--check"],
+    ),
     # A página de estado é a fonte única do estado fiscal por documento. Sem `--check` no gate ela
     # envelhece como as tabelas que substituiu — o painel dizia "módulo, sem rota" para CT-e/MDF-e
     # depois de as rotas existirem. Este `--check` também falha se um teste citado for apagado.
