@@ -79,6 +79,8 @@ ROTAS_COM_METODO = {
     "/v1/cadastro/nfse/municipios": ("municipiosNfse", "/v1/cadastro/nfse/municipios"),
     "/v1/tributario/calcular": ("calcularTributo", "/v1/tributario/calcular"),
     "/v1/tributario/simular": ("simularDocumento", "/v1/tributario/simular"),
+    "/v1/nfe/dfe/recebidos": ("recebidosDfe", "/v1/nfe/dfe/recebidos"),
+    "/v1/nfe/dfe/controle": ("controleDfe", "/v1/nfe/dfe/controle"),
     "/v1/tributario/codigos/{grupo}": (
         "codigosFiscais",
         "/v1/tributario/codigos/${encodeURIComponent(grupo)}",

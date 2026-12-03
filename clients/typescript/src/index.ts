@@ -102,6 +102,15 @@ export interface MunicipioNfse {
   inicio_vigencia: string;
 }
 
+/** Documento recebido por distribuição DF-e. */
+export interface DocumentoRecebido {
+  nsu: string;
+  schema: string;
+  chave: string | null;
+  recebido_em: string;
+  xml: string;
+}
+
 /** Resultado da simulação: valores por item, totais e o critério de arredondamento. */
 export interface SimulacaoDocumento {
   itens: Array<{
@@ -683,6 +692,22 @@ export class ClienteNotas {
     return this.pedir<MunicipioNfse[]>(
       `/v1/cadastro/nfse/municipios?uf=${encodeURIComponent(uf)}&limite=${limite}`,
     );
+  }
+
+  /**
+   * `GET /v1/nfe/dfe/recebidos` — documentos recebidos por distribuição DF-e.
+   *
+   * O `xml` volta **descomprimido**; `schema` diz se é resumo, nota inteira ou evento.
+   */
+  recebidosDfe(limite = 20): Promise<{ total: number; documentos: DocumentoRecebido[] }> {
+    return this.pedir(`/v1/nfe/dfe/recebidos?limite=${limite}`);
+  }
+
+  /**
+   * `GET /v1/nfe/dfe/controle` — último NSU e **lacunas** a fechar antes de confiar na lista.
+   */
+  controleDfe(): Promise<{ ultimo_nsu: string; max_nsu: string; lacunas: string[] }> {
+    return this.pedir("/v1/nfe/dfe/controle");
   }
 
   /**

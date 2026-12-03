@@ -3932,6 +3932,120 @@
         }
       }
     },
+    "/v1/nfe/dfe/recebidos": {
+      "get": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Documentos fiscais recebidos por distribuição DF-e, do NSU mais recente",
+        "operationId": "listar_recebidos_v1_nfe_dfe_recebidos_get",
+        "parameters": [
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecebidosOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfe/dfe/controle": {
+      "get": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa",
+        "operationId": "consultar_controle_v1_nfe_dfe_controle_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControleOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfe/documentos": {
       "get": {
         "tags": [
@@ -7198,6 +7312,33 @@
         ],
         "title": "CodigosOut"
       },
+      "ControleOut": {
+        "properties": {
+          "ultimo_nsu": {
+            "type": "string",
+            "title": "Ultimo Nsu"
+          },
+          "max_nsu": {
+            "type": "string",
+            "title": "Max Nsu"
+          },
+          "lacunas": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lacunas",
+            "description": "NSUs faltantes entre ultimo_nsu e max_nsu — pedir cada um com consNSU"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ultimo_nsu",
+          "max_nsu",
+          "lacunas"
+        ],
+        "title": "ControleOut"
+      },
       "CorrecaoIn": {
         "properties": {
           "grupo": {
@@ -7546,6 +7687,48 @@
           "autorizado"
         ],
         "title": "DocumentoEmitidoOut"
+      },
+      "DocumentoRecebidoOut": {
+        "properties": {
+          "nsu": {
+            "type": "string",
+            "title": "Nsu"
+          },
+          "schema": {
+            "type": "string",
+            "title": "Schema"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "recebido_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recebido Em"
+          },
+          "xml": {
+            "type": "string",
+            "title": "Xml",
+            "description": "XML descomprimido, como veio no docZip"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nsu",
+          "schema",
+          "chave",
+          "recebido_em",
+          "xml"
+        ],
+        "title": "DocumentoRecebidoOut"
       },
       "EmissaoDetalheOut": {
         "properties": {
@@ -9955,6 +10138,27 @@
         ],
         "title": "ProvedorNFSe",
         "description": "Provedor/layout que responde pelo município."
+      },
+      "RecebidosOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "documentos": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoRecebidoOut"
+            },
+            "type": "array",
+            "title": "Documentos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "documentos"
+        ],
+        "title": "RecebidosOut"
       },
       "ReconciliacaoOut": {
         "properties": {

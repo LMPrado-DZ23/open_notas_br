@@ -248,6 +248,18 @@ class Cliente:
             )
         )
 
+    def recebidos_dfe(self, *, limite: int = 20) -> dict[str, Any]:
+        """`GET /v1/nfe/dfe/recebidos` — documentos recebidos por distribuição DF-e.
+
+        O `xml` volta **descomprimido**, pronto para leitura; o `schema` diz se é resumo (`resNFe`), nota
+        inteira (`procNFe`) ou evento (`resEvento`).
+        """
+        return self._json(self._pedir("GET", f"/v1/nfe/dfe/recebidos?limite={limite}"))
+
+    def controle_dfe(self) -> dict[str, Any]:
+        """`GET /v1/nfe/dfe/controle` — último NSU e **lacunas** a fechar antes de confiar na lista."""
+        return self._json(self._pedir("GET", "/v1/nfe/dfe/controle"))
+
     def simular_documento(
         self,
         *,

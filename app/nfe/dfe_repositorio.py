@@ -48,14 +48,21 @@ def _normalizar(nsu: str) -> str:
     return nsu.zfill(15)
 
 
-async def controle_do_tenant(db: AsyncSession, tenant_id: uuid.UUID) -> DfeControle:
-    """Controle do tenant, criado no inicial se ainda não existir (sem exigir passo de onboarding)."""
+async def controle_do_tenant(
+    db: AsyncSession, tenant_id: uuid.UUID, *, persistir: bool = True
+) -> DfeControle:
+    """Controle do tenant, no inicial se ainda não existir (sem exigir passo de onboarding).
+
+    `persistir=False` devolve o objeto em memória sem gravar. É o que a **leitura** usa: `GET` que grava é efeito
+    colateral escondido — e num pedido que não comita, o registro nem existiria depois.
+    """
     controle = await db.scalar(select(DfeControle).where(DfeControle.tenant_id == tenant_id))
     if controle is not None:
         return controle
     controle = DfeControle(tenant_id=tenant_id, ultimo_nsu=NSU_INICIAL, max_nsu=NSU_INICIAL)
-    db.add(controle)
-    await db.flush()
+    if persistir:
+        db.add(controle)
+        await db.flush()
     return controle
 
 
