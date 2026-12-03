@@ -8,6 +8,7 @@ from app.api.v1 import (
     admin,
     apuracoes,
     auditoria,
+    cadastro,
     certificados,
     cnpj,
     consulta,
@@ -42,6 +43,7 @@ router = APIRouter()
 router.include_router(health.router)
 router.include_router(consulta.router)
 router.include_router(municipios.router)
+router.include_router(cadastro.router)
 router.include_router(credenciais.router)
 router.include_router(observabilidade.router)
 router.include_router(admin.router)

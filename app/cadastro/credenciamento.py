@@ -81,6 +81,11 @@ def ufs_conferidas() -> tuple[str, ...]:
     )
 
 
+def ufs_com_roteiro() -> tuple[str, ...]:
+    """UFs que aparecem no arquivo, conferidas ou não — é a lista que o onboarding mostra."""
+    return tuple(sorted(_dados()["ufs"]))
+
+
 def roteiro(uf: str, documento: str = "55") -> RoteiroUf:
     """Roteiro da UF para um documento (`55`, `65`, `57`, `58`)."""
     if documento not in DOCUMENTOS:
@@ -137,5 +142,6 @@ __all__ = [
     "UfSemRoteiro",
     "documentos_da_uf",
     "roteiro",
+    "ufs_com_roteiro",
     "ufs_conferidas",
 ]

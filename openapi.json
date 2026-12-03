@@ -355,6 +355,260 @@
         }
       }
     },
+    "/v1/cadastro/credenciamento": {
+      "get": {
+        "tags": [
+          "cadastro"
+        ],
+        "summary": "Lista as UFs com roteiro próprio e o estado de cada uma",
+        "operationId": "listar_credenciamento_v1_cadastro_credenciamento_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UfResumoOut"
+                  },
+                  "title": "Response Listar Credenciamento V1 Cadastro Credenciamento Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cadastro/credenciamento/{uf}": {
+      "get": {
+        "tags": [
+          "cadastro"
+        ],
+        "summary": "Passo a passo de credenciamento da UF para um documento",
+        "operationId": "roteiro_da_uf_v1_cadastro_credenciamento__uf__get",
+        "parameters": [
+          {
+            "name": "uf",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Uf"
+            }
+          },
+          {
+            "name": "documento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "55, 65, 57 ou 58",
+              "default": "55",
+              "title": "Documento"
+            },
+            "description": "55, 65, 57 ou 58"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoteiroOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cadastro/nfse/cobertura": {
+      "get": {
+        "tags": [
+          "cadastro"
+        ],
+        "summary": "Cobertura da NFS-e nacional: quantos municípios o padrão atende",
+        "operationId": "cobertura_municipal_v1_cadastro_nfse_cobertura_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoberturaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cadastro/nfse/municipios": {
+      "get": {
+        "tags": [
+          "cadastro"
+        ],
+        "summary": "Municípios de uma UF, priorizados por adesão ao padrão nacional e população",
+        "operationId": "listar_municipios_v1_cadastro_nfse_municipios_get",
+        "parameters": [
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Uf"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 5571,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MunicipioOut"
+                  },
+                  "title": "Response Listar Municipios V1 Cadastro Nfse Municipios Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/credenciais-municipais": {
       "get": {
         "tags": [
@@ -6701,6 +6955,29 @@
         "title": "ClassificacaoOut",
         "description": "Uma classificação tributária do IBS/CBS em uma vigência."
       },
+      "CoberturaOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "atendidos_padrao_nacional": {
+            "type": "integer",
+            "title": "Atendidos Padrao Nacional"
+          },
+          "dependem_de_driver_municipal": {
+            "type": "integer",
+            "title": "Dependem De Driver Municipal"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "atendidos_padrao_nacional",
+          "dependem_de_driver_municipal"
+        ],
+        "title": "CoberturaOut"
+      },
       "CodigosOut": {
         "properties": {
           "tag": {
@@ -8666,6 +8943,55 @@
         ],
         "title": "MunicipioCarregamentoIn"
       },
+      "MunicipioOut": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "municipio": {
+            "type": "string",
+            "title": "Municipio"
+          },
+          "cnpj": {
+            "type": "string",
+            "title": "Cnpj"
+          },
+          "status_convenio": {
+            "type": "string",
+            "title": "Status Convenio"
+          },
+          "atende_padrao_nacional": {
+            "type": "boolean",
+            "title": "Atende Padrao Nacional"
+          },
+          "populacao": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Populacao"
+          },
+          "inicio_vigencia": {
+            "type": "string",
+            "title": "Inicio Vigencia"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uf",
+          "municipio",
+          "cnpj",
+          "status_convenio",
+          "atende_padrao_nacional",
+          "inicio_vigencia"
+        ],
+        "title": "MunicipioOut"
+      },
       "NfeEmitidaOut": {
         "properties": {
           "chave": {
@@ -9016,6 +9342,30 @@
           "uf"
         ],
         "title": "ParteIn"
+      },
+      "PassoOut": {
+        "properties": {
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "detalhe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detalhe"
+          }
+        },
+        "type": "object",
+        "required": [
+          "titulo"
+        ],
+        "title": "PassoOut"
       },
       "PedidoNfeIn": {
         "properties": {
@@ -9408,6 +9758,90 @@
         "type": "object",
         "title": "RotacionarChaveIn",
         "description": "Parâmetros opcionais da rotação. Sem corpo, o comportamento antigo é preservado.\n\n`escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). Omitir = sem restrição — é o que\nmantém compatibilidade com quem já usa a chave para tudo."
+      },
+      "RoteiroOut": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "documento": {
+            "type": "string",
+            "title": "Documento"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "CONFERIDO ou A_CONFIRMAR"
+          },
+          "conferido": {
+            "type": "boolean",
+            "title": "Conferido",
+            "description": "false = roteiro genérico; a tela precisa avisar"
+          },
+          "exige_acao_da_software_house": {
+            "type": "boolean",
+            "title": "Exige Acao Da Software House",
+            "default": false
+          },
+          "credenciamento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credenciamento"
+          },
+          "homologacao_separada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Homologacao Separada"
+          },
+          "onde_gerar_csc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onde Gerar Csc"
+          },
+          "passos": {
+            "items": {
+              "$ref": "#/components/schemas/PassoOut"
+            },
+            "type": "array",
+            "title": "Passos"
+          },
+          "observacoes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Observacoes",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "uf",
+          "documento",
+          "status",
+          "conferido",
+          "passos"
+        ],
+        "title": "RoteiroOut"
       },
       "SaudeCertificadoOut": {
         "properties": {
@@ -10498,6 +10932,37 @@
         ],
         "title": "Tributo",
         "description": "Tributos que o motor sabe calcular aritmeticamente."
+      },
+      "UfResumoOut": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "exige_acao_da_software_house": {
+            "type": "boolean",
+            "title": "Exige Acao Da Software House"
+          },
+          "documentos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Documentos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uf",
+          "status",
+          "exige_acao_da_software_house",
+          "documentos"
+        ],
+        "title": "UfResumoOut"
       },
       "UsoCertificadoOut": {
         "properties": {

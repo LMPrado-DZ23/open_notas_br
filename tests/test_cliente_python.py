@@ -158,6 +158,31 @@ class TestRotas:
         cliente.codigos_fiscais("ICMS40")
         assert transporte.ultima["url"].endswith("/v1/tributario/codigos/ICMS40?tag=CST")
 
+    def test_cadastro_credenciamento_e_municipios(self) -> None:
+        transporte = TransporteFalso(corpo={"uf": "GO", "conferido": True})
+        cliente = _cliente(transporte)
+
+        assert cliente.roteiro_credenciamento("GO", "65")["conferido"] is True
+        assert transporte.ultima["url"].endswith("/v1/cadastro/credenciamento/GO?documento=65")
+
+        cliente.cobertura_nfse()
+        assert transporte.ultima["url"].endswith("/v1/cadastro/nfse/cobertura")
+
+    def test_ufs_e_municipios_devolvem_lista(self) -> None:
+        transporte = TransporteFalso(corpo=b'[{"uf": "GO"}]')
+        cliente = _cliente(transporte)
+
+        assert cliente.ufs_credenciamento() == [{"uf": "GO"}]
+        assert cliente.municipios_nfse("GO", 5) == [{"uf": "GO"}]
+
+    def test_listas_recusam_resposta_que_nao_e_lista(self) -> None:
+        transporte = TransporteFalso(corpo=b'{"itens": []}')
+        cliente = _cliente(transporte)
+        with pytest.raises(ErroDeRede, match="lista de UFs"):
+            cliente.ufs_credenciamento()
+        with pytest.raises(ErroDeRede, match="lista de municípios"):
+            cliente.municipios_nfse("GO")
+
     def test_grupos_fiscais_devolve_lista(self) -> None:
         """A rota devolve lista, não objeto: `_json` exige dicionário, então este caminho é próprio."""
         transporte = TransporteFalso(corpo=b'["ICMS00", "ICMS40"]')
@@ -255,6 +280,10 @@ class TestCoberturaDeRotas:
             "/v1/nfe/{chave}/cancelar": "cancelar_nfe",
             "/v1/nfe/{chave}/carta-correcao": "carta_correcao_nfe",
             "/v1/nfe/inutilizacao": "inutilizar_numeracao",
+            "/v1/cadastro/credenciamento": "ufs_credenciamento",
+            "/v1/cadastro/credenciamento/{uf}": "roteiro_credenciamento",
+            "/v1/cadastro/nfse/cobertura": "cobertura_nfse",
+            "/v1/cadastro/nfse/municipios": "municipios_nfse",
             "/v1/tributario/calcular": "calcular_tributo",
             "/v1/tributario/codigos/{grupo}": "codigos_fiscais",
             "/v1/tributario/grupos": "grupos_fiscais",

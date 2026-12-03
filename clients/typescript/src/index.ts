@@ -66,6 +66,31 @@ export interface NfeRecibo {
   chaves: string[];
 }
 
+/** Roteiro de credenciamento de uma UF para um documento. `conferido: false` = roteiro genérico. */
+export interface RoteiroCredenciamento {
+  uf: string;
+  documento: string;
+  status: string;
+  conferido: boolean;
+  exige_acao_da_software_house: boolean;
+  credenciamento: string | null;
+  homologacao_separada: boolean | null;
+  onde_gerar_csc: string | null;
+  passos: Array<{ titulo: string; detalhe: string | null }>;
+  observacoes: string[];
+}
+
+/** Município do padrão nacional da NFS-e, com adesão e população. */
+export interface MunicipioNfse {
+  uf: string;
+  municipio: string;
+  cnpj: string;
+  status_convenio: string;
+  atende_padrao_nacional: boolean;
+  populacao: number | null;
+  inicio_vigencia: string;
+}
+
 /** Memória de cálculo devolvida pela API: valor, casas e o critério de arredondamento. */
 export interface CalculoTributo {
   tributo: string;
@@ -593,7 +618,35 @@ export class ClienteNotas {
   }
 
   /**
-   * `POST /v1/tributario/calcular` — aritmética com memória de cálculo.
+   * `GET /v1/cadastro/credenciamento/{uf}` — passo a passo da UF para um documento.
+   *
+   * `conferido: false` significa roteiro **genérico**: a tela deve avisar. `exige_acao_da_software_house`
+   * (PR, SC e PA) significa que a ação é da software house, não do cliente.
+   */
+  roteiroCredenciamento(uf: string, documento = "55"): Promise<RoteiroCredenciamento> {
+    return this.pedir<RoteiroCredenciamento>(
+      `/v1/cadastro/credenciamento/${encodeURIComponent(uf)}?documento=${documento}`,
+    );
+  }
+
+  /** `GET /v1/cadastro/credenciamento` — UFs com roteiro próprio e estado de cada uma. */
+  async ufsCredenciamento(): Promise<Array<{ uf: string; status: string; exige_acao_da_software_house: boolean; documentos: string[] }>> {
+    return this.pedir(`/v1/cadastro/credenciamento`);
+  }
+
+  /** `GET /v1/cadastro/nfse/cobertura` — quantos municípios o padrão nacional atende. */
+  coberturaNfse(): Promise<{ total: number; atendidos_padrao_nacional: number; dependem_de_driver_municipal: number }> {
+    return this.pedir("/v1/cadastro/nfse/cobertura");
+  }
+
+  /** `GET /v1/cadastro/nfse/municipios` — municípios da UF, priorizados por adesão e população. */
+  municipiosNfse(uf: string, limite = 50): Promise<MunicipioNfse[]> {
+    return this.pedir<MunicipioNfse[]>(
+      `/v1/cadastro/nfse/municipios?uf=${encodeURIComponent(uf)}&limite=${limite}`,
+    );
+  }
+
+  /** `POST /v1/tributario/calcular` — aritmética com memória de cálculo.
    *
    * `aliquota` é **percentual**: `18` = 18%. A resposta traz `modo` e `fonte_*`.
    */
