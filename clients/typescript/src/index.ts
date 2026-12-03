@@ -66,6 +66,19 @@ export interface NfeRecibo {
   chaves: string[];
 }
 
+/** Desfecho de um evento de NF-e (cancelamento ou carta de correção). */
+export interface NfeEvento {
+  chave: string;
+  tipo_evento: string;
+  sequencia: number;
+  cstat: string;
+  motivo: string | null;
+  protocolo: string | null;
+  /** `true` quando o evento está registrado — inclusive no caso de duplicidade (cStat 573). */
+  registrado: boolean;
+  ja_estava_registrado: boolean;
+}
+
 /** Página da lista de notas emitidas. `proxima_pagina` é cursor opaco. */
 export interface ListaDocumentos {
   itens: Array<{
@@ -534,6 +547,24 @@ export class ClienteNotas {
       `/v1/nfe/recibos/${encodeURIComponent(recibo)}?uf=${encodeURIComponent(uf)}`,
       { method: "POST" },
     );
+  }
+
+  /** `POST /v1/nfe/{chave}/cancelar` — evento 110111. `cStat 573` volta como `ja_estava_registrado`. */
+  cancelarNfe(chave: string, justificativa: string): Promise<NfeEvento> {
+    return this.pedir<NfeEvento>(`/v1/nfe/${encodeURIComponent(chave)}/cancelar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ justificativa }),
+    });
+  }
+
+  /** `POST /v1/nfe/{chave}/carta-correcao` — evento 110110. */
+  cartaCorrecaoNfe(chave: string, correcao: string): Promise<NfeEvento> {
+    return this.pedir<NfeEvento>(`/v1/nfe/${encodeURIComponent(chave)}/carta-correcao`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ correcao }),
+    });
   }
 
   /** `GET /v1/nfe/{chave}/danfe` — PDF do DANFE; só documento autorizado. */

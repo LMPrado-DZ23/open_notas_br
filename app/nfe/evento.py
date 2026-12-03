@@ -253,18 +253,36 @@ class ResultadoLoteEventos:
         return self.cstat == "128"
 
 
-def interpretar_retorno(xml_fiscal: bytes) -> ResultadoLoteEventos:
-    """Lê o `retEnvEvento`."""
-    if b"<!DOCTYPE" in xml_fiscal.upper():
-        raise ErroValidacaoNFe("resposta com DOCTYPE: recusada (ADR-005)")
-    try:
-        raiz = etree.fromstring(xml_fiscal)
-    except etree.XMLSyntaxError as exc:
-        raise ErroValidacaoNFe(f"resposta mal formada: {exc}") from exc
+def _raiz_retorno(dados: bytes | etree._Element) -> etree._Element:
+    """Aceita o XML cru **ou** o elemento já desenvelopado, e devolve o `retEnvEvento`.
+
+    O transporte entrega o elemento desenvelopado; os testes e o replay entregam bytes. Aceitar os dois sem
+    duplicar a leitura evita o defeito sutil de comparar `tag` de um envelope SOAP com `retEnvEvento`.
+    """
+    if isinstance(dados, bytes):
+        if b"<!DOCTYPE" in dados.upper():
+            raise ErroValidacaoNFe("resposta com DOCTYPE: recusada (ADR-005)")
+        try:
+            raiz = etree.fromstring(dados)
+        except etree.XMLSyntaxError as exc:
+            raise ErroValidacaoNFe(f"resposta mal formada: {exc}") from exc
+    else:
+        raiz = dados
 
     ns = {"nfe": NS}
-    if raiz.tag != f"{{{NS}}}retEnvEvento":
+    if raiz.tag == f"{{{NS}}}retEnvEvento":
+        return raiz
+    # Envelope SOAP: o retorno está dentro do Body.
+    internos = raiz.xpath(".//nfe:retEnvEvento", namespaces=ns)
+    if not internos:
         raise ErroValidacaoNFe("resposta não é retEnvEvento")
+    return internos[0]
+
+
+def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoLoteEventos:
+    """Lê o `retEnvEvento` (bytes crus ou elemento desenvelopado)."""
+    raiz = _raiz_retorno(dados)
+    ns = {"nfe": NS}
 
     def texto(no: etree._Element, caminho: str) -> str | None:
         valores = no.xpath(f"{caminho}/text()", namespaces=ns)

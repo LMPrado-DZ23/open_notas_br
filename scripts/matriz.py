@@ -439,16 +439,26 @@ _CELULAS_NFE = (
     _c(
         "NF-e (55)",
         "cancelamento",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_nfe_eventos_transmissao.py",
+        nota=(
+            "evento 110111 com campos da MOC 7.0 §4.9.1, envelope validado no XSD oficial; "
+            "HOMOLOGATED depende de credenciamento (D2)"
+        ),
     ),
     _c(
         "NF-e (55)",
         "carta de correção",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_nfe_eventos_transmissao.py",
+        nota=(
+            "evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; "
+            "HOMOLOGATED depende de credenciamento (D2)"
+        ),
     ),
     _c(
         "NF-e (55)",

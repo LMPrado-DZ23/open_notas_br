@@ -60,6 +60,37 @@ class RespostaSefaz:
         return etree.tostring(self.elemento)
 
 
+def extrair_emitente(raiz: object) -> str | None:
+    """CNPJ do emitente a partir do XML da NF-e (`emit/CNPJ`).
+
+    Lido do documento já assinado — é o emitente que existe, não um campo que o chamador informa. Sem isso o
+    evento poderia ser assinado com CNPJ diferente do que consta na nota, e a SEFAZ recusaria com 573/491.
+    """
+    from lxml import etree
+
+    if not isinstance(raiz, etree._Element):
+        return None
+    ns = {"nfe": "http://www.portalfiscal.inf.br/nfe"}
+    valores = raiz.xpath(".//nfe:emit/nfe:CNPJ/text()", namespaces=ns)
+    return valores[0].strip() if valores else None
+
+
+def extrair_uf_emitente(raiz: object) -> str | None:
+    """Sigla da UF do emitente (`emit/enderEmit/UF`), do XML assinado.
+
+    A tabela `webservices_sefaz` é indexada por **sigla**, e a chave de acesso carrega o **código IBGE**
+    (`52` = SVRS). Sem uma tabela oficial de-para no repositório, usar o que já temos é o certo: a UF do
+    emitente está no documento assinado, e é para ela que o evento vai.
+    """
+    from lxml import etree
+
+    if not isinstance(raiz, etree._Element):
+        return None
+    ns = {"nfe": "http://www.portalfiscal.inf.br/nfe"}
+    valores = raiz.xpath(".//nfe:emit/nfe:enderEmit/nfe:UF/text()", namespaces=ns)
+    return valores[0].strip().upper() if valores else None
+
+
 class ClienteSefaz:
     """Envia o XML fiscal e devolve a resposta desenvelopada."""
 

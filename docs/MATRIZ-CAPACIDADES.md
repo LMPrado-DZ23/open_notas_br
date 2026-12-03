@@ -12,12 +12,12 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 7 |
-| implementacao | `IMPLEMENTED` | 40 |
+| implementacao | `IMPLEMENTED` | 42 |
 | implementacao | `NOT_APPLICABLE` | 10 |
-| implementacao | `NOT_STARTED` | 45 |
+| implementacao | `NOT_STARTED` | 43 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 62 |
-| validacao | `TESTED_INTEGRATION` | 10 |
+| validacao | `NONE` | 60 |
+| validacao | `TESTED_INTEGRATION` | 12 |
 | validacao | `TESTED_LOCAL` | 24 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 1 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
@@ -83,8 +83,8 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | autorização assíncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_recibo.py`](../tests/test_nfe_recibo.py) | 105 guarda recibo e o desfecho vem por POST /v1/nfe/recibos/{recibo}; HOMOLOGATED só com protocolo real (D2) |
 | consulta de recibo | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_recibo.py`](../tests/test_nfe_recibo.py) | consReciNFe validado no XSD oficial; 104 aplica protocolo e procNFe por chave, 105 não altera nada, chave de outro emitente é ignorada |
 | consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_consulta.py`](../tests/test_nfe_consulta.py) | GET /v1/nfe/{chave}/situacao e POST .../reconciliar com consSitNFe validado no XSD oficial (PL 010d, REFERENCIAS §17); 217 marca NAO_CONSTA e não autoriza; status do serviço é outra coisa |
-| cancelamento | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| carta de correção | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| cancelamento | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_eventos_transmissao.py`](../tests/test_nfe_eventos_transmissao.py) | evento 110111 com campos da MOC 7.0 §4.9.1, envelope validado no XSD oficial; HOMOLOGATED depende de credenciamento (D2) |
+| carta de correção | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_eventos_transmissao.py`](../tests/test_nfe_eventos_transmissao.py) | evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; HOMOLOGATED depende de credenciamento (D2) |
 | inutilização | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | manifestação do destinatário | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | distribuição DF-e | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |

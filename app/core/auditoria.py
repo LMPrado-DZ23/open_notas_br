@@ -35,6 +35,9 @@ CHAVES_PERMITIDAS = frozenset(
         "motivo",
         "idempotency_key",
         "modelo",
+        # Sequência do evento fiscal (nSeqEvento): identificador público, como série e número. Sem ela a
+        # trilha não distingue a primeira CC-e da terceira.
+        "sequencia",
     }
 )
 

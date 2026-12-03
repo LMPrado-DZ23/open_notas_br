@@ -52,3 +52,31 @@ async def tenant_com_escopo(cliente) -> dict:
     )
     assert rotacao.status_code == 200, rotacao.text
     return {"tenant": tenant, "cabecalho": {"X-API-Key": rotacao.json()["api_key"]}}
+
+
+def retorno_evento(
+    *,
+    chave: str,
+    tipo: str = "110111",
+    cstat: str = "135",
+    motivo: str = "Evento registrado e vinculado a NF-e",
+    protocolo: str = "135260000000099",
+    cstat_lote: str = "128",
+) -> bytes:
+    """Envelope SOAP com `retEnvEvento` — o transporte desenvelopa, então a resposta não vai crua."""
+    conteudo = (
+        "<idLote>1</idLote><tpAmb>2</tpAmb><verAplic>SVRS</verAplic><cOrgao>52</cOrgao>"
+        f"<cStat>{cstat_lote}</cStat><xMotivo>Lote processado</xMotivo>"
+        f'<retEvento versao="1.00"><infEvento><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
+        f"<cOrgao>52</cOrgao><cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo>"
+        f"<chNFe>{chave}</chNFe><tpEvento>{tipo}</tpEvento><nSeqEvento>1</nSeqEvento>"
+        f"<dhRegEvento>2026-12-02T12:00:00-03:00</dhRegEvento>"
+        f"<nProt>{protocolo}</nProt></infEvento></retEvento>"
+    )
+    return (
+        b'<?xml version="1.0" encoding="utf-8"?>'
+        b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope">'
+        b"<soap:Body>"
+        + f'<retEnvEvento xmlns="{NS}" versao="1.00">{conteudo}</retEnvEvento>'.encode()
+        + b"</soap:Body></soap:Envelope>"
+    )
