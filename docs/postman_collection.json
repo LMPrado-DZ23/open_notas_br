@@ -2835,6 +2835,108 @@
           }
         }
       ]
+    },
+    {
+      "name": "tributario",
+      "item": [
+        {
+          "name": "Calcula um tributo a partir de base e alíquota informadas",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tributario/calcular",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tributario",
+                "calcular"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tributo\": {},\n  \"base\": 0,\n  \"aliquota\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Lista os códigos fiscais oficiais de um grupo (ex.: ICMS40, PISNT, ICMSSN101)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tributario/codigos/{grupo}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tributario",
+                "codigos",
+                "{grupo}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Lista os grupos de código disponíveis para uma tag",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tributario/grupos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tributario",
+                "grupos"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
     }
   ]
 }

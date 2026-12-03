@@ -3835,6 +3835,204 @@
         }
       }
     },
+    "/v1/tributario/calcular": {
+      "post": {
+        "tags": [
+          "tributario"
+        ],
+        "summary": "Calcula um tributo a partir de base e alíquota informadas",
+        "operationId": "calcular_tributo_v1_tributario_calcular_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalculoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalculoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tributario/codigos/{grupo}": {
+      "get": {
+        "tags": [
+          "tributario"
+        ],
+        "summary": "Lista os códigos fiscais oficiais de um grupo (ex.: ICMS40, PISNT, ICMSSN101)",
+        "operationId": "listar_codigos_v1_tributario_codigos__grupo__get",
+        "parameters": [
+          {
+            "name": "grupo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Grupo"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "CST ou CSOSN",
+              "default": "CST",
+              "title": "Tag"
+            },
+            "description": "CST ou CSOSN"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodigosOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tributario/grupos": {
+      "get": {
+        "tags": [
+          "tributario"
+        ],
+        "summary": "Lista os grupos de código disponíveis para uma tag",
+        "operationId": "listar_grupos_v1_tributario_grupos_get",
+        "parameters": [
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "CST",
+              "title": "Tag"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response Listar Grupos V1 Tributario Grupos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfe/recibos/{recibo}": {
       "post": {
         "tags": [
@@ -5788,6 +5986,96 @@
         ],
         "title": "CTeIn"
       },
+      "CalculoIn": {
+        "properties": {
+          "tributo": {
+            "$ref": "#/components/schemas/Tributo"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base",
+            "description": "base de cálculo, em reais"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota",
+            "description": "alíquota em PERCENTUAL: 18 significa 18%"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tributo",
+          "base",
+          "aliquota"
+        ],
+        "title": "CalculoIn"
+      },
+      "CalculoOut": {
+        "properties": {
+          "tributo": {
+            "$ref": "#/components/schemas/Tributo"
+          },
+          "base": {
+            "type": "string",
+            "title": "Base"
+          },
+          "aliquota": {
+            "type": "string",
+            "title": "Aliquota"
+          },
+          "valor": {
+            "type": "string",
+            "title": "Valor"
+          },
+          "casas": {
+            "type": "integer",
+            "title": "Casas",
+            "description": "casas decimais aplicadas (leiaute exige 2)"
+          },
+          "modo": {
+            "type": "string",
+            "title": "Modo",
+            "description": "modo de arredondamento aplicado"
+          },
+          "fonte_casas": {
+            "type": "string",
+            "title": "Fonte Casas"
+          },
+          "fonte_modo": {
+            "type": "string",
+            "title": "Fonte Modo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tributo",
+          "base",
+          "aliquota",
+          "valor",
+          "casas",
+          "modo",
+          "fonte_casas",
+          "fonte_modo"
+        ],
+        "title": "CalculoOut"
+      },
       "CancelamentoOut": {
         "properties": {
           "invoice_id": {
@@ -6061,6 +6349,32 @@
         ],
         "title": "ClassificacaoOut",
         "description": "Uma classificação tributária do IBS/CBS em uma vigência."
+      },
+      "CodigosOut": {
+        "properties": {
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
+          "grupo": {
+            "type": "string",
+            "title": "Grupo"
+          },
+          "codigos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Codigos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tag",
+          "grupo",
+          "codigos"
+        ],
+        "title": "CodigosOut"
       },
       "CotacaoIn": {
         "properties": {
@@ -9680,6 +9994,24 @@
         ],
         "title": "TenantOut",
         "description": "Visão pública do tenant. Nunca inclui hash nem segredo."
+      },
+      "Tributo": {
+        "type": "string",
+        "enum": [
+          "ICMS",
+          "ICMS_ST",
+          "FCP",
+          "DIFAL",
+          "IPI",
+          "PIS",
+          "COFINS",
+          "ISS",
+          "IBS",
+          "CBS",
+          "IS"
+        ],
+        "title": "Tributo",
+        "description": "Tributos que o motor sabe calcular aritmeticamente."
       },
       "UsoCertificadoOut": {
         "properties": {
