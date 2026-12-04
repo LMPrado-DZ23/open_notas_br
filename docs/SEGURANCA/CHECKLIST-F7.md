@@ -16,8 +16,8 @@ Este documento lista o que **existe com evidência** e o que **não existe** com
 | Escopos de API key (`leitura`, `emissao`) | **OK** | `tests/test_escopos_chave.py`, `tests/test_correcoes_escopos.py` | escopo explícito; chave legada sem lista **não** emite |
 | Isolamento entre tenants (IDOR) | **OK** | testes por recurso: `tests/test_contrato_tenant.py`, `tests/test_nfe_dfe_rotas.py`, `tests/test_nfe_manifestacao_rota.py` | toda consulta filtra por `tenant_id`; há teste de dois tenants nos endpoints novos |
 | Rotação e revogação de chave | **OK** | `POST /v1/me/rotacionar-chave` | rotação com escopos |
-| **MFA para administradores** | **AUSENTE** | — | não há segundo fator; depende de decisão de produto (F14 é dona da tela) |
-| **RBAC granular** | **PARCIAL** | `app/api/v1/admin.py` | hoje há escopo de chave, não papéis por usuário |
+| MFA para operações humanas críticas | **EM IMPLEMENTAÇÃO** | ADR-015 | o motor **não coleta fator**: valida `amr`/`acr` de token de identidade emitido pelo provedor; serviços usam credencial própria |
+| RBAC granular no backend | **EM IMPLEMENTAÇÃO** | ADR-014, ADR-015 | 11 perfis iniciais, deny-by-default, autorização só no backend (inclusive workers, filas e storage); `SUPER_ADMIN` e gestão de usuários via API |
 | Auth administrativa | **OK (com ressalva)** | ADR-013, `app/api/admin_auth.py`, `tests/test_admin_auth.py` | três caminhos explícitos; **sem** token e sem flag → 404 em qualquer ambiente. RBAC/MFA seguem pendentes |
 
 ## 2. Entrada e parsing
@@ -67,7 +67,20 @@ módulo está pronto e testado; o que falta é a decisão de cota — e ela pert
 | Direitos do titular (LGPD) | **NÃO** | sem rota de exportação/eliminação de dado pessoal |
 | Base legal documentada | **NÃO** | depende de decisão jurídica do dono |
 
-## 6. Resumo do que a F7 precisa fechar
+## 6. Escopo corrigido (ADR-015, 2026-12-04)
+
+O motor **não** constrói frontend, painel, login, cadastro visual nem telas de MFA. Isso mudou o que a F7 precisa
+entregar:
+
+| Antes (ADR-014) | Depois (ADR-015) |
+|---|---|
+| telas TOTP/WebAuthn no motor | provedor de identidade do consumidor; motor valida `amr`/`acr` e claims |
+| painel administrativo | **endpoints** administrativos para os painéis master dos DZ23 |
+| billing e assinaturas | fora: limites e cotas expostos por API |
+
+Nada de backend foi removido: RBAC, escopos, auditoria, rate limit, LGPD e retenção continuam obrigatórios.
+
+## 7. Resumo do que a F7 precisa fechar
 
 1. **MFA** e **RBAC** para administração (bloqueado por decisão de produto/F14);
 2. substituição da **auth administrativa estática** (ADR-0001);

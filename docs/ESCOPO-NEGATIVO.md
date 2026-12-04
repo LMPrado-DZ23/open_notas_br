@@ -16,6 +16,9 @@
 | **Regra fiscal sem fonte oficial com hash** | A4: inventar alíquota/CFOP/CST seria fraude, não funcionalidade | baixar e registrar a fonte em `sources/` |
 | **Gateway de cobrança específico** | escolha comercial do dono | decisão do dono (registrada em `DEPENDENCIAS-DO-DONO.md`) |
 | **Pentest externo** | contratação | decisão do dono (F16 recomenda) |
+| **Frontend, painel web, dashboard, telas de login e de cadastro** | decisão definitiva de 2026-12-04 (ADR-015): o motor é infraestrutura fiscal; as telas são dos sistemas consumidores (DZ23 Core/Barber/Beleza, Brizu, externos) | decisão do dono, com ADR nova |
+| **Gestão comercial SaaS, billing e assinaturas próprias** | idem: o motor não cobra do cliente final; expõe limites e cotas por API | decisão do dono |
+| **Telas e fluxo interativo de TOTP/WebAuthn** | idem: MFA interativo é do provedor de identidade e do consumidor; o motor **valida** evidência de MFA, não coleta fator | decisão do dono |
 
 ## 2. Fora até existir fonte oficial (dependência `FONTE_OFICIAL_INDISPONIVEL`)
 

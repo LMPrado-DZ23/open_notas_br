@@ -6,6 +6,12 @@
 >
 > **Nunca** registre aqui senha, chave privada, CSC ou token — apenas o nome do item e o estado.
 
+## 0. Decisões já tomadas — não são mais dependência
+
+**MFA e RBAC foram aprovados como requisitos obrigatórios** (Adendo F7 do proprietário, 2026-12-04) e saíram desta
+lista. A decisão e o escopo estão na **ADR-014** (`docs/DECISOES.md`). A implementação é nossa, sem nova autorização;
+o que resta aqui são credenciais e habilitações externas.
+
 ## 1. Credenciais e habilitações
 
 | # | Dependência | O que destrava | O que fica bloqueado | Fase |

@@ -42,14 +42,14 @@ frente mais quente: é o que o DZ23 consome para montar as telas.
 | F4 | CT-e (57) e MDF-e (58): rotas, autorização, consulta, eventos, DACTE/DAMDFE | F1 | 🌗 geração e PDF prontos; transmissão pendente |
 | F5 | Contingência (SVC-AN/SVC-RS, EPEC) | F1–F4 | ⬜ |
 | F6 | Reforma tributária no XML (IBS/CBS/IS) | F1 | ⚠️ fonte oficial da NT ainda não integrada; hoje o emissor **recusa** |
-| F7 | Gate aprofundado de segurança (ASVS 2, RBAC, MFA, rate limit fail-closed, LGPD) | F1–F6, F10–F12 | ⬜ |
-| F8 | Painel web das empresas | F12 (endpoints estáveis) | ⏸️ **adiado no motor (Adendo 2)**: as telas são do DZ23; o painel atual fica como referência |
+| F7 | Gate aprofundado de segurança (ASVS 2, RBAC no backend, **validação de token de identidade e evidência de MFA**, rate limit fail-closed, LGPD, retenção) | F1–F6, F10–F12 | 🌗 em curso: cota de emissão, auth administrativa (ADR-013) e motor de retenção prontos; RBAC e validação de token em implementação |
+| F8 | ~~Painel web das empresas~~ | — | ❌ **fora do escopo do motor** (ADR-015, 2026-12-04): as telas são dos sistemas consumidores. Os **endpoints** que o painel precisaria existem e continuam evoluindo em F12/F14 |
 | F9 | NFS-e municipal (drivers plugáveis) | F0 | ⬜ |
 | F10 | NFS-e nacional (consolidação, eventos, DANFSe, ADN) | F0 | 🌗 produção restrita homologada; eventos em curso |
 | F11 | Motor tributário (regimes, tributos, códigos, vigência) | F0 | 🌗 catálogo de CST/CSOSN, cálculo com memória e Simples; alíquota estadual pendente de fonte |
 | F12 | API fiscal universal, SDKs e integrações | evolui com F1–F4, fecha depois | 🌗 81 rotas, SDK Python e TypeScript |
 | F13 | Infraestrutura e continuidade operacional (multi-arch, backups, restore, DR) | F0 | ⬜ |
-| F14 | SaaS comercial e administração master | F8, F12 | 🌗 backend primeiro: onboarding, limites e admin por API/CLI com RBAC (telas ficam com o DZ23) |
+| F14 | Administração centralizada por API (provisionamento, limites/cotas, monitoramento, auditoria) — **sem** billing próprio | F12 | 🌗 backend: onboarding, limites e admin por API com RBAC; **billing e assinaturas saíram do motor** (ADR-015) |
 | F15 | Performance, concorrência e escala | F12, F13 | ⬜ |
 | F16 | Auditoria independente de ponta a ponta | F0–F15 | ⬜ |
 | F17 | Homologação oficial e preparação produtiva | F16 | ⬜ |
