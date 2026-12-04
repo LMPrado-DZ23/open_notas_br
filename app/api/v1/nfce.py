@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.certificates import service as certificados
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
+from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfe import numeracao
@@ -41,7 +45,20 @@ async def gerar_nfce_assinada(
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
     numero = await numeracao.reservar(db, tenant.id, serie=pedido.serie, modelo=65)
     chave, xml = gerar_nfce_assinado(pedido, certificado, numero=numero, serie=pedido.serie)
-    # Geração local consome a numeração de forma explícita; sem isso duas chamadas
-    # concorrentes devolveriam a mesma chave. Não há persistência fiscal nem transmissão.
+    documento = FiscalDocument(
+        tenant_id=tenant.id,
+        tipo_documento=TipoDocumento.NFCE,
+        ambiente=(
+            AmbienteFiscal.PRODUCAO if pedido.ambiente == "1" else AmbienteFiscal.HOMOLOGACAO
+        ),
+        chave=chave,
+        numero=str(numero),
+        serie=str(pedido.serie),
+        xml_assinado=xml,
+        emitido_em=datetime.now(UTC),
+    )
+    db.add(documento)
+    # A numeração e o XML assinado são persistidos juntos. Não há protocolo porque
+    # esta rota não autoriza nem transmite; o documento permanece sem status fiscal.
     await db.commit()
     return NfeGeradaOut(chave=chave, xml=xml, assinado=True, transmitido=False)

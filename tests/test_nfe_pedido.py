@@ -364,6 +364,17 @@ class TestRotaNfce:
         assert corpo["transmitido"] is False
         assert "<qrCode>" in corpo["xml"]
         assert "|3|2" in corpo["xml"]
+        from app.db.models.invoice import FiscalDocument
+        from app.db.session import obter_sessionmaker
+        from sqlalchemy import select
+
+        async with obter_sessionmaker()() as sessao:
+            documento = await sessao.scalar(
+                select(FiscalDocument).where(FiscalDocument.chave == corpo["chave"])
+            )
+        assert documento is not None
+        assert documento.xml_assinado == corpo["xml"]
+        assert documento.protocolo is None
 
     async def test_nfce_offline_exige_assinatura_e_nao_transmite(self, cliente, pronto) -> None:
         resposta = await cliente.post(
