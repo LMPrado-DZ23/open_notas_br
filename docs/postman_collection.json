@@ -1994,7 +1994,7 @@
             "description": "Devolve o XML NFC-e assinado; não há chamada a autorizador.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"url_qrcode\": \"\",\n  \"tipo_emissao\": \"1\",\n  \"assinatura_qrcode\": \"\"\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"tipo_emissao\": \"1\",\n  \"assinatura_qrcode\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
