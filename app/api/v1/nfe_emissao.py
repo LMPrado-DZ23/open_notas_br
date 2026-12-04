@@ -26,6 +26,12 @@ from app.certificates import service as certificados
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.cota_emissao import (
+    COTA_PADRAO,
+    CotaDeEmissaoExcedida,
+    EmissaoCota,
+    LimitadorIndisponivel,
+)
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -61,6 +67,11 @@ class NfeEmitidaOut(BaseModel):
         default=None, description="procNFe (NFe + protNFe); presente só quando autorizada"
     )
     ja_existia: bool = False
+
+
+def obter_cota() -> EmissaoCota:
+    """Cota de emissão. Testes sobrescrevem com limite pequeno."""
+    return COTA_PADRAO
 
 
 def obter_transporte() -> TransporteSOAP:
@@ -135,8 +146,26 @@ async def emitir_nfe(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
+    cota: EmissaoCota = Depends(obter_cota),
 ) -> NfeEmitidaOut:
     _exigir_escopo_de_transmissao(tenant)
+    # Cota **antes** da trava e de qualquer trabalho: o pedido repetido com a mesma chave de idempotência sai
+    # pelo caminho de "já existia" abaixo, então a cota não pune retry legítimo — mas um laço novo, sim.
+    try:
+        await cota.verificar(str(tenant.id))
+    except CotaDeEmissaoExcedida as exc:
+        raise ErroDeCliente(
+            CodigoErro.COTA_EXCEDIDA,
+            detalhe=f"cota de emissão excedida; tente de novo em {exc.retry_after_s}s",
+        ) from exc
+    except LimitadorIndisponivel as exc:
+        raise ErroDeCliente(
+            CodigoErro.LIMITADOR_INDISPONIVEL,
+            detalhe=(
+                "não foi possível contar a cota de emissão e a política é falhar fechada: "
+                f"repita em {exc.retry_after_s}s"
+            ),
+        ) from exc
     await travar(db, tenant.id, idempotency_key)
 
     existente = await _documento_existente(db, tenant.id, idempotency_key)

@@ -38,6 +38,10 @@ class CodigoErro(StrEnum):
     MUNICIPIO_NAO_ADERENTE = "MUNICIPIO_NAO_ADERENTE"
     #: NFC-e (`mod=65`) não é gerada: falta CSC, QR Code e contingência da UF.
     NFCE_NAO_SUPORTADA = "NFCE_NAO_SUPORTADA"
+    #: O tenant passou da cota de emissão na janela; `Retry-After` diz quando tentar de novo.
+    COTA_EXCEDIDA = "COTA_EXCEDIDA"
+    #: O storage do limitador falhou e a política é falhar fechada: sem contar, não emite.
+    LIMITADOR_INDISPONIVEL = "LIMITADOR_INDISPONIVEL"
     #: NF-e com grupo IBS/CBS pedida sem PL oficial de vigência em `sources/`.
     NFE_REFORMA_SEM_FONTE = "NFE_REFORMA_SEM_FONTE"
     #: Pedido de transmissão de NF-e/CT-e/MDF-e: estes documentos geram e assinam, não transmitem.
@@ -186,6 +190,25 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "aguarde a fonte oficial de contingência por documento; nenhum modo alternativo é ativado "
             "por parâmetro"
         ),
+    ),
+    CodigoErro.COTA_EXCEDIDA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=429,
+        retryable=True,
+        titulo="Cota de emissão excedida",
+        mensagem="o tenant passou do limite de emissões na janela de tempo",
+        proxima_acao=(
+            "aguarde o tempo de `Retry-After` e repita; se a operação é legítima nesse volume, "
+            "fale com o suporte para revisar a cota do plano"
+        ),
+    ),
+    CodigoErro.LIMITADOR_INDISPONIVEL: Definicao(
+        origem=OrigemErro.INTERNO,
+        status=503,
+        retryable=True,
+        titulo="Limitador de emissão indisponível",
+        mensagem="não foi possível contar a cota de emissão; a política é falhar fechada",
+        proxima_acao="repita em alguns segundos; se persistir, é incidente de infraestrutura, não cota",
     ),
 }
 

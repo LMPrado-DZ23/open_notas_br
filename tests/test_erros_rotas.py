@@ -59,6 +59,7 @@ class TestLista:
                     "NFCE_NAO_SUPORTADA",
                     "TRANSMISSAO_NAO_DISPONIVEL",
                     "CONTINGENCIA_NAO_SUPORTADA",
+                    "LIMITADOR_INDISPONIVEL",
                 },
             ),
         ],
