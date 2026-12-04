@@ -62,6 +62,32 @@ def _x509_do_xml(xml: bytes) -> bytes:
 
 
 class TestCTe:
+    async def test_numero_omitido_e_extraido_da_chave_compatibilidade(
+        self, cliente, ambiente_emissao
+    ) -> None:
+        payload = cte(data_emissao="2026-11-26T12:00:00")
+        payload.pop("numero")
+        resposta = await cliente.post(
+            "/v1/transportes/cte",
+            json=payload,
+            headers=ambiente_emissao["cabecalho"],
+        )
+
+        assert resposta.status_code == 200, resposta.text
+
+    async def test_numero_fora_da_sequencia_recusa_sem_consumir(
+        self, cliente, ambiente_emissao
+    ) -> None:
+        payload = cte(data_emissao="2026-11-26T12:00:00")
+        payload["numero"] = 2
+        resposta = await cliente.post(
+            "/v1/transportes/cte",
+            json=payload,
+            headers=ambiente_emissao["cabecalho"],
+        )
+
+        assert resposta.status_code == 409, resposta.text
+
     async def test_reserva_numero_e_compoe_chave_quando_identidade_omitida(
         self, cliente, ambiente_emissao
     ) -> None:
