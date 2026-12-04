@@ -1368,6 +1368,97 @@
       ]
     },
     {
+      "name": "identidade",
+      "item": [
+        {
+          "name": "Catálogo de permissões e papéis (para os painéis master)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/permissoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "permissoes"
+              ]
+            },
+            "description": "Exige `usuario:ler` — quem administra usuários precisa ver o catálogo; `SUPPORT` não."
+          }
+        },
+        {
+          "name": "Confere se a identidade pode agir sobre outro tenant (só SUPER_ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/tenants-alvo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "tenants-alvo"
+              ]
+            },
+            "description": "Nunca retorna dados: só a decisão. Existe para o painel master saber se mostra o seletor de tenant.\n\nA checagem usa a **mesma** função que as rotas de dados (`pode`), então não há caminho paralelo de autorização."
+          }
+        },
+        {
+          "name": "Quem sou eu, com papéis e permissões",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/eu",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "eu"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
       "name": "integracoes",
       "item": [
         {
