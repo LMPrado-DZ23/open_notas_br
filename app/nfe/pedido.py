@@ -234,11 +234,22 @@ def gerar_assinado(pedido: PedidoNfeIn, certificado: object) -> tuple[str, str]:
     return chave, assinado.decode("utf-8")
 
 
-def gerar_nfce_assinado(pedido: PedidoNfceIn, certificado: object) -> tuple[str, str]:
+def gerar_nfce_assinado(
+    pedido: PedidoNfceIn,
+    certificado: object,
+    *,
+    numero: int = 1,
+    serie: int | None = None,
+) -> tuple[str, str]:
     """Monta e assina uma NFC-e para devolução local, sem rede."""
     from app.nfe.assinatura import assinar_nfe
 
-    nota = montar_nota(pedido, permitir_nfce=True)
+    nota = montar_nota(
+        pedido,
+        numero=numero,
+        serie=pedido.serie if serie is None else serie,
+        permitir_nfce=True,
+    )
     xml = gerar_nfe(nota)
     assinado = assinar_nfe(xml, certificado)  # type: ignore[arg-type]
     chave = _extrair_chave(assinado)

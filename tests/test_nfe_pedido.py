@@ -380,6 +380,16 @@ class TestRotaNfce:
         assert resposta.json()["transmitido"] is False
         assert "|3|2|04|100.00|1|11144477735|assinatura-local-de-teste" in resposta.json()["xml"]
 
+    async def test_nfce_reserva_numero_por_serie_e_modelo(self, cliente, pronto) -> None:
+        pedido = {**PEDIDO, "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode"}
+        primeira = await cliente.post("/v1/nfce/gerar", json=pedido, headers=pronto)
+        segunda = await cliente.post("/v1/nfce/gerar", json=pedido, headers=pronto)
+        assert primeira.status_code == 201, primeira.text
+        assert segunda.status_code == 201, segunda.text
+        assert primeira.json()["chave"] != segunda.json()["chave"]
+        assert primeira.json()["chave"][25:34] == "000000001"
+        assert segunda.json()["chave"][25:34] == "000000002"
+
     async def test_nfce_sem_certificado_devolve_codigo(self, cliente) -> None:
         criado = await cliente.post(
             "/v1/tenants", json={"slug": "nfce-sem-cert", "nome": "NFC-e Sem Cert"}

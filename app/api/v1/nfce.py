@@ -10,6 +10,7 @@ from app.certificates import service as certificados
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
+from app.nfe import numeracao
 from app.nfe.pedido import NfeGeradaOut, PedidoNfceIn, gerar_nfce_assinado
 
 router = APIRouter(prefix="/nfce", tags=["nfce"])
@@ -38,5 +39,9 @@ async def gerar_nfce_assinada(
             detalhe="nenhum certificado A1 ativo: a NFC-e precisa ser assinada pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    chave, xml = gerar_nfce_assinado(pedido, certificado)
+    numero = await numeracao.reservar(db, tenant.id, serie=pedido.serie, modelo=65)
+    chave, xml = gerar_nfce_assinado(pedido, certificado, numero=numero, serie=pedido.serie)
+    # Geração local consome a numeração de forma explícita; sem isso duas chamadas
+    # concorrentes devolveriam a mesma chave. Não há persistência fiscal nem transmissão.
+    await db.commit()
     return NfeGeradaOut(chave=chave, xml=xml, assinado=True, transmitido=False)
