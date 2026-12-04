@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT"
     },
-    "version": "0.2.0"
+    "version": "0.4.2"
   },
   "paths": {
     "/health/live": {
@@ -7364,9 +7364,16 @@
       "CTeIn": {
         "properties": {
           "numero": {
-            "type": "integer",
-            "maximum": 999999999.0,
-            "minimum": 1.0,
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 999999999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Numero"
           },
           "serie": {
@@ -7376,10 +7383,17 @@
             "title": "Serie"
           },
           "chave": {
-            "type": "string",
-            "maxLength": 44,
-            "minLength": 44,
-            "pattern": "^\\d{44}$",
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 44,
+                "minLength": 44,
+                "pattern": "^\\d{44}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Chave"
           },
           "emitente": {
@@ -7444,9 +7458,7 @@
         },
         "type": "object",
         "required": [
-          "numero",
           "serie",
-          "chave",
           "emitente",
           "destinatario",
           "papel_tomador",
@@ -10361,9 +10373,16 @@
       "MDFeIn": {
         "properties": {
           "numero": {
-            "type": "integer",
-            "maximum": 999999999.0,
-            "minimum": 1.0,
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 999999999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Numero"
           },
           "serie": {
@@ -10373,10 +10392,17 @@
             "title": "Serie"
           },
           "chave": {
-            "type": "string",
-            "maxLength": 44,
-            "minLength": 44,
-            "pattern": "^\\d{44}$",
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 44,
+                "minLength": 44,
+                "pattern": "^\\d{44}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Chave"
           },
           "emitente": {
@@ -10442,9 +10468,7 @@
         },
         "type": "object",
         "required": [
-          "numero",
           "serie",
-          "chave",
           "emitente",
           "uf_inicio",
           "uf_fim",

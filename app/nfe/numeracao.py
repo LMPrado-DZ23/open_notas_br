@@ -1,4 +1,4 @@
-"""Numeração de NF-e por `tenant + série + modelo`, reservada no banco.
+"""Numeração de documentos com chave por `tenant + série + modelo`, reservada no banco.
 
 Por que uma tabela e não `max(numero)+1`: `max` em Python abre a janela clássica de corrida — duas emissões
 leem o mesmo máximo e tentam o mesmo número. A SEFAZ rejeita duplicidade (cStat 204/539) e o prejuízo é do
@@ -26,6 +26,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models.numeracao import NumeracaoNFe
 
 MODELO_NFE = 55
+MODELO_NFCE = 65
+MODELO_CTE = 57
+MODELO_MDFE = 58
 
 
 async def reservar(

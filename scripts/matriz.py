@@ -776,9 +776,11 @@ _CELULAS_CTE = (
     _c(
         "CT-e (57)",
         "numeração",
-        Implementacao.IMPLEMENTATION_PENDING,
-        Validacao.NONE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
+        evidencia="tests/test_transporte_emissao_rota.py",
+        nota="reserva atômica por tenant+série+modelo; chave é composta quando identidade é omitida",
     ),
 )
 
@@ -902,9 +904,11 @@ _CELULAS_MDFE = (
     _c(
         "MDF-e (58)",
         "numeração",
-        Implementacao.IMPLEMENTATION_PENDING,
-        Validacao.NONE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
+        evidencia="tests/test_transporte_emissao_rota.py",
+        nota="reserva atômica por tenant+série+modelo; chave é composta quando identidade é omitida",
     ),
 )
 

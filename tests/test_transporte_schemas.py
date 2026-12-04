@@ -115,6 +115,11 @@ class TestCTeIn:
         modelo = ParteIn(**parte(cnpj=None))
         assert modelo.cnpj is None
 
+    def test_numero_e_chave_podem_ser_omitidos_para_numeracao_do_motor(self) -> None:
+        modelo = CTeIn(**cte(numero=None, chave=None))
+        with pytest.raises(ValueError, match="preenchidos"):
+            modelo.para_dominio()
+
 
 class TestMDFeIn:
     def base(self, **extra) -> dict:
@@ -148,6 +153,11 @@ class TestMDFeIn:
 
     def test_nao_aceita_tenant_no_corpo(self) -> None:
         assert "tenant_id" not in MDFeIn.model_fields
+
+    def test_numero_e_chave_podem_ser_omitidos_para_numeracao_do_motor(self) -> None:
+        modelo = MDFeIn(**self.base(numero=None, chave=None))
+        with pytest.raises(ValueError, match="preenchidos"):
+            modelo.para_dominio()
 
     def test_sem_descarga_recusa(self) -> None:
         with pytest.raises(ValidationError):

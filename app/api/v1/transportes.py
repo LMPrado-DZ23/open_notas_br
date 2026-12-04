@@ -11,6 +11,7 @@ assinar em nome de outro CNPJ.
 from __future__ import annotations
 
 import logging
+import secrets
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -29,6 +30,8 @@ from app.db.models.tenant import Tenant
 from app.mdfe import ErroMDFe
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
+from app.nfe import numeracao
+from notasbr.chave import ChaveAcesso, codigo_uf, montar_chave
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +40,41 @@ router = APIRouter(prefix="/transportes", tags=["transporte"])
 
 #: O XML assinado é a resposta; o cliente decide se transmite.
 MEDIA_XML = "application/xml"
+
+
+async def _identidade_documento(payload, *, tenant: Tenant, sessao: AsyncSession, modelo: int):
+    """Reserva número por tenant/série/modelo e completa a chave quando omitida.
+
+    A chave fornecida pelo consumidor continua aceita para compatibilidade. Nesse caso ela precisa
+    representar exatamente o número reservado; não existe caminho para escolher uma sequência já
+    consumida. O cNF é apenas o componente aleatório da chave, não é segredo nem autorização.
+    """
+    reservado = await numeracao.reservar(sessao, tenant.id, serie=payload.serie, modelo=modelo)
+    numero = payload.numero
+    if numero is None and payload.chave is not None:
+        numero = ChaveAcesso.parse(payload.chave).numero_int
+    if numero is None:
+        numero = reservado
+    if numero != reservado:
+        await sessao.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="número fora da próxima sequência fiscal do tenant, série e modelo",
+        )
+
+    chave = payload.chave
+    if chave is None:
+        chave = montar_chave(
+            c_uf=codigo_uf(payload.emitente.uf),
+            aamm=payload.data_emissao.strftime("%y%m"),
+            cnpj=payload.emitente.cnpj,
+            modelo=str(modelo),
+            serie=payload.serie,
+            numero=numero,
+            tp_emis="1",
+            c_nf=f"{secrets.randbelow(100_000_000):08d}",
+        )
+    return payload.model_copy(update={"numero": numero, "chave": chave})
 
 
 async def _certificado_do_tenant(sessao: AsyncSession, tenant: Tenant, conf: Settings):
@@ -77,6 +115,9 @@ async def gerar_cte_assinado(
     conf: Annotated[Settings, Depends(get_settings)],
 ) -> Response:
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
+    payload = await _identidade_documento(
+        payload, tenant=tenant, sessao=sessao, modelo=numeracao.MODELO_CTE
+    )
     try:
         xml = gerar_cte(payload.para_dominio(), certificado)
     except ErroCTe as exc:
@@ -124,6 +165,9 @@ async def gerar_mdfe_assinado(
     conf: Annotated[Settings, Depends(get_settings)],
 ) -> Response:
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
+    payload = await _identidade_documento(
+        payload, tenant=tenant, sessao=sessao, modelo=numeracao.MODELO_MDFE
+    )
     try:
         xml = gerar_mdfe(payload.para_dominio(), certificado)
     except ErroMDFe as exc:

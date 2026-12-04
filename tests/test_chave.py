@@ -16,6 +16,7 @@ from notasbr.chave import (
     ChaveAcesso,
     calcular_dv,
     chave_valida,
+    codigo_uf,
     montar_chave,
 )
 from notasbr.erros import ChaveInvalida
@@ -144,6 +145,11 @@ class TestTabelas:
         assert UFS["35"] == "SP"
         assert UFS["53"] == "DF"
         assert len(UFS) == 27  # 26 estados + DF
+        assert codigo_uf(" go ") == "52"
+
+    def test_uf_desconhecida_recusa_composicao(self) -> None:
+        with pytest.raises(ValueError, match="UF"):
+            codigo_uf("XX")
 
     def test_modelos(self) -> None:
         assert MODELOS["55"] == "NF-e"

@@ -29,10 +29,15 @@ Entregas recentes verificadas no PR #126:
 
 1. NFC-e modelo 65 com geração, assinatura, QR Code v3 online/offline, numeração por tenant+série+modelo e persistência local, sem transmissão;
 2. matriz de capacidades reconciliada com o código: NFC-e local não é bloqueada por CSC; transmissão/autorização continuam não iniciadas;
-3. CT-e e MDF-e locais com persistência do XML assinado e `emitido_em`, sem protocolo e sem transmissão;
+3. CT-e e MDF-e locais com persistência do XML assinado e `emitido_em`, numeração atômica por tenant+série+modelo,
+   composição opcional da chave de acesso, sem protocolo e sem transmissão;
 4. CI local completo aprovado a cada commit publicado; CI remoto do SHA atual deve terminar antes do merge.
 
-Próxima lacuna independente: numeração própria de CT-e/MDF-e. O contrato atual exige chave completa no payload; qualquer reserva/derivação deve primeiro validar a composição oficial da chave e preservar compatibilidade.
+5. A numeração própria de CT-e/MDF-e foi fechada localmente: `numero`/`chave` continuam aceitos para compatibilidade,
+   mas podem ser omitidos e o motor reserva a sequência e compõe a chave validada.
+
+Próxima lacuna independente: contingência e reconciliação de CT-e/MDF-e, começando por contratos locais e sem
+transmissão. Não promover autorização nem homologação sem credenciamento e autorização específica.
 
 ## 3. Histórico — F1 (NF-e modelo 55: transmissão ponta a ponta)
 
