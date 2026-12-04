@@ -30,6 +30,8 @@ o que resta aqui são credenciais e habilitações externas.
 | D3 | **CSC / `idToken`** da NFC-e | QR Code e autorização | NFC-e em homologação; geração/Qr Code pode ser implementada e testada com CSC de teste | F3 |
 | D4 | **Contrato/credencial municipal** de NFS-e (ABRASF e outros) | driver municipal | NFS-e municipal além do padrão nacional | F9 |
 | D5 | **Gateway de cobrança** (escolha comercial) | planos e cobrança | F14 só planeja; nada integra | F14 |
+| D29 | **Contrato/credencial da NFS-e de Goiânia** (ABRASF 2.04) | emissão e consulta municipais reais | `HOMOLOGATED` de NFS-e de Goiânia | F9 |
+| D30 | **Contrato da API Integra Contador (SERPRO)** | consulta de procurações por serviço | representação por procuração automatizada; hoje só implementável o que a NFS-e nacional já expõe | F10 |
 
 
 ## D2 — Roteiro de Goiás (informado pelo dono em 2026-12-03)

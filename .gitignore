@@ -131,3 +131,8 @@ temp-*/
 temp-*.html
 temp-*.txt
 temp-*.py
+temp-*/
+temp-*.html
+temp-*.txt
+temp-*.py
+tmp*

@@ -3010,6 +3010,197 @@ fontes:
     conteudo: >-
       Especificacao do DANF3E (representacao).
     data_acesso: '2026-12-04'
+  - id: F-SERPRO-INTEGRA-CONTADOR
+    titulo: "SERPRO API Integra Contador - introducao"
+    orgao: SERPRO
+    requisito: REQ-25
+    url_arquivo: https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/serpro-introducao.html
+    bytes: 141803
+    sha256: 874654ffb286ed3dda3b88f1873a9817611bae31e66d16b842af0c978ab61eaf
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 2, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      API comercial do SERPRO para o contador: visao geral. Nao e API gratuita; exige contratacao e credenciais.
+    data_acesso: '2026-12-04'
+  - id: F-SERPRO-PROCURACOES
+    titulo: "SERPRO Integra Procuracoes - OBTERPROCURACAO41 (versao 1, POST Consultar)"
+    orgao: SERPRO
+    requisito: REQ-25
+    url_arquivo: https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/solucoes/integra-procuracoes/procuracoes/servicos/obter_procuracao/
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/serpro-procuracoes.html
+    bytes: 155401
+    sha256: 8c36d08ff5dcd7a0757fb937f62845ed4df6c9254ee8dc7a258f58d6748d9320
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 2, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Servico de consulta de procuracoes do SERPRO. O handoff manda CONFIRMAR se o retorno contempla a NFS-e (codigo 00233 citado pelo proprietario) - nao assumimos que contempla.
+    data_acesso: '2026-12-04'
+  - id: F-SERPRO-SERVICOS-PROCURACOES
+    titulo: "SERPRO - relacao de servicos x procuracoes"
+    orgao: SERPRO
+    requisito: REQ-25
+    url_arquivo: https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/servicos_vs_procuracoes/
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/serpro-servicos.html
+    bytes: 159824
+    sha256: 099a4353b14a32592cc3b3c51fb057caa171d200f9e26a28b744c9506b5ca667
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 2, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Tabela oficial que relaciona servicos e procuracoes na API Integra Contador: e onde o codigo do servico apareceria, se aplicavel a NFS-e.
+    data_acesso: '2026-12-04'
+  - id: F-SERPRO-ENDPOINTS
+    titulo: "SERPRO - endpoints da API Integra Contador"
+    orgao: SERPRO
+    requisito: REQ-25
+    url_arquivo: https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/endpoints/
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/serpro-endpoints.html
+    bytes: 152410
+    sha256: 95e24b80d12a064cd7174dd8b9dc67e5117ad4356ac2be93aa2eb2a1050f34c2
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 2, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Endpoints publicos da API do SERPRO (documentacao; consumo exige contrato).
+    data_acesso: '2026-12-04'
+  - id: F-ICPB-AC-COMPACTADO
+    titulo: "ICP-Brasil - cadeia de ACs credenciadas (ACcompactado.zip, 186 entradas)"
+    orgao: ICP-Brasil / AC Raiz
+    requisito: REQ-25
+    url_arquivo: https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/ACcompactado.zip
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/ACcompactado.zip
+    bytes: 364113
+    sha256: 391420ce15fa59ce9d78b7a077f6622510505de877fe6ff234a2cdf53c561b03
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 2, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Cadeia publica de ACs. sha512 do ZIP confere com o hashsha512.txt oficial. NAO e certificado A1 de emitente e NAO foi instalado em trust store: instalacao exige decisao de operacao e validacao de vigencia.
+    data_acesso: '2026-12-04'
+  - id: F-ICPB-HASHSHA512
+    titulo: "ICP-Brasil - hashsha512.txt oficial do ACcompactado.zip"
+    orgao: ICP-Brasil / AC Raiz
+    requisito: REQ-25
+    url_arquivo: https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/hashsha512.txt
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/hashsha512.txt
+    bytes: 147
+    sha256: 25cd1b9c212cd08c2010e46dd022bb97a7053ce9288939f76ff56165ac838f9c
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 2, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Hash oficial usado para conferir o pacote de ACs. Conferido: igual.
+    data_acesso: '2026-12-04'
+  - id: F-GOIANIA-WSDL-ABRASF204
+    titulo: "Goiania - WSDL ABRASF 2.04 do servico municipal de NFS-e"
+    orgao: Prefeitura de Goiania
+    requisito: REQ-25
+    url_arquivo: https://nfse.issnetonline.com.br/abrasf204/goiania/nfse.asmx?WSDL
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/goiania.wsdl
+    bytes: 11577
+    sha256: 0e3534cc645b95b58d090bb2b6cf95f5188d153485803f4008af37ebb6b0cbfa
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 2, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      WSDL com 13 operacoes (RecepcionarLoteRps, GerarNfse, CancelarNfse, ConsultarNfsePorRps etc.) e endpoint nfse.asmx. Documenta o servico; transmitir exige contrato/credencial municipal (D4) e autorizacao do dono.
+    data_acesso: '2026-12-04'
+  - id: F-GOIANIA-FAQ-NFSE
+    titulo: "Goiania - FAQ de NFS-e (prefeitura)"
+    orgao: Prefeitura de Goiania
+    requisito: REQ-25
+    url_arquivo: https://www.goiania.go.gov.br/wp-content/uploads/2026/03/FAQ_FINAL_V3.pdf
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/goiania-faq.pdf
+    bytes: 203184
+    sha256: 4c331a0e423bbbaee7d2ad459a5d691207673321ba45d613a43d58c068c9fada
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 2, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      FAQ municipal que documenta metodos e endpoint do servico de NFS-e.
+    data_acesso: '2026-12-04'
+  - id: F-GO-CSC-ORIENTACAO
+    titulo: "Goias - orientacao sobre CSC da NFC-e"
+    orgao: SEFAZ-GO
+    requisito: REQ-25
+    url_arquivo: https://goias.gov.br/economia/consultas-e-servicos-2/
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/go-csc.html
+    bytes: 172947
+    sha256: 9618aab46054f585b88469b889acbb532fe0c46fe440e259fec9208855a628a3
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 2, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Pagina de servicos da SEFAZ-GO onde o CSC e obtido pelo contribuinte. O segredo nao e publico: documentacao publica, emissao do CSC e do titular.
+    data_acesso: '2026-12-04'
+  - id: F-PR-CSRT
+    titulo: "Parana - CSRT (Codigo de Seguranca do Responsavel Tecnico)"
+    orgao: SEFAZ-PR
+    requisito: REQ-25
+    url_arquivo: https://sped.fazenda.pr.gov.br/NFe/Pagina/CSRT
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/pr-csrt.html
+    bytes: 195146
+    sha256: cbfeb63308b1fe3d7d95071da0c363fc4d556dbbf4502023cbfc6f1ebe827679
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 2, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Documentacao do CSRT no PR: o codigo e emitido ao responsavel tecnico; nao e valor publico.
+    data_acesso: '2026-12-04'
+  - id: F-NFSE-REPRESENTACAO-NOTICIA
+    titulo: "NFS-e - noticia oficial sobre representacao e alternancia de perfis"
+    orgao: Receita Federal / gov.br
+    requisito: REQ-25
+    url_arquivo: https://www.gov.br/nfse/pt-br/noticias/nova-funcionalidade-possibilita-representacao-e-alternancia-de-perfis-na-nfs-e
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/nfse-representacao.html
+    bytes: 91017
+    sha256: 22d225aa4aea0ddca431b8d9afd2c739fd97f685ca3d0b775b7c0d02a3649b83
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 2, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Confirma a funcionalidade de representacao na NFS-e nacional. Complementa o Guia v1.4 (secao 11).
+    data_acesso: '2026-12-04'
+  - id: F-NFSE-NT009-NOTICIA
+    titulo: "NFS-e - noticia de publicacao da NT 009"
+    orgao: Receita Federal / gov.br
+    requisito: REQ-25
+    url_arquivo: https://www.gov.br/nfse/pt-br/noticias/publicada-a-nota-tecnica-009-da-nfs-e
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/nfse-nt009.html
+    bytes: 91552
+    sha256: 7b803dde30564460b944e19be83d8a1663feb9524941ca411ebbe409a5ba5f43
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 2, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Publicacao da NT 009. Releases 3 e 4 previstas para 07/12 e 24/12: planejamento, nao regra vigente.
+    data_acesso: '2026-12-04'
+  - id: F-DFE-WSDL-PRODUCAO-403
+    titulo: "DF-e - WSDL de producao (tentativa que retornou HTTP 403)"
+    orgao: Portal Nacional da NF-e
+    requisito: REQ-25
+    url_arquivo: https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx?WSDL
+    status_coleta: >-
+      BLOQUEADO (HTTP 403 para cliente automatizado)
+    resultado_pesquisa: >-
+      Tentativa em 2026-12-04 retornou 403. Registra a pesquisa: o WSDL de producao
+      continua inacessivel a cliente automatizado, o que sustenta a dependencia D27-A sem inventar URL.
+    data_acesso: '2026-12-04'
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"
