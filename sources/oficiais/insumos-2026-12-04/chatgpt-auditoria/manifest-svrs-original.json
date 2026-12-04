@@ -1,0 +1,65 @@
+﻿[
+    {
+        "file":  "MOC_NFCOM_Anexo II_DANFE-COM_v1.00.pdf",
+        "url":  "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM\u0026tipoArquivo=1\u0026nomeArquivo=MOC_NFCOM_Anexo%20II_DANFE-COM_v1.00.pdf",
+        "bytes":  1150305,
+        "sha256":  "A26255F2B5D0F1C0661ED4E245BA20D9A73F80B0D00037C00EFC97F49C8834A6",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "MOC_NFCOM_Anexo I_Leiaute e Regras de Validacao_v1.00a.pdf",
+        "url":  "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM\u0026tipoArquivo=1\u0026nomeArquivo=MOC_NFCOM_Anexo%20I_Leiaute%20e%20Regras%20de%20Validacao_v1.00a.pdf",
+        "bytes":  1277360,
+        "sha256":  "D5332C489BD04A4E0D5D2FFB7EFDF78AB27BDFD44FF6B62EECF6D62AAC7F772A",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "MOC_NFCOM_VisaoGeral_v1.00a.pdf",
+        "url":  "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM\u0026tipoArquivo=1\u0026nomeArquivo=MOC_NFCOM_VisaoGeral_v1.00a.pdf",
+        "bytes":  1605836,
+        "sha256":  "D31369CD7E998AD87F4D147C61EB28471CA3C9D8C34DCFC0C30781FD6FC1B269",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "PL_NFCOM_1.00_NT2026.005 RTC SN 1.01.zip",
+        "url":  "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM\u0026tipoArquivo=2\u0026nomeArquivo=PL_NFCOM_1.00_NT2026.005%20RTC%20SN%201.01.zip",
+        "bytes":  42191,
+        "sha256":  "7216FDE6222739875E96DD0034CFED64DFE0F4E33CFE819BE825C561D269BA9B",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "PL_NFCOM_1.00_NT2026.004 RTC_1.02.zip",
+        "url":  "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM\u0026tipoArquivo=2\u0026nomeArquivo=PL_NFCOM_1.00_NT2026.004%20RTC_1.02.zip",
+        "bytes":  39924,
+        "sha256":  "84F8AB9C54F8B027AD3E66F5C2FBF43C1EFF81EFAEF03521721D5697358B5D7B",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "MOC_NF3E_Anexo I_Leiaute e Regras de Validacao_v1.00a.pdf",
+        "url":  "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E\u0026tipoArquivo=1\u0026nomeArquivo=MOC_NF3E_Anexo%20I_Leiaute%20e%20Regras%20de%20Validacao_v1.00a.pdf",
+        "bytes":  1459210,
+        "sha256":  "FBFA16CBBACD019109EB1440E065D000871B9B4AC429AB53DE40C5148F0F260C",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "MOC_NF3E_Anexo II_DANF3E_v1.00a.pdf",
+        "url":  "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E\u0026tipoArquivo=1\u0026nomeArquivo=MOC_NF3E_Anexo%20II_DANF3E_v1.00a.pdf",
+        "bytes":  1189115,
+        "sha256":  "03A8E487188353EA5ED2F2A78E3CD08662469E791D3CE9B3E44414F2BB75B46B",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "MOC_NF3E_VisaoGeral_v1.00a.pdf",
+        "url":  "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E\u0026tipoArquivo=1\u0026nomeArquivo=MOC_NF3E_VisaoGeral_v1.00a.pdf",
+        "bytes":  2105615,
+        "sha256":  "D2C9F5ED9182CE6A717247425BBFC2FC8FEC967E0A7176CF99CDBC2FD91DC338",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "PL_NF3E_1.00a_NT2026.004 RTC_1.02.zip",
+        "url":  "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E\u0026tipoArquivo=2\u0026nomeArquivo=PL_NF3E_1.00a_NT2026.004%20RTC_1.02.zip",
+        "bytes":  47920,
+        "sha256":  "A4849898E2B43A8E742AFEDA752378A9354AF334880A4485B50C777E254A0836",
+        "status":  "DOWNLOADED"
+    }
+]

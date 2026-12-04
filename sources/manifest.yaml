@@ -2770,6 +2770,246 @@ fontes:
       Copia do site oficial, nao do Diario Oficial. O codigo compara o CONTEUDO com fim de
       linha normalizado (f812d229...), porque o git reescreve o fim de linha no checkout.
     data_acesso: '2026-12-04'
+  - id: F-NFSE-GUIA-PROCURACAO-1.4
+    titulo: "Guia do Emissor Publico Nacional NFS-e v1.4 (24/11/2026) - secao 11, procuracao eletronica"
+    orgao: Receita Federal / gov.br
+    requisito: REQ-24
+    url_arquivo: https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita/prod-res-guia-emissor-publico-nacional-web-snnfse-ern-v1-4-20261124.pdf
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/nfse-guia-procuracao.pdf
+    bytes: 6935313
+    sha256: 322e5c5c86163dd18fe565d9887dd4ef1a28b20ea2ac36db1b1b14ece60186ec
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui:
+      bytes e sha256 batem com o manifesto entregue.
+    conteudo: >-
+      Secao 11.1.1: a procuracao eletronica da NFS-e e gerida no Portal de Servicos da RFB; concedida, o procurador pode atuar em nome do outorgante, inclusive usar os servicos da NFS-e por integracao via API (emissao e distribuicao). O guia NAO traz o codigo numerico do servico; o codigo 00233 foi informado pelo proprietario e precisa de confirmacao em documento que o exiba.
+    data_acesso: '2026-12-04'
+  - id: F-NFSE-HOMOLOGACAO-2026
+    titulo: "Pagina oficial de producao restrita da NFS-e (ambiente de homologacao nacional)"
+    orgao: Receita Federal / gov.br
+    requisito: REQ-24
+    url_arquivo: https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/nfse-homologacao.html
+    bytes: 91440
+    sha256: bc5c623eca21cb3b413fa12e7500c4eeb5cd8e6b86bbdaf76ad992558b78bfe5
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui:
+      bytes e sha256 batem com o manifesto entregue.
+    conteudo: >-
+      Ambiente de producao restrita: endpoints e orientacoes de teste. Usado para conferir o ambiente antes de qualquer emissao de homologacao.
+    data_acesso: '2026-12-04'
+  - id: F-NFSE-CRONOGRAMA-NT009
+    titulo: "Cronograma das releases da NT 009 (NFS-e nacional)"
+    orgao: Receita Federal / gov.br
+    requisito: REQ-24
+    url_arquivo: https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/atualizacoes-e-implantacoes/cronograma-das-releases-da-nota-tecnica-009
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/nfse-cronograma-nt009.html
+    bytes: 93317
+    sha256: eaed6cbd03c4fa16dc34d7969b6cd2f2b6c6ac4b36f492e5f75264b4404aeb3c
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui:
+      bytes e sha256 batem com o manifesto entregue.
+    conteudo: >-
+      Calendario das releases da NT 009. Registra datas futuras; NAO autoriza implementar regra futura - vale so como planejamento.
+    data_acesso: '2026-12-04'
+  - id: F-ICMS-GO-ORIENTACAO
+    titulo: "Orientacao tributaria de Goias - pergunta frequente sobre ICMS"
+    orgao: Economia de Goias
+    requisito: REQ-24
+    url_arquivo: https://orientacaotributaria.economia.go.gov.br/spo-web/perguntasfrequentes/perguntafrequente/20507
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/icms-go-orientacao.html
+    bytes: 34567
+    sha256: 09264b3dd1cd39cae0befa240002b58a657b8b4b86b794b6944ba0609f194610
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui:
+      bytes e sha256 batem com o manifesto entregue.
+    conteudo: >-
+      Orientacao oficial historica de GO. Exige conferencia de vigencia na legislacao consolidada antes de codificar qualquer regra.
+    data_acesso: '2026-12-04'
+  - id: F-NFCOM-DOCUMENTOS-SVRS
+    titulo: "Portal SVRS - documentos e schemas da NFCom (modelo 62)"
+    orgao: Economia de Goias
+    requisito: REQ-24
+    url_arquivo: https://dfe-portal.svrs.rs.gov.br/NFCom/Documentos
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/nfcom-documentos.html
+    bytes: 67954
+    sha256: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui:
+      bytes e sha256 batem com o manifesto entregue.
+    conteudo: >-
+      Pagina de documentos da NFCom no SVRS: base para a expansao da F18, com nota tecnica vigente.
+    data_acesso: '2026-12-04'
+  - id: F-NF3E-DOCUMENTOS-SVRS
+    titulo: "Portal SVRS - documentos e schemas da NF3e (modelo 66)"
+    orgao: Economia de Goias
+    requisito: REQ-24
+    url_arquivo: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/nf3e-documentos.html
+    bytes: 65132
+    sha256: 0599e30f53f2bf2739d914d8a266c4492f46599b249a6a403f5ba72c1c8d74ce
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui:
+      bytes e sha256 batem com o manifesto entregue.
+    conteudo: >-
+      Pagina de documentos da NF3e no SVRS: base para a expansao da F18.
+    data_acesso: '2026-12-04'
+  - id: F-PL-NFCOM-NT2026.004-RTC-1.02
+    titulo: "Pacote de liberacao NFCom 1.00 - NT 2026.004 RTC v1.02"
+    orgao: Economia de Goias
+    requisito: REQ-24
+    url_arquivo: https://dfe-portal.svrs.rs.gov.br/NFCom/Documentos
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/PL_NFCOM_1.00_NT2026.004 RTC_1.02.zip
+    bytes: 39924
+    sha256: 84f8ab9c54f8b027ad3e66f5c2fbf43c1eff81efaef03521721d5697358b5d7b
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui:
+      bytes e sha256 batem com o manifesto entregue.
+    conteudo: >-
+      Schemas da NFCom com grupos da reforma (RTC). 20 XSD. NAO instalado no motor: a F18 nao comecou para NFCom.
+    data_acesso: '2026-12-04'
+  - id: F-PL-NFCOM-NT2026.005-RTC-SN-1.01
+    titulo: "Pacote de liberacao NFCom 1.00 - NT 2026.005 RTC Simples Nacional v1.01"
+    orgao: Economia de Goias
+    requisito: REQ-24
+    url_arquivo: https://dfe-portal.svrs.rs.gov.br/NFCom/Documentos
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/PL_NFCOM_1.00_NT2026.005 RTC SN 1.01.zip
+    bytes: 42191
+    sha256: 7216fde6222739875e96dd0034cfed64dfe0f4e33cfe819be825c561d269ba9b
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui:
+      bytes e sha256 batem com o manifesto entregue.
+    conteudo: >-
+      Schemas da NFCom com RTC do Simples Nacional. 22 XSD. NAO instalado: F18 pendente.
+    data_acesso: '2026-12-04'
+  - id: F-PL-NF3E-NT2026.004-RTC-1.02
+    titulo: "Pacote de liberacao NF3e 1.00a - NT 2026.004 RTC v1.02"
+    orgao: SVRS
+    requisito: REQ-24
+    url_arquivo: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/PL_NF3E_1.00a_NT2026.004 RTC_1.02.zip
+    bytes: 47920
+    sha256: a4849898e2b43a8e742afeda752378a9354af334880a4485b50c777e254a0836
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui:
+      bytes e sha256 batem com o manifesto entregue.
+    conteudo: >-
+      Schemas da NF3e com grupos da reforma. 23 XSD. NAO instalado: F18 pendente.
+    data_acesso: '2026-12-04'
+  - id: F-MOC-NFCOM-VISAOGERAL-1.00a
+    titulo: "MOC NFCom - Visao geral v1.00a"
+    orgao: Economia de Goias
+    requisito: REQ-24
+    url_arquivo: https://dfe-portal.svrs.rs.gov.br/NFCom/Documentos
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/MOC_NFCOM_VisaoGeral_v1.00a.pdf
+    bytes: 1605836
+    sha256: d31369cd7e998ad87f4d147c61eb28471ca3c9d8c34dcfc0c30781fd6fc1b269
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui:
+      bytes e sha256 batem com o manifesto entregue.
+    conteudo: >-
+      Manual oficial da NFCom: fluxo, obrigacoes e leiaute geral.
+    data_acesso: '2026-12-04'
+  - id: F-MOC-NFCOM-ANEXO-I-1.00a
+    titulo: "MOC NFCom - Anexo I: leiaute e regras de validacao v1.00a"
+    orgao: Economia de Goias
+    requisito: REQ-24
+    url_arquivo: https://dfe-portal.svrs.rs.gov.br/NFCom/Documentos
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/MOC_NFCOM_Anexo I_Leiaute e Regras de Validacao_v1.00a.pdf
+    bytes: 1277360
+    sha256: d5332c489bd04a4e0d5d2ffb7efdf78ab27bdfd44ff6b62eecf6d62aac7f772a
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui:
+      bytes e sha256 batem com o manifesto entregue.
+    conteudo: >-
+      Regras de validacao da NFCom: referencia para implementacao futura (F18).
+    data_acesso: '2026-12-04'
+  - id: F-MOC-NFCOM-ANEXO-II-1.00
+    titulo: "MOC NFCom - Anexo II: DANFE-COM v1.00"
+    orgao: Economia de Goias
+    requisito: REQ-24
+    url_arquivo: https://dfe-portal.svrs.rs.gov.br/NFCom/Documentos
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/MOC_NFCOM_Anexo II_DANFE-COM_v1.00.pdf
+    bytes: 1150305
+    sha256: a26255f2b5d0f1c0661ed4e245ba20d9a73f80b0d00037c00efc97f49c8834a6
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui:
+      bytes e sha256 batem com o manifesto entregue.
+    conteudo: >-
+      Especificacao do DANFE-COM (representacao).
+    data_acesso: '2026-12-04'
+  - id: F-MOC-NF3E-VISAOGERAL-1.00a
+    titulo: "MOC NF3e - Visao geral v1.00a"
+    orgao: SVRS
+    requisito: REQ-24
+    url_arquivo: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/MOC_NF3E_VisaoGeral_v1.00a.pdf
+    bytes: 2105615
+    sha256: d2c9f5ed9182ce6a717247425bbfc2fc8fec967e0a7176cf99cdbc2fd91dc338
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui:
+      bytes e sha256 batem com o manifesto entregue.
+    conteudo: >-
+      Manual oficial da NF3e: fluxo, obrigacoes e leiaute geral.
+    data_acesso: '2026-12-04'
+  - id: F-MOC-NF3E-ANEXO-I-1.00a
+    titulo: "MOC NF3e - Anexo I: leiaute e regras de validacao v1.00a"
+    orgao: SVRS
+    requisito: REQ-24
+    url_arquivo: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/MOC_NF3E_Anexo I_Leiaute e Regras de Validacao_v1.00a.pdf
+    bytes: 1459210
+    sha256: fbfa16cbbacd019109eb1440e065d000871b9b4ac429ab53de40c5148f0f260c
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui:
+      bytes e sha256 batem com o manifesto entregue.
+    conteudo: >-
+      Regras de validacao da NF3e: referencia para implementacao futura (F18).
+    data_acesso: '2026-12-04'
+  - id: F-MOC-NF3E-ANEXO-II-1.00a
+    titulo: "MOC NF3e - Anexo II: DANF3E v1.00a"
+    orgao: SVRS
+    requisito: REQ-24
+    url_arquivo: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/MOC_NF3E_Anexo II_DANF3E_v1.00a.pdf
+    bytes: 1189115
+    sha256: 03a8e487188353ea5ed2f2a78e3cd08662469e791d3ce9b3e44414f2bb75b46b
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui:
+      bytes e sha256 batem com o manifesto entregue.
+    conteudo: >-
+      Especificacao do DANF3E (representacao).
+    data_acesso: '2026-12-04'
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"
