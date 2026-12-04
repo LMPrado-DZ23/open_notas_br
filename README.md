@@ -13,8 +13,9 @@
 XML, geração local de DANFSe/DANFE/DACTE/DAMDFE e etiquetas de volume, apuração com
 guias plugáveis, fila de trabalho e webhook assinado.
 
-> **NFC-e não é gerada** (`mod="55"` fixo; falta CSC/`idToken`, QR Code e contingência).
-> O pedido de modelo 65 devolve `422 NFCE_NAO_SUPORTADA` — nunca um documento pela metade.
+> **NFC-e é gerada localmente** por `POST /v1/nfce/gerar` (`mod="65"`), com QR Code v3 e assinatura XML.
+> A rota devolve `transmitido=false`: não autoriza nem transmite a nota. A rota NF-e continua recusando
+> `modelo: "65"` com `422 NFCE_NAO_SUPORTADA` para preservar contratos separados.
 > O estado completo, documento por documento, está em [`docs/ESTADO.md`](docs/ESTADO.md).
 
 > Feito para plugar em qualquer ERP, CRM, e-commerce ou plataforma de serviços.

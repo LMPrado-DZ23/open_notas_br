@@ -103,7 +103,7 @@ Com `NFSE_ADAPTER=mock`, o caminho venda → NFS-e roda sem certificado e sem SE
 | Pendência | Situação | O que falta |
 |---|---|---|
 | Transmissão NF-e/CT-e/MDF-e | `BLOCKED` | credenciamento do emitente; rota não existe |
-| NFC-e | `BLOCKED` | CSC/`idToken`, QR Code e contingência da UF |
+| NFC-e | `IN_PROGRESS` | geração local por `/v1/nfce/gerar`; autorização, transmissão e regularização por UF permanecem fora |
 | IBS/CBS na NF-e | `BLOCKED` | PL oficial com hash em `sources/manifest.yaml` |
 | Frete/seguro/outras despesas na NF-e | `BLOCKED` | gerador não rateia; recusa com código |
 | CSOSN/ST/IPI/PIS/COFINS/DIFAL | fora do contrato | campo inexistente no gerador e sem tabela versionada |

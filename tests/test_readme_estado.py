@@ -59,8 +59,9 @@ def test_readme_nao_manda_olhar_o_historico_como_estado_atual() -> None:
             )
 
 
-def test_readme_nao_promete_nfce() -> None:
-    """NFC-e não é gerada; o README precisa dizer isso antes de listar documentos."""
+def test_readme_descreve_nfce_local_sem_transmissao() -> None:
+    """O README precisa separar geração local de autorização/transmissão."""
     texto = _texto()
-    assert "NFC-e não é gerada" in texto
+    assert "POST /v1/nfce/gerar" in texto
+    assert "transmitido=false" in texto
     assert "NFCE_NAO_SUPORTADA" in texto
