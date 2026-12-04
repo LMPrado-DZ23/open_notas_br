@@ -83,6 +83,9 @@ def interpretar_retorno(dados: bytes | etree._Element, *, chave: str) -> Situaca
     protocolo: str | None = None
     protocolos = raiz.xpath("./mdfe:protMDFe", namespaces=ns)
     if protocolos:
+        chave_protocolo = protocolos[0].findtext("mdfe:infProt/mdfe:chMDFe", namespaces=ns)
+        if chave_protocolo != chave:
+            raise ValueError("chave do protocolo ausente ou divergente da consulta")
         protocolo_xml = etree.tostring(protocolos[0], encoding="utf-8")
         protocolo = (
             protocolos[0].xpath("./mdfe:infProt/mdfe:nProt/text()", namespaces=ns) or [None]

@@ -75,6 +75,15 @@ class TestPedidos:
 
 
 class TestRetornos:
+    @pytest.mark.parametrize(
+        "interpretar,documento", [(interpretar_cte, "cte"), (interpretar_mdfe, "mdfe")]
+    )
+    @pytest.mark.parametrize("chave_recebida", ["9" * 44, ""])
+    def test_protocolo_exige_chave_consultada(self, interpretar, documento, chave_recebida):
+        xml = envelope(documento).replace(CHAVE.encode(), chave_recebida.encode())
+        with pytest.raises(ValueError, match="chave"):
+            interpretar(xml, chave=CHAVE)
+
     def test_cte_preserva_protocolo(self) -> None:
         resultado = interpretar_cte(envelope("cte"), chave=CHAVE)
         assert resultado.autorizada is True
