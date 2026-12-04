@@ -11,7 +11,7 @@ go-live de `docs/ROADMAP.md` e os próximos passos de `docs/RELATORIO-FINAL.md` 
 
 | Métrica | Valor |
 |---|---|
-| Commit | `6c650b5` (6c650b567024626a62fcc34e3ca717daa85f35b1) |
+| Commit | `5e12abe` (5e12abe69c1ea4b41229bd5379c8e199aaa99c55) |
 | Data da medição | 2026-12-04 |
 | Testes coletados | 3951 |
 | Rotas na API | 102 |
@@ -45,7 +45,7 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 | **NFS-e nacional** | 17 | 11 | 0 | 1 | 6 |
 | **NFS-e municipal (ABRASF)** | 17 | 4 | 1 | 12 | 0 |
 | **NF-e (55)** | 17 | 16 | 1 | 0 | 0 |
-| **NFC-e (65)** | 17 | 4 | 1 | 10 | 0 |
+| **NFC-e (65)** | 17 | 6 | 1 | 8 | 0 |
 | **CT-e (57)** | 17 | 10 | 1 | 5 | 0 |
 | **MDF-e (58)** | 17 | 8 | 1 | 6 | 0 |
 
@@ -78,7 +78,7 @@ acréscimo da reforma, e o que o repositório prova é apenas que o leiaute pres
 | **NF-e** | **PASS** — `tests/test_nfe_reforma.py` |
 | **NFS-e nacional** | **PASS** — `tests/test_leiaute_nt009_guard.py` |
 | **NFS-e municipal** | **BLOCKED** — sem leiaute municipal com fonte oficial |
-| **NFC-e** | **BLOCKED** — sem CSC e sem leiaute próprio |
+| **NFC-e** | **PARTIAL** — `tests/test_nfce_gerador.py` |
 | **CT-e** | **BLOCKED** — sem PL de CT-e com fonte oficial em sources/ |
 | **MDF-e** | **BLOCKED** — sem PL de MDF-e com fonte oficial em sources/ |
 
@@ -104,7 +104,7 @@ v1.03) está em `sources/` com sha256.
 | Bloqueio | Destrava com |
 |---|---|
 | Transmissão de NF-e / CT-e / MDF-e | credenciamento do emitente na SEFAZ da UF |
-| NFC-e | CSC/`idToken` da UF, QR Code e contingência definidos por ela |
+| NFC-e (transmissão/autorização) | credenciamento/contrato oficial da UF e parâmetros vigentes de QR Code e contingência |
 | NFS-e municipal | contrato, URL e leiaute oficial do município |
 | Representação por procuração | modelo com CNPJ do emitente separado do certificado |
 | Guias MAN/DNA/DAS | credenciamento por prefeitura/estado e fonte oficial do layout |

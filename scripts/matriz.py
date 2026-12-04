@@ -545,11 +545,11 @@ _CELULAS_NFCE = (
     _c(
         "NFC-e (65)",
         "geração",
-        Implementacao.IN_PROGRESS,
+        Implementacao.IMPLEMENTED,
         Validacao.TESTED_LOCAL,
         Dependencia.NONE,
-        evidencia="tests/test_nfce_gerador.py",
-        nota="núcleo local e POST /v1/nfce/gerar montam/assinam mod=65 e QR Code v3; sem transmissão",
+        evidencia="tests/test_nfe_pedido.py",
+        nota="núcleo local e POST /v1/nfce/gerar montam/assinam mod=65, persistem o XML e geram QR Code v3; sem transmissão",
     ),
     _c(
         "NFC-e (65)",
@@ -618,10 +618,11 @@ _CELULAS_NFCE = (
     _c(
         "NFC-e (65)",
         "contingência",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
+        Implementacao.IN_PROGRESS,
+        Validacao.TESTED_LOCAL,
         Dependencia.NONE,
-        nota="QR v3 offline local inclui assinatura; falta fila de reenvio e regularização por UF",
+        evidencia="tests/test_nfce_qrcode.py",
+        nota="QR v3 offline local inclui assinatura externa; falta fila de reenvio e regularização por UF",
     ),
     _c(
         "NFC-e (65)",
@@ -636,9 +637,18 @@ _CELULAS_NFCE = (
         "armazenamento",
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_LOCAL,
-        evidencia="tests/test_fase3_emissao.py",
+        evidencia="tests/test_nfe_pedido.py",
+        nota="XML assinado persistido em FiscalDocument sem protocolo, pois a rota é local-only",
     ),
-    _c("NFC-e (65)", "numeração", Implementacao.NOT_STARTED, Validacao.NONE, Dependencia.NONE),
+    _c(
+        "NFC-e (65)",
+        "numeração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.NONE,
+        evidencia="tests/test_nfe_pedido.py",
+        nota="reserva por tenant + série + modelo, com chamadas sequenciais sem chave repetida",
+    ),
 )
 
 _CELULAS_CTE = (
@@ -910,7 +920,7 @@ ANTES_DEPOIS: tuple[tuple[str, str, str], ...] = (
     (
         "NFC-e: geração, XSD, assinatura",
         "BLOCKED (CSC)",
-        "NOT_STARTED · NONE — faltava código, não credencial",
+        "IMPLEMENTED · TESTED_LOCAL — geração, assinatura e QR v3 local; transmissão permanece fora do lote",
     ),
     (
         "NF-e: transmissão",

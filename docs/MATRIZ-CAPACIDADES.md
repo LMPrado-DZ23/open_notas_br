@@ -12,14 +12,14 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 3 |
-| implementacao | `IMPLEMENTED` | 53 |
+| implementacao | `IMPLEMENTED` | 55 |
 | implementacao | `IN_PROGRESS` | 2 |
 | implementacao | `NOT_APPLICABLE` | 10 |
-| implementacao | `NOT_STARTED` | 34 |
+| implementacao | `NOT_STARTED` | 32 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 47 |
+| validacao | `NONE` | 45 |
 | validacao | `TESTED_INTEGRATION` | 19 |
-| validacao | `TESTED_LOCAL` | 30 |
+| validacao | `TESTED_LOCAL` | 32 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 4 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
 | dependencia | `CREDENCIAMENTO` | 25 |
@@ -98,7 +98,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 
 | Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
 |---|---|---|---|---|---|
-| geração | `IN_PROGRESS` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) | núcleo local e POST /v1/nfce/gerar montam/assinam mod=65 e QR Code v3; sem transmissão |
+| geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | núcleo local e POST /v1/nfce/gerar montam/assinam mod=65, persistem o XML e geram QR Code v3; sem transmissão |
 | validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) |  |
 | assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) |  |
 | transmissão | `NOT_STARTED` | `NONE` | `CSC` |  |  |
@@ -111,10 +111,10 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | inutilização | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e é documento de consumidor final; não há manifestação |
 | distribuição DF-e | `NOT_STARTED` | `NONE` | `CSC` |  |  |
-| contingência | `NOT_STARTED` | `NONE` | `NONE` |  | QR v3 offline local inclui assinatura; falta fila de reenvio e regularização por UF |
+| contingência | `IN_PROGRESS` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_qrcode.py`](../tests/test_nfce_qrcode.py) | QR v3 offline local inclui assinatura externa; falta fila de reenvio e regularização por UF |
 | representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) | cupom/DANFE NFC-e gerado a partir do XML |
-| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
-| numeração | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | XML assinado persistido em FiscalDocument sem protocolo, pois a rota é local-only |
+| numeração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | reserva por tenant + série + modelo, com chamadas sequenciais sem chave repetida |
 
 ### CT-e (57)
 
@@ -164,7 +164,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 
 | Capacidade | Antes (`ESTADO.md`) | Agora (três dimensões) |
 |---|---|---|
-| NFC-e: geração, XSD, assinatura | BLOCKED (CSC) | NOT_STARTED · NONE — faltava código, não credencial |
+| NFC-e: geração, XSD, assinatura | BLOCKED (CSC) | IMPLEMENTED · TESTED_LOCAL — geração, assinatura e QR v3 local; transmissão permanece fora do lote |
 | NF-e: transmissão | BLOCKED (credenciamento) | IMPLEMENTATION_PENDING · CREDENCIAMENTO — módulos existem, rota não |
 | NF-e: eventos | BLOCKED | NOT_STARTED · CREDENCIAMENTO — nenhum evento implementado |
 | NF-e: contingência | BLOCKED | NOT_STARTED · CREDENCIAMENTO — depende de transmissão |
