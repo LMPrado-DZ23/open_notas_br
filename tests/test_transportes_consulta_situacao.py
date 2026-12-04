@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
+
 import pytest
+from app.cte.consulta_situacao import consultar_situacao as consultar_cte
 from app.cte.consulta_situacao import interpretar_retorno as interpretar_cte
 from app.cte.consulta_situacao import montar_cons_sit_cte
+from app.mdfe.consulta_situacao import consultar_situacao as consultar_mdfe
 from app.mdfe.consulta_situacao import interpretar_retorno as interpretar_mdfe
 from app.mdfe.consulta_situacao import montar_cons_sit_mdfe
+from app.nfe.transporte import ClienteSefaz, RespostaSefaz
 from lxml import etree
 
 CHAVE = "5" * 44
@@ -29,6 +34,28 @@ def envelope(documento: str, protocolo: str = "protCTe", cstat: str = "100") -> 
 
 
 class TestPedidos:
+    @pytest.mark.parametrize(
+        "consultar,montar,documento,servico",
+        [
+            (consultar_cte, montar_cons_sit_cte, "cte", "CTeConsultaV4"),
+            (consultar_mdfe, montar_cons_sit_mdfe, "mdfe", "MDFeConsulta"),
+        ],
+    )
+    async def test_encaminha_pedido_ao_transporte(self, consultar, montar, documento, servico):
+        cliente = AsyncMock(spec=ClienteSefaz)
+        xml = envelope(documento)
+        resposta = RespostaSefaz(xml=xml, elemento=etree.fromstring(xml))
+        cliente.chamar.return_value = resposta
+        url = f"https://consulta.invalid/{documento}"
+        assert await consultar(cliente, url=url, chave=CHAVE, ambiente="1") is resposta
+        cliente.chamar.assert_awaited_once_with(
+            url=url,
+            xml_fiscal=montar(chave=CHAVE, ambiente="1"),
+            ns_servico=f"http://www.portalfiscal.inf.br/{documento}/wsdl/{servico}",
+            soap_versao="1.2",
+            elemento_dados=f"{documento}DadosMsg",
+        )
+
     def test_cte_valida_no_xsd(self) -> None:
         xml = montar_cons_sit_cte(chave=CHAVE)
         schema = etree.XMLSchema(etree.parse("src/notasbr/schemas/cte-4.00/consSitCTe_v4.00.xsd"))
@@ -71,10 +98,21 @@ class TestRetornos:
         with pytest.raises(ValueError, match="mal formada"):
             func(b"<x", chave=CHAVE)
 
-    def test_retorno_sem_protocolo_nao_autoriza(self) -> None:
-        resultado = interpretar_cte(
-            b'<retConsSitCTe xmlns="http://www.portalfiscal.inf.br/cte"><cStat>100</cStat>'
-            b"<xMotivo>ok</xMotivo></retConsSitCTe>",
-            chave=CHAVE,
+    @pytest.mark.parametrize(
+        "interpretar,nome,documento",
+        [(interpretar_cte, "retConsSitCTe", "cte"), (interpretar_mdfe, "retConsSitMDFe", "mdfe")],
+    )
+    def test_retorno_sem_protocolo_nao_autoriza(self, interpretar, nome, documento) -> None:
+        soap = etree.fromstring(
+            (
+                '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>'
+                f'<{nome} xmlns="http://www.portalfiscal.inf.br/{documento}">'
+                f"<cStat>100</cStat><xMotivo>ok</xMotivo></{nome}></s:Body></s:Envelope>"
+            ).encode()
         )
+        resultado = interpretar(soap, chave=CHAVE)
+        assert resultado.cstat == "100"
+        assert resultado.motivo == "ok"
+        assert resultado.protocolo is None
+        assert resultado.protocolo_xml is None
         assert resultado.autorizada is False
