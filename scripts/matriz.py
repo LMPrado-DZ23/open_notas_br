@@ -49,6 +49,7 @@ class Validacao(StrEnum):
 
 class Dependencia(StrEnum):
     NONE = "NONE"
+    # 2026-12-04: o proprietario informou que os certificados A1 (PF e PJ) estao na maquina, mas **nao autorizou
     CERTIFICADO_A1 = "CERTIFICADO_A1"
     CREDENCIAMENTO = "CREDENCIAMENTO"
     CSC = "CSC"
@@ -482,7 +483,7 @@ _CELULAS_NFE = (
         "manifestação do destinatário",
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_LOCAL,
-        Dependencia.CERTIFICADO_A1,
+        Dependencia.AUTORIZACAO_DO_DONO,
         evidencia="tests/test_nfe_manifestacao_rota.py",
         nota=(
             "4 eventos (210200/210210/210220/210240) com o mapa do XSD oficial, assinatura por evento, rota e "
@@ -494,7 +495,7 @@ _CELULAS_NFE = (
         "distribuição DF-e",
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_LOCAL,
-        Dependencia.CERTIFICADO_A1,
+        Dependencia.AUTORIZACAO_DO_DONO,
         evidencia="tests/test_nfe_dfe_servico.py",
         nota=(
             "distNSU/consNSU/consChNFe, docZip com teto de descompressão, dedup por NSU e controle de NSU; "
@@ -506,7 +507,7 @@ _CELULAS_NFE = (
         "contingência",
         Implementacao.IN_PROGRESS,
         Validacao.TESTED_LOCAL,
-        Dependencia.CERTIFICADO_A1,
+        Dependencia.AUTORIZACAO_DO_DONO,
         evidencia="tests/test_nfe_epec.py",
         nota=(
             "EPEC (110140) monta, assina e valida no XSD oficial (pacote do portal, D28 resolvido); modos do tpEmis "
