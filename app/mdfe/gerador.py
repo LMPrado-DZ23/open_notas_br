@@ -17,6 +17,7 @@ from lxml import etree
 
 from app.core.fiscal import dh_emi
 from app.mdfe import validar
+from notasbr.chave import ChaveAcesso
 
 NS = "http://www.portalfiscal.inf.br/mdfe"
 VERSAO = "3.00"
@@ -75,6 +76,16 @@ class DadosMDFe:
 def gerar(dados: DadosMDFe) -> etree._Element:
     if len(dados.chave) != 44 or not dados.chave.isdigit():
         raise ValueError("chave precisa ter 44 dígitos")
+    try:
+        chave = ChaveAcesso.parse(dados.chave)
+    except ValueError as exc:
+        raise ValueError("chave de MDF-e inválida: dígito verificador ou formato") from exc
+    if chave.modelo != "58":
+        raise ValueError("chave de MDF-e deve usar modelo 58")
+    if chave.serie_int != dados.serie or chave.numero_int != dados.numero:
+        raise ValueError("série/número do MDF-e divergem da chave de acesso")
+    if chave.cnpj != dados.emitente.cnpj:
+        raise ValueError("CNPJ do emitente diverge da chave de acesso")
     if not dados.descargas:
         raise ValueError("MDF-e exige ao menos um município de descarga (infMunDescarga)")
     if not any(d.chaves_nfe for d in dados.descargas):

@@ -16,7 +16,28 @@ from app.cte.schemas import CTeIn, ParteIn
 from app.mdfe.schemas import MDFeIn
 from pydantic import ValidationError
 
-CHAVE = "52" + "0" * 42
+from notasbr.chave import montar_chave
+
+CHAVE = montar_chave(
+    c_uf="52",
+    aamm="2611",
+    cnpj="11222333000181",
+    modelo="57",
+    serie="1",
+    numero="1",
+    tp_emis="1",
+    c_nf="12345678",
+)
+CHAVE_MDFE = montar_chave(
+    c_uf="52",
+    aamm="2611",
+    cnpj="11222333000181",
+    modelo="58",
+    serie="1",
+    numero="1",
+    tp_emis="1",
+    c_nf="23456789",
+)
 CHAVE_DOC = "52" + "1" * 42
 
 
@@ -100,7 +121,7 @@ class TestMDFeIn:
         dados = {
             "numero": 1,
             "serie": 1,
-            "chave": CHAVE,
+            "chave": CHAVE_MDFE,
             "emitente": {
                 "cnpj": "11222333000181",
                 "nome": "EMPRESA TESTE",

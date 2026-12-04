@@ -14,6 +14,7 @@ from lxml import etree
 
 from app.core.fiscal import dh_emi
 from app.cte import PapelTomador, validar
+from notasbr.chave import ChaveAcesso
 
 NS = "http://www.portalfiscal.inf.br/cte"
 VERSAO = "4.00"
@@ -83,6 +84,16 @@ def _endereco(pai, parte: Parte, tag: str, *, com_cep: bool) -> None:
 def gerar(dados: DadosCTe) -> bytes:
     if len(dados.chave) != 44 or not dados.chave.isdigit():
         raise ValueError("chave precisa ter 44 dígitos")
+    try:
+        chave = ChaveAcesso.parse(dados.chave)
+    except ValueError as exc:
+        raise ValueError("chave de CT-e inválida: dígito verificador ou formato") from exc
+    if chave.modelo != "57":
+        raise ValueError("chave de CT-e deve usar modelo 57")
+    if chave.serie_int != dados.serie or chave.numero_int != dados.numero:
+        raise ValueError("série/número do CT-e divergem da chave de acesso")
+    if dados.emitente.cnpj and chave.cnpj != dados.emitente.cnpj:
+        raise ValueError("CNPJ do emitente diverge da chave de acesso")
     if not dados.chaves_documentos:
         raise ValueError("CT-e exige ao menos uma chave de documento de carga")
     if not dados.rntrc:
