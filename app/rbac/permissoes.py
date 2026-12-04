@@ -209,6 +209,13 @@ PAPEIS: dict[str, DefinicaoPapel] = {
         permissoes=_p(
             Permissao.NFE_EMITIR,
             Permissao.NFE_LER,
+            # Estas quatro já eram permitidas pelo escopo `emissao` da chave legada: incluir aqui mantém o
+            # contrato DZ23/Brizu funcionando quando a rota passa a exigir permissão (A2).
+            Permissao.NFE_CANCELAR,
+            Permissao.NFE_CARTA_CORRECAO,
+            Permissao.NFE_INUTILIZAR,
+            Permissao.NFE_MANIFESTAR,
+            Permissao.NFE_EVENTO_RTC,
             Permissao.NFSE_EMITIR,
             Permissao.NFSE_LER,
             Permissao.DFE_LER,

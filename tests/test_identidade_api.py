@@ -25,6 +25,7 @@ from sqlalchemy import select
 
 ISSUER = "https://sso.dz23.test"
 AUDIENCE = "open-notas-br"
+NS = "http://www.portalfiscal.inf.br/nfe"
 
 CHAVE = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PUBLICA = (
@@ -406,6 +407,104 @@ class TestMFAERotinas:
             "/v1/eu", headers={"Authorization": f"Bearer {token(str(tenant.id))}"}
         )
         assert resposta.status_code == 403
+
+
+def _xml_autorizado(chave: str) -> str:
+    """XML com o emitente completo: o cancelamento extrai CNPJ **e** UF do `emit/enderEmit`."""
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        f'<NFe xmlns="{NS}"><infNFe Id="NFe{chave}" versao="4.00"><emit>'
+        "<CNPJ>11222333000181</CNPJ><xNome>Empresa Teste</xNome>"
+        "<enderEmit><xLgr>Rua A</xLgr><nro>1</nro><xMun>Goiania</xMun><UF>GO</UF></enderEmit>"
+        "</emit></infNFe></NFe>"
+    )
+
+
+async def _documento_autorizado(sessao, tenant, chave: str):
+    from app.db.models.invoice import FiscalDocument
+
+    documento = FiscalDocument(
+        tenant_id=tenant.id,
+        tipo_documento="nfe",
+        ambiente="homologacao",
+        chave=chave,
+        numero="1",
+        serie="1",
+        codigo_status="AUTORIZADA",
+        protocolo="135260000000001",
+        xml_assinado=_xml_autorizado(chave),
+    )
+    sessao.add(documento)
+    await sessao.commit()
+    return documento
+
+
+class TestPermissaoNasRotasDeOperacao:
+    """As rotas que gastam passaram a exigir permissão — sem quebrar a chave legada (A2)."""
+
+    CHAVE_OPERACAO = "52261211222333000181550010000000011000000077"
+
+    async def test_api_key_legada_ainda_cancela(
+        self, cliente, sessao_db, tenant_pronto, transporte_falso
+    ) -> None:
+        """Contrato DZ23/Brizu: chave com escopo `emissao` continua podendo cancelar."""
+        from tests.nfe_comum import retorno_evento
+
+        tenant = await _tenant(sessao_db, tenant_pronto)
+        await _documento_autorizado(sessao_db, tenant, self.CHAVE_OPERACAO)
+        transporte_falso["resposta"] = retorno_evento(chave=self.CHAVE_OPERACAO)
+
+        resposta = await cliente.post(
+            f"/v1/nfe/{self.CHAVE_OPERACAO}/cancelar",
+            json={"justificativa": "cliente desistiu da compra antes da entrega"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 200, resposta.text
+
+    async def test_usuario_de_token_sem_papel_e_403_na_operacao(
+        self, cliente, sessao_db, tenant_pronto, idp, transporte_falso
+    ) -> None:
+        """Token válido, sem vínculo de papel: deny-by-default na rota de operação."""
+        tenant = await _tenant(sessao_db, tenant_pronto)
+        await _documento_autorizado(sessao_db, tenant, self.CHAVE_OPERACAO)
+        resposta = await cliente.post(
+            f"/v1/nfe/{self.CHAVE_OPERACAO}/cancelar",
+            json={"justificativa": "cliente desistiu da compra antes da entrega"},
+            headers={"Authorization": f"Bearer {token(str(tenant.id))}"},
+        )
+        assert resposta.status_code == 403
+        assert resposta.json()["codigo"] == "ESCOPO_INSUFICIENTE"
+
+    async def test_operador_fiscal_nao_cancela(
+        self, cliente, sessao_db, tenant_pronto, idp, transporte_falso
+    ) -> None:
+        """`FISCAL_OPERATOR` não tem `nfe:cancelar` (só o manager tem): 403 é o comportamento certo."""
+        tenant = await _tenant(sessao_db, tenant_pronto)
+        await _vincular(sessao_db, tenant, sujeito="usuario-token", papel="FISCAL_OPERATOR")
+        await _documento_autorizado(sessao_db, tenant, self.CHAVE_OPERACAO)
+        resposta = await cliente.post(
+            f"/v1/nfe/{self.CHAVE_OPERACAO}/cancelar",
+            json={"justificativa": "cliente desistiu da compra antes da entrega"},
+            headers={"Authorization": f"Bearer {token(str(tenant.id))}"},
+        )
+        assert resposta.status_code == 403
+
+    async def test_gerente_fiscal_passa_da_autorizacao(
+        self, cliente, sessao_db, tenant_pronto, idp, transporte_falso
+    ) -> None:
+        from tests.nfe_comum import retorno_evento
+
+        tenant = await _tenant(sessao_db, tenant_pronto)
+        await _vincular(sessao_db, tenant, sujeito="usuario-token", papel="FISCAL_MANAGER")
+        await _documento_autorizado(sessao_db, tenant, self.CHAVE_OPERACAO)
+        transporte_falso["resposta"] = retorno_evento(chave=self.CHAVE_OPERACAO)
+
+        resposta = await cliente.post(
+            f"/v1/nfe/{self.CHAVE_OPERACAO}/cancelar",
+            json={"justificativa": "cliente desistiu da compra antes da entrega"},
+            headers={"Authorization": f"Bearer {token(str(tenant.id))}"},
+        )
+        assert resposta.status_code == 200, resposta.text
 
 
 class TestEscalonamento:
