@@ -114,3 +114,16 @@
 - Antes de expor transmissão real (F1): os itens marcados **F1** precisam estar fechados, não só listados.
 - Antes do gate F7: cada linha com lacuna precisa de controle ou de aceite explícito do dono.
 - A cada fase: acrescentar ameaça nova e marcar o que foi fechado, com o teste que prova.
+
+## Atualização 2026-12-03 — F7 começou
+
+- **Catálogo de erros classificado por origem.** Antes os 13 códigos eram todos `VALIDACAO`, o que fazia o campo
+  `origem` não informar nada ao cliente. Agora cada código tem dono: `SEFAZ` (autorizador não respondeu),
+  `MUNICIPIO` (município fora do padrão nacional), `INTERNO` (limitação nossa: NFC-e, contingência, endpoint de
+  transmissão) e `VALIDACAO` (pedido ou configuração do cliente). A tela consegue dizer **de quem cobrar**.
+- **Rate limit segue desligado por padrão.** O módulo é *fail-closed* e testado, mas ligar muda o comportamento de
+  todas as rotas; a cota precisa de número medido (F15), não de escolha por conveniência.
+- **Checklist completo** em `docs/SEGURANCA/CHECKLIST-F7.md`, com o que existe (com evidência) e o que falta.
+  Seis itens em aberto, incluindo MFA, RBAC, auth administrativa e retenção fiscal.
+
+Nada nesta atualização reduz controle existente: nenhuma checagem foi afrouxada e nenhum teste foi removido.

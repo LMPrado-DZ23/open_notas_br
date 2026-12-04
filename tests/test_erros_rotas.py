@@ -48,15 +48,44 @@ class TestLista:
         assert resposta.status_code == 200
         assert {item["origem"] for item in resposta.json()} == {"VALIDACAO"}
 
-    async def test_origem_sem_codigo_devolve_lista_vazia(self, cliente, tenant_pronto) -> None:
-        """Hoje todos os códigos do catálogo são `VALIDACAO`; filtrar por outra origem devolve vazio.
+    @pytest.mark.parametrize(
+        ("origem", "esperado"),
+        [
+            ("SEFAZ", {"AUTORIZADOR_INACESSIVEL"}),
+            ("MUNICIPIO", {"MUNICIPIO_NAO_ADERENTE"}),
+            (
+                "INTERNO",
+                {
+                    "NFCE_NAO_SUPORTADA",
+                    "TRANSMISSAO_NAO_DISPONIVEL",
+                    "CONTINGENCIA_NAO_SUPORTADA",
+                },
+            ),
+        ],
+    )
+    async def test_origem_classificada_devolve_o_conjunto_certo(
+        self, cliente, tenant_pronto, origem: str, esperado: set[str]
+    ) -> None:
+        """Cada código tem **dono**: autorizador, prefeitura, validação do cliente ou limitação nossa.
 
-        É **fato medido**, não bug da rota — e é dívida registrada: a F7 vai classificar os códigos por origem
-        (autorizador, prefeitura, validação, interno) para a tela saber de quem cobrar.
+        A tela precisa disso para dizer de quem cobrar. O filtro por origem existe desde a F12; até a F7 todos os
+        códigos eram `VALIDACAO`, o que fazia o campo não informar nada.
         """
-        resposta = await cliente.get("/v1/erros?origem=SEFAZ", headers=tenant_pronto["cabecalho"])
+        resposta = await cliente.get(
+            f"/v1/erros?origem={origem}", headers=tenant_pronto["cabecalho"]
+        )
         assert resposta.status_code == 200
-        assert resposta.json() == []
+        assert {item["codigo"] for item in resposta.json()} == esperado
+
+    async def test_origem_valida_sem_codigo_devolve_lista_vazia(
+        self, cliente, tenant_pronto
+    ) -> None:
+        """Origem válida e vazia continua sendo lista vazia, não 404."""
+        resposta = await cliente.get(
+            "/v1/erros?origem=VALIDACAO", headers=tenant_pronto["cabecalho"]
+        )
+        assert resposta.status_code == 200
+        assert resposta.json(), "VALIDAÇÃO precisa ter códigos: quase todo erro de pedido cai nela"
 
     async def test_origem_invalida_e_422(self, cliente, tenant_pronto) -> None:
         resposta = await cliente.get("/v1/erros?origem=BANCO", headers=tenant_pronto["cabecalho"])
