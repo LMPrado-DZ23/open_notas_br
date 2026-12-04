@@ -1,0 +1,87 @@
+"""Cota de emissão: protege a rota que **gasta** (chamada ao autorizador, assinatura, numeração).
+
+Por que só na emissão, e não no middleware global: ligar o limitador em todas as rotas muda o comportamento de
+todo o `/v1` de uma vez e exige uma cota global medida em carga (F15). A emissão é diferente — cada chamada custa
+uma transmissão ao autorizador e consome número de série. É onde o abuso dói **hoje**, e onde o número pode ser
+escolhido com base em fato: uma empresa emite no máximo algumas centenas de notas por hora, e o limite padrão de
+120 por minuto por tenant fica muito acima disso e muito abaixo de um laço acidental.
+
+A cota é por **tenant**, nunca por IP: NAT agrupa empresas distintas e proxy distribui a mesma empresa.
+
+Falha do storage é **fechada**: sem conseguir contar, a emissão é recusada com 503 `Retry-After` — não se emite
+documento fiscal sem saber se a cota foi respeitada. `EmissaoCota.indisponivel` distingue "cota" de "limitador
+fora", para o cliente saber se tenta de novo em segundos ou em minutos.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from app.core.ratelimit import ArmazenamentoContagem, ArmazenamentoMemoria, Limitador
+
+#: Padrão: 120 emissões por minuto por tenant. Justificativa acima; ajustável por ambiente.
+LIMITE_EMISSAO_POR_MINUTO = 120
+JANELA_S = 60
+PREFIXO = "rl:emissao:"
+
+
+class CotaDeEmissaoExcedida(Exception):
+    """O tenant passou da cota de emissão na janela."""
+
+    def __init__(self, retry_after_s: int) -> None:
+        super().__init__(f"cota de emissão excedida; tente em {retry_after_s}s")
+        self.retry_after_s = retry_after_s
+
+
+class LimitadorIndisponivel(Exception):
+    """O storage do limitador falhou e a política é falhar fechada."""
+
+    def __init__(self, retry_after_s: int) -> None:
+        super().__init__("limitador de emissão indisponível")
+        self.retry_after_s = retry_after_s
+
+
+@dataclass(slots=True)
+class EmissaoCota:
+    """Fachada mínima: `verificar(tenant_id)` levanta ou deixa passar."""
+
+    limitador: Limitador
+
+    @classmethod
+    def padrao(
+        cls,
+        *,
+        limite: int = LIMITE_EMISSAO_POR_MINUTO,
+        armazenamento: ArmazenamentoContagem | None = None,
+    ) -> EmissaoCota:
+        return cls(
+            Limitador(
+                armazenamento or ArmazenamentoMemoria(),
+                limite=limite,
+                janela_s=JANELA_S,
+                prefixo=PREFIXO,
+                falha_fechada=True,
+            )
+        )
+
+    async def verificar(self, tenant_id: str) -> None:
+        resultado = await self.limitador.verificar(tenant_id)
+        if resultado.permitido:
+            return
+        if resultado.indisponivel:
+            raise LimitadorIndisponivel(max(1, resultado.retry_after_s))
+        raise CotaDeEmissaoExcedida(max(1, resultado.retry_after_s))
+
+
+#: Instância do processo. Redis entra por `padrao(armazenamento=...)` quando a F13 ligar o storage distribuído.
+COTA_PADRAO = EmissaoCota.padrao()
+
+
+__all__ = [
+    "COTA_PADRAO",
+    "JANELA_S",
+    "LIMITE_EMISSAO_POR_MINUTO",
+    "CotaDeEmissaoExcedida",
+    "EmissaoCota",
+    "LimitadorIndisponivel",
+]

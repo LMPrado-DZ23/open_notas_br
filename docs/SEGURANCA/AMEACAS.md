@@ -127,3 +127,18 @@
   Seis itens em aberto, incluindo MFA, RBAC, auth administrativa e retenção fiscal.
 
 Nada nesta atualização reduz controle existente: nenhuma checagem foi afrouxada e nenhum teste foi removido.
+
+## Atualização 2026-12-04 — cota de emissão (a rota que gasta tem freio)
+
+`POST /v1/nfe/emitir` passa a ter **cota por tenant**: 120 emissões por minuto, janela deslizante, *fail-closed*.
+Cada chamada transmite ao autorizador e consome número de série — é a rota onde abuso dói **hoje**. O limite global do
+`/v1` continua desligado: ligar em todas as rotas exige cota medida em carga (F15), e escolher número por conveniência
+seria trocar um risco por outro.
+
+Por que 120/min: uma empresa emite no máximo algumas centenas de notas por hora; 120/min fica muito acima do uso real e
+muito abaixo de um laço acidental. A cota é por tenant, nunca por IP (NAT agrupa empresas distintas).
+
+Falha do storage é **fechada** e devolve `LIMITADOR_INDISPONIVEL` (503, `retryable`), distinto de `COTA_EXCEDIDA`
+(429) — o cliente que confunde os dois tenta de novo no momento errado.
+
+Ver `app/core/cota_emissao.py` e `tests/test_cota_emissao.py`.

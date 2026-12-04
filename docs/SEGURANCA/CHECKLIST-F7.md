@@ -49,7 +49,8 @@ Este documento lista o que **existe com evidência** e o que **não existe** com
 |---|---|---|
 | Rate limit por tenant, janela deslizante | **OK (módulo)** | `app/core/ratelimit.py`, `tests/test_middleware_ratelimit.py` |
 | Falha **fechada** quando o storage cai | **OK (módulo)** | `RATE_LIMIT_FAIL_CLOSED`, devolve **503** com `Retry-After` (não 429) |
-| Middleware **ligado** por padrão | **NÃO** | `rate_limit_habilitado=False`; ligar muda todas as rotas de uma vez e exige rodar a suíte inteira |
+| Cota na **emissão** (`POST /v1/nfe/emitir`) | **OK** | 120/min por tenant, *fail-closed*: `app/core/cota_emissao.py`, `tests/test_cota_emissao.py` |
+| Middleware global **ligado** por padrão | **NÃO** | `rate_limit_habilitado=False`; ligar em todas as rotas exige cota medida em carga (F15) |
 | Idempotência em emissão | **OK** | `Idempotency-Key` obrigatória em `POST /v1/nfe/emitir` |
 | Circuit breaker por autorizador | **OK** | `app/core/resiliencia.py` |
 

@@ -21,6 +21,7 @@ import uuid
 
 import pytest
 from app.api.v1 import nfe_emissao
+from app.core.cota_emissao import EmissaoCota
 from app.nfe.retentativa import (
     RetentativasEsgotadas,
     atraso_s,
@@ -29,6 +30,9 @@ from app.nfe.retentativa import (
 from app.nfe.transporte import ErroTransporte
 
 from tests.nfe_comum import retorno_stat
+
+#: Cota folgada: este teste é sobre não repetir emissão, não sobre a cota.
+COTA_SEM_LIMITE = EmissaoCota.padrao(limite=1000)
 
 
 class ErroDefinitivo(Exception):
@@ -240,6 +244,7 @@ class TestContratoDeUso:
                 tenant=TenantFalso(),
                 db=SessaoFalsa(),
                 transporte=object(),
+                cota=COTA_SEM_LIMITE,
             )
 
         assert erro.value.codigo is CodigoErro.AUTORIZADOR_INACESSIVEL
