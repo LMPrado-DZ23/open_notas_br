@@ -17,6 +17,7 @@ from app.api.v1 import (
     erros,
     fretes,
     health,
+    identidade,
     integracoes,
     lotes,
     municipios,
@@ -65,6 +66,7 @@ router.include_router(nfe_danfe.router)
 router.include_router(nfe_dfe.router)
 router.include_router(nfe_manifestacao.router)
 router.include_router(nfe_eventos_rtc.router)
+router.include_router(identidade.router)
 router.include_router(nfe_documentos.router)
 router.include_router(nfe_eventos.router)
 router.include_router(nfe_inutilizacao.router)

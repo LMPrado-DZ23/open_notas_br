@@ -77,6 +77,18 @@ class Settings(BaseSettings):
     # -- segredos -----------------------------------------------------
     master_encryption_key: str = ""
     admin_api_token: str = ""
+    # -- identidade (token OIDC/JWT dos sistemas DZ23) -----------------
+    #: Emissor esperado (`iss`). Vazio desliga a autenticação por token.
+    oidc_issuer: str = ""
+    #: Audiência esperada (`aud`): o identificador deste motor no provedor.
+    oidc_audience: str = ""
+    #: Chave pública PEM (estática) OU URL de JWKS. Exatamente uma precisa existir para validar.
+    oidc_chave_publica: str = ""
+    oidc_jwks_url: str = ""
+    #: Tolerância de relógio, em segundos. Pequena de propósito.
+    oidc_tolerancia_s: int = 30
+    #: Claim que carrega o tenant. Provedores divergem; o padrão é `tenant`.
+    oidc_claim_tenant: str = "tenant"
     #: Desenvolvimento: libera `/v1/tenants` sem token. **Padrão fechado** — precisa ser escrito no ambiente,
     #: e cada uso avisa no log. Em produção, deixar ligado é criar empresa por qualquer um.
     admin_bootstrap_aberto: bool = False

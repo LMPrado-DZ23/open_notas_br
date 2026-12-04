@@ -3133,7 +3133,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CatalogoOut"
+                  "$ref": "#/components/schemas/app__tax__schemas__CatalogoOut"
                 }
               }
             }
@@ -4356,6 +4356,214 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HistoricoRtcOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/eu": {
+      "get": {
+        "tags": [
+          "identidade"
+        ],
+        "summary": "Quem sou eu, com papéis e permissões",
+        "operationId": "quem_sou_eu_v1_eu_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentidadeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/permissoes": {
+      "get": {
+        "tags": [
+          "identidade"
+        ],
+        "summary": "Catálogo de permissões e papéis (para os painéis master)",
+        "description": "Exige `usuario:ler` — quem administra usuários precisa ver o catálogo; `SUPPORT` não.",
+        "operationId": "catalogo_v1_admin_permissoes_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__api__v1__identidade__CatalogoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/tenants-alvo": {
+      "get": {
+        "tags": [
+          "identidade"
+        ],
+        "summary": "Confere se a identidade pode agir sobre outro tenant (só SUPER_ADMIN)",
+        "description": "Nunca retorna dados: só a decisão. Existe para o painel master saber se mostra o seletor de tenant.\n\nA checagem usa a **mesma** função que as rotas de dados (`pode`), então não há caminho paralelo de autorização.",
+        "operationId": "tenants_alvo_v1_admin_tenants_alvo_get",
+        "parameters": [
+          {
+            "name": "tenant_alvo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant Alvo"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Tenants Alvo V1 Admin Tenants Alvo Get"
                 }
               }
             }
@@ -7374,57 +7582,6 @@
         ],
         "title": "CancelamentoOut"
       },
-      "CatalogoOut": {
-        "properties": {
-          "fonte": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fonte"
-          },
-          "total": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Total"
-          },
-          "codigos_distintos": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Codigos Distintos"
-          },
-          "aviso": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aviso"
-          }
-        },
-        "type": "object",
-        "title": "CatalogoOut",
-        "description": "Metadados do catálogo, para auditoria da procedência."
-      },
       "CertificadoOut": {
         "properties": {
           "id": {
@@ -9192,6 +9349,79 @@
         ],
         "title": "HistoricoRtcOut"
       },
+      "IdentidadeOut": {
+        "properties": {
+          "sujeito": {
+            "type": "string",
+            "title": "Sujeito"
+          },
+          "tenant": {
+            "type": "string",
+            "title": "Tenant"
+          },
+          "origem": {
+            "type": "string",
+            "title": "Origem"
+          },
+          "servico": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servico"
+          },
+          "papeis": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Papeis"
+          },
+          "permissoes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissoes"
+          },
+          "mfa_em": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mfa Em"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sujeito",
+          "tenant",
+          "origem",
+          "papeis",
+          "permissoes"
+        ],
+        "title": "IdentidadeOut",
+        "description": "Quem o motor reconhece. `origem` diz se veio de token ou de credencial de serviço."
+      },
       "InutilizacaoIn": {
         "properties": {
           "uf": {
@@ -10695,6 +10925,37 @@
         ],
         "title": "PaginaTenants",
         "description": "Página de tenants."
+      },
+      "PapelOut": {
+        "properties": {
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "atravessa_tenants": {
+            "type": "boolean",
+            "title": "Atravessa Tenants"
+          },
+          "permissoes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissoes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nome",
+          "descricao",
+          "atravessa_tenants",
+          "permissoes"
+        ],
+        "title": "PapelOut"
       },
       "PapelTomador": {
         "type": "string",
@@ -12466,6 +12727,30 @@
         "title": "CancelamentoIn",
         "description": "Pedido de cancelamento da NFS-e."
       },
+      "app__api__v1__identidade__CatalogoOut": {
+        "properties": {
+          "permissoes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissoes"
+          },
+          "papeis": {
+            "items": {
+              "$ref": "#/components/schemas/PapelOut"
+            },
+            "type": "array",
+            "title": "Papeis"
+          }
+        },
+        "type": "object",
+        "required": [
+          "permissoes",
+          "papeis"
+        ],
+        "title": "CatalogoOut"
+      },
       "app__api__v1__nfe_documentos__DocumentoOut": {
         "properties": {
           "chave": {
@@ -13041,6 +13326,57 @@
         ],
         "title": "DocumentoOut",
         "description": "Documento fiscal gerado."
+      },
+      "app__tax__schemas__CatalogoOut": {
+        "properties": {
+          "fonte": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fonte"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "codigos_distintos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigos Distintos"
+          },
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso"
+          }
+        },
+        "type": "object",
+        "title": "CatalogoOut",
+        "description": "Metadados do catálogo, para auditoria da procedência."
       },
       "app__tax__schemas__SimulacaoIn": {
         "properties": {
