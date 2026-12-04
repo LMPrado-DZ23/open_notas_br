@@ -87,6 +87,23 @@ def test_nfce_sem_url_publica_recusa_antes_de_gerar() -> None:
         nota.validar()
 
 
+def test_gerador_nfce_offline_monta_tpemis_chave_e_qrcode_assinado() -> None:
+    xml = gerar_nfe(_nota(tipo_emissao="9", assinatura_qrcode="assinatura-local-de-teste"))
+    raiz = etree.fromstring(xml)
+    inf = raiz.find("{*}infNFe")
+    assert inf is not None
+    assert inf.findtext("{*}ide/{*}tpEmis") == "9"
+    assert inf.get("Id", "")[3 + 20 : 3 + 22] == "65"
+    assert raiz.findtext("{*}infNFeSupl/{*}qrCode").endswith(
+        "|3|2|04|10.00|1|11144477735|assinatura-local-de-teste"
+    )
+
+
+def test_nfce_offline_sem_assinatura_recusa_antes_de_gerar() -> None:
+    with pytest.raises(ErroDeNFe, match="assinatura"):
+        _nota(tipo_emissao="9").validar()
+
+
 def test_nfce_assinada_valida_no_xsd_oficial(certificado_local) -> None:
     assinada = assinar_nfe(gerar_nfe(_nota()), certificado_local)
     schema = etree.XMLSchema(etree.parse(str(raiz_schemas() / "nfe-4.00" / "nfe_v4.00.xsd")))

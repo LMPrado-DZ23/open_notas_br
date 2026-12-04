@@ -17,7 +17,7 @@ from app.nfe.base import (
     _t,
     digito_verificador,
 )
-from app.nfe.qrcode import montar_online_v3
+from app.nfe.qrcode import montar_offline_v3, montar_online_v3
 
 NS = f"{{{NS_NFE}}}"
 
@@ -66,7 +66,7 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
     _sub(ide, "idDest", "1" if nota.destinatario.uf == nota.emitente.uf else "2")
     _sub(ide, "cMunFG", nota.emitente.codigo_municipio)
     _sub(ide, "tpImp", "1")
-    _sub(ide, "tpEmis", "1")
+    _sub(ide, "tpEmis", nota.tipo_emissao)
     _sub(ide, "cDV", chave[-1])
     _sub(ide, "tpAmb", nota.ambiente)
     _sub(ide, "finNFe", "1")
@@ -199,15 +199,24 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
 
     if nota.modelo == "65":
         supl = _sub(raiz, "infNFeSupl", None)
-        _sub(
-            supl,
-            "qrCode",
-            montar_online_v3(
+        if nota.tipo_emissao == "9":
+            qr_code = montar_offline_v3(
+                chave=chave,
+                ambiente=nota.ambiente,
+                dia_emissao=emissao.day,
+                valor_total=total_nf,
+                tipo_destinatario="1" if len(nota.destinatario.documento) == 11 else "2",
+                destinatario=nota.destinatario.documento,
+                assinatura=nota.assinatura_qrcode or "",
+                url_base=nota.url_qrcode or "",
+            )
+        else:
+            qr_code = montar_online_v3(
                 chave=chave,
                 ambiente=nota.ambiente,
                 url_base=nota.url_qrcode or "",
-            ),
-        )
+            )
+        _sub(supl, "qrCode", qr_code)
         _sub(supl, "urlChave", nota.url_qrcode)
 
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
