@@ -76,6 +76,22 @@ class TestPedidos:
 
 class TestRetornos:
     @pytest.mark.parametrize(
+        "interpretar,documento",
+        [(interpretar_cte, "cte"), (interpretar_mdfe, "mdfe")],
+    )
+    @pytest.mark.parametrize("nprot_subst", [b"", b"<nProt></nProt>"])
+    def test_nprot_vazio_ou_removido_cstat100_nao_autoriza(
+        self, interpretar, documento: str, nprot_subst: bytes
+    ) -> None:
+        xml_invalido = envelope(documento).replace(b"<nProt>135260000000001</nProt>", nprot_subst)
+        resultado_invalido = interpretar(xml_invalido, chave=CHAVE)
+        assert resultado_invalido.cstat == "100"
+        assert resultado_invalido.autorizada is False
+        resultado_valido = interpretar(envelope(documento), chave=CHAVE)
+        assert resultado_valido.cstat == "100"
+        assert resultado_valido.autorizada is True
+
+    @pytest.mark.parametrize(
         "interpretar,documento", [(interpretar_cte, "cte"), (interpretar_mdfe, "mdfe")]
     )
     @pytest.mark.parametrize("chave_recebida", ["9" * 44, ""])

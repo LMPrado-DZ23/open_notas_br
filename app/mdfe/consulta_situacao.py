@@ -27,7 +27,11 @@ class SituacaoMDFe:
 
     @property
     def autorizada(self) -> bool:
-        return self.cstat in CSTAT_AUTORIZADA and self.protocolo_xml is not None
+        return (
+            self.cstat in CSTAT_AUTORIZADA
+            and self.protocolo_xml is not None
+            and bool(self.protocolo and self.protocolo.strip())
+        )
 
 
 def montar_cons_sit_mdfe(*, chave: str, ambiente: str = "2") -> bytes:

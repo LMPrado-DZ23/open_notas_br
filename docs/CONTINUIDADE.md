@@ -7,6 +7,28 @@
 
 ## 1. Fase atual
 
+### Checkpoint de execução DZ23 — 2026-12-04
+
+- CI do PR #126 no commit `bc365ce` aprovado no run `47443614182`.
+  EVIDENCE: gh run view 47443614182 --log -> 4001 passed, 1 skipped, cobertura 100%, jobs success.
+- `fef5670` rejeita protocolo CT-e/MDF-e vinculado a chave diferente da consulta.
+  EVIDENCE: suíte completa em PostgreSQL/Redis exclusivos -> 4006 passed, cobertura 100%, exit 0.
+- Lote seguinte exige número de protocolo preenchido antes de afirmar autorização.
+  DeepSeek Flash forneceu o patch (`642e6f6e-8a66-4d02-afdb-ebf4c817a435`).
+  Gemini 3.8 Flash forneceu a regressão (`29528bad-c3b8-4aca-8bb9-8b27b80b7fbf`).
+  EVIDENCE: quatro casos de nProt ausente/vazio falham antes do patch e passam depois.
+- Qwen4 Max escreveu o teste de persistência de rejeição
+  (`5aa0cccf-37d1-40d2-9e51-b325e4a77015`).
+  Z.ai GLM 5.3 escreveu o teste de isolamento de tenant
+  (`e3b4c8d3-3810-41a8-9c1d-40186eae43fa`).
+  Codex corrigiu os imports, parametrizou CT-e/MDF-e e executou o código.
+  EVIDENCE: pytest tests/test_reconciliacao_transportes_integracao.py tests/test_transportes_consulta_situacao.py -> 24 passed, exit 0.
+- DZ23 fornece patches em texto. Codex aplicou e verificou os arquivos.
+  As primeiras respostas de Qwen e Z.ai foram truncadas e substituídas pelas chamadas identificadas acima.
+- Aceite do lote seguinte ainda depende da suíte completa com 100% e CI do SHA final.
+  Próxima capacidade independente de M1 continua sendo emissão NFC-e integrada com transporte simulado.
+  Todas estas verificações usam dados sintéticos.
+
 **F0 — Auditoria inicial, reorientação e fundações.** **CONCLUÍDA** em 2026-12-02.
 
 | Entregável do F0 | Estado |
