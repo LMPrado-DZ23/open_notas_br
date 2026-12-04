@@ -143,6 +143,9 @@ class TenantFiscalConfig(Base, MixinId, MixinTimestamps):
     proximo_numero_dps: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default=text("1")
     )
+    #: CNPJ de quem responde pela NFS-e. Vazio = o próprio titular do certificado (sem representação). Quando
+    #: diverge do certificado, a emissão exige procuração vigente (ADR-016).
+    cnpj_prestador: Mapped[str | None] = mapped_column(String(14))
     inscricao_municipal: Mapped[str | None] = mapped_column(String(30))
     cnae_principal: Mapped[str | None] = mapped_column(String(9))
     codigo_tributacao_nacional: Mapped[str | None] = mapped_column(String(10))

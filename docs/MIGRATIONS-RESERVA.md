@@ -34,3 +34,4 @@
 | 2026-12-02 | arquivo criado; `0016` reservado para a numeração de NF-e |
 
 - **0024** — `procuracoes` (ADR-016, representação por procuração). Reservada e aplicada em 2026-12-04.
+- **0025** — `tenant_fiscal_configs.cnpj_prestador` (ADR-016: quem responde ≠ quem assina). 2026-12-04.

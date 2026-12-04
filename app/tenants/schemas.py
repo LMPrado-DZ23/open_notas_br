@@ -118,9 +118,21 @@ class TenantFiscalConfigIn(BaseModel):
     aliquota_iss: Decimal | None = Field(default=None, ge=0, le=1)
     serie_dps: str = Field(default="1", max_length=5)
     proximo_numero_dps: int = Field(default=1, ge=1)
+    #: CNPJ do prestador quando quem assina é procurador (ADR-016). Só dígitos; vazio = mesmo do certificado.
+    cnpj_prestador: str | None = Field(default=None, min_length=14, max_length=18)
     inscricao_municipal: str | None = Field(default=None, max_length=30)
     cnae_principal: str | None = Field(default=None, max_length=9)
     codigo_tributacao_nacional: str | None = Field(default=None, max_length=10)
+
+    @field_validator("cnpj_prestador")
+    @classmethod
+    def _cnpj_so_digitos(cls, valor: str | None) -> str | None:
+        if valor is None:
+            return None
+        limpo = "".join(c for c in valor if c.isdigit())
+        if len(limpo) != 14:
+            raise ValueError("cnpj_prestador deve ter 14 dígitos")
+        return limpo
 
     @field_validator("uf")
     @classmethod

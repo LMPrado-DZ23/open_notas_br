@@ -2877,7 +2877,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"municipio_ibge\": \"\",\n  \"municipio_nome\": \"\",\n  \"uf\": \"\",\n  \"aderente_emissor_nacional\": false,\n  \"provedor\": \"nacional\",\n  \"ambiente\": \"homologacao\",\n  \"regime_tributario\": 1,\n  \"simples_nacional\": true,\n  \"optante_mei\": false,\n  \"aliquota_iss\": 0,\n  \"serie_dps\": \"1\",\n  \"proximo_numero_dps\": 1,\n  \"inscricao_municipal\": \"\",\n  \"cnae_principal\": \"\",\n  \"codigo_tributacao_nacional\": \"\"\n}",
+              "raw": "{\n  \"municipio_ibge\": \"\",\n  \"municipio_nome\": \"\",\n  \"uf\": \"\",\n  \"aderente_emissor_nacional\": false,\n  \"provedor\": \"nacional\",\n  \"ambiente\": \"homologacao\",\n  \"regime_tributario\": 1,\n  \"simples_nacional\": true,\n  \"optante_mei\": false,\n  \"aliquota_iss\": 0,\n  \"serie_dps\": \"1\",\n  \"proximo_numero_dps\": 1,\n  \"cnpj_prestador\": \"\",\n  \"inscricao_municipal\": \"\",\n  \"cnae_principal\": \"\",\n  \"codigo_tributacao_nacional\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

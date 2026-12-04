@@ -259,14 +259,25 @@ class TestResultado:
 class TestPersistencia:
     """O modelo da migration 0024 grava, consulta, revoga e isola por tenant."""
 
-    async def test_grava_e_le(self, sessao_db, tenant_pronto) -> None:
+    async def _tenant(self, sessao_db):
+        """Tenant criado direto na sessão: estes testes são de modelo, não de HTTP."""
         from app.db.models.tenant import Tenant
+
+        tenant = Tenant(
+            slug=f"proc-modelo-{uuid.uuid4().hex[:8]}",
+            nome="Modelo LTDA",
+            # Colunas NOT NULL da tabela: sem elas o INSERT nem chega ao que este teste quer provar.
+            api_key_prefix="proc",
+            api_key_hash="hash-de-teste",
+        )
+        sessao_db.add(tenant)
+        await sessao_db.commit()
+        return tenant
+
+    async def test_grava_e_le(self, sessao_db) -> None:
         from sqlalchemy import select
 
-        tenant = await sessao_db.scalar(
-            select(Tenant).where(Tenant.slug == tenant_pronto["tenant"]["slug"])
-        )
-        assert tenant is not None
+        tenant = await self._tenant(sessao_db)
         registro = procuracao()
         registro.tenant_id = tenant.id
         sessao_db.add(registro)
@@ -312,3 +323,205 @@ class TestPersistencia:
             data_emissao=EMISSAO,
         )
         assert resultado.situacao is SituacaoProcuracao.REVOGADA
+
+
+class TestEmissaoComProcuracao:
+    """A procuracao deixa de ser regra solta e vira portao no caminho de emissao da NFS-e.
+
+    Cenario: o prestador configurado (`cnpj_prestador`) e diferente do titular do certificado. Sem procuracao
+    vigente, a emissao para ANTES de assinar; com procuracao vigente, segue e assina.
+    """
+
+    #: Diferente do CNPJ do certificado de teste (11222333000181) — senão prestador e titular seriam o mesmo e
+    #: não haveria representação nenhuma a autorizar.
+    OUTRO = "99888777000166"
+
+    async def _preparado(self, cliente, app_teste, sessao_db, *, cnpj_prestador: str):
+        from app.core.config import Settings, get_settings
+        from app.db.models.tenant import Tenant
+        from sqlalchemy import select
+
+        from tests.test_fase2_certificado import SENHA, gerar_pfx
+
+        # Slug único por teste: reaproveitar slug faz o segundo POST falhar e a fixture seguir com chave inválida.
+        slug = f"proc-{uuid.uuid4().hex[:10]}"
+        resposta = await cliente.post("/v1/tenants", json={"slug": slug, "nome": "Procuração LTDA"})
+        assert resposta.status_code in (200, 201), resposta.text
+        dados = resposta.json()
+        cabecalho = {"X-API-Key": dados["api_key"]}
+        app_teste.dependency_overrides[get_settings] = lambda: Settings(
+            environment="test", nfse_adapter="mock"
+        )
+        config = await cliente.put(
+            "/v1/me/config-fiscal",
+            json={
+                "municipio_ibge": "3550308",
+                "uf": "SP",
+                "ambiente": "homologacao",
+                "codigo_tributacao_nacional": "010701",
+                "serie_dps": "1",
+                "aliquota_iss": 0.05,
+                "cnpj_prestador": cnpj_prestador,
+            },
+            headers=cabecalho,
+        )
+        assert config.status_code == 200, config.text
+        certificado = await cliente.post(
+            "/v1/me/certificados",
+            files={"arquivo": ("c.pfx", gerar_pfx(), "application/x-pkcs12")},
+            data={"senha": SENHA.decode(), "apelido": "a1"},
+            headers=cabecalho,
+        )
+        assert certificado.status_code in (200, 201), certificado.text
+        tenant = (await sessao_db.execute(select(Tenant).where(Tenant.slug == slug))).scalar_one()
+        return tenant, dados
+
+    async def test_sem_procuracao_nao_assina(self, cliente, app_teste, sessao_db) -> None:
+        from app.db.models.enums import StatusFatura
+        from app.db.models.invoice import Invoice
+        from app.nfse import servico
+        from app.nfse.adapter import SefinMockAdapter
+
+        tenant, _ = await self._preparado(cliente, app_teste, sessao_db, cnpj_prestador=self.OUTRO)
+        fatura = Invoice(
+            tenant_id=tenant.id,
+            idempotency_key="proc-sem",
+            status=StatusFatura.PENDENTE,
+            valor_servico="50.00",
+            descricao_servico="Servico",
+            competencia="2026-11",
+        )
+        sessao_db.add(fatura)
+        await sessao_db.flush()
+
+        with pytest.raises(servico.RepresentacaoNaoAutorizada) as erro:
+            await servico.emitir(sessao_db, tenant, fatura, adapter=SefinMockAdapter())
+
+        assert erro.value.situacao == SituacaoProcuracao.AUSENTE.value
+        assert "não há procuração" in str(erro.value)
+        # Nada foi autorizado: a fatura não pode ter virado AUTORIZADA.
+        assert fatura.status is not StatusFatura.AUTORIZADA
+
+        from app.core.config import get_settings as _get_settings
+
+        app_teste.dependency_overrides.pop(_get_settings, None)
+
+    async def test_com_procuracao_vigente_assina(self, cliente, app_teste, sessao_db) -> None:
+        from app.db.models.enums import StatusFatura
+        from app.db.models.invoice import Invoice
+        from app.nfse import servico
+        from app.nfse.adapter import SefinMockAdapter
+
+        tenant, _ = await self._preparado(cliente, app_teste, sessao_db, cnpj_prestador=self.OUTRO)
+
+        from app.db.models.tenant import TenantCertificate
+        from sqlalchemy import select
+
+        certificado = await sessao_db.scalar(
+            select(TenantCertificate).where(TenantCertificate.tenant_id == tenant.id)
+        )
+        assert certificado is not None and certificado.cnpj is not None
+        registro = procuracao(
+            outorgante=self.OUTRO,
+            procurador=certificado.cnpj,
+            valida_ate=date(2027, 12, 31),
+        )
+        registro.tenant_id = tenant.id
+        sessao_db.add(registro)
+        await sessao_db.commit()
+
+        fatura = Invoice(
+            tenant_id=tenant.id,
+            idempotency_key="proc-com",
+            status=StatusFatura.PENDENTE,
+            valor_servico="50.00",
+            descricao_servico="Servico",
+            competencia="2026-11",
+        )
+        sessao_db.add(fatura)
+        await sessao_db.flush()
+
+        documento = await servico.emitir(sessao_db, tenant, fatura, adapter=SefinMockAdapter())
+        assert documento.chave is not None
+        assert fatura.status is StatusFatura.AUTORIZADA
+
+        from app.core.config import get_settings as _get_settings
+
+        app_teste.dependency_overrides.pop(_get_settings, None)
+
+    async def test_rota_devolve_409_com_codigo(self, cliente, app_teste, sessao_db) -> None:
+        """Na API, representação bloqueada é 409 com código estável — não 422 genérico."""
+        from app.db.models.enums import StatusFatura
+        from app.db.models.invoice import Invoice
+
+        tenant, dados = await self._preparado(
+            cliente, app_teste, sessao_db, cnpj_prestador=self.OUTRO
+        )
+        fatura = Invoice(
+            tenant_id=tenant.id,
+            idempotency_key="proc-rota",
+            status=StatusFatura.PENDENTE,
+            valor_servico="50.00",
+            descricao_servico="Servico",
+            competencia="2026-11",
+        )
+        sessao_db.add(fatura)
+        await sessao_db.commit()
+
+        resposta = await cliente.post(
+            "/v1/emissoes",
+            json={
+                "idempotency_key": "proc-rota-http",
+                "valor": "50.00",
+                "descricao": "Servico",
+                "competencia": "2026-11",
+            },
+            headers={"X-API-Key": dados["api_key"]},
+        )
+
+        assert resposta.status_code == 409, resposta.text
+        corpo = resposta.json()
+        # O handler de erro da aplicação achata `detail` em texto; por isso a situação vai DENTRO da mensagem e o
+        # código estável viaja no cabeçalho — um dict em `detail` se perderia silenciosamente.
+        assert resposta.headers["X-Codigo-Erro"] == "REPRESENTACAO_BLOQUEADA"
+        assert "representação bloqueada" in corpo["detail"]
+        assert SituacaoProcuracao.AUSENTE.value in corpo["detail"]
+
+        from app.core.config import get_settings as _gs
+
+        app_teste.dependency_overrides.pop(_gs, None)
+
+
+class TestCnpjPrestadorNaConfig:
+    """A config recusa CNPJ de prestador inválido e normaliza o formatado.
+
+    Sem isso, `cnpj_prestador` com 13 dígitos entraria no banco e a divergência com o certificado nunca seria
+    detectada — a nota sairia em nome de um CNPJ que não existe.
+    """
+
+    def test_aceita_formatado_e_normaliza(self) -> None:
+        from app.tenants.schemas import TenantFiscalConfigIn
+
+        dados = TenantFiscalConfigIn(municipio_ibge="3550308", cnpj_prestador="11.222.333/0001-66")
+        assert dados.cnpj_prestador == "11222333000166"
+
+    def test_recusa_curto(self) -> None:
+        """Curto demais cai no próprio campo (min_length), antes do validador."""
+        from app.tenants.schemas import TenantFiscalConfigIn
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError):
+            TenantFiscalConfigIn(municipio_ibge="3550308", cnpj_prestador="1122233300016")
+
+    def test_recusa_sem_14_digitos(self) -> None:
+        """Comprido o bastante, mas sem 14 dígitos: é o validador que barra."""
+        from app.tenants.schemas import TenantFiscalConfigIn
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError, match="14 dígitos"):
+            TenantFiscalConfigIn(municipio_ibge="3550308", cnpj_prestador="abcdefghijklmn")
+
+    def test_ausente_e_permitido(self) -> None:
+        from app.tenants.schemas import TenantFiscalConfigIn
+
+        assert TenantFiscalConfigIn(municipio_ibge="3550308").cnpj_prestador is None
