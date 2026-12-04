@@ -36,6 +36,11 @@ Entregas recentes verificadas no PR #126:
 5. A numeração própria de CT-e/MDF-e foi fechada localmente: `numero`/`chave` continuam aceitos para compatibilidade,
    mas podem ser omitidos e o motor reserva a sequência e compõe a chave validada.
 
+6. A aplicação local do retorno de consulta de CT-e/MDF-e foi isolada em `app/transportes/reconciliacao.py`:
+   exige tenant + modelo + chave, rejeita protocolo de outra chave e só grava `AUTORIZADA` com protocolo XML,
+   XML assinado e validação do `cteProc`/`mdfeProc`. O módulo não abre transporte nem transmite; sua evidência é
+   `tests/test_reconciliacao_transportes_local.py`.
+
 Próxima lacuna independente: contingência e reconciliação de CT-e/MDF-e, começando por contratos locais e sem
 transmissão. Não promover autorização nem homologação sem credenciamento e autorização específica.
 
