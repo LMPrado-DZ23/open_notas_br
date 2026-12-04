@@ -1332,3 +1332,20 @@ os do **Fisco** (`4121xx`) **não** são gerados. Os do Fisco não são emitidos
 
 Envelope: cada `e1121xx_v1.00.xsd` declara **só `detEvento`** — validar o `envEvento` contra ele falha sempre. O
 `detEvento` é validado no XSD do tipo e o envelope no schema genérico (`nfe-evento-1.00/envEvento_v1.00.xsd`).
+
+## 32. Eventos RTC: rota, serviço e persistência (2026-12-04)
+
+`POST /v1/nfe/{chave}/eventos-rtc` e `GET /v1/nfe/{chave}/eventos-rtc` registram e listam os eventos da reforma.
+A URL vem da tabela `webservices_sefaz` (`NFeRecepcaoEvento`) — **sem linha cadastrada, a rota recusa** com
+`TRANSMISSAO_NAO_DISPONIVEL` (status 501, origem `INTERNO`) em vez de inventar host.
+
+Persistência em `nfe_eventos_rtc` (migration **0022**, reservada antes em `docs/MIGRATIONS-RESERVA.md`), única por
+`tenant + chave + tipo + sequência`. Guarda o **XML assinado** — é a evidência do que foi enviado.
+
+Só grava o que o autorizador aceitou: `135` (registrado) e `573` (já registrado, marcado como tal). Recusa dele vira
+**422 com o `cStat`**, não 500: o autorizador respondeu, e responder "volte depois" esconderia o motivo.
+
+`nSeqEvento` é sempre **1** no XML — como na manifestação —, e a unicidade fica com a nossa coluna `sequencia`. Repetir
+o mesmo evento é permitido e vira sequência 2, 3…; o schema do evento não tem série própria por chave.
+
+Célula da matriz segue `TESTED_LOCAL`: sem protocolo real gravado, `HOMOLOGATED` seria mentira (A5).

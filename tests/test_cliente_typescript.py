@@ -84,6 +84,10 @@ ROTAS_COM_METODO = {
     "/v1/nfe/dfe/consultar": ("consultarDfe", "/v1/nfe/dfe/consultar"),
     "/v1/nfe/{chave}/manifestar": ("manifestar", "/v1/nfe/{chave}/manifestar"),
     "/v1/nfe/{chave}/manifestacoes": ("manifestacoes", "/v1/nfe/{chave}/manifestacoes"),
+    "/v1/nfe/{chave}/eventos-rtc": (
+        "eventoRtc",
+        "/v1/nfe/${encodeURIComponent(chave)}/eventos-rtc",
+    ),
     "/v1/tributario/codigos/{grupo}": (
         "codigosFiscais",
         "/v1/tributario/codigos/${encodeURIComponent(grupo)}",

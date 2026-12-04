@@ -294,6 +294,19 @@ class Cliente:
         """`GET /v1/nfe/{chave}/manifestacoes` — histórico do que já foi registrado."""
         return self._json(self._pedir("GET", f"/v1/nfe/{chave}/manifestacoes"))
 
+    def evento_rtc(self, chave: str, **dados: Any) -> dict[str, Any]:
+        """`POST /v1/nfe/{chave}/eventos-rtc` — evento da reforma (IBS/CBS) na nota já emitida.
+
+        `tipo`: `112110` efetivo pagamento, `112120` importação ALC/ZFM, `112130` perecimento no transporte,
+        `112140` fornecimento não realizado, `112150` nova previsão de entrega. Em `112120`/`112130`/`112140`
+        o leiaute exige `numero_item`, `quantidade` e `unidade`.
+        """
+        return self._json(self._pedir("POST", f"/v1/nfe/{chave}/eventos-rtc", corpo=dict(dados)))
+
+    def eventos_rtc(self, chave: str) -> dict[str, Any]:
+        """`GET /v1/nfe/{chave}/eventos-rtc` — histórico dos eventos da reforma registrados."""
+        return self._json(self._pedir("GET", f"/v1/nfe/{chave}/eventos-rtc"))
+
     def recebidos_dfe(self, *, limite: int = 20) -> dict[str, Any]:
         """`GET /v1/nfe/dfe/recebidos` — documentos recebidos por distribuição DF-e.
 
