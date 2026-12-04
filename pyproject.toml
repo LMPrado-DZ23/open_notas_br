@@ -38,6 +38,9 @@ app = [
   # (0.165.0 x 0.165.1) já mudou o schema `HTTPValidationError` e quebrou o contrato. Subir versão é PR
   # explícito, com `openapi.json` regenerado e o diff revisado.
   "fastapi==0.165.0",
+  # FastAPI 0.165 usa a assinatura posicionada de opentelemetry-api.get_logger;
+  # 1.44.0 no runner expõe a variante somente por keyword e quebra toda rota ASGI.
+  "opentelemetry-api>=1.45.2",
   "uvicorn[standard]>=0.30",
   "python-multipart>=0.0.9",
   "sqlalchemy[asyncio]>=2.0.30",
