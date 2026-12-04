@@ -2705,7 +2705,9 @@ fontes:
       que remete ao prazo decadencial da legislacao tributaria.
     limitacao: >-
       O Planalto publica o texto compilado; nao e o Diario Oficial. O prazo de 5 anos e
-      aplicado de forma CONSERVADORA (01/01 do ano seguinte ao quinto ano), nao no limite exato.
+      aplicado de forma CONSERVADORA (01/01 do ano seguinte ao quinto ano), nao no limite exato. O sha256 acima e do
+      arquivo como baixado (CRLF); app/core/retencao.py compara o CONTEUDO com fim de linha normalizado
+      (652f7f6f...), porque o git reescreve o fim de linha no checkout.
     data_acesso: '2026-12-04'
 nao_encontrado:
   - requisito: REQ-1

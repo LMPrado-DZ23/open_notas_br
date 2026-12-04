@@ -26,7 +26,11 @@ from datetime import date
 
 #: Fonte do prazo. Caminho relativo à raiz do repositório, registrado em `sources/manifest.yaml`.
 ARQUIVO_CTN = "sources/oficiais/insumos-2026-12-03/legislacao/ctn-l5172-compilado.htm"
-SHA256_CTN = "ccc59c7fd42b5892b167e230f85912d6f26298d5cf6c40f4dd6fecd112f4b19b"
+#: Hash do conteúdo com fim de linha **normalizado** (`\\r\\n` -> `\\n`).
+#:
+#: O arquivo foi salvo com CRLF (é o que o Planalto entrega) e o git reescreve o fim de linha no checkout: comparar o
+#: byte cru passaria aqui e falharia no CI — foi o que aconteceu com a LC 214/2025. Normalizar compara **conteúdo**.
+SHA256_CTN = "652f7f6f83a03ec554eeaf71bdcc19ea9cd1486e07b76eed0eeb98d08c086639"
 ARQUIVO_AJUSTE = "sources/oficiais/insumos-2026-12-03/legislacao/ajuste-sinief-07-2005-NFe.htm"
 
 #: `CTN art. 173`: o direito de constituir o crédito extingue-se após 5 anos.
@@ -62,6 +66,15 @@ def motivo_da_recusa(emitido_em: date) -> str:
     )
 
 
+def sha256_ctn() -> str:
+    """SHA-256 do CTN com fim de linha normalizado — é o valor de `SHA256_CTN`."""
+    import hashlib
+    from pathlib import Path as _Path
+
+    bruto = _Path(ARQUIVO_CTN).read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(bruto).hexdigest()
+
+
 __all__ = [
     "ARQUIVO_AJUSTE",
     "ARQUIVO_CTN",
@@ -72,4 +85,5 @@ __all__ = [
     "deve_guardar",
     "motivo_da_recusa",
     "pode_eliminar",
+    "sha256_ctn",
 ]

@@ -6,7 +6,6 @@ O teste mais importante aqui não é de código: é o que lê o arquivo oficial 
 
 from __future__ import annotations
 
-import hashlib
 import html
 import re
 from datetime import date
@@ -22,6 +21,7 @@ from app.core.retencao import (
     deve_guardar,
     motivo_da_recusa,
     pode_eliminar,
+    sha256_ctn,
 )
 
 
@@ -41,8 +41,12 @@ def _texto(caminho: str) -> str:
 
 class TestFonte:
     def test_ctn_confere_o_hash_registrado(self) -> None:
-        """Byte diferente = fonte diferente. O hash está no código e no manifesto."""
-        assert hashlib.sha256(Path(ARQUIVO_CTN).read_bytes()).hexdigest() == SHA256_CTN
+        """Conteúdo diferente = fonte diferente.
+
+        Compara com fim de linha normalizado: o git reescreve CRLF no checkout e o byte cru diverge entre Windows e
+        Linux — armadilha que já custou um CI vermelho neste projeto.
+        """
+        assert sha256_ctn() == SHA256_CTN
 
     def test_art_173_fala_em_cinco_anos(self) -> None:
         texto = _texto(ARQUIVO_CTN)
