@@ -77,7 +77,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 
 | Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
 |---|---|---|---|---|---|
-| geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) |  |
+| geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_reforma.py`](../tests/test_nfe_reforma.py) | inclui os grupos IBS/CBS da reforma quando o item traz CST/cClassTrib: o XML assinado passa no nfe_v4.00.xsd oficial (teste). Sem esses codigos o grupo nao e gerado, e o motor nao os escolhe |
 | validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | XSD 4.00 versionado, validado no teste |
 | assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) |  |
 | transmissão | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emitir_rota.py`](../tests/test_nfe_emitir_rota.py) | POST /v1/nfe/emitir: idempotencia, escopo explicito, URL so da tabela oficial e concorrencia de dois clientes sem numero repetido; HOMOLOGATED so com protocolo real (D2) |

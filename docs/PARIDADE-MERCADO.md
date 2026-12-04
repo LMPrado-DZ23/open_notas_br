@@ -50,7 +50,7 @@ fiscal (estado vem do código/teste)
 | NFCom (62) | — | — | Sim | F18 | motor | ⬜ | — |
 | DC-e (Declaração de Conteúdo) | — | — | Sim | F18 | motor | ⬜ | — |
 | NF-e de produtor rural (e-CPF + IE de produtor) | Sim | — | — | F1 (ampliação) | motor | ⬜ | — |
-| Reforma tributária (IBS/CBS/IS) no XML | Sim | Sim | Sim | F6 | motor | ⚠️ hoje o emissor **recusa** com `NFE_REFORMA_SEM_FONTE` em vez de emitir sem fonte | `app/nfe/reforma.py`, `tests/test_nfe_reforma_sem_fonte.py` |
+| Reforma tributária (IBS/CBS/IS) no XML | Sim | Sim | Sim | F6 | motor | ⚠️ hoje o emissor **recusa** com `NFE_REFORMA_SEM_FONTE` em vez de emitir sem fonte | `app/nfe/reforma.py`, `tests/test_nfe_reforma.py` |
 
 ## Notas recebidas
 

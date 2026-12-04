@@ -19,6 +19,10 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # pragma: no cover - só tipagem
+    from app.nfe.reforma import TributoReforma
 
 from notasbr.cadastros import cnpj_valido, cpf_valido
 
@@ -84,6 +88,8 @@ class Item:
     #: Alíquota do ICMS em percentual (ex.: 18.00). Zero para isento/ST.
     aliquota_icms: Decimal = Decimal("0")
     valor_icms: Decimal = Decimal("0")
+    #: IBS/CBS do item (reforma tributária). `None` = item sem grupo de reforma, que continua válido no leiaute.
+    reforma: TributoReforma | None = None
 
 
 @dataclass(slots=True)
@@ -111,8 +117,9 @@ class NotaFiscal:
     valor_seguro: Decimal = Decimal("0")
     outras_despesas: Decimal = Decimal("0")
 
-    #: Pedido explícito de emitir com o grupo IBS/CBS da reforma. Hoje recusa: sem fonte oficial de
-    #: vigência em `sources/`, emitir exigiria inventar `CST`/`cClassTrib`. Ver `app/nfe/reforma.py`.
+    #: Exige que **todos** os itens tragam os dados da reforma (`Item.reforma`). Ligado, item sem `CST`/
+    #: `cClassTrib` recusa a emissão em vez de sair silenciosamente sem o grupo. Desligado (padrão), item sem
+    #: reforma continua válido — o leiaute trata o grupo como opcional.
     incluir_ibscbs: bool = False
     #: Validar o NCM contra a tabela oficial do Siscomex (`app/tax/ncm.py`), não só o formato de 8
     #: dígitos. Desligado por padrão porque muda o comportamento de notas que já passavam — ligar é
@@ -120,7 +127,7 @@ class NotaFiscal:
     validar_ncm: bool = False
 
     def validar(self) -> None:
-        if self.incluir_ibscbs:
+        if self.incluir_ibscbs and any(item.reforma is None for item in self.itens):
             from app.nfe.reforma import recusar_sem_fonte
 
             recusar_sem_fonte()

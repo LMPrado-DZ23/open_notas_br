@@ -23,7 +23,7 @@ tratado como lacuna.
 | `R-012` | Cobrança de ISS com alíquota em percentual (pAliq), não fração | [`F-ANEXO-VI-RN-1.04.01`](../sources/manifest.yaml) | [`app/nfse/servico.py`](../app/nfse/servico.py) | [`tests/test_nfse_servico.py`](../tests/test_nfse_servico.py) | — | produção restrita |
 | `R-013` | Código de tributação nacional (cTribNac) do Anexo VII | [`F-ANEXO-VII-INDOp-1.03.00`](../sources/manifest.yaml) | [`app/nfse/dps.py`](../app/nfse/dps.py) | [`tests/test_nfse_cstat.py`](../tests/test_nfse_cstat.py) | — | local |
 | `R-014` | Indicadores do Anexo VIII (INDOp) respeitados na DPS | [`F-ANEXO-VIII-1.02.00`](../sources/manifest.yaml) | [`app/nfse/dps.py`](../app/nfse/dps.py) | [`tests/test_nfse_dps.py`](../tests/test_nfse_dps.py) | — | local |
-| `R-015` | IBS/CBS no XML da NF-e: recusa explícita enquanto faltar PL oficial com hash | [`F-NT-009-V1.01`](../sources/manifest.yaml) | [`app/nfe/reforma.py`](../app/nfe/reforma.py) | [`tests/test_nfe_reforma_sem_fonte.py`](../tests/test_nfe_reforma_sem_fonte.py) | — | local |
+| `R-015` | IBS/CBS no XML da NF-e: recusa explícita enquanto faltar PL oficial com hash | [`F-NT-009-V1.01`](../sources/manifest.yaml) | [`app/nfe/reforma.py`](../app/nfe/reforma.py) | [`tests/test_nfe_reforma.py`](../tests/test_nfe_reforma.py) | — | local |
 
 ## Contagem por ambiente
 

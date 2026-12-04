@@ -8,6 +8,7 @@ from decimal import Decimal
 from lxml import etree
 
 from app.core.fiscal import dh_emi
+from app.nfe import reforma
 from app.nfe.base import (
     NS_NFE,
     VERSAO,
@@ -93,6 +94,7 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
 
     total_bruto = Decimal("0")
     total_icms = Decimal("0")
+    tributos_reforma: list[reforma.TributoReforma] = []
     total_desconto = Decimal("0")
     for numero, item in enumerate(nota.itens, start=1):
         det = _sub(inf, "det", None)
@@ -117,6 +119,7 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
         total_bruto += item.valor_total
         total_desconto += item.desconto
         total_icms += item.valor_icms
+        _ = tributos_reforma
 
         imposto = _sub(det, "imposto", None)
         icms = _sub(imposto, "ICMS", None)
@@ -142,6 +145,10 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
         _sub(pis_aliq, "vBC", _t(item.valor_total))
         _sub(pis_aliq, "pPIS", _t(Decimal("0")))
         _sub(pis_aliq, "vPIS", _t(Decimal("0")))
+        if item.reforma is not None:
+            # Ordem do XSD: `IBSCBS` vem depois de `IS` dentro de `imposto`.
+            reforma.montar_grupo(imposto, item.reforma, ns=NS)
+            tributos_reforma.append(item.reforma)
 
     total = _sub(inf, "total", None)
     icms_tot = _sub(total, "ICMSTot", None)
@@ -169,6 +176,7 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
         total_bruto - total_desconto + nota.valor_frete + nota.valor_seguro + nota.outras_despesas
     )
     _sub(icms_tot, "vNF", _t(total_nf))
+    reforma.montar_total(total, tributos_reforma, ns=NS)
 
     transp = _sub(inf, "transp", None)
     _sub(transp, "modFrete", nota.modalidade_frete)

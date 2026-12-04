@@ -1281,3 +1281,25 @@ fluxo de entrada/saída), e isso está na matriz, não escondido.
 Ordem e hierarquia do EPEC que o XSD impõe (e que não se adivinha): `detEvento` = `descEvento`, `cOrgaoAutor`,
 `tpAutor`, `verAplic`, `dhEmi`, `tpNF`, `IE`, `dest`; e `vNF`/`vICMS`/`vST` ficam **dentro de `dest`**, junto de
 `UF` e CNPJ/CPF.
+
+## 30. IBS/CBS no XML: o XSD ensinou quatro coisas que a leitura não ensinaria (2026-12-03)
+
+O grupo `IBSCBS` (`TTribNFe`, `minOccurs="0"`) agora é gerado por `app/nfe/reforma.py` e o XML assinado **passa no
+`nfe_v4.00.xsd`**. Até chegar lá, a validação recusou quatro vezes — cada recusa corrigiu uma suposição:
+
+| Suposição minha | O que o XSD exigia |
+|---|---|
+| alíquota com **vírgula** (`0,0500`), "padrão brasileiro" | **ponto** (`0.0500`): `TDec_0302_04RTC` tem `pattern` com `\.` |
+| totalizador com `gIBS/vIBSUF` | `gIBS/gIBSUF/vIBSUF` — o total **agrupa por ente**, como o item |
+| totalizador com só os valores | `vDif` e `vDevTrib` são **obrigatórios** (zero é o valor, omitir não é) |
+| totalizador sem crédito presumido | `vCredPres` e `vCredPresCondSus` **obrigatórios**, mesmo zerados |
+
+Estrutura final do item (`TCIBS_NFe`): `vBC`, `gIBSUF{pIBSUF,vIBSUF}`, `gIBSMun{pIBSMun,vIBSMun}`, `vIBS`,
+`gCBS{pCBS,vCBS}`.
+
+**O que o motor não escolhe:** `CST` (`\d{3}`) e `cClassTrib` (`\d{6}`) — o XSD valida o **formato**, não o
+significado; são códigos de tabela da NT 2025.002 e vêm do chamador. O motor calcula os valores a partir da base e
+das alíquotas, com o arredondamento de sempre (ADR-009).
+
+O teste antigo (`test_nfe_reforma.py`) prendia a **recusa** e foi substituído por `tests/test_nfe_reforma.py`,
+que prova o contrário — inclusive a validação no XSD. Manter o teste antigo seria prender o projeto ao passado.
