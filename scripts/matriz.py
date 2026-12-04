@@ -620,8 +620,8 @@ _CELULAS_NFCE = (
         "contingência",
         Implementacao.NOT_STARTED,
         Validacao.NONE,
-        Dependencia.CSC,
-        nota="tpEmis 9 (offline) exige CSC e regra de reenvio por UF",
+        Dependencia.NONE,
+        nota="QR v3 offline local inclui assinatura; falta fila de reenvio e regularização por UF",
     ),
     _c(
         "NFC-e (65)",

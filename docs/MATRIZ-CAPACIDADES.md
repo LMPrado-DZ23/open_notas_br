@@ -23,8 +23,8 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | dependencia | `AUTORIZACAO_DO_DONO` | 4 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
 | dependencia | `CREDENCIAMENTO` | 25 |
-| dependencia | `CSC` | 9 |
-| dependencia | `NONE` | 52 |
+| dependencia | `CSC` | 8 |
+| dependencia | `NONE` | 53 |
 
 ## 2. Células
 
@@ -111,7 +111,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | inutilização | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e é documento de consumidor final; não há manifestação |
 | distribuição DF-e | `NOT_STARTED` | `NONE` | `CSC` |  |  |
-| contingência | `NOT_STARTED` | `NONE` | `CSC` |  | tpEmis 9 (offline) exige CSC e regra de reenvio por UF |
+| contingência | `NOT_STARTED` | `NONE` | `NONE` |  | QR v3 offline local inclui assinatura; falta fila de reenvio e regularização por UF |
 | representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) | cupom/DANFE NFC-e gerado a partir do XML |
 | armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
 | numeração | `NOT_STARTED` | `NONE` | `NONE` |  |  |
