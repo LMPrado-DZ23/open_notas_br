@@ -1303,3 +1303,32 @@ das alíquotas, com o arredondamento de sempre (ADR-009).
 
 O teste antigo (`test_nfe_reforma.py`) prendia a **recusa** e foi substituído por `tests/test_nfe_reforma.py`,
 que prova o contrário — inclusive a validação no XSD. Manter o teste antigo seria prender o projeto ao passado.
+
+## 31. Eventos RTC (NT 2025.002): cinco eventos do emitente no XML (2026-12-03)
+
+Pacote oficial: `Eventos_RTC_NT2025.002_v1.40.zip` (sha256 `a4c57ce9…`), instalado em
+`src/notasbr/schemas/nfe-eventos-rtc-1.00/` (17 XSD) e registrado em `data/xsd_manifest.json`.
+
+Implementados e testados contra o XSD oficial — os cinco do **emitente** (`1121xx`):
+
+| `tpEvento` | `descEvento` (literal) | Campo específico |
+|---|---|---|
+| 112110 | Informação de efetivo pagamento integral para liberar crédito presumido do adquirente | `indQuitacao` |
+| 112120 | Importação em ALC/ZFM não convertida em isenção | `gConsumo{nItem, vIBS, vCBS, gControleEstoque{qtde, unidade}}` |
+| 112130 | Perecimento, perda, roubo ou furto durante o transporte contratado pelo fornecedor | `gPerecimento{nItem, …, gControleEstoque{qPerecimento, uPerecimento, vIBS, vCBS}}` |
+| 112140 | Fornecimento não realizado com pagamento antecipado | `gItemNaoFornecido{nItem, …, gControleEstoque{qNaoFornecida, uNaoFornecida}}` |
+| 112150 | Atualização da Data de Previsão de Entrega | `dPrevEntrega` |
+
+**Quatro coisas que só o XSD ensinou** (cada uma virou correção, não suposição):
+
+1. `descEvento` é **literal com acento**; sem acento o `enumeration` recusa;
+2. `gConsumo`, `gPerecimento` e `gItemNaoFornecido` exigem o **atributo `nItem`** (número do item da NF-e);
+3. esses grupos exigem `gControleEstoque` com quantidade e unidade — não são opcionais;
+4. em `112130`, o controle de estoque exige ainda `vIBS`/`vCBS` de **estorno** de crédito.
+
+**Escopo declarado:** os eventos do adquirente (`2111xx`), das manifestações de transferência de crédito (`2121xx`) e
+os do **Fisco** (`4121xx`) **não** são gerados. Os do Fisco não são emitidos por contribuinte; os demais estão em
+`EVENTOS_PENDENTES` com o motivo escrito, para ninguém supor cobertura que não existe.
+
+Envelope: cada `e1121xx_v1.00.xsd` declara **só `detEvento`** — validar o `envEvento` contra ele falha sempre. O
+`detEvento` é validado no XSD do tipo e o envelope no schema genérico (`nfe-evento-1.00/envEvento_v1.00.xsd`).
