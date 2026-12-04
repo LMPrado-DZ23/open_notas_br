@@ -4127,6 +4127,22 @@
             }
           },
           {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -4139,10 +4155,8 @@
                   "type": "null"
                 }
               ],
-              "description": "API key do tenant",
               "title": "X-Api-Key"
-            },
-            "description": "API key do tenant"
+            }
           }
         ],
         "requestBody": {
@@ -4261,6 +4275,22 @@
             }
           },
           {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -4273,10 +4303,8 @@
                   "type": "null"
                 }
               ],
-              "description": "API key do tenant",
               "title": "X-Api-Key"
-            },
-            "description": "API key do tenant"
+            }
           }
         ],
         "requestBody": {
@@ -4688,6 +4716,22 @@
             }
           },
           {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -4700,10 +4744,8 @@
                   "type": "null"
                 }
               ],
-              "description": "API key do tenant",
               "title": "X-Api-Key"
-            },
-            "description": "API key do tenant"
+            }
           }
         ],
         "requestBody": {
@@ -4758,6 +4800,22 @@
             }
           },
           {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -4770,10 +4828,8 @@
                   "type": "null"
                 }
               ],
-              "description": "API key do tenant",
               "title": "X-Api-Key"
-            },
-            "description": "API key do tenant"
+            }
           }
         ],
         "requestBody": {

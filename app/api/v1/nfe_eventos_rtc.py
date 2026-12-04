@@ -32,6 +32,8 @@ from app.nfe.eventos_rtc_servico import (
     registrar,
 )
 from app.nfe.transporte import ErroTransporte, TransporteHTTP, TransporteSOAP
+from app.rbac.deps import Sujeito, exigir_permissao, sujeito_atual
+from app.rbac.permissoes import Permissao
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
@@ -129,19 +131,28 @@ def _chave_valida(chave: str) -> str:
     return chave
 
 
+def _tenant_do_sujeito(sujeito: Sujeito) -> Tenant:
+    """Tenant resolvido pela identidade (token ou API key)."""
+    if sujeito.tenant is None:  # pragma: no cover
+        raise RuntimeError("identidade sem tenant")
+    return sujeito.tenant
+
+
 @router.post(
     "/{chave}/eventos-rtc",
     response_model=EventoRTCOut,
+    dependencies=[Depends(exigir_permissao(Permissao.NFE_EVENTO_RTC))],
     summary="Registra um evento da reforma (IBS/CBS) na NF-e já emitida",
 )
 async def registrar_evento_rtc(
     pedido: EventoRTCIn,
     chave: str = Path(min_length=44, max_length=44),
-    tenant: Tenant = Depends(tenant_atual),
+    sujeito: Sujeito = Depends(sujeito_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoRTCOut:
     _chave_valida(chave)
+    tenant = _tenant_do_sujeito(sujeito)
 
     registro_certificado = await certificados.ativo(db, tenant.id)
     if registro_certificado is None:
@@ -163,7 +174,7 @@ async def registrar_evento_rtc(
     try:
         resultado = await registrar(
             db,
-            tenant_id=tenant.id,
+            tenant_id=_tenant_do_sujeito(sujeito).id,
             chave=chave,
             tipo=pedido.tipo,
             cnpj=cnpj,

@@ -22,7 +22,6 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
 from app.certificates import service as certificados
 from app.core import auditoria
@@ -47,6 +46,8 @@ from app.nfe.transporte import (
     extrair_emitente,
     extrair_uf_emitente,
 )
+from app.rbac.deps import Sujeito, exigir_permissao, sujeito_atual
+from app.rbac.permissoes import Permissao
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
@@ -250,15 +251,23 @@ async def _registrar(
     )
 
 
+def _tenant_do_sujeito(sujeito: Sujeito) -> Tenant:
+    """O tenant resolvido pela identidade (token ou API key). Sem tenant, é bug de dependência."""
+    if sujeito.tenant is None:  # pragma: no cover - `sujeito_atual` sempre resolve um tenant
+        raise RuntimeError("identidade sem tenant")
+    return sujeito.tenant
+
+
 @router.post(
     "/{chave}/cancelar",
     response_model=EventoOut,
     summary="Cancela a NF-e (evento 110111) — transmite ao autorizador",
+    dependencies=[Depends(exigir_permissao(Permissao.NFE_CANCELAR))],
 )
 async def cancelar_nfe(
     chave: str,
     pedido: CancelamentoIn,
-    tenant: Tenant = Depends(tenant_atual),
+    sujeito: Sujeito = Depends(sujeito_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoOut:
@@ -266,7 +275,7 @@ async def cancelar_nfe(
         chave=chave,
         tipo=TP_CANCELAMENTO,
         texto=pedido.justificativa,
-        tenant=tenant,
+        tenant=_tenant_do_sujeito(sujeito),
         db=db,
         transporte=transporte,
     )
@@ -275,12 +284,13 @@ async def cancelar_nfe(
 @router.post(
     "/{chave}/carta-correcao",
     response_model=EventoOut,
+    dependencies=[Depends(exigir_permissao(Permissao.NFE_CARTA_CORRECAO))],
     summary="Registra carta de correção (evento 110110) — transmite ao autorizador",
 )
 async def carta_correcao_nfe(
     chave: str,
     pedido: CartaCorrecaoIn,
-    tenant: Tenant = Depends(tenant_atual),
+    sujeito: Sujeito = Depends(sujeito_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoOut:
@@ -288,7 +298,7 @@ async def carta_correcao_nfe(
         chave=chave,
         tipo=TP_CARTA_CORRECAO,
         texto=pedido.correcao,
-        tenant=tenant,
+        tenant=_tenant_do_sujeito(sujeito),
         db=db,
         transporte=transporte,
     )

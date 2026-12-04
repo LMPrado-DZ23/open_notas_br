@@ -32,6 +32,8 @@ from app.nfe.manifestacao_servico import (
     manifestar,
 )
 from app.nfe.transporte import ErroTransporte, TransporteHTTP, TransporteSOAP
+from app.rbac.deps import Sujeito, exigir_permissao, sujeito_atual
+from app.rbac.permissoes import Permissao
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
@@ -111,19 +113,28 @@ def _chave_valida(chave: str) -> str:
     return chave
 
 
+def _tenant_do_sujeito(sujeito: Sujeito) -> Tenant:
+    """Tenant resolvido pela identidade (token ou API key)."""
+    if sujeito.tenant is None:  # pragma: no cover - `sujeito_atual` sempre resolve um tenant
+        raise RuntimeError("identidade sem tenant")
+    return sujeito.tenant
+
+
 @router.post(
     "/{chave}/manifestar",
     response_model=ManifestacaoOut,
+    dependencies=[Depends(exigir_permissao(Permissao.NFE_MANIFESTAR))],
     summary="Manifesta ao autorizador uma NF-e recebida (ciência, confirmação, desconhecimento, não realizada)",
 )
 async def manifestar_chave(
     pedido: ManifestacaoIn,
     chave: str = Path(min_length=44, max_length=44),
-    tenant: Tenant = Depends(tenant_atual),
+    sujeito: Sujeito = Depends(sujeito_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> ManifestacaoOut:
     _chave_valida(chave)
+    tenant = _tenant_do_sujeito(sujeito)
 
     registro_certificado = await certificados.ativo(db, tenant.id)
     if registro_certificado is None:
@@ -144,7 +155,7 @@ async def manifestar_chave(
     try:
         resultado = await manifestar(
             db,
-            tenant_id=tenant.id,
+            tenant_id=_tenant_do_sujeito(sujeito).id,
             chave=chave,
             tipo=pedido.tipo,
             cnpj=cnpj,
