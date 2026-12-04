@@ -1963,6 +1963,49 @@
       ]
     },
     {
+      "name": "nfce",
+      "item": [
+        {
+          "name": "Gera e assina NFC-e (não transmite)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfce/gerar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfce",
+                "gerar"
+              ]
+            },
+            "description": "Devolve o XML NFC-e assinado; não há chamada a autorizador.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"url_qrcode\": \"\",\n  \"tipo_emissao\": \"1\",\n  \"assinatura_qrcode\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "nfe",
       "item": [
         {

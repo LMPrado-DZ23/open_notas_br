@@ -549,7 +549,7 @@ _CELULAS_NFCE = (
         Validacao.TESTED_LOCAL,
         Dependencia.NONE,
         evidencia="tests/test_nfce_gerador.py",
-        nota="núcleo local monta mod=65, chave e QR Code v3 online; falta a rota de pedido NFC-e com contrato próprio",
+        nota="núcleo local e POST /v1/nfce/gerar montam/assinam mod=65 e QR Code v3; sem transmissão",
     ),
     _c(
         "NFC-e (65)",

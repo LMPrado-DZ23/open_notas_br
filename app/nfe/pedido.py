@@ -18,7 +18,7 @@ versionada que decida por eles — quem precisa disso hoje está fora deste cont
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -99,6 +99,15 @@ class PedidoNfeIn(BaseModel):
     validar_ncm: bool = False
 
 
+class PedidoNfceIn(PedidoNfeIn):
+    """Contrato próprio da NFC-e: geração local, sem autorização ou transmissão."""
+
+    modelo: Literal["65"] = "65"
+    url_qrcode: str = Field(min_length=1, max_length=1000)
+    tipo_emissao: Literal["1", "9"] = "1"
+    assinatura_qrcode: str | None = Field(default=None, max_length=10000)
+
+
 class NfeGeradaOut(BaseModel):
     """XML assinado e a chave de acesso — nada é transmitido."""
 
@@ -108,7 +117,7 @@ class NfeGeradaOut(BaseModel):
     transmitido: bool = False
 
 
-def _recusar_extras(pedido: PedidoNfeIn) -> None:
+def _recusar_extras(pedido: PedidoNfeIn, *, permitir_nfce: bool = False) -> None:
     # Frete/seguro/outras passam a valer (F1): entram em `ICMSTot` e no `vNF`.
     # Regra do leiaute, não invenção nossa: `modFrete=9` significa "sem ocorrência de transporte", então
     # cobrar frete com modalidade 9 é pedido contraditório — recusar é mais honesto que emitir assim.
@@ -120,9 +129,9 @@ def _recusar_extras(pedido: PedidoNfeIn) -> None:
                 f"o pedido informou modalidade {pedido.modalidade_frete!r}"
             ),
         )
-    if pedido.modelo == "65":
+    if pedido.modelo == "65" and not permitir_nfce:
         raise ErroDeCliente(CodigoErro.NFCE_NAO_SUPORTADA)
-    if pedido.modelo != "55":
+    if pedido.modelo != "55" and not (permitir_nfce and pedido.modelo == "65"):
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO, detalhe=f"modelo {pedido.modelo!r} não é NF-e (55)"
         )
@@ -138,9 +147,15 @@ def _recusar_extras(pedido: PedidoNfeIn) -> None:
         )
 
 
-def montar_nota(pedido: PedidoNfeIn, *, numero: int = 1, serie: int = 1) -> NotaFiscal:
+def montar_nota(
+    pedido: PedidoNfeIn,
+    *,
+    numero: int = 1,
+    serie: int = 1,
+    permitir_nfce: bool = False,
+) -> NotaFiscal:
     """Converte o pedido no domínio do gerador, recusando o que ele não expressa."""
-    _recusar_extras(pedido)
+    _recusar_extras(pedido, permitir_nfce=permitir_nfce)
 
     nota = NotaFiscal(
         numero=numero,
@@ -189,7 +204,11 @@ def montar_nota(pedido: PedidoNfeIn, *, numero: int = 1, serie: int = 1) -> Nota
             for item in pedido.itens
         ],
         natureza_operacao=pedido.natureza_operacao,
+        modelo=pedido.modelo,
         ambiente=pedido.ambiente,
+        url_qrcode=getattr(pedido, "url_qrcode", None),
+        tipo_emissao=getattr(pedido, "tipo_emissao", "1"),
+        assinatura_qrcode=getattr(pedido, "assinatura_qrcode", None),
         modalidade_frete=pedido.modalidade_frete,
         valor_frete=pedido.frete,
         valor_seguro=pedido.seguro,
@@ -209,6 +228,17 @@ def gerar_assinado(pedido: PedidoNfeIn, certificado: object) -> tuple[str, str]:
     from app.nfe.assinatura import assinar_nfe
 
     nota = montar_nota(pedido)
+    xml = gerar_nfe(nota)
+    assinado = assinar_nfe(xml, certificado)  # type: ignore[arg-type]
+    chave = _extrair_chave(assinado)
+    return chave, assinado.decode("utf-8")
+
+
+def gerar_nfce_assinado(pedido: PedidoNfceIn, certificado: object) -> tuple[str, str]:
+    """Monta e assina uma NFC-e para devolução local, sem rede."""
+    from app.nfe.assinatura import assinar_nfe
+
+    nota = montar_nota(pedido, permitir_nfce=True)
     xml = gerar_nfe(nota)
     assinado = assinar_nfe(xml, certificado)  # type: ignore[arg-type]
     chave = _extrair_chave(assinado)

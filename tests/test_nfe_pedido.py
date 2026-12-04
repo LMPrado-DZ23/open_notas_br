@@ -334,6 +334,65 @@ class TestRota:
         assert resposta.status_code == 422
 
 
+class TestRotaNfce:
+    @pytest.fixture
+    async def pronto(self, cliente, app_teste):
+        criado = await cliente.post("/v1/tenants", json={"slug": "nfce-rota", "nome": "NFC-e Rota"})
+        tenant = criado.json()
+        cabecalho = {"X-API-Key": tenant["api_key"]}
+        await cliente.post(
+            "/v1/me/certificados",
+            files={"arquivo": ("c.pfx", gerar_pfx(), "application/x-pkcs12")},
+            data={"senha": SENHA.decode(), "apelido": "a1"},
+            headers=cabecalho,
+        )
+        yield cabecalho
+        app_teste.dependency_overrides.clear()
+
+    async def test_gera_nfce_em_rota_propria_sem_transmitir(self, cliente, pronto) -> None:
+        resposta = await cliente.post(
+            "/v1/nfce/gerar",
+            json={
+                **PEDIDO,
+                "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode",
+            },
+            headers=pronto,
+        )
+        assert resposta.status_code == 201, resposta.text
+        corpo = resposta.json()
+        assert len(corpo["chave"]) == 44
+        assert corpo["transmitido"] is False
+        assert "<qrCode>" in corpo["xml"]
+        assert "|3|2" in corpo["xml"]
+
+    async def test_nfce_offline_exige_assinatura_e_nao_transmite(self, cliente, pronto) -> None:
+        resposta = await cliente.post(
+            "/v1/nfce/gerar",
+            json={
+                **PEDIDO,
+                "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode",
+                "tipo_emissao": "9",
+                "assinatura_qrcode": "assinatura-local-de-teste",
+            },
+            headers=pronto,
+        )
+        assert resposta.status_code == 201, resposta.text
+        assert resposta.json()["transmitido"] is False
+        assert "|3|2|04|100.00|1|11144477735|assinatura-local-de-teste" in resposta.json()["xml"]
+
+    async def test_nfce_sem_certificado_devolve_codigo(self, cliente) -> None:
+        criado = await cliente.post(
+            "/v1/tenants", json={"slug": "nfce-sem-cert", "nome": "NFC-e Sem Cert"}
+        )
+        resposta = await cliente.post(
+            "/v1/nfce/gerar",
+            json={**PEDIDO, "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode"},
+            headers={"X-API-Key": criado.json()["api_key"]},
+        )
+        assert resposta.status_code == 422
+        assert resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
+
+
 class TestValoresNaoSuportados:
     def test_nfse_nacional_nao_muda_por_causa_do_desconto(self) -> None:
         """O desconto é do gerador de NF-e; NFS-e tem caminho próprio e não foi tocado."""

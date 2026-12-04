@@ -98,7 +98,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 
 | Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
 |---|---|---|---|---|---|
-| geração | `IN_PROGRESS` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) | núcleo local monta mod=65, chave e QR Code v3 online; falta a rota de pedido NFC-e com contrato próprio |
+| geração | `IN_PROGRESS` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) | núcleo local e POST /v1/nfce/gerar montam/assinam mod=65 e QR Code v3; sem transmissão |
 | validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) |  |
 | assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) |  |
 | transmissão | `NOT_STARTED` | `NONE` | `CSC` |  |  |
