@@ -17,6 +17,8 @@ Diferença em relação ao status: a consulta exige `chCTe` (a chave), e `cUF` *
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from lxml import etree
 
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
@@ -27,6 +29,22 @@ ACAO = f"{NS_SERVICO}/cteConsultaCT"
 ELEMENTO_DADOS = "cteDadosMsg"
 SOAP_VERSAO = "1.2"
 VERSAO = "4.00"
+CSTAT_AUTORIZADA = frozenset({"100", "150"})
+
+
+@dataclass(frozen=True, slots=True)
+class SituacaoCTe:
+    """Resultado da consulta, sem afirmar autorização sem ``protCTe``."""
+
+    chave: str
+    cstat: str
+    motivo: str | None
+    protocolo: str | None = None
+    protocolo_xml: bytes | None = None
+
+    @property
+    def autorizada(self) -> bool:
+        return self.cstat in CSTAT_AUTORIZADA and self.protocolo_xml is not None
 
 
 def montar_cons_sit_cte(*, chave: str, ambiente: str = "2") -> bytes:
@@ -54,3 +72,63 @@ async def consultar_situacao(
         soap_versao=SOAP_VERSAO,
         elemento_dados=ELEMENTO_DADOS,
     )
+
+
+def interpretar_retorno(dados: bytes | etree._Element, *, chave: str) -> SituacaoCTe:
+    """Interpreta ``retConsSitCTe`` preservando o ``protCTe`` recebido."""
+    if isinstance(dados, bytes):
+        if b"<!DOCTYPE" in dados.upper():
+            raise ValueError("resposta com DOCTYPE: recusada")
+        try:
+            raiz = etree.fromstring(dados)
+        except etree.XMLSyntaxError as exc:
+            raise ValueError(f"resposta mal formada: {exc}") from exc
+    else:
+        raiz = dados
+
+    ns = {"cte": NS_CTE}
+    if raiz.tag != f"{{{NS_CTE}}}retConsSitCTe":
+        encontrados = raiz.xpath(".//cte:retConsSitCTe", namespaces=ns)
+        if not encontrados:
+            raise ValueError("resposta não é retConsSitCTe")
+        raiz = encontrados[0]
+
+    def texto(caminho: str) -> str | None:
+        valores = raiz.xpath(f"{caminho}/text()", namespaces=ns)
+        return valores[0].strip() if valores else None
+
+    cstat = texto("./cte:cStat") or ""
+    motivo = texto("./cte:xMotivo")
+    protocolo_xml: bytes | None = None
+    protocolo: str | None = None
+    protocolos = raiz.xpath("./cte:protCTe", namespaces=ns)
+    if protocolos:
+        protocolo_xml = etree.tostring(protocolos[0], encoding="utf-8")
+        protocolo = (
+            protocolos[0].xpath("./cte:infProt/cte:nProt/text()", namespaces=ns) or [None]
+        )[0]
+        cstat = (protocolos[0].xpath("./cte:infProt/cte:cStat/text()", namespaces=ns) or [cstat])[
+            0
+        ].strip()
+        motivo = (
+            protocolos[0].xpath("./cte:infProt/cte:xMotivo/text()", namespaces=ns) or [motivo]
+        )[0]
+    return SituacaoCTe(
+        chave=chave,
+        cstat=cstat,
+        motivo=motivo.strip() if motivo else None,
+        protocolo=protocolo.strip() if protocolo else None,
+        protocolo_xml=protocolo_xml,
+    )
+
+
+__all__ = [
+    "ACAO",
+    "CSTAT_AUTORIZADA",
+    "ELEMENTO_DADOS",
+    "NS_SERVICO",
+    "SOAP_VERSAO",
+    "SituacaoCTe",
+    "interpretar_retorno",
+    "montar_cons_sit_cte",
+]

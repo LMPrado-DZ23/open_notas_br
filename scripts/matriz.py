@@ -708,10 +708,10 @@ _CELULAS_CTE = (
     _c(
         "CT-e (57)",
         "consulta por chave/situação",
-        Implementacao.IMPLEMENTED,
-        Validacao.TESTED_INTEGRATION,
-        evidencia="tests/test_rota_transportes_status.py",
-        nota="status do serviço por UF é real (SVRS); consulta de chave não",
+        Implementacao.IMPLEMENTATION_PENDING,
+        Validacao.TESTED_LOCAL,
+        evidencia="tests/test_transportes_consulta_situacao.py",
+        nota="pedido e parser de retConsSitCTe cobertos localmente; rota/consulta ao autorizador ainda pendente",
     ),
     _c(
         "CT-e (57)",
@@ -841,10 +841,10 @@ _CELULAS_MDFE = (
     _c(
         "MDF-e (58)",
         "consulta por chave/situação",
-        Implementacao.IMPLEMENTED,
-        Validacao.TESTED_INTEGRATION,
-        evidencia="tests/test_rota_transportes_status.py",
-        nota="status do serviço por UF é real (SVRS)",
+        Implementacao.IMPLEMENTATION_PENDING,
+        Validacao.TESTED_LOCAL,
+        evidencia="tests/test_transportes_consulta_situacao.py",
+        nota="pedido e parser de retConsSitMDFe cobertos localmente; rota/consulta ao autorizador ainda pendente",
     ),
     _c(
         "MDF-e (58)",

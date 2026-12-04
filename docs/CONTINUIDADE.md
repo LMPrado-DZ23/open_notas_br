@@ -39,7 +39,12 @@ Entregas recentes verificadas no PR #126:
 6. A aplicação local do retorno de consulta de CT-e/MDF-e foi isolada em `app/transportes/reconciliacao.py`:
    exige tenant + modelo + chave, rejeita protocolo de outra chave e só grava `AUTORIZADA` com protocolo XML,
    XML assinado e validação do `cteProc`/`mdfeProc`. O módulo não abre transporte nem transmite; sua evidência é
-   `tests/test_reconciliacao_transportes_local.py`.
+   `tests/test_reconciliacao_transportes_local.py`. A reconciliação agora também é monotônica: prova autorizada
+   existente não pode ser degradada ou substituída por protocolo divergente, e replay idempotente não remonta o XML.
+
+7. Os pedidos e parsers locais de consulta por chave foram adicionados para CT-e e MDF-e, com validação dos
+   pedidos nos XSD oficiais e preservação do protocolo retornado. A matriz foi corrigida para não chamar isso de
+   integração: a rota que consulta o autorizador ainda está pendente e não foi exercitada contra a SEFAZ.
 
 Próxima lacuna independente: contingência e reconciliação de CT-e/MDF-e, começando por contratos locais e sem
 transmissão. Não promover autorização nem homologação sem credenciamento e autorização específica.

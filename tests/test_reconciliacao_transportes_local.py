@@ -97,6 +97,87 @@ async def test_aplica_rejeicao_sem_criar_prova_de_autorizacao() -> None:
 
 
 @pytest.mark.asyncio
+async def test_documento_autorizado_nao_pode_ser_rebaixado() -> None:
+    tenant = uuid.uuid4()
+    documento = doc(tenant)
+    documento.codigo_status = "AUTORIZADA"
+    documento.protocolo = "135260000000001"
+    documento.xml_autorizado = "<signed /><prot />"
+    sessao = SessaoFalsa(documento)
+
+    with pytest.raises(RetornoInconsistente, match="não pode ser degradado"):
+        await aplicar_retorno(
+            sessao,
+            tenant_id=tenant,
+            tipo_documento="cte",
+            chave=documento.chave,
+            retorno=retorno(
+                cstat="539",
+                motivo="Rejeitado",
+                autorizada=False,
+                protocolo=None,
+                protocolo_xml=None,
+            ),
+            montar_proc=lambda *_: pytest.fail("não remonta prova existente"),
+            validar_proc=lambda _: pytest.fail("não valida rejeição"),
+        )
+
+    assert documento.codigo_status == "AUTORIZADA"
+    assert documento.protocolo == "135260000000001"
+    assert documento.xml_autorizado == "<signed /><prot />"
+    assert sessao.commits == 0
+
+
+@pytest.mark.asyncio
+async def test_retorno_autorizado_idempotente_preserva_prova() -> None:
+    tenant = uuid.uuid4()
+    documento = doc(tenant)
+    documento.codigo_status = "AUTORIZADA"
+    documento.protocolo = "135260000000001"
+    documento.xml_autorizado = "<signed /><prot />"
+    sessao = SessaoFalsa(documento)
+
+    resultado = await aplicar_retorno(
+        sessao,
+        tenant_id=tenant,
+        tipo_documento="cte",
+        chave=documento.chave,
+        retorno=retorno(chave=documento.chave),
+        montar_proc=lambda *_: pytest.fail("não remonta prova existente"),
+        validar_proc=lambda _: pytest.fail("não revalida prova existente"),
+    )
+
+    assert resultado.autorizada is True
+    assert resultado.protocolo == "135260000000001"
+    assert resultado.xml_autorizado == b"<signed /><prot />"
+    assert documento.xml_autorizado == "<signed /><prot />"
+    assert sessao.commits == 0
+
+
+@pytest.mark.asyncio
+async def test_protocolo_divergente_nao_substitui_prova_persistida() -> None:
+    tenant = uuid.uuid4()
+    documento = doc(tenant)
+    documento.codigo_status = "AUTORIZADA"
+    documento.protocolo = "135260000000001"
+    documento.xml_autorizado = "<signed /><prot />"
+
+    with pytest.raises(RetornoInconsistente, match="protocolo divergente"):
+        await aplicar_retorno(
+            SessaoFalsa(documento),
+            tenant_id=tenant,
+            tipo_documento="cte",
+            chave=documento.chave,
+            retorno=retorno(protocolo="999999999999999"),
+            montar_proc=lambda *_: pytest.fail("não remonta prova conflitante"),
+            validar_proc=lambda _: pytest.fail("não valida prova conflitante"),
+        )
+
+    assert documento.protocolo == "135260000000001"
+    assert documento.xml_autorizado == "<signed /><prot />"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("campo", ["protocolo", "protocolo_xml"])
 async def test_autorizacao_sem_prova_e_recusada(campo: str) -> None:
     tenant = uuid.uuid4()

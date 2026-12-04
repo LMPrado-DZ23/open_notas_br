@@ -40,6 +40,32 @@ class ResultadoReconciliacaoLocal:
     xml_autorizado: bytes | None
 
 
+def _resultado(
+    *,
+    tenant_id: uuid.UUID,
+    documento: FiscalDocument,
+    tipo_documento: str,
+    chave: str,
+    cstat: str,
+    motivo: str | None,
+    autorizada: bool,
+    protocolo: str | None,
+    xml_autorizado: bytes | None,
+) -> ResultadoReconciliacaoLocal:
+    """Constrói a saída local em um único ponto para os dois caminhos de retorno."""
+    return ResultadoReconciliacaoLocal(
+        tenant_id=tenant_id,
+        documento_id=documento.id,
+        tipo_documento=tipo_documento,
+        chave=chave,
+        cstat=cstat,
+        motivo=motivo,
+        autorizada=autorizada,
+        protocolo=protocolo,
+        xml_autorizado=xml_autorizado,
+    )
+
+
 async def aplicar_retorno(
     sessao: AsyncSession,
     *,
@@ -69,6 +95,25 @@ async def aplicar_retorno(
     if chave_retorno and chave_retorno != chave:
         raise RetornoInconsistente("retorno de consulta pertence a outra chave")
 
+    if documento.xml_autorizado is not None:
+        if not getattr(retorno, "autorizada", False):
+            raise RetornoInconsistente("documento já autorizado não pode ser degradado")
+        protocolo_retorno = getattr(retorno, "protocolo", None)
+        if protocolo_retorno != documento.protocolo:
+            raise RetornoInconsistente("protocolo divergente da prova persistida")
+        xml_existente = documento.xml_autorizado.encode("utf-8")
+        return _resultado(
+            tenant_id=tenant_id,
+            documento=documento,
+            tipo_documento=tipo_documento,
+            chave=chave,
+            cstat=retorno.cstat,
+            motivo=getattr(retorno, "motivo", None),
+            autorizada=True,
+            protocolo=documento.protocolo,
+            xml_autorizado=xml_existente,
+        )
+
     protocolo_xml = getattr(retorno, "protocolo_xml", None)
     xml_autorizado: bytes | None = None
     if getattr(retorno, "autorizada", False):
@@ -90,9 +135,9 @@ async def aplicar_retorno(
         documento.xml_autorizado = xml_autorizado.decode("utf-8")
     await sessao.commit()
 
-    return ResultadoReconciliacaoLocal(
+    return _resultado(
         tenant_id=tenant_id,
-        documento_id=documento.id,
+        documento=documento,
         tipo_documento=tipo_documento,
         chave=chave,
         cstat=retorno.cstat,

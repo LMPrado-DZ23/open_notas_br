@@ -11,15 +11,15 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| implementacao | `IMPLEMENTATION_PENDING` | 1 |
-| implementacao | `IMPLEMENTED` | 57 |
+| implementacao | `IMPLEMENTATION_PENDING` | 3 |
+| implementacao | `IMPLEMENTED` | 55 |
 | implementacao | `IN_PROGRESS` | 2 |
 | implementacao | `NOT_APPLICABLE` | 10 |
 | implementacao | `NOT_STARTED` | 32 |
 | validacao | `HOMOLOGATED` | 6 |
 | validacao | `NONE` | 43 |
-| validacao | `TESTED_INTEGRATION` | 21 |
-| validacao | `TESTED_LOCAL` | 32 |
+| validacao | `TESTED_INTEGRATION` | 19 |
+| validacao | `TESTED_LOCAL` | 34 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 4 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
 | dependencia | `CREDENCIAMENTO` | 25 |
@@ -127,7 +127,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_transmissao.py`](../tests/test_cte_transmissao.py) | retCTe 100/103/105 e persistência de cteProc; sem protocolo não autoriza |
 | autorização assíncrona | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_rota_transportes_status.py`](../tests/test_rota_transportes_status.py) | status do serviço por UF é real (SVRS); consulta de chave não |
+| consulta por chave/situação | `IMPLEMENTATION_PENDING` | `TESTED_LOCAL` | `NONE` | [`tests/test_transportes_consulta_situacao.py`](../tests/test_transportes_consulta_situacao.py) | pedido e parser de retConsSitCTe cobertos localmente; rota/consulta ao autorizador ainda pendente |
 | cancelamento | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_evento_rotas.py`](../tests/test_cte_evento_rotas.py) | evento 110111 com retEventoCTe 135/573; falta credenciamento para homologar (D2) |
 | carta de correção | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_evento_rotas.py`](../tests/test_cte_evento_rotas.py) | evento 110110 com xCondUso copiado do XSD; falta credenciamento para homologar (D2) |
 | inutilização | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
@@ -149,7 +149,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_mdfe_transmissao.py`](../tests/test_mdfe_transmissao.py) | retMDFe 100/103/105 e persistência de mdfeProc; sem protocolo não autoriza |
 | autorização assíncrona | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_rota_transportes_status.py`](../tests/test_rota_transportes_status.py) | status do serviço por UF é real (SVRS) |
+| consulta por chave/situação | `IMPLEMENTATION_PENDING` | `TESTED_LOCAL` | `NONE` | [`tests/test_transportes_consulta_situacao.py`](../tests/test_transportes_consulta_situacao.py) | pedido e parser de retConsSitMDFe cobertos localmente; rota/consulta ao autorizador ainda pendente |
 | cancelamento | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | carta de correção | `NOT_APPLICABLE` | `NONE` | `NONE` |  | MDF-e não tem CC-e; tem encerramento e cancelamento |
 | inutilização | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
