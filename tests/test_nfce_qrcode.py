@@ -101,3 +101,51 @@ def test_qrcode_offline_v3_recusa_assinatura_ausente_ou_com_separador() -> None:
 def test_qrcode_recusa_entrada_invalida(kwargs: dict[str, str]) -> None:
     with pytest.raises(ErroQrCodeNfce):
         montar_online_v3(**kwargs)
+
+
+def test_qrcode_recusa_url_com_query_fragment() -> None:
+    for url in (
+        "https://nfce.exemplo/qrcode?x=1",
+        "https://nfce.exemplo/qrcode#fragment",
+    ):
+        with pytest.raises(ErroQrCodeNfce, match="query ou fragmento"):
+            montar_online_v3(chave=CHAVE, ambiente="2", url_base=url)
+
+
+def test_qrcode_v2_recusa_id_csc_ou_csc_invalido() -> None:
+    for id_csc, csc in (("0", "segredo"), ("1", ""), ("1", "segredo\n")):
+        with pytest.raises(ErroQrCodeNfce):
+            hash_online_v2(chave=CHAVE, ambiente="1", id_csc=id_csc, csc=csc)
+
+
+@pytest.mark.parametrize(
+    "kwargs, mensagem",
+    [
+        ({"dia_emissao": 0}, "dia"),
+        ({"tipo_destinatario": "9"}, "tipo"),
+        ({"destinatario": "123"}, "sem tipo"),
+        ({"tipo_destinatario": "1", "destinatario": "x"}, "identificação"),
+        ({"tipo_destinatario": "3", "destinatario": "123"}, "idEstrangeiro"),
+        ({"valor_total": Decimal("-0.01")}, "valor"),
+    ],
+)
+def test_qrcode_offline_recusa_campos_invalidos(kwargs: dict[str, object], mensagem: str) -> None:
+    comum: dict[str, object] = {
+        "chave": CHAVE,
+        "ambiente": "2",
+        "dia_emissao": 2,
+        "valor_total": Decimal("60.90"),
+    }
+    comum.update(kwargs)
+    with pytest.raises(ErroQrCodeNfce, match=mensagem):
+        montar_payload_offline_v3(**comum)
+
+
+def test_qrcode_offline_recusa_valor_acima_do_limite() -> None:
+    with pytest.raises(ErroQrCodeNfce, match="valor"):
+        montar_payload_offline_v3(
+            chave=CHAVE,
+            ambiente="2",
+            dia_emissao=2,
+            valor_total=Decimal("10000000000000.00"),
+        )

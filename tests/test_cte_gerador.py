@@ -135,6 +135,18 @@ class TestRecusas:
         with pytest.raises(ValueError, match="documento inválida"):
             gerar_assinado(dados(chaves_documentos=("curta",)), certificado)
 
+    def test_chave_com_digito_verificador_invalido_recusa(self, certificado) -> None:
+        chave_invalida = dados().chave[:-1] + ("0" if dados().chave[-1] != "0" else "1")
+        with pytest.raises(ValueError, match="verificador"):
+            gerar_assinado(dados(chave=chave_invalida), certificado)
+
+    def test_cnpj_divergente_da_chave_recusa(self, certificado) -> None:
+        with pytest.raises(ValueError, match="CNPJ"):
+            gerar_assinado(
+                dados(emitente=Parte(nome="EMPRESA TESTE", cnpj="11444777000161", ie="123456789")),
+                certificado,
+            )
+
 
 class TestValidacaoIndependente:
     def test_xml_nao_assinado_e_recusado_pelo_schema(self) -> None:

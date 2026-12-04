@@ -15,6 +15,7 @@ from lxml import etree
 from app.core.fiscal import dh_emi
 from app.cte import PapelTomador, validar
 from notasbr.chave import ChaveAcesso
+from notasbr.erros import ChaveInvalida
 
 NS = "http://www.portalfiscal.inf.br/cte"
 VERSAO = "4.00"
@@ -86,7 +87,7 @@ def gerar(dados: DadosCTe) -> bytes:
         raise ValueError("chave precisa ter 44 dígitos")
     try:
         chave = ChaveAcesso.parse(dados.chave)
-    except ValueError as exc:
+    except ChaveInvalida as exc:
         raise ValueError("chave de CT-e inválida: dígito verificador ou formato") from exc
     if chave.modelo != "57":
         raise ValueError("chave de CT-e deve usar modelo 57")

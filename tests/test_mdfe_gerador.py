@@ -132,6 +132,23 @@ class TestRecusas:
         with pytest.raises(ValueError, match="carregamento"):
             gerar_assinado(dados(municipios_carregamento=()), certificado)
 
+    def test_chave_com_digito_verificador_invalido_recusa(self, certificado) -> None:
+        chave_invalida = dados().chave[:-1] + ("0" if dados().chave[-1] != "0" else "1")
+        with pytest.raises(ValueError, match="verificador"):
+            gerar_assinado(dados(chave=chave_invalida), certificado)
+
+    def test_cnpj_divergente_da_chave_recusa(self, certificado) -> None:
+        emitente = Emitente(
+            cnpj="11444777000161",
+            nome="EMPRESA TESTE",
+            ie="123456789",
+            municipio_ibge="5208707",
+            municipio="GOIANIA",
+            uf="GO",
+        )
+        with pytest.raises(ValueError, match="CNPJ"):
+            gerar_assinado(dados(emitente=emitente), certificado)
+
 
 class TestValidacaoIndependente:
     def test_mdfe_nao_assinado_e_recusado(self) -> None:

@@ -104,6 +104,21 @@ def test_nfce_offline_sem_assinatura_recusa_antes_de_gerar() -> None:
         _nota(tipo_emissao="9").validar()
 
 
+def test_nfce_modelo_invalido_recusa() -> None:
+    with pytest.raises(ErroDeNFe, match="modelo"):
+        _nota(modelo="99").validar()
+
+
+def test_nfce_offline_com_tp_emis_invalido_recusa() -> None:
+    with pytest.raises(ErroDeNFe, match="tpEmis"):
+        _nota(tipo_emissao="4").validar()
+
+
+def test_nfce_online_com_assinatura_qrcode_recusa() -> None:
+    with pytest.raises(ErroDeNFe, match="só pode"):
+        _nota(assinatura_qrcode="assinatura-local-de-teste").validar()
+
+
 def test_nfce_assinada_valida_no_xsd_oficial(certificado_local) -> None:
     assinada = assinar_nfe(gerar_nfe(_nota()), certificado_local)
     schema = etree.XMLSchema(etree.parse(str(raiz_schemas() / "nfe-4.00" / "nfe_v4.00.xsd")))
