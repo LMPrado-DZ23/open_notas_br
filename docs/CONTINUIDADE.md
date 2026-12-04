@@ -3,7 +3,7 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-02** · Agente: **DSH** · Commit: `69cf3ba` + F0 em curso.
+> Última atualização: **2026-12-04** · Agente: **Codex** · PR #126 aberto; branch `codex/nfce-qr-v3-offline`.
 
 ## 1. Fase atual
 
@@ -23,7 +23,18 @@
 | SAST + SBOM no CI (C1) | ✅ bandit no gate, pip-audit + CycloneDX no CI (ADR 0006) |
 | Relatório separando cobertura de teste × funcional × fiscal (B3) | ✅ `docs/COBERTURA.md`, gate `--check` |
 
-## 2. Fase atual — F1 (NF-e modelo 55: transmissão ponta a ponta)
+## 2. Fase atual — M1 (documentos fiscais e persistência local)
+
+Entregas recentes verificadas no PR #126:
+
+1. NFC-e modelo 65 com geração, assinatura, QR Code v3 online/offline, numeração por tenant+série+modelo e persistência local, sem transmissão;
+2. matriz de capacidades reconciliada com o código: NFC-e local não é bloqueada por CSC; transmissão/autorização continuam não iniciadas;
+3. CT-e e MDF-e locais com persistência do XML assinado e `emitido_em`, sem protocolo e sem transmissão;
+4. CI local completo aprovado a cada commit publicado; CI remoto do SHA atual deve terminar antes do merge.
+
+Próxima lacuna independente: numeração própria de CT-e/MDF-e. O contrato atual exige chave completa no payload; qualquer reserva/derivação deve primeiro validar a composição oficial da chave e preservar compatibilidade.
+
+## 3. Histórico — F1 (NF-e modelo 55: transmissão ponta a ponta)
 
 Feito e verificado:
 
@@ -45,7 +56,7 @@ Falta para fechar a F1:
 3. **devoluções, remessas, complementares e interestaduais** — finalidade/CFOP por operação, com fonte;
 4. **catálogo de rejeições** com orientação por `cStat` (hoje o motivo vem do leiaute, sem tradução).
 
-## 3. Comandos do dia a dia
+## 4. Comandos do dia a dia
 
 ```powershell
 # ambiente (Windows, PowerShell)
@@ -69,7 +80,7 @@ Docker: `docker compose up -d api worker postgres redis`. O serviço `migrate` d
 `DATABASE_URL` com `localhost` dentro do container e falha — subir o worker com `--no-deps` é o contorno
 conhecido e está registrado como dívida.
 
-## 4. Regras que não podem ser esquecidas
+## 5. Regras que não podem ser esquecidas
 
 - **A6**: nunca `tpAmb=1` nem operação com custo sem autorização escrita do dono, por emitente e operação.
 - **A4**: nada de alíquota/CFOP/CST/protocolo inventado; fonte oficial com hash em `sources/`.
@@ -79,13 +90,13 @@ conhecido e está registrado como dívida.
 - Um assunto por commit; sem force push em `main`; merge só com os dois checks `pass` registrados
   (`gh pr checks <n> --watch`).
 
-## 5. Branches e PRs
+## 6. Branches e PRs
 
 - `main` = `69cf3ba` (release 0.6.0 publicada).
 - F0 em branch própria (`feat/f0-*`), PR para `main`.
 - Nenhum PR aberto no momento da escrita (fora o desta fase).
 
-## 6. Onde está o conhecimento
+## 7. Onde está o conhecimento
 
 | Assunto | Documento |
 |---|---|
@@ -97,7 +108,7 @@ conhecido e está registrado como dívida.
 | Operação | `docs/runbooks/primeira-emissao-producao.md` |
 | Histórico (não é estado) | `docs/auditoria_inicial.md`, `docs/RELATORIO-FINAL.md` |
 
-## 7. Vault de memória
+## 8. Vault de memória
 
 `C:\Users\lmpra\DZ23-Memoria` — handoffs em `50-handoffs/`, decisões em `10-decisoes/`.
 Ao fim de cada fase: escrever handoff com front-matter (`tipo`, `data`, `agente`, `tags`), sem segredos.

@@ -91,6 +91,7 @@ class TestCTe:
         assert documento is not None
         assert documento.tipo_documento.value == "cte"
         assert documento.xml_assinado == resposta.content.decode("utf-8")
+        assert documento.emitido_em is not None
         assert documento.protocolo is None
 
     async def test_assinatura_usa_o_certificado_do_tenant(self, cliente, ambiente_emissao) -> None:
@@ -145,6 +146,7 @@ class TestMDFe:
         assert documento is not None
         assert documento.tipo_documento.value == "mdfe"
         assert documento.xml_assinado == resposta.content.decode("utf-8")
+        assert documento.emitido_em is not None
         assert documento.protocolo is None
 
     async def test_assinatura_usa_o_certificado_do_tenant(self, cliente, ambiente_emissao) -> None:

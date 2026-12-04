@@ -11,6 +11,7 @@ assinar em nome de outro CNPJ.
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -93,6 +94,7 @@ async def gerar_cte_assinado(
             numero=str(payload.numero),
             serie=str(payload.serie),
             xml_assinado=xml.decode("utf-8"),
+            emitido_em=datetime.now(UTC),
         )
     )
     # A rota só gera localmente: sem transmissão, não há protocolo nem status de autorização.
@@ -138,6 +140,7 @@ async def gerar_mdfe_assinado(
             numero=str(payload.numero),
             serie=str(payload.serie),
             xml_assinado=xml.decode("utf-8"),
+            emitido_em=datetime.now(UTC),
         )
     )
     # A rota só gera localmente: sem transmissão, não há protocolo nem status de autorização.
