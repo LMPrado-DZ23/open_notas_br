@@ -25,7 +25,7 @@ o que resta aqui são credenciais e habilitações externas.
 
 | # | Dependência | O que destrava | O que fica bloqueado | Fase |
 |---|---|---|---|---|
-| D1 | **Certificado A1 (ICP-Brasil)** do emitente | assinatura e mTLS reais | nenhuma célula `HOMOLOGATED` | F1, F3, F4, F9, F10, F17 |
+| D1 | ~~Certificado A1~~ — **resolvido em 2026-12-04**: há **dois certificados (PF e PJ) na máquina**, disponíveis para teste até o estágio final. **Envio de nota NÃO autorizado.** | testes de assinatura, mTLS e cadeia; todos os estágios **antes** da transmissão | `HOMOLOGATED` (que exige protocolo real) | — |
 | D2 | **Credenciamento NF-e/CT-e/MDF-e** na SEFAZ da UF | transmissão real | `HOMOLOGATED` de NF-e (55), CT-e (57), MDF-e (58) | F1, F2, F4, F5 |
 | D3 | **CSC / `idToken`** da NFC-e | QR Code e autorização | NFC-e em homologação; geração/Qr Code pode ser implementada e testada com CSC de teste | F3 |
 | D4 | **Contrato/credencial municipal** de NFS-e (ABRASF e outros) | driver municipal | NFS-e municipal além do padrão nacional | F9 |
@@ -156,3 +156,21 @@ Onde isso aparece no produto:
 - a matriz mantém `CREDENCIAMENTO` como dependência dessas células, e a página de cobertura (F25) não anuncia
   PR, SC ou PA como prontos.
 
+## 1.1 Autorização de uso dos certificados (2026-12-04)
+
+O proprietário informou que há **dois certificados A1 (pessoa física e pessoa jurídica) instalados na máquina** e que
+eles podem ser usados **para teste até o estágio final**, com uma condição explícita:
+
+> **Não enviar nenhuma nota. Não estou autorizado a enviar; estou autorizado a testar até o estágio final sem envio.**
+
+O que isso muda e o que **não** muda:
+
+| Item | Antes | Agora |
+|---|---|---|
+| Assinatura XML, cadeia, validade, mTLS (handshake) | bloqueado por falta de A1 | **testável localmente** |
+| Transmissão (NF-e/CT-e/MDF-e/NFS-e), EPEC, manifestação real | bloqueado por A1 | continua **vedado** — agora por **autorização**, não por material |
+| Células da matriz | `CERTIFICADO_A1` | **`AUTORIZACAO_DO_DONO`** (o que falta é autorização) |
+| `HOMOLOGATED` | — | **inalcançável sem protocolo** — e protocolo exige envio (A5) |
+
+Consequência registrada: nenhuma célula passa a `HOMOLOGATED` por causa do certificado. O certificado remove o
+bloqueio de **teste**, não o de **envio**. Relatório e notas seguem dizendo homologação 2/10.
