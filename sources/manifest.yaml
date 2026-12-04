@@ -2685,6 +2685,28 @@ fontes:
       ZIP baixado do portal com o link exibido na pagina oficial; o arquivo e o pacote
       original, sem reempacotamento.
     data_acesso: '2026-12-03'
+  - id: F-CTN-L5172
+    titulo: Codigo Tributario Nacional - Lei 5.172/1966, compilado (art. 173 e art. 195)
+    orgao: Presidencia da Republica - Casa Civil (planalto.gov.br)
+    requisito: REQ-22
+    url_pagina: https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm
+    url_arquivo: https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm
+    arquivo: sources/oficiais/insumos-2026-12-03/legislacao/ctn-l5172-compilado.htm
+    bytes: 302470
+    sha256: ccc59c7fd42b5892b167e230f85912d6f26298d5cf6c40f4dd6fecd112f4b19b
+    versao_declarada: >-
+      compilado (consulta em 2026-12-04)
+    status_coleta: >-
+      COLETADO
+    conteudo: >-
+      Art. 173 fixa em 5 (cinco) anos o prazo para a Fazenda constituir o credito tributario;
+      art. 195 trata do direito de examinar arquivos e documentos. Usado em app/core/retencao.py para o
+      prazo de guarda de documento fiscal, junto do Ajuste SINIEF 07/05, clausula quarta, par. 3, inciso II,
+      que remete ao prazo decadencial da legislacao tributaria.
+    limitacao: >-
+      O Planalto publica o texto compilado; nao e o Diario Oficial. O prazo de 5 anos e
+      aplicado de forma CONSERVADORA (01/01 do ano seguinte ao quinto ano), nao no limite exato.
+    data_acesso: '2026-12-04'
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"

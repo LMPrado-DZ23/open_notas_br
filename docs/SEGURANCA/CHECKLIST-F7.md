@@ -63,7 +63,7 @@ módulo está pronto e testado; o que falta é a decisão de cota — e ela pert
 | Controle | Estado | Observação |
 |---|---|---|
 | Auditoria append-only de ações | **OK** | `auditoria_eventos`, sem UPDATE/DELETE; `tests/test_auditoria.py` |
-| Retenção fiscal pelo prazo legal | **NÃO** | falta política de retenção com prazo citado de fonte (F7) |
+| Retenção fiscal pelo prazo legal | **OK** | 5 anos por `CTN art. 173` + Ajuste SINIEF 07/05: `app/core/retencao.py`, `tests/test_retencao.py`, `docs/SEGURANCA/RETENCAO.md` |
 | Direitos do titular (LGPD) | **NÃO** | sem rota de exportação/eliminação de dado pessoal |
 | Base legal documentada | **NÃO** | depende de decisão jurídica do dono |
 

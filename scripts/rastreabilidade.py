@@ -177,6 +177,16 @@ REQUISITOS: tuple[Requisito, ...] = (
         obrigatorio=False,
         observacao="quando o PL entrar em sources/, a recusa vira emissão e este requisito muda",
     ),
+    Requisito(
+        "R-016",
+        "Prazo de guarda de documento fiscal citado de fonte oficial (CTN art. 173: 5 anos)",
+        "F-CTN-L5172",
+        "app/core/retencao.py",
+        "tests/test_retencao.py",
+        obrigatorio=True,
+        ambiente="local",
+        observacao="o teste lê o arquivo do CTN e confere a letra do art. 173",
+    ),
 )
 
 
