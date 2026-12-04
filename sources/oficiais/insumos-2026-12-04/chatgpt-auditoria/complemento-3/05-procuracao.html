@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="pt" >
+<head>
+  <meta charset="utf-8" /><meta name="generator" content="Docutils 0.17.1: http://docutils.sourceforge.net/" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>API de Procuração - Roteiro Técnico &mdash; Documentação Roteiro de Integração do Login Único Ultima atualização: 30/10/2025</title>
+      <link rel="stylesheet" href="_static/pygments.css" type="text/css" />
+      <link rel="stylesheet" href="_static/css/theme.css" type="text/css" />
+  <!--[if lt IE 9]>
+    <script src="_static/js/html5shiv.min.js"></script>
+  <![endif]-->
+  
+        <script data-url_root="./" id="documentation_options" src="_static/documentation_options.js"></script>
+        <script src="_static/jquery.js"></script>
+        <script src="_static/underscore.js"></script>
+        <script src="_static/doctools.js"></script>
+        <script src="_static/translations.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Índice" href="genindex.html" />
+    <link rel="search" title="Pesquisar" href="search.html" />
+    <link rel="prev" title="Execução do Exemplo de Integração" href="execucaoexemplo.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+            <a href="index.html" class="icon icon-home"> Roteiro de Integração do Login Único
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Pesquisar docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Menu de navegação">
+              <p class="caption" role="heading"><span class="caption-text">Informações Técnicas</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="solicitacaocredencialprocesso.html">Solicitar Credencial do Login Único</a></li>
+<li class="toctree-l1"><a class="reference internal" href="solicitarconfiguracao.html">Alteração de URLs, dúvidas e outras solicitações</a></li>
+<li class="toctree-l1"><a class="reference internal" href="chavepgp.html">Administração das chaves PGP para credenciais do Login Único</a></li>
+<li class="toctree-l1"><a class="reference internal" href="iniciarintegracao.html">Passo-a-Passo para Integrar</a></li>
+<li class="toctree-l1"><a class="reference internal" href="iniciarintegracao.html#termo-de-uso-e-aviso-de-privacidade">Termo de Uso e Aviso de Privacidade.</a></li>
+<li class="toctree-l1"><a class="reference internal" href="iniciarintegracao.html#integracoes-de-portais-de-servico">Integrações de portais de serviço</a></li>
+<li class="toctree-l1"><a class="reference internal" href="iniciarintegracao.html#integracoes-disponibilizadas-para-diversos-outros-orgaos-ou-entidades-publicas">Integrações disponibilizadas para diversos outros órgãos ou entidades públicas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="presenca2faautenticacao.html">Presença do Segundo Fator de Autenticação (2FA) no Login Único</a></li>
+<li class="toctree-l1"><a class="reference internal" href="erroscomuns.html">Erros Comuns para Implementação do Login Único</a></li>
+<li class="toctree-l1"><a class="reference internal" href="retornoapi.html">Retornos Padrão de APIs REST</a></li>
+<li class="toctree-l1"><a class="reference internal" href="exemplointegracao.html">Exemplo de implementação</a></li>
+<li class="toctree-l1"><a class="reference internal" href="execucaoexemplo.html">Execução do Exemplo de Integração</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Serviço de Procuração Eletrônica</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">API de Procuração - Roteiro Técnico</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#introducao">Introdução</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#pre-requisitos-e-orientacoes">Pré-requisitos e Orientações</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#objetivo">Objetivo</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#autenticacao">Autenticação</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#processo-de-liberacao-passo-a-passo">Processo de Liberação (Passo a Passo)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#servicos-disponiveis">Serviços Disponíveis</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#historico-de-acessos-de-sistema-cliente">Histórico de Acessos de Sistema Cliente</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#recuperacao-de-procuracoes-do-cliente">Recuperação de Procurações do Cliente</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#consideracoes-finais">Considerações Finais</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Menu de navegação móvel" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">Roteiro de Integração do Login Único</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Navegação da página">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home"></a> &raquo;</li>
+      <li>API de Procuração - Roteiro Técnico</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/procuracaoeletronica.rst.txt" rel="nofollow"> Ver código-fonte da página</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="api-de-procuracao-roteiro-tecnico">
+<h1>API de Procuração - Roteiro Técnico<a class="headerlink" href="#api-de-procuracao-roteiro-tecnico" title="Link permanente para este título"></a></h1>
+<div class="contents local topic" id="contents">
+<ul class="simple">
+<li><p><a class="reference internal" href="#introducao" id="id2">Introdução</a></p></li>
+<li><p><a class="reference internal" href="#pre-requisitos-e-orientacoes" id="id3">Pré-requisitos e Orientações</a></p></li>
+<li><p><a class="reference internal" href="#objetivo" id="id4">Objetivo</a></p></li>
+<li><p><a class="reference internal" href="#autenticacao" id="id5">Autenticação</a></p></li>
+<li><p><a class="reference internal" href="#processo-de-liberacao-passo-a-passo" id="id6">Processo de Liberação (Passo a Passo)</a></p></li>
+<li><p><a class="reference internal" href="#servicos-disponiveis" id="id7">Serviços Disponíveis</a></p></li>
+<li><p><a class="reference internal" href="#historico-de-acessos-de-sistema-cliente" id="id8">Histórico de Acessos de Sistema Cliente</a></p></li>
+<li><p><a class="reference internal" href="#recuperacao-de-procuracoes-do-cliente" id="id9">Recuperação de Procurações do Cliente</a></p></li>
+<li><p><a class="reference internal" href="#consideracoes-finais" id="id10">Considerações Finais</a></p></li>
+</ul>
+</div>
+<section id="introducao">
+<h2><a class="toc-backref" href="#id2">Introdução</a><a class="headerlink" href="#introducao" title="Link permanente para este título"></a></h2>
+<p>A <strong>Procuração</strong> Eletrônica é uma funcionalidade disponibilizada para serviços públicos federais integrados ao Login Único gov.br. Seu objetivo é permitir que um procurador represente legalmente um cidadão (outorgante) especificamente no serviço digital em que a funcionalidade foi implementada.</p>
+<p>Com essa ferramenta, o procurador pode acessar sistemas e realizar serviços em nome do cidadão de forma 100% digital.</p>
+<blockquote>
+<div><p>⚠️ <strong>Importante</strong>: A Procuração Eletrônica é válida apenas para serviços digitais integrados ao Login Único gov.br. Ela não possui validade em formato impresso e não substitui, nem permite a incorporação de, procurações emitidas por outros meios. Elas devem ser aceitas/utilizadas para os serviços específicos para os quais foram emitidas.</p>
+</div></blockquote>
+<p><strong>O que é possível fazer com a API de Procuração?</strong></p>
+<p>A API permite que sistemas clientes integrados ao Login Único gov.br, usem às funcionalidades de procuração eletrônica gov.br, viabilizando:</p>
+<blockquote>
+<div><ul class="simple">
+<li><p><strong>Consulta de procurações</strong>: Localizar procurações já cadastradas e recuperar dados dos outorgantes (quem delega poderes) e outorgados (quem recebe).</p></li>
+<li><p><strong>Registro de histórico</strong>: Rastrear e auditar os acessos realizados pelas aplicações que utilizam as procurações.</p></li>
+</ul>
+</div></blockquote>
+</section>
+<section id="pre-requisitos-e-orientacoes">
+<span id="id1"></span><h2><a class="toc-backref" href="#id3">Pré-requisitos e Orientações</a><a class="headerlink" href="#pre-requisitos-e-orientacoes" title="Link permanente para este título"></a></h2>
+<p>Para utilizar a Procuração Eletrônica gov.br, o sistema deve obrigatoriamente cumprir os seguintes critérios:</p>
+<blockquote>
+<div><div class="line-block">
+<div class="line">1. Estar integrado ao Login Único gov.br.</div>
+</div>
+<div class="line-block">
+<div class="line">2. Estar devidamente cadastrado no Portal gov.br, com a opção de atendimento via Procuração Eletrônica gov.br ativada.</div>
+</div>
+</div></blockquote>
+<p><strong>Links Úteis e Manuais:</strong></p>
+<blockquote>
+<div><ul class="simple">
+<li><p><a class="reference external" href="https://www.gov.br/pt-br/guia-de-edicao-de-servicos-do-gov.br">Guia de Edição de Serviços do Portal Gov.br</a></p></li>
+<li><p><a class="reference external" href="https://www.gov.br/economia/pt-br/assuntos/planejamento/cidadania-digital/arquivos/guia-de-edicao-de-servicos-no-portal_pcd.pdf">Guia de Edição de Serviços no Portal de Serviços ORIENTAÇÕES</a></p></li>
+<li><p><a class="reference external" href="https://www.gov.br/pt-br/servicos/solicitar-atendimento-para-edicao-de-servicos-do-portal-gov-br">Solicitar atendimento para edição de serviços do portal GOV.BR</a></p></li>
+</ul>
+</div></blockquote>
+<p>🛑 <strong>Atenção:</strong> Atualmente, o recurso está restrito a serviços públicos federais devidamente atualizados no Portal gov.br.</p>
+</section>
+<section id="objetivo">
+<h2><a class="toc-backref" href="#id4">Objetivo</a><a class="headerlink" href="#objetivo" title="Link permanente para este título"></a></h2>
+<p>Este documento descreve os serviços existentes na <strong>API de Procuração</strong> do gov.br, com exemplos de chamadas e explicações detalhadas para facilitar a integração.</p>
+</section>
+<section id="autenticacao">
+<h2><a class="toc-backref" href="#id5">Autenticação</a><a class="headerlink" href="#autenticacao" title="Link permanente para este título"></a></h2>
+<p>O acesso à API exige que o usuário esteja <strong>autenticado via gov.br</strong> e que o sistema
+cliente obtenha um <strong>Access Token</strong>.</p>
+<p>Esse <em>token</em> deve ser enviado em todas as requisições no cabeçalho
+<strong>Authorization</strong>, no formato:</p>
+<p>Authorization: Bearer &lt;access_token&gt;</p>
+<p>Além disso, cada serviço da API exige um <strong>escopo específico</strong> no token, que valida
+se o sistema realmente possui permissão de uso.</p>
+</section>
+<section id="processo-de-liberacao-passo-a-passo">
+<h2><a class="toc-backref" href="#id6">Processo de Liberação (Passo a Passo)</a><a class="headerlink" href="#processo-de-liberacao-passo-a-passo" title="Link permanente para este título"></a></h2>
+<p>A liberação do uso da API ocorre em duas fases: Homologação e Produção.</p>
+<p><strong>ETAPA 1: Solicitação de Habilitação do Escopo</strong></p>
+<blockquote>
+<div><div class="line-block">
+<div class="line">1. Acesse o <a class="reference external" href="https://www.gov.br/governodigital/pt-br/estrategias-e-governanca-digital/transformacao-digital/servico-de-pos-integracao-aos-produtos-do-ecossistema-da-identidade-digital-gov.br">Portal do Serviço de Pós-Integração aos Produtos do Ecossistema da Identidade Digital GOV.BR</a> e clique em <strong>Iniciar</strong>.</div>
+</div>
+<div class="line-block">
+<div class="line">2. Na aba <em>Dados da Solicitação</em>, localize o campo <em>Qual é o tipo de solicitação?</em> e selecione <strong>Outras Solicitações</strong>.</div>
+</div>
+<div class="line-block">
+<div class="line">3. Na seção <em>Informações da Solicitação</em>, vá em <em>Descreva sua Solicitação</em> e insira o texto padrão abaixo:</div>
+</div>
+<blockquote>
+<div><p>“Solicito a habilitação da funcionalidade Procuração Eletrônica gov.br no ambiente de homologação do Login Único gov.br para o Client Id [inserir_client_id (homologação)].”</p>
+</div></blockquote>
+<div class="line-block">
+<div class="line">4. Clique em <strong>Enviar Solicitação</strong>.</div>
+</div>
+</div></blockquote>
+<p><strong>ETAPA 2: Homologação da Funcionalidade</strong></p>
+<blockquote>
+<div><div class="line-block">
+<div class="line">1. Envie um e-mail com os vídeos demonstrativos (roteiro abaixo) para <a class="reference external" href="mailto:apoio-sustentacao-id&#37;&#52;&#48;gestao&#46;gov&#46;br">apoio-sustentacao-id<span>&#64;</span>gestao<span>&#46;</span>gov<span>&#46;</span>br</a>, com cópia para <a class="reference external" href="mailto:apoio-integracaid&#37;&#52;&#48;gestao&#46;gov&#46;br">apoio-integracaid<span>&#64;</span>gestao<span>&#46;</span>gov<span>&#46;</span>br</a>.</div>
+</div>
+<blockquote>
+<div><ul class="simple">
+<li><p><strong>Assunto do e-mail</strong>: <em>[NÚMERO DO PROTOCOLO DE PÓS INTEGRAÇÃO] - PÓS INTEGRAÇÃO - Vídeos de Homologação - Procuração Eletrônica</em>.</p></li>
+</ul>
+</div></blockquote>
+<div class="line-block">
+<div class="line">2. Retorne ao <strong>Portal do Serviço de Pós-Integração</strong>, clique em <strong>Acompanhamento</strong> e localize o seu chamado.</div>
+</div>
+<div class="line-block">
+<div class="line">3. Na aba <em>Dados da Solicitação</em>, marque <strong>Não</strong> para a pergunta <em>“A solicitação foi atendida?”</em>.</div>
+</div>
+<div class="line-block">
+<div class="line">4. No campo <em>Detalhar o que não foi atendido</em>, informe o envio dos vídeos:</div>
+</div>
+<blockquote>
+<div><p>“Vídeos de homologação enviados por e-mail em [DD/MM/AAAA]. Client Id Produção: [inserir_client_id (produção)]”.</p>
+</div></blockquote>
+<div class="line-block">
+<div class="line">5. Clique em <strong>Mandar para Análise</strong>.</div>
+</div>
+</div></blockquote>
+<p><strong>Roteiro Obrigatório de Vídeos Demonstrativos</strong></p>
+<p>É obrigatório anexar os vídeos que comprovem o funcionamento da integração no ambiente de homologação. Siga o roteiro:</p>
+<blockquote>
+<div><ul class="simple">
+<li><p><strong>Vídeo 1: Emissão de Procuração</strong></p></li>
+</ul>
+<blockquote>
+<div><ul class="simple">
+<li><p>Deve demonstrar o fluxo de emissão de uma procuração entre CPFs, incluindo a seleção do serviço correspondente. Ao final, deve exibir a procuração ativa na lista de procurações do procurador.</p></li>
+<li><p>Este procedimento deve ser realizado na área logada de homologação :
+<a class="reference external" href="https://servicos.staging.acesso.gov.br/">https://servicos.staging.acesso.gov.br/</a></p></li>
+</ul>
+<figure class="align-center">
+<img alt="" src="_images/procuracao_area_logada.png" />
+</figure>
+</div></blockquote>
+</div></blockquote>
+<hr class="docutils" />
+<blockquote>
+<div><figure class="align-center">
+<img alt="" src="_images/procuracao_area_logada_2.png" />
+</figure>
+</div></blockquote>
+<hr class="docutils" />
+<blockquote>
+<div><figure class="align-center">
+<img alt="" src="_images/procuracao_selecao_servico.png" />
+</figure>
+</div></blockquote>
+<hr class="docutils" />
+<blockquote>
+<div><ul class="simple">
+<li><p><strong>Vídeo 2: Acesso do Procurador</strong></p></li>
+</ul>
+<blockquote>
+<div><ul class="simple">
+<li><p>Deve demonstrar o procurador acessando o serviço, selecionando o CPF do representado e utilizando a procuração concedida.</p></li>
+<li><p>Este procedimento deve ser realizado no serviço cliente que está realizando a integração com a Procuração gov.br.</p></li>
+</ul>
+</div></blockquote>
+<ul class="simple">
+<li><p><strong>Vídeo 3: Histórico de Acessos</strong></p></li>
+</ul>
+<blockquote>
+<div><ul class="simple">
+<li><p>Deve demonstrar o CPF do outorgante (quem concedeu a procuração) visualizando o histórico dos serviços acessados em seu nome por meio da procuração.</p></li>
+<li><p>Este procedimento deve ser realizado na área logada de homologação :
+<a class="reference external" href="https://servicos.staging.acesso.gov.br/">https://servicos.staging.acesso.gov.br/</a></p></li>
+</ul>
+<figure class="align-center">
+<img alt="" src="_images/procuracao_historico.png" />
+</figure>
+</div></blockquote>
+</div></blockquote>
+<p><strong>ETAPA 3: Habilitação da Funcionalidade em Produção</strong></p>
+<blockquote>
+<div><p>Após a homologação com sucesso, será habilitada a funcionalidade da Procuração Eletrônica gov.br no ambiente de produção para o client_id informado.</p>
+<p><strong>Atenção!</strong> Para o correto funcionamento da procuração, o serviço deve atender aos <a class="reference external" href="#pre-requisitos-e-orientacoes">Pré Requisitos</a>.</p>
+</div></blockquote>
+</section>
+<section id="servicos-disponiveis">
+<h2><a class="toc-backref" href="#id7">Serviços Disponíveis</a><a class="headerlink" href="#servicos-disponiveis" title="Link permanente para este título"></a></h2>
+<p>A API possui <strong>dois serviços principais</strong>:</p>
+<blockquote>
+<div><ol class="arabic simple">
+<li><p><strong>Histórico de acessos de Sistema Cliente</strong></p></li>
+</ol>
+<blockquote>
+<div><p>Permite registrar as ações executadas por um sistema quando utiliza
+determinada procuração.</p>
+<p><strong>Atenção:</strong> O registro de uso de procuração é obrigatório!</p>
+</div></blockquote>
+<ol class="arabic simple" start="2">
+<li><p><strong>Recuperação de procurações do cliente</strong></p></li>
+</ol>
+<blockquote>
+<div><p>Permite consultar quais procurações estão disponíveis para um usuário autenticado como procurador (outorgado).</p>
+<p>O <strong>Swagger</strong> com os detalhes das APIs dos serviços da Procuração Eletrônica gov.br estão nos seguintes endereços:</p>
+<p><strong>Homologação:</strong>
+<a class="reference external" href="https://api.staging.acesso.gov.br/procuracoes/v2/docs/index.html">https://api.staging.acesso.gov.br/procuracoes/v2/docs/index.html</a></p>
+<p><strong>Produção:</strong>
+<a class="reference external" href="https://api.acesso.gov.br/procuracoes/v2/docs/index.html">https://api.acesso.gov.br/procuracoes/v2/docs/index.html</a></p>
+<p><strong>Atenção!</strong> Utilize sempre a última versão das APIs disponível.</p>
+</div></blockquote>
+</div></blockquote>
+</section>
+<section id="historico-de-acessos-de-sistema-cliente">
+<h2><a class="toc-backref" href="#id8">Histórico de Acessos de Sistema Cliente</a><a class="headerlink" href="#historico-de-acessos-de-sistema-cliente" title="Link permanente para este título"></a></h2>
+<p>Este serviço é utilizado para <strong>registrar no sistema</strong> cada vez que uma aplicação utiliza uma procuração, garantindo que seja possível saber:</p>
+<ul class="simple">
+<li><p>Qual sistema acessou a procuração.</p></li>
+<li><p>Qual serviço foi utilizado.</p></li>
+<li><p>Em que momento o evento ocorreu.</p></li>
+</ul>
+<p><strong>Segurança</strong></p>
+<p>Para usar este serviço, é necessário que o <em>access token</em> contenha o escopo:</p>
+<p><code class="docutils literal notranslate"><span class="pre">poav2_createPoaAccessHistory_agent</span></code></p>
+<p><strong>Requisição</strong></p>
+<ul class="simple">
+<li><p><strong>Método</strong>: POST</p></li>
+<li><p><strong>Endpoint</strong>:
+<code class="docutils literal notranslate"><span class="pre">https://api.staging.acesso.gov.br/procuracoes/v2/procuracoes/:poaId/historico-acessos</span></code></p></li>
+</ul>
+<p><strong>Parâmetros</strong></p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">poaId</span></code> (<em>Path Param</em>): identificador da procuração.</p></li>
+</ul>
+<p><strong>Corpo da Requisição \ Body (JSON)</strong></p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+  <span class="nt">&quot;poaAccessHistory&quot;</span><span class="p">:</span> <span class="p">{</span>
+    <span class="nt">&quot;clientId&quot;</span><span class="p">:</span> <span class="s2">&quot;exemplo.local.acesso.gov.br&quot;</span><span class="p">,</span>
+    <span class="nt">&quot;serviceId&quot;</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span>
+    <span class="nt">&quot;instanteEvento&quot;</span><span class="p">:</span> <span class="s2">&quot;2023-10-05T10:11:47.000&quot;</span>
+  <span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>Explicação dos campos:</p>
+<ul class="simple">
+<li><p><strong>clientId</strong> → identificador único do sistema cliente.</p></li>
+<li><p><strong>serviceId</strong> → código numérico do serviço utilizado.</p></li>
+<li><p><strong>serviceEventCreatedAtUtc</strong> → data e hora em que o evento ocorreu em UTC.</p></li>
+</ul>
+<p><strong>Resposta de Sucesso</strong></p>
+<ul class="simple">
+<li><p><strong>HTTP 201 Created</strong></p></li>
+</ul>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+  <span class="nt">&quot;id&quot;</span><span class="p">:</span> <span class="mi">12345</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>Onde <code class="docutils literal notranslate"><span class="pre">id</span></code> é o identificador do histórico gerado.</p>
+<p><strong>Exemplos de Erro</strong></p>
+<ol class="arabic simple">
+<li><p><strong>ClientId diferente do token</strong></p></li>
+</ol>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+  <span class="nt">&quot;errors&quot;</span><span class="p">:</span> <span class="p">[</span>
+    <span class="p">{</span>
+      <span class="nt">&quot;status&quot;</span><span class="p">:</span> <span class="mi">403</span><span class="p">,</span>
+      <span class="nt">&quot;code&quot;</span><span class="p">:</span> <span class="s2">&quot;REQUEST_POAACCESSHISTORY_CLIENTID_MUSTMATCHREQUESTACCESSTOKENAUD&quot;</span><span class="p">,</span>
+      <span class="nt">&quot;title&quot;</span><span class="p">:</span> <span class="s2">&quot;O identificador do sistema deve coincidir com o sistema do access token.&quot;</span>
+    <span class="p">}</span>
+  <span class="p">]</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<ol class="arabic simple" start="2">
+<li><p><strong>Serviço não permitido para a procuração</strong></p></li>
+</ol>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+  <span class="nt">&quot;errors&quot;</span><span class="p">:</span> <span class="p">[</span>
+    <span class="p">{</span>
+      <span class="nt">&quot;status&quot;</span><span class="p">:</span> <span class="mi">403</span><span class="p">,</span>
+      <span class="nt">&quot;code&quot;</span><span class="p">:</span> <span class="s2">&quot;REQUEST_POAACCESSHISTORY_CLIENTIDANDSERVICEID_MUSTMATCHPOASERVICECLIENTIDANDSERVICEID&quot;</span><span class="p">,</span>
+      <span class="nt">&quot;title&quot;</span><span class="p">:</span> <span class="s2">&quot;O sistema e serviço informados não coincidem com os autorizados na procuração.&quot;</span>
+    <span class="p">}</span>
+  <span class="p">]</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+</section>
+<section id="recuperacao-de-procuracoes-do-cliente">
+<h2><a class="toc-backref" href="#id9">Recuperação de Procurações do Cliente</a><a class="headerlink" href="#recuperacao-de-procuracoes-do-cliente" title="Link permanente para este título"></a></h2>
+<p>Este serviço permite <strong>consultar todas as procurações</strong> nas quais um usuário é outorgado (procurador).
+Ou seja, retorna a lista de poderes que esse usuário pode exercer em nome de outra pessoa (outorgante).</p>
+<p><strong>IMPORTANTE:</strong> As procurações são emitidas para serviços específicos, verifique se nas procurações consta uma para o serviço específico que está sendo solicitado!!!!</p>
+<p><strong>Exemplo de token que habilita este serviço:</strong></p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+  <span class="nt">&quot;aud&quot;</span><span class="p">:</span> <span class="s2">&quot;exemplo.staging.acesso.gov.br&quot;</span><span class="p">,</span>
+  <span class="nt">&quot;sub&quot;</span><span class="p">:</span> <span class="s2">&quot;88888888888&quot;</span><span class="p">,</span>
+  <span class="nt">&quot;agent&quot;</span><span class="p">:</span> <span class="kc">true</span><span class="p">,</span>
+  <span class="nt">&quot;grantor_account&quot;</span><span class="p">:</span> <span class="s2">&quot;99999999999&quot;</span><span class="p">,</span>
+  <span class="nt">&quot;scope&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;openid&quot;</span><span class="p">,</span> <span class="s2">&quot;profile&quot;</span><span class="p">,</span> <span class="s2">&quot;email&quot;</span><span class="p">],</span>
+  <span class="nt">&quot;iss&quot;</span><span class="p">:</span> <span class="s2">&quot;https://sso.staging.acesso.gov.br/&quot;</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>Explicação:</p>
+<ul class="simple">
+<li><p><strong>agent: true</strong> → indica que o usuário está autenticado como procurador.</p></li>
+<li><p><strong>grantor_account</strong> → CPF do outorgante (quem deu a procuração).</p></li>
+<li><p><strong>sub</strong> → CPF do usuário autenticado (procurador).</p></li>
+<li><p><strong>aud</strong> → clientId da aplicação cliente.</p></li>
+</ul>
+<p><strong>Segurança</strong></p>
+<p>Para usar este serviço, o <em>access token</em> precisa conter o escopo:</p>
+<p><code class="docutils literal notranslate"><span class="pre">poav2_retrievePoasByAgentAccountIdAndGrantorAccountIdAndClientIdAndIsActive_agent</span></code></p>
+<p><strong>Requisição</strong></p>
+<ul class="simple">
+<li><p><strong>Método</strong>: GET</p></li>
+<li><p><strong>Endpoint</strong>:
+<code class="docutils literal notranslate"><span class="pre">https://api.staging.acesso.gov.br/procuracoes/v2/procuracoes</span></code></p></li>
+</ul>
+<p><strong>Parâmetros de consulta (query params):</strong></p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">filtrar-por-outorgante</span></code> → CPF do outorgante.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">filtrar-por-procurador</span></code> → CPF do procurador.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">filtrar-por-clientid</span></code> → clientId da aplicação cliente (deve coincidir com o claim <code class="docutils literal notranslate"><span class="pre">aud</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">filtrar-por-situacao</span></code> → situação da procuração (ex.: <code class="docutils literal notranslate"><span class="pre">ativo</span></code>).</p></li>
+</ul>
+<p><strong>Exemplo de requisição</strong></p>
+<p>GET <a class="reference external" href="http://api.staging.acesso.gov.br/procuracoes/v2/procuracoes?filtrar-por-clientid=exemplo.staging.acesso.gov.br&amp;filtrar-por-procurador=11111111111&amp;filtrar-por-outorgante=99999999999&amp;filtrar-por-situacao=ativo">http://api.staging.acesso.gov.br/procuracoes/v2/procuracoes?filtrar-por-clientid=exemplo.staging.acesso.gov.br&amp;filtrar-por-procurador=11111111111&amp;filtrar-por-outorgante=99999999999&amp;filtrar-por-situacao=ativo</a></p>
+<p><strong>Resposta de Sucesso</strong></p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+  <span class="nt">&quot;poas&quot;</span><span class="p">:</span> <span class="p">[</span>
+    <span class="p">{</span>
+      <span class="nt">&quot;id&quot;</span><span class="p">:</span> <span class="mi">8743</span><span class="p">,</span>
+      <span class="nt">&quot;grantorAccount&quot;</span><span class="p">:</span> <span class="p">{</span>
+        <span class="nt">&quot;id&quot;</span><span class="p">:</span> <span class="s2">&quot;c1b2d3e4-5f6a-7b8c-9d0e-1f2a3b4c5d6e&quot;</span><span class="p">,</span>
+        <span class="nt">&quot;name&quot;</span><span class="p">:</span> <span class="s2">&quot;Ana Luiza Pereira&quot;</span><span class="p">,</span>
+        <span class="nt">&quot;address&quot;</span><span class="p">:</span> <span class="s2">&quot;Rua das Flores, 245, São Paulo - SP, 01023-040, Brasil&quot;</span>
+      <span class="p">},</span>
+      <span class="nt">&quot;agentAccount&quot;</span><span class="p">:</span> <span class="p">{</span>
+        <span class="nt">&quot;id&quot;</span><span class="p">:</span> <span class="s2">&quot;f7e8d9c0-1b2a-3c4d-5e6f-7a8b9c0d1e2f&quot;</span><span class="p">,</span>
+        <span class="nt">&quot;name&quot;</span><span class="p">:</span> <span class="s2">&quot;Carlos Eduardo Silva&quot;</span><span class="p">,</span>
+        <span class="nt">&quot;address&quot;</span><span class="p">:</span> <span class="s2">&quot;Avenida das Américas, 1089, Rio de Janeiro - RJ, 20031-170, Brasil&quot;</span>
+      <span class="p">},</span>
+      <span class="nt">&quot;createdAtUtc&quot;</span><span class="p">:</span> <span class="s2">&quot;2024-05-02T13:27:45.000&quot;</span><span class="p">,</span>
+      <span class="nt">&quot;expiresAtUtc&quot;</span><span class="p">:</span> <span class="s2">&quot;2028-05-02T13:27:45.000&quot;</span><span class="p">,</span>
+      <span class="nt">&quot;revokedAtUtc&quot;</span><span class="p">:</span> <span class="kc">null</span><span class="p">,</span>
+      <span class="nt">&quot;renouncedAtUtc&quot;</span><span class="p">:</span> <span class="kc">null</span><span class="p">,</span>
+      <span class="nt">&quot;canceledAtUtc&quot;</span><span class="p">:</span> <span class="kc">null</span><span class="p">,</span>
+      <span class="nt">&quot;statusDetails&quot;</span><span class="p">:</span> <span class="p">{},</span>
+      <span class="nt">&quot;status&quot;</span><span class="p">:</span> <span class="s2">&quot;ACTIVE&quot;</span><span class="p">,</span>
+      <span class="nt">&quot;statusAtUtc&quot;</span><span class="p">:</span> <span class="s2">&quot;2025-02-10T09:15:30.000&quot;</span><span class="p">,</span>
+      <span class="nt">&quot;statusAt&quot;</span><span class="p">:</span> <span class="s2">&quot;2025-02-10T06:15:30.000&quot;</span><span class="p">,</span>
+      <span class="nt">&quot;createdAt&quot;</span><span class="p">:</span> <span class="s2">&quot;2025-02-10T06:15:30.000&quot;</span><span class="p">,</span>
+      <span class="nt">&quot;expiresAt&quot;</span><span class="p">:</span> <span class="s2">&quot;2030-02-10T06:15:30.000&quot;</span><span class="p">,</span>
+      <span class="nt">&quot;services&quot;</span><span class="p">:</span> <span class="p">[</span>
+        <span class="p">{</span>
+          <span class="nt">&quot;clientId&quot;</span><span class="p">:</span> <span class="s2">&quot;9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d&quot;</span><span class="p">,</span>
+          <span class="nt">&quot;serviceId&quot;</span><span class="p">:</span> <span class="mi">3124</span><span class="p">,</span>
+          <span class="nt">&quot;serviceName&quot;</span><span class="p">:</span> <span class="s2">&quot;Digital Signature Service&quot;</span>
+        <span class="p">},</span>
+        <span class="p">{</span>
+          <span class="nt">&quot;clientId&quot;</span><span class="p">:</span> <span class="s2">&quot;3d2c1b0a-9e8f-7a6b-5c4d-3e2f1a0b9c8d&quot;</span><span class="p">,</span>
+          <span class="nt">&quot;serviceId&quot;</span><span class="p">:</span> <span class="mi">5879</span><span class="p">,</span>
+          <span class="nt">&quot;serviceName&quot;</span><span class="p">:</span> <span class="s2">&quot;Document Storage Service&quot;</span>
+        <span class="p">}</span>
+      <span class="p">]</span>
+    <span class="p">}</span>
+  <span class="p">]</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>Explicação dos campos principais:</p>
+<ul class="simple">
+<li><p><strong>grantorAccount</strong> → dados do outorgante.</p></li>
+<li><p><strong>agentAccount</strong> → dados do procurador.</p></li>
+<li><p><strong>createdAtUtc / expiresAtUtc</strong> → período de validade da procuração, uma vez que os outros campos <strong>revokedAtUtc</strong>, <strong>renouncedAtUtc</strong> e <strong>canceledAtUtc</strong> estão nulos.</p></li>
+<li><p><strong>services</strong> → lista de serviços que podem ser utilizados com esta procuração.</p></li>
+<li><p><strong>status</strong> → situação atual ( <code class="docutils literal notranslate"><span class="pre">ACTIVE,</span> <span class="pre">CANCELED,</span> <span class="pre">CANCELED_BY_ACCOUNT_LOCK,</span> <span class="pre">CANCELED_BY_ACCOUNT_REMOVAL,</span> <span class="pre">CANCELED_BY_ACCOUNT_REREGISTER,</span> <span class="pre">EXPIRED,</span> <span class="pre">RENOUNCED,</span> <span class="pre">REVOKED</span></code>).</p></li>
+</ul>
+</section>
+<section id="consideracoes-finais">
+<h2><a class="toc-backref" href="#id10">Considerações Finais</a><a class="headerlink" href="#consideracoes-finais" title="Link permanente para este título"></a></h2>
+<ul class="simple">
+<li><p>Sempre confira se o <strong>access token</strong> contém os <strong>escopos exigidos</strong>.</p></li>
+<li><p>O <strong>clientId</strong> informado nas requisições deve coincidir com o valor presente no token.</p></li>
+<li><p>Em caso de erro, a API retorna mensagens padronizadas no campo <code class="docutils literal notranslate"><span class="pre">errors</span></code>.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Rodapé">
+        <a href="execucaoexemplo.html" class="btn btn-neutral float-left" title="Execução do Exemplo de Integração" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Anterior</a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2025, gov.br.</p>
+  </div>
+
+  Compilado com <a href="https://www.sphinx-doc.org/">Sphinx</a> usando um
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">tema</a>
+    fornecido por <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

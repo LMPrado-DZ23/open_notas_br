@@ -31,7 +31,15 @@ RAIZ = Path(__file__).resolve().parent.parent
 
 #: Caminhos onde senha literal é legítima (fixture de teste e exemplo de documentação).
 #: Só a regra `senha_literal` é dispensada; PEM e token valem em todo lugar.
-_DISPENSA_SENHA_LITERAL = ("tests/", "docs/", "scripts/demo_e2e.py")
+_DISPENSA_SENHA_LITERAL = (
+    "tests/",
+    "docs/",
+    "scripts/demo_e2e.py",
+    # Documentação pública de TERCEIRO (Centi) que mostra credencial **de exemplo** ("empresa123" /
+    # "senhaSegura@2025"). O arquivo é fonte registrada com sha256 no manifesto: editá-lo para calar o scanner
+    # quebraria a integridade da fonte. A dispensa é por caminho exato, não pelo diretório.
+    "sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-3/07-centi.html",
+)
 
 #: Tamanho máximo por arquivo: nada de varrer dump de 1 GB.
 TAMANHO_MAXIMO = 4 * 1024 * 1024

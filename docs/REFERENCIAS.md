@@ -1349,3 +1349,26 @@ Só grava o que o autorizador aceitou: `135` (registrado) e `573` (já registrad
 o mesmo evento é permitido e vira sequência 2, 3…; o schema do evento não tem série própria por chave.
 
 Célula da matriz segue `TESTED_LOCAL`: sem protocolo real gravado, `HOMOLOGATED` seria mentira (A5).
+
+## 33. Inventário mestre externo e complemento 3 (2026-12-04)
+
+O proprietário mantém um **inventário mestre fora do Git**: `C:\Users\lmpra\Documents\deepseek-harness\default-workspace\insumos-open-notas\inventario-mestre`
+com `arquivos.csv` (598 arquivos, SHA-256 calculado), `duplicados.csv`, `checklist-consolidado.csv` e snapshots de
+evidência. Ele é **consulta**, não fonte de verdade: o que vale é o arquivo registrado aqui em `sources/` com hash.
+
+O complemento 3 trouxe 11 arquivos baixados (conferidos byte a byte) e 3 tentativas registradas como bloqueadas:
+
+| Item | Situação | Uso |
+|---|---|---|
+| MOC DF-e (oficial) | COLETADO | complementa as NT 2014.001/2014.002 |
+| NT 2014.002 **v1.11** (nov/2021) por URL alternativa | COLETADO, **histórico** | o repositório já tem a **v1.40** (jul/2026); a v1.11 **não** substitui |
+| NFS-e: documentação do painel, guia v1.4, Anexo V (XLSX), roteiro de procuração | COLETADO | painel e leiaute; o ZIP municipal do inventário deu **404** |
+| Centi (OpenAPI/Swagger/doc) | COLETADO, **terceiro** | comparação de mercado; **não** é fonte de regra nem autoriza endpoint |
+| `pynfse-nacional` 0.9.5 (sdist) + metadata PyPI | COLETADO, **AGPL-3.0-only** | referência de comportamento; **código não incorporado** |
+| SEFIN Swagger/OpenAPI, ZIP municipal, `DFeDistUF` | **BLOQUEADO** (403/404/formato) | registrado para não repetir tentativa |
+
+**Licença:** o `pynfse-nacional` é **AGPL-3.0-only** (confirmado lendo o `LICENSE` dentro do sdist, 57 arquivos). Este
+repositório não é AGPL; incorporar código obrigaria a relicenciar tudo. Fica como referência, sem cópia de trecho.
+
+**Versões conferidas:** `NT-2014.002-v.1.40.pdf` (jul/2026) e `NT-2014.001-v.1.41.pdf` (ago/2026) estão em
+`sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/`; a v1.11 nova é mais antiga que a que já estava aqui.

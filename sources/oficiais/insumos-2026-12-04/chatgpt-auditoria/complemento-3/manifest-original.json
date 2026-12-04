@@ -1,0 +1,86 @@
+﻿[
+    {
+        "file":  "01-moc-dfe.html",
+        "url":  "https://moc.sped.fazenda.pr.gov.br/NFe_NFCe/NFe_NFCe/NFeDistribuicaoDFe.html",
+        "bytes":  66213,
+        "sha256":  "3AD06435BD5ECDC8085774E8A337CD5A9CEE2EF2EB33BF29833FC67AEFDA09AF",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "02-nt2014-002-v1.11.pdf",
+        "url":  "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?AspxAutoDetectCookieSupport=1\u0026conteudo=0rPhVp1wRqc%3D",
+        "status":  "FAILED",
+        "error":  "Número excessivo de tentativas de redirecionamentos automáticos."
+    },
+    {
+        "file":  "03-sefin-hom.html",
+        "url":  "https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional/docs/index",
+        "status":  "FAILED",
+        "error":  "O servidor remoto retornou um erro: (403) Proibido."
+    },
+    {
+        "file":  "03-sefin-prod.html",
+        "url":  "https://sefin.nfse.gov.br/SefinNacional/docs/index",
+        "status":  "FAILED",
+        "error":  "O servidor remoto retornou um erro: (403) Proibido."
+    },
+    {
+        "file":  "03-sefin-hom.json",
+        "url":  "https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional/swagger/v1/swagger.json",
+        "status":  "FAILED",
+        "error":  "O servidor remoto retornou um erro: (403) Proibido."
+    },
+    {
+        "file":  "03-sefin-prod.json",
+        "url":  "https://sefin.nfse.gov.br/SefinNacional/swagger/v1/swagger.json",
+        "status":  "FAILED",
+        "error":  "O servidor remoto retornou um erro: (403) Proibido."
+    },
+    {
+        "file":  "04-painel-municipal.zip",
+        "url":  "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/nfse-esquemas_xsd-anexo_v-painelmun-prod-v1-00-20251216.zip",
+        "status":  "FAILED",
+        "error":  "O servidor remoto retornou um erro: (404) Não Localizado."
+    },
+    {
+        "file":  "04-documentacao-atual.html",
+        "url":  "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual",
+        "bytes":  92775,
+        "sha256":  "64702E2C141BA03016D77D169A52697A02F71322889DA8D65C428B28403671C6",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "05-procuracao.html",
+        "url":  "https://acesso.gov.br/roteiro-tecnico/procuracaoeletronica.html",
+        "bytes":  35919,
+        "sha256":  "D55C44ACDB18B065AD3CF2ACAC35114A4441B30E06F8EB6C6C3CD47681C3042B",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "06-dfedistuf.bin",
+        "url":  "https://hom.nfe.fazenda.gov.br/arearestrita/inicial/exibirArquivo.aspx?conteudo=vuPAbOafoX4=",
+        "status":  "FAILED",
+        "error":  "unverified format; inspect source separately"
+    },
+    {
+        "file":  "07-centi.html",
+        "url":  "https://nfse.centi.com.br/documentacao-nfs-e.html",
+        "bytes":  325546,
+        "sha256":  "FB19DFDE21B2D8B157ADD19B51C302DA413F6F8A9F77FD704B53688742CC0D4A",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "08-pynfse-metadata.json",
+        "url":  "https://pypi.org/pypi/pynfse-nacional/json",
+        "bytes":  51572,
+        "sha256":  "AE4F9E183113500C0A43FCD341BDF5E89C5A84D355CF223161656F7FA3C2B45F",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "pynfse_nacional-0.9.5.tar.gz",
+        "url":  "https://files.pythonhosted.org/packages/19/93/b0dc70bde5501a7b5e1f62f9f86e9ea4124ec36357b0cc1fbca3e69880a9/pynfse_nacional-0.9.5.tar.gz",
+        "bytes":  195866,
+        "sha256":  "D773D4F772E7F61C5AFD76E0E08D826A175BD8D77F49921CBF1E3BDD9BA3D455",
+        "status":  "DOWNLOADED"
+    }
+]

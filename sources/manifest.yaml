@@ -3201,6 +3201,201 @@ fontes:
       Tentativa em 2026-12-04 retornou 403. Registra a pesquisa: o WSDL de producao
       continua inacessivel a cliente automatizado, o que sustenta a dependencia D27-A sem inventar URL.
     data_acesso: '2026-12-04'
+  - id: F-MOC-DFE-VIGENTE
+    titulo: "MOC DF-e - Manual de Orientacao do Contribuinte (Distribuicao de DF-e)"
+    orgao: Portal Nacional da NF-e / gov.br
+    requisito: REQ-26
+    url_arquivo: https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=ndIjl+iEFdE%3D
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-3/01-moc-dfe.html
+    bytes: 66213
+    sha256: 3ad06435bd5ecdc8085774e8a337cd5a9cee2ef2eb33bf29833fc67aefda09af
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 3, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Manual oficial do DF-e: consulta por NSU/chave, retorno, prazos. Complementa as NT 2014.001/2014.002 ja registradas.
+    data_acesso: '2026-12-04'
+  - id: F-NT-2014-002-V1.11-HISTORICA
+    titulo: "NT 2014.002 v1.11 (nov/2021) - versao HISTORICA obtida por URL alternativa"
+    orgao: Portal Nacional da NF-e / gov.br
+    requisito: REQ-26
+    url_arquivo: https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=ndIjl+iEFdE%3D
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-3/02-nt2014-alternativa.pdf
+    bytes: 311852
+    sha256: a6ac8234053bb78623b3a61bb1c93dd3196f7ba3dfc1f6938b48ef1915a562db
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 3, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      HISTORICA: o repositorio ja tem a v1.40 (julho/2026) em sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/. Nao substitui a vigente; serve para comparar evolucao do leiaute.
+    data_acesso: '2026-12-04'
+  - id: F-NFSE-PAINEL-DOC-ATUAL
+    titulo: "NFS-e - documentacao atual do painel municipal"
+    orgao: Portal Nacional da NF-e / gov.br
+    requisito: REQ-26
+    url_arquivo: https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-3/04-documentacao-atual.html
+    bytes: 92775
+    sha256: 64702e2c141ba03016d77d169a52697a02f71322889da8d65c428b28403671c6
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 3, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Documentacao do painel/ambiente municipal da NFS-e nacional.
+    data_acesso: '2026-12-04'
+  - id: F-NFSE-PAINEL-GUIA-1.4
+    titulo: "NFS-e - guia do painel municipal v1.4"
+    orgao: Portal Nacional da NF-e / gov.br
+    requisito: REQ-26
+    url_arquivo: https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-3/04-guia-painel.pdf
+    bytes: 14844174
+    sha256: c3a366db606ad7b2d16d47826f1e0376191561026cae1e60c66f6d8dccf30e99
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 3, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Guia do painel: telas e parametros do ambiente nacional. Nao e o contrato da API.
+    data_acesso: '2026-12-04'
+  - id: F-NFSE-ANEXO-V-XLSX
+    titulo: "NFS-e - Anexo V (planilha oficial de leiaute/regras)"
+    orgao: Portal Nacional da NF-e / gov.br
+    requisito: REQ-26
+    url_arquivo: https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-3/04-anexo-v.xlsx
+    bytes: 22437
+    sha256: 74da67e240f80533deb2053610cfc4d7c52a0a1ae001ffa273c43bf508b22a89
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 3, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Anexo V em planilha: campos e regras. O ZIP do painel municipal indicado no inventario retornou 404; a planilha oficial existe, mas NAO equivale ao ZIP ausente.
+    data_acesso: '2026-12-04'
+  - id: F-NFSE-PROCURACAO-ROTEIRO
+    titulo: "NFS-e - roteiro de procuracao eletronica (modalidade a confirmar)"
+    orgao: Portal Nacional da NF-e / gov.br
+    requisito: REQ-26
+    url_arquivo: https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-3/05-procuracao.html
+    bytes: 35919
+    sha256: d55c44acdb18b065ad3cf2acac35114a4441b30e06f8eb6c6c3cd47681c3042b
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 3, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Roteiro de procuracao. A modalidade exata deve ser conferida com o Guia v1.4, secao 11 - o codigo 00233 continua sem confirmacao documental.
+    data_acesso: '2026-12-04'
+  - id: F-CENTI-OPENAPI-TERCEIRO
+    titulo: "Centi - contrato OpenAPI (TERCEIRO, referencia)"
+    orgao: TERCEIRO - Centi
+    requisito: REQ-26
+    url_arquivo: https://docs.centi.com.br/
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-3/07-centi-openapi.json
+    bytes: 338163
+    sha256: b133fdf09600e349ea9e1687ac6b89e2ccd9432d54400d6dfdfca887428a952b
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 3, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Contrato de TERCEIRO, nao oficial. Estrutura paths validada. Serve para comparar integracao de mercado; NAO e fonte de regra fiscal e nao autoriza implementar endpoint.
+    data_acesso: '2026-12-04'
+  - id: F-CENTI-SWAGGER-TERCEIRO
+    titulo: "Centi - Swagger publicado (TERCEIRO, referencia)"
+    orgao: TERCEIRO - Centi
+    requisito: REQ-26
+    url_arquivo: https://docs.centi.com.br/
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-3/07-centi-swagger.html
+    bytes: 55611
+    sha256: 01e1e764eaeadb572a76b045f630566e287d0b85ae93f440d7e80b6fae20813e
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 3, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      UI de Swagger do mesmo contrato de terceiro. Referencia apenas.
+    data_acesso: '2026-12-04'
+  - id: F-CENTI-DOC-TERCEIRO
+    titulo: "Centi - documentacao publica (TERCEIRO, referencia)"
+    orgao: TERCEIRO - Centi
+    requisito: REQ-26
+    url_arquivo: https://docs.centi.com.br/
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-3/07-centi.html
+    bytes: 325546
+    sha256: fb19dfde21b2d8b157add19b51c302da413f6f8a9f77fd704b53688742cc0d4a
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 3, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Documentacao publica do provedor Centi. Referencia de mercado; nenhuma regra fiscal e derivada daqui.
+    data_acesso: '2026-12-04'
+  - id: F-PYNFSE-METADATA-PYPI
+    titulo: "pynfse-nacional 0.9.5 - metadata do PyPI"
+    orgao: PyPI / terceiro
+    requisito: REQ-26
+    url_arquivo: https://pypi.org/pypi/pynfse-nacional/json
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-3/08-pynfse-metadata.json
+    bytes: 51572
+    sha256: ae4f9e183113500c0a43fcd341bdf5e89c5a84d355cf223161656f7fa3c2b45f
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 3, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      Metadata do PyPI: nome, versao, hashes e links. Licenca NAO declarada no campo license do PyPI.
+    data_acesso: '2026-12-04'
+  - id: F-PYNFSE-SDIST-0.9.5-AGPL
+    titulo: "pynfse-nacional 0.9.5 - codigo-fonte (AGPL-3.0-only)"
+    orgao: PyPI / terceiro
+    requisito: REQ-26
+    url_arquivo: https://pypi.org/project/pynfse-nacional/0.9.5/
+    arquivo: sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-3/pynfse_nacional-0.9.5.tar.gz
+    bytes: 195866
+    sha256: d773d4f772e7f61c5afd76e0e08d826a175bd8d77f49921cbf1e3bdd9ba3d455
+    status_coleta: >-
+      COLETADO (auditoria do proprietario, complemento 3, 2026-12-04)
+    procedencia: >-
+      Baixado em auditoria externa do proprietario (ChatGPT) e conferido byte a byte aqui.
+    conteudo: >-
+      LICENCA AGPL-3.0-only, confirmada lendo o LICENSE dentro do sdist (57 arquivos). NAO incorporar codigo ao projeto: este repositorio nao e AGPL, e misturar obrigaria a relicenciar tudo. Fica como referencia de comportamento, sem copia de trecho.
+    data_acesso: '2026-12-04'
+  - id: F-SEFIN-SWAGGER-403
+    titulo: "SEFIN - Swagger/OpenAPI (homologacao e producao)"
+    orgao: Portal Nacional da NF-e / SEFIN
+    requisito: REQ-26
+    url_arquivo: https://sefin.nfse.gov.br/
+    status_coleta: >-
+      BLOQUEADO
+    resultado_pesquisa: >-
+      HTTP 403 em ambos os ambientes e nos candidatos JSON. Registrado para nao repetir a tentativa nem inventar contrato.
+    data_acesso: '2026-12-04'
+  - id: F-NFSE-PAINEL-ZIP-404
+    titulo: "NFS-e - ZIP do painel municipal indicado no inventario"
+    orgao: Portal Nacional da NF-e / SEFIN
+    requisito: REQ-26
+    url_arquivo: https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica
+    status_coleta: >-
+      BLOQUEADO
+    resultado_pesquisa: >-
+      HTTP 404. Registrado para nao repetir a tentativa nem inventar contrato.
+    data_acesso: '2026-12-04'
+  - id: F-DFEDISTUF-FORMATO-NAO-CONFIRMADO
+    titulo: "DFeDistUF - resposta binaria"
+    orgao: Portal Nacional da NF-e / SEFIN
+    requisito: REQ-26
+    url_arquivo: https://www1.nfe.fazenda.gov.br/
+    status_coleta: >-
+      BLOQUEADO
+    resultado_pesquisa: >-
+      Formato nao confirmado; NAO salvo como contrato. Registrado para nao repetir a tentativa nem inventar contrato.
+    data_acesso: '2026-12-04'
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"

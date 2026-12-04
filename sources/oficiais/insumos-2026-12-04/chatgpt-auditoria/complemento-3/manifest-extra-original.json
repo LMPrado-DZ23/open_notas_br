@@ -1,0 +1,37 @@
+﻿[
+    {
+        "file":  "07-centi-swagger.html",
+        "url":  "https://api.centi.com.br/swagger/index.html",
+        "sha256":  "01E1E764EAEADB572A76B045F630566E287D0B85AE93F440D7E80B6FAE20813E",
+        "bytes":  55611,
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "04-guia-painel.pdf",
+        "url":  "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita/prod-res-guia-painel-administrativo-municipal-snnfse-v1-4-20261123.pdf",
+        "sha256":  "C3A366DB606AD7B2D16D47826F1E0376191561026CAE1E60C66F6D8DCCF30E99",
+        "bytes":  14844174,
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "07-centi-openapi.json",
+        "url":  "https://api.centi.com.br/swagger/v1/swagger.json",
+        "sha256":  "B133FDF09600E349EA9E1687AC6B89E2CCD9432D54400D6DFDFCA887428A952B",
+        "bytes":  338163,
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "02-nt2014-alternativa.pdf",
+        "url":  "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=0rPhVp1wRqc%3D",
+        "sha256":  "A6AC8234053BB78623B3A61BB1C93DD3196F7BA3DFC1F6938B48EF1915A562DB",
+        "bytes":  311852,
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "04-anexo-v.xlsx",
+        "url":  "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/anexo-v-painel-adm-municipal-snnfse-v1.00-20251216.xlsx",
+        "sha256":  "74DA67E240F80533DEB2053610CFC4D7C52A0A1AE001FFA273C43BF508B22A89",
+        "bytes":  22437,
+        "status":  "DOWNLOADED"
+    }
+]
