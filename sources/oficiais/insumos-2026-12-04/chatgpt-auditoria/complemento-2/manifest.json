@@ -1,0 +1,92 @@
+﻿[
+    {
+        "file":  "dfe-producao.wsdl",
+        "url":  "https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx?WSDL",
+        "status":  "FAILED",
+        "error":  "O servidor remoto retornou um erro: (403) Proibido."
+    },
+    {
+        "file":  "serpro-servicos.html",
+        "url":  "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/servicos_vs_procuracoes/",
+        "bytes":  159824,
+        "sha256":  "099A4353B14A32592CC3B3C51FB057CAA171D200F9E26A28B744C9506B5CA667",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "ACcompactado.zip",
+        "url":  "https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/ACcompactado.zip",
+        "bytes":  364113,
+        "sha256":  "391420CE15FA59CE9D78B7A077F6622510505DE877FE6FF234A2CDF53C561B03",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "hashsha512.txt",
+        "url":  "https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/hashsha512.txt",
+        "bytes":  147,
+        "sha256":  "25CD1B9C212CD08C2010E46DD022BB97A7053CE9288939F76FF56165AC838F9C",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "pr-csrt.html",
+        "url":  "https://sped.fazenda.pr.gov.br/NFe/Pagina/CSRT",
+        "bytes":  195146,
+        "sha256":  "CBFEB63308B1FE3D7D95071DA0C363FC4D556DBBF4502023CBFC6F1EBE827679",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "serpro-introducao.html",
+        "url":  "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/",
+        "bytes":  141803,
+        "sha256":  "874654FFB286ED3DDA3B88F1873A9817611BAE31E66D16B842AF0C978AB61EAF",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "serpro-procuracoes.html",
+        "url":  "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/solucoes/integra-procuracoes/procuracoes/servicos/obter_procuracao/",
+        "bytes":  155401,
+        "sha256":  "8C36D08FF5DCD7A0757FB937F62845ED4DF6C9254EE8DC7A258F58D6748D9320",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "nfse-nt009.html",
+        "url":  "https://www.gov.br/nfse/pt-br/noticias/publicada-a-nota-tecnica-009-da-nfs-e",
+        "bytes":  91552,
+        "sha256":  "7B803DDE30564460B944E19BE83D8A1663FEB9524941CA411EBBE409A5BA5F43",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "goiania.wsdl",
+        "url":  "https://nfse.issnetonline.com.br/abrasf204/goiania/nfse.asmx?WSDL",
+        "bytes":  11577,
+        "sha256":  "0E3534CC645B95B58D090BB2B6CF95F5188D153485803F4008AF37EBB6B0CBFA",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "go-csc.html",
+        "url":  "https://goias.gov.br/economia/consultas-e-servicos-2/",
+        "bytes":  172947,
+        "sha256":  "9618AAB46054F585B88469B889ACBB532FE0C46FE440E259FEC9208855A628A3",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "nfse-representacao.html",
+        "url":  "https://www.gov.br/nfse/pt-br/noticias/nova-funcionalidade-possibilita-representacao-e-alternancia-de-perfis-na-nfs-e",
+        "bytes":  91017,
+        "sha256":  "22D225AA4AEA0DDCA431B8D9AFD2C739FD97F685CA3D0B775B7C0D02A3649B83",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "goiania-faq.pdf",
+        "url":  "https://www.goiania.go.gov.br/wp-content/uploads/2026/03/FAQ_FINAL_V3.pdf",
+        "bytes":  203184,
+        "sha256":  "4C331A0E423BBBAEE7D2AD459A5D691207673321BA45D613A43D58C068C9FADA",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "serpro-endpoints.html",
+        "url":  "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/integra_contador/",
+        "bytes":  152410,
+        "sha256":  "95E24B80D12A064CD7174DD8B9DC67E5117AD4356AC2BE93AA2EB2A1050F34C2",
+        "status":  "DOWNLOADED"
+    }
+]

@@ -11,7 +11,7 @@
 
 | Item | Motivo | Reabrir exige |
 |---|---|---|
-| **Representação por procuração** (emitir por terceiro com certificado de outrem) | ADR 0005: o modelo não separa CNPJ do emitente do certificado; sem fonte oficial que defina a titularidade, seria risco jurídico | ADR nova + fonte oficial + decisão do dono |
+| ~~Representação por procuração~~ | **deixou de ser escopo negativo em 2026-12-04**: o Guia do Emissor Público Nacional NFS-e v1.4, seção 11.1.1, confirma a procuração eletrônica e o uso por **API** (emissão e distribuição); o modelo passa a separar **outorgante** de **titular do certificado** | — (implementação nossa; ADR-016) |
 | **Emissão fiscal em produção sem autorização escrita** | A6: ação irreversível e de responsabilidade do emitente | autorização do dono por emitente e por operação |
 | **Regra fiscal sem fonte oficial com hash** | A4: inventar alíquota/CFOP/CST seria fraude, não funcionalidade | baixar e registrar a fonte em `sources/` |
 | **Gateway de cobrança específico** | escolha comercial do dono | decisão do dono (registrada em `DEPENDENCIAS-DO-DONO.md`) |
@@ -70,3 +70,14 @@ Regra: **credencial ausente bloqueia somente a célula afetada** — o resto da 
 6. Inutilização de numeração.
 
 Contingência sobre caminho normal quebrado esconde o problema em vez de resolvê-lo.
+
+## 3. Insumos coletados em 2026-12-04 (auditoria externa)
+
+| Insumo | O que permite | O que **não** permite |
+|---|---|---|
+| Guia NFS-e v1.4 §11.1.1 + notícia de representação | implementar representação por procuração (ADR-016) | afirmar o código `00233`: não aparece no guia |
+| WSDL e FAQ de Goiânia (ABRASF 2.04, 13 operações) | modelar o driver municipal e testar contra o WSDL local | transmitir sem contrato/credencial (D4/D29) |
+| MOCs e pacotes NFCom/NF3e | iniciar a F18 com leiaute oficial | declarar cobertura sem implementação e teste |
+| Cadeia ICP-Brasil (sha512 conferido) | validar cadeia em teste | instalar em trust store sem decisão de operação |
+| CSRT (PR) e CSC (GO) | documentar o fluxo de obtenção | obter segredo: é emitido ao titular |
+| WSDL de produção do DF-e | registrar a pesquisa | qualquer coisa: retornou **403** |

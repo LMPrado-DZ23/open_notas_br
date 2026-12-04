@@ -473,3 +473,43 @@ de usuários, gestão comercial SaaS, billing e assinaturas, onboarding visual e
 - **manter painel mínimo** — duplicaria UI e divergiria do DZ23;
 - **MFA no motor com telas próprias** — põe o segredo do usuário em um serviço que não é provedor de identidade;
 - **remover administração** — os painéis master precisam administrar o motor; administração fica, por API.
+
+## ADR-016 — Representação por procuração deixa de ser escopo negativo (2026-12-04)
+
+**Status:** aceita · **Revoga a parte da ADR-0005** que excluía representação por procuração
+
+### Contexto
+
+A ADR-0005 excluiu "emitir por terceiro com certificado de outrem" porque não havia fonte oficial que definisse a
+titularidade — sem isso, seria risco jurídico, não funcionalidade. O Guia do Emissor Público Nacional NFS-e **v1.4
+(24/11/2026)**, seção 11.1.1, agora documenta o contrário:
+
+> "Uma vez concedida a procuração, o procurador poderá atuar em nome do outorgante […] utilizar os serviços da NFS-e
+> por meio das integrações via API (emissão e distribuição), conforme previsto na documentação técnica."
+
+Fonte registrada em `sources/manifest.yaml` (`F-NFSE-GUIA-PROCURACAO-1.4`, sha256 conferido).
+
+### Decisão
+
+1. O modelo passa a distinguir **outorgante** (quem responde pelo documento) de **titular do certificado** (quem
+   assina). Hoje os dois são o mesmo CNPJ por construção; isso deixa de ser premissa.
+2. A representação será implementada por **procuração eletrônica** concedida no Portal de Serviços da RFB. Não
+   inventamos fluxo de concessão: o motor **verifica** e **registra** a procuração, e emite no CNPJ do outorgante.
+3. **O código `00233` não foi confirmado.** O guia descreve o serviço e o uso por API, mas não exibe o código
+   numérico. Ele fica registrado como **informação do proprietário** e **não** vira constante no código enquanto não
+   aparecer em documento que o exiba (A4). A implementação não depende dele: usa o serviço da NFS-e já configurado.
+4. Até a verificação de procuração existir, emitir em CNPJ diferente do certificado continua **recusado** — a
+   permissão nova não abre porta que o controle ainda não fecha.
+
+### Consequências
+
+- `docs/ESCOPO-NEGATIVO.md` atualizado: o item sai da lista de exclusões;
+- o modelo de NFS-e ganha outorgante e vínculo de procuração (migration própria, quando implementado);
+- auditoria passa a registrar **quem assinou** e **por quem**;
+- teste de escalonamento: procuração vencida ou revogada não pode emitir.
+
+### Alternativas descartadas
+
+- **manter a exclusão** — contradiz a documentação oficial que o proprietário enviou;
+- **usar `00233` sem confirmação** — violaria A4 e criaria uma constante que ninguém consegue rastrear;
+- **liberar por flag** — flag não é verificação de procuração.

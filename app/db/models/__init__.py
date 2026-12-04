@@ -32,6 +32,13 @@ from app.db.models.invoice import (
 from app.db.models.municipio import MunicipioNFSe
 from app.db.models.numeracao import NumeracaoNFe
 from app.db.models.ops import BatchJob, TaxAssessment, WebhookDelivery
+from app.db.models.rbac import (
+    CredencialServico,
+    Papel,
+    PapelPermissao,
+    Usuario,
+    UsuarioPapel,
+)
 from app.db.models.tax import CalculoAudit
 from app.db.models.tenant import Tenant, TenantCertificate, TenantFiscalConfig
 from app.db.models.webservice_sefaz import WebserviceSefaz
@@ -43,6 +50,7 @@ __all__ = [
     "CalculoAudit",
     "CertificadoUso",
     "CredencialMunicipalTenant",
+    "CredencialServico",
     "FiscalDocument",
     "FreteCredencial",
     "Invoice",
@@ -53,6 +61,8 @@ __all__ = [
     "NfeManifestacao",
     "NumeracaoNFe",
     "OrigemFatura",
+    "Papel",
+    "PapelPermissao",
     "ProvedorFiscal",
     "ProvedorGuia",
     "StatusApuracao",
@@ -65,6 +75,8 @@ __all__ = [
     "TenantCertificate",
     "TenantFiscalConfig",
     "TipoDocumento",
+    "Usuario",
+    "UsuarioPapel",
     "WebhookDelivery",
     "WebserviceSefaz",
 ]

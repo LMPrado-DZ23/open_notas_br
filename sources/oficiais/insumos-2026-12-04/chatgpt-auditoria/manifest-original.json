@@ -1,0 +1,44 @@
+﻿[
+    {
+        "file":  "nfse-guia-procuracao.pdf",
+        "url":  "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita/prod-res-guia-emissor-publico-nacional-web-snnfse-ern-v1-4-20261124.pdf",
+        "bytes":  6935313,
+        "sha256":  "322E5C5C86163DD18FE565D9887DD4EF1A28B20EA2AC36DB1B1B14ECE60186EC",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "nf3e-documentos.html",
+        "url":  "https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos",
+        "bytes":  65132,
+        "sha256":  "0599E30F53F2BF2739D914D8A266C4492F46599B249A6A403F5BA72C1C8D74CE",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "nfse-homologacao.html",
+        "url":  "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita",
+        "bytes":  91440,
+        "sha256":  "BC5C623ECA21CB3B413FA12E7500C4EEB5CD8E6B86BBDAF76AD992558B78BFE5",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "nfcom-documentos.html",
+        "url":  "https://dfe-portal.svrs.rs.gov.br/NFCom/Documentos",
+        "bytes":  67954,
+        "sha256":  "594A7B6757757513CA59C10A0491ACFAEE639EDB6DDE83616CE6A1738E0C65DD",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "nfse-cronograma-nt009.html",
+        "url":  "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/atualizacoes-e-implantacoes/cronograma-das-releases-da-nota-tecnica-009",
+        "bytes":  93317,
+        "sha256":  "EAED6CBD03C4FA16DC34D7969B6CD2F2B6C6AC4B36F492E5F75264B4404AEB3C",
+        "status":  "DOWNLOADED"
+    },
+    {
+        "file":  "icms-go-orientacao.html",
+        "url":  "https://orientacaotributaria.economia.go.gov.br/spo-web/perguntasfrequentes/perguntafrequente/20507",
+        "bytes":  34567,
+        "sha256":  "09264B3DD1CD39CAE0BEFA240002B58A657B8B4B86B794B6944BA0609F194610",
+        "status":  "DOWNLOADED"
+    }
+]

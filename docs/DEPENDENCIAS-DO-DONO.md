@@ -12,6 +12,15 @@
 lista. A decisão e o escopo estão na **ADR-014** (`docs/DECISOES.md`). A implementação é nossa, sem nova autorização;
 o que resta aqui são credenciais e habilitações externas.
 
+## 0.1 O que **não** é dependência sua (revisado em 2026-12-04)
+
+- **Procuração eletrônica da NFS-e**: o Guia oficial v1.4 (seção 11.1.1) documenta a procuração e o uso por API.
+  Documentação suficiente existe; o que falta é **implementação**, não insumo. O código numérico `00233` citado por
+  você **não aparece** no guia — foi registrado como informação do proprietário e precisa de confirmação em documento
+  que o exiba antes de virar constante no código (A4).
+- **MFA e RBAC**: requisitos aprovados (ADR-014/015), implementação nossa.
+- **NFCom/NF3e**: MOCs e pacotes de schema já estão em `sources/`; a F18 é trabalho de implementação, não bloqueio.
+
 ## 1. Credenciais e habilitações
 
 | # | Dependência | O que destrava | O que fica bloqueado | Fase |
@@ -21,6 +30,8 @@ o que resta aqui são credenciais e habilitações externas.
 | D3 | **CSC / `idToken`** da NFC-e | QR Code e autorização | NFC-e em homologação; geração/Qr Code pode ser implementada e testada com CSC de teste | F3 |
 | D4 | **Contrato/credencial municipal** de NFS-e (ABRASF e outros) | driver municipal | NFS-e municipal além do padrão nacional | F9 |
 | D5 | **Gateway de cobrança** (escolha comercial) | planos e cobrança | F14 só planeja; nada integra | F14 |
+| D29 | **Contrato/credencial da NFS-e de Goiânia** (ABRASF 2.04) | emissão e consulta municipais reais | `HOMOLOGATED` de NFS-e de Goiânia | F9 |
+| D30 | **Contrato da API Integra Contador (SERPRO)** | consulta de procurações por serviço | representação por procuração automatizada; hoje só implementável o que a NFS-e nacional já expõe | F10 |
 
 
 ## D2 — Roteiro de Goiás (informado pelo dono em 2026-12-03)
