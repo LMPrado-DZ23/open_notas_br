@@ -373,7 +373,8 @@ _CELULAS_NFE = (
         evidencia="tests/test_nfe_reforma.py",
         nota=(
             "inclui os grupos IBS/CBS da reforma quando o item traz CST/cClassTrib: o XML assinado passa no "
-            "nfe_v4.00.xsd oficial (teste). Sem esses codigos o grupo nao e gerado, e o motor nao os escolhe"
+            "nfe_v4.00.xsd oficial (teste). Sem esses codigos o grupo nao e gerado, e o motor nao os escolhe. "
+            "Eventos RTC do emitente (112110-112150) tambem gerados e validados: tests/test_nfe_eventos_rtc.py"
         ),
     ),
     _c(
