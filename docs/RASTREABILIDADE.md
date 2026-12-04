@@ -4,7 +4,7 @@
 > O gate roda `--check` e reprova se esta página divergir, se uma fonte citada não estiver em
 > `sources/manifest.yaml`, ou se um caminho de implementação/teste não existir.
 
-**15 requisitos.** Todo requisito `obrigatório` tem fonte oficial registrada; requisito interno (regra de engenharia, não norma fiscal) declara `—` de propósito e não é
+**16 requisitos.** Todo requisito `obrigatório` tem fonte oficial registrada; requisito interno (regra de engenharia, não norma fiscal) declara `—` de propósito e não é
 tratado como lacuna.
 
 | Requisito | Descrição | Fonte oficial | Implementação | Teste | Evidência | Ambiente |
@@ -24,12 +24,13 @@ tratado como lacuna.
 | `R-013` | Código de tributação nacional (cTribNac) do Anexo VII | [`F-ANEXO-VII-INDOp-1.03.00`](../sources/manifest.yaml) | [`app/nfse/dps.py`](../app/nfse/dps.py) | [`tests/test_nfse_cstat.py`](../tests/test_nfse_cstat.py) | — | local |
 | `R-014` | Indicadores do Anexo VIII (INDOp) respeitados na DPS | [`F-ANEXO-VIII-1.02.00`](../sources/manifest.yaml) | [`app/nfse/dps.py`](../app/nfse/dps.py) | [`tests/test_nfse_dps.py`](../tests/test_nfse_dps.py) | — | local |
 | `R-015` | IBS/CBS no XML da NF-e: recusa explícita enquanto faltar PL oficial com hash | [`F-NT-009-V1.01`](../sources/manifest.yaml) | [`app/nfe/reforma.py`](../app/nfe/reforma.py) | [`tests/test_nfe_reforma.py`](../tests/test_nfe_reforma.py) | — | local |
+| `R-016` | Prazo de guarda de documento fiscal citado de fonte oficial (CTN art. 173: 5 anos) | [`F-CTN-L5172`](../sources/manifest.yaml) | [`app/core/retencao.py`](../app/core/retencao.py) | [`tests/test_retencao.py`](../tests/test_retencao.py) | — | local |
 
 ## Contagem por ambiente
 
 | Ambiente | Requisitos |
 |---|---|
-| local | 13 |
+| local | 14 |
 | produção restrita | 2 |
 
 ## Observações registradas
@@ -43,6 +44,7 @@ tratado como lacuna.
 - `R-011` — regra de autorização interna
 - `R-012` — unidade errada vale 100x no imposto; rejeição E0429 observada
 - `R-015` — quando o PL entrar em sources/, a recusa vira emissão e este requisito muda
+- `R-016` — o teste lê o arquivo do CTN e confere a letra do art. 173
 
 ## Lacunas conhecidas (declaradas, não escondidas)
 
