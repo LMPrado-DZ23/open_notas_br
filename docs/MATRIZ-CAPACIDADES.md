@@ -12,14 +12,14 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 3 |
-| implementacao | `IMPLEMENTED` | 51 |
-| implementacao | `IN_PROGRESS` | 1 |
+| implementacao | `IMPLEMENTED` | 53 |
+| implementacao | `IN_PROGRESS` | 2 |
 | implementacao | `NOT_APPLICABLE` | 10 |
-| implementacao | `NOT_STARTED` | 37 |
+| implementacao | `NOT_STARTED` | 34 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 50 |
+| validacao | `NONE` | 47 |
 | validacao | `TESTED_INTEGRATION` | 19 |
-| validacao | `TESTED_LOCAL` | 27 |
+| validacao | `TESTED_LOCAL` | 30 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 4 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
 | dependencia | `CREDENCIAMENTO` | 25 |
@@ -98,9 +98,9 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 
 | Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
 |---|---|---|---|---|---|
-| geração | `NOT_STARTED` | `NONE` | `NONE` |  | gerador fixa mod=55; modelo 65 recusa com NFCE_NAO_SUPORTADA |
-| validação XSD | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| assinatura | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| geração | `IN_PROGRESS` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) | núcleo local monta mod=65, chave e QR Code v3 online; falta a rota de pedido NFC-e com contrato próprio |
+| validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) |  |
+| assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) |  |
 | transmissão | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | autorização síncrona | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | autorização assíncrona | `NOT_STARTED` | `NONE` | `CSC` |  |  |

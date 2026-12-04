@@ -1,0 +1,103 @@
+"""Contrato local do QR Code NFC-e, sem chamada de rede ou credencial real."""
+
+from decimal import Decimal
+
+import pytest
+from app.nfe.qrcode import (
+    ErroQrCodeNfce,
+    hash_online_v2,
+    montar_offline_v3,
+    montar_online_v2,
+    montar_online_v3,
+    montar_payload_offline_v3,
+)
+
+CHAVE = "28170800156225000131650110000151341562040824"
+
+
+def test_qrcode_online_v3_nao_exige_csc() -> None:
+    assert (
+        montar_online_v3(
+            chave=CHAVE,
+            ambiente="2",
+            url_base="https://nfce.exemplo.gov.br/nfce/qrcode",
+        )
+        == f"https://nfce.exemplo.gov.br/nfce/qrcode?p={CHAVE}|3|2"
+    )
+
+
+def test_qrcode_online_v3_aceita_base_que_ja_tem_p() -> None:
+    assert montar_online_v3(
+        chave=CHAVE,
+        ambiente="1",
+        url_base="https://nfce.exemplo.gov.br/nfce/qrcode?p=",
+    ).endswith(f"?p={CHAVE}|3|1")
+
+
+def test_qrcode_v2_reproduz_hash_do_manual_oficial() -> None:
+    # Exemplo da seção 4.3.6.1 do Manual DANFE NFC-e/QR Code v6.0.
+    csc = "SEU-CODIGO-CSC-CONTRIBUINTE-36-CARACTERES"
+    assert (
+        hash_online_v2(chave=CHAVE, ambiente="1", id_csc="1", csc=csc)
+        == "DC6AE2C2B9A992BE59679AC365E29922DE6B7511"
+    )
+    assert montar_online_v2(
+        chave=CHAVE,
+        ambiente="1",
+        id_csc="1",
+        csc=csc,
+        url_base="http://www.sefazexemplo.gov.br/nfce/qrcode",
+    ).endswith("|1|DC6AE2C2B9A992BE59679AC365E29922DE6B7511")
+
+
+def test_payload_offline_v3_preserva_separadores_e_dois_digitos() -> None:
+    assert (
+        montar_payload_offline_v3(
+            chave=CHAVE,
+            ambiente="2",
+            dia_emissao=2,
+            valor_total=Decimal("60.90"),
+            tipo_destinatario="2",
+            destinatario="12345678901",
+        )
+        == f"{CHAVE}|3|2|02|60.90|2|12345678901"
+    )
+
+
+def test_qrcode_offline_v3_exige_e_anexa_assinatura_sem_manusear_chave() -> None:
+    assert montar_offline_v3(
+        chave=CHAVE,
+        ambiente="2",
+        dia_emissao=2,
+        valor_total=Decimal("60.90"),
+        tipo_destinatario="2",
+        destinatario="12345678901",
+        assinatura="assinatura-base64-sem-separador",
+        url_base="https://nfce.exemplo.gov.br/nfce/qrcode",
+    ).endswith(f"?p={CHAVE}|3|2|02|60.90|2|12345678901|assinatura-base64-sem-separador")
+
+
+def test_qrcode_offline_v3_recusa_assinatura_ausente_ou_com_separador() -> None:
+    comum = {
+        "chave": CHAVE,
+        "ambiente": "2",
+        "dia_emissao": 2,
+        "valor_total": Decimal("60.90"),
+        "url_base": "https://nfce.exemplo.gov.br/nfce/qrcode",
+    }
+    for assinatura in ("", "assinatura|injetada", "assinatura com espaço"):
+        with pytest.raises(ErroQrCodeNfce):
+            montar_offline_v3(**comum, assinatura=assinatura)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"chave": "x" * 44, "ambiente": "2", "url_base": "https://nfce.exemplo/qrcode"},
+        {"chave": CHAVE, "ambiente": "9", "url_base": "https://nfce.exemplo/qrcode"},
+        {"chave": CHAVE, "ambiente": "2", "url_base": "nfce.exemplo/qrcode"},
+    ],
+)
+def test_qrcode_recusa_entrada_invalida(kwargs: dict[str, str]) -> None:
+    with pytest.raises(ErroQrCodeNfce):
+        montar_online_v3(**kwargs)

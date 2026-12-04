@@ -101,9 +101,14 @@ class NotaFiscal:
     emitente: Emitente
     destinatario: Destinatario
     itens: list[Item]
+    #: 55 = NF-e; 65 = NFC-e. O contrato de pedido da NF-e continua recusando
+    #: 65 até que a rota NFC-e forneça os campos próprios do consumidor.
+    modelo: str = "55"
     natureza_operacao: str = "VENDA DE MERCADORIA"
     #: 1=produção, 2=homologação.
     ambiente: str = "2"
+    #: URL pública de consulta QR Code da UF. Obrigatória somente para modelo 65.
+    url_qrcode: str | None = None
     #: Presencial=1, internet=2, teleatendimento=3, outros=9.
     modalidade_frete: str = "9"
     cnpj_transportadora: str | None = None
@@ -127,6 +132,10 @@ class NotaFiscal:
     validar_ncm: bool = False
 
     def validar(self) -> None:
+        if self.modelo not in {"55", "65"}:
+            raise ErroDeNFe("modelo deve ser '55' (NF-e) ou '65' (NFC-e)")
+        if self.modelo == "65" and not self.url_qrcode:
+            raise ErroDeNFe("NFC-e exige URL pública de consulta do QR Code")
         if self.incluir_ibscbs and any(item.reforma is None for item in self.itens):
             from app.nfe.reforma import recusar_sem_fonte
 
@@ -177,7 +186,7 @@ def _chave_de_acesso(nota: NotaFiscal, cnf: str) -> str:
     """
     uf = _codigo_uf(nota.emitente.uf)
     emissao = nota.dh_emissao or datetime.now()
-    return f"{uf}{emissao:%y%m}{nota.emitente.cnpj}55{nota.serie:03d}{nota.numero:09d}1{cnf}"
+    return f"{uf}{emissao:%y%m}{nota.emitente.cnpj}{nota.modelo}{nota.serie:03d}{nota.numero:09d}1{cnf}"
 
 
 UF_CODIGO = {

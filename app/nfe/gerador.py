@@ -17,6 +17,7 @@ from app.nfe.base import (
     _t,
     digito_verificador,
 )
+from app.nfe.qrcode import montar_online_v3
 
 NS = f"{{{NS_NFE}}}"
 
@@ -57,7 +58,7 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
     _sub(ide, "cUF", _codigo(nota.emitente.uf))
     _sub(ide, "cNF", cnf)
     _sub(ide, "natOp", nota.natureza_operacao)
-    _sub(ide, "mod", "55")
+    _sub(ide, "mod", nota.modelo)
     _sub(ide, "serie", nota.serie)
     _sub(ide, "nNF", nota.numero)
     _sub(ide, "dhEmi", dh_emi(emissao))
@@ -195,6 +196,19 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
         # texto, e o XSD (maxOccurs=1) recusava toda NF-e com informação adicional.
         inf_adic = _sub(inf, "infAdic", None)
         _sub(inf_adic, "infCpl", nota.informacoes_adicionais)
+
+    if nota.modelo == "65":
+        supl = _sub(raiz, "infNFeSupl", None)
+        _sub(
+            supl,
+            "qrCode",
+            montar_online_v3(
+                chave=chave,
+                ambiente=nota.ambiente,
+                url_base=nota.url_qrcode or "",
+            ),
+        )
+        _sub(supl, "urlChave", nota.url_qrcode)
 
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
 
