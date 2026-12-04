@@ -104,6 +104,7 @@ class PedidoNfceIn(PedidoNfeIn):
 
     modelo: Literal["65"] = "65"
     url_qrcode: str = Field(min_length=1, max_length=1000)
+    url_consulta: str = Field(min_length=21, max_length=85)
     tipo_emissao: Literal["1", "9"] = "1"
     assinatura_qrcode: str | None = Field(default=None, max_length=10000)
 
@@ -207,6 +208,7 @@ def montar_nota(
         modelo=pedido.modelo,
         ambiente=pedido.ambiente,
         url_qrcode=getattr(pedido, "url_qrcode", None),
+        url_consulta=getattr(pedido, "url_consulta", None),
         tipo_emissao=getattr(pedido, "tipo_emissao", "1"),
         assinatura_qrcode=getattr(pedido, "assinatura_qrcode", None),
         modalidade_frete=pedido.modalidade_frete,

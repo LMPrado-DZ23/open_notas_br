@@ -107,8 +107,10 @@ class NotaFiscal:
     natureza_operacao: str = "VENDA DE MERCADORIA"
     #: 1=produção, 2=homologação.
     ambiente: str = "2"
-    #: URL pública de consulta QR Code da UF. Obrigatória somente para modelo 65.
+    #: URL pública que compõe o QR Code da UF. Obrigatória somente para modelo 65.
     url_qrcode: str | None = None
+    #: URL pública distinta para consulta da NFC-e pela chave de acesso.
+    url_consulta: str | None = None
     #: 1=normal; 9=contingência offline para NFC-e. O default preserva NF-e/NFC-e online.
     tipo_emissao: str = "1"
     #: Assinatura já produzida pela camada de cofre para o QR Code offline. Nunca é chave privada.
@@ -139,7 +141,9 @@ class NotaFiscal:
         if self.modelo not in {"55", "65"}:
             raise ErroDeNFe("modelo deve ser '55' (NF-e) ou '65' (NFC-e)")
         if self.modelo == "65" and not self.url_qrcode:
-            raise ErroDeNFe("NFC-e exige URL pública de consulta do QR Code")
+            raise ErroDeNFe("NFC-e exige URL pública para o QR Code")
+        if self.modelo == "65" and not self.url_consulta:
+            raise ErroDeNFe("NFC-e exige URL pública de consulta pela chave")
         if self.modelo == "65" and self.tipo_emissao not in {"1", "9"}:
             raise ErroDeNFe("NFC-e aceita tpEmis 1 (normal) ou 9 (contingência offline)")
         if self.modelo == "65" and self.tipo_emissao == "9" and not self.assinatura_qrcode:

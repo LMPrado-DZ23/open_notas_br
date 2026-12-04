@@ -65,7 +65,7 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
     _sub(ide, "tpNF", "1")
     _sub(ide, "idDest", "1" if nota.destinatario.uf == nota.emitente.uf else "2")
     _sub(ide, "cMunFG", nota.emitente.codigo_municipio)
-    _sub(ide, "tpImp", "1")
+    _sub(ide, "tpImp", "4" if nota.modelo == "65" else "1")
     _sub(ide, "tpEmis", nota.tipo_emissao)
     _sub(ide, "cDV", chave[-1])
     _sub(ide, "tpAmb", nota.ambiente)
@@ -217,7 +217,7 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
                 url_base=nota.url_qrcode or "",
             )
         _sub(supl, "qrCode", qr_code)
-        _sub(supl, "urlChave", nota.url_qrcode)
+        _sub(supl, "urlChave", nota.url_consulta)
 
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
 

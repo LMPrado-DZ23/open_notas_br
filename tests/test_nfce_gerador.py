@@ -56,6 +56,7 @@ def _nota(**extra) -> NotaFiscal:
         ],
         "modelo": "65",
         "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode",
+        "url_consulta": "https://nfce.exemplo.gov.br/nfce/consulta",
     }
     dados.update(extra)
     return NotaFiscal(**dados)
@@ -78,12 +79,19 @@ def test_gerador_nfce_monta_modelo_chave_e_qrcode() -> None:
     assert inf.get("Id", "")[3 + 20 : 3 + 22] == "65"
     qr = raiz.findtext("{*}infNFeSupl/{*}qrCode")
     assert qr is not None and qr.endswith("|3|2")
-    assert raiz.findtext("{*}infNFeSupl/{*}urlChave") == "https://nfce.exemplo.gov.br/nfce/qrcode"
+    assert raiz.findtext("{*}infNFeSupl/{*}urlChave") == "https://nfce.exemplo.gov.br/nfce/consulta"
+    assert inf.findtext("{*}ide/{*}tpImp") == "4"
 
 
 def test_nfce_sem_url_publica_recusa_antes_de_gerar() -> None:
     nota = _nota(url_qrcode=None)
     with pytest.raises(ErroDeNFe, match="URL pública"):
+        nota.validar()
+
+
+def test_nfce_sem_url_de_consulta_por_chave_recusa() -> None:
+    nota = _nota(url_consulta=None)
+    with pytest.raises(ErroDeNFe, match="consulta pela chave"):
         nota.validar()
 
 

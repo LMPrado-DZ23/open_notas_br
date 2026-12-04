@@ -11342,6 +11342,12 @@
             "minLength": 1,
             "title": "Url Qrcode"
           },
+          "url_consulta": {
+            "type": "string",
+            "maxLength": 85,
+            "minLength": 21,
+            "title": "Url Consulta"
+          },
           "tipo_emissao": {
             "type": "string",
             "enum": [
@@ -11369,7 +11375,8 @@
           "emitente",
           "destinatario",
           "itens",
-          "url_qrcode"
+          "url_qrcode",
+          "url_consulta"
         ],
         "title": "PedidoNfceIn",
         "description": "Contrato próprio da NFC-e: geração local, sem autorização ou transmissão."

@@ -355,6 +355,7 @@ class TestRotaNfce:
             json={
                 **PEDIDO,
                 "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode",
+                "url_consulta": "https://nfce.exemplo.gov.br/nfce/consulta",
             },
             headers=pronto,
         )
@@ -382,6 +383,7 @@ class TestRotaNfce:
             json={
                 **PEDIDO,
                 "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode",
+                "url_consulta": "https://nfce.exemplo.gov.br/nfce/consulta",
                 "tipo_emissao": "9",
                 "assinatura_qrcode": "assinatura-local-de-teste",
             },
@@ -392,7 +394,11 @@ class TestRotaNfce:
         assert "|3|2|04|100.00|1|11144477735|assinatura-local-de-teste" in resposta.json()["xml"]
 
     async def test_nfce_reserva_numero_por_serie_e_modelo(self, cliente, pronto) -> None:
-        pedido = {**PEDIDO, "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode"}
+        pedido = {
+            **PEDIDO,
+            "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode",
+            "url_consulta": "https://nfce.exemplo.gov.br/nfce/consulta",
+        }
         primeira = await cliente.post("/v1/nfce/gerar", json=pedido, headers=pronto)
         segunda = await cliente.post("/v1/nfce/gerar", json=pedido, headers=pronto)
         assert primeira.status_code == 201, primeira.text
@@ -407,7 +413,11 @@ class TestRotaNfce:
         )
         resposta = await cliente.post(
             "/v1/nfce/gerar",
-            json={**PEDIDO, "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode"},
+            json={
+                **PEDIDO,
+                "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode",
+                "url_consulta": "https://nfce.exemplo.gov.br/nfce/consulta",
+            },
             headers={"X-API-Key": criado.json()["api_key"]},
         )
         assert resposta.status_code == 422
