@@ -71,6 +71,7 @@ class Definicao:
 
 CATALOGO: dict[CodigoErro, Definicao] = {
     CodigoErro.ESCOPO_INSUFICIENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
         status=403,
         titulo="Escopo da chave insuficiente",
         mensagem="a chave de API não tem o escopo exigido por este método",
@@ -80,18 +81,21 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         ),
     ),
     CodigoErro.CERTIFICADO_AUSENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
         status=422,
         titulo="Certificado digital ausente",
         mensagem="o tenant não tem certificado A1 ativo",
         proxima_acao="envie o A1 em POST /v1/me/certificados e ative com POST /v1/me/certificados/{id}/ativar",
     ),
     CodigoErro.CERTIFICADO_VENCIDO: Definicao(
+        origem=OrigemErro.VALIDACAO,
         status=422,
         titulo="Certificado digital vencido",
         mensagem="o certificado ativo está fora do período de validade",
         proxima_acao="envie um A1 válido e ative; a assinatura não passa com certificado vencido",
     ),
     CodigoErro.MUNICIPIO_NAO_ADERENTE: Definicao(
+        origem=OrigemErro.MUNICIPIO,
         status=422,
         titulo="Município não aderente ao padrão nacional",
         mensagem="o município do emitente não está no padrão nacional da NFS-e",
@@ -101,6 +105,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         ),
     ),
     CodigoErro.NFCE_NAO_SUPORTADA: Definicao(
+        origem=OrigemErro.INTERNO,
         status=422,
         titulo="NFC-e não suportada",
         mensagem="NFC-e (modelo 65) não é gerada por este serviço",
@@ -110,6 +115,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         ),
     ),
     CodigoErro.NFE_REFORMA_SEM_FONTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
         status=422,
         titulo="NF-e com IBS/CBS bloqueada",
         mensagem="emissão com o grupo IBS/CBS está bloqueada: falta o PL oficial de vigência",
@@ -119,6 +125,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         ),
     ),
     CodigoErro.TRANSMISSAO_NAO_DISPONIVEL: Definicao(
+        origem=OrigemErro.INTERNO,
         status=501,
         titulo="Transmissão não disponível",
         mensagem="este documento gera e assina XML; a transmissão não está disponível",
@@ -128,6 +135,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         ),
     ),
     CodigoErro.REPRESENTACAO_BLOQUEADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
         status=409,
         titulo="Representação por procuração bloqueada",
         mensagem="emissão por procurador ou com certificado de terceiro está bloqueada",
@@ -137,12 +145,14 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         ),
     ),
     CodigoErro.DOCUMENTO_NAO_ENCONTRADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
         status=404,
         titulo="Documento não encontrado",
         mensagem="a chave informada não corresponde a documento deste tenant",
         proxima_acao="confira a chave; documentos de outra empresa não são acessíveis por esta credencial",
     ),
     CodigoErro.AUTORIZADOR_INACESSIVEL: Definicao(
+        origem=OrigemErro.SEFAZ,
         status=504,
         titulo="Autorizador inacessível",
         mensagem="o autorizador não respondeu dentro do tempo; o documento pode ter sido recebido",
@@ -153,6 +163,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         retryable=True,
     ),
     CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO: Definicao(
+        origem=OrigemErro.VALIDACAO,
         status=409,
         titulo="Requisição com a mesma chave em andamento",
         mensagem="outra requisição com a mesma chave de idempotência ainda está sendo processada",
@@ -160,12 +171,14 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         retryable=True,
     ),
     CodigoErro.PEDIDO_INVALIDO: Definicao(
+        origem=OrigemErro.VALIDACAO,
         status=422,
         titulo="Pedido de NF-e inválido",
         mensagem="o pedido tem dado inválido para montar a NF-e",
         proxima_acao="corrija o campo citado em `detail` e envie de novo",
     ),
     CodigoErro.CONTINGENCIA_NAO_SUPORTADA: Definicao(
+        origem=OrigemErro.INTERNO,
         status=501,
         titulo="Contingência não suportada",
         mensagem="não há contingência (SVC/EPEC/offline) implementada",
