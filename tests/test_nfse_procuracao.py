@@ -490,3 +490,38 @@ class TestEmissaoComProcuracao:
         from app.core.config import get_settings as _gs
 
         app_teste.dependency_overrides.pop(_gs, None)
+
+
+class TestCnpjPrestadorNaConfig:
+    """A config recusa CNPJ de prestador inválido e normaliza o formatado.
+
+    Sem isso, `cnpj_prestador` com 13 dígitos entraria no banco e a divergência com o certificado nunca seria
+    detectada — a nota sairia em nome de um CNPJ que não existe.
+    """
+
+    def test_aceita_formatado_e_normaliza(self) -> None:
+        from app.tenants.schemas import TenantFiscalConfigIn
+
+        dados = TenantFiscalConfigIn(municipio_ibge="3550308", cnpj_prestador="11.222.333/0001-66")
+        assert dados.cnpj_prestador == "11222333000166"
+
+    def test_recusa_curto(self) -> None:
+        """Curto demais cai no próprio campo (min_length), antes do validador."""
+        from app.tenants.schemas import TenantFiscalConfigIn
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError):
+            TenantFiscalConfigIn(municipio_ibge="3550308", cnpj_prestador="1122233300016")
+
+    def test_recusa_sem_14_digitos(self) -> None:
+        """Comprido o bastante, mas sem 14 dígitos: é o validador que barra."""
+        from app.tenants.schemas import TenantFiscalConfigIn
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError, match="14 dígitos"):
+            TenantFiscalConfigIn(municipio_ibge="3550308", cnpj_prestador="abcdefghijklmn")
+
+    def test_ausente_e_permitido(self) -> None:
+        from app.tenants.schemas import TenantFiscalConfigIn
+
+        assert TenantFiscalConfigIn(municipio_ibge="3550308").cnpj_prestador is None
