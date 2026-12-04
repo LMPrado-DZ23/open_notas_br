@@ -30,7 +30,7 @@ ARQUIVO_CTN = "sources/oficiais/insumos-2026-12-03/legislacao/ctn-l5172-compilad
 #:
 #: O arquivo foi salvo com CRLF (é o que o Planalto entrega) e o git reescreve o fim de linha no checkout: comparar o
 #: byte cru passaria aqui e falharia no CI — foi o que aconteceu com a LC 214/2025. Normalizar compara **conteúdo**.
-SHA256_CTN = "652f7f6f83a03ec554eeaf71bdcc19ea9cd1486e07b76eed0eeb98d08c086639"
+SHA256_CTN = "2f28b149c4bb5b1ae40d7ba31a0e90b5e9fca1cf95768b374b5d09f67d805f25"
 ARQUIVO_AJUSTE = "sources/oficiais/insumos-2026-12-03/legislacao/ajuste-sinief-07-2005-NFe.htm"
 
 #: `CTN art. 173`: o direito de constituir o crédito extingue-se após 5 anos.

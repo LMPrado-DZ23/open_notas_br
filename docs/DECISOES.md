@@ -386,3 +386,90 @@ O token de bootstrap **manda sobre a flag**: um ambiente com token configurado n
   nenhum;
 - **substituir por chave de API com escopo `admin`** — é o destino, mas exige modelagem de chave administrativa
   (tabela, rotação, auditoria) que pertence à F14; a flag explícita fecha o buraco **hoje**, sem inventar modelo.
+
+## ADR-014 — MFA e RBAC são requisitos obrigatórios do produto (2026-12-04)
+
+**Status:** aceita · **Origem:** Adendo F7 do proprietário · **Substitui a parte de F7 da ADR-013** · **Ajustada pela ADR-015:** MFA interativo não é do motor; o motor valida token e evidência de MFA
+
+### Contexto
+
+A ADR-013 fechou a porta aberta da autenticação administrativa, mas deixou MFA e RBAC como "pendentes de decisão".
+O proprietário decidiu: **são requisitos obrigatórios**, não opções. Esta ADR registra a decisão e o desenho que ela
+impõe, para que a implementação não invente escopo nem espere nova autorização.
+
+### Decisão
+
+1. **MFA obrigatório** para administradores, gestores fiscais e qualquer usuário com permissão crítica. Fatores:
+   TOTP, WebAuthn/passkeys e códigos de recuperação de uso único. **Sem bypass permanente.**
+2. **Integrações máquina a máquina não fazem MFA interativo**: usam credencial de serviço com escopo, rotação e
+   controles próprios. Aplicar MFA a um robô empurraria o segredo para o código do cliente — pior.
+3. **RBAC granular** por tenant, empresa, estabelecimento, usuário, documento, operação, recurso, ambiente e
+   integração, com **deny-by-default** e mínimo privilégio. Perfis iniciais: `SUPER_ADMIN`, `TENANT_ADMIN`,
+   `FISCAL_MANAGER`, `FISCAL_OPERATOR`, `ACCOUNTANT`, `FINANCE`, `AUDITOR`, `SUPPORT`, `PDV_OPERATOR`,
+   `PRIVACY_OFFICER`, `API_SERVICE`, além de perfis personalizados.
+4. **Autorização só no backend**, inclusive workers, filas, storage e APIs. Nada de "o frontend esconde o botão".
+5. **Identidade individual auditável** substitui o token estático da ADR-0001 nas operações de plataforma
+   (reprocessamento, DLQ, administração). A chave de admin sobrevive só como **break-glass** documentado.
+6. **Cofre de certificados**: nenhuma interface administrativa exporta chave privada de cliente; operações
+   criptográficas separadas da administração; acesso excepcional auditado; KMS/HSM avaliado e registrado.
+7. **Retenção e LGPD** passam a usar o motor versionado (`app/fiscal/retencao.py`), com piso legal que configuração
+   administrativa **não** reduz, legal hold e revisão fiscal obrigatória quando o prazo não for determinável.
+
+### Consequências
+
+- o modelo de dados ganha usuários, papéis, permissões, autenticadores e sessões — migrations próprias, reservadas;
+- toda rota nova precisa de teste de autorização **e** de escalonamento (horizontal e vertical), não só de IDOR;
+- o contrato `/v1` com DZ23/Brizu é preservado: as chaves de API continuam valendo, com escopo e migração
+  controlada das credenciais legadas — sem criar acesso irrestrito novo;
+- MFA e RBAC **não** são considerados concluídos por existir schema ou endpoint: exigem fluxo real e teste.
+
+### Alternativas descartadas
+
+- **MFA opcional por tenant** — transformaria o requisito em sugestão;
+- **RBAC em middleware só de rota** — worker e fila ficariam fora do controle, e é justamente onde ninguém olha;
+- **migrar tudo de uma vez para usuários** — quebraria o contrato com DZ23/Brizu; a migração é controlada, com as
+  chaves legadas mantidas e escopo reduzido ao necessário.
+
+## ADR-015 — O motor é infraestrutura fiscal; frontend e billing saem do escopo (2026-12-04)
+
+**Status:** aceita · **Origem:** correção de escopo do proprietário · **Ajusta:** ADR-014
+
+### Contexto
+
+A ADR-014 tratou MFA e RBAC como requisitos do produto e, no texto, deixou aberta a hipótese de que o motor teria
+telas próprias (TOTP/WebAuthn, painel). O proprietário corrigiu o escopo de forma definitiva: **o Open Notas BR é o
+motor fiscal centralizado**, não uma plataforma SaaS com frontend. As telas pertencem aos consumidores — DZ23 Core,
+DZ23 Barber, DZ23 Beleza, Brizu, outros projetos DZ23 e sistemas externos.
+
+### Decisão
+
+**Fica no escopo (integralmente):** motor fiscal e tributário, backend, banco, API REST, OpenAPI, SDKs, webhooks,
+multiempresa/multitenancy, certificados, emissão/transmissão/consulta/eventos, contingência, filas e workers,
+segurança, RBAC e autorização granular **no backend**, escopos de API, credenciais máquina a máquina, LGPD, retenção
+fiscal, auditoria, infraestrutura (Docker ARM64/AMD64, Coolify), backups e recuperação, monitoramento, testes,
+homologação oficial.
+
+**Sai do escopo:** frontend próprio, dashboard, painel administrativo/empresarial web, tela de login, cadastro visual
+de usuários, gestão comercial SaaS, billing e assinaturas, onboarding visual e **telas de TOTP/WebAuthn**.
+
+**Consequência para o MFA:** o motor **não coleta fator**. Ele:
+- autentica serviços com credencial própria (API key com escopo, rotação e revogação);
+- **valida token de identidade** quando a operação é humana: issuer, audience, assinatura, expiração e claims;
+- exige **evidência confiável de MFA/reautenticação** (`amr`/`acr` do provedor) para operações humanas críticas;
+- nunca aceita cabeçalho arbitrário do frontend como identidade ou tenant;
+- registra **quem** (usuário do provedor) e **qual serviço** fez a operação, na auditoria.
+
+**Administração centralizada:** toda função administrativa necessária aos painéis master dos DZ23 existe **por API**
+(provisionamento, configuração fiscal, limites e cotas, monitoramento, auditoria). Sem interface gráfica aqui.
+
+### Roadmap
+
+- **F8** (painel web) sai: os **endpoints** que ele exigiria continuam em F12/F14;
+- **F14** vira "administração centralizada por API", sem billing/assinaturas;
+- **F7** passa a exigir validação de token e evidência de MFA, não telas de fator.
+
+### Alternativas descartadas
+
+- **manter painel mínimo** — duplicaria UI e divergiria do DZ23;
+- **MFA no motor com telas próprias** — põe o segredo do usuário em um serviço que não é provedor de identidade;
+- **remover administração** — os painéis master precisam administrar o motor; administração fica, por API.

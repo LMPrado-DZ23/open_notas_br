@@ -2693,7 +2693,7 @@ fontes:
     url_arquivo: https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm
     arquivo: sources/oficiais/insumos-2026-12-03/legislacao/ctn-l5172-compilado.htm
     bytes: 302470
-    sha256: ccc59c7fd42b5892b167e230f85912d6f26298d5cf6c40f4dd6fecd112f4b19b
+    sha256: d2c7f43bc76c42032e06d3c71b4dc9faf87a4a818e0d55026fe0038068c02bd6
     versao_declarada: >-
       compilado (consulta em 2026-12-04)
     status_coleta: >-
@@ -2707,7 +2707,68 @@ fontes:
       O Planalto publica o texto compilado; nao e o Diario Oficial. O prazo de 5 anos e
       aplicado de forma CONSERVADORA (01/01 do ano seguinte ao quinto ano), nao no limite exato. O sha256 acima e do
       arquivo como baixado (CRLF); app/core/retencao.py compara o CONTEUDO com fim de linha normalizado
-      (652f7f6f...), porque o git reescreve o fim de linha no checkout.
+      (2f28b149...), porque o git reescreve o fim de linha no checkout. O arquivo foi rebaixado em 2026-12-04: a
+      primeira copia saiu com acentos corrompidos e foi substituida pela versao integra.
+    data_acesso: '2026-12-04'
+  - id: F-LGPD-13709
+    titulo: Lei 13.709/2018 (LGPD), compilada
+    orgao: Presidencia da Republica - Casa Civil
+    requisito: REQ-23
+    url_pagina: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709compilado.htm
+    url_arquivo: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709compilado.htm
+    arquivo: sources/oficiais/insumos-2026-12-04/lgpd-l13709-compilado.htm
+    bytes: 230913
+    sha256: 6ffd91954faf55d28c1530dee18f0168a3776a899901b1dcbd52354ba8aaf73a
+    sha256_conteudo_normalizado: 9818998f65a691935fa40d09adea6cff546ff156a9779f3d404cdae275a9ffe2
+    versao_declarada: >-
+      consulta em 2026-12-04
+    status_coleta: >-
+      COLETADO
+    conteudo: >-
+      Arts. 6 (principios), 7 (bases legais), 15 (termino do tratamento), 16 (eliminacao e conservacao), 18 (direitos do titular), 19 (prazos), 37 (registro de operacoes), 46-48 (seguranca e incidentes). Usado em app/lgpd e no motor de retencao.
+    limitacao: >-
+      Copia do site oficial, nao do Diario Oficial. O codigo compara o CONTEUDO com fim de
+      linha normalizado (9818998f...), porque o git reescreve o fim de linha no checkout.
+    data_acesso: '2026-12-04'
+  - id: F-AJUSTE-SINIEF-07-05-2026
+    titulo: Ajuste SINIEF 07/05 (NF-e), texto atualizado
+    orgao: CONFAZ - Conselho Nacional de Politica Fazendaria
+    requisito: REQ-23
+    url_pagina: https://www.confaz.fazenda.gov.br/legislacao/ajustes/2005/AJ_007_05
+    url_arquivo: https://www.confaz.fazenda.gov.br/legislacao/ajustes/2005/AJ_007_05
+    arquivo: sources/oficiais/insumos-2026-12-04/ajuste-sinief-07-2005.htm
+    bytes: 188100
+    sha256: 55f1174d4596c01a7c8142a43f924e1b5dafc0163eb7c8e875a3b9912a26d737
+    sha256_conteudo_normalizado: 124a344d8d806070b33cb699fe4630823d213380ca25759d048e5b277c4f248a
+    versao_declarada: >-
+      consulta em 2026-12-04
+    status_coleta: >-
+      COLETADO
+    conteudo: >-
+      Clausula decima: emitente mantem a NF-e em arquivo digital pelo prazo da legislacao tributaria; clausula quarta, par. 3, II: chave identifica a NF-e pelo prazo decadencial.
+    limitacao: >-
+      Copia do site oficial, nao do Diario Oficial. O codigo compara o CONTEUDO com fim de
+      linha normalizado (124a344d...), porque o git reescreve o fim de linha no checkout.
+    data_acesso: '2026-12-04'
+  - id: F-MOC-NFE-7
+    titulo: MOC NF-e 7 - Visao geral (Manual de Orientacao do Contribuinte)
+    orgao: CONFAZ - Conselho Nacional de Politica Fazendaria
+    requisito: REQ-23
+    url_pagina: https://www.confaz.fazenda.gov.br/legislacao/arquivo-manuais/moc7-visao-geral.pdf
+    url_arquivo: https://www.confaz.fazenda.gov.br/legislacao/arquivo-manuais/moc7-visao-geral.pdf
+    arquivo: sources/oficiais/insumos-2026-12-04/moc7-visao-geral.pdf
+    bytes: 4304647
+    sha256: f664dcf94b77cabb32311620d85a7eb02cdf86adb2d4632ce178af2572dd2ad1
+    sha256_conteudo_normalizado: f812d229cc3cb9c237fecdfdf9577b8b6884efaab541a8ad2a0633d9eed4194a
+    versao_declarada: >-
+      consulta em 2026-12-04
+    status_coleta: >-
+      COLETADO
+    conteudo: >-
+      Manual oficial do contribuinte, visao geral: referencia para guarda e disponibilizacao do arquivo eletronico.
+    limitacao: >-
+      Copia do site oficial, nao do Diario Oficial. O codigo compara o CONTEUDO com fim de
+      linha normalizado (f812d229...), porque o git reescreve o fim de linha no checkout.
     data_acesso: '2026-12-04'
 nao_encontrado:
   - requisito: REQ-1
