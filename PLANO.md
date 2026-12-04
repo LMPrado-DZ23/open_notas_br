@@ -146,3 +146,26 @@ fechada, não do presente. Medido nesta data, na branch `work/auditoria-e-fase-a
 
 Nenhum desses pode ser "concluído" por inferência: a regra do projeto (§9 do prompt) e o Adendo 3
 exigem fonte oficial com URL, versão, data e hash.
+
+## M1-P1 — Confirmação da emissão NF-e — 2026-12-04
+
+Estado: 🌗 IN_PROGRESS; owner: Codex; executores: DZ23 DeepSeek, Gemini, Qwen e Z.ai.
+Escopo [L]/L3 autorizado pela missão V5.1 e instrução de continuar execução delegada.
+Worktree exclusivo `open-notas-nfe-protocolo`; apenas transporte simulado e certificados sintéticos.
+
+| ID | Severidade | Arquivo:Linha | Modelo(s) | Problema | Correção planejada | Status |
+|---|---|---|---|---|---|---|
+| NFE-P1 | ALTO | app/nfe/servico.py:141 | Codex | cStat de autorização permite retorno positivo sem prova | Exigir protocolo único, chave vinculada e nProt preenchido | 🌗 |
+| NFE-P2 | ALTO | app/nfe/servico.py:134 | Codex | Status do lote oculta resultado da nota dentro de lote 104 | Ler status e motivo do infProt vinculado | 🌗 |
+| NFE-T1 | MÉDIO | tests/test_nfe_emissao_servico.py:160 | Codex | Controle positivo usa chave de uma emissão anterior | Extrair chave do corpo recebido pelo transporte falso | 🌗 |
+| BUILD-P1 | ALTO | pyproject.toml:107 | Codex, DeepSeek Flash | Build falha por duplicar XSD via packages e force-include | Excluir schemas da coleta normal; preservar inclusão explícita e conferir hashes no wheel | 🌗 |
+
+Aceite antes de implementação: rejeitar autorização sem prova, preservar retornos de rejeição/recibo/
+timeout, aceitar protocolo 100/150 vinculado à nota no lote 104, sem falso positivo por chaves diferentes
+ou múltiplos protocolos. Verificar retorno e banco com testes negativos e positivos independentes.
+DeepSeek fornece patch do serviço; Gemini fornece regressões; Qwen fornece persistência de rejeições;
+Z.ai fornece casos adversariais. Codex aplica, revisa e executa. O MCP retorna texto, não escreve arquivos.
+EVIDENCE: inspeção do HEAD 713e868 -> ramos e teste contraditório identificados (app/nfe/servico.py:141).
+Verificação: testes focados com PostgreSQL exclusivo; lint/tipagem/gates; suíte completa e cobertura
+100%; CI do SHA publicado. Não promover capacidade com resultado NOT_RUN. Consulta/reconciliação e
+validação integral do procNFe seguem como fatias próprias; este lote corrige a confirmação da emissão.

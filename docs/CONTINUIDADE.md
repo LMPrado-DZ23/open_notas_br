@@ -25,9 +25,45 @@
   EVIDENCE: pytest tests/test_reconciliacao_transportes_integracao.py tests/test_transportes_consulta_situacao.py -> 24 passed, exit 0.
 - DZ23 fornece patches em texto. Codex aplicou e verificou os arquivos.
   As primeiras respostas de Qwen e Z.ai foram truncadas e substituídas pelas chamadas identificadas acima.
-- Aceite do lote seguinte ainda depende da suíte completa com 100% e CI do SHA final.
+- O lote de protocolo preenchido e persistência virou `713e868` e foi publicado após o gate completo.
+  EVIDENCE: pytest --cov=app --cov=notasbr --cov-report=term-missing -> 4014 passed, 100%, exit 0.
+  EVIDENCE: gh run view 47445347366 -> success no SHA fef5670.
+  CI de `713e868`: run `47447524663`; consultar conclusão antes de merge.
   Próxima capacidade independente de M1 continua sendo emissão NFC-e integrada com transporte simulado.
   Todas estas verificações usam dados sintéticos.
+
+### Fatia M1-P1 — confirmação da emissão NF-e
+
+- Antes de expandir NFC-e, corrigida confirmação de NF-e sem prova: agora exige protocolo único,
+  `infProt` único, chave do pedido e número de protocolo preenchido. Lote 104 usa o resultado da nota;
+  rejeição 204 interna não vira autorização nem fica escondida pelo status do lote.
+- Testes positivos passaram a derivar a chave do pedido atual, eliminando a sonda de outra emissão.
+  A montagem do procNFe copia o protocolo sem remover o nó da resposta original.
+  EVIDENCE: contraprova antes do patch -> quatro falsas autorizações e um falso negativo no lote 104.
+  EVIDENCE: pytest de serviço, protocolos, API e auditoria -> 59 passed, cobertura do serviço 100%, exit 0.
+  Os casos positivos também verificam a assinatura com XMLVerifier e certificado sintético.
+- Identidade DZ23 desta rodada (solicitação não equivale a execução pelo modelo desejado):
+  - Gemini 3.8 Flash: teste lote104/protocolo100 ou150 (`3e904f77-5ef3-4744-bdb8-cc540f918520`).
+  - DeepSeek Flash: teste de protocolo ambíguo/único (`c1e5220f-f538-4b13-8e99-c799922beca1`),
+    executado por Codex com exit 0; patch do build (`105d7969-d422-48cc-8b63-9153b59f5a2a`).
+  - Qwen4 Max: caso negativo de protocolo dentro de wrapper inválido
+    (`8d9488b7-aebe-4929-a2b2-471b10e0965b`), executado por Codex com exit 0.
+  - Z.ai GLM 5.3: três respostas sem código utilizável nesta fatia (apenas abertura de bloco).
+    Não contar como implementação concluída. Diagnóstico isolado de limite de saída em andamento.
+  - Fallbacks automáticos do DZ23: DeepSeek Chat (`29705a49-fbc4-49b3-bba4-73bd6a281f0c`),
+    OpenAI gpt-5.6-luna (`e7e8babb-3238-416b-8109-8c3463d00f2e`, `e2c073dd-34cc-4359-bd2a-52840cce547f`)
+    e Anthropic claude-opus-5-5 (`cbc1b4ab-ab13-4cef-86ed-15be9535beb9`). Identidades reportadas pelo gateway.
+    Codex corrigiu função de cópia inexistente, cardinalidade, status de rejeição, fixtures, imports e nomes
+    de campos inventados. Não atribuir esses patches a Gemini/DeepSeek Flash/Qwen solicitados originalmente.
+- Build revelou inclusão duplicada dos schemas via packages e force-include. DeepSeek propôs excluir
+  a árvore da coleta normal, preservando force-include; Codex aplicou e conferiu o pacote.
+  EVIDENCE: uv build --wheel --out-dir .pytest_cache/wheels -> exit 0; 174 arquivos do manifesto com
+  hashes iguais, zero caminhos duplicados; wheel instalado em venv isolado resolve os schemas.
+  EVIDENCE: pytest tests/test_schemas_empacotados.py --no-cov -> 5 passed, exit 0.
+  Referência: https://hatch.pypa.io/latest/config/build/#forced-inclusion.
+- Worktree `open-notas-nfe-protocolo`, branch `codex/nfe-protocolo-autorizacao`.
+  Suíte completa ainda pendente; log local `.pytest_cache/nfe-protocolo-full.log`. Não publicar sem aprovação
+  dos gates nem promover como homologado. Nenhum certificado real foi usado.
 
 **F0 — Auditoria inicial, reorientação e fundações.** **CONCLUÍDA** em 2026-12-02.
 

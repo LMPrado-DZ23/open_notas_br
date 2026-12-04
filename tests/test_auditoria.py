@@ -110,15 +110,10 @@ class TestAuditoriaDaEmissao:
     async def test_autorizada_gera_evento_com_prefixo_da_chave(
         self, cliente, tenant_pronto, transporte_falso, sessao_db
     ) -> None:
-        from tests.test_nfe_emitir_rota import _autorizada, _corpo
+        from tests.nfe_comum import autorizar_enviado
+        from tests.test_nfe_emitir_rota import _corpo
 
-        sonda = await cliente.post(
-            "/v1/nfe/emitir",
-            json=_corpo(),
-            headers={**tenant_pronto["cabecalho"], "Idempotency-Key": "aud-0001"},
-        )
-        transporte_falso["resposta"] = _autorizada(sonda.json()["chave"])
-        # A segunda emissão usa o NÚMERO SEGUINTE: a sonda consumiu o 1, e a chave muda junto.
+        transporte_falso["impl"] = autorizar_enviado
         autorizada = await cliente.post(
             "/v1/nfe/emitir",
             json=_corpo(),

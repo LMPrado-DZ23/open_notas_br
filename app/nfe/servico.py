@@ -17,6 +17,7 @@ não são autorização (A5). O `procNFe` persistido é o XML de distribuição 
 from __future__ import annotations
 
 import uuid
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -64,16 +65,26 @@ def _texto(elemento: etree._Element, tag: str) -> str | None:
     return alvo.text if alvo is not None and alvo.text else None
 
 
-def _montar_procnfe(nota_assinada: bytes, resposta: RespostaSefaz) -> bytes | None:
-    """`nfeProc` = NFe assinada + protNFe, o XML de distribuição que a SEFAZ devolve."""
-    protocolo = resposta.elemento.find(f".//{NS}protNFe")
-    if protocolo is None:
+def _protocolo_da_nota(resposta: RespostaSefaz, chave: str) -> etree._Element | None:
+    """Aceita somente um protocolo com uma informação vinculada à nota enviada."""
+    protocolos = resposta.elemento.findall(f"{NS}protNFe")
+    if len(protocolos) != 1:
         return None
+    informacoes = protocolos[0].findall(f"{NS}infProt")
+    if len(informacoes) != 1:
+        return None
+    if informacoes[0].findtext(f"{NS}chNFe") != chave:
+        return None
+    return protocolos[0]
+
+
+def _montar_procnfe(nota_assinada: bytes, protocolo: etree._Element) -> bytes:
+    """Monta a distribuição com o protocolo selecionado, preservando a resposta original."""
 
     raiz = etree.Element(f"{NS}nfeProc", nsmap={None: NS_NFE}, versao=VERSAO)
     nfe = etree.fromstring(nota_assinada)
     raiz.append(nfe)
-    raiz.append(protocolo)
+    raiz.append(deepcopy(protocolo))
     return etree.tostring(raiz, xml_declaration=True, encoding="UTF-8")
 
 
@@ -131,17 +142,31 @@ async def emitir(
         await sessao.commit()
         raise
 
-    cstat = resposta.cstat or ""
-    documento.codigo_status = cstat[:10]
-    documento.mensagem_status = (_texto(resposta.elemento, "xMotivo") or "")[:500] or None
-
-    protocolo = _texto(resposta.elemento, "nProt")
+    cstat = resposta.elemento.findtext(f"{NS}cStat") or ""
+    motivo = resposta.elemento.findtext(f"{NS}xMotivo")
     recibo = _texto(resposta.elemento, "nRec")
+    protocolo_xml = _protocolo_da_nota(resposta, chave)
+    protocolo = None
+    procnfe = None
+    if protocolo_xml is not None and cstat in CSTAT_AUTORIZADA | {"104"}:
+        inf = protocolo_xml.find(f"{NS}infProt")
+        assert inf is not None  # garantido por _protocolo_da_nota
+        cstat_nota = inf.findtext(f"{NS}cStat")
+        numero_protocolo = inf.findtext(f"{NS}nProt")
+        if cstat_nota in CSTAT_AUTORIZADA and numero_protocolo and numero_protocolo.strip():
+            cstat = cstat_nota
+            motivo = inf.findtext(f"{NS}xMotivo")
+            protocolo = numero_protocolo
+            procnfe = _montar_procnfe(assinada, protocolo_xml)
+        elif cstat == "104" and cstat_nota and cstat_nota not in CSTAT_AUTORIZADA:
+            cstat = cstat_nota
+            motivo = inf.findtext(f"{NS}xMotivo")
 
-    if cstat in CSTAT_AUTORIZADA:
-        procnfe = _montar_procnfe(assinada, resposta)
+    documento.codigo_status = cstat[:10]
+    documento.mensagem_status = (motivo or "")[:500] or None
+    if procnfe is not None:
         documento.protocolo = protocolo
-        documento.xml_autorizado = procnfe.decode("utf-8", errors="replace") if procnfe else None
+        documento.xml_autorizado = procnfe.decode("utf-8")
         documento.emitido_em = datetime.now(UTC)
         return ResultadoEmissao(
             chave=chave,
@@ -164,7 +189,7 @@ async def emitir(
         autorizada=False,
         protocolo=protocolo,
         recibo=recibo,
-        motivo=_texto(resposta.elemento, "xMotivo"),
+        motivo=motivo,
         xml_autorizado=None,
         documento_id=documento.id,
     )

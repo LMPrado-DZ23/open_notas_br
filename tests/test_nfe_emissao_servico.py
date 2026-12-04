@@ -102,6 +102,20 @@ class TransporteQueDemora:
         raise TimeoutError("sem resposta do autorizador")
 
 
+class TransporteDerivaChave(TransporteFalso):
+    """Monta a resposta a partir da chave da emissão recebida, sem sondar outra nota."""
+
+    def __init__(self, montar_resposta) -> None:
+        super().__init__(b"")
+        self._montar = montar_resposta
+
+    async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        self.enviados.append(corpo)
+        inf = etree.fromstring(corpo).find(f".//{{{NS_NFE}}}infNFe")
+        assert inf is not None
+        return self._montar(inf.attrib["Id"][3:])
+
+
 def _retorno(conteudo: str) -> bytes:
     return (
         b'<?xml version="1.0" encoding="utf-8"?>'
@@ -151,13 +165,7 @@ class TestAutorizacao:
     async def test_cstat_100_persiste_protocolo_e_procnfe(self, sessao_db, certificado) -> None:
         tenant_id = await _tenant(sessao_db)
 
-        # A chave só existe depois de gerar; o dublê precisa dela na resposta. Duas passadas: a primeira
-        # captura o corpo enviado e devolve um retorno vazio só para descobrir a chave.
-        captura = TransporteFalso(_retorno("<cStat>999</cStat><xMotivo>sonda</xMotivo>"))
-        sonda = await _emitir(sessao_db, tenant_id, certificado, captura)
-        await sessao_db.rollback()
-
-        transporte = TransporteFalso(_autorizada(sonda.chave))
+        transporte = TransporteDerivaChave(_autorizada)
         resultado = await _emitir(sessao_db, tenant_id, certificado, transporte, serie=1)
         await sessao_db.commit()
 
@@ -326,9 +334,29 @@ class TestProcnfeAusente:
         resultado = await _emitir(sessao_db, tenant_id, certificado, transporte)
         await sessao_db.commit()
 
-        assert resultado.autorizada is True
+        assert resultado.autorizada is False
         assert resultado.protocolo is None
         assert resultado.xml_autorizado is None, "sem protNFe não existe XML de distribuição"
+
+
+class TestProvaDeAutorizacao:
+    @pytest.mark.parametrize("nprot", [b"", b"<nProt></nProt>", b"<nProt>   </nProt>"])
+    async def test_nprot_ausente_vazio_ou_branco_nao_autoriza(
+        self, sessao_db, certificado, nprot
+    ) -> None:
+        tenant_id = await _tenant(sessao_db)
+        transporte = TransporteDerivaChave(
+            lambda chave: _autorizada(chave).replace(b"<nProt>135260000000001</nProt>", nprot)
+        )
+        resultado = await _emitir(sessao_db, tenant_id, certificado, transporte)
+        await sessao_db.commit()
+        sessao_db.expire_all()
+        documento = await sessao_db.get(FiscalDocument, resultado.documento_id)
+        assert documento is not None
+        assert resultado.autorizada is False
+        assert resultado.cstat == "100"
+        assert resultado.protocolo is documento.protocolo is None
+        assert resultado.xml_autorizado is documento.xml_autorizado is None
 
 
 class TestValidacaoXsd:

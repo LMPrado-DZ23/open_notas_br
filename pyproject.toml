@@ -102,6 +102,8 @@ notasbr = "notasbr.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/notasbr", "app"]
+# Os schemas entram uma única vez, pela inclusão explícita abaixo.
+exclude = ["src/notasbr/schemas"]
 # Os XSD são **dado de runtime**, não fixture de teste: a validação antes de transmitir lê estes arquivos.
 # `force-include` garante que continuem no wheel mesmo se algum dia a árvore for filtrada.
 [tool.hatch.build.targets.wheel.force-include]
