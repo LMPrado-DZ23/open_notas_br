@@ -401,3 +401,41 @@ class NfeManifestacao(Base, MixinId, MixinTimestamps):
         ),
         Index("ix_nfe_manifestacoes_tenant_chave", "tenant_id", "chave"),
     )
+
+
+class NfeEventoRTC(Base, MixinId, MixinTimestamps):
+    """Evento da reforma tributária (RTC) registrado no autorizador, vinculado à NF-e emitida por nós.
+
+    Tabela própria pelo mesmo motivo da manifestação: `nfe_eventos.fiscal_document_id` aponta para documento
+    nosso, mas o evento RTC carrega dados que `nfe_eventos` não modela (item, quantidade, valores de IBS/CBS).
+    Guardar o XML assinado é o que permite provar o que foi enviado — e é o que a F6 exige como evidência.
+
+    `UNIQUE (tenant_id, chave, tipo_evento, sequencia)` impede registrar o mesmo evento duas vezes em
+    reprocessamento.
+    """
+
+    __tablename__ = "nfe_eventos_rtc"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    chave: Mapped[str] = mapped_column(String(44), nullable=False)
+    #: `112110`..`112150` (eventos do emitente, os que este motor gera).
+    tipo_evento: Mapped[str] = mapped_column(String(6), nullable=False)
+    sequencia: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    ambiente: Mapped[str] = mapped_column(String(1), nullable=False, default="2")
+    cstat: Mapped[str] = mapped_column(String(4), nullable=False)
+    motivo: Mapped[str | None] = mapped_column(Text, nullable=True)
+    protocolo: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    xml_evento: Mapped[str] = mapped_column(Text, nullable=False)
+
+    # Declaração de schema, não estado de instância: a tupla é somente leitura (RUF012).
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "chave", "tipo_evento", "sequencia", name="uq_nfe_eventos_rtc_evento"
+        ),
+    )
+
+    __mapper_args__ = {"eager_defaults": True}  # noqa: RUF012 - dict literal imutável na prática

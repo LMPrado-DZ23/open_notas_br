@@ -1,0 +1,178 @@
+"""Envio dos eventos RTC ao autorizador, com persistência do XML assinado.
+
+O evento RTC vai para o **mesmo** serviço de eventos da NF-e (`NFeRecepcaoEvento`), e a URL vem da tabela
+`webservices_sefaz` por UF/ambiente — o código não escolhe endpoint (A4). Se a UF expuser outro autorizador para
+eventos, a linha da tabela é que muda.
+
+Fica em `TESTED_LOCAL` até haver protocolo real: sem `cStat 135` gravado, `HOMOLOGATED` seria mentira.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import NfeEventoRTC
+from app.nfe.eventos_rtc import (
+    EVENTOS,
+    ErroEventoRTC,
+    assinar_env_evento,
+    interpretar_retorno,
+    montar_env_evento,
+    montar_evento,
+)
+from app.nfe.transporte import ClienteSefaz, TransporteSOAP
+
+NS_EVENTO = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4"
+CSTAT_SUCESSO = frozenset({"135"})
+CSTAT_JA_REGISTRADO = frozenset({"573"})
+
+
+class EventoRTCRecusado(Exception):
+    """O autorizador recusou o evento; `cstat` e `motivo` vêm do retorno dele."""
+
+    def __init__(self, cstat: str, motivo: str | None) -> None:
+        super().__init__(f"evento RTC recusado: {cstat} {motivo or ''}".strip())
+        self.cstat = cstat
+        self.motivo = motivo
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoEventoRTCRegistrado:
+    chave: str
+    tipo_evento: str
+    sequencia: int
+    cstat: str
+    motivo: str | None
+    protocolo: str | None
+    ja_estava_registrado: bool
+
+
+async def _proxima_sequencia(
+    sessao: AsyncSession, *, tenant_id: uuid.UUID, chave: str, tipo: str
+) -> int:
+    maior = await sessao.scalar(
+        select(func.coalesce(func.max(NfeEventoRTC.sequencia), 0)).where(
+            NfeEventoRTC.tenant_id == tenant_id,
+            NfeEventoRTC.chave == chave,
+            NfeEventoRTC.tipo_evento == tipo,
+        )
+    )
+    return int(maior or 0) + 1
+
+
+async def registrar(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    chave: str,
+    tipo: str,
+    cnpj: str,
+    uf: str,
+    url: str,
+    ambiente: str,
+    certificado,
+    transporte: TransporteSOAP,
+    numero_item: str | None = None,
+    quantidade: Decimal | str | None = None,
+    unidade: str | None = None,
+    valor_ibs: Decimal | str | None = None,
+    valor_cbs: Decimal | str | None = None,
+    valor_ibs_estorno: Decimal | str | None = None,
+    valor_cbs_estorno: Decimal | str | None = None,
+    ind_quitacao: str | None = None,
+    data_previsao_entrega: str | None = None,
+    quando: datetime | None = None,
+) -> ResultadoEventoRTCRegistrado:
+    """Monta, assina, envia e persiste **só o que o autorizador aceitou**."""
+    if tipo not in EVENTOS:
+        raise ErroEventoRTC(f"tipo de evento RTC não suportado: {tipo!r}")
+
+    sequencia = await _proxima_sequencia(sessao, tenant_id=tenant_id, chave=chave, tipo=tipo)
+    momento = quando or datetime.now(UTC)
+    evento = montar_evento(
+        tipo=tipo,
+        chave=chave,
+        cnpj=cnpj,
+        uf=uf,
+        ambiente=ambiente,
+        sequencia=1,
+        dh_evento=momento.astimezone(tz=None).strftime("%Y-%m-%dT%H:%M:%S-03:00"),
+        numero_item=numero_item,
+        quantidade=quantidade,
+        unidade=unidade,
+        valor_ibs=valor_ibs,
+        valor_cbs=valor_cbs,
+        valor_ibs_estorno=valor_ibs_estorno if valor_ibs_estorno is not None else "0.00",
+        valor_cbs_estorno=valor_cbs_estorno if valor_cbs_estorno is not None else "0.00",
+        ind_quitacao=ind_quitacao,
+        data_previsao_entrega=data_previsao_entrega,
+    )
+    assinado = assinar_env_evento(
+        montar_env_evento((evento,), id_lote=str(int(momento.timestamp()))), certificado
+    )
+
+    resposta = await ClienteSefaz(transporte).chamar(
+        url=url,
+        xml_fiscal=assinado,
+        ns_servico=NS_EVENTO,
+        elemento_dados="envEvento",
+    )
+    retorno = interpretar_retorno(resposta.elemento)
+    cstat = retorno.cstat_evento or retorno.cstat_lote
+    motivo = retorno.motivo_evento or retorno.motivo_lote
+
+    if cstat not in CSTAT_SUCESSO | CSTAT_JA_REGISTRADO:
+        raise EventoRTCRecusado(cstat, motivo)
+
+    sessao.add(
+        NfeEventoRTC(
+            tenant_id=tenant_id,
+            chave=chave,
+            tipo_evento=tipo,
+            sequencia=sequencia,
+            ambiente=ambiente,
+            cstat=cstat,
+            motivo=motivo,
+            protocolo=retorno.protocolo,
+            xml_evento=assinado.decode("utf-8"),
+        )
+    )
+    await sessao.commit()
+
+    return ResultadoEventoRTCRegistrado(
+        chave=chave,
+        tipo_evento=tipo,
+        sequencia=sequencia,
+        cstat=cstat,
+        motivo=motivo,
+        protocolo=retorno.protocolo,
+        ja_estava_registrado=cstat in CSTAT_JA_REGISTRADO,
+    )
+
+
+async def eventos_da_chave(
+    sessao: AsyncSession, tenant_id: uuid.UUID, chave: str
+) -> list[NfeEventoRTC]:
+    resultado = await sessao.scalars(
+        select(NfeEventoRTC)
+        .where(NfeEventoRTC.tenant_id == tenant_id, NfeEventoRTC.chave == chave)
+        .order_by(NfeEventoRTC.tipo_evento, NfeEventoRTC.sequencia)
+    )
+    return list(resultado)
+
+
+__all__ = [
+    "CSTAT_JA_REGISTRADO",
+    "CSTAT_SUCESSO",
+    "NS_EVENTO",
+    "EventoRTCRecusado",
+    "ResultadoEventoRTCRegistrado",
+    "eventos_da_chave",
+    "registrar",
+]

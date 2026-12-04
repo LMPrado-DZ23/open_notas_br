@@ -4241,6 +4241,138 @@
         }
       }
     },
+    "/v1/nfe/{chave}/eventos-rtc": {
+      "post": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Registra um evento da reforma (IBS/CBS) na NF-e já emitida",
+        "operationId": "registrar_evento_rtc_v1_nfe__chave__eventos_rtc_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 44,
+              "maxLength": 44,
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoRTCIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoRTCOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "nfe"
+        ],
+        "summary": "Histórico de eventos da reforma registrados do tenant para a chave",
+        "operationId": "historico_rtc_v1_nfe__chave__eventos_rtc_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 44,
+              "maxLength": 44,
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoricoRtcOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfe/documentos": {
       "get": {
         "tags": [
@@ -8636,6 +8768,283 @@
         "title": "EventoParceiroOut",
         "description": "Resultado da integração."
       },
+      "EventoRTCIn": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "112110",
+              "112120",
+              "112130",
+              "112140",
+              "112150"
+            ],
+            "title": "Tipo",
+            "description": "112110 efetivo pagamento; 112120 importação ALC/ZFM; 112130 perecimento no transporte do fornecedor; 112140 fornecimento não realizado; 112150 nova previsão de entrega"
+          },
+          "numero_item": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero Item",
+            "description": "nItem da NF-e; obrigatório em 112120, 112130 e 112140"
+          },
+          "quantidade": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantidade",
+            "description": "obrigatória em 112120/130/140"
+          },
+          "unidade": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 6
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidade",
+            "description": "obrigatória em 112120/130/140"
+          },
+          "valor_ibs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Ibs",
+            "description": "vIBS do item no evento"
+          },
+          "valor_cbs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Cbs",
+            "description": "vCBS do item no evento"
+          },
+          "valor_ibs_estorno": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Ibs Estorno",
+            "description": "só 112130: crédito a estornar"
+          },
+          "valor_cbs_estorno": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Cbs Estorno",
+            "description": "só 112130: crédito a estornar"
+          },
+          "ind_quitacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ind Quitacao",
+            "description": "só 112110"
+          },
+          "data_previsao_entrega": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Previsao Entrega",
+            "description": "só 112150, no formato AAAA-MM-DD"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Ambiente",
+            "default": "2"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tipo"
+        ],
+        "title": "EventoRTCIn"
+      },
+      "EventoRTCOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "ja_estava_registrado": {
+            "type": "boolean",
+            "title": "Ja Estava Registrado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "tipo_evento",
+          "descricao",
+          "sequencia",
+          "cstat",
+          "motivo",
+          "protocolo",
+          "ja_estava_registrado"
+        ],
+        "title": "EventoRTCOut"
+      },
+      "EventoRTCRegistradoOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "registrado_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Registrado Em"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "tipo_evento",
+          "sequencia",
+          "cstat",
+          "motivo",
+          "protocolo",
+          "registrado_em"
+        ],
+        "title": "EventoRTCRegistradoOut"
+      },
       "EventoRegistradoOut": {
         "properties": {
           "invoice_id": {
@@ -8761,6 +9170,27 @@
           "manifestacoes"
         ],
         "title": "HistoricoOut"
+      },
+      "HistoricoRtcOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "eventos": {
+            "items": {
+              "$ref": "#/components/schemas/EventoRTCRegistradoOut"
+            },
+            "type": "array",
+            "title": "Eventos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "eventos"
+        ],
+        "title": "HistoricoRtcOut"
       },
       "InutilizacaoIn": {
         "properties": {

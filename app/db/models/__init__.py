@@ -22,7 +22,13 @@ from app.db.models.enums import (
     TipoDocumento,
 )
 from app.db.models.frete import FreteCredencial
-from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.db.models.invoice import (
+    FiscalDocument,
+    Invoice,
+    InvoiceEvent,
+    NfeEventoRTC,
+    NfeManifestacao,
+)
 from app.db.models.municipio import MunicipioNFSe
 from app.db.models.numeracao import NumeracaoNFe
 from app.db.models.ops import BatchJob, TaxAssessment, WebhookDelivery
@@ -43,6 +49,8 @@ __all__ = [
     "InvoiceEvent",
     "ItemDLQ",
     "MunicipioNFSe",
+    "NfeEventoRTC",
+    "NfeManifestacao",
     "NumeracaoNFe",
     "OrigemFatura",
     "ProvedorFiscal",

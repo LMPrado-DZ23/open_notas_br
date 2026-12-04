@@ -103,6 +103,18 @@ export interface MunicipioNfse {
 }
 
 /** Resultado de uma manifestação registrada. */
+/** Evento da reforma (IBS/CBS) registrado no autorizador. */
+export interface EventoRtcRegistrado {
+  chave: string;
+  tipo_evento: string;
+  descricao: string;
+  sequencia: number;
+  cstat: string;
+  motivo: string | null;
+  protocolo: string | null;
+  ja_estava_registrado: boolean;
+}
+
 export interface ManifestacaoRegistrada {
   chave: string;
   tipo_evento: string;
@@ -750,6 +762,53 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+  }
+
+  /**
+   * `POST /v1/nfe/{chave}/eventos-rtc` — evento da reforma (IBS/CBS) na nota já emitida.
+   *
+   * `112110` efetivo pagamento, `112120` importação ALC/ZFM, `112130` perecimento no transporte,
+   * `112140` fornecimento não realizado, `112150` nova previsão de entrega.
+   */
+  eventoRtc(
+    chave: string,
+    pedido: {
+      tipo: "112110" | "112120" | "112130" | "112140" | "112150";
+      numero_item?: string;
+      quantidade?: string;
+      unidade?: string;
+      valor_ibs?: string;
+      valor_cbs?: string;
+      valor_ibs_estorno?: string;
+      valor_cbs_estorno?: string;
+      ind_quitacao?: string;
+      data_previsao_entrega?: string;
+      ambiente?: "1" | "2";
+    },
+  ): Promise<EventoRtcRegistrado> {
+    return this.pedir<EventoRtcRegistrado>(
+      `/v1/nfe/${encodeURIComponent(chave)}/eventos-rtc`,
+      {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v1/nfe/{chave}/eventos-rtc` — histórico dos eventos da reforma registrados. */
+  eventosRtc(chave: string): Promise<{
+    chave: string;
+    eventos: Array<{
+      chave: string;
+      tipo_evento: string;
+      sequencia: number;
+      cstat: string;
+      motivo: string | null;
+      protocolo: string | null;
+      registrado_em: string;
+    }>;
+  }> {
+    return this.pedir(`/v1/nfe/${encodeURIComponent(chave)}/eventos-rtc`);
   }
 
   /** `GET /v1/nfe/{chave}/manifestacoes` — histórico do que já foi registrado. */

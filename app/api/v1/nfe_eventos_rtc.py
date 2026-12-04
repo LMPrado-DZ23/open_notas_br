@@ -1,0 +1,236 @@
+"""Rota dos eventos RTC da reforma: registrar e consultar o histórico por chave.
+
+Mesma estrutura da manifestação: a URL vem da tabela `webservices_sefaz` (`NFeRecepcaoEvento`) e, se não houver
+linha para a UF/ambiente, a rota **recusa** com `TRANSMISSAO_NAO_DISPONIVEL` em vez de inventar host (A4).
+
+O que o motor **não** decide: `CST` e `cClassTrib` da nota (vêm da emissão) e o `nItem`. O evento é sobre um item
+que já existe; a rota não escolhe item por conta própria.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Path
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import tenant_atual
+from app.certificates import service as certificados
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.ufs import sigla_de
+from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from app.db.session import get_session
+from app.nfe.eventos_rtc import EVENTOS, ErroEventoRTC
+from app.nfe.eventos_rtc_servico import (
+    EventoRTCRecusado,
+    eventos_da_chave,
+    registrar,
+)
+from app.nfe.transporte import ErroTransporte, TransporteHTTP, TransporteSOAP
+
+router = APIRouter(prefix="/nfe", tags=["nfe"])
+
+MODELO_NFE = "55"
+TipoEventoRTC = Literal["112110", "112120", "112130", "112140", "112150"]
+
+
+def obter_transporte() -> TransporteSOAP:
+    """Transporte HTTP real (mTLS). Testes sobrescrevem esta dependência."""
+    return TransporteHTTP()
+
+
+class EventoRTCIn(BaseModel):
+    tipo: TipoEventoRTC = Field(
+        description=(
+            "112110 efetivo pagamento; 112120 importação ALC/ZFM; 112130 perecimento no transporte do "
+            "fornecedor; 112140 fornecimento não realizado; 112150 nova previsão de entrega"
+        )
+    )
+    numero_item: str | None = Field(
+        default=None,
+        max_length=3,
+        description="nItem da NF-e; obrigatório em 112120, 112130 e 112140",
+    )
+    quantidade: Decimal | None = Field(default=None, description="obrigatória em 112120/130/140")
+    unidade: str | None = Field(
+        default=None, max_length=6, description="obrigatória em 112120/130/140"
+    )
+    valor_ibs: Decimal | None = Field(default=None, description="vIBS do item no evento")
+    valor_cbs: Decimal | None = Field(default=None, description="vCBS do item no evento")
+    valor_ibs_estorno: Decimal | None = Field(
+        default=None, description="só 112130: crédito a estornar"
+    )
+    valor_cbs_estorno: Decimal | None = Field(
+        default=None, description="só 112130: crédito a estornar"
+    )
+    ind_quitacao: str | None = Field(default=None, max_length=1, description="só 112110")
+    data_previsao_entrega: str | None = Field(
+        default=None, max_length=10, description="só 112150, no formato AAAA-MM-DD"
+    )
+    ambiente: Literal["1", "2"] = "2"
+
+
+class EventoRTCOut(BaseModel):
+    chave: str
+    tipo_evento: str
+    descricao: str
+    sequencia: int
+    cstat: str
+    motivo: str | None
+    protocolo: str | None
+    ja_estava_registrado: bool
+
+
+class EventoRTCRegistradoOut(BaseModel):
+    chave: str
+    tipo_evento: str
+    sequencia: int
+    cstat: str
+    motivo: str | None
+    protocolo: str | None
+    registrado_em: datetime
+
+
+class HistoricoRtcOut(BaseModel):
+    chave: str
+    eventos: list[EventoRTCRegistradoOut]
+
+
+async def _url_evento(db: AsyncSession, *, uf: str, ambiente: str) -> str:
+    url = await db.scalar(
+        select(WebserviceSefaz.url).where(
+            WebserviceSefaz.modelo == MODELO_NFE,
+            WebserviceSefaz.uf == uf,
+            WebserviceSefaz.ambiente == ambiente,
+            WebserviceSefaz.servico == ServicoSefaz.NFE_RECEPCAO_EVENTO,
+        )
+    )
+    if url is None:
+        raise ErroDeCliente(
+            CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+            detalhe=(
+                f"sem endpoint de eventos de NF-e cadastrado para {uf} no ambiente {ambiente}: "
+                "o evento da reforma não é enviado para host inventado"
+            ),
+        )
+    return url
+
+
+def _chave_valida(chave: str) -> str:
+    if len(chave) != 44 or not chave.isdigit():
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe="chave de acesso deve ter 44 dígitos"
+        )
+    return chave
+
+
+@router.post(
+    "/{chave}/eventos-rtc",
+    response_model=EventoRTCOut,
+    summary="Registra um evento da reforma (IBS/CBS) na NF-e já emitida",
+)
+async def registrar_evento_rtc(
+    pedido: EventoRTCIn,
+    chave: str = Path(min_length=44, max_length=44),
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoRTCOut:
+    _chave_valida(chave)
+
+    registro_certificado = await certificados.ativo(db, tenant.id)
+    if registro_certificado is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="nenhum certificado A1 ativo: o evento é assinado pelo emitente",
+        )
+    certificado = await certificados.abrir_para_uso(db, registro_certificado, operacao="assinatura")
+    cnpj = getattr(certificado, "cnpj", None)
+    if not cnpj:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="certificado sem CNPJ no titular: não há emitente para assinar o evento",
+        )
+
+    uf = sigla_de(chave[:2])
+    url = await _url_evento(db, uf=uf, ambiente=pedido.ambiente)
+
+    try:
+        resultado = await registrar(
+            db,
+            tenant_id=tenant.id,
+            chave=chave,
+            tipo=pedido.tipo,
+            cnpj=cnpj,
+            uf=uf,
+            url=url,
+            ambiente=pedido.ambiente,
+            certificado=certificado,
+            transporte=transporte,
+            numero_item=pedido.numero_item,
+            quantidade=pedido.quantidade,
+            unidade=pedido.unidade,
+            valor_ibs=pedido.valor_ibs,
+            valor_cbs=pedido.valor_cbs,
+            valor_ibs_estorno=pedido.valor_ibs_estorno,
+            valor_cbs_estorno=pedido.valor_cbs_estorno,
+            ind_quitacao=pedido.ind_quitacao,
+            data_previsao_entrega=pedido.data_previsao_entrega,
+        )
+    except ErroEventoRTC as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    except EventoRTCRecusado as exc:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"autorizador recusou o evento da reforma: {exc.cstat} {exc.motivo or ''}".strip(),
+        ) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"falha de transporte ao registrar evento da reforma: {exc}",
+        ) from exc
+
+    return EventoRTCOut(
+        chave=resultado.chave,
+        tipo_evento=resultado.tipo_evento,
+        descricao=EVENTOS[resultado.tipo_evento][0],
+        sequencia=resultado.sequencia,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        protocolo=resultado.protocolo,
+        ja_estava_registrado=resultado.ja_estava_registrado,
+    )
+
+
+@router.get(
+    "/{chave}/eventos-rtc",
+    response_model=HistoricoRtcOut,
+    summary="Histórico de eventos da reforma registrados do tenant para a chave",
+)
+async def historico_rtc(
+    chave: str = Path(min_length=44, max_length=44),
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> HistoricoRtcOut:
+    _chave_valida(chave)
+    registros = await eventos_da_chave(db, tenant.id, chave)
+    return HistoricoRtcOut(
+        chave=chave,
+        eventos=[
+            EventoRTCRegistradoOut(
+                chave=registro.chave,
+                tipo_evento=registro.tipo_evento,
+                sequencia=registro.sequencia,
+                cstat=registro.cstat,
+                motivo=registro.motivo,
+                protocolo=registro.protocolo,
+                registrado_em=registro.created_at,
+            )
+            for registro in registros
+        ],
+    )

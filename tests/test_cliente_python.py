@@ -220,6 +220,18 @@ class TestRotas:
         assert b"chave" in transporte.ultima["corpo"]
         assert b'"ambiente": "1"' in transporte.ultima["corpo"]
 
+    def test_evento_rtc(self) -> None:
+        transporte = TransporteFalso(corpo={"cstat": "135"})
+        resultado = _cliente(transporte).evento_rtc("5" * 44, tipo="112110", ind_quitacao="1")
+        assert resultado["cstat"] == "135"
+        assert transporte.ultima["url"].endswith(f"/v1/nfe/{'5' * 44}/eventos-rtc")
+        assert b"112110" in transporte.ultima["corpo"]
+
+    def test_eventos_rtc(self) -> None:
+        transporte = TransporteFalso(corpo={"eventos": []})
+        assert _cliente(transporte).eventos_rtc("5" * 44) == {"eventos": []}
+        assert transporte.ultima["metodo"] == "GET"
+
     def test_manifestar(self) -> None:
         transporte = TransporteFalso(corpo={"cstat": "135"})
         resultado = _cliente(transporte).manifestar("5" * 44, tipo="210210")
@@ -363,6 +375,7 @@ class TestCoberturaDeRotas:
             "/v1/nfe/dfe/consultar": "consultar_dfe",
             "/v1/nfe/{chave}/manifestar": "manifestar",
             "/v1/nfe/{chave}/manifestacoes": "manifestacoes",
+            "/v1/nfe/{chave}/eventos-rtc": "evento_rtc",
             "/v1/tributario/codigos/{grupo}": "codigos_fiscais",
             "/v1/tributario/grupos": "grupos_fiscais",
         }

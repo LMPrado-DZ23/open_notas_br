@@ -14,6 +14,7 @@
 | `0019` | Inutilizações de numeração (`nfe_inutilizacoes`) com faixa única por emitente/série | `feat/f2-inutilizacao-rota` | DSH | 2026-12-02 |
 | `0020` | DF-e recebidos (`dfe_documentos`, único por tenant+NSU) e controle de NSU (`dfe_controle`) | `feat/f19-dfe-persistencia` |
 | `0021` | Manifestações do destinatário (`nfe_manifestacoes`), únicas por tenant+chave+tipo+sequência | `feat/f19-manifestacao-rota` |
+| `0022` | Eventos RTC da reforma na NF-e (`nfe_eventos_rtc`), únicos por tenant+chave+tipo+sequência | `feat/f6-eventos-rtc-servico` | dsh | 2026-12-04 |
 
 ## Convenções
 
