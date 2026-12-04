@@ -423,20 +423,27 @@ class TestDependenciasDeAutenticacao:
         assert "revogada" in resposta.json()["detail"]
         assert resposta.headers.get("WWW-Authenticate") == "ApiKey"
 
-    async def test_admin_sem_token_em_producao_da_503(self, cliente, app_teste) -> None:
-        """Em produção, rota administrativa sem ``ADMIN_API_TOKEN`` é 503, não aberta."""
+    async def test_admin_sem_token_em_producao_da_404(self, cliente, app_teste) -> None:
+        """Sem token e sem flag, a rota administrativa **não existe** (404) em produção.
+
+        Antes era 503 com a mensagem "ADMIN_API_TOKEN não configurado" — o que revelava a existência da rota e
+        expunha detalhe de configuração. A ADR-013 unificou: qualquer ambiente responde 404, e a decisão de
+        segurança deixa de depender de `environment`.
+        """
         from app.core.config import Settings, get_settings
 
+        # `admin_bootstrap_aberto=False` explícito: o `conftest` liga a flag por env, e sem isto o
+        # `Settings` do teste herdaria a variável e a rota abriria — o oposto do que se quer provar.
         app_teste.dependency_overrides[get_settings] = lambda: Settings(
-            environment="production", admin_api_token=""
+            environment="production", admin_api_token="", admin_bootstrap_aberto=False
         )
         try:
             resposta = await cliente.get("/v1/tenants")
         finally:
             app_teste.dependency_overrides.clear()
 
-        assert resposta.status_code == 503, resposta.text
-        assert "ADMIN_API_TOKEN" in resposta.json()["detail"]
+        assert resposta.status_code == 404, resposta.text
+        assert resposta.json()["detail"] == "not found"
 
 
 # ---------------------------------------------------------------------------

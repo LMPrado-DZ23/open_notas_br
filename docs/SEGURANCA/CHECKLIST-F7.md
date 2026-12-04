@@ -18,7 +18,7 @@ Este documento lista o que **existe com evidência** e o que **não existe** com
 | Rotação e revogação de chave | **OK** | `POST /v1/me/rotacionar-chave` | rotação com escopos |
 | **MFA para administradores** | **AUSENTE** | — | não há segundo fator; depende de decisão de produto (F14 é dona da tela) |
 | **RBAC granular** | **PARCIAL** | `app/api/v1/admin.py` | hoje há escopo de chave, não papéis por usuário |
-| **Auth administrativa** | **DÍVIDA** | ADR-0001 | token estático por ambiente; substituição planejada na F7 |
+| Auth administrativa | **OK (com ressalva)** | ADR-013, `app/api/admin_auth.py`, `tests/test_admin_auth.py` | três caminhos explícitos; **sem** token e sem flag → 404 em qualquer ambiente. RBAC/MFA seguem pendentes |
 
 ## 2. Entrada e parsing
 
