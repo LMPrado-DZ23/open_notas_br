@@ -32,6 +32,7 @@ from app.db.models.invoice import (
 from app.db.models.municipio import MunicipioNFSe
 from app.db.models.numeracao import NumeracaoNFe
 from app.db.models.ops import BatchJob, TaxAssessment, WebhookDelivery
+from app.db.models.procuracao import Procuracao
 from app.db.models.rbac import (
     CredencialServico,
     Papel,
@@ -63,6 +64,7 @@ __all__ = [
     "OrigemFatura",
     "Papel",
     "PapelPermissao",
+    "Procuracao",
     "ProvedorFiscal",
     "ProvedorGuia",
     "StatusApuracao",
