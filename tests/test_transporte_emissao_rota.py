@@ -80,6 +80,19 @@ class TestCTe:
         inf = raiz.find(f"{{{NS_CTE}}}infCte")
         assert inf is not None and inf.get("Id", "").startswith("CTe")
 
+        from app.db.models.invoice import FiscalDocument
+        from app.db.session import obter_sessionmaker
+        from sqlalchemy import select
+
+        async with obter_sessionmaker()() as sessao:
+            documento = await sessao.scalar(
+                select(FiscalDocument).where(FiscalDocument.chave == cte()["chave"])
+            )
+        assert documento is not None
+        assert documento.tipo_documento.value == "cte"
+        assert documento.xml_assinado == resposta.content.decode("utf-8")
+        assert documento.protocolo is None
+
     async def test_assinatura_usa_o_certificado_do_tenant(self, cliente, ambiente_emissao) -> None:
         """O `X509Certificate` embutido é o DER do A1 do tenant — não um literal."""
         resposta = await cliente.post(
@@ -120,6 +133,19 @@ class TestMDFe:
         raiz = etree.fromstring(resposta.content)
         assert etree.QName(raiz).namespace == NS_MDFE
         assert etree.QName(raiz).localname == "MDFe"
+
+        from app.db.models.invoice import FiscalDocument
+        from app.db.session import obter_sessionmaker
+        from sqlalchemy import select
+
+        async with obter_sessionmaker()() as sessao:
+            documento = await sessao.scalar(
+                select(FiscalDocument).where(FiscalDocument.chave == TestMDFeIn().base()["chave"])
+            )
+        assert documento is not None
+        assert documento.tipo_documento.value == "mdfe"
+        assert documento.xml_assinado == resposta.content.decode("utf-8")
+        assert documento.protocolo is None
 
     async def test_assinatura_usa_o_certificado_do_tenant(self, cliente, ambiente_emissao) -> None:
         resposta = await cliente.post(

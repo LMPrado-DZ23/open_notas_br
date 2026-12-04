@@ -135,7 +135,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | distribuição DF-e | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | contingência | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
-| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
+| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | XML assinado da rota local persistido sem protocolo, pois não há transmissão |
 | numeração | `IMPLEMENTATION_PENDING` | `NONE` | `NONE` |  |  |
 
 ### MDF-e (58)
@@ -157,7 +157,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | distribuição DF-e | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | contingência | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
-| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
+| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | XML assinado da rota local persistido sem protocolo, pois não há transmissão |
 | numeração | `IMPLEMENTATION_PENDING` | `NONE` | `NONE` |  |  |
 
 ## 3. Antes → depois (por que a classificação mudou)

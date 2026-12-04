@@ -770,7 +770,8 @@ _CELULAS_CTE = (
         "armazenamento",
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_LOCAL,
-        evidencia="tests/test_fase3_emissao.py",
+        evidencia="tests/test_transporte_emissao_rota.py",
+        nota="XML assinado da rota local persistido sem protocolo, pois não há transmissão",
     ),
     _c(
         "CT-e (57)",
@@ -895,7 +896,8 @@ _CELULAS_MDFE = (
         "armazenamento",
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_LOCAL,
-        evidencia="tests/test_fase3_emissao.py",
+        evidencia="tests/test_transporte_emissao_rota.py",
+        nota="XML assinado da rota local persistido sem protocolo, pois não há transmissão",
     ),
     _c(
         "MDF-e (58)",

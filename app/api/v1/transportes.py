@@ -22,6 +22,8 @@ from app.core.config import Settings, get_settings
 from app.cte import ErroCTe
 from app.cte.gerador import gerar_assinado as gerar_cte
 from app.cte.schemas import CTeIn
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
+from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.mdfe import ErroMDFe
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
@@ -82,6 +84,19 @@ async def gerar_cte_assinado(
     except ValueError as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
+    sessao.add(
+        FiscalDocument(
+            tenant_id=tenant.id,
+            tipo_documento=TipoDocumento.CTE,
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+            chave=payload.chave,
+            numero=str(payload.numero),
+            serie=str(payload.serie),
+            xml_assinado=xml.decode("utf-8"),
+        )
+    )
+    # A rota só gera localmente: sem transmissão, não há protocolo nem status de autorização.
+    await sessao.commit()
     logger.info(
         "CT-e gerado e assinado",
         extra={"tenant_id": str(tenant.id), "chave": payload.chave},
@@ -114,6 +129,19 @@ async def gerar_mdfe_assinado(
     except ValueError as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
+    sessao.add(
+        FiscalDocument(
+            tenant_id=tenant.id,
+            tipo_documento=TipoDocumento.MDFE,
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+            chave=payload.chave,
+            numero=str(payload.numero),
+            serie=str(payload.serie),
+            xml_assinado=xml.decode("utf-8"),
+        )
+    )
+    # A rota só gera localmente: sem transmissão, não há protocolo nem status de autorização.
+    await sessao.commit()
     logger.info(
         "MDF-e gerado e assinado",
         extra={"tenant_id": str(tenant.id), "chave": payload.chave},
