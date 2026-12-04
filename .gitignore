@@ -122,3 +122,12 @@ clients/typescript/dist/
 # Artefatos de segurança gerados em CI/build (ADR 0006).
 sbom.json
 .cache/pip-audit/
+
+# Artefatos de trabalho local (downloads, extracoes, rascunhos de analise).
+# Historico (03/12/2026): 43 arquivos temporarios entraram no PR #110 porque o `git add -A` nao tinha regra
+# que os excluisse. Download de fonte oficial vai para `sources/`, com hash; extracao vai para `temp-*/`, nunca
+# versionada.
+temp-*/
+temp-*.html
+temp-*.txt
+temp-*.py
