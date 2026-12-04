@@ -436,6 +436,9 @@ class NfeEventoRTC(Base, MixinId, MixinTimestamps):
         UniqueConstraint(
             "tenant_id", "chave", "tipo_evento", "sequencia", name="uq_nfe_eventos_rtc_evento"
         ),
+        # Declarado aqui também: sem isto o `alembic check` do CI pede para **remover** o índice que a migration
+        # 0022 cria, e a divergência só aparece no CI — o teste local de migration não compara com os modelos.
+        Index("ix_nfe_eventos_rtc_tenant_chave", "tenant_id", "chave"),
     )
 
     __mapper_args__ = {"eager_defaults": True}  # noqa: RUF012 - dict literal imutável na prática
