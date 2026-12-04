@@ -173,7 +173,7 @@ REQUISITOS: tuple[Requisito, ...] = (
         "IBS/CBS no XML da NF-e: recusa explícita enquanto faltar PL oficial com hash",
         "F-NT-009-V1.01",
         "app/nfe/reforma.py",
-        "tests/test_nfe_reforma_sem_fonte.py",
+        "tests/test_nfe_reforma.py",
         obrigatorio=False,
         observacao="quando o PL entrar em sources/, a recusa vira emissão e este requisito muda",
     ),

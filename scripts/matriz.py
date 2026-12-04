@@ -370,7 +370,11 @@ _CELULAS_NFE = (
         "geração",
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_LOCAL,
-        evidencia="tests/test_nfe_pedido.py",
+        evidencia="tests/test_nfe_reforma.py",
+        nota=(
+            "inclui os grupos IBS/CBS da reforma quando o item traz CST/cClassTrib: o XML assinado passa no "
+            "nfe_v4.00.xsd oficial (teste). Sem esses codigos o grupo nao e gerado, e o motor nao os escolhe"
+        ),
     ),
     _c(
         "NF-e (55)",

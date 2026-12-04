@@ -11,9 +11,9 @@ go-live de `docs/ROADMAP.md` e os próximos passos de `docs/RELATORIO-FINAL.md` 
 
 | Métrica | Valor |
 |---|---|
-| Commit | `5865734` (5865734908895152c077d57d5125fef058062fe5) |
+| Commit | `a5ccd45` (a5ccd451f08a1232844837eecf026f2a31602882) |
 | Data da medição | 2026-12-03 |
-| Testes coletados | 3652 |
+| Testes coletados | 3672 |
 | Rotas na API | 97 |
 | Tabelas ORM | 23 |
 | Migrations | 21 (head `0021`) |
@@ -75,18 +75,19 @@ acréscimo da reforma, e o que o repositório prova é apenas que o leiaute pres
 
 | Documento | Estado |
 |---|---|
-| **NF-e** | **PARTIAL** — `tests/test_tributario_reforma_aliquotas.py` |
+| **NF-e** | **PASS** — `tests/test_nfe_reforma.py` |
 | **NFS-e nacional** | **PASS** — `tests/test_leiaute_nt009_guard.py` |
 | **NFS-e municipal** | **BLOCKED** — sem leiaute municipal com fonte oficial |
 | **NFC-e** | **BLOCKED** — sem CSC e sem leiaute próprio |
 | **CT-e** | **BLOCKED** — sem PL de CT-e com fonte oficial em sources/ |
 | **MDF-e** | **BLOCKED** — sem PL de MDF-e com fonte oficial em sources/ |
 
-**NF-e, em detalhe:** são **dois níveis**, e o `PARTIAL` reflete isso. As **alíquotas** que a LC 214/2025 fixa em
-número estão implementadas (`app/tributario/reforma.py`): CBS 0,9% em 2026 (art. 346), IBS de 0,10% a 1,20% de
-2027 a 2032 (art. 294, III), com recusa declarada onde a lei delega. O **grupo XML** (`IBSCBS`) continua recusado
-por `app/nfe/reforma.py`: falta o pacote oficial de schemas da reforma com hash em `sources/`. Quando ele entrar, a
-recusa (`tests/test_nfe_reforma_sem_fonte.py`) vira emissão validada contra o XSD.
+**NF-e, em detalhe:** os dois níveis estão fechados. As **alíquotas** que a LC 214/2025 fixa em número estão em
+`app/tributario/reforma.py` (CBS 0,9% em 2026, art. 346; IBS de 0,10% a 1,20% de 2027 a 2032, art. 294, III), com
+recusa declarada onde a lei delega. O **grupo XML** é gerado por `app/nfe/reforma.py` e o XML assinado **passa no
+`nfe_v4.00.xsd`** — provado em `tests/test_nfe_reforma.py`. O que o motor **não** escolhe é `CST` e `cClassTrib`:
+são códigos de tabela da NT 2025.002, vêm do chamador, e o XSD só valida o formato. O pacote oficial (PL 010h
+v1.03) está em `sources/` com sha256.
 
 ## O que um `PASS` **não** diz
 
