@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     # -- segredos -----------------------------------------------------
     master_encryption_key: str = ""
     admin_api_token: str = ""
+    #: Desenvolvimento: libera `/v1/tenants` sem token. **Padrão fechado** — precisa ser escrito no ambiente,
+    #: e cada uso avisa no log. Em produção, deixar ligado é criar empresa por qualquer um.
+    admin_bootstrap_aberto: bool = False
 
     # -- NFS-e Nacional (Fase 3) --------------------------------------
     # [A VALIDAR] URL base não confirmada em fonte oficial. Vem do ambiente.

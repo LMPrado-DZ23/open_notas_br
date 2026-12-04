@@ -345,3 +345,44 @@ ferramenta) vai para `docs/adr/`. Decisão que muda **o que o núcleo afirma sob
 numerada como `ADR-NNN`.
 
 atualizado por dsh em 2026-12-02
+
+## ADR-013 — Autenticação administrativa substitui a ADR-0001 (2026-12-04)
+
+**Status:** aceita · **Substitui:** ADR-0001 (autenticação administrativa estática) · **Origem:** F7
+
+### Contexto
+
+A ADR-0001 protegia as rotas administrativas com um token estático em variável de ambiente e, **fora de produção**,
+deixava a rota aberta com um aviso em log. Isso significava: qualquer ambiente de homologação, demo ou
+desenvolvimento esquecido sem `ADMIN_API_TOKEN` aceitava `POST /v1/tenants` de qualquer pessoa — criação de empresa
+sem autenticação. Aviso em log não é controle; é registro de que o controle faltou.
+
+### Decisão
+
+Três caminhos, todos explícitos, em `app/api/admin_auth.py`:
+
+| Caminho | Header | Quando vale |
+|---|---|---|
+| chave de admin | `X-Admin-Key` | `ADMIN_HABILITADO=true` **e** `ADMIN_API_KEY` definida; desligado → **404**, errado → **401** |
+| token de bootstrap | `X-Admin-Token` | `ADMIN_API_TOKEN` definida; errado → **403** |
+| aberto por flag | — | só com `ADMIN_BOOTSTRAP_ABERTO=true` **e sem** token configurado; cada uso emite aviso |
+
+Sem nenhum deles: **404 em qualquer ambiente**. Não existe mais "fora de produção, passa".
+
+O token de bootstrap **manda sobre a flag**: um ambiente com token configurado não fica aberto porque alguém esqueceu
+`ADMIN_BOOTSTRAP_ABERTO=true` ligada.
+
+### Consequências
+
+- testes ligam a flag no `conftest` de forma visível — a decisão está escrita, não escondida;
+- 404 quando desligado é intencional: quem não conhece a rota não descobre que ela existe pelo código de erro;
+- rotação da chave/ token passa a ser operação de ambiente, como antes; RBAC granular e MFA continuam **pendentes**
+  (F7), e estão registrados no checklist.
+
+### Alternativas descartadas
+
+- **manter aberto em dev com aviso** — foi a origem do problema;
+- **exigir token em todo ambiente, inclusive teste** — obrigaria segredo em CI, e o ganho sobre a flag explícita é
+  nenhum;
+- **substituir por chave de API com escopo `admin`** — é o destino, mas exige modelagem de chave administrativa
+  (tabela, rotação, auditoria) que pertence à F14; a flag explícita fecha o buraco **hoje**, sem inventar modelo.

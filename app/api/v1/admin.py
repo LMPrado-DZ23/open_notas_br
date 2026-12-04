@@ -14,36 +14,19 @@ fila morta.
 
 from __future__ import annotations
 
-import secrets
 import uuid
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import Settings, get_settings
+from app.api.admin_auth import exigir_chave_admin
 from app.db.session import get_session
 from app.worker import dlq as dlq_service
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
-async def exigir_admin(
-    x_admin_key: str | None = Header(default=None, alias="X-Admin-Key"),
-    settings: Settings = Depends(get_settings),
-) -> None:
-    """Autoriza a operação de plataforma.
-
-    404 quando o admin não está habilitado: a rota não deve existir para quem não a
-    conhece. 401 quando a chave está errada.
-    """
-    if not settings.admin_habilitado or not settings.admin_api_key:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="not found")
-    if not x_admin_key or not secrets.compare_digest(x_admin_key, settings.admin_api_key):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="chave de admin inválida",
-            headers={"WWW-Authenticate": "X-Admin-Key"},
-        )
+exigir_admin = exigir_chave_admin
 
 
 @router.post("/dlq/{item_id}/replay", dependencies=[Depends(exigir_admin)])

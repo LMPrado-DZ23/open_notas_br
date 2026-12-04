@@ -7,12 +7,12 @@ corpo ou da query, porque isso permitiria a um tenant operar sobre outro.
 
 from __future__ import annotations
 
-import hmac
 import logging
 
 from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.admin_auth import exigir_admin_bootstrap
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.db.models.tenant import Tenant
@@ -110,29 +110,9 @@ async def exigir_admin(
     ),
     settings: Settings = Depends(get_settings),
 ) -> None:
-    """Protege rotas de bootstrap (criação e listagem de tenants).
+    """Compatibilidade: as rotas de bootstrap continuam usando este nome.
 
-    Sem `ADMIN_API_TOKEN` configurado:
-    - em desenvolvimento, a rota fica aberta e o acesso é registrado no log;
-    - em produção, a rota é recusada com 503, porque conta aberta por qualquer
-      um é falha de segurança, não conveniência.
+    A regra vive em `app/api/admin_auth.py` (ADR-013): token configurado manda; sem token, só passa com
+    `ADMIN_BOOTSTRAP_ABERTO=true`; sem nenhum dos dois, **404 em qualquer ambiente**.
     """
-    esperado = settings.admin_api_token.strip()
-
-    if not esperado:
-        if settings.is_production:
-            raise HTTPException(
-                status_code=HTTP_503,
-                detail=(
-                    "ADMIN_API_TOKEN não configurado; rotas administrativas "
-                    "desabilitadas em produção"
-                ),
-            )
-        logger.warning(
-            "acesso_administrativo_sem_token",
-            extra={"rota": "tenants", "ambiente": settings.environment},
-        )
-        return
-
-    if not x_admin_token or not hmac.compare_digest(x_admin_token, esperado):
-        raise HTTPException(status_code=HTTP_403, detail="token administrativo inválido")
+    exigir_admin_bootstrap(x_admin_token=x_admin_token, settings=settings)

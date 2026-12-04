@@ -38,6 +38,10 @@ os.environ.setdefault("MASTER_ENCRYPTION_KEY", "")
 os.environ["LOG_JSON"] = "false"
 os.environ.setdefault("LOG_LEVEL", "WARNING")
 os.environ.setdefault("ADMIN_API_TOKEN", "")
+#: `POST /v1/tenants` é bootstrap: sem token e sem esta flag ele responde **404** (ADR-013).
+#: Os testes precisam criar empresa, então ligam a flag **explicitamente** aqui — não há porta aberta
+#: silenciosa em ambiente de teste: há uma decisão escrita, com aviso no log a cada uso.
+os.environ.setdefault("ADMIN_BOOTSTRAP_ABERTO", "true")
 
 
 # ---------------------------------------------------------------------------
