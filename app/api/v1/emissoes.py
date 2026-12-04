@@ -59,6 +59,7 @@ from app.nfse.servico import (
     CertificadoAusente,
     ConfiguracaoFiscalAusente,
     ErroDeEmissao,
+    RepresentacaoNaoAutorizada,
 )
 from app.tax import auditoria_service, integracao_emissao
 
@@ -320,6 +321,17 @@ async def emitir(
     except CertificadoAmbiguo as exc:
         await db.rollback()
         raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
+    except RepresentacaoNaoAutorizada as exc:
+        # 409, e não 422: o pedido está correto, falta AUTORIZAÇÃO — e o motivo diz qual
+        # (ausente, vencida, revogada). Sem isso o operador não sabe se concede, renova ou investiga revogação.
+        await db.commit()
+        registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
+        # Texto, não dicionário: o handler de erro da aplicação achata `detail` e um dict perderia a situação.
+        raise HTTPException(
+            status_code=HTTP_409,
+            detail=f"representação bloqueada ({exc.situacao}): {exc}",
+            headers={"X-Codigo-Erro": "REPRESENTACAO_BLOQUEADA"},
+        ) from exc
     except (ConfiguracaoFiscalAusente, CertificadoAusente, ErroDeEmissao) as exc:
         await db.commit()  # preserva o evento de erro registrado
         registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")

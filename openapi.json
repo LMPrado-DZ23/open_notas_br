@@ -12162,6 +12162,19 @@
             "title": "Proximo Numero Dps",
             "default": 1
           },
+          "cnpj_prestador": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 18,
+                "minLength": 14
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj Prestador"
+          },
           "inscricao_municipal": {
             "anyOf": [
               {
@@ -12292,6 +12305,19 @@
             "minimum": 1.0,
             "title": "Proximo Numero Dps",
             "default": 1
+          },
+          "cnpj_prestador": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 18,
+                "minLength": 14
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj Prestador"
           },
           "inscricao_municipal": {
             "anyOf": [

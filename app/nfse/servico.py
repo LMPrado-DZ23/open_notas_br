@@ -17,7 +17,7 @@ Fluxo, em ordem, com as decisões que importam:
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -28,6 +28,7 @@ from app.certificates import service as certificados
 from app.core.config import Settings, get_settings
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.db.models.procuracao import Procuracao
 from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.nfse.adapter import RespostaEmissao, SefinAdapter, SefinNacionalClient
 from app.nfse.constants import FUSO_BR
@@ -43,6 +44,7 @@ from app.nfse.dps import (
     extrair_id,
 )
 from app.nfse.errors import ErroSefin, TipoErroFiscal
+from app.nfse.procuracao import ResultadoProcuracao, avaliar
 from app.nfse.roteamento import decidir_rota
 from app.nfse.signer import ErroAssinatura, assinar_dps
 
@@ -79,6 +81,18 @@ class ConfiguracaoFiscalAusente(ErroDeEmissao):
 
 class CertificadoAusente(ErroDeEmissao):
     """O tenant não tem certificado A1 ativo."""
+
+
+class RepresentacaoNaoAutorizada(ErroDeEmissao):
+    """O certificado não é do emitente e não há procuração vigente que autorize (ADR-016).
+
+    Carrega `situacao` (`AUSENTE`, `VENCIDA`, `REVOGADA`, ...) porque "sem permissão" não diz ao operador se ele
+    precisa conceder a procuração, renová-la ou descobrir que ela foi revogada.
+    """
+
+    def __init__(self, motivo: str, *, situacao: str) -> None:
+        super().__init__(motivo)
+        self.situacao = situacao
 
 
 async def _config_do_tenant(
@@ -157,6 +171,47 @@ async def _notificar_autorizacao(
             "webhook_nao_enfileirado",
             extra={"invoice_id": str(invoice.id), "erro": str(exc)[:200]},
         )
+
+
+def _somente_digitos(valor: str) -> str:
+    return "".join(caractere for caractere in valor if caractere.isdigit())
+
+
+def _data_da_emissao(invoice: Invoice) -> date:
+    """Data considerada para a vigência da procuração.
+
+    A DPS é emitida hoje, não na competência: usar `competencia` faria uma procuração vencida "voltar a valer" só
+    porque a fatura é de mês anterior.
+    """
+    criado = getattr(invoice, "created_at", None)
+    return criado.date() if criado else date.today()
+
+
+async def _decidir_procuracao(
+    sessao: AsyncSession,
+    *,
+    tenant_id: Any,
+    outorgante: str,
+    procurador: str,
+    data_emissao: date,
+) -> ResultadoProcuracao:
+    """Carrega as procurações do par no tenant e decide. Consulta escopada: outro tenant não vaza autorização."""
+    registros = (
+        await sessao.execute(
+            select(Procuracao).where(
+                Procuracao.tenant_id == tenant_id,
+                Procuracao.outorgante_cnpj.in_([outorgante, _somente_digitos(outorgante)]),
+                Procuracao.procurador_cnpj.in_([procurador, _somente_digitos(procurador)]),
+                Procuracao.tipo == "nfse_nacional",
+            )
+        )
+    ).scalars()
+    return avaliar(
+        outorgante=outorgante,
+        procurador=procurador,
+        procuracoes=tuple(registros),
+        data_emissao=data_emissao,
+    )
 
 
 async def _reservar_numero_dps_no_banco(sessao: AsyncSession, config: TenantFiscalConfig) -> int:
@@ -370,13 +425,33 @@ async def emitir(
         sessao, registro_cert, operacao="emissao", settings=conf
     )
 
+    # 2) Quem responde pelo documento é o CNPJ do tenant; quem assina é o titular do certificado. Enquanto os dois
+    # são iguais isto é o caso normal. Quando divergem, só a procuração autoriza (ADR-016) — e ela pode estar
+    # ausente, vencida, revogada ou ainda não vigente, e o operador precisa saber qual.
+    prestador_cnpj = (
+        (getattr(config, "cnpj_prestador", None) or "").strip() or certificado.cnpj or ""
+    )
+    if _somente_digitos(prestador_cnpj) != _somente_digitos(certificado.cnpj or ""):
+        procuracao = await _decidir_procuracao(
+            sessao,
+            tenant_id=tenant.id,
+            outorgante=prestador_cnpj,
+            procurador=certificado.cnpj or "",
+            data_emissao=_data_da_emissao(invoice),
+        )
+        if not procuracao.permite:
+            await _registrar_evento(
+                sessao, invoice, "representacao_bloqueada", mensagem=procuracao.motivo
+            )
+            raise RepresentacaoNaoAutorizada(procuracao.motivo, situacao=procuracao.situacao.value)
+
     numero_dps = await _reservar_numero_dps_no_banco(sessao, config)
 
     entrada = _montar_entrada(
         invoice=invoice,
         config=config,
         numero_dps=numero_dps,
-        certificado_cnpj=certificado.cnpj,
+        certificado_cnpj=prestador_cnpj,
         settings=conf,
     )
 
