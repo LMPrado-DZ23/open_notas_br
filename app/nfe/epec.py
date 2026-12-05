@@ -55,11 +55,17 @@ class ResultadoEPEC:
     cstat_evento: str | None
     motivo_evento: str | None
     protocolo: str | None
+    chave: str | None = None
+    tp_evento: str | None = None
 
     @property
     def aceito(self) -> bool:
         """`128` = lote processado; `135` = evento registrado; `573` = já estava registrado."""
-        return self.cstat_lote == "128" and self.cstat_evento in {"135", "573"}
+        return (
+            self.cstat_lote == "128"
+            and self.cstat_evento in {"135", "573"}
+            and self.tp_evento == TIPO_EVENTO
+        )
 
 
 def _validar(xml: bytes, arquivo: str) -> None:
@@ -235,6 +241,8 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoEPEC:
         cstat_evento=texto("./nfe:retEvento/nfe:infEvento/nfe:cStat"),
         motivo_evento=texto("./nfe:retEvento/nfe:infEvento/nfe:xMotivo"),
         protocolo=texto("./nfe:retEvento/nfe:infEvento/nfe:nProt"),
+        chave=texto("./nfe:retEvento/nfe:infEvento/nfe:chNFe"),
+        tp_evento=texto("./nfe:retEvento/nfe:infEvento/nfe:tpEvento"),
     )
 
 

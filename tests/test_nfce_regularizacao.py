@@ -9,6 +9,7 @@ from app.db.models.enums import StatusRegularizacao
 from app.db.models.invoice import FiscalDocument
 from app.db.models.nfce_regularizacao import NfceRegularizacao
 from app.nfe import regularizacao_offline
+from app.nfe.epec import TIPO_EVENTO, interpretar_retorno
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
@@ -23,6 +24,17 @@ def _pedido_nfce(**extra: object) -> dict:
         "url_consulta": "https://nfce.example.invalid/consulta",
         **extra,
     }
+
+
+def _retorno_epec(*, chave: str, cstat_evento: str = "135", tp_evento: str = TIPO_EVENTO) -> bytes:
+    return (
+        f'<retEnvEvento xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00">'
+        f"<cStat>128</cStat><xMotivo>Lote processado</xMotivo>"
+        f'<retEvento versao="1.00"><infEvento><cStat>{cstat_evento}</cStat>'
+        f"<xMotivo>Evento registrado</xMotivo><chNFe>{chave}</chNFe>"
+        f"<tpEvento>{tp_evento}</tpEvento><nProt>152260000000001</nProt>"
+        "</infEvento></retEvento></retEnvEvento>"
+    ).encode()
 
 
 async def _gerar_offline(cliente, tenant_pronto) -> str:
@@ -133,6 +145,125 @@ async def test_simulacao_100_nunca_autoriza_documento(cliente, tenant_pronto, se
     assert documento is not None
     assert documento.protocolo is None
     assert documento.xml_autorizado is None
+
+
+async def test_retorno_epec_persiste_e_nao_autoriza_documento(
+    cliente, tenant_pronto, sessao_db
+) -> None:
+    chave = await _gerar_offline(cliente, tenant_pronto)
+    await cliente.post(
+        f"/v1/nfce/{chave}/regularizacao?uf=GO",
+        headers=tenant_pronto["cabecalho"],
+    )
+    retorno = interpretar_retorno(_retorno_epec(chave=chave))
+    linha = await regularizacao_offline.registrar_retorno_epec(
+        sessao_db,
+        tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+        chave=chave,
+        retorno=retorno,
+    )
+
+    assert linha.epec_tp_evento == TIPO_EVENTO
+    assert linha.epec_cstat_lote == "128"
+    assert linha.epec_cstat_evento == "135"
+    assert linha.epec_aceito is True
+    assert linha.epec_protocolo == "152260000000001"
+    documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == chave))
+    assert documento is not None
+    assert documento.protocolo is None
+    assert documento.xml_autorizado is None
+
+
+async def test_retorno_epec_rejeitado_fica_rastreado_sem_autorizar(
+    cliente, tenant_pronto, sessao_db
+) -> None:
+    chave = await _gerar_offline(cliente, tenant_pronto)
+    await cliente.post(
+        f"/v1/nfce/{chave}/regularizacao?uf=GO",
+        headers=tenant_pronto["cabecalho"],
+    )
+    linha = await regularizacao_offline.registrar_retorno_epec(
+        sessao_db,
+        tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+        chave=chave,
+        retorno=interpretar_retorno(_retorno_epec(chave=chave, cstat_evento="574")),
+    )
+
+    assert linha.epec_aceito is False
+    assert linha.epec_cstat_evento == "574"
+    assert linha.epec_protocolo == "152260000000001"
+
+
+async def test_retorno_epec_rejeita_chave_ou_evento_divergente(
+    cliente, tenant_pronto, sessao_db
+) -> None:
+    chave = await _gerar_offline(cliente, tenant_pronto)
+    await cliente.post(
+        f"/v1/nfce/{chave}/regularizacao?uf=GO",
+        headers=tenant_pronto["cabecalho"],
+    )
+    with pytest.raises(regularizacao_offline.RegularizacaoInvalida):
+        await regularizacao_offline.registrar_retorno_epec(
+            sessao_db,
+            tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+            chave=chave,
+            retorno=interpretar_retorno(_retorno_epec(chave="9" * 44)),
+        )
+    with pytest.raises(regularizacao_offline.RegularizacaoInvalida):
+        await regularizacao_offline.registrar_retorno_epec(
+            sessao_db,
+            tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+            chave=chave,
+            retorno=interpretar_retorno(_retorno_epec(chave=chave, tp_evento="110111")),
+        )
+
+
+async def test_retorno_epec_rejeita_fila_ausente_e_documento_inconsistente(
+    cliente, tenant_pronto, sessao_db, monkeypatch
+) -> None:
+    chave = await _gerar_offline(cliente, tenant_pronto)
+    await cliente.post(
+        f"/v1/nfce/{chave}/regularizacao?uf=GO",
+        headers=tenant_pronto["cabecalho"],
+    )
+    retorno = interpretar_retorno(_retorno_epec(chave=chave))
+
+    with pytest.raises(regularizacao_offline.DocumentoNaoElegivel):
+        await regularizacao_offline.registrar_retorno_epec(
+            sessao_db,
+            tenant_id=uuid.uuid4(),
+            chave=chave,
+            retorno=retorno,
+        )
+
+    linha = await regularizacao_offline.obter(
+        sessao_db,
+        tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+        chave=chave,
+    )
+    documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == chave))
+    assert linha is not None
+    assert documento is not None
+    sessao_db.expunge(linha)
+    sessao_db.expunge(documento)
+    linha.fiscal_document_id = uuid.uuid4()
+    documento.chave = "9" * 44
+
+    async def obter_linha_falsa(*args, **kwargs):
+        return linha
+
+    async def scalar_documento_falso(*args, **kwargs):
+        return documento
+
+    monkeypatch.setattr(regularizacao_offline, "obter", obter_linha_falsa)
+    monkeypatch.setattr(sessao_db, "scalar", scalar_documento_falso)
+    with pytest.raises(regularizacao_offline.DocumentoNaoElegivel):
+        await regularizacao_offline.registrar_retorno_epec(
+            sessao_db,
+            tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+            chave=chave,
+            retorno=retorno,
+        )
 
 
 async def test_simulacao_mapeia_processamento_nao_consta_e_rejeicao(cliente, tenant_pronto) -> None:
