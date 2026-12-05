@@ -11,12 +11,12 @@ go-live de `docs/ROADMAP.md` e os próximos passos de `docs/RELATORIO-FINAL.md` 
 
 | Métrica | Valor |
 |---|---|
-| Commit | `c81cdb4` (c81cdb48780b6a6329aff6b702e47412d5ec0f12) |
+| Commit | `7f35408` (7f35408eeddf9da3cf028b4e543f180410cc1806) |
 | Data da medição | 2026-12-05 |
-| Testes coletados | 4084 |
-| Rotas na API | 109 |
-| Tabelas ORM | 32 |
-| Migrations | 28 (head `0028`) |
+| Testes coletados | 4103 |
+| Rotas na API | 111 |
+| Tabelas ORM | 33 |
+| Migrations | 29 (head `0029`) |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -45,7 +45,7 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 | **NFS-e nacional** | 17 | 11 | 0 | 1 | 6 |
 | **NFS-e municipal (ABRASF)** | 17 | 4 | 1 | 12 | 0 |
 | **NF-e (55)** | 17 | 16 | 1 | 0 | 0 |
-| **NFC-e (65)** | 17 | 9 | 2 | 4 | 0 |
+| **NFC-e (65)** | 17 | 11 | 2 | 2 | 0 |
 | **CT-e (57)** | 17 | 10 | 1 | 5 | 0 |
 | **MDF-e (58)** | 17 | 8 | 1 | 6 | 0 |
 

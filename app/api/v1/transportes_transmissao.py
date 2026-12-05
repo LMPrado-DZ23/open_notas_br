@@ -157,6 +157,35 @@ async def _fluxo(
     tenant_id = tenant.id
     ator = tenant.api_key_prefix
 
+    # Replay da mesma chave: transmitir de novo e só então descobrir que o documento
+    # existe custa uma segunda chamada ao autorizador e termina em 500 na constraint.
+    # Sucesso anterior devolve a prova; tentativa sem confirmação devolve 504 com a
+    # instrução de consultar — reenviar às cegas é como se duplica documento fiscal.
+    existente = await db.scalar(
+        select(FiscalDocument).where(
+            FiscalDocument.tenant_id == tenant_id,
+            FiscalDocument.tipo_documento == perfil.tipo,
+            FiscalDocument.chave == chave,
+        )
+    )
+    if existente is not None:
+        if existente.protocolo:
+            return DocumentoEmitidoOut(
+                chave=existente.chave or chave,
+                cstat=existente.codigo_status or "",
+                motivo=existente.mensagem_status,
+                protocolo=existente.protocolo,
+                autorizado=True,
+            )
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                f"tentativa anterior deste {perfil.rotulo} terminou sem confirmação "
+                f"(status {existente.codigo_status or 'SEM_CONF'}); reenviar pode duplicar"
+            ),
+            proxima_acao=f"consulte a chave {chave} antes de reenviar",
+        )
+
     registro_cert = await certificados.ativo(db, tenant_id)
     if registro_cert is None:
         raise ErroDeCliente(
@@ -195,6 +224,9 @@ async def _fluxo(
             ambiente=ambiente,
             chave=chave,
             motivo=str(exc),
+            numero=numero,
+            serie=serie,
+            xml_assinado=assinado.decode("utf-8", errors="replace"),
         )
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -271,11 +303,17 @@ async def _marcar_sem_confirmacao(
     ambiente: AmbienteFiscal,
     chave: str,
     motivo: str,
+    numero: int | None = None,
+    serie: int | None = None,
+    xml_assinado: str | None = None,
 ) -> None:
     """Timeout depois do envio: grava `SEM_CONF` para o documento não ficar invisível.
 
     `SEM_CONF` (o mesmo sentinela da NF-e) significa "foi enviado e não sabemos o desfecho"; a consulta por
     chave é que resolve. O ambiente é o que foi usado no envio, não um palpite.
+
+    O XML assinado vai junto: sem ele, uma autorização descoberta depois na consulta não teria como
+    montar o `cteProc`/`mdfeProc` — a prova fiscal existiria no autorizador e não aqui.
     """
     db.add(
         FiscalDocument(
@@ -283,8 +321,11 @@ async def _marcar_sem_confirmacao(
             tipo_documento=tipo,
             ambiente="producao" if ambiente == AmbienteFiscal.PRODUCAO else "homologacao",
             chave=chave,
+            numero=str(numero) if numero is not None else None,
+            serie=str(serie) if serie is not None else None,
             codigo_status="SEM_CONF",
             mensagem_status=motivo[:500],
+            xml_assinado=xml_assinado,
         )
     )
     await db.commit()

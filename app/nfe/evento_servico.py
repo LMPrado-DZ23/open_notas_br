@@ -40,8 +40,8 @@ from app.nfe.evento import (
 )
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 
-CSTAT_SUCESSO = {"135"}
-CSTAT_JA_REGISTRADO = {"573"}
+CSTAT_SUCESSO = frozenset({"135"})
+CSTAT_JA_REGISTRADO = frozenset({"573"})
 
 
 class DocumentoNaoEncontrado(Exception):

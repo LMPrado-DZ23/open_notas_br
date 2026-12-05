@@ -1994,7 +1994,7 @@
             "description": "Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"tipo_emissao\": \"1\",\n  \"assinatura_qrcode\": \"\"\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"tipo_emissao\": \"1\",\n  \"sincrono\": true,\n  \"assinatura_qrcode\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2032,7 +2032,7 @@
             "description": "Devolve o XML NFC-e assinado; não há chamada a autorizador.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"tipo_emissao\": \"1\",\n  \"assinatura_qrcode\": \"\"\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"tipo_emissao\": \"1\",\n  \"sincrono\": true,\n  \"assinatura_qrcode\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2139,6 +2139,115 @@
               ]
             },
             "description": "Endpoint de teste: nunca grava protocolo nem marca FiscalDocument como cancelado.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cstat\": \"\",\n  \"motivo\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Enfileira consulta local do recibo NFC-e, sem transmissão",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfce/{chave}/recibo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfce",
+                "{chave}",
+                "recibo"
+              ]
+            },
+            "description": "Vincula o `nRec` persistido à NFC-e sem abrir o webservice.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recibo\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Consulta o estado local do recibo NFC-e",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfce/{chave}/recibo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfce",
+                "{chave}",
+                "recibo"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Registra retorno sintético do recibo NFC-e, sem autorização fiscal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfce/{chave}/recibo/simular",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfce",
+                "{chave}",
+                "recibo",
+                "simular"
+              ]
+            },
+            "description": "Aplica cStat localmente sem gravar protocolo ou XML autorizado.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"cstat\": \"\",\n  \"motivo\": \"\"\n}",

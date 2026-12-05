@@ -20,7 +20,9 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.fiscal import dh_emi
 from app.db.models.invoice import NfeManifestacao
+from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
 from app.nfe.manifestacao import (
     DESCRICOES,
     ErroManifestacao,
@@ -32,8 +34,6 @@ from app.nfe.manifestacao import (
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
 
 NS_EVENTO = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4"
-CSTAT_SUCESSO = frozenset({"135"})
-CSTAT_JA_REGISTRADO = frozenset({"573"})
 
 
 class ManifestacaoRecusada(Exception):
@@ -96,7 +96,7 @@ async def manifestar(
         sequencia=1,
         ambiente=ambiente,
         justificativa=justificativa,
-        dh_evento=momento.astimezone(tz=None).strftime("%Y-%m-%dT%H:%M:%S-03:00"),
+        dh_evento=dh_emi(momento),
     )
     assinado = assinar_env_evento(
         montar_env_evento((evento,), id_lote=str(int(momento.timestamp()))), certificado

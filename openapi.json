@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT"
     },
-    "version": "0.2.0"
+    "version": "0.6.0"
   },
   "paths": {
     "/health/live": {
@@ -4250,6 +4250,206 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CancelamentoNfceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfce/{chave}/recibo": {
+      "post": {
+        "tags": [
+          "nfce"
+        ],
+        "summary": "Enfileira consulta local do recibo NFC-e, sem transmissão",
+        "description": "Vincula o `nRec` persistido à NFC-e sem abrir o webservice.",
+        "operationId": "enfileirar_consulta_recibo_nfce_v1_nfce__chave__recibo_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsultaReciboNfceIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultaReciboNfceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "nfce"
+        ],
+        "summary": "Consulta o estado local do recibo NFC-e",
+        "operationId": "consultar_recibo_nfce_v1_nfce__chave__recibo_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultaReciboNfceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfce/{chave}/recibo/simular": {
+      "post": {
+        "tags": [
+          "nfce"
+        ],
+        "summary": "Registra retorno sintético do recibo NFC-e, sem autorização fiscal",
+        "description": "Aplica cStat localmente sem gravar protocolo ou XML autorizado.",
+        "operationId": "simular_recibo_nfce_v1_nfce__chave__recibo_simular_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsultaReciboNfceSimuladaIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultaReciboNfceOut"
                 }
               }
             }
@@ -8758,6 +8958,118 @@
         ],
         "title": "ConsultaOut"
       },
+      "ConsultaReciboNfceIn": {
+        "properties": {
+          "recibo": {
+            "type": "string",
+            "maxLength": 15,
+            "minLength": 1,
+            "pattern": "^\\d+$",
+            "title": "Recibo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recibo"
+        ],
+        "title": "ConsultaReciboNfceIn"
+      },
+      "ConsultaReciboNfceOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "maxLength": 44,
+            "minLength": 44,
+            "title": "Chave"
+          },
+          "recibo": {
+            "type": "string",
+            "maxLength": 15,
+            "minLength": 1,
+            "title": "Recibo"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StatusConsultaReciboNfce"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat",
+            "default": ""
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "tentativas": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Tentativas"
+          },
+          "simulada": {
+            "type": "boolean",
+            "title": "Simulada"
+          },
+          "autorizada": {
+            "type": "boolean",
+            "title": "Autorizada",
+            "default": false
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "recibo",
+          "status",
+          "tentativas",
+          "simulada"
+        ],
+        "title": "ConsultaReciboNfceOut",
+        "description": "Estado local; nunca afirma autorização obtida da SEFAZ."
+      },
+      "ConsultaReciboNfceSimuladaIn": {
+        "properties": {
+          "cstat": {
+            "type": "string",
+            "pattern": "^\\d{3}$",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cstat"
+        ],
+        "title": "ConsultaReciboNfceSimuladaIn"
+      },
       "ControleOut": {
         "properties": {
           "ultimo_nsu": {
@@ -12081,6 +12393,11 @@
             "title": "Tipo Emissao",
             "default": "1"
           },
+          "sincrono": {
+            "type": "boolean",
+            "title": "Sincrono",
+            "default": true
+          },
           "assinatura_qrcode": {
             "anyOf": [
               {
@@ -12103,7 +12420,7 @@
           "url_consulta"
         ],
         "title": "PedidoNfceIn",
-        "description": "Contrato próprio da NFC-e: geração local, sem autorização ou transmissão."
+        "description": "Contrato próprio da NFC-e, incluindo lote assíncrono testável localmente."
       },
       "PedidoNfeIn": {
         "properties": {
@@ -12914,6 +13231,19 @@
         ],
         "title": "StatusCancelamentoNfce",
         "description": "Estado da intenção local de cancelamento NFC-e.\n\nEstes valores descrevem somente a simulação local. Nenhum deles equivale a\num evento aceito pela SEFAZ; isso exige prova oficial persistida no evento."
+      },
+      "StatusConsultaReciboNfce": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "simulated_processing",
+          "simulated_processed",
+          "simulated_authorized",
+          "simulated_rejected",
+          "simulated_not_found"
+        ],
+        "title": "StatusConsultaReciboNfce",
+        "description": "Estado local de uma consulta de recibo NFC-e.\n\nOs estados sintéticos descrevem o contrato de teste e nunca equivalem a\nautorização fiscal. A prova oficial continua exigindo protocolo persistido."
       },
       "StatusFatura": {
         "type": "string",

@@ -155,6 +155,8 @@ class FiscalDocument(Base, MixinId, MixinTimestamps):
     chave: Mapped[str | None] = mapped_column(String(60))
     numero: Mapped[str | None] = mapped_column(String(20))
     serie: Mapped[str | None] = mapped_column(String(5))
+    #: Número do recibo do lote assíncrono (`nRec`), nunca um protocolo.
+    recibo: Mapped[str | None] = mapped_column(String(15))
     protocolo: Mapped[str | None] = mapped_column(String(60))
 
     #: `cStat`/código de retorno do provedor, quando houver.

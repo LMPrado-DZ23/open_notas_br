@@ -48,10 +48,11 @@ class ResultadoRegularizacao:
 
 def _validar_chave(chave: str) -> str:
     try:
-        if modelo_da_chave(chave) != "65":
-            raise RegularizacaoInvalida("chave de regularização não é NFC-e modelo 65")
+        modelo = modelo_da_chave(chave)
     except (ErroValidacaoNFe, TypeError, ValueError) as exc:
         raise RegularizacaoInvalida("chave de regularização deve ter 44 dígitos") from exc
+    if modelo != "65":
+        raise RegularizacaoInvalida("chave de regularização não é NFC-e modelo 65")
     return chave
 
 
