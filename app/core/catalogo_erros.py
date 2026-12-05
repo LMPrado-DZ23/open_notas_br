@@ -57,6 +57,8 @@ class CodigoErro(StrEnum):
     IDEMPOTENCIA_EM_ANDAMENTO = "IDEMPOTENCIA_EM_ANDAMENTO"
     #: A chave consultada não pertence a documento deste tenant (isolamento, não 500).
     DOCUMENTO_NAO_ENCONTRADO = "DOCUMENTO_NAO_ENCONTRADO"
+    #: Já existe uma intenção de cancelamento NFC-e para a chave com justificativa diferente.
+    CANCELAMENTO_NFCE_CONFLITO = "CANCELAMENTO_NFCE_CONFLITO"
     #: Autorizador não respondeu (timeout, conexão recusada, 5xx). Transitório: retentar com a MESMA chave.
     AUTORIZADOR_INACESSIVEL = "AUTORIZADOR_INACESSIVEL"
 
@@ -154,6 +156,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Documento não encontrado",
         mensagem="a chave informada não corresponde a documento deste tenant",
         proxima_acao="confira a chave; documentos de outra empresa não são acessíveis por esta credencial",
+    ),
+    CodigoErro.CANCELAMENTO_NFCE_CONFLITO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Conflito de cancelamento NFC-e",
+        mensagem="já existe uma intenção de cancelamento para esta chave com outra justificativa",
+        proxima_acao="consulte a intenção existente e repita somente com a mesma justificativa",
     ),
     CodigoErro.AUTORIZADOR_INACESSIVEL: Definicao(
         origem=OrigemErro.SEFAZ,

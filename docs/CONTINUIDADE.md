@@ -3,7 +3,18 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfe-inutilizacao-race`, baseada em `f521cde`.
+> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfce-conflito-409`, baseada em `579a15f`.
+
+## 0.2. Fatia D7 fechada nesta branch
+
+- `ConflitoCancelamento` agora possui código de catálogo próprio `CANCELAMENTO_NFCE_CONFLITO`, com HTTP 409.
+- A rota NFC-e mantém entradas inválidas em `PEDIDO_INVALIDO`/422 e não inclui a justificativa anterior na resposta do conflito.
+- O teste de replay com justificativa divergente exige status 409 e código estável; o replay com a mesma justificativa permanece idempotente.
+
+EVIDENCE: `pytest tests/test_nfce_cancelamento.py::test_cancelamento_rejeita_justificativa_diferente_e_fk_cruzada tests/test_catalogo_erros.py tests/test_openapi_sincronizado.py tests/test_gerar_postman.py -q` -> 22 passed.
+EVIDENCE: `ruff check app/core/catalogo_erros.py app/api/v1/nfce.py tests/test_nfce_cancelamento.py` -> all checks passed.
+
+Nenhuma transmissão SEFAZ, certificado real ou alteração de D45 foi realizada nesta fatia.
 
 ## 0.1. Fatia D45 fechada nesta branch
 
@@ -51,7 +62,7 @@ EVIDENCE: `gh pr checks 132` -> checks obrigatórios pass; PR #132 integrado ant
 
 ### Auditoria DSH D1–D9 — estado verificável
 
-- D1, D2, D4, D5, D6, D8 e D9 foram corrigidos ou comprovados nesta branch; D3 e D7 permanecem fatias separadas.
+- D1, D2, D4, D5, D6, D7, D8 e D9 foram corrigidos ou comprovados nesta branch; D3 permanece como fatia separada.
 - D4 também possui bloqueio no gate de arranque: `production` com `simulacao_fiscal_habilitada=True` é recusado.
 - A auditoria independente adicionou D10–D12; os patches de retry/replay foram aplicados e passaram nos testes focados.
   EVIDENCE: `pytest tests/test_nfe_retry_apos_timeout.py tests/test_transportes_replay.py tests/test_nfce_consulta_recibo.py tests/test_mock_em_producao.py -q --no-cov` -> 16 passed.
@@ -77,7 +88,7 @@ EVIDENCE: `gh pr checks 132` -> checks obrigatórios pass; PR #132 integrado ant
 - O MOC 7.0 §4.9 registra o evento 110111, `nProt` e `xJust` de 15–255; o CSC permanece restrito ao QR Code.
   A integração oficial, assinatura/envio e homologação não fazem parte desta execução.
 - EVIDENCE: `tests/test_nfce_cancelamento.py` -> 7 testes focados da intenção e simulação; gate local de contrato passou.
-- Próximos itens independentes: D3 (XSD/assinatura e vínculo `protNFe/chNFe`) e D7 (conflito HTTP 409).
+- Próximo item independente: D3 (XSD/assinatura e vínculo `protNFe/chNFe`).
 
 ### Checkpoint atual — M1-NFCe-4 — 2026-12-05
 
