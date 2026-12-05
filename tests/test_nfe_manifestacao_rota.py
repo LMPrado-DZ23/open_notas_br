@@ -16,6 +16,7 @@ import pytest
 from app.db.models.invoice import NfeManifestacao
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from lxml import etree
 from sqlalchemy import delete, select
 
 NS = "http://www.portalfiscal.inf.br/nfe"
@@ -55,11 +56,12 @@ def transporte_manifestacao(app_teste):
     """
     from app.api.v1 import nfe_manifestacao
 
-    estado: dict[str, bytes] = {"resposta": retorno_evento()}
+    estado: dict[str, object] = {"resposta": retorno_evento(), "enviados": []}
 
     class Duble:
         async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
-            return estado["resposta"]
+            estado["enviados"].append(corpo)  # type: ignore[union-attr]
+            return estado["resposta"]  # type: ignore[return-value]
 
     app_teste.dependency_overrides[nfe_manifestacao.obter_transporte] = lambda: Duble()
     yield estado
@@ -105,6 +107,29 @@ class TestRegistro:
         assert len(registros) == 1
         assert registros[0].tipo_evento == "210210"
         assert registros[0].protocolo == "135260000000003"
+
+    async def test_segunda_manifestacao_envia_nseq_incremental(
+        self, cliente, tenant_pronto, transporte_manifestacao
+    ) -> None:
+        for esperado in (1, 2):
+            resposta = await cliente.post(
+                f"/v1/nfe/{CHAVE}/manifestar",
+                json={"tipo": "210210"},
+                headers=tenant_pronto["cabecalho"],
+            )
+            assert resposta.status_code == 200, resposta.text
+            assert resposta.json()["sequencia"] == esperado
+
+        enviados = transporte_manifestacao["enviados"]
+        assert [
+            etree.fromstring(xml).find(f".//{{{NS}}}nSeqEvento").text  # type: ignore[union-attr]
+            for xml in enviados
+        ] == ["1", "2"]
+        ids = [
+            etree.fromstring(xml).find(f".//{{{NS}}}infEvento").get("Id")  # type: ignore[union-attr]
+            for xml in enviados
+        ]
+        assert ids[0] != ids[1]
 
     async def test_573_marca_ja_registrada(
         self, cliente, sessao_db, tenant_pronto, transporte_manifestacao

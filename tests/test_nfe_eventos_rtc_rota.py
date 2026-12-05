@@ -16,6 +16,7 @@ import pytest
 from app.db.models.invoice import NfeEventoRTC
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from lxml import etree
 from sqlalchemy import delete, select
 
 NS = "http://www.portalfiscal.inf.br/nfe"
@@ -48,11 +49,12 @@ def transporte_rtc(app_teste):
     """Dublê ligado à dependência **desta** rota (`obter_transporte`), não à da emissão."""
     from app.api.v1 import nfe_eventos_rtc
 
-    estado: dict[str, bytes] = {"resposta": retorno_evento()}
+    estado: dict[str, object] = {"resposta": retorno_evento(), "enviados": []}
 
     class Duble:
         async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
-            return estado["resposta"]
+            estado["enviados"].append(corpo)  # type: ignore[union-attr]
+            return estado["resposta"]  # type: ignore[return-value]
 
     app_teste.dependency_overrides[nfe_eventos_rtc.obter_transporte] = lambda: Duble()
     yield estado
@@ -138,6 +140,17 @@ class TestRegistro:
             )
             assert resposta.status_code == 200, resposta.text
             assert resposta.json()["sequencia"] == esperado
+
+        enviados = transporte_rtc["enviados"]
+        assert [
+            etree.fromstring(xml).find(f".//{{{NS}}}nSeqEvento").text  # type: ignore[union-attr]
+            for xml in enviados
+        ] == ["1", "2"]
+        ids = [
+            etree.fromstring(xml).find(f".//{{{NS}}}infEvento").get("Id")  # type: ignore[union-attr]
+            for xml in enviados
+        ]
+        assert ids[0] != ids[1]
 
 
 class TestValidacao:
