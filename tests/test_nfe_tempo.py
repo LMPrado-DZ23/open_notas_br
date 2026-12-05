@@ -80,4 +80,4 @@ def test_simulacao_fiscal_fica_bloqueada_em_producao_por_padrao(monkeypatch) -> 
     )
     with pytest.raises(ErroDeCliente) as erro:
         nfce._exigir_simulacao_fiscal_habilitada()
-    assert erro.value.codigo is CodigoErro.TRANSMISSAO_NAO_DISPONIVEL
+    assert erro.value.codigo is CodigoErro.SIMULACAO_FISCAL_DESABILITADA
