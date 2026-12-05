@@ -61,6 +61,14 @@ class NfceRegularizacao(Base, MixinId, MixinTimestamps):
     ultimo_motivo: Mapped[str | None] = mapped_column(String(500))
     ultima_tentativa_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     simulada: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="false")
+    epec_tp_evento: Mapped[str | None] = mapped_column(String(6))
+    epec_cstat_lote: Mapped[str | None] = mapped_column(String(4))
+    epec_motivo_lote: Mapped[str | None] = mapped_column(String(500))
+    epec_cstat_evento: Mapped[str | None] = mapped_column(String(4))
+    epec_motivo_evento: Mapped[str | None] = mapped_column(String(500))
+    epec_protocolo: Mapped[str | None] = mapped_column(String(20))
+    epec_aceito: Mapped[bool | None] = mapped_column()
+    epec_atualizado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         ForeignKeyConstraint(

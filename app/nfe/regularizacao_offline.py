@@ -23,6 +23,7 @@ from app.db.models.enums import StatusRegularizacao, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.nfce_regularizacao import NfceRegularizacao
 from app.nfe.consulta import modelo_da_chave
+from app.nfe.epec import TIPO_EVENTO, ResultadoEPEC
 from app.nfe.validacao import ErroValidacaoNFe
 
 
@@ -185,6 +186,50 @@ async def simular_retorno(
     )
 
 
+async def registrar_retorno_epec(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    chave: str,
+    retorno: ResultadoEPEC,
+) -> NfceRegularizacao:
+    """Persiste somente a evidência local do retorno EPEC.
+
+    EPEC é evento prévio de contingência, não autorização da NFC-e. Este
+    caminho não altera protocolo/XML do `FiscalDocument` e não abre transporte.
+    """
+    chave = _validar_chave(chave)
+    if retorno.chave != chave:
+        raise RegularizacaoInvalida("retorno EPEC não corresponde à chave informada")
+    if retorno.tp_evento != TIPO_EVENTO:
+        raise RegularizacaoInvalida("retorno não é um evento EPEC")
+
+    linha = await obter(sessao, tenant_id=tenant_id, chave=chave)
+    if linha is None:
+        raise DocumentoNaoElegivel("não existe regularização desta chave para o tenant")
+
+    documento = await sessao.scalar(
+        select(FiscalDocument).where(
+            FiscalDocument.tenant_id == tenant_id,
+            FiscalDocument.id == linha.fiscal_document_id,
+            FiscalDocument.tipo_documento == TipoDocumento.NFCE,
+        )
+    )
+    if documento is None or documento.chave != chave:
+        raise DocumentoNaoElegivel("documento fiscal não pertence ao tenant da regularização")
+
+    linha.epec_tp_evento = retorno.tp_evento
+    linha.epec_cstat_lote = retorno.cstat_lote[:4] or None
+    linha.epec_motivo_lote = (retorno.motivo_lote or "")[:500] or None
+    linha.epec_cstat_evento = (retorno.cstat_evento or "")[:4] or None
+    linha.epec_motivo_evento = (retorno.motivo_evento or "")[:500] or None
+    linha.epec_protocolo = (retorno.protocolo or "")[:20] or None
+    linha.epec_aceito = retorno.aceito
+    linha.epec_atualizado_em = datetime.now(UTC)
+    await sessao.commit()
+    return linha
+
+
 def resultado(linha: NfceRegularizacao) -> ResultadoRegularizacao:
     """Converte uma linha da fila no contrato estável de serviço/API."""
     return ResultadoRegularizacao(
@@ -203,6 +248,7 @@ __all__ = [
     "ResultadoRegularizacao",
     "enfileirar",
     "obter",
+    "registrar_retorno_epec",
     "resultado",
     "simular_retorno",
 ]

@@ -177,14 +177,21 @@ class TestLote:
 
 
 class TestRetorno:
-    def retorno(self, *, cstat_lote: str = "128", cstat_evento: str = "135") -> bytes:
+    def retorno(
+        self,
+        *,
+        cstat_lote: str = "128",
+        cstat_evento: str = "135",
+        chave: str = CHAVE,
+        tp_evento: str = TIPO_EVENTO,
+    ) -> bytes:
         interno = (
             f'<retEnvEvento xmlns="{NS}" versao="1.00"><idLote>1</idLote><tpAmb>2</tpAmb>'
             "<verAplic>AN</verAplic><cOrgao>52</cOrgao>"
             f"<cStat>{cstat_lote}</cStat><xMotivo>Lote processado</xMotivo>"
             f'<retEvento versao="1.00"><infEvento><tpAmb>2</tpAmb><verAplic>AN</verAplic>'
             f"<cOrgao>52</cOrgao><cStat>{cstat_evento}</cStat><xMotivo>Evento registrado</xMotivo>"
-            f"<chNFe>{CHAVE}</chNFe><tpEvento>{TIPO_EVENTO}</tpEvento>"
+            f"<chNFe>{chave}</chNFe><tpEvento>{tp_evento}</tpEvento>"
             "<nSeqEvento>1</nSeqEvento><nProt>152260000000001</nProt>"
             "</infEvento></retEvento></retEnvEvento>"
         )
@@ -199,6 +206,8 @@ class TestRetorno:
         resultado = interpretar_retorno(self.retorno())
         assert resultado.aceito is True
         assert resultado.protocolo == "152260000000001"
+        assert resultado.chave == CHAVE
+        assert resultado.tp_evento == TIPO_EVENTO
 
     def test_573_tambem_aceito(self) -> None:
         assert interpretar_retorno(self.retorno(cstat_evento="573")).aceito is True
@@ -208,6 +217,9 @@ class TestRetorno:
 
     def test_lote_recusado(self) -> None:
         assert interpretar_retorno(self.retorno(cstat_lote="999")).aceito is False
+
+    def test_evento_diferente_de_epec_nao_e_aceito(self) -> None:
+        assert interpretar_retorno(self.retorno(tp_evento="110111")).aceito is False
 
     def test_aceita_elemento_ja_na_raiz(self) -> None:
         """Resposta desenvelopada pelo cliente SOAP chega como `retEnvEvento` na raiz."""
