@@ -280,6 +280,25 @@ async def test_rota_mapeia_conflito_para_codigo_409(monkeypatch) -> None:
     assert erro.value.codigo.value == "CANCELAMENTO_NFCE_CONFLITO"
 
 
+async def test_rota_mapeia_cancelamento_invalido_para_pedido_invalido(monkeypatch) -> None:
+    async def invalido(*args, **kwargs):
+        raise cancelamento_nfce_offline.CancelamentoNfceInvalido("entrada inválida")
+
+    monkeypatch.setattr(nfce, "_exigir_escopo_de_transmissao", lambda tenant: None)
+    monkeypatch.setattr(nfce.cancelamento_nfce_offline, "enfileirar", invalido)
+
+    with pytest.raises(ErroDeCliente) as erro:
+        await nfce.enfileirar_cancelamento_nfce(
+            CHAVE_NFCE,
+            nfce.CancelamentoNfceIn(justificativa=JUSTIFICATIVA),
+            tenant=SimpleNamespace(id=uuid.uuid4(), api_key_prefix="teste"),
+            db=SimpleNamespace(),
+        )
+
+    assert erro.value.codigo.value == "PEDIDO_INVALIDO"
+    assert erro.value.detalhe == "entrada inválida"
+
+
 async def test_servico_cancelamento_rejeita_entradas_invalidas(sessao_db, tenant_id) -> None:
     with pytest.raises(cancelamento_nfce_offline.CancelamentoNfceInvalido):
         await cancelamento_nfce_offline.enfileirar(
