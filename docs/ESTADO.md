@@ -11,12 +11,12 @@ go-live de `docs/ROADMAP.md` e os próximos passos de `docs/RELATORIO-FINAL.md` 
 
 | Métrica | Valor |
 |---|---|
-| Commit | `cf09230` (cf092306f7c4d27334f3dc4f575ec4430803b28d) |
+| Commit | `d9bd297` (d9bd2970f93ac6f8b23d2d804d3a981b22544121) |
 | Data da medição | 2026-12-05 |
-| Testes coletados | 4065 |
-| Rotas na API | 105 |
-| Tabelas ORM | 30 |
-| Migrations | 25 (head `0025`) |
+| Testes coletados | 4078 |
+| Rotas na API | 107 |
+| Tabelas ORM | 31 |
+| Migrations | 27 (head `0027`) |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos

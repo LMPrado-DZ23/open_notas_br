@@ -44,6 +44,21 @@ class StatusFatura(enum.StrEnum):
     CANCELADA = "cancelled"
 
 
+class StatusRegularizacao(enum.StrEnum):
+    """Estado operacional da fila local de NFC-e offline.
+
+    Estes valores não são autorização fiscal. A autorização continua sendo
+    provada somente por protocolo no `FiscalDocument`.
+    """
+
+    PENDENTE = "pending"
+    PROCESSANDO = "processing"
+    SIMULADA = "simulated"
+    NAO_CONSTA = "not_found"
+    REJEITADA = "rejected"
+    ERRO = "error"
+
+
 class TipoDocumento(enum.StrEnum):
     NFSE = "nfse"
     NFE = "nfe"

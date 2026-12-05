@@ -112,7 +112,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | inutilização | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e é documento de consumidor final; não há manifestação |
 | distribuição DF-e | `NOT_STARTED` | `NONE` | `CSC` |  |  |
-| contingência | `IN_PROGRESS` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_qrcode.py`](../tests/test_nfce_qrcode.py) | QR v3 offline local inclui assinatura externa; falta fila de reenvio e regularização por UF |
+| contingência | `IN_PROGRESS` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_regularizacao.py`](../tests/test_nfce_regularizacao.py) | QR v3 offline local e fila idempotente de regularização por tenant têm contrato e testes; reenvio/transmissão e regularização por UF continuam fora do lote |
 | representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) | cupom/DANFE NFC-e gerado a partir do XML |
 | armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | XML assinado persistido em FiscalDocument sem protocolo, pois a rota é local-only |
 | numeração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | reserva por tenant + série + modelo, com chamadas sequenciais sem chave repetida |

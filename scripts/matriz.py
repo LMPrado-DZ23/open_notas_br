@@ -637,8 +637,11 @@ _CELULAS_NFCE = (
         Implementacao.IN_PROGRESS,
         Validacao.TESTED_LOCAL,
         Dependencia.NONE,
-        evidencia="tests/test_nfce_qrcode.py",
-        nota="QR v3 offline local inclui assinatura externa; falta fila de reenvio e regularização por UF",
+        evidencia="tests/test_nfce_regularizacao.py",
+        nota=(
+            "QR v3 offline local e fila idempotente de regularização por tenant têm contrato e testes; "
+            "reenvio/transmissão e regularização por UF continuam fora do lote"
+        ),
     ),
     _c(
         "NFC-e (65)",

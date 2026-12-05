@@ -216,3 +216,29 @@ Aceite: consulta NFC-e modelo65 usa endpoint catalogado e transporte sintético;
 `protNFe` da mesma chave, mantém 217/105 sem autorização, preserva isolamento por tenant/tipo, audita o POST,
 atualiza OpenAPI/estado/matriz e mantém NF-e 55 verde. Nenhuma chamada SEFAZ real, certificado real ou CSC real.
 EVIDENCE: `pytest tests/test_nfe_consulta.py tests/test_nfce_consulta.py` -> passou na venv isolada.
+
+## M1-NFCe-4 — Fila local de regularização offline — 2026-12-05
+
+Estado: ✅ SELF-VERIFIED; escopo [M]/L3; owner Codex; execução consultiva delegada ao DZ23; transmissão oficial proibida.
+Worktree exclusivo `open-notas-nfce-contingencia`, baseado no merge `d9bd2970`.
+
+| ID | Severidade | Arquivo:Linha | Modelo(s) | Problema | Correção planejada | Status |
+|---|---|---|---|---|---|---|
+| NFCE-D1 | ALTO | `app/nfe/contingencia.py:80` | DeepSeek Chat; Gemini 3.8; Qwen4 Max; Codex | QR offline existia, mas não havia intenção persistida de regularização nem isolamento do ciclo operacional | Criar tabela/migração e serviço idempotente por tenant+chave, com estados operacionais separados do `FiscalDocument` | ✅ self-verified |
+| NFCE-D2 | ALTO | `app/api/v1/nfce.py:380` | Qwen4 Max; Codex | Não havia contrato API para enfileirar/consultar a regularização local | Adicionar POST/GET e retorno sintético explicitamente não fiscal, sem transporte | ✅ self-verified |
+
+Aceite: NFC-e modelo65 com `tpEmis=9` pode ser enfileirada uma vez por tenant/chave; chave NF-e,
+nota online, tenant alheio e fila inexistente são recusados; retornos sintéticos 100/150 nunca gravam
+protocolo/XML autorizado; estados 105/217/225 são distintos; migração reproduz os modelos; OpenAPI,
+Postman, matriz e estado atualizados; todos os gates verdes. Nenhuma rede SEFAZ, certificado real ou CSC real.
+
+EVIDENCE: `pytest tests/test_nfce_regularizacao.py` -> 13 passed; `alembic upgrade head` + `alembic check` -> migration 0027 aplicada,
+sem drift; `python -m scripts.check_ci` -> todas as checagens rápidas passaram; suíte integral -> 4078 passed,
+6 warnings, cobertura 100.00%, exit 0. CI remoto do PR ainda pendente.
+
+Delegação DZ23:
+
+- DeepSeek Chat `aff11546-a8a1-4e47-a327-2ab7ea563a08`: proposta backend concreta; não editou arquivos.
+- Gemini 3.8 Flash `bc7b3557-53d5-48bd-97d4-dfc25e9251c1`: resposta truncada, não usada como evidência.
+- Qwen4 Max `12d4e0fc-875f-4779-9461-b1d434e6bfbf`: matriz QA e divergências de estados; não editou arquivos.
+- Z.ai GLM 5.3 `0a19aaa0-f61e-47a5-b910-e46636e35566`: saída `#`, descartada.

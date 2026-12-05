@@ -17,6 +17,7 @@ from app.db.models.enums import (
     StatusApuracao,
     StatusFatura,
     StatusLote,
+    StatusRegularizacao,
     StatusTenant,
     StatusWebhook,
     TipoDocumento,
@@ -30,6 +31,7 @@ from app.db.models.invoice import (
     NfeManifestacao,
 )
 from app.db.models.municipio import MunicipioNFSe
+from app.db.models.nfce_regularizacao import NfceRegularizacao
 from app.db.models.numeracao import NumeracaoNFe
 from app.db.models.ops import BatchJob, TaxAssessment, WebhookDelivery
 from app.db.models.procuracao import Procuracao
@@ -58,6 +60,7 @@ __all__ = [
     "InvoiceEvent",
     "ItemDLQ",
     "MunicipioNFSe",
+    "NfceRegularizacao",
     "NfeEventoRTC",
     "NfeManifestacao",
     "NumeracaoNFe",
@@ -70,6 +73,7 @@ __all__ = [
     "StatusApuracao",
     "StatusFatura",
     "StatusLote",
+    "StatusRegularizacao",
     "StatusTenant",
     "StatusWebhook",
     "TaxAssessment",
