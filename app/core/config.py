@@ -260,5 +260,5 @@ def validar_ambiente_de_execucao(conf: Settings) -> None:
     if conf.environment == "production" and conf.simulacao_fiscal_habilitada:
         raise ValueError(
             "SIMULACAO_FISCAL_HABILITADA=true não é permitido com ENVIRONMENT=production. "
-            "Retornos sintéticos não podem ser habilitados em produção."
+            "Retornos fiscais sintéticos não podem ser habilitados em produção."
         )

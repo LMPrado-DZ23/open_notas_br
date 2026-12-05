@@ -46,6 +46,8 @@ class CodigoErro(StrEnum):
     NFE_REFORMA_SEM_FONTE = "NFE_REFORMA_SEM_FONTE"
     #: Pedido de transmissão de NF-e/CT-e/MDF-e: estes documentos geram e assinam, não transmitem.
     TRANSMISSAO_NAO_DISPONIVEL = "TRANSMISSAO_NAO_DISPONIVEL"
+    #: Retorno fiscal sintético bloqueado fora do ambiente de teste/homologação controlado.
+    SIMULACAO_FISCAL_DESABILITADA = "SIMULACAO_FISCAL_DESABILITADA"
     #: Procuração / certificado de terceiro — bloqueado pelo ADR 0005 (o modelo não guarda CNPJ do
     #: emitente separado do certificado).
     REPRESENTACAO_BLOQUEADA = "REPRESENTACAO_BLOQUEADA"
@@ -139,6 +141,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "use a rota de geração e transmita pelo seu próprio meio; transmissão exige credenciamento "
             "do emitente na UF"
         ),
+    ),
+    CodigoErro.SIMULACAO_FISCAL_DESABILITADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=403,
+        titulo="Simulação fiscal desabilitada",
+        mensagem="retornos fiscais sintéticos estão desabilitados neste ambiente",
+        proxima_acao="habilite SIMULACAO_FISCAL_HABILITADA somente em ambiente não produtivo controlado",
     ),
     CodigoErro.REPRESENTACAO_BLOQUEADA: Definicao(
         origem=OrigemErro.VALIDACAO,
