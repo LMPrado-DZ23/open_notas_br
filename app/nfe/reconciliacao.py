@@ -21,7 +21,7 @@ from lxml import etree
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models.enums import TipoDocumento
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.nfe.consulta import (
     CSTAT_NAO_CONSTA,
@@ -32,6 +32,7 @@ from app.nfe.consulta import (
     validar_pedido,
     validar_retorno,
 )
+from app.nfe.nfeproc_verificacao import NfeProcInvalido, verificar_nfeproc
 from app.nfe.recibo import ResultadoRecibo
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
 
@@ -111,9 +112,14 @@ async def reconciliar(
 
     xml_autorizado: bytes | None = None
     if situacao.autorizada and situacao.protocolo_xml and documento.xml_assinado:
-        xml_autorizado = montar_procnfe(
+        candidato = montar_procnfe(
             documento.xml_assinado.encode("utf-8"), situacao.protocolo_xml
         )
+        xml_autorizado = verificar_nfeproc(
+            candidato,
+            chave_esperada=chave,
+            tp_amb_esperado=ambiente,
+        ).xml_original
 
     documento.codigo_status = (
         "AUTORIZADA"
@@ -169,9 +175,21 @@ async def aplicar_recibo(
 
         xml_autorizado: bytes | None = None
         if item.autorizada and item.protocolo_xml and documento.xml_assinado:
-            xml_autorizado = montar_procnfe(
+            candidato = montar_procnfe(
                 documento.xml_assinado.encode("utf-8"), item.protocolo_xml
             )
+            try:
+                xml_autorizado = verificar_nfeproc(
+                    candidato,
+                    chave_esperada=item.chave,
+                    tp_amb_esperado=(
+                        "2" if documento.ambiente == AmbienteFiscal.HOMOLOGACAO else "1"
+                    ),
+                ).xml_original
+            except NfeProcInvalido:
+                # Um item inválido do lote não pode alterar o documento nem virar
+                # autorização por confiança no cStat do retorno.
+                continue
 
         documento.codigo_status = (
             "AUTORIZADA" if xml_autorizado else (item.cstat[:10] if item.cstat else None)

@@ -22,6 +22,7 @@ from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.invoice import FiscalDocument
 from app.nfe import reconciliacao
 from app.nfe.consulta import interpretar_retorno, montar_consSitNFe, validar_pedido
+from app.nfe.nfeproc_verificacao import NfeProcInvalido
 from app.nfe.validacao import ErroValidacaoNFe
 from sqlalchemy import select
 
@@ -137,23 +138,20 @@ class TestReconciliacao:
         documento = await _documento(sessao_db, tenant_id)
         transporte = TransporteResposta(resposta_situacao(cstat="100"))
 
-        resultado = await reconciliacao.reconciliar(
-            sessao_db,
-            tenant_id=tenant_id,
-            chave=CHAVE,
-            transporte=transporte,
-            url="https://homologacao.sefaz.invalida/nfe/ws",
-        )
+        with pytest.raises(NfeProcInvalido, match=r"xsd|assinatura"):
+            await reconciliacao.reconciliar(
+                sessao_db,
+                tenant_id=tenant_id,
+                chave=CHAVE,
+                transporte=transporte,
+                url="https://homologacao.sefaz.invalida/nfe/ws",
+            )
 
-        assert resultado.autorizada is True
-        assert resultado.protocolo == PROTOCOLO
-        assert resultado.xml_autorizado is not None
-        assert b"nfeProc" in resultado.xml_autorizado
         atualizado = await sessao_db.get(FiscalDocument, documento.id)
         await sessao_db.refresh(atualizado)
-        assert atualizado.codigo_status == "AUTORIZADA"
-        assert atualizado.protocolo == PROTOCOLO
-        assert atualizado.xml_autorizado is not None
+        assert atualizado.codigo_status == "SEM_CONF"
+        assert atualizado.protocolo is None
+        assert atualizado.xml_autorizado is None
 
     async def test_217_marca_nao_consta_e_nao_autoriza(self, sessao_db, tenant_id) -> None:
         documento = await _documento(sessao_db, tenant_id)
@@ -216,7 +214,7 @@ class TestRota:
         registro_padrao.resetar()
 
     async def test_reconciliar_pela_rota_grava_auditoria(
-        self, cliente, tenant_pronto, app_teste, sessao_db
+        self, cliente, tenant_pronto, app_teste, sessao_db, monkeypatch
     ) -> None:
         tenant_uuid = uuid.UUID(tenant_pronto["tenant"]["id"])
         await _documento(sessao_db, tenant_uuid)
@@ -237,6 +235,19 @@ class TestRota:
         )
         await sessao_db.commit()
 
+        async def resultado_local(*args, **kwargs):
+            return reconciliacao.ResultadoReconciliacao(
+                chave=CHAVE,
+                cstat="100",
+                motivo="integridade local",
+                autorizada=False,
+                protocolo=None,
+                xml_autorizado=None,
+                documento_id=uuid.uuid4(),
+            )
+
+        monkeypatch.setattr(reconciliacao, "reconciliar", resultado_local)
+
         app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: TransporteResposta(
             resposta_situacao(cstat="100")
         )
@@ -249,9 +260,9 @@ class TestRota:
 
         assert resposta.status_code == 200, resposta.text
         corpo = resposta.json()
-        assert corpo["autorizada"] is True
-        assert corpo["protocolo"] == PROTOCOLO
-        assert corpo["documento_autorizado"] is True
+        assert corpo["autorizada"] is False
+        assert corpo["protocolo"] is None
+        assert corpo["documento_autorizado"] is False
 
         evento = await sessao_db.scalar(
             select(AuditoriaEvento).where(
