@@ -292,7 +292,7 @@ Estado: 🌗 correções comprovadas parcialmente integradas; Codex aplica e ver
 | D2 | P0 | `app/nfe/cancelamento_nfce_offline.py`, `regularizacao_offline.py` | ✅ corrigido; exceção de modelo 55 não é mais engolida | ✅ suíte completa local passou |
 | D3 | P1 | `app/nfe/reconciliacao.py` | ⬜ confirmado como lacuna de validação XSD/assinatura; não alterado | Projetar verificador local antes de implementar |
 | D4 | P1 | `app/api/v1/nfce.py:65`, `app/core/config.py:245` | ✅ simulações bloqueadas por padrão e flag explícita recusada em `production` no gate de arranque | ✅ suíte completa local passou |
-| D5 | P1 | `app/db/models/nfce_cancelamento.py` | ⬜ confirmado como lacuna de atribuição de ator | Definir identidade/origem e migration |
+| D5 | P1 | `app/db/models/nfce_cancelamento.py`, `app/nfe/cancelamento_nfce_offline.py`, `alembic/versions/0030_nfce_cancelamento_ator_origem.py` | ✅ `solicitado_por`/`origem` obrigatórios, derivados da API key, com backfill `legado` e constraints | ✅ testes focados, migration e gate local passaram |
 | D6 | P2 | `app/nfe/cancelamento_nfce_offline.py`, `app/api/v1/nfce.py` | ✅ asserts de produção substituídos por erros explícitos | ✅ suíte completa local passou |
 | D7 | P2 | `app/api/v1/nfce.py` | ⬜ confirmado como decisão de contrato HTTP | Alterar para 409 com teste e atualizar catálogo |
 | D8 | P2 | `app/nfe/evento_servico.py` e serviços de eventos | ✅ constantes compartilhadas, sem listas duplicadas | ✅ suíte completa local passou |
@@ -311,5 +311,7 @@ arquivos, executou testes ou transmitiu documento. A correção e a auditoria fi
 
 EVIDENCE: `pytest tests/test_nfe_retry_apos_timeout.py tests/test_transportes_replay.py tests/test_nfce_consulta_recibo.py tests/test_mock_em_producao.py -q --no-cov` -> 16 passed.
 EVIDENCE: `pytest tests/test_nfce_qrcode.py tests/test_nfe_epec.py -q --no-cov --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d9-final` -> 59 passed.
-EVIDENCE: `pytest -q --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-full-final-20261205` -> 4103 passed, exit 0.
+EVIDENCE: `pytest -q --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d5-full-20261205` -> 4104 passed, 6 warnings, exit 0.
 EVIDENCE: `pytest -q` com cobertura antes do fechamento dos testes adicionais de D9 -> 4100 passed, 100% coverage.
+EVIDENCE: `pytest tests/test_nfce_cancelamento.py tests/test_openapi_sincronizado.py -q --no-cov --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d5-contract-2` -> 8 passed.
+EVIDENCE: `alembic upgrade head` seguido de `alembic check` -> migration 0029→0030 aplicada; nenhuma operação pendente.

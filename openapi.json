@@ -8509,6 +8509,14 @@
             "type": "string",
             "title": "Justificativa"
           },
+          "solicitado_por": {
+            "type": "string",
+            "title": "Solicitado Por"
+          },
+          "origem": {
+            "type": "string",
+            "title": "Origem"
+          },
           "status": {
             "$ref": "#/components/schemas/StatusCancelamentoNfce"
           },
@@ -8558,6 +8566,8 @@
         "required": [
           "chave",
           "justificativa",
+          "solicitado_por",
+          "origem",
           "status",
           "simulada"
         ],

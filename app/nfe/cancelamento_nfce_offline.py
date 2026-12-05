@@ -35,10 +35,15 @@ class ConflitoCancelamento(ValueError):
     """A mesma chave já foi registrada com outra justificativa."""
 
 
+ORIGENS_SOLICITACAO = frozenset({"api_key", "usuario", "interno", "legado"})
+
+
 @dataclass(frozen=True, slots=True)
 class ResultadoCancelamento:
     chave: str
     justificativa: str
+    solicitado_por: str
+    origem: str
     status: StatusCancelamentoNfce
     cstat: str
     motivo: str | None
@@ -71,6 +76,16 @@ def _validar_justificativa(justificativa: str) -> str:
     return texto
 
 
+def _validar_proveniencia(solicitado_por: str, origem: str) -> tuple[str, str]:
+    ator = solicitado_por.strip()
+    if not ator or len(ator) > 120:
+        raise CancelamentoNfceInvalido("solicitado_por deve ser um identificador não vazio")
+    origem_normalizada = origem.strip().lower()
+    if origem_normalizada not in ORIGENS_SOLICITACAO:
+        raise CancelamentoNfceInvalido("origem de cancelamento inválida")
+    return ator, origem_normalizada
+
+
 async def obter(
     sessao: AsyncSession, *, tenant_id: uuid.UUID, chave: str
 ) -> NfceCancelamento | None:
@@ -89,10 +104,13 @@ async def enfileirar(
     tenant_id: uuid.UUID,
     chave: str,
     justificativa: str,
+    solicitado_por: str,
+    origem: str,
 ) -> NfceCancelamento:
     """Cria ou devolve a mesma intenção, sem transporte ou certificado."""
     chave = _validar_chave(chave)
     texto = _validar_justificativa(justificativa)
+    ator, origem_normalizada = _validar_proveniencia(solicitado_por, origem)
     documento = await sessao.scalar(
         select(FiscalDocument).where(
             FiscalDocument.tenant_id == tenant_id,
@@ -114,6 +132,8 @@ async def enfileirar(
             fiscal_document_id=documento.id,
             chave=chave,
             justificativa=texto,
+            solicitado_por=ator,
+            origem=origem_normalizada,
             ambiente=documento.ambiente,
             status=StatusCancelamentoNfce.PENDENTE,
         )
@@ -168,6 +188,8 @@ def resultado(linha: NfceCancelamento) -> ResultadoCancelamento:
     return ResultadoCancelamento(
         chave=linha.chave,
         justificativa=linha.justificativa,
+        solicitado_por=linha.solicitado_por,
+        origem=linha.origem,
         status=linha.status,
         cstat=linha.ultimo_cstat or "",
         motivo=linha.ultimo_motivo,

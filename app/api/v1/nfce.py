@@ -103,6 +103,8 @@ class CancelamentoNfceOut(BaseModel):
 
     chave: str = Field(min_length=44, max_length=44)
     justificativa: str
+    solicitado_por: str
+    origem: str
     status: StatusCancelamentoNfce
     cstat: str = ""
     motivo: str | None = None
@@ -159,6 +161,8 @@ def _cancelamento_out(linha: cancelamento_nfce_offline.NfceCancelamento) -> Canc
     return CancelamentoNfceOut(
         chave=resultado.chave,
         justificativa=resultado.justificativa,
+        solicitado_por=resultado.solicitado_por,
+        origem=resultado.origem,
         status=resultado.status,
         cstat=resultado.cstat,
         motivo=resultado.motivo,
@@ -566,6 +570,8 @@ async def enfileirar_cancelamento_nfce(
             tenant_id=tenant.id,
             chave=chave,
             justificativa=pedido.justificativa,
+            solicitado_por=tenant.api_key_prefix,
+            origem="api_key",
         )
     except cancelamento_nfce_offline.DocumentoNaoEncontrado as exc:
         raise ErroDeCliente(CodigoErro.DOCUMENTO_NAO_ENCONTRADO, detalhe=str(exc)) from exc
