@@ -3,7 +3,7 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfce-recibo`, baseada em `7f35408`.
+> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfce-cancelamento-ator`, baseada em `33c534b`.
 
 ## 1. Fase atual
 
@@ -21,25 +21,33 @@
 
 ### Auditoria DSH D1–D9 — estado verificável
 
-- D1, D2, D4, D6, D8 e D9 foram corrigidos ou comprovados nesta branch; D3, D5 e D7 permanecem fatias separadas.
+- D1, D2, D4, D5, D6, D8 e D9 foram corrigidos ou comprovados nesta branch; D3 e D7 permanecem fatias separadas.
 - D4 também possui bloqueio no gate de arranque: `production` com `simulacao_fiscal_habilitada=True` é recusado.
 - A auditoria independente adicionou D10–D12; os patches de retry/replay foram aplicados e passaram nos testes focados.
   EVIDENCE: `pytest tests/test_nfe_retry_apos_timeout.py tests/test_transportes_replay.py tests/test_nfce_consulta_recibo.py tests/test_mock_em_producao.py -q --no-cov` -> 16 passed.
 - O DZ23 forneceu pareceres estáticos. Nenhum subagente editou arquivos, executou testes ou chamou SEFAZ.
 - A suíte focada de tempo/eventos/NFC-e passou com 139 testes; os testes de fronteira D9 passaram com 59 casos;
-  a suíte completa local passou com 4103 testes; uma execução anterior com cobertura registrou 100%.
+  a suíte completa local atual passou com 4104 testes; uma execução anterior com cobertura registrou 100%.
   O gate de qualidade também passou.
-  EVIDENCE: `pytest -q --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-full-final-20261205` -> 4103 passed, 6 warnings, exit 0.
+  EVIDENCE: `pytest -q --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d5-full-20261205` -> 4104 passed, 6 warnings, exit 0.
   EVIDENCE: execução completa com cobertura anterior -> 4100 passed, 100% coverage.
   EVIDENCE: `python -m scripts.check_ci` -> todas as checagens passaram.
 
-### Próxima fatia — M1-NFCe-5 — intenção local de cancelamento
+- D5 agora persiste `solicitado_por` e `origem` na intenção `nfce_cancelamentos`; a rota deriva ambos da API key autenticada,
+  o corpo não pode forjar a autoria, e linhas históricas recebem a marca explícita `legado`.
+  EVIDENCE: `pytest tests/test_nfce_cancelamento.py tests/test_openapi_sincronizado.py -q --no-cov --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d5-contract-2` -> 8 passed.
+  EVIDENCE: `alembic upgrade head` + `alembic check` -> 0029→0030 aplicada; nenhuma operação pendente.
+- DeepSeek Chat entregou plano backend válido; Gemini Flash entregou contraprova de segurança. DeepSeek Flash teve resposta inválida
+  nesta chamada e não foi contado como evidência; nenhum agente editou arquivos ou transmitiu documentos.
+
+### Próxima fatia — M1-NFCe-5 — reconciliação segura e contrato de conflito
 
 - O cancelamento NFC-e foi separado do evento NF-e 55: a rota local exige documento modelo 65 com protocolo,
   persiste uma intenção idempotente por tenant/chave e oferece retorno sintético sem transporte.
 - O MOC 7.0 §4.9 registra o evento 110111, `nProt` e `xJust` de 15–255; o CSC permanece restrito ao QR Code.
   A integração oficial, assinatura/envio e homologação não fazem parte desta execução.
-- EVIDENCE: `tests/test_nfce_cancelamento.py` -> testes focados da intenção e simulação; gate completo pendente.
+- EVIDENCE: `tests/test_nfce_cancelamento.py` -> 7 testes focados da intenção e simulação; gate local de contrato passou.
+- Próximos itens independentes: D3 (XSD/assinatura e vínculo `protNFe/chNFe`) e D7 (conflito HTTP 409).
 
 ### Checkpoint atual — M1-NFCe-4 — 2026-12-05
 

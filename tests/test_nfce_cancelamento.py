@@ -8,6 +8,7 @@ import pytest
 from app.db.models.enums import StatusCancelamentoNfce, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.nfce_cancelamento import NfceCancelamento
+from app.db.models.tenant import Tenant
 from app.nfe import cancelamento_nfce_offline
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -44,7 +45,11 @@ async def test_enfileira_cancelamento_nfce_idempotente(cliente, tenant_pronto, s
 
     primeira = await cliente.post(
         f"/v1/nfce/{chave}/cancelamento",
-        json={"justificativa": JUSTIFICATIVA},
+        json={
+            "justificativa": JUSTIFICATIVA,
+            "solicitado_por": "ator-forjado",
+            "origem": "interno",
+        },
         headers=tenant_pronto["cabecalho"],
     )
     segunda = await cliente.post(
@@ -57,9 +62,15 @@ async def test_enfileira_cancelamento_nfce_idempotente(cliente, tenant_pronto, s
     assert segunda.status_code == 200, segunda.text
     assert primeira.json()["status"] == StatusCancelamentoNfce.PENDENTE.value
     assert primeira.json()["justificativa"] == JUSTIFICATIVA
+    tenant_atual = await sessao_db.get(Tenant, uuid.UUID(tenant_pronto["tenant"]["id"]))
+    assert tenant_atual is not None
+    assert primeira.json()["solicitado_por"] == tenant_atual.api_key_prefix
+    assert primeira.json()["origem"] == "api_key"
     assert primeira.json()["autorizada"] is False
     assert primeira.json()["protocolo"] is None
     assert segunda.json()["chave"] == chave
+    assert segunda.json()["solicitado_por"] == tenant_atual.api_key_prefix
+    assert segunda.json()["origem"] == "api_key"
     assert (
         await sessao_db.scalar(
             select(func.count())
@@ -236,6 +247,8 @@ async def test_cancelamento_rejeita_justificativa_diferente_e_fk_cruzada(
             fiscal_document_id=documento.id,
             chave="9" * 44,
             justificativa=JUSTIFICATIVA,
+            solicitado_por="teste",
+            origem="interno",
             ambiente=documento.ambiente,
             status=StatusCancelamentoNfce.PENDENTE,
         )
@@ -248,15 +261,30 @@ async def test_cancelamento_rejeita_justificativa_diferente_e_fk_cruzada(
 async def test_servico_cancelamento_rejeita_entradas_invalidas(sessao_db, tenant_id) -> None:
     with pytest.raises(cancelamento_nfce_offline.CancelamentoNfceInvalido):
         await cancelamento_nfce_offline.enfileirar(
-            sessao_db, tenant_id=tenant_id, chave=CHAVE_NFE, justificativa=JUSTIFICATIVA
+            sessao_db,
+            tenant_id=tenant_id,
+            chave=CHAVE_NFE,
+            justificativa=JUSTIFICATIVA,
+            solicitado_por="teste",
+            origem="interno",
         )
     with pytest.raises(cancelamento_nfce_offline.CancelamentoNfceInvalido):
         await cancelamento_nfce_offline.enfileirar(
-            sessao_db, tenant_id=tenant_id, chave="invalida", justificativa=JUSTIFICATIVA
+            sessao_db,
+            tenant_id=tenant_id,
+            chave="invalida",
+            justificativa=JUSTIFICATIVA,
+            solicitado_por="teste",
+            origem="interno",
         )
     with pytest.raises(cancelamento_nfce_offline.CancelamentoNfceInvalido):
         await cancelamento_nfce_offline.enfileirar(
-            sessao_db, tenant_id=tenant_id, chave=CHAVE_NFCE, justificativa=" " * 20
+            sessao_db,
+            tenant_id=tenant_id,
+            chave=CHAVE_NFCE,
+            justificativa=" " * 20,
+            solicitado_por="teste",
+            origem="interno",
         )
     with pytest.raises(cancelamento_nfce_offline.CancelamentoNfceInvalido):
         await cancelamento_nfce_offline.simular_retorno(
@@ -265,7 +293,12 @@ async def test_servico_cancelamento_rejeita_entradas_invalidas(sessao_db, tenant
 
     with pytest.raises(cancelamento_nfce_offline.DocumentoNaoEncontrado):
         await cancelamento_nfce_offline.enfileirar(
-            sessao_db, tenant_id=tenant_id, chave=CHAVE_NFCE, justificativa=JUSTIFICATIVA
+            sessao_db,
+            tenant_id=tenant_id,
+            chave=CHAVE_NFCE,
+            justificativa=JUSTIFICATIVA,
+            solicitado_por="teste",
+            origem="interno",
         )
 
     cancelado = FiscalDocument(
@@ -280,5 +313,31 @@ async def test_servico_cancelamento_rejeita_entradas_invalidas(sessao_db, tenant
     await sessao_db.commit()
     with pytest.raises(cancelamento_nfce_offline.DocumentoNaoCancelavel):
         await cancelamento_nfce_offline.enfileirar(
-            sessao_db, tenant_id=tenant_id, chave=CHAVE_NFCE, justificativa=JUSTIFICATIVA
+            sessao_db,
+            tenant_id=tenant_id,
+            chave=CHAVE_NFCE,
+            justificativa=JUSTIFICATIVA,
+            solicitado_por="teste",
+            origem="interno",
+        )
+
+
+async def test_servico_cancelamento_exige_proveniencia_valida(sessao_db, tenant_id) -> None:
+    with pytest.raises(cancelamento_nfce_offline.CancelamentoNfceInvalido):
+        await cancelamento_nfce_offline.enfileirar(
+            sessao_db,
+            tenant_id=tenant_id,
+            chave=CHAVE_NFCE,
+            justificativa=JUSTIFICATIVA,
+            solicitado_por=" ",
+            origem="interno",
+        )
+    with pytest.raises(cancelamento_nfce_offline.CancelamentoNfceInvalido):
+        await cancelamento_nfce_offline.enfileirar(
+            sessao_db,
+            tenant_id=tenant_id,
+            chave=CHAVE_NFCE,
+            justificativa=JUSTIFICATIVA,
+            solicitado_por="teste",
+            origem="x-api-key-crua",
         )
