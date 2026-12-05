@@ -2042,6 +2042,115 @@
           }
         },
         {
+          "name": "Enfileira intenção local de cancelamento NFC-e, sem transmissão",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfce/{chave}/cancelamento",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfce",
+                "{chave}",
+                "cancelamento"
+              ]
+            },
+            "description": "Registra a intenção sobre uma NFC-e já autorizada, sem abrir transporte.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"justificativa\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Consulta a intenção local de cancelamento NFC-e",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfce/{chave}/cancelamento",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfce",
+                "{chave}",
+                "cancelamento"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Registra retorno sintético do cancelamento NFC-e, sem autorização fiscal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfce/{chave}/cancelamento/simular",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfce",
+                "{chave}",
+                "cancelamento",
+                "simular"
+              ]
+            },
+            "description": "Endpoint de teste: nunca grava protocolo nem marca FiscalDocument como cancelado.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cstat\": \"\",\n  \"motivo\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Reconcilia NFC-e sem confirmação: consulta a chave e grava o veredito",
           "request": {
             "method": "POST",

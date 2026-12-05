@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT"
     },
-    "version": "0.6.0"
+    "version": "0.2.0"
   },
   "paths": {
     "/health/live": {
@@ -4067,6 +4067,206 @@
         }
       }
     },
+    "/v1/nfce/{chave}/cancelamento": {
+      "post": {
+        "tags": [
+          "nfce"
+        ],
+        "summary": "Enfileira intenção local de cancelamento NFC-e, sem transmissão",
+        "description": "Registra a intenção sobre uma NFC-e já autorizada, sem abrir transporte.",
+        "operationId": "enfileirar_cancelamento_nfce_v1_nfce__chave__cancelamento_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelamentoNfceIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelamentoNfceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "nfce"
+        ],
+        "summary": "Consulta a intenção local de cancelamento NFC-e",
+        "operationId": "consultar_cancelamento_nfce_v1_nfce__chave__cancelamento_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelamentoNfceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfce/{chave}/cancelamento/simular": {
+      "post": {
+        "tags": [
+          "nfce"
+        ],
+        "summary": "Registra retorno sintético do cancelamento NFC-e, sem autorização fiscal",
+        "description": "Endpoint de teste: nunca grava protocolo nem marca FiscalDocument como cancelado.",
+        "operationId": "simular_cancelamento_nfce_v1_nfce__chave__cancelamento_simular_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelamentoNfceSimuladaIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelamentoNfceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfce/{chave}/situacao": {
       "get": {
         "tags": [
@@ -8080,6 +8280,115 @@
           "fonte_modo"
         ],
         "title": "CalculoOut"
+      },
+      "CancelamentoNfceIn": {
+        "properties": {
+          "justificativa": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 15,
+            "title": "Justificativa",
+            "description": "15 a 255 caracteres (MOC 7.0 §4.9.1); apenas intenção local"
+          }
+        },
+        "type": "object",
+        "required": [
+          "justificativa"
+        ],
+        "title": "CancelamentoNfceIn"
+      },
+      "CancelamentoNfceOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "maxLength": 44,
+            "minLength": 44,
+            "title": "Chave"
+          },
+          "justificativa": {
+            "type": "string",
+            "title": "Justificativa"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StatusCancelamentoNfce"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat",
+            "default": ""
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "simulada": {
+            "type": "boolean",
+            "title": "Simulada"
+          },
+          "aceito_sinteticamente": {
+            "type": "boolean",
+            "title": "Aceito Sinteticamente",
+            "default": false
+          },
+          "autorizada": {
+            "type": "boolean",
+            "title": "Autorizada",
+            "default": false
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "justificativa",
+          "status",
+          "simulada"
+        ],
+        "title": "CancelamentoNfceOut",
+        "description": "Estado local; nunca afirma cancelamento aceito pela SEFAZ."
+      },
+      "CancelamentoNfceSimuladaIn": {
+        "properties": {
+          "cstat": {
+            "type": "string",
+            "pattern": "^\\d{3}$",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cstat"
+        ],
+        "title": "CancelamentoNfceSimuladaIn"
       },
       "CancelamentoOut": {
         "properties": {
@@ -12595,6 +12904,16 @@
           "failed"
         ],
         "title": "StatusApuracao"
+      },
+      "StatusCancelamentoNfce": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "simulated_accepted",
+          "simulated_rejected"
+        ],
+        "title": "StatusCancelamentoNfce",
+        "description": "Estado da intenção local de cancelamento NFC-e.\n\nEstes valores descrevem somente a simulação local. Nenhum deles equivale a\num evento aceito pela SEFAZ; isso exige prova oficial persistida no evento."
       },
       "StatusFatura": {
         "type": "string",

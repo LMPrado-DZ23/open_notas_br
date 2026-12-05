@@ -59,6 +59,18 @@ class StatusRegularizacao(enum.StrEnum):
     ERRO = "error"
 
 
+class StatusCancelamentoNfce(enum.StrEnum):
+    """Estado da intenção local de cancelamento NFC-e.
+
+    Estes valores descrevem somente a simulação local. Nenhum deles equivale a
+    um evento aceito pela SEFAZ; isso exige prova oficial persistida no evento.
+    """
+
+    PENDENTE = "pending"
+    SIMULADO_ACEITO = "simulated_accepted"
+    SIMULADO_RECUSADO = "simulated_rejected"
+
+
 class TipoDocumento(enum.StrEnum):
     NFSE = "nfse"
     NFE = "nfe"
