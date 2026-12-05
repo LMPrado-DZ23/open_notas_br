@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Header
+from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,12 +32,12 @@ from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorI
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
+from app.db.models.enums import AmbienteFiscal, StatusFatura, StatusRegularizacao, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
-from app.nfe import numeracao, reconciliacao
+from app.nfe import numeracao, reconciliacao, regularizacao_offline
 from app.nfe import servico as emissao
 from app.nfe.consulta import montar_consSitNFe, validar_pedido
 from app.nfe.pedido import NfeGeradaOut, PedidoNfceIn, gerar_nfce_assinado
@@ -45,6 +46,38 @@ from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
 router = APIRouter(prefix="/nfce", tags=["nfce"])
 
 MODELO_NFCE = "65"
+
+
+class RegularizacaoOut(BaseModel):
+    """Estado operacional; nunca afirma autorização fiscal."""
+
+    chave: str = Field(min_length=44, max_length=44)
+    status: StatusRegularizacao
+    cstat: str = ""
+    motivo: str | None = None
+    tentativas: int = Field(ge=0)
+    simulada: bool
+    autorizada: bool = False
+    protocolo: str | None = None
+
+
+class RegularizacaoSimuladaIn(BaseModel):
+    cstat: str = Field(pattern=r"^\d{3}$")
+    motivo: str | None = Field(default=None, max_length=500)
+
+
+def _regularizacao_out(linha: regularizacao_offline.NfceRegularizacao) -> RegularizacaoOut:
+    resultado = regularizacao_offline.resultado(linha)
+    return RegularizacaoOut(
+        chave=resultado.chave,
+        status=resultado.status,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        tentativas=resultado.tentativas,
+        simulada=resultado.simulada,
+        autorizada=resultado.autorizada,
+        protocolo=resultado.protocolo,
+    )
 
 
 async def _url_do_autorizador_nfce(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) -> str:
@@ -326,6 +359,83 @@ async def gerar_nfce_assinada(
     # esta rota não autoriza nem transmite; o documento permanece sem status fiscal.
     await db.commit()
     return NfeGeradaOut(chave=chave, xml=xml, assinado=True, transmitido=False)
+
+
+@router.post(
+    "/{chave}/regularizacao",
+    response_model=RegularizacaoOut,
+    summary="Enfileira NFC-e offline para regularização local, sem transmissão",
+)
+async def enfileirar_regularizacao_nfce(
+    chave: str,
+    uf: str,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> RegularizacaoOut:
+    """Registra a intenção de regularização, sem abrir transporte ou certificado."""
+    _exigir_escopo_de_transmissao(tenant)
+    chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
+    try:
+        linha = await regularizacao_offline.enfileirar(db, tenant_id=tenant.id, chave=chave, uf=uf)
+    except regularizacao_offline.DocumentoNaoElegivel as exc:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe=str(exc),
+        ) from exc
+    except regularizacao_offline.RegularizacaoInvalida as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    return _regularizacao_out(linha)
+
+
+@router.get(
+    "/{chave}/regularizacao",
+    response_model=RegularizacaoOut,
+    summary="Consulta o estado local da regularização NFC-e",
+)
+async def consultar_regularizacao_nfce(
+    chave: str,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> RegularizacaoOut:
+    chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
+    linha = await regularizacao_offline.obter(db, tenant_id=tenant.id, chave=chave)
+    if linha is None:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe="não existe regularização desta NFC-e para o tenant",
+        )
+    return _regularizacao_out(linha)
+
+
+@router.post(
+    "/{chave}/regularizacao/simular",
+    response_model=RegularizacaoOut,
+    summary="Registra retorno sintético da regularização, sem autorização fiscal",
+)
+async def simular_regularizacao_nfce(
+    chave: str,
+    pedido: RegularizacaoSimuladaIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> RegularizacaoOut:
+    """Endpoint de teste de integração: nunca grava protocolo no documento."""
+    _exigir_escopo_de_transmissao(tenant)
+    chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
+    try:
+        await regularizacao_offline.simular_retorno(
+            db,
+            tenant_id=tenant.id,
+            chave=chave,
+            cstat=pedido.cstat,
+            motivo=pedido.motivo,
+        )
+    except regularizacao_offline.DocumentoNaoElegivel as exc:
+        raise ErroDeCliente(CodigoErro.DOCUMENTO_NAO_ENCONTRADO, detalhe=str(exc)) from exc
+    except regularizacao_offline.RegularizacaoInvalida as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    linha = await regularizacao_offline.obter(db, tenant_id=tenant.id, chave=chave)
+    assert linha is not None  # simular_retorno acabou de persistir a linha
+    return _regularizacao_out(linha)
 
 
 @router.get(

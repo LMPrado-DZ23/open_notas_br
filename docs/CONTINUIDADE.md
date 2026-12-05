@@ -3,11 +3,29 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfce-reconciliacao`, baseada em `cf092306`.
+> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfce-contingencia`, baseada em `d9bd2970`.
 
 ## 1. Fase atual
 
-### Checkpoint atual — M1-NFCe-3 — 2026-12-05
+### Checkpoint atual — M1-NFCe-4 — 2026-12-05
+
+- A fila local `nfce_regularizacoes` agora registra a intenção de regularização de NFC-e modelo 65 emitida
+  offline (`tpEmis=9`), com estados operacionais separados da prova fiscal em `FiscalDocument`.
+  EVIDENCE: `tests/test_nfce_regularizacao.py` -> 13 testes focados passaram.
+- O contrato expõe `POST/GET /v1/nfce/{chave}/regularizacao` e
+  `POST /v1/nfce/{chave}/regularizacao/simular`; o retorno sintético nunca grava protocolo ou XML autorizado,
+  e a rota não abre transporte nem certificado.
+  EVIDENCE: `tests/test_nfce_regularizacao.py::test_simulacao_100_nunca_autoriza_documento` -> passed.
+- A fila é idempotente por `tenant_id+chave`, e a migration `0027` adiciona FK composta
+  `(tenant_id, fiscal_document_id)` para impedir vínculo cruzado mesmo em inserção direta no banco.
+  EVIDENCE: `tests/test_nfce_regularizacao.py::test_fk_da_fila_impede_vinculo_cruzado_entre_tenants` e
+  `alembic check` -> passed.
+- Evidência local final: `python -m scripts.check_ci` -> todas as checagens rápidas passaram; suíte integral
+  com `--basetemp` -> **4078 passed, 6 warnings, cobertura 100.00%, exit 0**.
+- Nenhuma transmissão à SEFAZ foi feita, nenhum certificado real foi usado para envio e não há
+  `HOMOLOGATED`/`PRODUCTION_VALIDATED`. Reenvio oficial e regularização por UF continuam fora desta fatia.
+
+### Checkpoint anterior — M1-NFCe-3 — 2026-12-05
 
 - A consulta/reconciliação NFC-e modelo 65 foi adicionada reutilizando o leiaute oficial de consulta da NF-e,
   mas com endpoint `webservices_sefaz.modelo == "65"`, chave modelo 65 e `FiscalDocument.tipo_documento == NFCE`.

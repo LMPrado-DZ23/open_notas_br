@@ -2072,6 +2072,106 @@
           }
         },
         {
+          "name": "Enfileira NFC-e offline para regularização local, sem transmissão",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfce/{chave}/regularizacao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfce",
+                "{chave}",
+                "regularizacao"
+              ]
+            },
+            "description": "Registra a intenção de regularização, sem abrir transporte ou certificado."
+          }
+        },
+        {
+          "name": "Consulta o estado local da regularização NFC-e",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfce/{chave}/regularizacao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfce",
+                "{chave}",
+                "regularizacao"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Registra retorno sintético da regularização, sem autorização fiscal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfce/{chave}/regularizacao/simular",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfce",
+                "{chave}",
+                "regularizacao",
+                "simular"
+              ]
+            },
+            "description": "Endpoint de teste de integração: nunca grava protocolo no documento.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cstat\": \"\",\n  \"motivo\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada)",
           "request": {
             "method": "GET",

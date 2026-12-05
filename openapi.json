@@ -3868,6 +3868,205 @@
         }
       }
     },
+    "/v1/nfce/{chave}/regularizacao": {
+      "post": {
+        "tags": [
+          "nfce"
+        ],
+        "summary": "Enfileira NFC-e offline para regularização local, sem transmissão",
+        "description": "Registra a intenção de regularização, sem abrir transporte ou certificado.",
+        "operationId": "enfileirar_regularizacao_nfce_v1_nfce__chave__regularizacao_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Uf"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegularizacaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "nfce"
+        ],
+        "summary": "Consulta o estado local da regularização NFC-e",
+        "operationId": "consultar_regularizacao_nfce_v1_nfce__chave__regularizacao_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegularizacaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfce/{chave}/regularizacao/simular": {
+      "post": {
+        "tags": [
+          "nfce"
+        ],
+        "summary": "Registra retorno sintético da regularização, sem autorização fiscal",
+        "description": "Endpoint de teste de integração: nunca grava protocolo no documento.",
+        "operationId": "simular_regularizacao_nfce_v1_nfce__chave__regularizacao_simular_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegularizacaoSimuladaIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegularizacaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfce/{chave}/situacao": {
       "get": {
         "tags": [
@@ -11943,6 +12142,95 @@
         ],
         "title": "RegraIn"
       },
+      "RegularizacaoOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "maxLength": 44,
+            "minLength": 44,
+            "title": "Chave"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StatusRegularizacao"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat",
+            "default": ""
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "tentativas": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Tentativas"
+          },
+          "simulada": {
+            "type": "boolean",
+            "title": "Simulada"
+          },
+          "autorizada": {
+            "type": "boolean",
+            "title": "Autorizada",
+            "default": false
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "status",
+          "tentativas",
+          "simulada"
+        ],
+        "title": "RegularizacaoOut",
+        "description": "Estado operacional; nunca afirma autorização fiscal."
+      },
+      "RegularizacaoSimuladaIn": {
+        "properties": {
+          "cstat": {
+            "type": "string",
+            "pattern": "^\\d{3}$",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cstat"
+        ],
+        "title": "RegularizacaoSimuladaIn"
+      },
       "ResultadoReciboOut": {
         "properties": {
           "recibo": {
@@ -12382,6 +12670,19 @@
           "proximo_passo"
         ],
         "title": "StatusOut"
+      },
+      "StatusRegularizacao": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "processing",
+          "simulated",
+          "not_found",
+          "rejected",
+          "error"
+        ],
+        "title": "StatusRegularizacao",
+        "description": "Estado operacional da fila local de NFC-e offline.\n\nEstes valores não são autorização fiscal. A autorização continua sendo\nprovada somente por protocolo no `FiscalDocument`."
       },
       "StatusTenant": {
         "type": "string",

@@ -172,6 +172,7 @@ class FiscalDocument(Base, MixinId, MixinTimestamps):
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "chave", name="uq_fiscal_documents_tenant_chave"),
+        UniqueConstraint("tenant_id", "id", name="uq_fiscal_documents_tenant_id"),
         Index("ix_fiscal_documents_tenant_tipo", "tenant_id", "tipo_documento"),
         Index("ix_fiscal_documents_tenant_emitido", "tenant_id", "emitido_em"),
     )
