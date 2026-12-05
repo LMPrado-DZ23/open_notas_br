@@ -349,6 +349,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `NFCE_NAO_SUPORTADA` | 422 | pedido de modelo 65 |
 | `NFE_REFORMA_SEM_FONTE` | 422 | NF-e com `incluir_ibscbs` (falta PL oficial) |
 | `PEDIDO_INVALIDO` | 422 | dado inválido no pedido de NF-e |
+| `SIMULACAO_FISCAL_DESABILITADA` | 403 | retorno fiscal sintético desabilitado no ambiente |
 | `TRANSMISSAO_NAO_DISPONIVEL` | 501 | pedido de transmissão (não há rota) |
 | `REPRESENTACAO_BLOQUEADA` | 409 | procuração / certificado de terceiro (ADR 0005) |
 | `CONTINGENCIA_NAO_SUPORTADA` | 501 | SVC/EPEC/offline (não há rota) |
