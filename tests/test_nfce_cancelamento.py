@@ -236,7 +236,8 @@ async def test_cancelamento_rejeita_justificativa_diferente_e_fk_cruzada(
         json={"justificativa": "Outra justificativa válida"},
         headers=cabecalho,
     )
-    assert conflito.status_code == 422
+    assert conflito.status_code == 409
+    assert conflito.json()["codigo"] == "CANCELAMENTO_NFCE_CONFLITO"
     assert "outra justificativa" in conflito.json()["detail"]
 
     outro = await cliente.post("/v1/tenants", json={"slug": "outro-fk-cancel", "nome": "Outro FK"})
