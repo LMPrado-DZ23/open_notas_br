@@ -355,6 +355,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | mesma chave em processamento — `retryable: true` |
 | `AUTORIZADOR_INACESSIVEL` | 504 | timeout/queda no envio — `retryable: true`, repetir a mesma chave |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | chave de outro tenant ou inexistente |
+| `CANCELAMENTO_NFCE_CONFLITO` | 409 | já existe cancelamento NFC-e para a chave com justificativa diferente |
 | `COTA_EXCEDIDA` | 429 | cota de emissão do tenant excedida — `retryable: true`, respeitar `Retry-After` |
 | `LIMITADOR_INDISPONIVEL` | 503 | não foi possível contar a cota; política *fail-closed* — `retryable: true` |
 
@@ -404,7 +405,7 @@ Esta seção existe para não haver dúvida sobre o que está pronto.
 | Idempotência em emissão, lote e parceiros | reenvio devolve 200 com a nota existente |
 | Configuração documentada sem divergir do código | teste compara `.env.example` com `Settings` |
 | Gate de CI completo (lint, formatação, tipos, segredos, deps, contrato OpenAPI, 115 XSD, DPS, **estado**) | `python -m scripts.check_ci` → **10/10** |
-| Erro de cliente com **código estável** no corpo (12 códigos) | `app/core/catalogo_erros.py`, `tests/test_catalogo_erros.py` |
+| Erro de cliente com **código estável** no corpo (16 códigos) | `app/core/catalogo_erros.py`, `tests/test_catalogo_erros.py` |
 | Consulta das tabelas oficiais (NCM, NBS, CEST) com procedência | `GET /v1/tabelas/*`, `tests/test_rotas_tabelas.py` |
 | NF-e de pedido até **XML assinado** (sem transmitir) | `POST /v1/nfe/gerar`, validado no XSD 4.00 em `tests/test_nfe_pedido.py` |
 | Idempotência concorrente provada com dois contextos de banco | `tests/test_concorrencia_numeracao.py` |

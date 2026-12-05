@@ -577,10 +577,9 @@ async def enfileirar_cancelamento_nfce(
         raise ErroDeCliente(CodigoErro.DOCUMENTO_NAO_ENCONTRADO, detalhe=str(exc)) from exc
     except cancelamento_nfce_offline.DocumentoNaoCancelavel as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    except (
-        cancelamento_nfce_offline.CancelamentoNfceInvalido,
-        cancelamento_nfce_offline.ConflitoCancelamento,
-    ) as exc:
+    except cancelamento_nfce_offline.ConflitoCancelamento as exc:
+        raise ErroDeCliente(CodigoErro.CANCELAMENTO_NFCE_CONFLITO) from exc
+    except cancelamento_nfce_offline.CancelamentoNfceInvalido as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     return _cancelamento_out(linha)
 
