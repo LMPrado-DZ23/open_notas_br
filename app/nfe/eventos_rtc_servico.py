@@ -18,6 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.fiscal import dh_emi
+from app.core.idempotencia import travar
 from app.db.models import NfeEventoRTC
 from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
 from app.nfe.eventos_rtc import (
@@ -93,6 +94,7 @@ async def registrar(
     if tipo not in EVENTOS:
         raise ErroEventoRTC(f"tipo de evento RTC não suportado: {tipo!r}")
 
+    await travar(sessao, tenant_id, chave)
     sequencia = await _proxima_sequencia(sessao, tenant_id=tenant_id, chave=chave, tipo=tipo)
     momento = quando or datetime.now(UTC)
     evento = montar_evento(
@@ -101,7 +103,7 @@ async def registrar(
         cnpj=cnpj,
         uf=uf,
         ambiente=ambiente,
-        sequencia=1,
+        sequencia=sequencia,
         dh_evento=dh_emi(momento),
         numero_item=numero_item,
         quantidade=quantidade,

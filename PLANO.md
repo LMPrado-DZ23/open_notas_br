@@ -309,6 +309,18 @@ arquivos, executou testes ou transmitiu documento. A correção e a auditoria fi
 | D11 | P1 | `app/api/v1/transportes_transmissao.py` e `tests/test_transportes_replay.py` | ✅ replay de CT-e/MDF-e consulta antes de transmitir | ✅ suíte completa local passou |
 | D12 | P1 | `_marcar_sem_confirmacao` em `app/api/v1/transportes_transmissao.py` | ✅ preserva número, série e XML assinado no estado `SEM_CONF` | ✅ suíte completa local passou |
 
+### Adendo D43–D45 — sequência fiscal e concorrência em eventos
+
+| ID | Severidade | Evidência | Situação | Próxima ação |
+|---|---|---|---|---|
+| D43 | P1 | `app/nfe/eventos_rtc_servico.py:98-110` | ✅ XML usa a sequência calculada e a leitura de `max()+1` é serializada por `travar` | ✅ suíte focada e integral local passaram |
+| D44 | P1 | `app/nfe/manifestacao_servico.py:93-101` | ✅ XML usa a sequência calculada e a leitura de `max()+1` é serializada por `travar` | ✅ suíte focada e integral local passaram |
+| D45 | P2 | serviço de inutilização | ⬜ concorrência de transmissão dupla ainda não tratada | Próxima fatia independente |
+
+EVIDENCE: `python -m pytest --collect-only -q -p no:warnings` -> 4105 testes coletados.
+EVIDENCE: `pytest -q --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d43-d44-full` -> exit 0, 6 warnings.
+EVIDENCE: testes de rota RTC e manifestação capturam os XMLs enviados e exigem `nSeqEvento=[1,2]` e IDs distintos.
+
 EVIDENCE: `pytest tests/test_nfe_retry_apos_timeout.py tests/test_transportes_replay.py tests/test_nfce_consulta_recibo.py tests/test_mock_em_producao.py -q --no-cov` -> 16 passed.
 EVIDENCE: `pytest tests/test_nfce_qrcode.py tests/test_nfe_epec.py -q --no-cov --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d9-final` -> 59 passed.
 EVIDENCE: `pytest -q --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d5-full-20261205` -> 4104 passed, 6 warnings, exit 0.

@@ -3,7 +3,23 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfce-cancelamento-ator`, baseada em `33c534b`.
+> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfe-eventos-sequencia`, baseada em `300cd3f`.
+
+## 0. Fatia D43/D44 fechada nesta branch
+
+- D43 corrigido: `eventos_rtc_servico.registrar` adquire a trava por `(tenant_id, chave)` antes de calcular
+  `max(sequencia)+1` e passa a sequência calculada ao XML. O segundo evento do mesmo tipo é enviado com
+  `nSeqEvento=2` e `Id` distinto.
+- D44 corrigido com a mesma regra em `manifestacao_servico.manifestar`; o teste de rota captura os dois XMLs e exige
+  `nSeqEvento=[1,2]`.
+- A trava usa o mecanismo PostgreSQL já utilizado pela emissão; `cStat 573`, migrations e transmissão oficial não
+  foram alterados. Nenhum certificado real ou endpoint SEFAZ foi usado.
+- DeepSeek Chat forneceu análise técnica válida; Gemini Flash retornou `response_invalid` e a contraprova foi feita
+  pelo fallback OpenAI GPT-5.6 Luna. Os agentes não editam nem executam: o Codex integrou e verificou.
+
+EVIDENCE: `python -m pytest --collect-only -q -p no:warnings` -> 4105 testes coletados.
+EVIDENCE: `pytest -q --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d43-d44-full` -> exit 0, 6 warnings.
+EVIDENCE: `gh pr checks 132` -> checks obrigatórios pass; PR #132 integrado antes desta branch.
 
 ## 1. Fase atual
 
