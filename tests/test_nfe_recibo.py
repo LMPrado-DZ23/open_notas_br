@@ -18,7 +18,15 @@ import pytest
 from app.api.v1 import nfe_emissao
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.invoice import FiscalDocument
-from app.nfe.recibo import interpretar_retorno, montar_consReciNFe, validar_pedido
+from app.nfe import reconciliacao
+from app.nfe.nfeproc_verificacao import NfeProcVerificado
+from app.nfe.recibo import (
+    ResultadoPorChave,
+    ResultadoRecibo,
+    interpretar_retorno,
+    montar_consReciNFe,
+    validar_pedido,
+)
 from app.nfe.validacao import ErroValidacaoNFe
 from sqlalchemy import select
 
@@ -119,6 +127,58 @@ async def _documento(sessao, tenant_id: uuid.UUID, *, chave: str) -> FiscalDocum
     sessao.add(documento)
     await sessao.commit()
     return documento
+
+
+async def test_aplicar_recibo_persiste_autorizacao_verificada(
+    sessao_db, tenant_id: uuid.UUID, monkeypatch
+) -> None:
+    documento = await _documento(sessao_db, tenant_id, chave=CHAVE)
+    protocolo_xml = (
+        b'<protNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">'
+        b"<infProt><tpAmb>2</tpAmb><chNFe>"
+        + CHAVE.encode()
+        + b"</chNFe><nProt>"
+        + PROTOCOLO.encode()
+        + b"</nProt><cStat>100</cStat><xMotivo>Autorizado</xMotivo></infProt></protNFe>"
+    )
+
+    def verifica_local(candidato: bytes, **_kwargs: object) -> NfeProcVerificado:
+        return NfeProcVerificado(
+            chave=CHAVE,
+            tp_amb="2",
+            protocolo=PROTOCOLO,
+            cstat="100",
+            digest_value="",
+            xml_original=candidato,
+        )
+
+    monkeypatch.setattr(reconciliacao, "verificar_nfeproc", verifica_local)
+    resultado = ResultadoRecibo(
+        recibo=RECIBO,
+        cstat="104",
+        motivo="Lote processado",
+        resultados=(
+            ResultadoPorChave(
+                chave=CHAVE,
+                cstat="100",
+                motivo="Autorizado",
+                protocolo=PROTOCOLO,
+                protocolo_xml=protocolo_xml,
+            ),
+        ),
+    )
+
+    atualizados = await reconciliacao.aplicar_recibo(
+        sessao_db, tenant_id=tenant_id, resultado=resultado
+    )
+
+    assert atualizados == [documento.id]
+    atualizado = await sessao_db.get(FiscalDocument, documento.id)
+    await sessao_db.refresh(atualizado)
+    assert atualizado.codigo_status == "AUTORIZADA"
+    assert atualizado.protocolo == PROTOCOLO
+    assert atualizado.xml_autorizado is not None
+    assert b"nfeProc" in atualizado.xml_autorizado.encode()
 
 
 class TestRota:
