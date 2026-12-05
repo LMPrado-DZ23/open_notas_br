@@ -7791,6 +7791,110 @@
           }
         }
       }
+    },
+    "/v1/transportes/consulta": {
+      "get": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Consulta por chave de CT-e ou MDF-e e reconcilia o documento",
+        "operationId": "consultar_por_chave_v1_transportes_consulta_get",
+        "parameters": [
+          {
+            "name": "documento",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "cte",
+                "mdfe"
+              ],
+              "type": "string",
+              "description": "Documento",
+              "title": "Documento"
+            },
+            "description": "Documento"
+          },
+          {
+            "name": "chave",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 44,
+              "maxLength": 44,
+              "pattern": "^\\d{44}$",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 2,
+              "title": "Uf"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
+              "type": "string",
+              "description": "1 produção, 2 homologação",
+              "title": "Ambiente"
+            },
+            "description": "1 produção, 2 homologação"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransporteConsultaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -13913,6 +14017,62 @@
         ],
         "title": "TenantOut",
         "description": "Visão pública do tenant. Nunca inclui hash nem segredo."
+      },
+      "TransporteConsultaOut": {
+        "properties": {
+          "documento": {
+            "type": "string",
+            "enum": [
+              "cte",
+              "mdfe"
+            ],
+            "title": "Documento"
+          },
+          "chave": {
+            "type": "string",
+            "maxLength": 44,
+            "minLength": 44,
+            "title": "Chave"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "autorizada": {
+            "type": "boolean",
+            "title": "Autorizada"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documento",
+          "chave",
+          "cstat",
+          "autorizada"
+        ],
+        "title": "TransporteConsultaOut"
       },
       "Tributo": {
         "type": "string",

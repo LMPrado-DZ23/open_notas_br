@@ -11,21 +11,21 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| implementacao | `IMPLEMENTATION_PENDING` | 3 |
-| implementacao | `IMPLEMENTED` | 60 |
+| implementacao | `IMPLEMENTATION_PENDING` | 1 |
+| implementacao | `IMPLEMENTED` | 62 |
 | implementacao | `IN_PROGRESS` | 3 |
 | implementacao | `NOT_APPLICABLE` | 10 |
 | implementacao | `NOT_STARTED` | 26 |
 | validacao | `HOMOLOGATED` | 6 |
 | validacao | `NONE` | 37 |
-| validacao | `TESTED_INTEGRATION` | 23 |
-| validacao | `TESTED_LOCAL` | 36 |
+| validacao | `TESTED_INTEGRATION` | 25 |
+| validacao | `TESTED_LOCAL` | 34 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 4 |
 | dependencia | `CERTIFICADO_A1` | 5 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
-| dependencia | `CREDENCIAMENTO` | 25 |
+| dependencia | `CREDENCIAMENTO` | 27 |
 | dependencia | `CSC` | 2 |
-| dependencia | `NONE` | 54 |
+| dependencia | `NONE` | 52 |
 
 ## 2. Células
 
@@ -128,7 +128,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_transmissao.py`](../tests/test_cte_transmissao.py) | retCTe 100/103/105 e persistência de cteProc; sem protocolo não autoriza |
 | autorização assíncrona | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| consulta por chave/situação | `IMPLEMENTATION_PENDING` | `TESTED_LOCAL` | `NONE` | [`tests/test_transportes_consulta_situacao.py`](../tests/test_transportes_consulta_situacao.py) | pedido e parser de retConsSitCTe cobertos localmente; rota/consulta ao autorizador ainda pendente |
+| consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_transportes_consulta_rota.py`](../tests/test_transportes_consulta_rota.py) | rota /v1/transportes/consulta usa resposta sintética, parser retConsSitCTe e reconciliação tenant/modelo/chave; sem SEFAZ real |
 | cancelamento | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_evento_rotas.py`](../tests/test_cte_evento_rotas.py) | evento 110111 com retEventoCTe 135/573; falta credenciamento para homologar (D2) |
 | carta de correção | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_evento_rotas.py`](../tests/test_cte_evento_rotas.py) | evento 110110 com xCondUso copiado do XSD; falta credenciamento para homologar (D2) |
 | inutilização | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
@@ -150,7 +150,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_mdfe_transmissao.py`](../tests/test_mdfe_transmissao.py) | retMDFe 100/103/105 e persistência de mdfeProc; sem protocolo não autoriza |
 | autorização assíncrona | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| consulta por chave/situação | `IMPLEMENTATION_PENDING` | `TESTED_LOCAL` | `NONE` | [`tests/test_transportes_consulta_situacao.py`](../tests/test_transportes_consulta_situacao.py) | pedido e parser de retConsSitMDFe cobertos localmente; rota/consulta ao autorizador ainda pendente |
+| consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_transportes_consulta_rota.py`](../tests/test_transportes_consulta_rota.py) | rota /v1/transportes/consulta usa resposta sintética, parser retConsSitMDFe e reconciliação tenant/modelo/chave; sem SEFAZ real |
 | cancelamento | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | carta de correção | `NOT_APPLICABLE` | `NONE` | `NONE` |  | MDF-e não tem CC-e; tem encerramento e cancelamento |
 | inutilização | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
