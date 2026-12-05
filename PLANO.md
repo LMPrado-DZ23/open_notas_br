@@ -294,7 +294,7 @@ Estado: 🌗 correções comprovadas parcialmente integradas; Codex aplica e ver
 | D4 | P1 | `app/api/v1/nfce.py:65`, `app/core/config.py:245` | ✅ simulações bloqueadas por padrão e flag explícita recusada em `production` no gate de arranque | ✅ suíte completa local passou |
 | D5 | P1 | `app/db/models/nfce_cancelamento.py`, `app/nfe/cancelamento_nfce_offline.py`, `alembic/versions/0030_nfce_cancelamento_ator_origem.py` | ✅ `solicitado_por`/`origem` obrigatórios, derivados da API key, com backfill `legado` e constraints | ✅ testes focados, migration e gate local passaram |
 | D6 | P2 | `app/nfe/cancelamento_nfce_offline.py`, `app/api/v1/nfce.py` | ✅ asserts de produção substituídos por erros explícitos | ✅ suíte completa local passou |
-| D7 | P2 | `app/api/v1/nfce.py` | ⬜ confirmado como decisão de contrato HTTP | Alterar para 409 com teste e atualizar catálogo |
+| D7 | P2 | `app/api/v1/nfce.py`, `app/core/catalogo_erros.py` | ✅ conflito de justificativa usa `CANCELAMENTO_NFCE_CONFLITO`/409; validações continuam 422 | ✅ teste focal e contratos locais passaram |
 | D8 | P2 | `app/nfe/evento_servico.py` e serviços de eventos | ✅ constantes compartilhadas, sem listas duplicadas | ✅ suíte completa local passou |
 | D9 | P3 | `app/nfe/qrcode.py`, `app/nfe/epec.py` | ✅ limites de dia, valor, query órfã e sequência cobertos; mutação focada passou | Manter na suíte de regressão |
 
@@ -324,6 +324,14 @@ EVIDENCE: `pytest tests/test_nfe_inutilizacao_rota.py::TestRecusas::test_faixa_c
 
 EVIDENCE: `pytest tests/test_nfe_retry_apos_timeout.py tests/test_transportes_replay.py tests/test_nfce_consulta_recibo.py tests/test_mock_em_producao.py -q --no-cov` -> 16 passed.
 EVIDENCE: `pytest tests/test_nfce_qrcode.py tests/test_nfe_epec.py -q --no-cov --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d9-final` -> 59 passed.
+
+### Adendo D7 — conflito de justificativa NFC-e
+
+- `ConflitoCancelamento` foi separado de `CancelamentoNfceInvalido` na rota `POST /v1/nfce/{chave}/cancelamento`.
+- O catálogo agora expõe `CANCELAMENTO_NFCE_CONFLITO` com status 409 e mensagem neutra; a justificativa previamente persistida não é devolvida.
+- Replay com a mesma justificativa normalizada continua 200/idempotente; justificativa inválida continua 422.
+
+EVIDENCE: `pytest tests/test_nfce_cancelamento.py::test_cancelamento_rejeita_justificativa_diferente_e_fk_cruzada tests/test_catalogo_erros.py -q` -> passou.
 EVIDENCE: `pytest -q --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d5-full-20261205` -> 4104 passed, 6 warnings, exit 0.
 EVIDENCE: `pytest -q` com cobertura antes do fechamento dos testes adicionais de D9 -> 4100 passed, 100% coverage.
 EVIDENCE: `pytest tests/test_nfce_cancelamento.py tests/test_openapi_sincronizado.py -q --no-cov --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d5-contract-2` -> 8 passed.
