@@ -1,4 +1,4 @@
-"""Emissão de NF-e: reservar número, gerar, assinar, validar, transmitir e registrar.
+"""Emissão de NF-e/NFC-e: reservar número, gerar, assinar, validar, transmitir e registrar.
 
 A ordem importa e é a mesma do leiaute:
 
@@ -25,6 +25,7 @@ from decimal import Decimal
 from lxml import etree
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.nfe import numeracao
@@ -32,7 +33,7 @@ from app.nfe.assinatura import assinar_nfe
 from app.nfe.base import NS_NFE, VERSAO, NotaFiscal
 from app.nfe.gerador import gerar_nfe
 from app.nfe.lote import montar_enviNFe
-from app.nfe.pedido import PedidoNfeIn, _extrair_chave, montar_nota
+from app.nfe.pedido import PedidoNfceIn, PedidoNfeIn, _extrair_chave, montar_nota
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 from app.nfe.validacao import validar_xsd
 
@@ -92,6 +93,7 @@ async def emitir(
     sessao: AsyncSession,
     *,
     tenant_id: uuid.UUID,
+    invoice_id: uuid.UUID | None = None,
     pedido: PedidoNfeIn,
     certificado,
     transporte: TransporteSOAP,
@@ -100,10 +102,18 @@ async def emitir(
     serie: int = 1,
     ns_servico: str | None = None,
 ) -> ResultadoEmissao:
-    """Uma NF-e, do pedido ao protocolo. A URL vem de fora (tabela oficial) e é validada aqui."""
-    numero = await numeracao.reservar(sessao, tenant_id, serie=serie, modelo=55)
+    """Uma NF-e/NFC-e, do pedido ao protocolo, com transporte injetável."""
+    if isinstance(pedido, PedidoNfceIn) and pedido.tipo_emissao == "9":
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="transmissão de NFC-e em contingência não disponível neste serviço",
+        )
+    # O contrato específico habilita o modelo65; um PedidoNfeIn comum continua restrito ao55.
+    eh_nfce = isinstance(pedido, PedidoNfceIn)
+    modelo = 65 if eh_nfce else 55
+    numero = await numeracao.reservar(sessao, tenant_id, serie=serie, modelo=modelo)
 
-    nota: NotaFiscal = montar_nota(pedido, numero=numero, serie=serie)
+    nota: NotaFiscal = montar_nota(pedido, numero=numero, serie=serie, permitir_nfce=eh_nfce)
     # `tpAmb` do XML: 1=produção, 2=homologação. O enum da API usa palavra; o leiaute usa dígito.
     nota.ambiente = "1" if ambiente == AmbienteFiscal.PRODUCAO else "2"
     assinada = assinar_nfe(gerar_nfe(nota), certificado)
@@ -113,7 +123,8 @@ async def emitir(
     chave = _extrair_chave(assinada)
     documento = FiscalDocument(
         tenant_id=tenant_id,
-        tipo_documento=TipoDocumento.NFE,
+        invoice_id=invoice_id,
+        tipo_documento=TipoDocumento.NFCE if eh_nfce else TipoDocumento.NFE,
         ambiente=ambiente,
         chave=chave,
         numero=str(numero),

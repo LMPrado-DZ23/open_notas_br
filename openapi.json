@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT"
     },
-    "version": "0.4.2"
+    "version": "0.2.0"
   },
   "paths": {
     "/health/live": {
@@ -3728,6 +3728,84 @@
           },
           "409": {
             "description": "Pré-requisito do tenant (certificado)"
+          }
+        }
+      }
+    },
+    "/v1/nfce/emitir": {
+      "post": {
+        "tags": [
+          "nfce"
+        ],
+        "summary": "Emite NFC-e modelo 65 usando transporte injetável",
+        "description": "Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho.",
+        "operationId": "emitir_nfce_v1_nfce_emitir_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoNfceIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NfeEmitidaOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Requisição repetida com a mesma Idempotency-Key"
+          },
+          "403": {
+            "description": "Chave sem escopo explícito de emissão"
+          },
+          "422": {
+            "description": "Pedido inválido ou certificado ausente"
+          },
+          "501": {
+            "description": "Sem endpoint de autorização para a UF/ambiente"
+          },
+          "504": {
+            "description": "Autorizador inacessível — repetir a mesma chave"
           }
         }
       }

@@ -10,7 +10,7 @@ trava a decisão para ninguém "modernizar" para SHA-256 e quebrar a validação
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
@@ -194,6 +194,26 @@ class TestValidacao:
 
 
 class TestVariantes:
+    def test_nfce_qrcode_offline_usa_o_dia_do_fuso_fiscal(self) -> None:
+        """A virada de UTC não pode deixar o QR com dia diferente do `dhEmi`."""
+        xml = gerar_nfe(
+            nota(
+                modelo="65",
+                url_qrcode="https://nfce.exemplo.gov.br/nfce/qrcode",
+                url_consulta="https://nfce.exemplo.gov.br/nfce/consulta",
+                tipo_emissao="9",
+                assinatura_qrcode="assinatura-sintetica",
+                dh_emissao=datetime(2026, 12, 5, 1, 0, tzinfo=UTC),
+            )
+        )
+        raiz = etree.fromstring(xml)
+        dh_emissao = raiz.findtext(".//{*}dhEmi")
+        qr_code = raiz.findtext(".//{*}qrCode")
+        assert dh_emissao is not None and dh_emissao.startswith("2026-12-04")
+        assert (
+            qr_code is not None and "|3|2|04|100.00|1|11144477735|assinatura-sintetica" in qr_code
+        )
+
     def test_cst_00_emite_grupo_de_base(self, schema: etree.XMLSchema, certificado) -> None:
         n = nota(
             itens=[

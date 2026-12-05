@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from lxml import etree
 
-from app.core.fiscal import dh_emi
+from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.nfe import reforma
 from app.nfe.base import (
     NS_NFE,
@@ -45,6 +45,7 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
     nota.validar()
 
     emissao = nota.dh_emissao or datetime.now(UTC)
+    emissao_fiscal = emissao.astimezone(FUSO_BRASILIA) if emissao.tzinfo is not None else emissao
     cnf = f"{nota.numero % 100000000:08d}"
     chave43 = _chave_de_acesso(nota, cnf)
     chave = chave43 + digito_verificador(chave43)
@@ -203,7 +204,7 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
             qr_code = montar_offline_v3(
                 chave=chave,
                 ambiente=nota.ambiente,
-                dia_emissao=emissao.day,
+                dia_emissao=emissao_fiscal.day,
                 valor_total=total_nf,
                 tipo_destinatario="1" if len(nota.destinatario.documento) == 11 else "2",
                 destinatario=nota.destinatario.documento,

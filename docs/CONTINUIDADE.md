@@ -3,9 +3,24 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-04** · Agente: **Codex** · PR #126 aberto; branch `codex/nfce-qr-v3-offline`.
+> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfce-emissao-simulada`, baseada em `4a09abc`.
 
 ## 1. Fase atual
+
+### Checkpoint atual — M1-NFCe-2 — 2026-12-05
+
+- A correção da virada de dia foi reproduzida no CI do PR #126: `47450255298` falhou no caso de QR offline porque o QR usava o dia UTC, enquanto `dhEmi` usava Brasília. O gerador agora deriva ambos do mesmo fuso fiscal.
+  EVIDENCE: teste determinístico `tests/test_nfe_gerador.py::TestVariantes::test_nfce_qrcode_offline_usa_o_dia_do_fuso_fiscal` -> passed.
+- A API agora possui `POST /v1/nfce/emitir`, filtrando explicitamente modelo `65` na tabela `webservices_sefaz`, com escopo explícito, cota, trava/idempotência, certificado do tenant, circuito, auditoria, persistência `Invoice`/`FiscalDocument` e transporte injetável para testes.
+  EVIDENCE: `pytest tests/test_nfce_emitir_rota.py tests/test_nfe_pedido.py::TestRotaNfce --cov=app.api.v1.nfce --cov-branch` -> 15 passed, 100%.
+- A mesma `Idempotency-Key` vinculada a NF-e 55 é recusada; uma intenção NFC-e sem documento associado retorna `IDEMPOTENCIA_EM_ANDAMENTO` e não reenvia às cegas. Timeout agora persiste o `FiscalDocument` já ligado à `Invoice` em `PROCESSANDO`; circuito aberto grava `ERRO` sem documento e permite retomar a mesma `Invoice` após recuperação.
+  EVIDENCE: `pytest tests/test_nfce_emitir_rota.py --no-cov` -> 13 passed, incluindo timeout ambíguo sem reenvio e reprocessamento após circuito aberto.
+- Gate estrutural final: lint, formatação, mypy, secret scan, Bandit, pip check, OpenAPI, Postman, XSD, estado, matriz, rastreabilidade e cobertura passaram.
+  EVIDENCE: `python -m scripts.check_ci` -> todas as checagens passaram.
+- Suíte integral no banco/Redis exclusivos `127.0.0.1:58973`/`58983`: **4049 passed, 6 warnings, 100%, exit 0**.
+  EVIDENCE: `C:\Users\lmpra\AppData\Local\Temp\open-notas-br-ci-20261205-0100\Scripts\python.exe -m pytest --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-pytest-20261205-0101 --cov=app --cov=notasbr --cov-report=term-missing --tb=line` -> 4049 passed, 100%, exit 0.
+- Delegação DZ23: DeepSeek Flash (`4e50b8b5-adf6-4834-b242-c2852f7559aa`) forneceu a extensão inicial do serviço; Gemini (`b844d1b3-838d-447d-ba7b-0a2cbbd05ca6`) forneceu testes positivos; Qwen (`9bce6db0-2ea3-4b1c-a2fc-516449773043`) forneceu testes negativos. Codex completou persistência, API, fuso, idempotência e gates. Na revisão desta correção, o alvo `deepseek:deepseek-flash` falhou com `response_invalid` e caiu em `openai:gpt-5.6-luna` (`4b3fe4f0-10c6-409a-a7ce-288a368a64b0`), portanto esse parecer não é autoria DeepSeek. A chamada efetiva `deepseek:deepseek-chat` (`c7b66271-152e-4b33-88eb-ee1607f753ba`) fez a revisão estática sem editar; Codex confirmou os achados, corrigiu e executou as contraprovas. O alvo `gemini:gemini-2.5-flash` está indisponível; a revisão efetiva 3.8 foi truncada e não é evidência de revisão crítica.
+- Nenhuma chamada fiscal real foi feita. Os testes usam certificado sintético e transporte falso; a matriz permanece sem `HOMOLOGATED` e sem `PRODUCTION_VALIDATED`. Próximo lote: consulta/reconciliação de retorno desconhecido, contingência NFC-e e variantes oficiais de QR/endpoint por UF com fontes verificadas.
 
 ### Checkpoint de execução DZ23 — 2026-12-04
 

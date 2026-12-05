@@ -391,7 +391,12 @@ class TestRotaNfce:
         )
         assert resposta.status_code == 201, resposta.text
         assert resposta.json()["transmitido"] is False
-        assert "|3|2|04|100.00|1|11144477735|assinatura-local-de-teste" in resposta.json()["xml"]
+        xml = resposta.json()["xml"]
+        raiz = etree.fromstring(xml.encode("utf-8"))
+        dia_emissao = raiz.findtext(f"{NS}infNFe/{NS}ide/{NS}dhEmi")
+        assert dia_emissao is not None
+        dia = dia_emissao[8:10]
+        assert f"|3|2|{dia}|100.00|1|11144477735|assinatura-local-de-teste" in xml
 
     async def test_nfce_reserva_numero_por_serie_e_modelo(self, cliente, pronto) -> None:
         pedido = {

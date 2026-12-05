@@ -12,18 +12,19 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 3 |
-| implementacao | `IMPLEMENTED` | 55 |
+| implementacao | `IMPLEMENTED` | 57 |
 | implementacao | `IN_PROGRESS` | 2 |
 | implementacao | `NOT_APPLICABLE` | 10 |
-| implementacao | `NOT_STARTED` | 32 |
+| implementacao | `NOT_STARTED` | 30 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 43 |
-| validacao | `TESTED_INTEGRATION` | 19 |
+| validacao | `NONE` | 41 |
+| validacao | `TESTED_INTEGRATION` | 21 |
 | validacao | `TESTED_LOCAL` | 34 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 4 |
+| dependencia | `CERTIFICADO_A1` | 2 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
 | dependencia | `CREDENCIAMENTO` | 25 |
-| dependencia | `CSC` | 8 |
+| dependencia | `CSC` | 6 |
 | dependencia | `NONE` | 53 |
 
 ## 2. Células
@@ -101,8 +102,8 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | núcleo local e POST /v1/nfce/gerar montam/assinam mod=65, persistem o XML e geram QR Code v3; sem transmissão |
 | validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) |  |
 | assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) |  |
-| transmissão | `NOT_STARTED` | `NONE` | `CSC` |  |  |
-| autorização síncrona | `NOT_STARTED` | `NONE` | `CSC` |  |  |
+| transmissão | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_emitir_rota.py`](../tests/test_nfce_emitir_rota.py) | POST /v1/nfce/emitir usa endpoint modelo65 da tabela por UF/ambiente, escopo, cota, idempotência e transporte simulado; sem envio oficial |
+| autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_emitir_rota.py`](../tests/test_nfce_emitir_rota.py) | protocolo sintético vinculado à chave modelo65 e persistido no serviço/API com transporte falso; sem homologação |
 | autorização assíncrona | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | consulta por chave/situação | `NOT_STARTED` | `NONE` | `CSC` |  |  |
