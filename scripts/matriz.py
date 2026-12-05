@@ -255,7 +255,9 @@ _CELULAS_NFSE_MUNICIPAL = (
         "validação XSD",
         Implementacao.IMPLEMENTATION_PENDING,
         Validacao.NONE,
-        nota="XSD por versão de ABRASF/município ainda não baixado (F9) — é dívida nossa, não bloqueio externo",
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        evidencia="docs/auditoria_inicial.md",
+        nota="não há pacote oficial versionado por ABRASF/município com proveniência e hash; a versão do cadastro não chega à fábrica e o driver só faz parse XML; não inventar XSD/URL (F9)",
     ),
     _c(
         "NFS-e municipal (ABRASF)",

@@ -25,7 +25,8 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
 | dependencia | `CREDENCIAMENTO` | 27 |
 | dependencia | `CSC` | 2 |
-| dependencia | `NONE` | 52 |
+| dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 1 |
+| dependencia | `NONE` | 51 |
 
 ## 2. Células
 
@@ -56,7 +57,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
 |---|---|---|---|---|---|
 | geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_drivers_abrasf.py`](../tests/test_nfse_drivers_abrasf.py) |  |
-| validação XSD | `IMPLEMENTATION_PENDING` | `NONE` | `NONE` |  | XSD por versão de ABRASF/município ainda não baixado (F9) — é dívida nossa, não bloqueio externo |
+| validação XSD | `IMPLEMENTATION_PENDING` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` | [`docs/auditoria_inicial.md`](../docs/auditoria_inicial.md) | não há pacote oficial versionado por ABRASF/município com proveniência e hash; a versão do cadastro não chega à fábrica e o driver só faz parse XML; não inventar XSD/URL (F9) |
 | assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_drivers_abrasf.py`](../tests/test_nfse_drivers_abrasf.py) |  |
 | transmissão | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  | sem cliente SOAP municipal |
 | autorização síncrona | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
