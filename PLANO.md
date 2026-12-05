@@ -290,7 +290,7 @@ Estado: 🌗 correções comprovadas parcialmente integradas; Codex aplica e ver
 |---|---|---|---|---|
 | D1 | P0 | `app/nfe/epec.py`, `eventos_rtc.py`, `eventos_rtc_servico.py`, `manifestacao_servico.py` | ✅ corrigido com `dh_emi(datetime.now(UTC))` e teste de fuso | ✅ suíte completa local passou |
 | D2 | P0 | `app/nfe/cancelamento_nfce_offline.py`, `regularizacao_offline.py` | ✅ corrigido; exceção de modelo 55 não é mais engolida | ✅ suíte completa local passou |
-| D3 | P1 | `app/nfe/reconciliacao.py` | ⬜ confirmado como lacuna de validação XSD/assinatura; não alterado | Projetar verificador local antes de implementar |
+| D3 | P1 | `app/nfe/reconciliacao.py`, `app/nfe/validacao.py` | 🌗 parser XML fiscal endurecido em fatia separada; reconciliação ainda sem XSD/XMLDSig | Integrar validação `procNFe` e verificação XMLDSig/anti-XSW com certificado do tenant |
 | D4 | P1 | `app/api/v1/nfce.py:65`, `app/core/config.py:245` | ✅ simulações bloqueadas por padrão e flag explícita recusada em `production` no gate de arranque | ✅ suíte completa local passou |
 | D5 | P1 | `app/db/models/nfce_cancelamento.py`, `app/nfe/cancelamento_nfce_offline.py`, `alembic/versions/0030_nfce_cancelamento_ator_origem.py` | ✅ `solicitado_por`/`origem` obrigatórios, derivados da API key, com backfill `legado` e constraints | ✅ testes focados, migration e gate local passaram |
 | D6 | P2 | `app/nfe/cancelamento_nfce_offline.py`, `app/api/v1/nfce.py` | ✅ asserts de produção substituídos por erros explícitos | ✅ suíte completa local passou |

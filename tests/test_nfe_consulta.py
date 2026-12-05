@@ -430,6 +430,26 @@ def test_validar_xml_recusa_xml_malformado() -> None:
         validar_xml(b"<consSitNFe", arquivo="consSitNFe_v4.00.xsd")
 
 
+def test_validar_xml_recusa_doctype_e_entidade() -> None:
+    from app.nfe.validacao import ErroValidacaoNFe, validar_xml
+
+    with pytest.raises(ErroValidacaoNFe, match=r"DOCTYPE|entidade"):
+        validar_xml(
+            b'<!DOCTYPE x [<!ENTITY segredo "nao deve expandir">]>'
+            b'<consSitNFe xmlns="http://www.portalfiscal.inf.br/nfe">'
+            b"&segredo;</consSitNFe>",
+            arquivo="consSitNFe_v4.00.xsd",
+        )
+
+
+def test_validar_xml_recusa_payload_acima_do_limite(monkeypatch) -> None:
+    from app.nfe import validacao
+
+    monkeypatch.setattr(validacao, "MAX_XML_BYTES", 8)
+    with pytest.raises(validacao.ErroValidacaoNFe, match="excede o limite"):
+        validacao.validar_xml(b"<consSitNFe/>", arquivo="consSitNFe_v4.00.xsd")
+
+
 def test_validar_xml_recusa_fora_do_leiaute() -> None:
     from app.nfe.validacao import validar_xml
 
