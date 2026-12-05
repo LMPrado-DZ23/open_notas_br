@@ -112,9 +112,7 @@ async def reconciliar(
 
     xml_autorizado: bytes | None = None
     if situacao.autorizada and situacao.protocolo_xml and documento.xml_assinado:
-        candidato = montar_procnfe(
-            documento.xml_assinado.encode("utf-8"), situacao.protocolo_xml
-        )
+        candidato = montar_procnfe(documento.xml_assinado.encode("utf-8"), situacao.protocolo_xml)
         xml_autorizado = verificar_nfeproc(
             candidato,
             chave_esperada=chave,
@@ -175,9 +173,7 @@ async def aplicar_recibo(
 
         xml_autorizado: bytes | None = None
         if item.autorizada and item.protocolo_xml and documento.xml_assinado:
-            candidato = montar_procnfe(
-                documento.xml_assinado.encode("utf-8"), item.protocolo_xml
-            )
+            candidato = montar_procnfe(documento.xml_assinado.encode("utf-8"), item.protocolo_xml)
             try:
                 xml_autorizado = verificar_nfeproc(
                     candidato,
