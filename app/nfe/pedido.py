@@ -100,12 +100,15 @@ class PedidoNfeIn(BaseModel):
 
 
 class PedidoNfceIn(PedidoNfeIn):
-    """Contrato próprio da NFC-e: geração local, sem autorização ou transmissão."""
+    """Contrato próprio da NFC-e, incluindo lote assíncrono testável localmente."""
 
     modelo: Literal["65"] = "65"
     url_qrcode: str = Field(min_length=1, max_length=1000)
     url_consulta: str = Field(min_length=21, max_length=85)
     tipo_emissao: Literal["1", "9"] = "1"
+    #: `False` monta `indSinc=0`; o envio continua proibido neste ambiente e é
+    #: exercitado somente com transporte sintético.
+    sincrono: bool = True
     assinatura_qrcode: str | None = Field(default=None, max_length=10000)
 
 

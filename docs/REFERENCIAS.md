@@ -1372,3 +1372,18 @@ repositório não é AGPL; incorporar código obrigaria a relicenciar tudo. Fica
 
 **Versões conferidas:** `NT-2014.002-v.1.40.pdf` (jul/2026) e `NT-2014.001-v.1.41.pdf` (ago/2026) estão em
 `sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/`; a v1.11 nova é mais antiga que a que já estava aqui.
+
+## 34. NFC-e assíncrona e consulta de recibo local (2026-12-05)
+
+O leiaute oficial do lote assíncrono usa `indSinc=0`; o retorno de processamento expõe `nRec` e deve ser
+reconciliado por `consReciNFe`/`retConsReciNFe`. O MOC limita `nRec` a 1–15 dígitos e descreve os estados de
+processamento por `cStat` antes da existência de `protNFe`.
+
+Fonte primária: [MOC 7.0 — Visão Geral do CONFAZ, páginas 75–76](https://www.confaz.fazenda.gov.br/legislacao/arquivo-manuais/moc7-visao-geral.pdf#page=75).
+Os schemas correspondentes já estão no pacote local `tests/fixtures/schemas/nfe-4.00/`, incluindo
+`consReciNFe_v4.00.xsd` e `retConsReciNFe_v4.00.xsd`.
+
+Implementação desta fatia: `PedidoNfceIn.sincrono=false` monta o lote e persiste o recibo somente para retorno
+em processamento; `nfce_consultas_recibo` registra fila, tenant, chave, estado e tentativas; as rotas de consulta
+e simulação são locais e nunca gravam protocolo ou XML autorizado. O transporte oficial `consReciNFe`, certificado,
+homologação e produção continuam explicitamente fora do escopo autorizado.

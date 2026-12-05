@@ -259,3 +259,57 @@ justificativa fora de 15–255 e fila inexistente são recusados; 135/573 sinté
 `xml_autorizado`, `cancelado_em` nem `codigo_status`; FK composta impede vínculo cruzado; OpenAPI, Postman,
 estado e matriz são regenerados; gates verdes. Fonte: MOC 7.0 §4.9.1, registrada em `sources/manifest.yaml`
 como `F-MOC-NFE-7.0`. Nenhum certificado real, transporte ou chamada SEFAZ.
+
+## M1-NFCe-6 — Autorização assíncrona e recibo local
+
+Estado: 🌗 EM EXECUÇÃO; owner Codex; execução consultiva delegada ao DZ23; autorização oficial proibida nesta fase.
+
+Objetivo: fechar o contrato técnico local para NFC-e assíncrona sem afirmar autorização fiscal antes de existir
+protocolo vinculado à chave. A emissão aceita `sincrono=false`, persiste `nRec` somente para cStat de processamento
+e oferece fila/consulta/simulação local com isolamento por tenant.
+
+Critérios de aceite:
+
+1. `indSinc=0` é montado no lote e `nRec` de 1–15 dígitos é persistido em `FiscalDocument` somente quando o
+   retorno indica processamento.
+2. `POST/GET /v1/nfce/{chave}/recibo` e `POST .../recibo/simular` exigem modelo 65, tenant correto e recibo
+   correspondente; idempotência e FK composta impedem duplicidade e vínculo cruzado.
+3. Retornos sintéticos 100/150 não gravam protocolo nem XML autorizado; desfecho final não é substituído por
+   outro retorno incompatível.
+4. Migration 0029, OpenAPI, Postman, estado, matriz, rastreabilidade e cobertura permanecem sincronizados.
+
+EVIDENCE: `pytest tests/test_nfce_consulta_recibo.py` -> 5 passed após correção da asserção namespaceada;
+`python -m scripts.check_ci` -> todas as checagens rápidas passaram. A suíte completa local está em verificação.
+Nenhuma chamada SEFAZ, certificado real ou CSC real.
+
+## Auditoria independente DSH — D1–D9
+
+Estado: 🌗 correções comprovadas parcialmente integradas; Codex aplica e verifica; DZ23 somente emite pareceres.
+
+| ID | Severidade | Evidência | Situação | Próxima ação |
+|---|---|---|---|---|
+| D1 | P0 | `app/nfe/epec.py`, `eventos_rtc.py`, `eventos_rtc_servico.py`, `manifestacao_servico.py` | ✅ corrigido com `dh_emi(datetime.now(UTC))` e teste de fuso | ✅ suíte completa local passou |
+| D2 | P0 | `app/nfe/cancelamento_nfce_offline.py`, `regularizacao_offline.py` | ✅ corrigido; exceção de modelo 55 não é mais engolida | ✅ suíte completa local passou |
+| D3 | P1 | `app/nfe/reconciliacao.py` | ⬜ confirmado como lacuna de validação XSD/assinatura; não alterado | Projetar verificador local antes de implementar |
+| D4 | P1 | `app/api/v1/nfce.py:65`, `app/core/config.py:245` | ✅ simulações bloqueadas por padrão e flag explícita recusada em `production` no gate de arranque | ✅ suíte completa local passou |
+| D5 | P1 | `app/db/models/nfce_cancelamento.py` | ⬜ confirmado como lacuna de atribuição de ator | Definir identidade/origem e migration |
+| D6 | P2 | `app/nfe/cancelamento_nfce_offline.py`, `app/api/v1/nfce.py` | ✅ asserts de produção substituídos por erros explícitos | ✅ suíte completa local passou |
+| D7 | P2 | `app/api/v1/nfce.py` | ⬜ confirmado como decisão de contrato HTTP | Alterar para 409 com teste e atualizar catálogo |
+| D8 | P2 | `app/nfe/evento_servico.py` e serviços de eventos | ✅ constantes compartilhadas, sem listas duplicadas | ✅ suíte completa local passou |
+| D9 | P3 | `app/nfe/qrcode.py`, `app/nfe/epec.py` | ✅ limites de dia, valor, query órfã e sequência cobertos; mutação focada passou | Manter na suíte de regressão |
+
+Os pareceres DZ23 foram tratados como evidência consultiva, nunca como execução: nenhum subagente editou
+arquivos, executou testes ou transmitiu documento. A correção e a auditoria final permanecem com o Codex.
+
+### Adendo D10–D12 — replay e retry sem confirmação
+
+| ID | Severidade | Evidência | Situação | Próxima ação |
+|---|---|---|---|---|
+| D10 | P0 | `app/api/v1/nfe_emissao.py` e `tests/test_nfe_retry_apos_timeout.py` | ✅ patch aplicado; retry retorna 504 e não cria segunda fatura | ✅ suíte completa local passou |
+| D11 | P1 | `app/api/v1/transportes_transmissao.py` e `tests/test_transportes_replay.py` | ✅ replay de CT-e/MDF-e consulta antes de transmitir | ✅ suíte completa local passou |
+| D12 | P1 | `_marcar_sem_confirmacao` em `app/api/v1/transportes_transmissao.py` | ✅ preserva número, série e XML assinado no estado `SEM_CONF` | ✅ suíte completa local passou |
+
+EVIDENCE: `pytest tests/test_nfe_retry_apos_timeout.py tests/test_transportes_replay.py tests/test_nfce_consulta_recibo.py tests/test_mock_em_producao.py -q --no-cov` -> 16 passed.
+EVIDENCE: `pytest tests/test_nfce_qrcode.py tests/test_nfe_epec.py -q --no-cov --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d9-final` -> 59 passed.
+EVIDENCE: `pytest -q --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-full-final-20261205` -> 4103 passed, exit 0.
+EVIDENCE: `pytest -q` com cobertura antes do fechamento dos testes adicionais de D9 -> 4100 passed, 100% coverage.

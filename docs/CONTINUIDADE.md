@@ -3,9 +3,35 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfce-cancelamento`, baseada em `c81cdb4`.
+> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfce-recibo`, baseada em `7f35408`.
 
 ## 1. Fase atual
+
+### Fatia atual — M1-NFCe-6 — autorização assíncrona e recibo local
+
+- A emissão NFC-e agora aceita `sincrono=false`, monta `indSinc=0` e persiste o `nRec` de retornos de processamento
+  no `FiscalDocument`, sem transformá-lo em protocolo ou autorização.
+  EVIDENCE: `pytest tests/test_nfce_consulta_recibo.py::test_nfce_assincrona_persiste_recibo_e_simula_consulta` -> passed.
+- A consulta local de recibo possui fila idempotente por tenant/chave, FK composta, estados sintéticos e rotas
+  `POST/GET /v1/nfce/{chave}/recibo` e `POST .../recibo/simular`; nenhum caminho abre transporte oficial.
+  EVIDENCE: `pytest tests/test_nfce_consulta_recibo.py` -> 5 passed.
+- A implementação foi desenhada contra o leiaute oficial `consReciNFe/retConsReciNFe`: `nRec` tem 1–15 dígitos;
+  a transmissão real, consulta SEFAZ e homologação continuam fora da autorização desta missão.
+  EVIDENCE: [MOC 7.0 do CONFAZ](https://www.confaz.fazenda.gov.br/legislacao/arquivo-manuais/moc7-visao-geral.pdf#page=75).
+
+### Auditoria DSH D1–D9 — estado verificável
+
+- D1, D2, D4, D6, D8 e D9 foram corrigidos ou comprovados nesta branch; D3, D5 e D7 permanecem fatias separadas.
+- D4 também possui bloqueio no gate de arranque: `production` com `simulacao_fiscal_habilitada=True` é recusado.
+- A auditoria independente adicionou D10–D12; os patches de retry/replay foram aplicados e passaram nos testes focados.
+  EVIDENCE: `pytest tests/test_nfe_retry_apos_timeout.py tests/test_transportes_replay.py tests/test_nfce_consulta_recibo.py tests/test_mock_em_producao.py -q --no-cov` -> 16 passed.
+- O DZ23 forneceu pareceres estáticos. Nenhum subagente editou arquivos, executou testes ou chamou SEFAZ.
+- A suíte focada de tempo/eventos/NFC-e passou com 139 testes; os testes de fronteira D9 passaram com 59 casos;
+  a suíte completa local passou com 4103 testes; uma execução anterior com cobertura registrou 100%.
+  O gate de qualidade também passou.
+  EVIDENCE: `pytest -q --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-full-final-20261205` -> 4103 passed, 6 warnings, exit 0.
+  EVIDENCE: execução completa com cobertura anterior -> 4100 passed, 100% coverage.
+  EVIDENCE: `python -m scripts.check_ci` -> todas as checagens passaram.
 
 ### Próxima fatia — M1-NFCe-5 — intenção local de cancelamento
 

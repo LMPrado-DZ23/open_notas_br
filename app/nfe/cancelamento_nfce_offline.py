@@ -53,10 +53,11 @@ class ResultadoCancelamento:
 
 def _validar_chave(chave: str) -> str:
     try:
-        if modelo_da_chave(chave) != "65":
-            raise CancelamentoNfceInvalido("chave de cancelamento não é NFC-e modelo 65")
+        modelo = modelo_da_chave(chave)
     except (ErroValidacaoNFe, TypeError, ValueError) as exc:
         raise CancelamentoNfceInvalido("chave de cancelamento deve ter 44 dígitos") from exc
+    if modelo != "65":
+        raise CancelamentoNfceInvalido("chave de cancelamento não é NFC-e modelo 65")
     return chave
 
 
@@ -121,7 +122,8 @@ async def enfileirar(
     await sessao.execute(comando)
     await sessao.commit()
     linha = await obter(sessao, tenant_id=tenant_id, chave=chave)
-    assert linha is not None
+    if linha is None:  # pragma: no cover - a transação confirmada sempre deixa uma linha
+        raise RuntimeError("intenção de cancelamento não foi persistida")
     if linha.justificativa != texto:
         raise ConflitoCancelamento("a chave já possui outra justificativa de cancelamento")
     return linha

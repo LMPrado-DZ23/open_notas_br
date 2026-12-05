@@ -169,16 +169,28 @@ async def emitir_nfe(
     await travar(db, tenant.id, idempotency_key)
 
     existente = await _documento_existente(db, tenant.id, idempotency_key)
-    if existente is not None and existente.protocolo:
-        return NfeEmitidaOut(
-            chave=existente.chave or "",
-            numero=int(existente.numero or 0),
-            serie=int(existente.serie or 1),
-            cstat=existente.codigo_status or "",
-            autorizada=True,
-            protocolo=existente.protocolo,
-            xml_autorizado=existente.xml_autorizado,
-            ja_existia=True,
+    if existente is not None:
+        if existente.protocolo:
+            return NfeEmitidaOut(
+                chave=existente.chave or "",
+                numero=int(existente.numero or 0),
+                serie=int(existente.serie or 1),
+                cstat=existente.codigo_status or "",
+                autorizada=True,
+                protocolo=existente.protocolo,
+                xml_autorizado=existente.xml_autorizado,
+                ja_existia=True,
+            )
+        # Tentativa anterior sem confirmação (timeout/DLQ). Reemitir aqui criaria uma
+        # segunda fatura com a mesma Idempotency-Key e um segundo número para a mesma
+        # venda: a operação é ambígua, não repetível.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                "tentativa anterior desta chave terminou sem confirmação "
+                f"(status {existente.codigo_status or 'SEM_CONF'}); reemitir pode duplicar"
+            ),
+            proxima_acao=f"consulte /v1/nfe/{existente.chave}/situacao antes de repetir",
         )
 
     registro = await certificados.ativo(db, tenant.id)
@@ -213,6 +225,7 @@ async def emitir_nfe(
             lambda: emissao.emitir(
                 db,
                 tenant_id=tenant.id,
+                invoice_id=fatura.id,
                 pedido=pedido,
                 certificado=certificado,
                 transporte=transporte,

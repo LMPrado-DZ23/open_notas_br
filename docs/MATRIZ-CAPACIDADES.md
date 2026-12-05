@@ -12,19 +12,19 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 3 |
-| implementacao | `IMPLEMENTED` | 58 |
+| implementacao | `IMPLEMENTED` | 60 |
 | implementacao | `IN_PROGRESS` | 3 |
 | implementacao | `NOT_APPLICABLE` | 10 |
-| implementacao | `NOT_STARTED` | 28 |
+| implementacao | `NOT_STARTED` | 26 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 39 |
-| validacao | `TESTED_INTEGRATION` | 22 |
-| validacao | `TESTED_LOCAL` | 35 |
+| validacao | `NONE` | 37 |
+| validacao | `TESTED_INTEGRATION` | 23 |
+| validacao | `TESTED_LOCAL` | 36 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 4 |
-| dependencia | `CERTIFICADO_A1` | 3 |
+| dependencia | `CERTIFICADO_A1` | 5 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
 | dependencia | `CREDENCIAMENTO` | 25 |
-| dependencia | `CSC` | 4 |
+| dependencia | `CSC` | 2 |
 | dependencia | `NONE` | 54 |
 
 ## 2. Células
@@ -104,8 +104,8 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) |  |
 | transmissão | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_emitir_rota.py`](../tests/test_nfce_emitir_rota.py) | POST /v1/nfce/emitir usa endpoint modelo65 da tabela por UF/ambiente, escopo, cota, idempotência e transporte simulado; sem envio oficial |
 | autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_emitir_rota.py`](../tests/test_nfce_emitir_rota.py) | protocolo sintético vinculado à chave modelo65 e persistido no serviço/API com transporte falso; sem homologação |
-| autorização assíncrona | `NOT_STARTED` | `NONE` | `CSC` |  |  |
-| consulta de recibo | `NOT_STARTED` | `NONE` | `CSC` |  |  |
+| autorização assíncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_consulta_recibo.py`](../tests/test_nfce_consulta_recibo.py) | POST /v1/nfce/emitir aceita sincrono=false, monta indSinc=0 e persiste nRec para reconciliação; transporte permanece sintético e não há autorização oficial |
+| consulta de recibo | `IMPLEMENTED` | `TESTED_LOCAL` | `CERTIFICADO_A1` | [`tests/test_nfce_consulta_recibo.py`](../tests/test_nfce_consulta_recibo.py) | fila idempotente por tenant/chave, estados locais e simulação de 103/104/100/106; consReciNFe real e homologação continuam fora do escopo |
 | consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfce_consulta.py`](../tests/test_nfce_consulta.py) | GET/POST por chave usam consSitNFe/retConsSitNFe, endpoint modelo65 da tabela oficial, isolamento tenant/tipo e rejeição de protocolo de outra chave; transporte sintético, sem homologação ou transmissão real |
 | cancelamento | `IN_PROGRESS` | `TESTED_LOCAL` | `CERTIFICADO_A1` | [`tests/test_nfce_cancelamento.py`](../tests/test_nfce_cancelamento.py) | intenção idempotente e retorno sintético local; evento 110111 exige protocolo e assinatura do emitente na integração oficial. CSC pertence ao QR Code, não ao evento; transmissão e homologação permanecem fora do escopo (MOC 7.0 §4.9) |
 | carta de correção | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e não admite carta de correção; correção é por cancelamento |

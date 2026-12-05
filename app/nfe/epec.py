@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 
 from lxml import etree
 
+from app.core.fiscal import dh_emi as formatar_dh_fiscal
 from app.core.schemas import raiz_schemas
 from app.core.ufs import codigo_de
 
@@ -130,8 +131,8 @@ def montar_evento(
     if dest_cpf and (len(dest_cpf) != 11 or not dest_cpf.isdigit()):
         raise ErroEPEC(f"CPF do destinatário precisa ter 11 dígitos: {dest_cpf!r}")
 
-    momento = dh_evento or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S-03:00")
-    emissao = dh_emi or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S-03:00")
+    momento = dh_evento or formatar_dh_fiscal(datetime.now(UTC))
+    emissao = dh_emi or formatar_dh_fiscal(datetime.now(UTC))
 
     evento = etree.Element(f"{{{NS}}}evento", nsmap={None: NS}, versao=VERSAO)
     inf = etree.SubElement(evento, f"{{{NS}}}infEvento")
