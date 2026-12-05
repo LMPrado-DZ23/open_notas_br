@@ -210,11 +210,23 @@ class TestRota:
         await sessao_db.commit()
 
     async def test_104_aplica_autorizacao_no_documento(
-        self, cliente, tenant_pronto, app_teste, sessao_db
+        self, cliente, tenant_pronto, app_teste, sessao_db, monkeypatch
     ) -> None:
         tenant_uuid = uuid.UUID(tenant_pronto["tenant"]["id"])
         documento = await _documento(sessao_db, tenant_uuid, chave=CHAVE)
         await self._endpoint(sessao_db)
+
+        def verifica_local(candidato: bytes, **_kwargs: object) -> NfeProcVerificado:
+            return NfeProcVerificado(
+                chave=CHAVE,
+                tp_amb="2",
+                protocolo=PROTOCOLO,
+                cstat="100",
+                digest_value="",
+                xml_original=candidato,
+            )
+
+        monkeypatch.setattr(reconciliacao, "verificar_nfeproc", verifica_local)
 
         app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: TransporteResposta(
             retorno()
@@ -229,14 +241,14 @@ class TestRota:
         assert resposta.status_code == 200, resposta.text
         corpo = resposta.json()
         assert corpo["processado"] is True
-        assert corpo["autorizadas"] == 0
-        assert corpo["documentos_atualizados"] == 0
+        assert corpo["autorizadas"] == 1
+        assert corpo["documentos_atualizados"] == 1
 
         atualizado = await sessao_db.get(FiscalDocument, documento.id)
         await sessao_db.refresh(atualizado)
-        assert atualizado.codigo_status == "105"
-        assert atualizado.protocolo is None
-        assert atualizado.xml_autorizado is None
+        assert atualizado.codigo_status == "AUTORIZADA"
+        assert atualizado.protocolo == PROTOCOLO
+        assert atualizado.xml_autorizado is not None
 
     async def test_105_nao_altera_documento(
         self, cliente, tenant_pronto, app_teste, sessao_db
