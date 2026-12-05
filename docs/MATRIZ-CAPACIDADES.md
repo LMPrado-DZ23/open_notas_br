@@ -13,18 +13,18 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 3 |
 | implementacao | `IMPLEMENTED` | 58 |
-| implementacao | `IN_PROGRESS` | 2 |
+| implementacao | `IN_PROGRESS` | 3 |
 | implementacao | `NOT_APPLICABLE` | 10 |
-| implementacao | `NOT_STARTED` | 29 |
+| implementacao | `NOT_STARTED` | 28 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 40 |
+| validacao | `NONE` | 39 |
 | validacao | `TESTED_INTEGRATION` | 22 |
-| validacao | `TESTED_LOCAL` | 34 |
+| validacao | `TESTED_LOCAL` | 35 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 4 |
-| dependencia | `CERTIFICADO_A1` | 2 |
+| dependencia | `CERTIFICADO_A1` | 3 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
 | dependencia | `CREDENCIAMENTO` | 25 |
-| dependencia | `CSC` | 5 |
+| dependencia | `CSC` | 4 |
 | dependencia | `NONE` | 54 |
 
 ## 2. Células
@@ -107,7 +107,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | autorização assíncrona | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfce_consulta.py`](../tests/test_nfce_consulta.py) | GET/POST por chave usam consSitNFe/retConsSitNFe, endpoint modelo65 da tabela oficial, isolamento tenant/tipo e rejeição de protocolo de outra chave; transporte sintético, sem homologação ou transmissão real |
-| cancelamento | `NOT_STARTED` | `NONE` | `CSC` |  |  |
+| cancelamento | `IN_PROGRESS` | `TESTED_LOCAL` | `CERTIFICADO_A1` | [`tests/test_nfce_cancelamento.py`](../tests/test_nfce_cancelamento.py) | intenção idempotente e retorno sintético local; evento 110111 exige protocolo e assinatura do emitente na integração oficial. CSC pertence ao QR Code, não ao evento; transmissão e homologação permanecem fora do escopo (MOC 7.0 §4.9) |
 | carta de correção | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e não admite carta de correção; correção é por cancelamento |
 | inutilização | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e é documento de consumidor final; não há manifestação |

@@ -242,3 +242,20 @@ Delegação DZ23:
 - Gemini 3.8 Flash `bc7b3557-53d5-48bd-97d4-dfc25e9251c1`: resposta truncada, não usada como evidência.
 - Qwen4 Max `12d4e0fc-875f-4779-9461-b1d434e6bfbf`: matriz QA e divergências de estados; não editou arquivos.
 - Z.ai GLM 5.3 `0a19aaa0-f61e-47a5-b910-e46636e35566`: saída `#`, descartada.
+
+## M1-NFCe-5 — Intenção local de cancelamento — 2026-12-05
+
+Estado: 🌗 IN_PROGRESS; escopo [M]/L3; owner Codex; execução consultiva delegada ao DZ23; transmissão oficial proibida.
+Worktree exclusivo `open-notas-nfce-cancelamento`, baseado no merge `c81cdb4`.
+
+| ID | Severidade | Arquivo:Linha | Modelo(s) | Problema | Correção planejada | Status |
+|---|---|---|---|---|---|---|
+| NFCE-E1 | ALTO | `app/api/v1/nfe_eventos.py:54` | DeepSeek Chat; Gemini 3.8; Codex | Evento existente é NF-e 55, exige transporte/certificado e não deve ser reaproveitado como fila local NFC-e | Criar intenção NFC-e 65 separada, exigir protocolo existente, idempotência por tenant/chave e retorno sintético sem alterar o documento fiscal | 🌗 |
+| NFCE-E2 | ALTO | `docs/MATRIZ-CAPACIDADES.md:110` | DeepSeek Chat; Codex | Matriz dizia CSC para cancelamento, embora o MOC trate o evento 110111 com protocolo e assinatura do emitente | Corrigir dependência para A1, registrar fonte MOC 7.0 §4.9 e manter transmissão/homologação fora do lote | 🌗 |
+
+Aceite: `POST/GET /v1/nfce/{chave}/cancelamento` e `POST .../simular` operam somente localmente; chave 65,
+tenant e protocolo são obrigatórios; chave 55, tenant alheio, documento sem protocolo, documento já cancelado,
+justificativa fora de 15–255 e fila inexistente são recusados; 135/573 sintéticos não gravam protocolo,
+`xml_autorizado`, `cancelado_em` nem `codigo_status`; FK composta impede vínculo cruzado; OpenAPI, Postman,
+estado e matriz são regenerados; gates verdes. Fonte: MOC 7.0 §4.9.1, registrada em `sources/manifest.yaml`
+como `F-MOC-NFE-7.0`. Nenhum certificado real, transporte ou chamada SEFAZ.

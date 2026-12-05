@@ -610,7 +610,19 @@ _CELULAS_NFCE = (
             "sem homologação ou transmissão real"
         ),
     ),
-    _c("NFC-e (65)", "cancelamento", Implementacao.NOT_STARTED, Validacao.NONE, Dependencia.CSC),
+    _c(
+        "NFC-e (65)",
+        "cancelamento",
+        Implementacao.IN_PROGRESS,
+        Validacao.TESTED_LOCAL,
+        Dependencia.CERTIFICADO_A1,
+        evidencia="tests/test_nfce_cancelamento.py",
+        nota=(
+            "intenção idempotente e retorno sintético local; evento 110111 exige protocolo e assinatura "
+            "do emitente na integração oficial. CSC pertence ao QR Code, não ao evento; transmissão e "
+            "homologação permanecem fora do escopo (MOC 7.0 §4.9)"
+        ),
+    ),
     _c(
         "NFC-e (65)",
         "carta de correção",

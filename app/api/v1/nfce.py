@@ -32,12 +32,18 @@ from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorI
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.db.models.enums import AmbienteFiscal, StatusFatura, StatusRegularizacao, TipoDocumento
+from app.db.models.enums import (
+    AmbienteFiscal,
+    StatusCancelamentoNfce,
+    StatusFatura,
+    StatusRegularizacao,
+    TipoDocumento,
+)
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
-from app.nfe import numeracao, reconciliacao, regularizacao_offline
+from app.nfe import cancelamento_nfce_offline, numeracao, reconciliacao, regularizacao_offline
 from app.nfe import servico as emissao
 from app.nfe.consulta import montar_consSitNFe, validar_pedido
 from app.nfe.pedido import NfeGeradaOut, PedidoNfceIn, gerar_nfce_assinado
@@ -66,6 +72,33 @@ class RegularizacaoSimuladaIn(BaseModel):
     motivo: str | None = Field(default=None, max_length=500)
 
 
+class CancelamentoNfceIn(BaseModel):
+    justificativa: str = Field(
+        min_length=15,
+        max_length=255,
+        description="15 a 255 caracteres (MOC 7.0 §4.9.1); apenas intenção local",
+    )
+
+
+class CancelamentoNfceOut(BaseModel):
+    """Estado local; nunca afirma cancelamento aceito pela SEFAZ."""
+
+    chave: str = Field(min_length=44, max_length=44)
+    justificativa: str
+    status: StatusCancelamentoNfce
+    cstat: str = ""
+    motivo: str | None = None
+    simulada: bool
+    aceito_sinteticamente: bool = False
+    autorizada: bool = False
+    protocolo: str | None = None
+
+
+class CancelamentoNfceSimuladaIn(BaseModel):
+    cstat: str = Field(pattern=r"^\d{3}$")
+    motivo: str | None = Field(default=None, max_length=500)
+
+
 def _regularizacao_out(linha: regularizacao_offline.NfceRegularizacao) -> RegularizacaoOut:
     resultado = regularizacao_offline.resultado(linha)
     return RegularizacaoOut(
@@ -75,6 +108,21 @@ def _regularizacao_out(linha: regularizacao_offline.NfceRegularizacao) -> Regula
         motivo=resultado.motivo,
         tentativas=resultado.tentativas,
         simulada=resultado.simulada,
+        autorizada=resultado.autorizada,
+        protocolo=resultado.protocolo,
+    )
+
+
+def _cancelamento_out(linha: cancelamento_nfce_offline.NfceCancelamento) -> CancelamentoNfceOut:
+    resultado = cancelamento_nfce_offline.resultado(linha)
+    return CancelamentoNfceOut(
+        chave=resultado.chave,
+        justificativa=resultado.justificativa,
+        status=resultado.status,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        simulada=resultado.simulada,
+        aceito_sinteticamente=resultado.aceito_sinteticamente,
         autorizada=resultado.autorizada,
         protocolo=resultado.protocolo,
     )
@@ -436,6 +484,88 @@ async def simular_regularizacao_nfce(
     linha = await regularizacao_offline.obter(db, tenant_id=tenant.id, chave=chave)
     assert linha is not None  # simular_retorno acabou de persistir a linha
     return _regularizacao_out(linha)
+
+
+@router.post(
+    "/{chave}/cancelamento",
+    response_model=CancelamentoNfceOut,
+    summary="Enfileira intenção local de cancelamento NFC-e, sem transmissão",
+)
+async def enfileirar_cancelamento_nfce(
+    chave: str,
+    pedido: CancelamentoNfceIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> CancelamentoNfceOut:
+    """Registra a intenção sobre uma NFC-e já autorizada, sem abrir transporte."""
+    _exigir_escopo_de_transmissao(tenant)
+    chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
+    try:
+        linha = await cancelamento_nfce_offline.enfileirar(
+            db,
+            tenant_id=tenant.id,
+            chave=chave,
+            justificativa=pedido.justificativa,
+        )
+    except cancelamento_nfce_offline.DocumentoNaoEncontrado as exc:
+        raise ErroDeCliente(CodigoErro.DOCUMENTO_NAO_ENCONTRADO, detalhe=str(exc)) from exc
+    except cancelamento_nfce_offline.DocumentoNaoCancelavel as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    except (
+        cancelamento_nfce_offline.CancelamentoNfceInvalido,
+        cancelamento_nfce_offline.ConflitoCancelamento,
+    ) as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    return _cancelamento_out(linha)
+
+
+@router.get(
+    "/{chave}/cancelamento",
+    response_model=CancelamentoNfceOut,
+    summary="Consulta a intenção local de cancelamento NFC-e",
+)
+async def consultar_cancelamento_nfce(
+    chave: str,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> CancelamentoNfceOut:
+    chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
+    linha = await cancelamento_nfce_offline.obter(db, tenant_id=tenant.id, chave=chave)
+    if linha is None:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe="não existe intenção de cancelamento desta NFC-e para o tenant",
+        )
+    return _cancelamento_out(linha)
+
+
+@router.post(
+    "/{chave}/cancelamento/simular",
+    response_model=CancelamentoNfceOut,
+    summary="Registra retorno sintético do cancelamento NFC-e, sem autorização fiscal",
+)
+async def simular_cancelamento_nfce(
+    chave: str,
+    pedido: CancelamentoNfceSimuladaIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> CancelamentoNfceOut:
+    """Endpoint de teste: nunca grava protocolo nem marca FiscalDocument como cancelado."""
+    _exigir_escopo_de_transmissao(tenant)
+    chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
+    try:
+        linha = await cancelamento_nfce_offline.simular_retorno(
+            db,
+            tenant_id=tenant.id,
+            chave=chave,
+            cstat=pedido.cstat,
+            motivo=pedido.motivo,
+        )
+    except cancelamento_nfce_offline.DocumentoNaoEncontrado as exc:
+        raise ErroDeCliente(CodigoErro.DOCUMENTO_NAO_ENCONTRADO, detalhe=str(exc)) from exc
+    except cancelamento_nfce_offline.CancelamentoNfceInvalido as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    return _cancelamento_out(linha)
 
 
 @router.get(

@@ -3,9 +3,17 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfce-contingencia`, baseada em `d9bd2970`.
+> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfce-cancelamento`, baseada em `c81cdb4`.
 
 ## 1. Fase atual
+
+### Próxima fatia — M1-NFCe-5 — intenção local de cancelamento
+
+- O cancelamento NFC-e foi separado do evento NF-e 55: a rota local exige documento modelo 65 com protocolo,
+  persiste uma intenção idempotente por tenant/chave e oferece retorno sintético sem transporte.
+- O MOC 7.0 §4.9 registra o evento 110111, `nProt` e `xJust` de 15–255; o CSC permanece restrito ao QR Code.
+  A integração oficial, assinatura/envio e homologação não fazem parte desta execução.
+- EVIDENCE: `tests/test_nfce_cancelamento.py` -> testes focados da intenção e simulação; gate completo pendente.
 
 ### Checkpoint atual — M1-NFCe-4 — 2026-12-05
 
