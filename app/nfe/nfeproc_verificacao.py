@@ -29,7 +29,7 @@ _RSA_SHA1 = "http://www.w3.org/2000/09/xmldsig#rsa-sha1"
 _SHA1 = "http://www.w3.org/2000/09/xmldsig#sha1"
 
 
-class NfeProcInvalido(Exception):
+class NfeProcInvalido(ValueError):
     """O ``nfeProc`` não pode ser aceito no caminho de reconciliação."""
 
     def __init__(self, motivo: str, detalhe: str) -> None:
