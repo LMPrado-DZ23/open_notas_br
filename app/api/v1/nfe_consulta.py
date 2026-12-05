@@ -29,7 +29,7 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe import reconciliacao
-from app.nfe.consulta import interpretar_retorno, montar_consSitNFe, validar_pedido
+from app.nfe.consulta import SituacaoNFe, interpretar_retorno, montar_consSitNFe, validar_pedido
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
 
@@ -56,10 +56,16 @@ class ReconciliacaoOut(SituacaoOut):
     )
 
 
-async def _url_consulta(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) -> str:
+async def _url_consulta(
+    db: AsyncSession,
+    *,
+    uf: str,
+    ambiente: AmbienteFiscal,
+    modelo: str = MODELO_NFE,
+) -> str:
     url = await db.scalar(
         select(WebserviceSefaz.url).where(
-            WebserviceSefaz.modelo == MODELO_NFE,
+            WebserviceSefaz.modelo == modelo,
             WebserviceSefaz.uf == uf.upper(),
             WebserviceSefaz.ambiente == ("1" if ambiente == AmbienteFiscal.PRODUCAO else "2"),
             WebserviceSefaz.servico == ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
@@ -68,18 +74,33 @@ async def _url_consulta(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) 
     if url is None:
         raise ErroDeCliente(
             CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
-            detalhe=f"sem endpoint de consulta de NF-e para {uf.upper()} no ambiente {ambiente}",
+            detalhe=f"sem endpoint de consulta do modelo {modelo} para {uf.upper()} no ambiente {ambiente}",
         )
     return url
 
 
-def _validar_chave(chave: str) -> str:
+def _validar_chave(chave: str, *, modelo: str | None = None, rotulo: str = "NF-e") -> str:
     if len(chave) != CHAVE_TAMANHO or not chave.isdigit():
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"chave de acesso deve ter {CHAVE_TAMANHO} dígitos",
         )
+    if modelo is not None and chave[20:22] != modelo:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"chave de acesso não é {rotulo} modelo {modelo}",
+        )
     return chave
+
+
+def _validar_resposta(chave: str, bruto: bytes) -> SituacaoNFe:
+    situacao = interpretar_retorno(bruto)
+    if situacao.chave != chave:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="o autorizador devolveu situação para outra chave",
+        )
+    return situacao
 
 
 async def _protegido(*, uf_circuito: str, chamada, transporte: TransporteSOAP) -> bytes:
@@ -125,7 +146,7 @@ async def situacao_nfe(
         transporte=transporte,
         chamada=lambda: ClienteSefaz(transporte).chamar(url=url, xml_fiscal=pedido),
     )
-    situacao = interpretar_retorno(bruto)
+    situacao = _validar_resposta(chave, bruto)
     return SituacaoOut(
         chave=chave,
         cstat=situacao.cstat,
@@ -161,12 +182,15 @@ async def reconciliar_nfe(
             transporte=transporte,
             url=url,
             ambiente="2",
+            modelo_esperado=MODELO_NFE,
         )
     except reconciliacao.DocumentoNaoEncontrado as exc:
         raise ErroDeCliente(
             CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
             detalhe="a chave não pertence a documento deste tenant",
         ) from exc
+    except ValueError as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 
     metricas.registrar_emissao(
         autorizador=uf.upper(),
@@ -197,4 +221,12 @@ async def reconciliar_nfe(
     )
 
 
-__all__ = ["ReconciliacaoOut", "SituacaoOut", "router"]
+__all__ = [
+    "ReconciliacaoOut",
+    "SituacaoOut",
+    "_protegido",
+    "_url_consulta",
+    "_validar_chave",
+    "_validar_resposta",
+    "router",
+]

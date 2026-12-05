@@ -2040,6 +2040,66 @@
               }
             }
           }
+        },
+        {
+          "name": "Reconcilia NFC-e sem confirmação: consulta a chave e grava o veredito",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfce/{chave}/reconciliar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfce",
+                "{chave}",
+                "reconciliar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfce/{chave}/situacao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfce",
+                "{chave}",
+                "situacao"
+              ]
+            },
+            "description": ""
+          }
         }
       ]
     },

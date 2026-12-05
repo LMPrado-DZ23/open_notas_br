@@ -600,9 +600,15 @@ _CELULAS_NFCE = (
     _c(
         "NFC-e (65)",
         "consulta por chave/situação",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CSC,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        evidencia="tests/test_nfce_consulta.py",
+        nota=(
+            "GET/POST por chave usam consSitNFe/retConsSitNFe, endpoint modelo65 da tabela oficial, "
+            "isolamento tenant/tipo e rejeição de protocolo de outra chave; transporte sintético, "
+            "sem homologação ou transmissão real"
+        ),
     ),
     _c("NFC-e (65)", "cancelamento", Implementacao.NOT_STARTED, Validacao.NONE, Dependencia.CSC),
     _c(

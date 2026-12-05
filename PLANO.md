@@ -201,3 +201,18 @@ Aceite: rota modelo65 com certificado sintético, endpoint da tabela `webservice
 vinculado à chave, persistência `Invoice`/`FiscalDocument`, idempotência, rejeição, cota, timeout e circuito
 testados em PostgreSQL/Redis exclusivos; QR offline consistente com `dhEmi`; cobertura vigente preservada em 100%.
 Sem transmissão oficial, homologação ou uso de certificado real.
+
+## M1-NFCe-3 — Consulta e reconciliação por chave — 2026-12-05
+
+Estado: 🌗 IN_PROGRESS; escopo [L]/L3; owner Codex; execução consultiva delegada ao DZ23; transmissão oficial proibida.
+Worktree exclusivo `open-notas-nfce-reconciliacao`, baseado no `main` já integrado (`cf092306`).
+
+| ID | Severidade | Arquivo:Linha | Modelo(s) | Problema | Correção planejada | Status |
+|---|---|---|---|---|---|---|
+| NFCE-C1 | ALTO | `app/api/v1/nfe_consulta.py:60` | DeepSeek Chat; Gemini 3.8; Qwen4 Max; Z.ai GLM 5.3; Codex | Consulta genérica podia selecionar endpoint 55 e reconciliação não diferenciava documento NFC-e | Reutilizar `consSitNFe`, mas exigir chave 65, endpoint 65, tipo `NFCE`, tenant e protocolo vinculado à chave | ✅ self-verified |
+| NFCE-C2 | MÉDIO | `app/api/v1/nfce.py:326` | Codex | API NFC-e não expunha consulta/reconciliação por chave | Adicionar GET somente leitura e POST protegido/auditado, ambos com transporte injetável | ✅ self-verified |
+
+Aceite: consulta NFC-e modelo65 usa endpoint catalogado e transporte sintético; reconciliação grava somente com
+`protNFe` da mesma chave, mantém 217/105 sem autorização, preserva isolamento por tenant/tipo, audita o POST,
+atualiza OpenAPI/estado/matriz e mantém NF-e 55 verde. Nenhuma chamada SEFAZ real, certificado real ou CSC real.
+EVIDENCE: `pytest tests/test_nfe_consulta.py tests/test_nfce_consulta.py` -> passou na venv isolada.
