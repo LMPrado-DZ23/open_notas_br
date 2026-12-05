@@ -6,7 +6,8 @@ from types import SimpleNamespace
 import pytest
 from app.api.v1 import transportes_consulta as rota
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz, TransporteHTTP
+from app.transportes import reconciliacao
 from app.transportes.reconciliacao import ResultadoReconciliacaoLocal
 from lxml import etree
 
@@ -142,3 +143,50 @@ async def test_dependency_de_transporte_exige_certificado(monkeypatch) -> None:
     with pytest.raises(ErroDeCliente) as erro:
         await rota.obter_transporte_consulta(TENANT, SessaoFalsa(), SimpleNamespace(), "cte", "2")
     assert erro.value.codigo == CodigoErro.CERTIFICADO_AUSENTE
+
+
+async def test_dependency_monta_transporte_com_certificado_injetado(monkeypatch) -> None:
+    class CertificadoFalso:
+        def ssl_context(self):
+            return object()
+
+    async def certificado_ativo(_sessao, _tenant):
+        return object()
+
+    async def abrir_certificado(*_args, **_kwargs):
+        return CertificadoFalso()
+
+    monkeypatch.setattr(rota.certificados, "ativo", certificado_ativo)
+    monkeypatch.setattr(rota.certificados, "abrir_para_uso", abrir_certificado)
+
+    transporte = await rota.obter_transporte_consulta(
+        TENANT, SessaoFalsa(), SimpleNamespace(), "mdfe", "2"
+    )
+
+    assert isinstance(transporte, TransporteHTTP)
+    assert transporte._soap_action == rota._PERFIS["mdfe"][2].ACAO
+
+
+@pytest.mark.parametrize(
+    ("exc", "codigo"),
+    [
+        (
+            reconciliacao.DocumentoNaoEncontrado("ausente"),
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+        ),
+        (reconciliacao.RetornoInconsistente("inconsistente"), CodigoErro.PEDIDO_INVALIDO),
+    ],
+)
+async def test_reconciliacao_cataloga_documento_ou_retorno_invalido(
+    monkeypatch, exc: Exception, codigo: CodigoErro
+) -> None:
+    sessao = await preparar(monkeypatch, "cte")
+
+    async def falhar(*_args, **_kwargs):
+        raise exc
+
+    monkeypatch.setattr(rota.reconciliacao, "aplicar_retorno", falhar)
+    with pytest.raises(ErroDeCliente) as erro:
+        await rota.consultar_por_chave(TENANT, sessao, TRANSPORTE, "cte", CHAVE, "GO", "2")
+
+    assert erro.value.codigo == codigo
