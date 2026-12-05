@@ -12,20 +12,20 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 3 |
-| implementacao | `IMPLEMENTED` | 57 |
+| implementacao | `IMPLEMENTED` | 58 |
 | implementacao | `IN_PROGRESS` | 2 |
 | implementacao | `NOT_APPLICABLE` | 10 |
-| implementacao | `NOT_STARTED` | 30 |
+| implementacao | `NOT_STARTED` | 29 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 41 |
-| validacao | `TESTED_INTEGRATION` | 21 |
+| validacao | `NONE` | 40 |
+| validacao | `TESTED_INTEGRATION` | 22 |
 | validacao | `TESTED_LOCAL` | 34 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 4 |
 | dependencia | `CERTIFICADO_A1` | 2 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
 | dependencia | `CREDENCIAMENTO` | 25 |
-| dependencia | `CSC` | 6 |
-| dependencia | `NONE` | 53 |
+| dependencia | `CSC` | 5 |
+| dependencia | `NONE` | 54 |
 
 ## 2. Células
 
@@ -106,7 +106,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_emitir_rota.py`](../tests/test_nfce_emitir_rota.py) | protocolo sintético vinculado à chave modelo65 e persistido no serviço/API com transporte falso; sem homologação |
 | autorização assíncrona | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CSC` |  |  |
-| consulta por chave/situação | `NOT_STARTED` | `NONE` | `CSC` |  |  |
+| consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfce_consulta.py`](../tests/test_nfce_consulta.py) | GET/POST por chave usam consSitNFe/retConsSitNFe, endpoint modelo65 da tabela oficial, isolamento tenant/tipo e rejeição de protocolo de outra chave; transporte sintético, sem homologação ou transmissão real |
 | cancelamento | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | carta de correção | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e não admite carta de correção; correção é por cancelamento |
 | inutilização | `NOT_STARTED` | `NONE` | `CSC` |  |  |

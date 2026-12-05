@@ -9,6 +9,14 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.api.v1.nfe_consulta import (
+    ReconciliacaoOut,
+    SituacaoOut,
+    _protegido,
+    _url_consulta,
+    _validar_chave,
+    _validar_resposta,
+)
 from app.api.v1.nfe_emissao import (
     NfeEmitidaOut,
     _exigir_escopo_de_transmissao,
@@ -28,10 +36,11 @@ from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
-from app.nfe import numeracao
+from app.nfe import numeracao, reconciliacao
 from app.nfe import servico as emissao
+from app.nfe.consulta import montar_consSitNFe, validar_pedido
 from app.nfe.pedido import NfeGeradaOut, PedidoNfceIn, gerar_nfce_assinado
-from app.nfe.transporte import ErroTransporte, TransporteSOAP
+from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
 
 router = APIRouter(prefix="/nfce", tags=["nfce"])
 
@@ -317,3 +326,95 @@ async def gerar_nfce_assinada(
     # esta rota não autoriza nem transmite; o documento permanece sem status fiscal.
     await db.commit()
     return NfeGeradaOut(chave=chave, xml=xml, assinado=True, transmitido=False)
+
+
+@router.get(
+    "/{chave}/situacao",
+    response_model=SituacaoOut,
+    summary="Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada)",
+)
+async def situacao_nfce(
+    chave: str,
+    uf: str,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> SituacaoOut:
+    chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
+    url = await _url_consulta(db, uf=uf, ambiente=AmbienteFiscal.HOMOLOGACAO, modelo=MODELO_NFCE)
+    pedido = montar_consSitNFe(chave=chave, ambiente="2")
+    validar_pedido(pedido)
+    bruto = await _protegido(
+        uf_circuito=uf,
+        transporte=transporte,
+        chamada=lambda: ClienteSefaz(transporte).chamar(url=url, xml_fiscal=pedido),
+    )
+    situacao = _validar_resposta(chave, bruto)
+    return SituacaoOut(
+        chave=chave,
+        cstat=situacao.cstat,
+        motivo=situacao.motivo,
+        autorizada=situacao.autorizada,
+        protocolo=situacao.protocolo,
+    )
+
+
+@router.post(
+    "/{chave}/reconciliar",
+    response_model=ReconciliacaoOut,
+    summary="Reconcilia NFC-e sem confirmação: consulta a chave e grava o veredito",
+)
+async def reconciliar_nfce(
+    chave: str,
+    uf: str,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> ReconciliacaoOut:
+    _exigir_escopo_de_transmissao(tenant)
+    chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
+    url = await _url_consulta(db, uf=uf, ambiente=AmbienteFiscal.HOMOLOGACAO, modelo=MODELO_NFCE)
+    try:
+        resultado = await reconciliacao.reconciliar(
+            db,
+            tenant_id=tenant.id,
+            chave=chave,
+            transporte=transporte,
+            url=url,
+            ambiente="2",
+            modelo_esperado=MODELO_NFCE,
+        )
+    except reconciliacao.DocumentoNaoEncontrado as exc:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe="a chave não pertence a uma NFC-e deste tenant",
+        ) from exc
+    except ValueError as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+
+    metricas.registrar_emissao(
+        autorizador=uf.upper(),
+        resultado="autorizada" if resultado.autorizada else "rejeitada",
+    )
+    await auditoria.registrar(
+        db,
+        acao="nfce.reconciliar",
+        recurso_tipo="fiscal_document",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        recurso_id=chave,
+        resultado="autorizada" if resultado.autorizada else "sem_autorizacao",
+        detalhe={"chave": chave, "cstat": resultado.cstat, "uf": uf.upper()},
+    )
+    await db.commit()
+    return ReconciliacaoOut(
+        chave=chave,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        autorizada=resultado.autorizada,
+        protocolo=resultado.protocolo,
+        xml_autorizado=(
+            resultado.xml_autorizado.decode("utf-8") if resultado.xml_autorizado else None
+        ),
+        documento_autorizado=resultado.autorizada,
+    )

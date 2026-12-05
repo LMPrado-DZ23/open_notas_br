@@ -21,11 +21,13 @@ from lxml import etree
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.nfe.consulta import (
     CSTAT_NAO_CONSTA,
     SituacaoNFe,
     interpretar_retorno,
+    modelo_da_chave,
     montar_consSitNFe,
     validar_pedido,
     validar_retorno,
@@ -67,16 +69,27 @@ async def reconciliar(
     transporte: TransporteSOAP,
     url: str,
     ambiente: str = "2",
+    modelo_esperado: str = "55",
 ) -> ResultadoReconciliacao:
     """Consulta a situação da chave e atualiza o documento.
 
     O certificado não é parâmetro porque a consulta de situação **não é assinada** pelo leiaute: quem assina é
     a autorização. Manter o parâmetro aqui só criaria a impressão de que a assinatura é usada.
     """
+    if modelo_da_chave(chave) != modelo_esperado:
+        raise DocumentoNaoEncontrado(chave)
+    tipo_esperado = {
+        "55": TipoDocumento.NFE,
+        "65": TipoDocumento.NFCE,
+    }.get(modelo_esperado)
+    if tipo_esperado is None:
+        raise ValueError(f"modelo fiscal não suportado para reconciliação: {modelo_esperado!r}")
+
     documento = await sessao.scalar(
         select(FiscalDocument).where(
             FiscalDocument.tenant_id == tenant_id,
             FiscalDocument.chave == chave,
+            FiscalDocument.tipo_documento == tipo_esperado,
         )
     )
     if documento is None:
@@ -88,6 +101,13 @@ async def reconciliar(
     resposta = await ClienteSefaz(transporte).chamar(url=url, xml_fiscal=pedido)
     validar_retorno(resposta.xml_fiscal)
     situacao: SituacaoNFe = interpretar_retorno(resposta.xml_fiscal)
+    if situacao.chave != chave:
+        raise ValueError("resposta de consulta pertence a outra chave")
+    if situacao.protocolo_xml:
+        protocolo_raiz = etree.fromstring(situacao.protocolo_xml)
+        protocolo_chave = protocolo_raiz.findtext(f".//{{{NS}}}chNFe")
+        if protocolo_chave != chave:
+            raise ValueError("protocolo de consulta pertence a outra chave")
 
     xml_autorizado: bytes | None = None
     if situacao.autorizada and situacao.protocolo_xml and documento.xml_assinado:

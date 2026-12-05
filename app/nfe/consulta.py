@@ -31,6 +31,13 @@ CSTAT_NAO_CONSTA: Final = "217"
 CSTAT_EM_PROCESSAMENTO: Final = frozenset({"103", "105"})
 
 
+def modelo_da_chave(chave: str) -> str:
+    """Extrai o modelo fiscal da chave de acesso já validada."""
+    if len(chave) != 44 or not chave.isdigit():
+        raise ErroValidacaoNFe(f"chave de acesso inválida: esperado 44 dígitos, recebido {chave!r}")
+    return chave[20:22]
+
+
 @dataclass(frozen=True, slots=True)
 class SituacaoNFe:
     """O que a SEFAZ respondeu sobre uma chave."""
@@ -57,8 +64,7 @@ class SituacaoNFe:
 
 def montar_consSitNFe(*, chave: str, ambiente: str = "2") -> bytes:
     """`consSitNFe`: pedido de consulta com a chave de acesso (44 dígitos)."""
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroValidacaoNFe(f"chave de acesso inválida: esperado 44 dígitos, recebido {chave!r}")
+    modelo_da_chave(chave)
 
     raiz = etree.Element(f"{{{NS}}}consSitNFe", nsmap={None: NS}, versao=VERSAO)
     etree.SubElement(raiz, f"{{{NS}}}tpAmb").text = ambiente
@@ -128,6 +134,7 @@ __all__ = [
     "CSTAT_NAO_CONSTA",
     "SituacaoNFe",
     "interpretar_retorno",
+    "modelo_da_chave",
     "montar_consSitNFe",
     "validar_pedido",
     "validar_retorno",

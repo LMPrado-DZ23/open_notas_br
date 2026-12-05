@@ -1,5 +1,6 @@
 """Geração local mínima da NFC-e, sem transmissão."""
 
+from datetime import datetime
 from decimal import Decimal
 
 import pytest
@@ -96,7 +97,15 @@ def test_nfce_sem_url_de_consulta_por_chave_recusa() -> None:
 
 
 def test_gerador_nfce_offline_monta_tpemis_chave_e_qrcode_assinado() -> None:
-    xml = gerar_nfe(_nota(tipo_emissao="9", assinatura_qrcode="assinatura-local-de-teste"))
+    # O dia faz parte do payload offline v3; fixe-o para o teste não mudar à
+    # meia-noite e tornar a suíte intermitente.
+    xml = gerar_nfe(
+        _nota(
+            tipo_emissao="9",
+            assinatura_qrcode="assinatura-local-de-teste",
+            dh_emissao=datetime(2026, 12, 4, 12, 0, 0),
+        )
+    )
     raiz = etree.fromstring(xml)
     inf = raiz.find("{*}infNFe")
     assert inf is not None

@@ -3,11 +3,32 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfce-emissao-simulada`, baseada em `4a09abc`.
+> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfce-reconciliacao`, baseada em `cf092306`.
 
 ## 1. Fase atual
 
-### Checkpoint atual — M1-NFCe-2 — 2026-12-05
+### Checkpoint atual — M1-NFCe-3 — 2026-12-05
+
+- A consulta/reconciliação NFC-e modelo 65 foi adicionada reutilizando o leiaute oficial de consulta da NF-e,
+  mas com endpoint `webservices_sefaz.modelo == "65"`, chave modelo 65 e `FiscalDocument.tipo_documento == NFCE`.
+  EVIDENCE: `tests/test_nfce_consulta.py` -> 15 testes focados passaram com PostgreSQL e transporte sintético.
+- O caminho não autoriza por `cStat` sozinho: só grava `AUTORIZADA` quando há `protNFe` para a mesma chave e XML
+  assinado local; resposta 217 grava `NAO_CONSTA`, e retorno 105 permanece sem autorização.
+  EVIDENCE: `tests/test_nfce_consulta.py::test_reconciliar_nfce_autoriza_com_protocolo` e
+  `test_reconciliar_nfce_recusa_protocolo_de_outra_chave` -> passed.
+- As rotas novas são `GET /v1/nfce/{chave}/situacao` (somente consulta) e
+  `POST /v1/nfce/{chave}/reconciliar` (exige escopo e persiste auditoria). Chave modelo 55, tenant alheio,
+  tipo de documento divergente e endpoint ausente são rejeitados sem chamada fiscal real.
+  EVIDENCE: `tests/test_nfce_consulta.py` -> casos de endpoint, chave, tenant, tipo e auditoria -> passed.
+- Nenhuma transmissão à SEFAZ foi feita. Os testes usam somente certificado sintético/fixtures e transporte falso;
+  não há `HOMOLOGATED` nem `PRODUCTION_VALIDATED`. Contingência NFC-e e regularização continuam pendentes.
+- A falha do CI no teste `test_gerador_nfce_offline_monta_tpemis_chave_e_qrcode_assinado` era uma asserção fixa
+  contra `datetime.now()`: o QR mudou do dia 04 para o dia 05. O teste agora injeta `dh_emissao` determinístico;
+  o motor fiscal não foi alterado nesta correção.
+  EVIDENCE: `python -m scripts.check_ci --tudo` -> todos os gates passaram; `4065 passed`, `6 warnings`,
+  cobertura `100.00%`, exit 0.
+
+### Checkpoint anterior — M1-NFCe-2 — 2026-12-05
 
 - A correção da virada de dia foi reproduzida no CI do PR #126: `47450255298` falhou no caso de QR offline porque o QR usava o dia UTC, enquanto `dhEmi` usava Brasília. O gerador agora deriva ambos do mesmo fuso fiscal.
   EVIDENCE: teste determinístico `tests/test_nfe_gerador.py::TestVariantes::test_nfce_qrcode_offline_usa_o_dia_do_fuso_fiscal` -> passed.
