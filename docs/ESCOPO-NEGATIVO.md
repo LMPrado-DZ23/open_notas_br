@@ -38,7 +38,7 @@ registrada (URLs consultadas, data, resultado).
 | Item | Credencial | Efeito |
 |---|---|---|
 | Transmissão NF-e/CT-e/MDF-e em homologação | certificado A1 + credenciamento na UF | código existe; evidência real fica `TESTED_INTEGRATION` até haver protocolo |
-| NFC-e | CSC/`idToken` | QR Code não é gerado sem CSC |
+| NFC-e | credenciamento/variante de autorização por UF | geração local QR v3 existe; transmissão e regularização não |
 | NFS-e municipal | contrato/credencial do município | driver só entra com fonte e teste |
 | Cobrança SaaS | gateway escolhido pelo dono | F14 planeja, não integra |
 | Primeira emissão em produção | autorização escrita do dono | bloqueio permanente por desenho (A6) |

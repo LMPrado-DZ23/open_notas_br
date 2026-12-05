@@ -38,6 +38,9 @@ app = [
   # (0.165.0 x 0.165.1) já mudou o schema `HTTPValidationError` e quebrou o contrato. Subir versão é PR
   # explícito, com `openapi.json` regenerado e o diff revisado.
   "fastapi==0.165.0",
+  # FastAPI 0.165 usa a assinatura posicionada de opentelemetry-api.get_logger;
+  # 1.46.0 mudou a API para keyword-only e quebra toda rota ASGI.
+  "opentelemetry-api>=1.45.2,<1.46",
   "uvicorn[standard]>=0.30",
   "python-multipart>=0.0.9",
   "sqlalchemy[asyncio]>=2.0.30",
@@ -99,6 +102,8 @@ notasbr = "notasbr.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/notasbr", "app"]
+# Os schemas entram uma única vez, pela inclusão explícita abaixo.
+exclude = ["src/notasbr/schemas"]
 # Os XSD são **dado de runtime**, não fixture de teste: a validação antes de transmitir lê estes arquivos.
 # `force-include` garante que continuem no wheel mesmo se algum dia a árvore for filtrada.
 [tool.hatch.build.targets.wheel.force-include]

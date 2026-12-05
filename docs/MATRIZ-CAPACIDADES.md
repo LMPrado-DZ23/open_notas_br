@@ -12,19 +12,20 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 3 |
-| implementacao | `IMPLEMENTED` | 51 |
-| implementacao | `IN_PROGRESS` | 1 |
+| implementacao | `IMPLEMENTED` | 57 |
+| implementacao | `IN_PROGRESS` | 2 |
 | implementacao | `NOT_APPLICABLE` | 10 |
-| implementacao | `NOT_STARTED` | 37 |
+| implementacao | `NOT_STARTED` | 30 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 50 |
-| validacao | `TESTED_INTEGRATION` | 19 |
-| validacao | `TESTED_LOCAL` | 27 |
+| validacao | `NONE` | 41 |
+| validacao | `TESTED_INTEGRATION` | 21 |
+| validacao | `TESTED_LOCAL` | 34 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 4 |
+| dependencia | `CERTIFICADO_A1` | 2 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
 | dependencia | `CREDENCIAMENTO` | 25 |
-| dependencia | `CSC` | 9 |
-| dependencia | `NONE` | 52 |
+| dependencia | `CSC` | 6 |
+| dependencia | `NONE` | 53 |
 
 ## 2. Células
 
@@ -98,11 +99,11 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 
 | Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
 |---|---|---|---|---|---|
-| geração | `NOT_STARTED` | `NONE` | `NONE` |  | gerador fixa mod=55; modelo 65 recusa com NFCE_NAO_SUPORTADA |
-| validação XSD | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| assinatura | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| transmissão | `NOT_STARTED` | `NONE` | `CSC` |  |  |
-| autorização síncrona | `NOT_STARTED` | `NONE` | `CSC` |  |  |
+| geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | núcleo local e POST /v1/nfce/gerar montam/assinam mod=65, persistem o XML e geram QR Code v3; sem transmissão |
+| validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) |  |
+| assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) |  |
+| transmissão | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_emitir_rota.py`](../tests/test_nfce_emitir_rota.py) | POST /v1/nfce/emitir usa endpoint modelo65 da tabela por UF/ambiente, escopo, cota, idempotência e transporte simulado; sem envio oficial |
+| autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_emitir_rota.py`](../tests/test_nfce_emitir_rota.py) | protocolo sintético vinculado à chave modelo65 e persistido no serviço/API com transporte falso; sem homologação |
 | autorização assíncrona | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | consulta por chave/situação | `NOT_STARTED` | `NONE` | `CSC` |  |  |
@@ -111,10 +112,10 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | inutilização | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e é documento de consumidor final; não há manifestação |
 | distribuição DF-e | `NOT_STARTED` | `NONE` | `CSC` |  |  |
-| contingência | `NOT_STARTED` | `NONE` | `CSC` |  | tpEmis 9 (offline) exige CSC e regra de reenvio por UF |
+| contingência | `IN_PROGRESS` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_qrcode.py`](../tests/test_nfce_qrcode.py) | QR v3 offline local inclui assinatura externa; falta fila de reenvio e regularização por UF |
 | representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) | cupom/DANFE NFC-e gerado a partir do XML |
-| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
-| numeração | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | XML assinado persistido em FiscalDocument sem protocolo, pois a rota é local-only |
+| numeração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | reserva por tenant + série + modelo, com chamadas sequenciais sem chave repetida |
 
 ### CT-e (57)
 
@@ -127,7 +128,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_transmissao.py`](../tests/test_cte_transmissao.py) | retCTe 100/103/105 e persistência de cteProc; sem protocolo não autoriza |
 | autorização assíncrona | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_rota_transportes_status.py`](../tests/test_rota_transportes_status.py) | status do serviço por UF é real (SVRS); consulta de chave não |
+| consulta por chave/situação | `IMPLEMENTATION_PENDING` | `TESTED_LOCAL` | `NONE` | [`tests/test_transportes_consulta_situacao.py`](../tests/test_transportes_consulta_situacao.py) | pedido e parser de retConsSitCTe cobertos localmente; rota/consulta ao autorizador ainda pendente |
 | cancelamento | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_evento_rotas.py`](../tests/test_cte_evento_rotas.py) | evento 110111 com retEventoCTe 135/573; falta credenciamento para homologar (D2) |
 | carta de correção | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_evento_rotas.py`](../tests/test_cte_evento_rotas.py) | evento 110110 com xCondUso copiado do XSD; falta credenciamento para homologar (D2) |
 | inutilização | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
@@ -135,8 +136,8 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | distribuição DF-e | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | contingência | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
-| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
-| numeração | `IMPLEMENTATION_PENDING` | `NONE` | `NONE` |  |  |
+| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | XML assinado da rota local persistido sem protocolo, pois não há transmissão |
+| numeração | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | reserva atômica por tenant+série+modelo; chave é composta quando identidade é omitida |
 
 ### MDF-e (58)
 
@@ -149,7 +150,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_mdfe_transmissao.py`](../tests/test_mdfe_transmissao.py) | retMDFe 100/103/105 e persistência de mdfeProc; sem protocolo não autoriza |
 | autorização assíncrona | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_rota_transportes_status.py`](../tests/test_rota_transportes_status.py) | status do serviço por UF é real (SVRS) |
+| consulta por chave/situação | `IMPLEMENTATION_PENDING` | `TESTED_LOCAL` | `NONE` | [`tests/test_transportes_consulta_situacao.py`](../tests/test_transportes_consulta_situacao.py) | pedido e parser de retConsSitMDFe cobertos localmente; rota/consulta ao autorizador ainda pendente |
 | cancelamento | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | carta de correção | `NOT_APPLICABLE` | `NONE` | `NONE` |  | MDF-e não tem CC-e; tem encerramento e cancelamento |
 | inutilização | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
@@ -157,14 +158,14 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | distribuição DF-e | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | contingência | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
-| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
-| numeração | `IMPLEMENTATION_PENDING` | `NONE` | `NONE` |  |  |
+| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | XML assinado da rota local persistido sem protocolo, pois não há transmissão |
+| numeração | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | reserva atômica por tenant+série+modelo; chave é composta quando identidade é omitida |
 
 ## 3. Antes → depois (por que a classificação mudou)
 
 | Capacidade | Antes (`ESTADO.md`) | Agora (três dimensões) |
 |---|---|---|
-| NFC-e: geração, XSD, assinatura | BLOCKED (CSC) | NOT_STARTED · NONE — faltava código, não credencial |
+| NFC-e: geração, XSD, assinatura | BLOCKED (CSC) | IMPLEMENTED · TESTED_LOCAL — geração, assinatura e QR v3 local; transmissão permanece fora do lote |
 | NF-e: transmissão | BLOCKED (credenciamento) | IMPLEMENTATION_PENDING · CREDENCIAMENTO — módulos existem, rota não |
 | NF-e: eventos | BLOCKED | NOT_STARTED · CREDENCIAMENTO — nenhum evento implementado |
 | NF-e: contingência | BLOCKED | NOT_STARTED · CREDENCIAMENTO — depende de transmissão |

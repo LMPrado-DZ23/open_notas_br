@@ -146,3 +146,58 @@ fechada, não do presente. Medido nesta data, na branch `work/auditoria-e-fase-a
 
 Nenhum desses pode ser "concluído" por inferência: a regra do projeto (§9 do prompt) e o Adendo 3
 exigem fonte oficial com URL, versão, data e hash.
+
+## M1-P1 — Confirmação da emissão NF-e — 2026-12-04
+
+Estado: 🌗 IN_PROGRESS; owner: Codex; executores: DZ23 DeepSeek, Gemini, Qwen e Z.ai.
+Escopo [L]/L3 autorizado pela missão V5.1 e instrução de continuar execução delegada.
+Worktree exclusivo `open-notas-nfe-protocolo`; apenas transporte simulado e certificados sintéticos.
+
+| ID | Severidade | Arquivo:Linha | Modelo(s) | Problema | Correção planejada | Status |
+|---|---|---|---|---|---|---|
+| NFE-P1 | ALTO | app/nfe/servico.py:141 | Codex | cStat de autorização permite retorno positivo sem prova | Exigir protocolo único, chave vinculada e nProt preenchido | 🌗 |
+| NFE-P2 | ALTO | app/nfe/servico.py:134 | Codex | Status do lote oculta resultado da nota dentro de lote 104 | Ler status e motivo do infProt vinculado | 🌗 |
+| NFE-T1 | MÉDIO | tests/test_nfe_emissao_servico.py:160 | Codex | Controle positivo usa chave de uma emissão anterior | Extrair chave do corpo recebido pelo transporte falso | 🌗 |
+| BUILD-P1 | ALTO | pyproject.toml:107 | Codex, DeepSeek Flash | Build falha por duplicar XSD via packages e force-include | Excluir schemas da coleta normal; preservar inclusão explícita e conferir hashes no wheel | 🌗 |
+
+Aceite antes de implementação: rejeitar autorização sem prova, preservar retornos de rejeição/recibo/
+timeout, aceitar protocolo 100/150 vinculado à nota no lote 104, sem falso positivo por chaves diferentes
+ou múltiplos protocolos. Verificar retorno e banco com testes negativos e positivos independentes.
+DeepSeek fornece patch do serviço; Gemini fornece regressões; Qwen fornece persistência de rejeições;
+Z.ai fornece casos adversariais. Codex aplica, revisa e executa. O MCP retorna texto, não escreve arquivos.
+EVIDENCE: inspeção do HEAD 713e868 -> ramos e teste contraditório identificados (app/nfe/servico.py:141).
+Verificação: testes focados com PostgreSQL exclusivo; lint/tipagem/gates; suíte completa e cobertura
+100%; CI do SHA publicado. Não promover capacidade com resultado NOT_RUN. Consulta/reconciliação e
+validação integral do procNFe seguem como fatias próprias; este lote corrige a confirmação da emissão.
+
+## M1-NFCe-1 — Serviço de emissão com transporte simulado — 2026-12-04
+
+Estado: 🌗 IN_PROGRESS; escopo [L]/L3; owner Codex; executores DZ23 DeepSeek/Gemini/Qwen.
+Worktree exclusivo `open-notas-nfce-envio-simulado`. A autorização vigente cobre implementação e
+testes locais; transmissão oficial continua proibida. Esta fatia não promove a capacidade de emissão
+por API: a rota e a seleção de endpoints por UF/ambiente são uma fatia posterior.
+
+| ID | Severidade | Arquivo:Linha | Modelo(s) | Problema | Correção planejada | Status |
+|---|---|---|---|---|---|---|
+| NFCE-S1 | ALTO | app/nfe/servico.py:104 | Codex | Serviço reserva apenas modelo55 e persiste somente NFE | Reutilizar pipeline para PedidoNfceIn, reservando65 e persistindo NFCE | 🌗 |
+
+Aceite antes da implementação: duas emissões sintéticas NFC-e sequenciais geram modelo65 com QR Code,
+assinam/validam XSD, recebem protocolo da mesma chave por transporte falso e persistem tipoNFCE.
+PedidoNfeIn comum com modelo65 continua recusado. Contingência tipo9 recusa antes da numeração,
+pois regularização terá implementação própria. Nenhuma alteração na decisão do protocolo, nenhum
+certificado real, nenhuma rede fiscal. Verificar testes focados, regressão NF-e, gates e suíte100%.
+
+## M1-NFCe-2 — API de emissão com transporte simulado — 2026-12-05
+
+Estado: 🌗 IN_PROGRESS; escopo [L]/L3; owner Codex; execução delegada ao DZ23 registrada; transmissão oficial proibida.
+Worktree exclusivo `open-notas-nfce-envio-simulado`; endpoint modelo65 sintético e certificados de teste apenas.
+
+| ID | Severidade | Arquivo:Linha | Modelo(s) | Problema | Correção planejada | Status |
+|---|---|---|---|---|---|---|
+| NFCE-A1 | ALTO | app/api/v1/nfce.py:87 | Codex; DeepSeek Chat (revisão) | A API só expunha geração local, sem emissão NFC-e integrada ao serviço | Adicionar `/v1/nfce/emitir` com endpoint modelo65, escopo, cota, idempotência, circuito, persistência e transporte injetável | ✅ self-verified; CI remoto pendente |
+| NFCE-A2 | MÉDIO | app/nfe/gerador.py:48 | Codex | QR offline usava o dia UTC enquanto `dhEmi` usava Brasília na virada do dia | Derivar o dia do QR no mesmo fuso fiscal do XML | ✅ self-verified; CI remoto pendente |
+
+Aceite: rota modelo65 com certificado sintético, endpoint da tabela `webservices_sefaz`, protocolo sintético
+vinculado à chave, persistência `Invoice`/`FiscalDocument`, idempotência, rejeição, cota, timeout e circuito
+testados em PostgreSQL/Redis exclusivos; QR offline consistente com `dhEmi`; cobertura vigente preservada em 100%.
+Sem transmissão oficial, homologação ou uso de certificado real.

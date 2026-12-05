@@ -16,6 +16,7 @@ from uuid import UUID
 import pytest
 from lxml import etree
 
+from notasbr.chave import ChaveAcesso
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_transporte_schemas import TestMDFeIn, cte
 
@@ -61,6 +62,52 @@ def _x509_do_xml(xml: bytes) -> bytes:
 
 
 class TestCTe:
+    async def test_numero_omitido_e_extraido_da_chave_compatibilidade(
+        self, cliente, ambiente_emissao
+    ) -> None:
+        payload = cte(data_emissao="2026-11-26T12:00:00")
+        payload.pop("numero")
+        resposta = await cliente.post(
+            "/v1/transportes/cte",
+            json=payload,
+            headers=ambiente_emissao["cabecalho"],
+        )
+
+        assert resposta.status_code == 200, resposta.text
+
+    async def test_numero_fora_da_sequencia_recusa_sem_consumir(
+        self, cliente, ambiente_emissao
+    ) -> None:
+        payload = cte(data_emissao="2026-11-26T12:00:00")
+        payload["numero"] = 2
+        resposta = await cliente.post(
+            "/v1/transportes/cte",
+            json=payload,
+            headers=ambiente_emissao["cabecalho"],
+        )
+
+        assert resposta.status_code == 409, resposta.text
+
+    async def test_reserva_numero_e_compoe_chave_quando_identidade_omitida(
+        self, cliente, ambiente_emissao
+    ) -> None:
+        payload = cte(data_emissao="2026-11-26T12:00:00")
+        payload.pop("numero")
+        payload.pop("chave")
+        resposta = await cliente.post(
+            "/v1/transportes/cte",
+            json=payload,
+            headers=ambiente_emissao["cabecalho"],
+        )
+
+        assert resposta.status_code == 200, resposta.text
+        identificador = etree.fromstring(resposta.content).find("{*}infCte").get("Id")
+        assert identificador is not None
+        chave = ChaveAcesso.parse(identificador.removeprefix("CTe"))
+        assert chave.modelo == "57"
+        assert chave.numero_int == 1
+        assert chave.c_uf == "52"
+
     async def test_devolve_xml_assinado(self, cliente, ambiente_emissao) -> None:
         resposta = await cliente.post(
             "/v1/transportes/cte",
@@ -79,6 +126,20 @@ class TestCTe:
         assert etree.QName(raiz).localname == "CTe"
         inf = raiz.find(f"{{{NS_CTE}}}infCte")
         assert inf is not None and inf.get("Id", "").startswith("CTe")
+
+        from app.db.models.invoice import FiscalDocument
+        from app.db.session import obter_sessionmaker
+        from sqlalchemy import select
+
+        async with obter_sessionmaker()() as sessao:
+            documento = await sessao.scalar(
+                select(FiscalDocument).where(FiscalDocument.chave == cte()["chave"])
+            )
+        assert documento is not None
+        assert documento.tipo_documento.value == "cte"
+        assert documento.xml_assinado == resposta.content.decode("utf-8")
+        assert documento.emitido_em is not None
+        assert documento.protocolo is None
 
     async def test_assinatura_usa_o_certificado_do_tenant(self, cliente, ambiente_emissao) -> None:
         """O `X509Certificate` embutido é o DER do A1 do tenant — não um literal."""
@@ -106,6 +167,27 @@ class TestCTe:
 
 
 class TestMDFe:
+    async def test_reserva_numero_e_compoe_chave_quando_identidade_omitida(
+        self, cliente, ambiente_emissao
+    ) -> None:
+        payload = TestMDFeIn().base()
+        payload.pop("numero")
+        payload.pop("chave")
+        resposta = await cliente.post(
+            "/v1/transportes/mdfe",
+            json=payload,
+            headers=ambiente_emissao["cabecalho"],
+        )
+
+        assert resposta.status_code == 200, resposta.text
+        raiz = etree.fromstring(resposta.content)
+        identificador = raiz.find("{*}infMDFe").get("Id")
+        assert identificador is not None
+        chave = ChaveAcesso.parse(identificador.removeprefix("MDFe"))
+        assert chave.modelo == "58"
+        assert chave.numero_int == 1
+        assert chave.c_uf == "52"
+
     async def test_devolve_xml_assinado(self, cliente, ambiente_emissao) -> None:
         resposta = await cliente.post(
             "/v1/transportes/mdfe",
@@ -120,6 +202,20 @@ class TestMDFe:
         raiz = etree.fromstring(resposta.content)
         assert etree.QName(raiz).namespace == NS_MDFE
         assert etree.QName(raiz).localname == "MDFe"
+
+        from app.db.models.invoice import FiscalDocument
+        from app.db.session import obter_sessionmaker
+        from sqlalchemy import select
+
+        async with obter_sessionmaker()() as sessao:
+            documento = await sessao.scalar(
+                select(FiscalDocument).where(FiscalDocument.chave == TestMDFeIn().base()["chave"])
+            )
+        assert documento is not None
+        assert documento.tipo_documento.value == "mdfe"
+        assert documento.xml_assinado == resposta.content.decode("utf-8")
+        assert documento.emitido_em is not None
+        assert documento.protocolo is None
 
     async def test_assinatura_usa_o_certificado_do_tenant(self, cliente, ambiente_emissao) -> None:
         resposta = await cliente.post(

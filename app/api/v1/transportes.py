@@ -11,6 +11,8 @@ assinar em nome de outro CNPJ.
 from __future__ import annotations
 
 import logging
+import secrets
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -22,10 +24,14 @@ from app.core.config import Settings, get_settings
 from app.cte import ErroCTe
 from app.cte.gerador import gerar_assinado as gerar_cte
 from app.cte.schemas import CTeIn
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
+from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.mdfe import ErroMDFe
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
+from app.nfe import numeracao
+from notasbr.chave import ChaveAcesso, codigo_uf, montar_chave
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +40,41 @@ router = APIRouter(prefix="/transportes", tags=["transporte"])
 
 #: O XML assinado é a resposta; o cliente decide se transmite.
 MEDIA_XML = "application/xml"
+
+
+async def _identidade_documento(payload, *, tenant: Tenant, sessao: AsyncSession, modelo: int):
+    """Reserva número por tenant/série/modelo e completa a chave quando omitida.
+
+    A chave fornecida pelo consumidor continua aceita para compatibilidade. Nesse caso ela precisa
+    representar exatamente o número reservado; não existe caminho para escolher uma sequência já
+    consumida. O cNF é apenas o componente aleatório da chave, não é segredo nem autorização.
+    """
+    reservado = await numeracao.reservar(sessao, tenant.id, serie=payload.serie, modelo=modelo)
+    numero = payload.numero
+    if numero is None and payload.chave is not None:
+        numero = ChaveAcesso.parse(payload.chave).numero_int
+    if numero is None:
+        numero = reservado
+    if numero != reservado:
+        await sessao.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="número fora da próxima sequência fiscal do tenant, série e modelo",
+        )
+
+    chave = payload.chave
+    if chave is None:
+        chave = montar_chave(
+            c_uf=codigo_uf(payload.emitente.uf),
+            aamm=payload.data_emissao.strftime("%y%m"),
+            cnpj=payload.emitente.cnpj,
+            modelo=str(modelo),
+            serie=payload.serie,
+            numero=numero,
+            tp_emis="1",
+            c_nf=f"{secrets.randbelow(100_000_000):08d}",
+        )
+    return payload.model_copy(update={"numero": numero, "chave": chave})
 
 
 async def _certificado_do_tenant(sessao: AsyncSession, tenant: Tenant, conf: Settings):
@@ -74,6 +115,9 @@ async def gerar_cte_assinado(
     conf: Annotated[Settings, Depends(get_settings)],
 ) -> Response:
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
+    payload = await _identidade_documento(
+        payload, tenant=tenant, sessao=sessao, modelo=numeracao.MODELO_CTE
+    )
     try:
         xml = gerar_cte(payload.para_dominio(), certificado)
     except ErroCTe as exc:
@@ -82,6 +126,20 @@ async def gerar_cte_assinado(
     except ValueError as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
+    sessao.add(
+        FiscalDocument(
+            tenant_id=tenant.id,
+            tipo_documento=TipoDocumento.CTE,
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+            chave=payload.chave,
+            numero=str(payload.numero),
+            serie=str(payload.serie),
+            xml_assinado=xml.decode("utf-8"),
+            emitido_em=datetime.now(UTC),
+        )
+    )
+    # A rota só gera localmente: sem transmissão, não há protocolo nem status de autorização.
+    await sessao.commit()
     logger.info(
         "CT-e gerado e assinado",
         extra={"tenant_id": str(tenant.id), "chave": payload.chave},
@@ -107,6 +165,9 @@ async def gerar_mdfe_assinado(
     conf: Annotated[Settings, Depends(get_settings)],
 ) -> Response:
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
+    payload = await _identidade_documento(
+        payload, tenant=tenant, sessao=sessao, modelo=numeracao.MODELO_MDFE
+    )
     try:
         xml = gerar_mdfe(payload.para_dominio(), certificado)
     except ErroMDFe as exc:
@@ -114,6 +175,20 @@ async def gerar_mdfe_assinado(
     except ValueError as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
+    sessao.add(
+        FiscalDocument(
+            tenant_id=tenant.id,
+            tipo_documento=TipoDocumento.MDFE,
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+            chave=payload.chave,
+            numero=str(payload.numero),
+            serie=str(payload.serie),
+            xml_assinado=xml.decode("utf-8"),
+            emitido_em=datetime.now(UTC),
+        )
+    )
+    # A rota só gera localmente: sem transmissão, não há protocolo nem status de autorização.
+    await sessao.commit()
     logger.info(
         "MDF-e gerado e assinado",
         extra={"tenant_id": str(tenant.id), "chave": payload.chave},

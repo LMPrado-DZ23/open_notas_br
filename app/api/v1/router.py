@@ -21,6 +21,7 @@ from app.api.v1 import (
     integracoes,
     lotes,
     municipios,
+    nfce,
     nfe,
     nfe_consulta,
     nfe_danfe,
@@ -61,6 +62,7 @@ router.include_router(cnpj.router)
 router.include_router(tax.router)
 router.include_router(tabelas.router)
 router.include_router(nfe.router)
+router.include_router(nfce.router)
 router.include_router(nfe_consulta.router)
 router.include_router(nfe_danfe.router)
 router.include_router(nfe_dfe.router)

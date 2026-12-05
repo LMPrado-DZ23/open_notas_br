@@ -1,4 +1,4 @@
-"""Emissão de NF-e: reservar número, gerar, assinar, validar, transmitir e registrar.
+"""Emissão de NF-e/NFC-e: reservar número, gerar, assinar, validar, transmitir e registrar.
 
 A ordem importa e é a mesma do leiaute:
 
@@ -17,6 +17,7 @@ não são autorização (A5). O `procNFe` persistido é o XML de distribuição 
 from __future__ import annotations
 
 import uuid
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -24,6 +25,7 @@ from decimal import Decimal
 from lxml import etree
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.nfe import numeracao
@@ -31,7 +33,7 @@ from app.nfe.assinatura import assinar_nfe
 from app.nfe.base import NS_NFE, VERSAO, NotaFiscal
 from app.nfe.gerador import gerar_nfe
 from app.nfe.lote import montar_enviNFe
-from app.nfe.pedido import PedidoNfeIn, _extrair_chave, montar_nota
+from app.nfe.pedido import PedidoNfceIn, PedidoNfeIn, _extrair_chave, montar_nota
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 from app.nfe.validacao import validar_xsd
 
@@ -64,16 +66,26 @@ def _texto(elemento: etree._Element, tag: str) -> str | None:
     return alvo.text if alvo is not None and alvo.text else None
 
 
-def _montar_procnfe(nota_assinada: bytes, resposta: RespostaSefaz) -> bytes | None:
-    """`nfeProc` = NFe assinada + protNFe, o XML de distribuição que a SEFAZ devolve."""
-    protocolo = resposta.elemento.find(f".//{NS}protNFe")
-    if protocolo is None:
+def _protocolo_da_nota(resposta: RespostaSefaz, chave: str) -> etree._Element | None:
+    """Aceita somente um protocolo com uma informação vinculada à nota enviada."""
+    protocolos = resposta.elemento.findall(f"{NS}protNFe")
+    if len(protocolos) != 1:
         return None
+    informacoes = protocolos[0].findall(f"{NS}infProt")
+    if len(informacoes) != 1:
+        return None
+    if informacoes[0].findtext(f"{NS}chNFe") != chave:
+        return None
+    return protocolos[0]
+
+
+def _montar_procnfe(nota_assinada: bytes, protocolo: etree._Element) -> bytes:
+    """Monta a distribuição com o protocolo selecionado, preservando a resposta original."""
 
     raiz = etree.Element(f"{NS}nfeProc", nsmap={None: NS_NFE}, versao=VERSAO)
     nfe = etree.fromstring(nota_assinada)
     raiz.append(nfe)
-    raiz.append(protocolo)
+    raiz.append(deepcopy(protocolo))
     return etree.tostring(raiz, xml_declaration=True, encoding="UTF-8")
 
 
@@ -81,6 +93,7 @@ async def emitir(
     sessao: AsyncSession,
     *,
     tenant_id: uuid.UUID,
+    invoice_id: uuid.UUID | None = None,
     pedido: PedidoNfeIn,
     certificado,
     transporte: TransporteSOAP,
@@ -89,10 +102,18 @@ async def emitir(
     serie: int = 1,
     ns_servico: str | None = None,
 ) -> ResultadoEmissao:
-    """Uma NF-e, do pedido ao protocolo. A URL vem de fora (tabela oficial) e é validada aqui."""
-    numero = await numeracao.reservar(sessao, tenant_id, serie=serie, modelo=55)
+    """Uma NF-e/NFC-e, do pedido ao protocolo, com transporte injetável."""
+    if isinstance(pedido, PedidoNfceIn) and pedido.tipo_emissao == "9":
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="transmissão de NFC-e em contingência não disponível neste serviço",
+        )
+    # O contrato específico habilita o modelo65; um PedidoNfeIn comum continua restrito ao55.
+    eh_nfce = isinstance(pedido, PedidoNfceIn)
+    modelo = 65 if eh_nfce else 55
+    numero = await numeracao.reservar(sessao, tenant_id, serie=serie, modelo=modelo)
 
-    nota: NotaFiscal = montar_nota(pedido, numero=numero, serie=serie)
+    nota: NotaFiscal = montar_nota(pedido, numero=numero, serie=serie, permitir_nfce=eh_nfce)
     # `tpAmb` do XML: 1=produção, 2=homologação. O enum da API usa palavra; o leiaute usa dígito.
     nota.ambiente = "1" if ambiente == AmbienteFiscal.PRODUCAO else "2"
     assinada = assinar_nfe(gerar_nfe(nota), certificado)
@@ -102,7 +123,8 @@ async def emitir(
     chave = _extrair_chave(assinada)
     documento = FiscalDocument(
         tenant_id=tenant_id,
-        tipo_documento=TipoDocumento.NFE,
+        invoice_id=invoice_id,
+        tipo_documento=TipoDocumento.NFCE if eh_nfce else TipoDocumento.NFE,
         ambiente=ambiente,
         chave=chave,
         numero=str(numero),
@@ -131,17 +153,31 @@ async def emitir(
         await sessao.commit()
         raise
 
-    cstat = resposta.cstat or ""
-    documento.codigo_status = cstat[:10]
-    documento.mensagem_status = (_texto(resposta.elemento, "xMotivo") or "")[:500] or None
-
-    protocolo = _texto(resposta.elemento, "nProt")
+    cstat = resposta.elemento.findtext(f"{NS}cStat") or ""
+    motivo = resposta.elemento.findtext(f"{NS}xMotivo")
     recibo = _texto(resposta.elemento, "nRec")
+    protocolo_xml = _protocolo_da_nota(resposta, chave)
+    protocolo = None
+    procnfe = None
+    if protocolo_xml is not None and cstat in CSTAT_AUTORIZADA | {"104"}:
+        inf = protocolo_xml.find(f"{NS}infProt")
+        assert inf is not None  # garantido por _protocolo_da_nota
+        cstat_nota = inf.findtext(f"{NS}cStat")
+        numero_protocolo = inf.findtext(f"{NS}nProt")
+        if cstat_nota in CSTAT_AUTORIZADA and numero_protocolo and numero_protocolo.strip():
+            cstat = cstat_nota
+            motivo = inf.findtext(f"{NS}xMotivo")
+            protocolo = numero_protocolo
+            procnfe = _montar_procnfe(assinada, protocolo_xml)
+        elif cstat == "104" and cstat_nota and cstat_nota not in CSTAT_AUTORIZADA:
+            cstat = cstat_nota
+            motivo = inf.findtext(f"{NS}xMotivo")
 
-    if cstat in CSTAT_AUTORIZADA:
-        procnfe = _montar_procnfe(assinada, resposta)
+    documento.codigo_status = cstat[:10]
+    documento.mensagem_status = (motivo or "")[:500] or None
+    if procnfe is not None:
         documento.protocolo = protocolo
-        documento.xml_autorizado = procnfe.decode("utf-8", errors="replace") if procnfe else None
+        documento.xml_autorizado = procnfe.decode("utf-8")
         documento.emitido_em = datetime.now(UTC)
         return ResultadoEmissao(
             chave=chave,
@@ -164,7 +200,7 @@ async def emitir(
         autorizada=False,
         protocolo=protocolo,
         recibo=recibo,
-        motivo=_texto(resposta.elemento, "xMotivo"),
+        motivo=motivo,
         xml_autorizado=None,
         documento_id=documento.id,
     )

@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT"
     },
-    "version": "0.4.2"
+    "version": "0.2.0"
   },
   "paths": {
     "/health/live": {
@@ -3732,6 +3732,142 @@
         }
       }
     },
+    "/v1/nfce/emitir": {
+      "post": {
+        "tags": [
+          "nfce"
+        ],
+        "summary": "Emite NFC-e modelo 65 usando transporte injetável",
+        "description": "Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho.",
+        "operationId": "emitir_nfce_v1_nfce_emitir_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoNfceIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NfeEmitidaOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Requisição repetida com a mesma Idempotency-Key"
+          },
+          "403": {
+            "description": "Chave sem escopo explícito de emissão"
+          },
+          "422": {
+            "description": "Pedido inválido ou certificado ausente"
+          },
+          "501": {
+            "description": "Sem endpoint de autorização para a UF/ambiente"
+          },
+          "504": {
+            "description": "Autorizador inacessível — repetir a mesma chave"
+          }
+        }
+      }
+    },
+    "/v1/nfce/gerar": {
+      "post": {
+        "tags": [
+          "nfce"
+        ],
+        "summary": "Gera e assina NFC-e (não transmite)",
+        "description": "Devolve o XML NFC-e assinado; não há chamada a autorizador.",
+        "operationId": "gerar_nfce_assinada_v1_nfce_gerar_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoNfceIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NfeGeradaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Pedido NFC-e inválido"
+          },
+          "409": {
+            "description": "Pré-requisito do tenant (certificado)"
+          }
+        }
+      }
+    },
     "/v1/nfe/{chave}/situacao": {
       "get": {
         "tags": [
@@ -7306,9 +7442,16 @@
       "CTeIn": {
         "properties": {
           "numero": {
-            "type": "integer",
-            "maximum": 999999999.0,
-            "minimum": 1.0,
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 999999999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Numero"
           },
           "serie": {
@@ -7318,10 +7461,17 @@
             "title": "Serie"
           },
           "chave": {
-            "type": "string",
-            "maxLength": 44,
-            "minLength": 44,
-            "pattern": "^\\d{44}$",
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 44,
+                "minLength": 44,
+                "pattern": "^\\d{44}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Chave"
           },
           "emitente": {
@@ -7386,9 +7536,7 @@
         },
         "type": "object",
         "required": [
-          "numero",
           "serie",
-          "chave",
           "emitente",
           "destinatario",
           "papel_tomador",
@@ -10303,9 +10451,16 @@
       "MDFeIn": {
         "properties": {
           "numero": {
-            "type": "integer",
-            "maximum": 999999999.0,
-            "minimum": 1.0,
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 999999999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Numero"
           },
           "serie": {
@@ -10315,10 +10470,17 @@
             "title": "Serie"
           },
           "chave": {
-            "type": "string",
-            "maxLength": 44,
-            "minLength": 44,
-            "pattern": "^\\d{44}$",
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 44,
+                "minLength": 44,
+                "pattern": "^\\d{44}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Chave"
           },
           "emitente": {
@@ -10384,9 +10546,7 @@
         },
         "type": "object",
         "required": [
-          "numero",
           "serie",
-          "chave",
           "emitente",
           "uf_inicio",
           "uf_fim",
@@ -11142,6 +11302,162 @@
           "titulo"
         ],
         "title": "PassoOut"
+      },
+      "PedidoNfceIn": {
+        "properties": {
+          "emitente": {
+            "$ref": "#/components/schemas/app__nfe__pedido__EmitenteIn"
+          },
+          "destinatario": {
+            "$ref": "#/components/schemas/DestinatarioIn"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemIn"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Itens"
+          },
+          "natureza_operacao": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Natureza Operacao",
+            "default": "VENDA DE MERCADORIA"
+          },
+          "modelo": {
+            "type": "string",
+            "const": "65",
+            "title": "Modelo",
+            "default": "65"
+          },
+          "ambiente": {
+            "type": "string",
+            "maxLength": 1,
+            "minLength": 1,
+            "title": "Ambiente",
+            "default": "2"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "modalidade_frete": {
+            "type": "string",
+            "maxLength": 1,
+            "minLength": 1,
+            "title": "Modalidade Frete",
+            "default": "9"
+          },
+          "informacoes_adicionais": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Informacoes Adicionais"
+          },
+          "frete": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Frete",
+            "default": "0"
+          },
+          "seguro": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Seguro",
+            "default": "0"
+          },
+          "outras_despesas": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Outras Despesas",
+            "default": "0"
+          },
+          "incluir_ibscbs": {
+            "type": "boolean",
+            "title": "Incluir Ibscbs",
+            "default": false
+          },
+          "validar_ncm": {
+            "type": "boolean",
+            "title": "Validar Ncm",
+            "default": false
+          },
+          "url_qrcode": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Url Qrcode"
+          },
+          "url_consulta": {
+            "type": "string",
+            "maxLength": 85,
+            "minLength": 21,
+            "title": "Url Consulta"
+          },
+          "tipo_emissao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "9"
+            ],
+            "title": "Tipo Emissao",
+            "default": "1"
+          },
+          "assinatura_qrcode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assinatura Qrcode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "emitente",
+          "destinatario",
+          "itens",
+          "url_qrcode",
+          "url_consulta"
+        ],
+        "title": "PedidoNfceIn",
+        "description": "Contrato próprio da NFC-e: geração local, sem autorização ou transmissão."
       },
       "PedidoNfeIn": {
         "properties": {

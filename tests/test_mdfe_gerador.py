@@ -18,6 +18,8 @@ from app.mdfe.gerador import (
 )
 from lxml import etree
 
+from notasbr.chave import montar_chave
+
 NS = "http://www.portalfiscal.inf.br/mdfe"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
 
@@ -30,10 +32,20 @@ def certificado() -> CertificadoA1:
 
 
 def dados(**extra) -> DadosMDFe:
+    chave = montar_chave(
+        c_uf="52",
+        aamm="2611",
+        cnpj="11222333000181",
+        modelo="58",
+        serie="1",
+        numero="1",
+        tp_emis="1",
+        c_nf="23456789",
+    )
     base = {
         "numero": 1,
         "serie": 1,
-        "chave": "52" + "0" * 42,
+        "chave": chave,
         "emitente": Emitente(
             cnpj="11222333000181",
             nome="EMPRESA TESTE",
@@ -88,9 +100,54 @@ class TestRecusas:
         with pytest.raises(ValueError, match="44"):
             gerar_assinado(dados(chave="123"), certificado)
 
+    def test_chave_de_modelo_incompativel_recusa(self, certificado) -> None:
+        chave_cte = montar_chave(
+            c_uf="52",
+            aamm="2611",
+            cnpj="11222333000181",
+            modelo="57",
+            serie="1",
+            numero="1",
+            tp_emis="1",
+            c_nf="23456789",
+        )
+        with pytest.raises(ValueError, match="modelo 58"):
+            gerar_assinado(dados(chave=chave_cte), certificado)
+
+    def test_numero_divergente_da_chave_recusa(self, certificado) -> None:
+        chave_outro_numero = montar_chave(
+            c_uf="52",
+            aamm="2611",
+            cnpj="11222333000181",
+            modelo="58",
+            serie="1",
+            numero="2",
+            tp_emis="1",
+            c_nf="23456789",
+        )
+        with pytest.raises(ValueError, match="série/número"):
+            gerar_assinado(dados(chave=chave_outro_numero), certificado)
+
     def test_sem_municipio_de_carregamento_recusa(self, certificado) -> None:
         with pytest.raises(ValueError, match="carregamento"):
             gerar_assinado(dados(municipios_carregamento=()), certificado)
+
+    def test_chave_com_digito_verificador_invalido_recusa(self, certificado) -> None:
+        chave_invalida = dados().chave[:-1] + ("0" if dados().chave[-1] != "0" else "1")
+        with pytest.raises(ValueError, match="verificador"):
+            gerar_assinado(dados(chave=chave_invalida), certificado)
+
+    def test_cnpj_divergente_da_chave_recusa(self, certificado) -> None:
+        emitente = Emitente(
+            cnpj="11444777000161",
+            nome="EMPRESA TESTE",
+            ie="123456789",
+            municipio_ibge="5208707",
+            municipio="GOIANIA",
+            uf="GO",
+        )
+        with pytest.raises(ValueError, match="CNPJ"):
+            gerar_assinado(dados(emitente=emitente), certificado)
 
 
 class TestValidacaoIndependente:

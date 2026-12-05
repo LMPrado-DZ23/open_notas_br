@@ -3,9 +3,82 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-02** · Agente: **DSH** · Commit: `69cf3ba` + F0 em curso.
+> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfce-emissao-simulada`, baseada em `4a09abc`.
 
 ## 1. Fase atual
+
+### Checkpoint atual — M1-NFCe-2 — 2026-12-05
+
+- A correção da virada de dia foi reproduzida no CI do PR #126: `47450255298` falhou no caso de QR offline porque o QR usava o dia UTC, enquanto `dhEmi` usava Brasília. O gerador agora deriva ambos do mesmo fuso fiscal.
+  EVIDENCE: teste determinístico `tests/test_nfe_gerador.py::TestVariantes::test_nfce_qrcode_offline_usa_o_dia_do_fuso_fiscal` -> passed.
+- A API agora possui `POST /v1/nfce/emitir`, filtrando explicitamente modelo `65` na tabela `webservices_sefaz`, com escopo explícito, cota, trava/idempotência, certificado do tenant, circuito, auditoria, persistência `Invoice`/`FiscalDocument` e transporte injetável para testes.
+  EVIDENCE: `pytest tests/test_nfce_emitir_rota.py tests/test_nfe_pedido.py::TestRotaNfce --cov=app.api.v1.nfce --cov-branch` -> 15 passed, 100%.
+- A mesma `Idempotency-Key` vinculada a NF-e 55 é recusada; uma intenção NFC-e sem documento associado retorna `IDEMPOTENCIA_EM_ANDAMENTO` e não reenvia às cegas. Timeout agora persiste o `FiscalDocument` já ligado à `Invoice` em `PROCESSANDO`; circuito aberto grava `ERRO` sem documento e permite retomar a mesma `Invoice` após recuperação.
+  EVIDENCE: `pytest tests/test_nfce_emitir_rota.py --no-cov` -> 13 passed, incluindo timeout ambíguo sem reenvio e reprocessamento após circuito aberto.
+- Gate estrutural final: lint, formatação, mypy, secret scan, Bandit, pip check, OpenAPI, Postman, XSD, estado, matriz, rastreabilidade e cobertura passaram.
+  EVIDENCE: `python -m scripts.check_ci` -> todas as checagens passaram.
+- Suíte integral no banco/Redis exclusivos `127.0.0.1:58973`/`58983`: **4049 passed, 6 warnings, 100%, exit 0**.
+  EVIDENCE: `C:\Users\lmpra\AppData\Local\Temp\open-notas-br-ci-20261205-0100\Scripts\python.exe -m pytest --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-pytest-20261205-0101 --cov=app --cov=notasbr --cov-report=term-missing --tb=line` -> 4049 passed, 100%, exit 0.
+- Delegação DZ23: DeepSeek Flash (`4e50b8b5-adf6-4834-b242-c2852f7559aa`) forneceu a extensão inicial do serviço; Gemini (`b844d1b3-838d-447d-ba7b-0a2cbbd05ca6`) forneceu testes positivos; Qwen (`9bce6db0-2ea3-4b1c-a2fc-516449773043`) forneceu testes negativos. Codex completou persistência, API, fuso, idempotência e gates. Na revisão desta correção, o alvo `deepseek:deepseek-flash` falhou com `response_invalid` e caiu em `openai:gpt-5.6-luna` (`4b3fe4f0-10c6-409a-a7ce-288a368a64b0`), portanto esse parecer não é autoria DeepSeek. A chamada efetiva `deepseek:deepseek-chat` (`c7b66271-152e-4b33-88eb-ee1607f753ba`) fez a revisão estática sem editar; Codex confirmou os achados, corrigiu e executou as contraprovas. O alvo `gemini:gemini-2.5-flash` está indisponível; a revisão efetiva 3.8 foi truncada e não é evidência de revisão crítica.
+- Nenhuma chamada fiscal real foi feita. Os testes usam certificado sintético e transporte falso; a matriz permanece sem `HOMOLOGATED` e sem `PRODUCTION_VALIDATED`. Próximo lote: consulta/reconciliação de retorno desconhecido, contingência NFC-e e variantes oficiais de QR/endpoint por UF com fontes verificadas.
+
+### Checkpoint de execução DZ23 — 2026-12-04
+
+- CI do PR #126 no commit `bc365ce` aprovado no run `47443614182`.
+  EVIDENCE: gh run view 47443614182 --log -> 4001 passed, 1 skipped, cobertura 100%, jobs success.
+- `fef5670` rejeita protocolo CT-e/MDF-e vinculado a chave diferente da consulta.
+  EVIDENCE: suíte completa em PostgreSQL/Redis exclusivos -> 4006 passed, cobertura 100%, exit 0.
+- Lote seguinte exige número de protocolo preenchido antes de afirmar autorização.
+  DeepSeek Flash forneceu o patch (`642e6f6e-8a66-4d02-afdb-ebf4c817a435`).
+  Gemini 3.8 Flash forneceu a regressão (`29528bad-c3b8-4aca-8bb9-8b27b80b7fbf`).
+  EVIDENCE: quatro casos de nProt ausente/vazio falham antes do patch e passam depois.
+- Qwen4 Max escreveu o teste de persistência de rejeição
+  (`5aa0cccf-37d1-40d2-9e51-b325e4a77015`).
+  Z.ai GLM 5.3 escreveu o teste de isolamento de tenant
+  (`e3b4c8d3-3810-41a8-9c1d-40186eae43fa`).
+  Codex corrigiu os imports, parametrizou CT-e/MDF-e e executou o código.
+  EVIDENCE: pytest tests/test_reconciliacao_transportes_integracao.py tests/test_transportes_consulta_situacao.py -> 24 passed, exit 0.
+- DZ23 fornece patches em texto. Codex aplicou e verificou os arquivos.
+  As primeiras respostas de Qwen e Z.ai foram truncadas e substituídas pelas chamadas identificadas acima.
+- O lote de protocolo preenchido e persistência virou `713e868` e foi publicado após o gate completo.
+  EVIDENCE: pytest --cov=app --cov=notasbr --cov-report=term-missing -> 4014 passed, 100%, exit 0.
+  EVIDENCE: gh run view 47445347366 -> success no SHA fef5670.
+  CI de `713e868`: run `47447524663`; consultar conclusão antes de merge.
+  Próxima capacidade independente de M1 continua sendo emissão NFC-e integrada com transporte simulado.
+  Todas estas verificações usam dados sintéticos.
+
+### Fatia M1-P1 — confirmação da emissão NF-e
+
+- Antes de expandir NFC-e, corrigida confirmação de NF-e sem prova: agora exige protocolo único,
+  `infProt` único, chave do pedido e número de protocolo preenchido. Lote 104 usa o resultado da nota;
+  rejeição 204 interna não vira autorização nem fica escondida pelo status do lote.
+- Testes positivos passaram a derivar a chave do pedido atual, eliminando a sonda de outra emissão.
+  A montagem do procNFe copia o protocolo sem remover o nó da resposta original.
+  EVIDENCE: contraprova antes do patch -> quatro falsas autorizações e um falso negativo no lote 104.
+  EVIDENCE: pytest de serviço, protocolos, API e auditoria -> 59 passed, cobertura do serviço 100%, exit 0.
+  Os casos positivos também verificam a assinatura com XMLVerifier e certificado sintético.
+- Identidade DZ23 desta rodada (solicitação não equivale a execução pelo modelo desejado):
+  - Gemini 3.8 Flash: teste lote104/protocolo100 ou150 (`3e904f77-5ef3-4744-bdb8-cc540f918520`).
+  - DeepSeek Flash: teste de protocolo ambíguo/único (`c1e5220f-f538-4b13-8e99-c799922beca1`),
+    executado por Codex com exit 0; patch do build (`105d7969-d422-48cc-8b63-9153b59f5a2a`).
+  - Qwen4 Max: caso negativo de protocolo dentro de wrapper inválido
+    (`8d9488b7-aebe-4929-a2b2-471b10e0965b`), executado por Codex com exit 0.
+  - Z.ai GLM 5.3: três respostas sem código utilizável nesta fatia (apenas abertura de bloco).
+    Não contar como implementação concluída. Diagnóstico isolado de limite de saída em andamento.
+  - Fallbacks automáticos do DZ23: DeepSeek Chat (`29705a49-fbc4-49b3-bba4-73bd6a281f0c`),
+    OpenAI gpt-5.6-luna (`e7e8babb-3238-416b-8109-8c3463d00f2e`, `e2c073dd-34cc-4359-bd2a-52840cce547f`)
+    e Anthropic claude-opus-5-5 (`cbc1b4ab-ab13-4cef-86ed-15be9535beb9`). Identidades reportadas pelo gateway.
+    Codex corrigiu função de cópia inexistente, cardinalidade, status de rejeição, fixtures, imports e nomes
+    de campos inventados. Não atribuir esses patches a Gemini/DeepSeek Flash/Qwen solicitados originalmente.
+- Build revelou inclusão duplicada dos schemas via packages e force-include. DeepSeek propôs excluir
+  a árvore da coleta normal, preservando force-include; Codex aplicou e conferiu o pacote.
+  EVIDENCE: uv build --wheel --out-dir .pytest_cache/wheels -> exit 0; 174 arquivos do manifesto com
+  hashes iguais, zero caminhos duplicados; wheel instalado em venv isolado resolve os schemas.
+  EVIDENCE: pytest tests/test_schemas_empacotados.py --no-cov -> 5 passed, exit 0.
+  Referência: https://hatch.pypa.io/latest/config/build/#forced-inclusion.
+- Worktree `open-notas-nfe-protocolo`, branch `codex/nfe-protocolo-autorizacao`.
+  Suíte completa ainda pendente; log local `.pytest_cache/nfe-protocolo-full.log`. Não publicar sem aprovação
+  dos gates nem promover como homologado. Nenhum certificado real foi usado.
 
 **F0 — Auditoria inicial, reorientação e fundações.** **CONCLUÍDA** em 2026-12-02.
 
@@ -23,7 +96,33 @@
 | SAST + SBOM no CI (C1) | ✅ bandit no gate, pip-audit + CycloneDX no CI (ADR 0006) |
 | Relatório separando cobertura de teste × funcional × fiscal (B3) | ✅ `docs/COBERTURA.md`, gate `--check` |
 
-## 2. Fase atual — F1 (NF-e modelo 55: transmissão ponta a ponta)
+## 2. Fase atual — M1 (documentos fiscais e persistência local)
+
+Entregas recentes verificadas no PR #126:
+
+1. NFC-e modelo 65 com geração, assinatura, QR Code v3 online/offline, numeração por tenant+série+modelo e persistência local, sem transmissão;
+2. matriz de capacidades reconciliada com o código: NFC-e local não é bloqueada por CSC; transmissão/autorização continuam não iniciadas;
+3. CT-e e MDF-e locais com persistência do XML assinado e `emitido_em`, numeração atômica por tenant+série+modelo,
+   composição opcional da chave de acesso, sem protocolo e sem transmissão;
+4. CI local completo aprovado a cada commit publicado; CI remoto do SHA atual deve terminar antes do merge.
+
+5. A numeração própria de CT-e/MDF-e foi fechada localmente: `numero`/`chave` continuam aceitos para compatibilidade,
+   mas podem ser omitidos e o motor reserva a sequência e compõe a chave validada.
+
+6. A aplicação local do retorno de consulta de CT-e/MDF-e foi isolada em `app/transportes/reconciliacao.py`:
+   exige tenant + modelo + chave, rejeita protocolo de outra chave e só grava `AUTORIZADA` com protocolo XML,
+   XML assinado e validação do `cteProc`/`mdfeProc`. O módulo não abre transporte nem transmite; sua evidência é
+   `tests/test_reconciliacao_transportes_local.py`. A reconciliação agora também é monotônica: prova autorizada
+   existente não pode ser degradada ou substituída por protocolo divergente, e replay idempotente não remonta o XML.
+
+7. Os pedidos e parsers locais de consulta por chave foram adicionados para CT-e e MDF-e, com validação dos
+   pedidos nos XSD oficiais e preservação do protocolo retornado. A matriz foi corrigida para não chamar isso de
+   integração: a rota que consulta o autorizador ainda está pendente e não foi exercitada contra a SEFAZ.
+
+Próxima lacuna independente: contingência e reconciliação de CT-e/MDF-e, começando por contratos locais e sem
+transmissão. Não promover autorização nem homologação sem credenciamento e autorização específica.
+
+## 3. Histórico — F1 (NF-e modelo 55: transmissão ponta a ponta)
 
 Feito e verificado:
 
@@ -45,7 +144,7 @@ Falta para fechar a F1:
 3. **devoluções, remessas, complementares e interestaduais** — finalidade/CFOP por operação, com fonte;
 4. **catálogo de rejeições** com orientação por `cStat` (hoje o motivo vem do leiaute, sem tradução).
 
-## 3. Comandos do dia a dia
+## 4. Comandos do dia a dia
 
 ```powershell
 # ambiente (Windows, PowerShell)
@@ -69,7 +168,7 @@ Docker: `docker compose up -d api worker postgres redis`. O serviço `migrate` d
 `DATABASE_URL` com `localhost` dentro do container e falha — subir o worker com `--no-deps` é o contorno
 conhecido e está registrado como dívida.
 
-## 4. Regras que não podem ser esquecidas
+## 5. Regras que não podem ser esquecidas
 
 - **A6**: nunca `tpAmb=1` nem operação com custo sem autorização escrita do dono, por emitente e operação.
 - **A4**: nada de alíquota/CFOP/CST/protocolo inventado; fonte oficial com hash em `sources/`.
@@ -79,13 +178,13 @@ conhecido e está registrado como dívida.
 - Um assunto por commit; sem force push em `main`; merge só com os dois checks `pass` registrados
   (`gh pr checks <n> --watch`).
 
-## 5. Branches e PRs
+## 6. Branches e PRs
 
 - `main` = `69cf3ba` (release 0.6.0 publicada).
 - F0 em branch própria (`feat/f0-*`), PR para `main`.
 - Nenhum PR aberto no momento da escrita (fora o desta fase).
 
-## 6. Onde está o conhecimento
+## 7. Onde está o conhecimento
 
 | Assunto | Documento |
 |---|---|
@@ -97,7 +196,7 @@ conhecido e está registrado como dívida.
 | Operação | `docs/runbooks/primeira-emissao-producao.md` |
 | Histórico (não é estado) | `docs/auditoria_inicial.md`, `docs/RELATORIO-FINAL.md` |
 
-## 7. Vault de memória
+## 8. Vault de memória
 
 `C:\Users\lmpra\DZ23-Memoria` — handoffs em `50-handoffs/`, decisões em `10-decisoes/`.
 Ao fim de cada fase: escrever handoff com front-matter (`tipo`, `data`, `agente`, `tags`), sem segredos.

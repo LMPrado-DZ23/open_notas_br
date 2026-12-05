@@ -63,7 +63,7 @@ REFORMA: dict[str, Celula] = {
     "NF-e": Celula(PASS, "tests/test_nfe_reforma.py"),
     "NFS-e nacional": Celula(PASS, "tests/test_leiaute_nt009_guard.py"),
     "NFS-e municipal": Celula(BLOCKED, "motivo: sem leiaute municipal com fonte oficial"),
-    "NFC-e": Celula(BLOCKED, "motivo: sem CSC e sem leiaute próprio"),
+    "NFC-e": Celula(PARTIAL, "tests/test_nfce_gerador.py"),
     "CT-e": Celula(BLOCKED, "motivo: sem PL de CT-e com fonte oficial em sources/"),
     "MDF-e": Celula(BLOCKED, "motivo: sem PL de MDF-e com fonte oficial em sources/"),
 }
@@ -270,7 +270,7 @@ v1.03) está em `sources/` com sha256.
 | Bloqueio | Destrava com |
 |---|---|
 | Transmissão de NF-e / CT-e / MDF-e | credenciamento do emitente na SEFAZ da UF |
-| NFC-e | CSC/`idToken` da UF, QR Code e contingência definidos por ela |
+| NFC-e (transmissão/autorização) | credenciamento/contrato oficial da UF e parâmetros vigentes de QR Code e contingência |
 | NFS-e municipal | contrato, URL e leiaute oficial do município |
 | Representação por procuração | modelo com CNPJ do emitente separado do certificado |
 | Guias MAN/DNA/DAS | credenciamento por prefeitura/estado e fonte oficial do layout |

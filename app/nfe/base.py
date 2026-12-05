@@ -101,9 +101,20 @@ class NotaFiscal:
     emitente: Emitente
     destinatario: Destinatario
     itens: list[Item]
+    #: 55 = NF-e; 65 = NFC-e. O contrato de pedido da NF-e continua recusando
+    #: 65 até que a rota NFC-e forneça os campos próprios do consumidor.
+    modelo: str = "55"
     natureza_operacao: str = "VENDA DE MERCADORIA"
     #: 1=produção, 2=homologação.
     ambiente: str = "2"
+    #: URL pública que compõe o QR Code da UF. Obrigatória somente para modelo 65.
+    url_qrcode: str | None = None
+    #: URL pública distinta para consulta da NFC-e pela chave de acesso.
+    url_consulta: str | None = None
+    #: 1=normal; 9=contingência offline para NFC-e. O default preserva NF-e/NFC-e online.
+    tipo_emissao: str = "1"
+    #: Assinatura já produzida pela camada de cofre para o QR Code offline. Nunca é chave privada.
+    assinatura_qrcode: str | None = None
     #: Presencial=1, internet=2, teleatendimento=3, outros=9.
     modalidade_frete: str = "9"
     cnpj_transportadora: str | None = None
@@ -127,6 +138,18 @@ class NotaFiscal:
     validar_ncm: bool = False
 
     def validar(self) -> None:
+        if self.modelo not in {"55", "65"}:
+            raise ErroDeNFe("modelo deve ser '55' (NF-e) ou '65' (NFC-e)")
+        if self.modelo == "65" and not self.url_qrcode:
+            raise ErroDeNFe("NFC-e exige URL pública para o QR Code")
+        if self.modelo == "65" and not self.url_consulta:
+            raise ErroDeNFe("NFC-e exige URL pública de consulta pela chave")
+        if self.modelo == "65" and self.tipo_emissao not in {"1", "9"}:
+            raise ErroDeNFe("NFC-e aceita tpEmis 1 (normal) ou 9 (contingência offline)")
+        if self.modelo == "65" and self.tipo_emissao == "9" and not self.assinatura_qrcode:
+            raise ErroDeNFe("NFC-e offline exige assinatura do QR Code")
+        if self.modelo == "65" and self.tipo_emissao != "9" and self.assinatura_qrcode:
+            raise ErroDeNFe("assinatura do QR Code só pode ser informada em NFC-e offline")
         if self.incluir_ibscbs and any(item.reforma is None for item in self.itens):
             from app.nfe.reforma import recusar_sem_fonte
 
@@ -177,7 +200,7 @@ def _chave_de_acesso(nota: NotaFiscal, cnf: str) -> str:
     """
     uf = _codigo_uf(nota.emitente.uf)
     emissao = nota.dh_emissao or datetime.now()
-    return f"{uf}{emissao:%y%m}{nota.emitente.cnpj}55{nota.serie:03d}{nota.numero:09d}1{cnf}"
+    return f"{uf}{emissao:%y%m}{nota.emitente.cnpj}{nota.modelo}{nota.serie:03d}{nota.numero:09d}{nota.tipo_emissao}{cnf}"
 
 
 UF_CODIGO = {

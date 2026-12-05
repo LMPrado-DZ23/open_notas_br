@@ -51,6 +51,16 @@ UFS: dict[str, str] = {
     "53": "DF",
 }
 
+
+def codigo_uf(sigla: str) -> str:
+    """Retorna o cUF IBGE de uma UF para composição da chave de acesso."""
+    normalizada = sigla.strip().upper()
+    for codigo, nome in UFS.items():
+        if nome == normalizada:
+            return codigo
+    raise ValueError(f"UF sem código IBGE para chave de acesso: {sigla!r}")
+
+
 #: Modelos de documento fiscal que usam a chave de 44 dígitos.
 MODELOS: dict[str, str] = {
     "55": "NF-e",

@@ -69,9 +69,10 @@ Hoje o software **gera e assina**; **não transmite**. A transmissão é do dono
 - [ ] **3.5** Transmitir pelo canal do dono. Este software não tem rota para isso e não vai ganhar uma por
       conveniência: transmissão exige credenciamento e responsabilidade do emitente.
 
-O que o pedido **não** aceita hoje (código de erro no contrato): IBS/CBS (`NFE_REFORMA_SEM_FONTE`),
-modelo 65 (`NFCE_NAO_SUPORTADA`), CSOSN/ST/IPI/PIS/COFINS/DIFAL (sem campo no gerador — fora do
-contrato). Frete, seguro e outras despesas **entram** no total; frete > 0 exige modalidade diferente
+O pedido de NF-e **não** aceita hoje (código de erro no contrato): IBS/CBS (`NFE_REFORMA_SEM_FONTE`),
+modelo 65 (`NFCE_NAO_SUPORTADA` nessa rota), CSOSN/ST/IPI/PIS/COFINS/DIFAL (sem campo no gerador — fora do
+contrato). Para geração local de NFC-e, use `POST /v1/nfce/gerar`; não há autorização ou transmissão.
+Frete, seguro e outras despesas **entram** no total; frete > 0 exige modalidade diferente
 de 9 ("sem ocorrência de transporte").
 
 ## 4. CT-e e MDF-e
@@ -107,7 +108,7 @@ em homologação (ou o contrário) não existe.
 - Não ligar `ambiente: "producao"` para "ver se funciona". Produção Restrita existe para isso.
 - Não editar XML assinado à mão: qualquer alteração invalida a assinatura.
 - Não transmitir com certificado de terceiro ou procuração: bloqueado pelo ADR 0005.
-- Não usar NFC-e: sem CSC, QR Code e contingência, não há documento válido — o software recusa.
+- Não transmitir NFC-e: a rota `/v1/nfce/gerar` só gera/assina localmente e devolve `transmitido=false`.
 - Não repetir emissão trocando a `Idempotency-Key` para "resolver" erro: isso cria documento novo.
 
 ## 8. Evidência mínima para considerar "primeira emissão feita"

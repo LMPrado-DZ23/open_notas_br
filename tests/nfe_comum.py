@@ -8,7 +8,22 @@ from __future__ import annotations
 
 import uuid
 
+from lxml import etree
+
 NS = "http://www.portalfiscal.inf.br/nfe"
+
+
+async def autorizar_enviado(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+    """Autoriza a chave do pedido atual, sem uma emissão extra para descobrir a chave."""
+    inf = etree.fromstring(corpo).find(f".//{{{NS}}}infNFe")
+    assert inf is not None
+    chave = inf.attrib["Id"][3:]
+    return retorno_nfe(
+        "<cStat>104</cStat><xMotivo>Lote processado</xMotivo>"
+        f'<protNFe versao="4.00"><infProt><chNFe>{chave}</chNFe>'
+        "<nProt>135260000000001</nProt><cStat>100</cStat>"
+        "<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>"
+    )
 
 
 def retorno_nfe(conteudo: str) -> bytes:

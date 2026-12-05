@@ -61,6 +61,8 @@ MODELO_MDFE = "58"
 
 
 class CTeTransmissaoIn(CTeIn):
+    numero: int = Field(ge=1, le=999_999_999)
+    chave: str = Field(min_length=44, max_length=44, pattern=r"^\d{44}$")
     ambiente: str = Field(
         default="homologacao",
         pattern="^(homologacao|producao)$",
@@ -69,6 +71,8 @@ class CTeTransmissaoIn(CTeIn):
 
 
 class MDFeTransmissaoIn(MDFeIn):
+    numero: int = Field(ge=1, le=999_999_999)
+    chave: str = Field(min_length=44, max_length=44, pattern=r"^\d{44}$")
     ambiente: str = Field(
         default="homologacao",
         pattern="^(homologacao|producao)$",

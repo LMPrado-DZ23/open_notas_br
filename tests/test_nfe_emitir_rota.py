@@ -20,10 +20,9 @@ from app.db.models.invoice import FiscalDocument
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from sqlalchemy import select
 
-from tests.nfe_comum import tenant_com_escopo
+from tests.nfe_comum import autorizar_enviado, tenant_com_escopo
 from tests.test_nfe_emissao_servico import (
     PEDIDO,
-    _autorizada,
     _retorno,
 )
 
@@ -49,16 +48,7 @@ class TestCaminhoAutorizado:
     async def test_201_com_protocolo_e_procnfe(
         self, cliente, tenant_pronto, transporte_falso
     ) -> None:
-        # Sonda para descobrir a chave que o gerador vai criar.
-        sonda = await cliente.post(
-            "/v1/nfe/emitir",
-            json=_corpo(),
-            headers={**tenant_pronto["cabecalho"], "Idempotency-Key": "sonda-0001"},
-        )
-        assert sonda.status_code == 201, sonda.text
-        chave = sonda.json()["chave"]
-
-        transporte_falso["resposta"] = _autorizada(chave)
+        transporte_falso["impl"] = autorizar_enviado
         resposta = await cliente.post(
             "/v1/nfe/emitir",
             json=_corpo(),
@@ -76,12 +66,7 @@ class TestCaminhoAutorizado:
     async def test_repetir_a_chave_devolve_o_mesmo_documento(
         self, cliente, tenant_pronto, transporte_falso
     ) -> None:
-        sonda = await cliente.post(
-            "/v1/nfe/emitir",
-            json=_corpo(),
-            headers={**tenant_pronto["cabecalho"], "Idempotency-Key": "sonda-0002"},
-        )
-        transporte_falso["resposta"] = _autorizada(sonda.json()["chave"])
+        transporte_falso["impl"] = autorizar_enviado
 
         primeira = await cliente.post(
             "/v1/nfe/emitir",
@@ -103,12 +88,7 @@ class TestCaminhoAutorizado:
     async def test_documento_pertence_ao_tenant_da_chave(
         self, cliente, tenant_pronto, transporte_falso, sessao_db
     ) -> None:
-        sonda = await cliente.post(
-            "/v1/nfe/emitir",
-            json=_corpo(),
-            headers={**tenant_pronto["cabecalho"], "Idempotency-Key": "sonda-0003"},
-        )
-        transporte_falso["resposta"] = _autorizada(sonda.json()["chave"])
+        transporte_falso["impl"] = autorizar_enviado
         await cliente.post(
             "/v1/nfe/emitir",
             json=_corpo(),
@@ -383,12 +363,7 @@ class TestMetricasDaEmissao:
     async def test_autorizada_conta_como_autorizada(
         self, cliente, tenant_pronto, transporte_falso, registro_limpo
     ) -> None:
-        sonda = await cliente.post(
-            "/v1/nfe/emitir",
-            json=_corpo(),
-            headers={**tenant_pronto["cabecalho"], "Idempotency-Key": "metrica-0001"},
-        )
-        transporte_falso["resposta"] = _autorizada(sonda.json()["chave"])
+        transporte_falso["impl"] = autorizar_enviado
         await cliente.post(
             "/v1/nfe/emitir",
             json=_corpo(),

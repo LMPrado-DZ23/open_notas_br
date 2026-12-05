@@ -14,10 +14,10 @@ import pytest
 from app.db.models.invoice import FiscalDocument
 from sqlalchemy import select
 
-from tests.test_transporte_schemas import TestMDFeIn
+from tests.test_transporte_schemas import CHAVE_MDFE, TestMDFeIn
 
 NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
-CHAVE = "52261211222333000181580010000000011000000027"
+CHAVE = CHAVE_MDFE
 
 
 def ret_mdfe(cstat: str = "100", *, com_protocolo: bool = True) -> bytes:

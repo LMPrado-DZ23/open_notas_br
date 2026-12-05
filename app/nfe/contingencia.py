@@ -82,7 +82,7 @@ _DISPONIBILIDADE: dict[ModoEmissao, tuple[bool, str]] = {
     ),
     ModoEmissao.CONTINGENCIA_OFFLINE: (
         False,
-        "off-line (tpEmis 9): exige CSC e fila de reenvio; nada disso foi implementado",
+        "off-line (tpEmis 9): geração local do QR v3 existe; falta fila de reenvio e regularização por UF",
     ),
     ModoEmissao.CONTINGENCIA_FS: (False, "FS (tpEmis 2): não implementado"),
     ModoEmissao.CONTINGENCIA_FSDA: (False, "FSDA (tpEmis 5): não implementado"),

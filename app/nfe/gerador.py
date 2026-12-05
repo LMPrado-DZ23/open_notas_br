@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from lxml import etree
 
-from app.core.fiscal import dh_emi
+from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.nfe import reforma
 from app.nfe.base import (
     NS_NFE,
@@ -17,6 +17,7 @@ from app.nfe.base import (
     _t,
     digito_verificador,
 )
+from app.nfe.qrcode import montar_offline_v3, montar_online_v3
 
 NS = f"{{{NS_NFE}}}"
 
@@ -44,6 +45,7 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
     nota.validar()
 
     emissao = nota.dh_emissao or datetime.now(UTC)
+    emissao_fiscal = emissao.astimezone(FUSO_BRASILIA) if emissao.tzinfo is not None else emissao
     cnf = f"{nota.numero % 100000000:08d}"
     chave43 = _chave_de_acesso(nota, cnf)
     chave = chave43 + digito_verificador(chave43)
@@ -57,15 +59,15 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
     _sub(ide, "cUF", _codigo(nota.emitente.uf))
     _sub(ide, "cNF", cnf)
     _sub(ide, "natOp", nota.natureza_operacao)
-    _sub(ide, "mod", "55")
+    _sub(ide, "mod", nota.modelo)
     _sub(ide, "serie", nota.serie)
     _sub(ide, "nNF", nota.numero)
     _sub(ide, "dhEmi", dh_emi(emissao))
     _sub(ide, "tpNF", "1")
     _sub(ide, "idDest", "1" if nota.destinatario.uf == nota.emitente.uf else "2")
     _sub(ide, "cMunFG", nota.emitente.codigo_municipio)
-    _sub(ide, "tpImp", "1")
-    _sub(ide, "tpEmis", "1")
+    _sub(ide, "tpImp", "4" if nota.modelo == "65" else "1")
+    _sub(ide, "tpEmis", nota.tipo_emissao)
     _sub(ide, "cDV", chave[-1])
     _sub(ide, "tpAmb", nota.ambiente)
     _sub(ide, "finNFe", "1")
@@ -195,6 +197,28 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
         # texto, e o XSD (maxOccurs=1) recusava toda NF-e com informação adicional.
         inf_adic = _sub(inf, "infAdic", None)
         _sub(inf_adic, "infCpl", nota.informacoes_adicionais)
+
+    if nota.modelo == "65":
+        supl = _sub(raiz, "infNFeSupl", None)
+        if nota.tipo_emissao == "9":
+            qr_code = montar_offline_v3(
+                chave=chave,
+                ambiente=nota.ambiente,
+                dia_emissao=emissao_fiscal.day,
+                valor_total=total_nf,
+                tipo_destinatario="1" if len(nota.destinatario.documento) == 11 else "2",
+                destinatario=nota.destinatario.documento,
+                assinatura=nota.assinatura_qrcode or "",
+                url_base=nota.url_qrcode or "",
+            )
+        else:
+            qr_code = montar_online_v3(
+                chave=chave,
+                ambiente=nota.ambiente,
+                url_base=nota.url_qrcode or "",
+            )
+        _sub(supl, "qrCode", qr_code)
+        _sub(supl, "urlChave", nota.url_consulta)
 
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
 

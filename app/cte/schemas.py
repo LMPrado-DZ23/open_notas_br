@@ -60,9 +60,10 @@ class ParteIn(BaseModel):
 
 
 class CTeIn(BaseModel):
-    numero: int = Field(ge=1, le=999_999_999)
+    #: Omitidos, o motor reserva a próxima sequência e compõe a chave localmente.
+    numero: int | None = Field(default=None, ge=1, le=999_999_999)
     serie: int = Field(ge=0, le=999)
-    chave: str = Field(min_length=44, max_length=44, pattern=r"^\d{44}$")
+    chave: str | None = Field(default=None, min_length=44, max_length=44, pattern=r"^\d{44}$")
     emitente: ParteIn
     destinatario: ParteIn
     papel_tomador: PapelTomador
@@ -82,6 +83,8 @@ class CTeIn(BaseModel):
         return valor
 
     def para_dominio(self) -> DadosCTe:
+        if self.numero is None or self.chave is None:
+            raise ValueError("número e chave devem ser preenchidos antes de converter para domínio")
         return DadosCTe(
             numero=self.numero,
             serie=self.serie,
