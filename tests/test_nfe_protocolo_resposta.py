@@ -4,6 +4,7 @@ from copy import deepcopy
 
 import pytest
 from app.db.models.invoice import FiscalDocument
+from app.nfe.nfeproc_verificacao import NfeProcInvalido, verificar_nfeproc
 from app.nfe.servico import _montar_procnfe
 from lxml import etree
 from signxml import DigestAlgorithm, SignatureConfiguration, SignatureMethod, XMLVerifier
@@ -72,6 +73,77 @@ async def test_lote104_rejeicao_204_sem_nprot(sessao_db, certificado):
     assert r.autorizada is False
     assert r.protocolo is d.protocolo is None
     assert r.xml_autorizado is d.xml_autorizado is None
+
+
+async def test_nfeproc_verificado_exige_xsd_e_assinatura(sessao_db, certificado):
+    class TransporteProcValido:
+        async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            raiz = etree.fromstring(corpo)
+            inf = raiz.find(f".//{{{NS_NFE}}}infNFe")
+            assert inf is not None
+            chave = inf.get("Id", "")[3:]
+            digest = inf.getparent().findtext(".//{http://www.w3.org/2000/09/xmldsig#}DigestValue")
+            tp_amb = inf.findtext(f"{{{NS_NFE}}}ide/{{{NS_NFE}}}tpAmb")
+            assert digest and tp_amb
+            return _retorno(
+                "<cStat>104</cStat><xMotivo>Lote processado</xMotivo>"
+                f'<protNFe versao="4.00"><infProt><tpAmb>{tp_amb}</tpAmb>'
+                "<verAplic>TESTE</verAplic>"
+                f"<chNFe>{chave}</chNFe><dhRecbto>2026-12-05T10:00:00-03:00</dhRecbto>"
+                "<nProt>135260000000001</nProt>"
+                f"<digVal>{digest}</digVal><cStat>100</cStat>"
+                "<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>"
+            )
+
+    tenant_id = await _tenant(sessao_db)
+    resultado = await _emitir(sessao_db, tenant_id, certificado, TransporteProcValido())
+    assert resultado.xml_autorizado is not None
+
+    verificado = verificar_nfeproc(
+        resultado.xml_autorizado,
+        chave_esperada=resultado.chave,
+        tp_amb_esperado="2",
+    )
+
+    assert verificado.chave == resultado.chave
+    assert verificado.protocolo == "135260000000001"
+    assert verificado.autenticidade == "integridade_xml_dsig"
+
+
+async def test_nfeproc_verificacao_recusa_chave_de_protocolo_divergente(sessao_db, certificado):
+    class TransporteProcValido:
+        async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            raiz = etree.fromstring(corpo)
+            inf = raiz.find(f".//{{{NS_NFE}}}infNFe")
+            assert inf is not None
+            chave = inf.get("Id", "")[3:]
+            digest = inf.getparent().findtext(".//{http://www.w3.org/2000/09/xmldsig#}DigestValue")
+            assert digest
+            return _retorno(
+                "<cStat>104</cStat><xMotivo>Lote processado</xMotivo>"
+                '<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb>'
+                "<verAplic>TESTE</verAplic>"
+                f"<chNFe>{chave}</chNFe>"
+                "<dhRecbto>2026-12-05T10:00:00-03:00</dhRecbto>"
+                "<nProt>135260000000001</nProt>"
+                f"<digVal>{digest}</digVal><cStat>100</cStat>"
+                "<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>"
+            )
+
+    tenant_id = await _tenant(sessao_db)
+    resultado = await _emitir(sessao_db, tenant_id, certificado, TransporteProcValido())
+    assert resultado.xml_autorizado is not None
+    adulterado = resultado.xml_autorizado.replace(
+        f"<chNFe>{resultado.chave}</chNFe>".encode(),
+        f"<chNFe>{'9' * 44}</chNFe>".encode(),
+    )
+
+    with pytest.raises(NfeProcInvalido, match="chave_divergente"):
+        verificar_nfeproc(
+            adulterado,
+            chave_esperada=resultado.chave,
+            tp_amb_esperado="2",
+        )
 
 
 async def test_lote103_preserva_recibo(sessao_db, certificado):
