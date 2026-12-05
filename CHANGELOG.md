@@ -3,6 +3,137 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.0](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.6.0...v0.7.0) (2026-12-05)
+
+
+### Funcionalidades
+
+* **adr-016:** modelo e verificacao de procuracao - outorgante separado do titular do certificado ([#124](https://github.com/LMPrado-DZ23/open_notas_br/issues/124)) ([bc5062b](https://github.com/LMPrado-DZ23/open_notas_br/commit/bc5062b826b8534fea92a73c80b72638970fcaad))
+* **adr-016:** procuração no caminho de emissão da NFS-e ([#125](https://github.com/LMPrado-DZ23/open_notas_br/issues/125)) ([54c01dc](https://github.com/LMPrado-DZ23/open_notas_br/commit/54c01dc54b40899d61d1bdf2ccd195a7b462df42))
+* **f0:** rastreabilidade requisito -&gt; fonte -&gt; implementacao -&gt; teste (B2) ([#56](https://github.com/LMPrado-DZ23/open_notas_br/issues/56)) ([2b6c2cd](https://github.com/LMPrado-DZ23/open_notas_br/commit/2b6c2cd56b8649e0a7a637dbacacd2277b0e1167))
+* **f0:** SAST no gate, auditoria de dependencias e SBOM no CI (C1) ([#57](https://github.com/LMPrado-DZ23/open_notas_br/issues/57)) ([0caf8c8](https://github.com/LMPrado-DZ23/open_notas_br/commit/0caf8c8a3ae1b77268948873d036bc802db0853a))
+* **f11/f2:** insumos do dono absorvidos - Simples calculado e diagnosticos corrigidos ([#91](https://github.com/LMPrado-DZ23/open_notas_br/issues/91)) ([326f56f](https://github.com/LMPrado-DZ23/open_notas_br/commit/326f56fe28a2a57b73d4d3d87bd2c45a76bb231e))
+* **f11:** calculo de tributo com memoria e arredondamento declarado (ADR-009) ([#89](https://github.com/LMPrado-DZ23/open_notas_br/issues/89)) ([6752b04](https://github.com/LMPrado-DZ23/open_notas_br/commit/6752b047701d17bf68a2372075db23328433fa4d))
+* **f11:** calculo tributario e catalogo de codigos na API, com os dois SDKs ([#90](https://github.com/LMPrado-DZ23/open_notas_br/issues/90)) ([476dcb4](https://github.com/LMPrado-DZ23/open_notas_br/commit/476dcb43dc5ba12c5526d9de55a4319c72997b39))
+* **f11:** catalogo de CST/CSOSN gerado do XSD oficial, com checagem no gate ([#88](https://github.com/LMPrado-DZ23/open_notas_br/issues/88)) ([643a192](https://github.com/LMPrado-DZ23/open_notas_br/commit/643a192f517381bfc6baf2ac8ca96d3edd1d20aa))
+* **f12:** catálogo de erros na API, com causa e ação para a tela do DZ23 ([#100](https://github.com/LMPrado-DZ23/open_notas_br/issues/100)) ([2c6035e](https://github.com/LMPrado-DZ23/open_notas_br/commit/2c6035e36cec226cce97239230e2ce6d16ba64ca))
+* **f12:** cliente TypeScript cobre o ciclo da NF-e e o catalogo completo de erros ([#78](https://github.com/LMPrado-DZ23/open_notas_br/issues/78)) ([79cae9e](https://github.com/LMPrado-DZ23/open_notas_br/commit/79cae9eb740bfbff91ad77997274af1a9666db6f))
+* **f12:** credenciamento por UF e cobertura municipal da NFS-e na API, com os dois SDKs ([#99](https://github.com/LMPrado-DZ23/open_notas_br/issues/99)) ([6930f76](https://github.com/LMPrado-DZ23/open_notas_br/commit/6930f7608943020abcc3cf968836a0b275d32428))
+* **f12:** PR, SC e PA com os requisitos de software house no onboarding ([#98](https://github.com/LMPrado-DZ23/open_notas_br/issues/98)) ([c741bf0](https://github.com/LMPrado-DZ23/open_notas_br/commit/c741bf0a760e5685e79150ae3999ac9d5a2bc743))
+* **f12:** pre-visualizacao de calculo por item antes de emitir ([#101](https://github.com/LMPrado-DZ23/open_notas_br/issues/101)) ([4846d32](https://github.com/LMPrado-DZ23/open_notas_br/commit/4846d3255530cf2a6b815835648d22535a3ba3f1))
+* **f12:** SDK Python (notasbr.Cliente) com o mesmo contrato do cliente TypeScript ([#80](https://github.com/LMPrado-DZ23/open_notas_br/issues/80)) ([54688c2](https://github.com/LMPrado-DZ23/open_notas_br/commit/54688c2dfea24ad3d1f79d0ff96410b1dc1d55a8))
+* **f12:** webhooks no padrao Standard Webhooks, com rotacao e janela de 72h ([#102](https://github.com/LMPrado-DZ23/open_notas_br/issues/102)) ([ca38779](https://github.com/LMPrado-DZ23/open_notas_br/commit/ca387798bffb6f32aaa1af3ff422fc2e879252bc))
+* **f13:** XSD como dado instalavel, nao como fixture de teste ([#79](https://github.com/LMPrado-DZ23/open_notas_br/issues/79)) ([ea11b0f](https://github.com/LMPrado-DZ23/open_notas_br/commit/ea11b0f63ae893d2e68bc04fc4b155677a2cce9f))
+* **f19:** cliente SOAP do DF-e com contrato corroborado, docZip limitado e D27 desmembrado ([#107](https://github.com/LMPrado-DZ23/open_notas_br/issues/107)) ([ee4464c](https://github.com/LMPrado-DZ23/open_notas_br/commit/ee4464cae60ae5c37ead6ff850aa6be436465161))
+* **f19:** distribuicao DF-e - pedido, retorno e controle de NSU ([#103](https://github.com/LMPrado-DZ23/open_notas_br/issues/103)) ([bd2f4c9](https://github.com/LMPrado-DZ23/open_notas_br/commit/bd2f4c97db37cdde0e290ad63d88023ecf863bc5))
+* **f19:** manifestacao do destinatario - os quatro eventos, com o mapa do XSD oficial ([#105](https://github.com/LMPrado-DZ23/open_notas_br/issues/105)) ([fe209c6](https://github.com/LMPrado-DZ23/open_notas_br/commit/fe209c640c163cf23585ee8d804c473cdda9b967))
+* **f19:** persistencia do DF-e - sem duplicata sob reprocessamento e sem lacuna de NSU ([#104](https://github.com/LMPrado-DZ23/open_notas_br/issues/104)) ([f3d0c64](https://github.com/LMPrado-DZ23/open_notas_br/commit/f3d0c6446587dde1afd1159d741156e1ce0f753d))
+* **f19:** rota de consulta ao DF-e com endpoints do AN vindos de fonte oficial ([#108](https://github.com/LMPrado-DZ23/open_notas_br/issues/108)) ([c19c4c2](https://github.com/LMPrado-DZ23/open_notas_br/commit/c19c4c23f427681f30329e4ec3ce120fbcdd6f5a))
+* **f19:** rotas de notas recebidas e controle de NSU para o DZ23 ([#106](https://github.com/LMPrado-DZ23/open_notas_br/issues/106)) ([ed7ddae](https://github.com/LMPrado-DZ23/open_notas_br/commit/ed7ddaeaadfab1df3d216ff6d5d25b3e8cd81fc9))
+* **f1:** auditoria append-only de emissao, com trigger no banco ([#72](https://github.com/LMPrado-DZ23/open_notas_br/issues/72)) ([6523c72](https://github.com/LMPrado-DZ23/open_notas_br/commit/6523c726069b3e9bac8776ecf22593fda8ceae41))
+* **f1:** circuito por autorizador e status do serviço na NF-e ([#70](https://github.com/LMPrado-DZ23/open_notas_br/issues/70)) ([e9faf15](https://github.com/LMPrado-DZ23/open_notas_br/commit/e9faf1570423261a7b7b548d48ab532332134b80))
+* **f1:** consulta de situacao e reconciliacao de SEM_CONF com o XSD oficial ([#75](https://github.com/LMPrado-DZ23/open_notas_br/issues/75)) ([546c2d4](https://github.com/LMPrado-DZ23/open_notas_br/commit/546c2d460d416f08127c2c1235c1a1bef42738bd))
+* **f1:** DANFE da NF-e autorizada, com procNFe validado antes de virar papel ([#76](https://github.com/LMPrado-DZ23/open_notas_br/issues/76)) ([a6d8633](https://github.com/LMPrado-DZ23/open_notas_br/commit/a6d86338d78853deca6403305cab833ba904c3ab))
+* **f1:** defesa contra XML Signature Wrapping com teste de ataque ([#61](https://github.com/LMPrado-DZ23/open_notas_br/issues/61)) ([10af320](https://github.com/LMPrado-DZ23/open_notas_br/commit/10af3205cfade3ae88f8afca0e14a58046474843))
+* **f1:** frete, seguro e outras despesas entram no total da NF-e ([#68](https://github.com/LMPrado-DZ23/open_notas_br/issues/68)) ([03c68b4](https://github.com/LMPrado-DZ23/open_notas_br/commit/03c68b4ae73252e3a096da52550da72fe2ab8f76))
+* **f1:** metricas de emissao de NF-e por autorizador e desfecho ([#71](https://github.com/LMPrado-DZ23/open_notas_br/issues/71)) ([b9d06f0](https://github.com/LMPrado-DZ23/open_notas_br/commit/b9d06f073bcbd0b8c7f536c1acfea403b6234f30))
+* **f1:** numeração de NF-e por tenant+série+modelo, reservada no banco ([#63](https://github.com/LMPrado-DZ23/open_notas_br/issues/63)) ([594144d](https://github.com/LMPrado-DZ23/open_notas_br/commit/594144dbbf163a64cd6f4755ff3c7955d97b5318))
+* **f1:** POST /v1/nfe/emitir transmite com escopo explícito e idempotência ([#67](https://github.com/LMPrado-DZ23/open_notas_br/issues/67)) ([854a248](https://github.com/LMPrado-DZ23/open_notas_br/commit/854a2484cb56c32dd0f9e762e5a57e04b5518c28))
+* **f1:** retentativa controlada apenas em operacao idempotente ([#73](https://github.com/LMPrado-DZ23/open_notas_br/issues/73)) ([fc766ae](https://github.com/LMPrado-DZ23/open_notas_br/commit/fc766ae14ec67504a70de3c24a290391a2495dc7))
+* **f1:** serviço de emissão de NF-e com transporte falso e respostas do leiaute ([#66](https://github.com/LMPrado-DZ23/open_notas_br/issues/66)) ([a313096](https://github.com/LMPrado-DZ23/open_notas_br/commit/a313096a5d2eef8c5db8300eeeae52500d1c65b7))
+* **f2:** cancelamento e CC-e transmitidos, com prova persistida ([#84](https://github.com/LMPrado-DZ23/open_notas_br/issues/84)) ([6dfe728](https://github.com/LMPrado-DZ23/open_notas_br/commit/6dfe728dd137637b966f00b74ec1d23bf826a702))
+* **f2:** consulta de recibo da NF-e fecha o fluxo assincrono (105) ([#77](https://github.com/LMPrado-DZ23/open_notas_br/issues/77)) ([99b2c24](https://github.com/LMPrado-DZ23/open_notas_br/commit/99b2c2494a93ccfbf0c5450fb1709286a251afd1))
+* **f2:** eventos de NF-e 110111 e 110110 com campos da MOC e envelope validado ([#83](https://github.com/LMPrado-DZ23/open_notas_br/issues/83)) ([b716f89](https://github.com/LMPrado-DZ23/open_notas_br/commit/b716f892a367e3901c5647211d6a146e6afe8300))
+* **f2:** inutilizacao de numeracao com XSD raiz oficial e campos da MOC ([#85](https://github.com/LMPrado-DZ23/open_notas_br/issues/85)) ([25ddea7](https://github.com/LMPrado-DZ23/open_notas_br/commit/25ddea7de37fb5526c3c57a607a073cfd8513823))
+* **f2:** rota de inutilizacao com faixa unica no banco e cUF da tabela do IBGE ([#86](https://github.com/LMPrado-DZ23/open_notas_br/issues/86)) ([94f19a0](https://github.com/LMPrado-DZ23/open_notas_br/commit/94f19a0aad9c2ede66e7b54c32a933b7abf1931e))
+* **f4:** cancelamento e carta de correcao do CT-e registrados de verdade ([#96](https://github.com/LMPrado-DZ23/open_notas_br/issues/96)) ([1b56e8a](https://github.com/LMPrado-DZ23/open_notas_br/commit/1b56e8a332aad3d6f1f998e2f58714c96eb6d433))
+* **f4:** CT-e transmitido ponta a ponta, com protocolo e cteProc gravados ([#94](https://github.com/LMPrado-DZ23/open_notas_br/issues/94)) ([4a31d1a](https://github.com/LMPrado-DZ23/open_notas_br/commit/4a31d1a73a5fa094f9623cfebfb94df6a8fef40c))
+* **f4:** MDF-e transmitido ponta a ponta e fluxo de transporte unificado ([#95](https://github.com/LMPrado-DZ23/open_notas_br/issues/95)) ([2a47091](https://github.com/LMPrado-DZ23/open_notas_br/commit/2a47091771bec2bf6c9cc3e9089aec02e948a512))
+* **f5:** contingencia da NF-e - modos do tpEmis e mapa UF -&gt; SVC, com o que falta declarado ([#109](https://github.com/LMPrado-DZ23/open_notas_br/issues/109)) ([8330de2](https://github.com/LMPrado-DZ23/open_notas_br/commit/8330de276114ab6be8e111a5f66b54d0a299c2dc))
+* **f5:** EPEC com o schema oficial do portal — D28 resolvido ([#110](https://github.com/LMPrado-DZ23/open_notas_br/issues/110)) ([5865734](https://github.com/LMPrado-DZ23/open_notas_br/commit/5865734908895152c077d57d5125fef058062fe5))
+* **f6:** eventos RTC do emitente (112110 a 112150) validados no XSD oficial ([#114](https://github.com/LMPrado-DZ23/open_notas_br/issues/114)) ([cd49a05](https://github.com/LMPrado-DZ23/open_notas_br/commit/cd49a059d3fd4589f151e3386a3777aa438a0265))
+* **f6:** IBS/CBS no XML, validado contra o XSD oficial - a recusa virou emissao ([#112](https://github.com/LMPrado-DZ23/open_notas_br/issues/112)) ([d59f32a](https://github.com/LMPrado-DZ23/open_notas_br/commit/d59f32acd433565f2533801fd281d463c7f29d8b))
+* **f6:** rota e serviço dos eventos RTC, com persistência ([#115](https://github.com/LMPrado-DZ23/open_notas_br/issues/115)) ([0b63701](https://github.com/LMPrado-DZ23/open_notas_br/commit/0b6370128f7f4e0e82db759c325d84aed3dc0c6f))
+* **f7:** ADR-013 substitui a auth administrativa estatica da ADR-0001 ([#117](https://github.com/LMPrado-DZ23/open_notas_br/issues/117)) ([d5fdebd](https://github.com/LMPrado-DZ23/open_notas_br/commit/d5fdebd21638fe25cc12d736c8bb02977e6ffc19))
+* **f7:** cota de emissao por tenant na rota que gasta ([#116](https://github.com/LMPrado-DZ23/open_notas_br/issues/116)) ([3d76038](https://github.com/LMPrado-DZ23/open_notas_br/commit/3d7603895c5e1e05c2ef3ec376e7a3e6bcc2eae0))
+* **f7:** identidade na API - Bearer token validado, RBAC aplicado e auditoria de quem age ([#121](https://github.com/LMPrado-DZ23/open_notas_br/issues/121)) ([8682209](https://github.com/LMPrado-DZ23/open_notas_br/commit/868220925039d65ebbee883b7b15c14bf436e178))
+* **f7:** motor de retencao versionado + correcao definitiva de escopo (ADR-015) ([#119](https://github.com/LMPrado-DZ23/open_notas_br/issues/119)) ([7904126](https://github.com/LMPrado-DZ23/open_notas_br/commit/7904126352c6de8bc8fa3e61ecda358faae27762))
+* **f7:** origem de cada erro do catalogo e checklist de seguranca medido ([#113](https://github.com/LMPrado-DZ23/open_notas_br/issues/113)) ([e14b2bb](https://github.com/LMPrado-DZ23/open_notas_br/commit/e14b2bb1b81f90cd2bb646275b0cd09e7e3479ac))
+* **f7:** prazo de guarda fiscal com fonte citada (CTN art. 173) ([#118](https://github.com/LMPrado-DZ23/open_notas_br/issues/118)) ([1f2d49b](https://github.com/LMPrado-DZ23/open_notas_br/commit/1f2d49bee2a94d49b94535e24cb7ce5b0715619d))
+* **f7:** RBAC nas rotas de operacao - permissao exigida, tenant vindo da identidade ([#122](https://github.com/LMPrado-DZ23/open_notas_br/issues/122)) ([6862326](https://github.com/LMPrado-DZ23/open_notas_br/commit/686232664d93d152a79ce0daec8183bd92a403f5))
+* **f8:** painel ganha cancelar, carta de correcao e inutilizar ([#87](https://github.com/LMPrado-DZ23/open_notas_br/issues/87)) ([a721969](https://github.com/LMPrado-DZ23/open_notas_br/commit/a721969dd6920b6712baeb2547ecd2c49bf5524c))
+* **f8:** painel web acessivel, com contraste e honestidade medidas por teste ([#81](https://github.com/LMPrado-DZ23/open_notas_br/issues/81)) ([af6bba6](https://github.com/LMPrado-DZ23/open_notas_br/commit/af6bba6a82c090a9fb73d0e1d6b94254deebc474))
+* **fiscal:** harden local receipt and retry flows ([38454d4](https://github.com/LMPrado-DZ23/open_notas_br/commit/38454d459e9d44691aed3c78fe47bc3c5132ecd3))
+* **fiscal:** harden local receipt and retry flows ([#131](https://github.com/LMPrado-DZ23/open_notas_br/issues/131)) ([33c534b](https://github.com/LMPrado-DZ23/open_notas_br/commit/33c534b7bc535ab8d3e5f3ebd8b25e93572abea7))
+* **fontes:** pacote de insumos 2026-12-03, NF-e no 010h, credenciamento por UF e cobertura municipal ([#93](https://github.com/LMPrado-DZ23/open_notas_br/issues/93)) ([35b7700](https://github.com/LMPrado-DZ23/open_notas_br/commit/35b770038d9425a2a89941ac73177fc99e92d5f3))
+* **nfce:** add local cancellation intent ([7f35408](https://github.com/LMPrado-DZ23/open_notas_br/commit/7f35408eeddf9da3cf028b4e543f180410cc1806))
+* **nfce:** add local cancellation intent ([8adeb07](https://github.com/LMPrado-DZ23/open_notas_br/commit/8adeb072c01a4f950709222da3299b731996b8e7))
+* **nfce:** add local generation API ([d8826f0](https://github.com/LMPrado-DZ23/open_notas_br/commit/d8826f0bf78740d432763a3d259a722179fc8609))
+* **nfce:** add local QR code v3 coverage ([d46bfaa](https://github.com/LMPrado-DZ23/open_notas_br/commit/d46bfaa7d3c9843cb596eb51e859f13376c9ca7c))
+* **nfce:** add model 65 query reconciliation ([6e70915](https://github.com/LMPrado-DZ23/open_notas_br/commit/6e70915acf13009d8ab6e03c18c9405f59122717))
+* **nfce:** add offline regularization queue ([c81cdb4](https://github.com/LMPrado-DZ23/open_notas_br/commit/c81cdb48780b6a6329aff6b702e47412d5ec0f12))
+* **nfce:** add offline regularization queue ([8c98ed1](https://github.com/LMPrado-DZ23/open_notas_br/commit/8c98ed1834b5ac74971ec2ad575cf6ccb3fb9ea6))
+* **nfce:** add simulated model 65 emission API ([cf09230](https://github.com/LMPrado-DZ23/open_notas_br/commit/cf092306f7c4d27334f3dc4f575ec4430803b28d))
+* **nfce:** add simulated model 65 emission API ([4dab204](https://github.com/LMPrado-DZ23/open_notas_br/commit/4dab204b891473285707e53d5fb19f25237bfdc4))
+* **nfce:** consultar e reconciliar modelo 65 ([d9bd297](https://github.com/LMPrado-DZ23/open_notas_br/commit/d9bd2970f93ac6f8b23d2d804d3a981b22544121))
+* **sources:** complemento 3 da auditoria - MOC DF-e, NFS-e, Centi (terceiro) e pynfse AGPL ([f94b71d](https://github.com/LMPrado-DZ23/open_notas_br/commit/f94b71d14a30b6e25f79430ba94373fadaedb7a2))
+* **sources:** insumos da auditoria + procuração sai do escopo negativo (ADR-016) ([#120](https://github.com/LMPrado-DZ23/open_notas_br/issues/120)) ([1b6a1a3](https://github.com/LMPrado-DZ23/open_notas_br/commit/1b6a1a3498e7887633917809b2db9f7da488d374))
+* **transportes:** add local reconciliation boundary ([9a01cd6](https://github.com/LMPrado-DZ23/open_notas_br/commit/9a01cd6ec2544dc0db7c66dfbad709b9f48fa742))
+* **transportes:** add local situation query contracts ([ff0c407](https://github.com/LMPrado-DZ23/open_notas_br/commit/ff0c40737afb7e1b91e2767a6445e585bf383544))
+* **transportes:** persist local signed documents ([831666e](https://github.com/LMPrado-DZ23/open_notas_br/commit/831666e46e6f1a982294fb84d71679fb913f87db))
+* **transportes:** reserve CT-e and MDF-e numbering ([fce79f4](https://github.com/LMPrado-DZ23/open_notas_br/commit/fce79f414536bf6cfbeb6fba3a98d6bbc2ea1729))
+
+
+### Correções
+
+* **deps:** cap opentelemetry before incompatible api ([d24f680](https://github.com/LMPrado-DZ23/open_notas_br/commit/d24f680b4c6886d90781b79ba76bbde909ebbd9f))
+* **deps:** pin compatible opentelemetry api ([ad4e932](https://github.com/LMPrado-DZ23/open_notas_br/commit/ad4e93228f333f287554a8bfb1273a5766bd8f1d))
+* **f1:** cobre os caminhos do XSW e torna o merge seguro verificavel ([#62](https://github.com/LMPrado-DZ23/open_notas_br/issues/62)) ([3206861](https://github.com/LMPrado-DZ23/open_notas_br/commit/320686147306e73e316aeb28c25d7b2650b84f7c))
+* **f1:** merge_seguro espera o check registrar em vez de abortar ([#65](https://github.com/LMPrado-DZ23/open_notas_br/issues/65)) ([281231b](https://github.com/LMPrado-DZ23/open_notas_br/commit/281231b127ea2482a8a03b8386b00359ef026773))
+* **f1:** rate limit distribuído e fail-closed (risco C2) ([#60](https://github.com/LMPrado-DZ23/open_notas_br/issues/60)) ([38aa7fd](https://github.com/LMPrado-DZ23/open_notas_br/commit/38aa7fd313a654ff57d2963abb4d7578ea041be1))
+* **nfce:** persist generated fiscal document ([5e12abe](https://github.com/LMPrado-DZ23/open_notas_br/commit/5e12abe69c1ea4b41229bd5379c8e199aaa99c55))
+* **nfce:** record cancellation intent provenance ([#132](https://github.com/LMPrado-DZ23/open_notas_br/issues/132)) ([300cd3f](https://github.com/LMPrado-DZ23/open_notas_br/commit/300cd3f893a3d15b3efddd63f7ee0d194aa6f28b))
+* **nfce:** reserve number per tenant and series ([6c650b5](https://github.com/LMPrado-DZ23/open_notas_br/commit/6c650b567024626a62fcc34e3ca717daa85f35b1))
+* **nfce:** separate consumer lookup URL ([07d7844](https://github.com/LMPrado-DZ23/open_notas_br/commit/07d7844abbc0a83d0bfcc80be1404ccf15dcd3fd))
+* **nfce:** wire offline QR code into generator ([0bb4816](https://github.com/LMPrado-DZ23/open_notas_br/commit/0bb4816a9d70e48a2462f56811cffd8398175809))
+* **nfe:** preserve event sequence in transmitted XML ([#133](https://github.com/LMPrado-DZ23/open_notas_br/issues/133)) ([f521cde](https://github.com/LMPrado-DZ23/open_notas_br/commit/f521cde3f26b843a0f41e7f8d4d2c8a9ad2ef843))
+* **nfe:** require bound protocol and preserve invoice result ([4a09abc](https://github.com/LMPrado-DZ23/open_notas_br/commit/4a09abc58f13ee816516b027c32d9774df6e944e))
+* **nfe:** serialize inutilizacao by faixa ([#134](https://github.com/LMPrado-DZ23/open_notas_br/issues/134)) ([579a15f](https://github.com/LMPrado-DZ23/open_notas_br/commit/579a15fcae2826ed555e211f057fe6ed9f07bebb))
+* **transportes:** reject query protocols bound to a different key ([fef5670](https://github.com/LMPrado-DZ23/open_notas_br/commit/fef567029e562d5ecb4c38fc7b4d3407849ca2cb))
+* **transportes:** require protocol number and verify tenant persistence ([713e868](https://github.com/LMPrado-DZ23/open_notas_br/commit/713e8685ce107a777d304bf41f3c017d7c0a91de))
+* **transportes:** validate access key consistency ([a4fa7bf](https://github.com/LMPrado-DZ23/open_notas_br/commit/a4fa7bf566452fac104b272dc9754c56d8b4a089))
+
+
+### Refatoração
+
+* **f0:** ESTADO deixa de ser segunda verdade sobre capacidades ([#58](https://github.com/LMPrado-DZ23/open_notas_br/issues/58)) ([43cc22f](https://github.com/LMPrado-DZ23/open_notas_br/commit/43cc22fbd5708df13fed4222eb6192b4c89de965))
+
+
+### Documentação
+
+* add codebase untangle map ([d43f058](https://github.com/LMPrado-DZ23/open_notas_br/commit/d43f05893a8a689101a27bd6d331dc92002a4991))
+* certificados A1 PF e PJ disponiveis para teste, envio de nota NAO autorizado ([#123](https://github.com/LMPrado-DZ23/open_notas_br/issues/123)) ([c015e50](https://github.com/LMPrado-DZ23/open_notas_br/commit/c015e50167ab0ff489576e29224a640ad3476889))
+* **f0:** fecha o F0 e define o plano da F1 ([#59](https://github.com/LMPrado-DZ23/open_notas_br/issues/59)) ([8c35c70](https://github.com/LMPrado-DZ23/open_notas_br/commit/8c35c70bab710723772bfdf09a8ed99def444e5a))
+* **f0:** reorientacao do produto, auditoria e matriz de capacidades em tres dimensoes ([#55](https://github.com/LMPrado-DZ23/open_notas_br/issues/55)) ([e7667eb](https://github.com/LMPrado-DZ23/open_notas_br/commit/e7667eb1e64242f489504407bfa2a76a01168f64))
+* F19-F25 no grafo, paridade com o mercado e dependencias novas ([#92](https://github.com/LMPrado-DZ23/open_notas_br/issues/92)) ([2e908e8](https://github.com/LMPrado-DZ23/open_notas_br/commit/2e908e804f2b6e679d7fd02102d491dc979849c2))
+* **governanca:** exige check registrado antes do merge e atualiza versao suportada ([#51](https://github.com/LMPrado-DZ23/open_notas_br/issues/51)) ([5e31e5c](https://github.com/LMPrado-DZ23/open_notas_br/commit/5e31e5c8929e132c875e68ffd9218000bb156d43))
+* **nfce:** align offline contingency dependency ([f025643](https://github.com/LMPrado-DZ23/open_notas_br/commit/f025643317f34c80dc8d265f158bc4d507aa4b8b))
+* **nfce:** document local generation contract ([afe1f10](https://github.com/LMPrado-DZ23/open_notas_br/commit/afe1f10f17cfb508a10b189191977afe8952ff66))
+* **nfce:** reconcile capability matrix ([a3d013a](https://github.com/LMPrado-DZ23/open_notas_br/commit/a3d013aeaecce87216f90cccea999f9eacb98733))
+* open_notas_br e o motor fiscal embutido no DZ23 (Adendo 2) ([#97](https://github.com/LMPrado-DZ23/open_notas_br/issues/97)) ([ba13c3f](https://github.com/LMPrado-DZ23/open_notas_br/commit/ba13c3f692bf033b640c4895c7703c8a18b1da9e))
+* **readme:** estado atual do projeto e tabela de erros sem apodrecer ([#54](https://github.com/LMPrado-DZ23/open_notas_br/issues/54)) ([69cf3ba](https://github.com/LMPrado-DZ23/open_notas_br/commit/69cf3ba5152e942e0b8d29547010d02cf5a5caef))
+* refresh measured project state ([1374137](https://github.com/LMPrado-DZ23/open_notas_br/commit/1374137cfc82cd7e14337293658906785f62c542))
+* **transportes:** record local emission timestamp ([36b5cb6](https://github.com/LMPrado-DZ23/open_notas_br/commit/36b5cb6154194bf2bba5e08a8ce45752d02a9781))
+
+
+### Testes
+
+* cover fiscal key and QR validation branches ([4713272](https://github.com/LMPrado-DZ23/open_notas_br/commit/47132728f294b768bd0b088946deeab3dc58bdd7))
+* **f1:** concorrencia na rota de emissao, sem numero repetido ([#69](https://github.com/LMPrado-DZ23/open_notas_br/issues/69)) ([5e239c2](https://github.com/LMPrado-DZ23/open_notas_br/commit/5e239c2f8bd4ebec8c5f4ff57f8eb33d6b19b8d9))
+* **transportes:** cover numbering compatibility branches ([727a2b0](https://github.com/LMPrado-DZ23/open_notas_br/commit/727a2b0294fd3ae9727e034b7cdb4043dee658fa))
+* **transportes:** cover situation queries and enforce CI coverage locally ([bc365ce](https://github.com/LMPrado-DZ23/open_notas_br/commit/bc365cef35870d0f2268c2ced03e82a211957d9f))
+* **transportes:** use valid access key fixtures ([4ec25ae](https://github.com/LMPrado-DZ23/open_notas_br/commit/4ec25ae92c0dcc5bae54a5a503ee2652bea97e20))
+
 ## [0.6.0](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.5.0...v0.6.0) (2026-12-02)
 
 
