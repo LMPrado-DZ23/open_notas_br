@@ -3,7 +3,21 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfe-eventos-sequencia`, baseada em `300cd3f`.
+> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfe-inutilizacao-race`, baseada em `f521cde`.
+
+## 0.1. Fatia D45 fechada nesta branch
+
+- D45 corrigido: `inutilizacao_servico.inutilizar` adquire `travar` antes da consulta de existência, usando a chave
+  canônica `inutilizacao:<cnpj>:<modelo>:<serie>:<ano>:<numero_inicial>:<numero_final>`.
+- O teste concorrente com duas requisições e transporte sintético prova uma única transmissão e respostas `[200, 422]`;
+  o caminho sequencial de faixa repetida continua sem transmissão.
+- O handler global já mapeia `IDEMPOTENCIA_EM_ANDAMENTO` para HTTP 409; não foi necessário alterar a rota.
+- Nenhuma migration, schema ou contrato de `cStat 256` foi alterado. Nenhum certificado real ou endpoint SEFAZ foi usado.
+- DeepSeek Chat confirmou a causa e o patch. Qwen não estava registrado no DZ23 (`target_not_allowed`), portanto não foi
+  contado como revisor.
+
+EVIDENCE: `python -m pytest --collect-only -q -p no:warnings` -> 4106 testes coletados.
+EVIDENCE: `pytest -q --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d45-full` -> exit 0, 6 warnings.
 
 ## 0. Fatia D43/D44 fechada nesta branch
 
