@@ -28,6 +28,7 @@ from app.certificates import service as certificados
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.config import Settings, get_settings
 from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
@@ -97,6 +98,12 @@ class CancelamentoNfceOut(BaseModel):
 class CancelamentoNfceSimuladaIn(BaseModel):
     cstat: str = Field(pattern=r"^\d{3}$")
     motivo: str | None = Field(default=None, max_length=500)
+
+
+def exigir_simulacao_fiscal_habilitada(settings: Settings = Depends(get_settings)) -> None:
+    """Impede que um retorno sintético seja tratado como operação de produção."""
+    if settings.is_production or not settings.simulacao_fiscal_habilitada:
+        raise ErroDeCliente(CodigoErro.SIMULACAO_FISCAL_DESABILITADA)
 
 
 def _regularizacao_out(linha: regularizacao_offline.NfceRegularizacao) -> RegularizacaoOut:
@@ -459,6 +466,7 @@ async def consultar_regularizacao_nfce(
     "/{chave}/regularizacao/simular",
     response_model=RegularizacaoOut,
     summary="Registra retorno sintético da regularização, sem autorização fiscal",
+    dependencies=[Depends(exigir_simulacao_fiscal_habilitada)],
 )
 async def simular_regularizacao_nfce(
     chave: str,
@@ -543,6 +551,7 @@ async def consultar_cancelamento_nfce(
     "/{chave}/cancelamento/simular",
     response_model=CancelamentoNfceOut,
     summary="Registra retorno sintético do cancelamento NFC-e, sem autorização fiscal",
+    dependencies=[Depends(exigir_simulacao_fiscal_habilitada)],
 )
 async def simular_cancelamento_nfce(
     chave: str,

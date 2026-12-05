@@ -221,6 +221,7 @@ export type CodigoErro =
   | "NFE_REFORMA_SEM_FONTE"
   | "PEDIDO_INVALIDO"
   | "REPRESENTACAO_BLOQUEADA"
+  | "SIMULACAO_FISCAL_DESABILITADA"
   | "TRANSMISSAO_NAO_DISPONIVEL";
 
 /** Corpo `application/problem+json` devolvido pela API. */

@@ -38,6 +38,8 @@ class Settings(BaseSettings):
 
     # -- aplicação ----------------------------------------------------
     environment: Ambiente = "development"
+    #: Retornos fiscais sintéticos só podem ser usados fora de produção e precisam de opt-in.
+    simulacao_fiscal_habilitada: bool = False
     log_level: str = "INFO"
     log_json: bool = True
     # `0.0.0.0` é intencional: a API roda em container e a exposição é decidida pelo Compose/rede.
@@ -254,4 +256,9 @@ def validar_ambiente_de_execucao(conf: Settings) -> None:
         raise ValueError(
             "NFSE_ADAPTER=mock não é permitido com ENVIRONMENT=production. "
             "Use 'sefin' ou remova a variável."
+        )
+    if conf.environment == "production" and conf.simulacao_fiscal_habilitada:
+        raise ValueError(
+            "SIMULACAO_FISCAL_HABILITADA=true não é permitido com ENVIRONMENT=production. "
+            "Retornos fiscais sintéticos não podem ser habilitados em produção."
         )

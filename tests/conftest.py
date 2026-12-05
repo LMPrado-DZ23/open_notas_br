@@ -27,6 +27,9 @@ from tests.test_fase2_certificado import SENHA, gerar_pfx
 # configuração é lida no import e fica em cache por processo.
 # ---------------------------------------------------------------------------
 os.environ["ENVIRONMENT"] = "test"
+# As rotas sintéticas continuam disponíveis apenas no ambiente de teste; produção
+# permanece bloqueada pela validação de boot e pela dependência das duas rotas.
+os.environ.setdefault("SIMULACAO_FISCAL_HABILITADA", "true")
 #: Cinto de segurança: **nenhum teste** pode falar com autorizador real. Sem isto, um teste que
 #: esqueça o override de `Settings` emite contra a borda da SEFIN — aconteceu em 2026-11-27 e
 #: voltou 403 (certificado autoassinado recusado), sem documento emitido, mas com requisição real
