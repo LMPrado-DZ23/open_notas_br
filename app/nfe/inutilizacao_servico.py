@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.idempotencia import travar
 from app.db.models.invoice import NfeInutilizacao
 from app.nfe.inutilizacao import (
     CSTAT_HOMOLOGADA,
@@ -134,6 +135,11 @@ async def inutilizar(
         numero_inicial=pedido.numero_inicial,
         numero_final=pedido.numero_final,
     )
+    chave_trava = (
+        f"inutilizacao:{pedido.cnpj}:{pedido.modelo}:{pedido.serie}:"
+        f"{pedido.ano}:{pedido.numero_inicial}:{pedido.numero_final}"
+    )
+    await travar(sessao, tenant_id, chave_trava)
     existente = (
         await sessao.execute(
             select(NfeInutilizacao).where(

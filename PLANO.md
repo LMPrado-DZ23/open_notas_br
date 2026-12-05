@@ -315,11 +315,12 @@ arquivos, executou testes ou transmitiu documento. A correção e a auditoria fi
 |---|---|---|---|---|
 | D43 | P1 | `app/nfe/eventos_rtc_servico.py:98-110` | ✅ XML usa a sequência calculada e a leitura de `max()+1` é serializada por `travar` | ✅ suíte focada e integral local passaram |
 | D44 | P1 | `app/nfe/manifestacao_servico.py:93-101` | ✅ XML usa a sequência calculada e a leitura de `max()+1` é serializada por `travar` | ✅ suíte focada e integral local passaram |
-| D45 | P2 | serviço de inutilização | ⬜ concorrência de transmissão dupla ainda não tratada | Próxima fatia independente |
+| D45 | P2 | `app/nfe/inutilizacao_servico.py` e `tests/test_nfe_inutilizacao_rota.py` | ✅ trava determinística por faixa adquirida antes da consulta; teste concorrente prova uma única transmissão | ✅ suíte focada e integral local passaram |
 
-EVIDENCE: `python -m pytest --collect-only -q -p no:warnings` -> 4105 testes coletados.
+EVIDENCE: `python -m pytest --collect-only -q -p no:warnings` -> 4106 testes coletados.
 EVIDENCE: `pytest -q --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d43-d44-full` -> exit 0, 6 warnings.
 EVIDENCE: testes de rota RTC e manifestação capturam os XMLs enviados e exigem `nSeqEvento=[1,2]` e IDs distintos.
+EVIDENCE: `pytest tests/test_nfe_inutilizacao_rota.py::TestRecusas::test_faixa_concorrente_transmite_uma_vez -q --no-cov` -> passou; duas requisições sintéticas produziram uma transmissão.
 
 EVIDENCE: `pytest tests/test_nfe_retry_apos_timeout.py tests/test_transportes_replay.py tests/test_nfce_consulta_recibo.py tests/test_mock_em_producao.py -q --no-cov` -> 16 passed.
 EVIDENCE: `pytest tests/test_nfce_qrcode.py tests/test_nfe_epec.py -q --no-cov --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d9-final` -> 59 passed.
