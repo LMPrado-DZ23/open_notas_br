@@ -423,11 +423,51 @@ def test_validar_xml_recusa_arquivo_ausente(tmp_path) -> None:
         validar_xml(b"<x/>", arquivo="nao_existe.xsd", schemas_dir=tmp_path)
 
 
+def test_validar_xml_recusa_schema_invalido(tmp_path) -> None:
+    from app.nfe.validacao import ErroValidacaoNFe, validar_xml
+
+    pasta = tmp_path / "nfe-4.00"
+    pasta.mkdir()
+    (pasta / "consSitNFe_v4.00.xsd").write_text("<schema quebrado>", encoding="utf-8")
+    with pytest.raises(ErroValidacaoNFe, match=r"schema .* inválido"):
+        validar_xml(b"<x/>", arquivo="consSitNFe_v4.00.xsd", schemas_dir=tmp_path)
+
+
 def test_validar_xml_recusa_xml_malformado() -> None:
     from app.nfe.validacao import validar_xml
 
     with pytest.raises(ErroValidacaoNFe, match="mal formado"):
         validar_xml(b"<consSitNFe", arquivo="consSitNFe_v4.00.xsd")
+
+
+def test_validar_xml_recusa_doctype_e_entidade() -> None:
+    from app.nfe.validacao import ErroValidacaoNFe, validar_xml
+
+    with pytest.raises(ErroValidacaoNFe, match=r"DOCTYPE|entidade"):
+        validar_xml(
+            b'<!DOCTYPE x [<!ENTITY segredo "nao deve expandir">]>'
+            b'<consSitNFe xmlns="http://www.portalfiscal.inf.br/nfe">'
+            b"&segredo;</consSitNFe>",
+            arquivo="consSitNFe_v4.00.xsd",
+        )
+
+
+def test_validar_xml_recusa_payload_acima_do_limite(monkeypatch) -> None:
+    from app.nfe import validacao
+
+    monkeypatch.setattr(validacao, "MAX_XML_BYTES", 8)
+    with pytest.raises(validacao.ErroValidacaoNFe, match="excede o limite"):
+        validacao.validar_xml(b"<consSitNFe/>", arquivo="consSitNFe_v4.00.xsd")
+
+
+def test_validar_xsd_recusa_schema_invalido(tmp_path) -> None:
+    from app.nfe.validacao import ErroValidacaoNFe, validar_xsd
+
+    pasta = tmp_path / "nfe-4.00"
+    pasta.mkdir()
+    (pasta / "nfe_v4.00.xsd").write_text("<schema quebrado>", encoding="utf-8")
+    with pytest.raises(ErroValidacaoNFe, match=r"schema nfe_v4\.00\.xsd inválido"):
+        validar_xsd(b"<NFe/>", schemas_dir=tmp_path)
 
 
 def test_validar_xml_recusa_fora_do_leiaute() -> None:
