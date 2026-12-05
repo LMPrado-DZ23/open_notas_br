@@ -259,3 +259,80 @@ justificativa fora de 15–255 e fila inexistente são recusados; 135/573 sinté
 `xml_autorizado`, `cancelado_em` nem `codigo_status`; FK composta impede vínculo cruzado; OpenAPI, Postman,
 estado e matriz são regenerados; gates verdes. Fonte: MOC 7.0 §4.9.1, registrada em `sources/manifest.yaml`
 como `F-MOC-NFE-7.0`. Nenhum certificado real, transporte ou chamada SEFAZ.
+
+## M1-NFCe-6 — Autorização assíncrona e recibo local
+
+Estado: 🌗 EM EXECUÇÃO; owner Codex; execução consultiva delegada ao DZ23; autorização oficial proibida nesta fase.
+
+Objetivo: fechar o contrato técnico local para NFC-e assíncrona sem afirmar autorização fiscal antes de existir
+protocolo vinculado à chave. A emissão aceita `sincrono=false`, persiste `nRec` somente para cStat de processamento
+e oferece fila/consulta/simulação local com isolamento por tenant.
+
+Critérios de aceite:
+
+1. `indSinc=0` é montado no lote e `nRec` de 1–15 dígitos é persistido em `FiscalDocument` somente quando o
+   retorno indica processamento.
+2. `POST/GET /v1/nfce/{chave}/recibo` e `POST .../recibo/simular` exigem modelo 65, tenant correto e recibo
+   correspondente; idempotência e FK composta impedem duplicidade e vínculo cruzado.
+3. Retornos sintéticos 100/150 não gravam protocolo nem XML autorizado; desfecho final não é substituído por
+   outro retorno incompatível.
+4. Migration 0029, OpenAPI, Postman, estado, matriz, rastreabilidade e cobertura permanecem sincronizados.
+
+EVIDENCE: `pytest tests/test_nfce_consulta_recibo.py` -> 5 passed após correção da asserção namespaceada;
+`python -m scripts.check_ci` -> todas as checagens rápidas passaram. A suíte completa local está em verificação.
+Nenhuma chamada SEFAZ, certificado real ou CSC real.
+
+## Auditoria independente DSH — D1–D9
+
+Estado: 🌗 correções comprovadas parcialmente integradas; Codex aplica e verifica; DZ23 somente emite pareceres.
+
+| ID | Severidade | Evidência | Situação | Próxima ação |
+|---|---|---|---|---|
+| D1 | P0 | `app/nfe/epec.py`, `eventos_rtc.py`, `eventos_rtc_servico.py`, `manifestacao_servico.py` | ✅ corrigido com `dh_emi(datetime.now(UTC))` e teste de fuso | ✅ suíte completa local passou |
+| D2 | P0 | `app/nfe/cancelamento_nfce_offline.py`, `regularizacao_offline.py` | ✅ corrigido; exceção de modelo 55 não é mais engolida | ✅ suíte completa local passou |
+| D3 | P1 | `app/nfe/reconciliacao.py`, `app/nfe/validacao.py` | 🌗 parser XML fiscal endurecido em fatia separada; reconciliação ainda sem XSD/XMLDSig | Integrar validação `procNFe` e verificação XMLDSig/anti-XSW com certificado do tenant |
+| D4 | P1 | `app/api/v1/nfce.py:65`, `app/core/config.py:245` | ✅ simulações bloqueadas por padrão e flag explícita recusada em `production` no gate de arranque | ✅ suíte completa local passou |
+| D5 | P1 | `app/db/models/nfce_cancelamento.py`, `app/nfe/cancelamento_nfce_offline.py`, `alembic/versions/0030_nfce_cancelamento_ator_origem.py` | ✅ `solicitado_por`/`origem` obrigatórios, derivados da API key, com backfill `legado` e constraints | ✅ testes focados, migration e gate local passaram |
+| D6 | P2 | `app/nfe/cancelamento_nfce_offline.py`, `app/api/v1/nfce.py` | ✅ asserts de produção substituídos por erros explícitos | ✅ suíte completa local passou |
+| D7 | P2 | `app/api/v1/nfce.py`, `app/core/catalogo_erros.py` | ✅ conflito de justificativa usa `CANCELAMENTO_NFCE_CONFLITO`/409; validações continuam 422 | ✅ teste focal e contratos locais passaram |
+| D8 | P2 | `app/nfe/evento_servico.py` e serviços de eventos | ✅ constantes compartilhadas, sem listas duplicadas | ✅ suíte completa local passou |
+| D9 | P3 | `app/nfe/qrcode.py`, `app/nfe/epec.py` | ✅ limites de dia, valor, query órfã e sequência cobertos; mutação focada passou | Manter na suíte de regressão |
+
+Os pareceres DZ23 foram tratados como evidência consultiva, nunca como execução: nenhum subagente editou
+arquivos, executou testes ou transmitiu documento. A correção e a auditoria final permanecem com o Codex.
+
+### Adendo D10–D12 — replay e retry sem confirmação
+
+| ID | Severidade | Evidência | Situação | Próxima ação |
+|---|---|---|---|---|
+| D10 | P0 | `app/api/v1/nfe_emissao.py` e `tests/test_nfe_retry_apos_timeout.py` | ✅ patch aplicado; retry retorna 504 e não cria segunda fatura | ✅ suíte completa local passou |
+| D11 | P1 | `app/api/v1/transportes_transmissao.py` e `tests/test_transportes_replay.py` | ✅ replay de CT-e/MDF-e consulta antes de transmitir | ✅ suíte completa local passou |
+| D12 | P1 | `_marcar_sem_confirmacao` em `app/api/v1/transportes_transmissao.py` | ✅ preserva número, série e XML assinado no estado `SEM_CONF` | ✅ suíte completa local passou |
+
+### Adendo D43–D45 — sequência fiscal e concorrência em eventos
+
+| ID | Severidade | Evidência | Situação | Próxima ação |
+|---|---|---|---|---|
+| D43 | P1 | `app/nfe/eventos_rtc_servico.py:98-110` | ✅ XML usa a sequência calculada e a leitura de `max()+1` é serializada por `travar` | ✅ suíte focada e integral local passaram |
+| D44 | P1 | `app/nfe/manifestacao_servico.py:93-101` | ✅ XML usa a sequência calculada e a leitura de `max()+1` é serializada por `travar` | ✅ suíte focada e integral local passaram |
+| D45 | P2 | `app/nfe/inutilizacao_servico.py` e `tests/test_nfe_inutilizacao_rota.py` | ✅ trava determinística por faixa adquirida antes da consulta; teste concorrente prova uma única transmissão | ✅ suíte focada e integral local passaram |
+
+EVIDENCE: `python -m pytest --collect-only -q -p no:warnings` -> 4106 testes coletados.
+EVIDENCE: `pytest -q --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d43-d44-full` -> exit 0, 6 warnings.
+EVIDENCE: testes de rota RTC e manifestação capturam os XMLs enviados e exigem `nSeqEvento=[1,2]` e IDs distintos.
+EVIDENCE: `pytest tests/test_nfe_inutilizacao_rota.py::TestRecusas::test_faixa_concorrente_transmite_uma_vez -q --no-cov` -> passou; duas requisições sintéticas produziram uma transmissão.
+
+EVIDENCE: `pytest tests/test_nfe_retry_apos_timeout.py tests/test_transportes_replay.py tests/test_nfce_consulta_recibo.py tests/test_mock_em_producao.py -q --no-cov` -> 16 passed.
+EVIDENCE: `pytest tests/test_nfce_qrcode.py tests/test_nfe_epec.py -q --no-cov --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d9-final` -> 59 passed.
+
+### Adendo D7 — conflito de justificativa NFC-e
+
+- `ConflitoCancelamento` foi separado de `CancelamentoNfceInvalido` na rota `POST /v1/nfce/{chave}/cancelamento`.
+- O catálogo agora expõe `CANCELAMENTO_NFCE_CONFLITO` com status 409 e mensagem neutra; a justificativa previamente persistida não é devolvida.
+- Replay com a mesma justificativa normalizada continua 200/idempotente; justificativa inválida continua 422.
+
+EVIDENCE: `pytest tests/test_nfce_cancelamento.py::test_cancelamento_rejeita_justificativa_diferente_e_fk_cruzada tests/test_catalogo_erros.py -q` -> passou.
+EVIDENCE: `pytest -q --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d5-full-20261205` -> 4104 passed, 6 warnings, exit 0.
+EVIDENCE: `pytest -q` com cobertura antes do fechamento dos testes adicionais de D9 -> 4100 passed, 100% coverage.
+EVIDENCE: `pytest tests/test_nfce_cancelamento.py tests/test_openapi_sincronizado.py -q --no-cov --basetemp=C:\Users\lmpra\AppData\Local\Temp\open-notas-d5-contract-2` -> 8 passed.
+EVIDENCE: `alembic upgrade head` seguido de `alembic check` -> migration 0029→0030 aplicada; nenhuma operação pendente.

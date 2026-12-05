@@ -586,16 +586,26 @@ _CELULAS_NFCE = (
     _c(
         "NFC-e (65)",
         "autorização assíncrona",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CSC,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CERTIFICADO_A1,
+        evidencia="tests/test_nfce_consulta_recibo.py",
+        nota=(
+            "POST /v1/nfce/emitir aceita sincrono=false, monta indSinc=0 e persiste nRec para reconciliação; "
+            "transporte permanece sintético e não há autorização oficial"
+        ),
     ),
     _c(
         "NFC-e (65)",
         "consulta de recibo",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CSC,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.CERTIFICADO_A1,
+        evidencia="tests/test_nfce_consulta_recibo.py",
+        nota=(
+            "fila idempotente por tenant/chave, estados locais e simulação de 103/104/100/106; "
+            "consReciNFe real e homologação continuam fora do escopo"
+        ),
     ),
     _c(
         "NFC-e (65)",

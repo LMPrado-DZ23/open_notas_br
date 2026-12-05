@@ -71,6 +71,21 @@ class StatusCancelamentoNfce(enum.StrEnum):
     SIMULADO_RECUSADO = "simulated_rejected"
 
 
+class StatusConsultaReciboNfce(enum.StrEnum):
+    """Estado local de uma consulta de recibo NFC-e.
+
+    Os estados sintéticos descrevem o contrato de teste e nunca equivalem a
+    autorização fiscal. A prova oficial continua exigindo protocolo persistido.
+    """
+
+    PENDENTE = "pending"
+    SIMULADO_PROCESSANDO = "simulated_processing"
+    SIMULADO_PROCESSADO = "simulated_processed"
+    SIMULADO_AUTORIZADO = "simulated_authorized"
+    SIMULADO_REJEITADO = "simulated_rejected"
+    SIMULADO_INEXISTENTE = "simulated_not_found"
+
+
 class TipoDocumento(enum.StrEnum):
     NFSE = "nfse"
     NFE = "nfe"

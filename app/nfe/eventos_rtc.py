@@ -27,8 +27,10 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from lxml import etree
 
+from app.core.fiscal import dh_emi
 from app.core.schemas import raiz_schemas
 from app.core.ufs import codigo_de
+from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 VERSAO = "1.00"
@@ -81,7 +83,7 @@ class ResultadoEventoRTC:
 
     @property
     def aceito(self) -> bool:
-        return self.cstat_lote == "128" and self.cstat_evento in {"135", "573"}
+        return self.cstat_lote == "128" and self.cstat_evento in CSTAT_SUCESSO | CSTAT_JA_REGISTRADO
 
 
 def _validar_det(det: etree._Element, arquivo: str) -> None:
@@ -189,7 +191,7 @@ def montar_evento(
         raise ErroEventoRTC(f"sequência do evento vai de 1 a 20: {sequencia}")
 
     descricao, _arquivo = EVENTOS[tipo]
-    momento = dh_evento or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S-03:00")
+    momento = dh_evento or dh_emi(datetime.now(UTC))
 
     evento = etree.Element(f"{{{NS}}}evento", nsmap={None: NS}, versao=VERSAO)
     inf = etree.SubElement(evento, f"{{{NS}}}infEvento")

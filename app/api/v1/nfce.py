@@ -36,6 +36,7 @@ from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.db.models.enums import (
     AmbienteFiscal,
     StatusCancelamentoNfce,
+    StatusConsultaReciboNfce,
     StatusFatura,
     StatusRegularizacao,
     TipoDocumento,
@@ -44,7 +45,13 @@ from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
-from app.nfe import cancelamento_nfce_offline, numeracao, reconciliacao, regularizacao_offline
+from app.nfe import (
+    cancelamento_nfce_offline,
+    consulta_recibo_nfce_offline,
+    numeracao,
+    reconciliacao,
+    regularizacao_offline,
+)
 from app.nfe import servico as emissao
 from app.nfe.consulta import montar_consSitNFe, validar_pedido
 from app.nfe.pedido import NfeGeradaOut, PedidoNfceIn, gerar_nfce_assinado
@@ -53,6 +60,17 @@ from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
 router = APIRouter(prefix="/nfce", tags=["nfce"])
 
 MODELO_NFCE = "65"
+
+
+def exigir_simulacao_fiscal_habilitada(settings: Settings = Depends(get_settings)) -> None:
+    """Impede que um retorno sintético seja tratado como operação de produção."""
+    if settings.is_production or not settings.simulacao_fiscal_habilitada:
+        raise ErroDeCliente(CodigoErro.SIMULACAO_FISCAL_DESABILITADA)
+
+
+def _exigir_simulacao_fiscal_habilitada() -> None:
+    """Compatibilidade para os handlers que também validam antes de persistir."""
+    exigir_simulacao_fiscal_habilitada(get_settings())
 
 
 class RegularizacaoOut(BaseModel):
@@ -86,6 +104,8 @@ class CancelamentoNfceOut(BaseModel):
 
     chave: str = Field(min_length=44, max_length=44)
     justificativa: str
+    solicitado_por: str
+    origem: str
     status: StatusCancelamentoNfce
     cstat: str = ""
     motivo: str | None = None
@@ -100,10 +120,27 @@ class CancelamentoNfceSimuladaIn(BaseModel):
     motivo: str | None = Field(default=None, max_length=500)
 
 
-def exigir_simulacao_fiscal_habilitada(settings: Settings = Depends(get_settings)) -> None:
-    """Impede que um retorno sintético seja tratado como operação de produção."""
-    if settings.is_production or not settings.simulacao_fiscal_habilitada:
-        raise ErroDeCliente(CodigoErro.SIMULACAO_FISCAL_DESABILITADA)
+class ConsultaReciboNfceIn(BaseModel):
+    recibo: str = Field(min_length=1, max_length=15, pattern=r"^\d+$")
+
+
+class ConsultaReciboNfceOut(BaseModel):
+    """Estado local; nunca afirma autorização obtida da SEFAZ."""
+
+    chave: str = Field(min_length=44, max_length=44)
+    recibo: str = Field(min_length=1, max_length=15)
+    status: StatusConsultaReciboNfce
+    cstat: str = ""
+    motivo: str | None = None
+    tentativas: int = Field(ge=0)
+    simulada: bool
+    autorizada: bool = False
+    protocolo: str | None = None
+
+
+class ConsultaReciboNfceSimuladaIn(BaseModel):
+    cstat: str = Field(pattern=r"^\d{3}$")
+    motivo: str | None = Field(default=None, max_length=500)
 
 
 def _regularizacao_out(linha: regularizacao_offline.NfceRegularizacao) -> RegularizacaoOut:
@@ -125,11 +162,30 @@ def _cancelamento_out(linha: cancelamento_nfce_offline.NfceCancelamento) -> Canc
     return CancelamentoNfceOut(
         chave=resultado.chave,
         justificativa=resultado.justificativa,
+        solicitado_por=resultado.solicitado_por,
+        origem=resultado.origem,
         status=resultado.status,
         cstat=resultado.cstat,
         motivo=resultado.motivo,
         simulada=resultado.simulada,
         aceito_sinteticamente=resultado.aceito_sinteticamente,
+        autorizada=resultado.autorizada,
+        protocolo=resultado.protocolo,
+    )
+
+
+def _consulta_recibo_out(
+    linha: consulta_recibo_nfce_offline.NfceConsultaRecibo,
+) -> ConsultaReciboNfceOut:
+    resultado = consulta_recibo_nfce_offline.resultado(linha)
+    return ConsultaReciboNfceOut(
+        chave=resultado.chave,
+        recibo=resultado.recibo,
+        status=resultado.status,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        tentativas=resultado.tentativas,
+        simulada=resultado.simulada,
         autorizada=resultado.autorizada,
         protocolo=resultado.protocolo,
     )
@@ -475,6 +531,7 @@ async def simular_regularizacao_nfce(
     db: AsyncSession = Depends(get_session),
 ) -> RegularizacaoOut:
     """Endpoint de teste de integração: nunca grava protocolo no documento."""
+    _exigir_simulacao_fiscal_habilitada()
     _exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
@@ -490,7 +547,8 @@ async def simular_regularizacao_nfce(
     except regularizacao_offline.RegularizacaoInvalida as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     linha = await regularizacao_offline.obter(db, tenant_id=tenant.id, chave=chave)
-    assert linha is not None  # simular_retorno acabou de persistir a linha
+    if linha is None:  # pragma: no cover - a transação confirmada sempre deixa uma linha
+        raise RuntimeError("retorno de regularização não foi persistido")
     return _regularizacao_out(linha)
 
 
@@ -514,15 +572,16 @@ async def enfileirar_cancelamento_nfce(
             tenant_id=tenant.id,
             chave=chave,
             justificativa=pedido.justificativa,
+            solicitado_por=tenant.api_key_prefix,
+            origem="api_key",
         )
     except cancelamento_nfce_offline.DocumentoNaoEncontrado as exc:
         raise ErroDeCliente(CodigoErro.DOCUMENTO_NAO_ENCONTRADO, detalhe=str(exc)) from exc
     except cancelamento_nfce_offline.DocumentoNaoCancelavel as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    except (
-        cancelamento_nfce_offline.CancelamentoNfceInvalido,
-        cancelamento_nfce_offline.ConflitoCancelamento,
-    ) as exc:
+    except cancelamento_nfce_offline.ConflitoCancelamento as exc:
+        raise ErroDeCliente(CodigoErro.CANCELAMENTO_NFCE_CONFLITO) from exc
+    except cancelamento_nfce_offline.CancelamentoNfceInvalido as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     return _cancelamento_out(linha)
 
@@ -560,6 +619,7 @@ async def simular_cancelamento_nfce(
     db: AsyncSession = Depends(get_session),
 ) -> CancelamentoNfceOut:
     """Endpoint de teste: nunca grava protocolo nem marca FiscalDocument como cancelado."""
+    _exigir_simulacao_fiscal_habilitada()
     _exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
@@ -575,6 +635,100 @@ async def simular_cancelamento_nfce(
     except cancelamento_nfce_offline.CancelamentoNfceInvalido as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     return _cancelamento_out(linha)
+
+
+@router.post(
+    "/{chave}/recibo",
+    response_model=ConsultaReciboNfceOut,
+    summary="Enfileira consulta local do recibo NFC-e, sem transmissão",
+)
+async def enfileirar_consulta_recibo_nfce(
+    chave: str,
+    pedido: ConsultaReciboNfceIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> ConsultaReciboNfceOut:
+    """Vincula o `nRec` persistido à NFC-e sem abrir o webservice."""
+    _exigir_escopo_de_transmissao(tenant)
+    chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
+    try:
+        linha = await consulta_recibo_nfce_offline.enfileirar(
+            db,
+            tenant_id=tenant.id,
+            chave=chave,
+            recibo=pedido.recibo,
+        )
+    except consulta_recibo_nfce_offline.DocumentoNaoEncontrado as exc:
+        raise ErroDeCliente(CodigoErro.DOCUMENTO_NAO_ENCONTRADO, detalhe=str(exc)) from exc
+    except (
+        consulta_recibo_nfce_offline.ConsultaReciboInvalida,
+        consulta_recibo_nfce_offline.ConflitoConsultaRecibo,
+    ) as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    return _consulta_recibo_out(linha)
+
+
+@router.get(
+    "/{chave}/recibo",
+    response_model=ConsultaReciboNfceOut,
+    summary="Consulta o estado local do recibo NFC-e",
+)
+async def consultar_recibo_nfce(
+    chave: str,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> ConsultaReciboNfceOut:
+    chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
+    linha = await consulta_recibo_nfce_offline.obter(db, tenant_id=tenant.id, chave=chave)
+    if linha is None:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe="não existe consulta de recibo desta NFC-e para o tenant",
+        )
+    return _consulta_recibo_out(linha)
+
+
+@router.post(
+    "/{chave}/recibo/simular",
+    response_model=ConsultaReciboNfceOut,
+    summary="Registra retorno sintético do recibo NFC-e, sem autorização fiscal",
+)
+async def simular_recibo_nfce(
+    chave: str,
+    pedido: ConsultaReciboNfceSimuladaIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> ConsultaReciboNfceOut:
+    """Aplica cStat localmente sem gravar protocolo ou XML autorizado."""
+    _exigir_simulacao_fiscal_habilitada()
+    _exigir_escopo_de_transmissao(tenant)
+    chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
+    try:
+        resultado = await consulta_recibo_nfce_offline.simular_retorno(
+            db,
+            tenant_id=tenant.id,
+            chave=chave,
+            cstat=pedido.cstat,
+            motivo=pedido.motivo,
+        )
+    except consulta_recibo_nfce_offline.DocumentoNaoEncontrado as exc:
+        raise ErroDeCliente(CodigoErro.DOCUMENTO_NAO_ENCONTRADO, detalhe=str(exc)) from exc
+    except (
+        consulta_recibo_nfce_offline.ConsultaReciboInvalida,
+        consulta_recibo_nfce_offline.ConflitoConsultaRecibo,
+    ) as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    return ConsultaReciboNfceOut(
+        chave=resultado.chave,
+        recibo=resultado.recibo,
+        status=resultado.status,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        tentativas=resultado.tentativas,
+        simulada=resultado.simulada,
+        autorizada=resultado.autorizada,
+        protocolo=resultado.protocolo,
+    )
 
 
 @router.get(

@@ -138,7 +138,8 @@ async def emitir(
     await sessao.commit()
     await sessao.refresh(documento)
 
-    envelope = montar_enviNFe([assinada], id_lote=str(numero), sincrono=True)
+    sincrono = pedido.sincrono if isinstance(pedido, PedidoNfceIn) else True
+    envelope = montar_enviNFe([assinada], id_lote=str(numero), sincrono=sincrono)
 
     try:
         resposta = await ClienteSefaz(transporte).chamar(
@@ -175,6 +176,8 @@ async def emitir(
 
     documento.codigo_status = cstat[:10]
     documento.mensagem_status = (motivo or "")[:500] or None
+    if cstat in CSTAT_EM_PROCESSAMENTO and recibo:
+        documento.recibo = recibo[:15]
     if procnfe is not None:
         documento.protocolo = protocolo
         documento.xml_autorizado = procnfe.decode("utf-8")

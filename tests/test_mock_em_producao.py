@@ -23,6 +23,16 @@ class TestMockEmProducao:
         with pytest.raises(ValueError, match="NFSE_ADAPTER=mock"):
             validar_ambiente_de_execucao(conf)
 
+    def test_recusa_simulacao_fiscal_em_producao(self) -> None:
+        conf = Settings(
+            environment="production",
+            nfse_adapter="sefin",
+            simulacao_fiscal_habilitada=True,
+            master_encryption_key=CHAVE,
+        )
+        with pytest.raises(ValueError, match="SIMULACAO_FISCAL_HABILITADA=true"):
+            validar_ambiente_de_execucao(conf)
+
     def test_construir_settings_com_mock_em_producao_nao_explode(self) -> None:
         conf = Settings(environment="production", nfse_adapter="mock", master_encryption_key=CHAVE)
         assert conf.nfse_adapter == "mock"

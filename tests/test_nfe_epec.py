@@ -233,3 +233,17 @@ class TestRetorno:
             interpretar_retorno(
                 b'<!DOCTYPE x><retEnvEvento xmlns="http://www.portalfiscal.inf.br/nfe"/>'
             )
+
+
+def test_epec_aceita_sequencia_maxima() -> None:
+    evento = montar_evento(
+        chave=CHAVE,
+        cnpj=CNPJ,
+        uf="GO",
+        ie="123456789",
+        valor_nf="10.00",
+        dest_uf="GO",
+        dest_cnpj=DEST,
+        sequencia=20,
+    )
+    assert evento.findtext(".//{http://www.portalfiscal.inf.br/nfe}nSeqEvento") == "20"

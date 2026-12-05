@@ -16,6 +16,8 @@ Não se prova aceitação pela SEFAZ: transporte falso não é evidência fiscal
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import uuid
 
 import pytest
@@ -140,6 +142,30 @@ class TestRecusas:
         assert segunda.status_code == 422
         assert "já inutilizada" in segunda.json()["detail"]
         assert chamadas["n"] == 0, "faixa repetida não pode ir à rede"
+
+    async def test_faixa_concorrente_transmite_uma_vez(
+        self, cliente, tenant_pronto, transporte_falso
+    ) -> None:
+        chamadas = {"n": 0}
+        segunda_chamada = asyncio.Event()
+
+        async def conta(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            chamadas["n"] += 1
+            if chamadas["n"] == 1:
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(segunda_chamada.wait(), timeout=0.25)
+            else:
+                segunda_chamada.set()
+            return _retorno()
+
+        transporte_falso["impl"] = conta
+        respostas = await asyncio.gather(
+            cliente.post("/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"]),
+            cliente.post("/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"]),
+        )
+
+        assert sorted(resposta.status_code for resposta in respostas) == [200, 422]
+        assert chamadas["n"] == 1, "a mesma faixa não pode ser transmitida duas vezes"
 
     async def test_recusa_do_autorizador_e_422(
         self, cliente, tenant_pronto, transporte_falso

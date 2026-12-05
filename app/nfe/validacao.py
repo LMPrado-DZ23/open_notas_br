@@ -18,6 +18,10 @@ from lxml import etree
 from app.core.config import get_settings
 from app.core.schemas import raiz_schemas
 
+# Limite defensivo para XML fiscal recebido de transporte/armazenamento. O limite é deliberadamente
+# separado do limite de HTTP: esta camada também é chamada por jobs e por reconciliação local.
+MAX_XML_BYTES = 2_000_000
+
 
 class ErroValidacaoNFe(Exception):
     """XML assinado não valida no XSD: defeito nosso, não do autorizador."""
@@ -39,6 +43,29 @@ def _caminho_schema(versao: str, schemas_dir: Path | None = None) -> Path:
     return _base(schemas_dir) / f"nfe-{versao}" / "nfe_v4.00.xsd"
 
 
+def _parser_seguro() -> etree.XMLParser:
+    """Cria parser sem DTD/entidades/rede para qualquer XML fiscal externo."""
+    return etree.XMLParser(
+        resolve_entities=False,
+        no_network=True,
+        load_dtd=False,
+        dtd_validation=False,
+        huge_tree=False,
+        remove_comments=False,
+    )
+
+
+def _parse_xml(xml: bytes, *, contexto: str) -> etree._Element:
+    if len(xml) > MAX_XML_BYTES:
+        raise ErroValidacaoNFe(f"XML de {contexto} excede o limite de {MAX_XML_BYTES} bytes")
+    if b"<!DOCTYPE" in xml.upper():
+        raise ErroValidacaoNFe(f"DOCTYPE não permitido no XML de {contexto}")
+    try:
+        return etree.fromstring(xml, parser=_parser_seguro())
+    except etree.XMLSyntaxError as exc:
+        raise ErroValidacaoNFe(f"XML de {contexto} mal formado: {exc}") from exc
+
+
 def validar_xml(
     xml: bytes, *, arquivo: str, schemas_dir: Path | None = None, versao: str = "4.00"
 ) -> None:
@@ -53,11 +80,11 @@ def validar_xml(
             f"schema {arquivo} não encontrado em {caminho}: sem ele não há validação antes de transmitir"
         )
 
-    schema = etree.XMLSchema(etree.parse(str(caminho)))
     try:
-        raiz = etree.fromstring(xml)
-    except etree.XMLSyntaxError as exc:
-        raise ErroValidacaoNFe(f"XML mal formado: {exc}") from exc
+        schema = etree.XMLSchema(etree.parse(str(caminho), parser=_parser_seguro()))
+    except (etree.XMLSyntaxError, etree.XMLSchemaParseError) as exc:
+        raise ErroValidacaoNFe(f"schema {arquivo} inválido: {exc}") from exc
+    raiz = _parse_xml(xml, contexto=arquivo)
 
     if not schema.validate(raiz):
         primeiro = schema.error_log[0] if schema.error_log else None
@@ -73,11 +100,11 @@ def validar_xsd(xml: bytes, *, schemas_dir: Path | None = None) -> None:
             f"schema de NF-e não encontrado em {caminho}: sem ele não há validação antes de transmitir"
         )
 
-    schema = etree.XMLSchema(etree.parse(str(caminho)))
     try:
-        raiz = etree.fromstring(xml)
-    except etree.XMLSyntaxError as exc:
-        raise ErroValidacaoNFe(f"XML mal formado: {exc}") from exc
+        schema = etree.XMLSchema(etree.parse(str(caminho), parser=_parser_seguro()))
+    except (etree.XMLSyntaxError, etree.XMLSchemaParseError) as exc:
+        raise ErroValidacaoNFe(f"schema nfe_v4.00.xsd inválido: {exc}") from exc
+    raiz = _parse_xml(xml, contexto="nfe_v4.00.xsd")
 
     if not schema.validate(raiz):
         primeiro = schema.error_log[0] if schema.error_log else None

@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -34,6 +35,10 @@ class NfceCancelamento(Base, MixinId, MixinTimestamps):
     fiscal_document_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     chave: Mapped[str] = mapped_column(String(44), nullable=False)
     justificativa: Mapped[str] = mapped_column(String(255), nullable=False)
+    #: Identificador opaco da credencial/usuário que abriu a intenção; nunca token ou PII.
+    solicitado_por: Mapped[str] = mapped_column(String(120), nullable=False)
+    #: Proveniência controlada da identidade (`api_key`, `usuario`, `interno` ou `legado`).
+    origem: Mapped[str] = mapped_column(String(16), nullable=False)
     ambiente: Mapped[AmbienteFiscal] = mapped_column(
         coluna_enum(AmbienteFiscal, nome="ambiente_nfce_cancelamento"),
         nullable=False,
@@ -50,6 +55,14 @@ class NfceCancelamento(Base, MixinId, MixinTimestamps):
     simulada: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="false")
 
     __table_args__ = (
+        CheckConstraint(
+            "length(btrim(solicitado_por)) > 0",
+            name="ck_nfce_cancelamentos_solicitado_por_valido",
+        ),
+        CheckConstraint(
+            "origem IN ('api_key', 'usuario', 'interno', 'legado')",
+            name="ck_nfce_cancelamentos_origem",
+        ),
         ForeignKeyConstraint(
             ["tenant_id", "fiscal_document_id"],
             ["fiscal_documents.tenant_id", "fiscal_documents.id"],

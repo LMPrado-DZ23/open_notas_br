@@ -38,7 +38,7 @@ class Settings(BaseSettings):
 
     # -- aplicação ----------------------------------------------------
     environment: Ambiente = "development"
-    #: Retornos fiscais sintéticos só podem ser usados fora de produção e precisam de opt-in.
+    #: Retornos fiscais sintéticos ficam bloqueados fora de teste por padrão.
     simulacao_fiscal_habilitada: bool = False
     log_level: str = "INFO"
     log_json: bool = True

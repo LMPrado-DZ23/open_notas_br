@@ -149,3 +149,22 @@ def test_qrcode_offline_recusa_valor_acima_do_limite() -> None:
             dia_emissao=2,
             valor_total=Decimal("10000000000000.00"),
         )
+
+
+def test_qrcode_offline_aceita_dia_31_e_valor_maximo() -> None:
+    """Limites do leiaute: dia 31 e teto de valor são válidos, não apenas rejeitados acima."""
+    qr = montar_offline_v3(
+        chave=CHAVE,
+        ambiente="2",
+        dia_emissao=31,
+        valor_total=Decimal("9999999999999.99"),
+        assinatura="assinatura-de-teste",
+        url_base="https://nfce.exemplo.gov.br/qrcode",
+    )
+    assert "|31|9999999999999.99|" in qr
+
+
+def test_qrcode_online_normaliza_base_com_interrogacao_sobrando() -> None:
+    qr = montar_online_v3(chave=CHAVE, ambiente="2", url_base="https://nfce.exemplo.gov.br/qrcode?")
+    assert "??" not in qr
+    assert qr.endswith("?p=" + CHAVE + "|3|2")

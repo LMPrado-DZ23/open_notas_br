@@ -208,6 +208,7 @@ export interface ListaDocumentos {
 /** Códigos estáveis do catálogo de erros. Comparar `codigo`, nunca `message`. */
 export type CodigoErro =
   | "AUTORIZADOR_INACESSIVEL"
+  | "CANCELAMENTO_NFCE_CONFLITO"
   | "CERTIFICADO_AUSENTE"
   | "CERTIFICADO_VENCIDO"
   | "CONTINGENCIA_NAO_SUPORTADA"

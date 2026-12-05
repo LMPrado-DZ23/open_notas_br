@@ -20,7 +20,10 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.fiscal import dh_emi
+from app.core.idempotencia import travar
 from app.db.models.invoice import NfeManifestacao
+from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
 from app.nfe.manifestacao import (
     DESCRICOES,
     ErroManifestacao,
@@ -32,8 +35,6 @@ from app.nfe.manifestacao import (
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
 
 NS_EVENTO = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4"
-CSTAT_SUCESSO = frozenset({"135"})
-CSTAT_JA_REGISTRADO = frozenset({"573"})
 
 
 class ManifestacaoRecusada(Exception):
@@ -87,16 +88,17 @@ async def manifestar(
     if tipo not in DESCRICOES:
         raise ErroManifestacao(f"tipo de evento inválido: {tipo!r}")
 
+    await travar(sessao, tenant_id, chave)
     sequencia = await _proxima_sequencia(sessao, tenant_id=tenant_id, chave=chave, tipo=tipo)
     momento = quando or datetime.now(UTC)
     evento = montar_evento(
         chave=chave,
         cnpj=cnpj,
         tipo=tipo,
-        sequencia=1,
+        sequencia=sequencia,
         ambiente=ambiente,
         justificativa=justificativa,
-        dh_evento=momento.astimezone(tz=None).strftime("%Y-%m-%dT%H:%M:%S-03:00"),
+        dh_evento=dh_emi(momento),
     )
     assinado = assinar_env_evento(
         montar_env_evento((evento,), id_lote=str(int(momento.timestamp()))), certificado

@@ -42,6 +42,7 @@ Corpo `application/problem+json` com `codigo`, `detail`, `proxima_acao` e `retry
 | `FRETE_NAO_SUPORTADO` | 422 | frete/seguro/outras despesas na NF-e |
 | `PEDIDO_INVALIDO` | 422 | dado inválido no pedido de NF-e |
 | `SIMULACAO_FISCAL_DESABILITADA` | 403 | retorno fiscal sintético desabilitado no ambiente |
+| `CANCELAMENTO_NFCE_CONFLITO` | 409 | cancelamento NFC-e já registrado com justificativa diferente |
 | `TRANSMISSAO_NAO_DISPONIVEL` | 501 | pedido de transmissão (sem rota) |
 | `REPRESENTACAO_BLOQUEADA` | 409 | procuração / certificado de terceiro (ADR 0005) |
 | `CONTINGENCIA_NAO_SUPORTADA` | 501 | SVC/EPEC/offline (sem rota) |
