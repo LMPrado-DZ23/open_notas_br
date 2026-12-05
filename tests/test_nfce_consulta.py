@@ -13,6 +13,7 @@ from app.db.models.invoice import FiscalDocument
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.nfe import reconciliacao
 from app.nfe.consulta import modelo_da_chave
+from app.nfe.nfeproc_verificacao import NfeProcVerificado
 from app.nfe.validacao import ErroValidacaoNFe
 from sqlalchemy import select
 
@@ -47,6 +48,20 @@ def resposta_situacao(
         f"<cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo><cUF>52</cUF>"
         f"<dhRecbto>2026-12-02T10:00:00-03:00</dhRecbto>{dentro}</retConsSitNFe>"
     ).encode()
+
+
+def _verificacao_proc_local(
+    xml: bytes, *, chave_esperada: str, tp_amb_esperado: str
+) -> NfeProcVerificado:
+    """Fixture de fronteira: a verificação criptográfica tem suíte própria."""
+    return NfeProcVerificado(
+        chave=chave_esperada,
+        tp_amb=tp_amb_esperado,
+        protocolo=PROTOCOLO,
+        cstat="100",
+        digest_value="YWJjZA==",
+        xml_original=xml,
+    )
 
 
 class TransporteResposta:
@@ -141,7 +156,8 @@ def test_modelo_da_chave_extrai_65_e_recusa_formato_invalido() -> None:
         modelo_da_chave("65")
 
 
-async def test_reconciliar_nfce_autoriza_com_protocolo(sessao_db, tenant_id) -> None:
+async def test_reconciliar_nfce_autoriza_com_protocolo(sessao_db, tenant_id, monkeypatch) -> None:
+    monkeypatch.setattr(reconciliacao, "verificar_nfeproc", _verificacao_proc_local)
     documento = await documento_nfce(sessao_db, tenant_id)
     transporte = TransporteResposta(resposta_situacao(cstat="100"))
 
@@ -257,7 +273,10 @@ async def test_rota_nfce_situacao_usa_endpoint_65(
     assert resposta.json()["protocolo"] == PROTOCOLO
 
 
-async def test_rota_nfce_reconcilia_e_audita(cliente, tenant_pronto, app_teste, sessao_db) -> None:
+async def test_rota_nfce_reconcilia_e_audita(
+    cliente, tenant_pronto, app_teste, sessao_db, monkeypatch
+) -> None:
+    monkeypatch.setattr(reconciliacao, "verificar_nfeproc", _verificacao_proc_local)
     tenant_uuid = uuid.UUID(tenant_pronto["tenant"]["id"])
     await documento_nfce(sessao_db, tenant_uuid)
     await endpoint_nfce(sessao_db)

@@ -113,7 +113,9 @@ async def consultar_recibo(
         atualizados = await reconciliacao.aplicar_recibo(
             db, tenant_id=tenant.id, resultado=resultado
         )
-        autorizadas = sum(1 for item in resultado.resultados if item.autorizada)
+        # Só conta autorização depois que o procNFe passou por XSD/XMLDSig e foi
+        # persistido; o cStat do retorno, isoladamente, não é prova suficiente.
+        autorizadas = len(atualizados)
         if autorizadas:
             metricas.registrar_emissao(autorizador=uf.upper(), resultado="autorizada")
     else:
