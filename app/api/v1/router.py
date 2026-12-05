@@ -39,6 +39,7 @@ from app.api.v1 import (
     tax,
     tenants,
     transportes,
+    transportes_consulta,
     transportes_eventos,
     transportes_status,
     transportes_transmissao,
@@ -86,3 +87,4 @@ router.include_router(transportes.router)
 router.include_router(transportes_eventos.router)
 router.include_router(transportes_transmissao.router)
 router.include_router(transportes_status.router)
+router.include_router(transportes_consulta.router)

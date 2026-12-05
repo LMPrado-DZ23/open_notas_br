@@ -3512,6 +3512,35 @@
       "name": "transporte",
       "item": [
         {
+          "name": "Consulta por chave de CT-e ou MDF-e e reconcilia o documento",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/transportes/consulta",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "transportes",
+                "consulta"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Gera e assina um CT-e (não transmite)",
           "request": {
             "method": "POST",

@@ -30,9 +30,11 @@ class ServicoSefaz(enum.StrEnum):
     CTE_RECEPCAO_SINC = "CTeRecepcaoSinc"
     CTE_RECEPCAO_EVENTO = "CTeRecepcaoEvento"
     CTE_STATUS = "CTeStatusServico"
+    CTE_CONSULTA_PROTOCOLO = "CTeConsultaV4"
     MDFE_RECEPCAO_SINC = "MDFeRecepcaoSinc"
     MDFE_RECEPCAO_EVENTO = "MDFeRecepcaoEvento"
     MDFE_STATUS = "MDFeStatusServico"
+    MDFE_CONSULTA_PROTOCOLO = "MDFeConsulta"
 
 
 class VersaoSOAP(enum.StrEnum):

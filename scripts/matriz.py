@@ -749,10 +749,11 @@ _CELULAS_CTE = (
     _c(
         "CT-e (57)",
         "consulta por chave/situação",
-        Implementacao.IMPLEMENTATION_PENDING,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_transportes_consulta_situacao.py",
-        nota="pedido e parser de retConsSitCTe cobertos localmente; rota/consulta ao autorizador ainda pendente",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_transportes_consulta_rota.py",
+        nota="rota /v1/transportes/consulta usa resposta sintética, parser retConsSitCTe e reconciliação tenant/modelo/chave; sem SEFAZ real",
     ),
     _c(
         "CT-e (57)",
@@ -882,10 +883,11 @@ _CELULAS_MDFE = (
     _c(
         "MDF-e (58)",
         "consulta por chave/situação",
-        Implementacao.IMPLEMENTATION_PENDING,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_transportes_consulta_situacao.py",
-        nota="pedido e parser de retConsSitMDFe cobertos localmente; rota/consulta ao autorizador ainda pendente",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_transportes_consulta_rota.py",
+        nota="rota /v1/transportes/consulta usa resposta sintética, parser retConsSitMDFe e reconciliação tenant/modelo/chave; sem SEFAZ real",
     ),
     _c(
         "MDF-e (58)",
