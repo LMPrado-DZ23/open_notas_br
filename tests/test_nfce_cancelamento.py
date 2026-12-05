@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import uuid
+from types import SimpleNamespace
 
 import pytest
+from app.api.v1 import nfce
+from app.core.catalogo_erros import ErroDeCliente
 from app.db.models.enums import StatusCancelamentoNfce, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.nfce_cancelamento import NfceCancelamento
@@ -236,7 +239,8 @@ async def test_cancelamento_rejeita_justificativa_diferente_e_fk_cruzada(
         json={"justificativa": "Outra justificativa válida"},
         headers=cabecalho,
     )
-    assert conflito.status_code == 422
+    assert conflito.status_code == 409
+    assert conflito.json()["codigo"] == "CANCELAMENTO_NFCE_CONFLITO"
     assert "outra justificativa" in conflito.json()["detail"]
 
     outro = await cliente.post("/v1/tenants", json={"slug": "outro-fk-cancel", "nome": "Outro FK"})
@@ -256,6 +260,43 @@ async def test_cancelamento_rejeita_justificativa_diferente_e_fk_cruzada(
     with pytest.raises(IntegrityError):
         await sessao_db.commit()
     await sessao_db.rollback()
+
+
+async def test_rota_mapeia_conflito_para_codigo_409(monkeypatch) -> None:
+    async def conflito(*args, **kwargs):
+        raise cancelamento_nfce_offline.ConflitoCancelamento("não expor no HTTP")
+
+    monkeypatch.setattr(nfce, "_exigir_escopo_de_transmissao", lambda tenant: None)
+    monkeypatch.setattr(nfce.cancelamento_nfce_offline, "enfileirar", conflito)
+
+    with pytest.raises(ErroDeCliente) as erro:
+        await nfce.enfileirar_cancelamento_nfce(
+            CHAVE_NFCE,
+            nfce.CancelamentoNfceIn(justificativa=JUSTIFICATIVA),
+            tenant=SimpleNamespace(id=uuid.uuid4(), api_key_prefix="teste"),
+            db=SimpleNamespace(),
+        )
+
+    assert erro.value.codigo.value == "CANCELAMENTO_NFCE_CONFLITO"
+
+
+async def test_rota_mapeia_cancelamento_invalido_para_pedido_invalido(monkeypatch) -> None:
+    async def invalido(*args, **kwargs):
+        raise cancelamento_nfce_offline.CancelamentoNfceInvalido("entrada inválida")
+
+    monkeypatch.setattr(nfce, "_exigir_escopo_de_transmissao", lambda tenant: None)
+    monkeypatch.setattr(nfce.cancelamento_nfce_offline, "enfileirar", invalido)
+
+    with pytest.raises(ErroDeCliente) as erro:
+        await nfce.enfileirar_cancelamento_nfce(
+            CHAVE_NFCE,
+            nfce.CancelamentoNfceIn(justificativa=JUSTIFICATIVA),
+            tenant=SimpleNamespace(id=uuid.uuid4(), api_key_prefix="teste"),
+            db=SimpleNamespace(),
+        )
+
+    assert erro.value.codigo.value == "PEDIDO_INVALIDO"
+    assert erro.value.detalhe == "entrada inválida"
 
 
 async def test_servico_cancelamento_rejeita_entradas_invalidas(sessao_db, tenant_id) -> None:
