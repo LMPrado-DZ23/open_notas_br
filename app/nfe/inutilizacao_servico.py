@@ -1,4 +1,4 @@
-"""Inutilização transmitida: do pedido ao protocolo, com a faixa única no banco.
+"""Inutilização de NF-e/NFC-e: do pedido ao protocolo, com a faixa única no banco.
 
 Fluxo e por que cada passo está onde está:
 

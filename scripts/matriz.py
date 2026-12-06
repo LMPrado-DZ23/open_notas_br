@@ -641,7 +641,18 @@ _CELULAS_NFCE = (
         Implementacao.NOT_APPLICABLE,
         fonte="NFC-e não admite carta de correção; correção é por cancelamento",
     ),
-    _c("NFC-e (65)", "inutilização", Implementacao.NOT_STARTED, Validacao.NONE, Dependencia.CSC),
+    _c(
+        "NFC-e (65)",
+        "inutilização",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_nfe_inutilizacao_rota.py",
+        nota=(
+            "POST /v1/nfe/inutilizacao seleciona o endpoint de modelo 65 e envia mod=65 com transporte "
+            "e resposta sintéticos; sem transmissão oficial. HOMOLOGATED depende de credenciamento (D2)"
+        ),
+    ),
     _c(
         "NFC-e (65)",
         "manifestação do destinatário",

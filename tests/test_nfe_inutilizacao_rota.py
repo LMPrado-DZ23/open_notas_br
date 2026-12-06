@@ -43,11 +43,11 @@ def _corpo(**extra: object) -> dict:
     return base
 
 
-def _retorno(cstat: str = "102", protocolo: str = "135260000000099") -> bytes:
+def _retorno(cstat: str = "102", protocolo: str = "135260000000099", modelo: str = "55") -> bytes:
     conteudo = (
         "<infInut><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>"
         f"<cStat>{cstat}</cStat><xMotivo>Homologacao do pedido de Inutilizacao</xMotivo>"
-        f"<cUF>52</cUF><ano>26</ano><CNPJ>{CNPJ}</CNPJ><mod>55</mod><serie>1</serie>"
+        f"<cUF>52</cUF><ano>26</ano><CNPJ>{CNPJ}</CNPJ><mod>{modelo}</mod><serie>1</serie>"
         "<nNFIni>10</nNFIni><nNFFin>12</nNFFin>"
         "<dhRecbto>2026-12-02T12:00:00-03:00</dhRecbto>"
         f"<nProt>{protocolo}</nProt></infInut>"
@@ -116,6 +116,46 @@ class TestCaminhoFeliz:
         assert resposta.status_code == 200
         assert resposta.json()["homologada"] is False
         assert resposta.json()["cstat"] == "256"
+
+    async def test_modelo_65_seleciona_endpoint_nfce_e_payload_compativel(
+        self, cliente, tenant_pronto, sessao_db, transporte_falso
+    ) -> None:
+        """A inutilização de NFC-e usa o endpoint 65 e mantém mod=65 no XML."""
+        from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+
+        url_nfce = "https://nfce.test.invalid/inutilizacao"
+        sessao_db.add(
+            WebserviceSefaz(
+                modelo="65",
+                uf="GO",
+                ambiente="2",
+                servico=ServicoSefaz.NFE_INUTILIZACAO,
+                url=url_nfce,
+                fonte_url="https://www.nfe.fazenda.gov.br/portal/webServices.aspx",
+            )
+        )
+        await sessao_db.commit()
+
+        chamadas: list[tuple[str, bytes]] = []
+
+        async def capturar(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            chamadas.append((url, corpo))
+            return _retorno(modelo="65")
+
+        transporte_falso["impl"] = capturar
+        resposta = await cliente.post(
+            "/v1/nfe/inutilizacao",
+            json=_corpo(modelo="65"),
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert resposta.status_code == 200, resposta.text
+        assert len(chamadas) == 1
+        url_usada, envelope = chamadas[0]
+        assert url_usada == url_nfce
+        raiz = etree.fromstring(envelope)
+        modelo_xml = raiz.xpath("//nfe:infInut/nfe:mod/text()", namespaces={"nfe": NS})
+        assert modelo_xml == ["65"]
 
 
 class TestRecusas:

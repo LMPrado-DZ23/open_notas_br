@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT"
     },
-    "version": "0.6.0"
+    "version": "0.2.0"
   },
   "paths": {
     "/health/live": {
@@ -5802,7 +5802,7 @@
         "tags": [
           "nfe"
         ],
-        "summary": "Inutiliza faixa de numeração de NF-e (transmite ao autorizador)",
+        "summary": "Inutiliza faixa de numeração de NF-e ou NFC-e (transmite ao autorizador)",
         "operationId": "inutilizar_numeracao_v1_nfe_inutilizacao_post",
         "parameters": [
           {

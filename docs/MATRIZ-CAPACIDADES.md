@@ -12,19 +12,19 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 1 |
-| implementacao | `IMPLEMENTED` | 62 |
+| implementacao | `IMPLEMENTED` | 63 |
 | implementacao | `IN_PROGRESS` | 3 |
 | implementacao | `NOT_APPLICABLE` | 10 |
-| implementacao | `NOT_STARTED` | 26 |
+| implementacao | `NOT_STARTED` | 25 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 37 |
+| validacao | `NONE` | 36 |
 | validacao | `TESTED_INTEGRATION` | 25 |
-| validacao | `TESTED_LOCAL` | 34 |
+| validacao | `TESTED_LOCAL` | 35 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 4 |
 | dependencia | `CERTIFICADO_A1` | 5 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
-| dependencia | `CREDENCIAMENTO` | 27 |
-| dependencia | `CSC` | 2 |
+| dependencia | `CREDENCIAMENTO` | 28 |
+| dependencia | `CSC` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 1 |
 | dependencia | `NONE` | 51 |
 
@@ -110,7 +110,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfce_consulta.py`](../tests/test_nfce_consulta.py) | GET/POST por chave usam consSitNFe/retConsSitNFe, endpoint modelo65 da tabela oficial, isolamento tenant/tipo e rejeição de protocolo de outra chave; transporte sintético, sem homologação ou transmissão real |
 | cancelamento | `IN_PROGRESS` | `TESTED_LOCAL` | `CERTIFICADO_A1` | [`tests/test_nfce_cancelamento.py`](../tests/test_nfce_cancelamento.py) | intenção idempotente e retorno sintético local; evento 110111 exige protocolo e assinatura do emitente na integração oficial. CSC pertence ao QR Code, não ao evento; transmissão e homologação permanecem fora do escopo (MOC 7.0 §4.9) |
 | carta de correção | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e não admite carta de correção; correção é por cancelamento |
-| inutilização | `NOT_STARTED` | `NONE` | `CSC` |  |  |
+| inutilização | `IMPLEMENTED` | `TESTED_LOCAL` | `CREDENCIAMENTO` | [`tests/test_nfe_inutilizacao_rota.py`](../tests/test_nfe_inutilizacao_rota.py) | POST /v1/nfe/inutilizacao seleciona o endpoint de modelo 65 e envia mod=65 com transporte e resposta sintéticos; sem transmissão oficial. HOMOLOGATED depende de credenciamento (D2) |
 | manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e é documento de consumidor final; não há manifestação |
 | distribuição DF-e | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | contingência | `IN_PROGRESS` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_regularizacao.py`](../tests/test_nfce_regularizacao.py) | QR v3 offline local e fila idempotente de regularização por tenant têm contrato e testes; reenvio/transmissão e regularização por UF continuam fora do lote |

@@ -3,7 +3,25 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-06** · Agente: **Codex** · branch `codex/d3-procnfe-integrity`, baseada em `6f2b1be`.
+> Última atualização: **2026-12-06** · Agente: **Codex** · branch `codex/nfce-inutilizacao`, baseada em `86a6f36`.
+
+## 0.5. Fatia NFC-e — endpoint de inutilização por modelo
+
+- Corrigida a seleção do endpoint em `POST /v1/nfe/inutilizacao`: agora usa o modelo do pedido (`55` ou `65`).
+  Antes, um pedido `65` podia selecionar o endpoint `55` apesar de existir registro separado para NFC-e.
+- Teste de rota com transporte falso verifica URL de modelo 65 e `mod=65` no XML; o caso existente de modelo 55
+  preserva a compatibilidade. Sem chamada SEFAZ ou certificado real.
+- A matriz marca NFC-e/inutilização como `IMPLEMENTED · TESTED_LOCAL · CREDENCIAMENTO`: usa retorno sintético,
+  portanto não é evidência de integração nem de homologação.
+
+EVIDENCE: `uv run --isolated --extra app --extra dev python -m scripts.check_ci --tudo` -> exit 0;
+4281 testes, 6 warnings, cobertura de linha e ramo 100,00%; migrações sem drift.
+EVIDENCE: DZ23 DeepSeek Chat propôs diff do lookup por modelo; Gemini 3.8 Flash revisou o diff final e retornou
+`NENHUM_ACHADO_COMPROVADO`. Codex aplicou, corrigiu a classificação da matriz e executou os gates.
+EVIDENCE: `git diff --check` -> sem whitespace errors.
+
+Limite: ainda sem CI remoto desta branch; aguardando hook normal, commit, PR e CI. O fluxo não foi exercido contra
+autorizador, certificado A1 real ou produção.
 
 ## 0.4. Fatia D3 — integridade de reconciliação (self-verified local)
 
