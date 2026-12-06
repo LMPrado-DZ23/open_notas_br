@@ -7,6 +7,7 @@ tributo sobre nota que não existe.
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 import pytest
@@ -155,6 +156,48 @@ class TestConsolidacao:
 
         listagem = await cliente.get("/v1/apuracoes", headers=cabecalho(tenant))
         assert len(listagem.json()) == 1
+
+    async def test_reconsolidar_com_guia_emitida_da_409(
+        self, cliente, tenant, adapter_mock, sessao_db
+    ) -> None:
+        """D22: reconsolidar com guia viva deixaria a guia sem lastro. O dono decidiu recusar."""
+        from app.assessment import service
+        from app.assessment.service import ApuracaoComGuia
+        from app.db.models.ops import TaxAssessment
+        from sqlalchemy import update
+
+        await preparar(cliente, tenant)
+        await emitir(cliente, tenant, "ap-guia-0001", "100.00")
+        primeira = await cliente.post(
+            "/v1/apuracoes", json={"competencia": COMPETENCIA}, headers=cabecalho(tenant)
+        )
+        assert primeira.status_code == 200, primeira.text
+        apuracao_id = primeira.json()["id"]
+
+        await sessao_db.execute(
+            update(TaxAssessment)
+            .where(TaxAssessment.id == uuid.UUID(apuracao_id))
+            .values(guia_numero="000123456789")
+        )
+        await sessao_db.commit()
+
+        with pytest.raises(ApuracaoComGuia):
+            await service.consolidar(sessao_db, uuid.UUID(tenant["id"]), COMPETENCIA)
+        await sessao_db.rollback()
+
+    async def test_rota_traduz_apuracao_com_guia_em_409(self, cliente, tenant, monkeypatch) -> None:
+        from app.api.v1 import apuracoes as rota
+        from app.assessment.service import ApuracaoComGuia
+
+        async def recusa(*_a, **_k):
+            raise ApuracaoComGuia("a apuração já tem guia emitida (000123)")
+
+        monkeypatch.setattr(rota.service, "consolidar", recusa)
+
+        resposta = await cliente.post(
+            "/v1/apuracoes", json={"competencia": COMPETENCIA}, headers=cabecalho(tenant)
+        )
+        assert resposta.status_code == 409, resposta.text
 
     async def test_competencia_invalida_da_422(self, cliente, tenant) -> None:
         resposta = await cliente.post(

@@ -21,6 +21,13 @@ from app.db.models.enums import ProvedorGuia, StatusApuracao
 from app.db.models.ops import TaxAssessment
 
 
+class ResultadoTrava:
+    """Resultado da trava: `scalar_one_or_none()` devolve True (trava adquirida)."""
+
+    def scalar_one_or_none(self) -> bool:
+        return True
+
+
 class ResultadoFalso:
     def __init__(self, itens: list) -> None:
         self._itens = itens
@@ -49,7 +56,11 @@ class SessaoFila:
     async def flush(self) -> None:
         self.flushes += 1
 
-    async def execute(self, consulta: object) -> ResultadoFalso:
+    async def execute(self, consulta: object, *args, **kwargs) -> ResultadoFalso:
+        # A consolidação pega a trava `pg_try_advisory_xact_lock` antes da primeira consulta;
+        # ela vem com parâmetros e não consome a fila de resultados.
+        if args or kwargs:
+            return ResultadoTrava()
         return ResultadoFalso(self._fila.pop(0) if self._fila else [])
 
 

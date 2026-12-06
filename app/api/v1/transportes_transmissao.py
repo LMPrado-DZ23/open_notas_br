@@ -20,6 +20,7 @@ Sem retentativa automática: reenviar às cegas pode duplicar documento fiscal. 
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -36,6 +37,7 @@ from app.certificates import service as certificados
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.cte import ErroCTe
 from app.cte import autorizacao as cte_autorizacao
@@ -142,6 +144,7 @@ async def _fluxo(
     transporte: TransporteSOAP,
     perfil: _Perfil,
     chave: str,
+    cnpj_emitente: str,
     numero: int,
     serie: int,
     uf: str,
@@ -156,6 +159,11 @@ async def _fluxo(
     _exigir_escopo_de_transmissao(tenant)
     tenant_id = tenant.id
     ator = tenant.api_key_prefix
+
+    # Duas transmissões simultâneas da mesma chave passam pelo pré-check e **as duas chamam o
+    # autorizador**; a segunda só descobre a duplicata ao commitar. Serializa por (tipo, chave)
+    # antes de consultar: a segunda espera o commit da primeira e devolve a prova, sem retransmitir.
+    await travar(db, tenant_id, f"transmissao:{perfil.tipo}:{chave}")
 
     # Replay da mesma chave: transmitir de novo e só então descobrir que o documento
     # existe custa uma segunda chamada ao autorizador e termina em 500 na constraint.
@@ -193,6 +201,20 @@ async def _fluxo(
             detalhe=f"nenhum certificado A1 ativo: o {perfil.rotulo} precisa ser assinado pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro_cert, operacao="assinatura")
+
+    # Assinar com certificado de outro CNPJ produz XML recusado pela SEFAZ depois de queimar
+    # número. NF-e já compara titular e emitente; CT-e/MDF-e precisam da mesma guarda.
+    cnpj_certificado = re.sub(r"\D", "", getattr(certificado, "cnpj", None) or "")
+    cnpj_do_emitente = re.sub(r"\D", "", cnpj_emitente or "")
+    if cnpj_certificado != cnpj_do_emitente:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                "o certificado ativo não pertence ao CNPJ do emitente: "
+                f"certificado {cnpj_certificado or 'sem CNPJ'}, emitente {cnpj_do_emitente or 'vazio'}"
+            ),
+            proxima_acao="envie o certificado do CNPJ emitente em POST /v1/me/certificados",
+        )
 
     try:
         assinado = assinar(para_dominio, certificado)
@@ -348,6 +370,7 @@ async def emitir_cte(
         transporte=transporte,
         perfil=PERFIL_CTE,
         chave=pedido.chave,
+        cnpj_emitente=pedido.emitente.cnpj or "",
         numero=pedido.numero,
         serie=pedido.serie,
         uf=pedido.emitente.uf,
@@ -380,6 +403,7 @@ async def emitir_mdfe(
         transporte=transporte,
         perfil=PERFIL_MDFE,
         chave=pedido.chave,
+        cnpj_emitente=pedido.emitente.cnpj or "",
         numero=pedido.numero,
         serie=pedido.serie,
         uf=pedido.uf_inicio,

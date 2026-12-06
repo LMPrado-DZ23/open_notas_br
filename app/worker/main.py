@@ -65,12 +65,31 @@ async def entregar_webhooks(ctx: dict[str, Any]) -> dict[str, int]:
     return contagem
 
 
+async def reconciliar_emissao_pendentes(ctx: dict[str, Any]) -> dict[str, int]:
+    """Varre faturas paradas em `PROCESSANDO` e conclui as que a SEFAZ já processou.
+
+    A emissão com timeout ambíguo grava o `id_dps` no evento e para. Sem esta varredura a fatura
+    fica presa para sempre, mesmo que a nota exista do outro lado.
+    """
+    from app.db.session import obter_sessionmaker_worker
+    from app.nfse import servico as emissao_service
+    from app.nfse.factory import montar_adapter
+
+    configuracao = get_settings()
+    adapter: Any = montar_adapter(configuracao)
+    async with obter_sessionmaker_worker()() as sessao:
+        concluidas = await emissao_service.reconciliar_pendentes(
+            sessao, adapter=adapter, settings=configuracao
+        )
+    logger.info("job_reconciliacao_nfse", extra={"concluidas": len(concluidas)})
+    return {"concluidas": len(concluidas)}
+
+
 async def processar_lote(ctx: dict[str, Any], lote_id: str) -> str:
     """Processa um lote criado por `POST /v1/lotes` (status PENDENTE)."""
     import uuid
 
     from app.batches import service as lote_service
-    from app.batches.csv import LinhaLote, LoteLido
     from app.core.config import get_settings as settings_local
     from app.db.models.ops import BatchJob
     from app.db.models.tenant import Tenant
@@ -93,15 +112,7 @@ async def processar_lote(ctx: dict[str, Any], lote_id: str) -> str:
 
         # O relatório gravado na criação é a fonte das linhas: o CSV original NÃO
         # é persistido, porque é dado do cliente e não precisa ficar conosco.
-        linhas = [
-            LinhaLote(
-                numero_linha=item.get("linha", 0),
-                idempotency_key=item.get("idempotency_key") or "",
-                erro=item.get("erro"),
-            )
-            for item in (job.relatorio or [])
-        ]
-        lote = LoteLido(linhas=linhas)
+        lote = lote_service.linhas_do_job(job)
         await lote_service.processar(sessao, job, lote, tenant, adapter=adapter)
         await sessao.commit()
         sucesso, falhas = job.sucesso, job.falhas
@@ -121,13 +132,21 @@ async def ao_encerrar(ctx: dict[str, Any]) -> None:
 class WorkerSettings:
     """Configuração consumida por `arq app.worker.main.WorkerSettings`."""
 
-    functions: ClassVar[list[Any]] = [ping, entregar_webhooks, processar_lote]
+    functions: ClassVar[list[Any]] = [
+        ping,
+        entregar_webhooks,
+        processar_lote,
+        reconciliar_emissao_pendentes,
+    ]
     cron_jobs: ClassVar[list[Any]] = [
         # A cada 30 segundos: comprova processamento, não só processo vivo.
         cron(heartbeat, second={0, 30}, run_at_startup=True),
         # Webhook vencida é retentada a cada 15 s. O backoff real está no registro
         # (`proxima_tentativa`); esta frequência só define a granularidade.
         cron(entregar_webhooks, second=set(range(0, 60, 15)), run_at_startup=True),
+        # A cada 5 minutos: fatura em `PROCESSANDO` acima de 15 min é interrogada na SEFAZ pelo
+        # `id_dps` gravado. Antes disso a DPS pode ainda estar em processamento do outro lado.
+        cron(reconciliar_emissao_pendentes, minute=set(range(0, 60, 5))),
     ]
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     on_startup = ao_iniciar

@@ -25,6 +25,7 @@ from app.assessment.providers import (
     Guia,
     obter_provedor,
 )
+from app.core.idempotencia import travar
 from app.db.models.enums import (
     AmbienteFiscal,
     ProvedorGuia,
@@ -40,6 +41,10 @@ from app.tax.rtc import BaseCalculoNfse, ErroCalculoTributario, calcular_ibscbs
 logger = logging.getLogger(__name__)
 
 FORMATO_COMPETENCIA = 7  # AAAA-MM
+
+
+class ApuracaoComGuia(Exception):
+    """A apuração já tem guia emitida: reconsolidar deixaria a guia sem lastro."""
 
 
 class ErroDeApuracao(Exception):
@@ -95,6 +100,12 @@ async def consolidar(
     competencia = validar_competencia(competencia)
     ano = int(competencia[:4])
 
+    # Duas consolidações simultâneas da mesma competência passam pelo `select` sem ver uma à outra
+    # e a segunda morre na constraint única (`uq_tax_assessments_tenant_competencia_provedor`), que
+    # o handler não converte — vira 500. Serializa o par antes de olhar, como a emissão faz com a
+    # Idempotency-Key; a trava é liberada no commit/rollback.
+    await travar(sessao, tenant_id, f"apuracao:{competencia}:{provedor}")
+
     # Só documento AUTORIZADO gera obrigação.
     resultado = await sessao.execute(
         select(Invoice)
@@ -148,6 +159,14 @@ async def consolidar(
         )
     )
     apuracao = existente.scalars().first()
+    if apuracao is not None and apuracao.guia_numero:
+        # Decisão do dono (D22): recusar em vez de gerar guia órfã. Reconsolidar com guia emitida
+        # deixaria número e linha digitável presos a uma apuração que não existe mais — e a guia
+        # pode já ter sido paga. Cancelar a guia é ação explícita de quem conhece o fato.
+        raise ApuracaoComGuia(
+            f"a apuração {competencia}/{provedor.value} já tem guia emitida "
+            f"({apuracao.guia_numero}); cancele a guia antes de reconsolidar"
+        )
     if apuracao is None:
         apuracao = TaxAssessment(tenant_id=tenant_id, competencia=competencia, provedor=provedor)
         sessao.add(apuracao)

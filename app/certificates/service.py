@@ -27,6 +27,7 @@ from app.certificates.cofre import (
 )
 from app.core.catalogo_erros import CodigoErro
 from app.core.config import Settings, get_settings
+from app.core.idempotencia import travar
 from app.db.models.tenant import TenantCertificate
 
 logger = logging.getLogger(__name__)
@@ -64,6 +65,11 @@ async def registrar(
         certificado = CertificadoA1.de_pfx(pfx, senha)
     except ErroCertificado:
         raise
+
+    # Dois uploads do mesmo A1 ao mesmo tempo não veem a linha um do outro (READ COMMITTED) e
+    # colidem na unicidade da fingerprint — 500 em vez do 409 de duplicado. Serializa pelo par
+    # (tenant, fingerprint) antes de consultar; a trava é liberada no commit/rollback.
+    await travar(sessao, tenant_id, f"certificado:{certificado.fingerprint_sha256}")
 
     existente = await por_fingerprint(sessao, tenant_id, certificado.fingerprint_sha256)
     if existente is not None:

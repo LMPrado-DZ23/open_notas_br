@@ -417,6 +417,76 @@ export interface NfeGerada {
   transmitido: false;
 }
 
+/** Estados da intenção local de cancelamento de NFC-e. Nenhum equivale a evento aceito pela SEFAZ. */
+export type StatusCancelamentoNfce = "pending" | "simulated_accepted" | "simulated_rejected";
+
+/** `POST|GET /v1/nfce/{chave}/cancelamento` — estado local, não prova fiscal. */
+export interface CancelamentoNfce {
+  chave: string;
+  justificativa: string;
+  status: StatusCancelamentoNfce;
+  cstat?: string;
+  motivo?: string | null;
+  simulada: boolean;
+  aceito_sinteticamente?: boolean;
+  autorizada?: boolean;
+  protocolo?: string | null;
+}
+
+/** Estados da fila local de regularização de NFC-e offline. */
+export type StatusRegularizacaoNfce =
+  | "pending"
+  | "processing"
+  | "simulated"
+  | "not_found"
+  | "rejected"
+  | "error";
+
+/** `POST|GET /v1/nfce/{chave}/regularizacao` — fila local, não autorização fiscal. */
+export interface RegularizacaoNfce {
+  chave: string;
+  status: StatusRegularizacaoNfce;
+  cstat?: string;
+  motivo?: string | null;
+  tentativas: number;
+  simulada: boolean;
+  autorizada?: boolean;
+  protocolo?: string | null;
+}
+
+/** `PedidoNfceIn`: o pedido de NF-e mais os campos que só a NFC-e exige. */
+export interface PedidoNfce extends PedidoNfe {
+  /** URL pública que compõe o QR Code da UF. */
+  url_qrcode: string;
+  /** URL pública de consulta pela chave. */
+  url_consulta: string;
+  /** `9` = contingência offline; exige `assinatura_qrcode`. */
+  tipo_emissao?: "1" | "9";
+  assinatura_qrcode?: string | null;
+}
+
+/** `DocumentoEmitidoOut` — desfecho de CT-e/MDF-e. */
+export interface DocumentoTransporte {
+  chave: string;
+  cstat: string;
+  motivo?: string | null;
+  protocolo?: string | null;
+  autorizado: boolean;
+  em_processamento?: boolean;
+}
+
+/** `EventoOut` — desfecho de evento de CT-e. */
+export interface EventoTransporte {
+  chave: string;
+  tipo_evento: string;
+  sequencia: number;
+  cstat: string;
+  motivo?: string | null;
+  protocolo?: string | null;
+  aceito: boolean;
+  duplicado?: boolean;
+}
+
 export interface Opcoes {
   baseUrl?: string;
   apiKey?: string;
@@ -682,6 +752,220 @@ export class ClienteNotas {
     });
   }
 
+  // ------------------------------------------------------------------ NFC-e
+
+  /**
+   * `POST /v1/nfce/gerar` — monta e assina a NFC-e e devolve o XML, **sem transmitir**.
+   *
+   * Para transmitir use `emitirNfce`. A NFC-e exige `url_qrcode` e `url_consulta` públicas.
+   */
+  gerarNfce(pedido: PedidoNfce): Promise<NfeGerada> {
+    return this.pedir<NfeGerada>("/v1/nfce/gerar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
+   * `POST /v1/nfce/emitir` — transmite a NFC-e de verdade.
+   *
+   * Exige chave com escopo de transmissão e `Idempotency-Key`. Em contingência offline
+   * (`tipo_emissao: "9"`) o pedido precisa de `assinatura_qrcode`.
+   */
+  emitirNfce(pedido: PedidoNfce, idempotencyKey: string): Promise<NfeEmitida> {
+    return this.pedir<NfeEmitida>("/v1/nfce/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v1/nfce/{chave}/situacao?uf=` — o que a SEFAZ responde (não altera nada). */
+  consultarSituacaoNfce(chave: string, uf: string): Promise<NfeSituacao> {
+    return this.pedir<NfeSituacao>(
+      `/v1/nfce/${encodeURIComponent(chave)}/situacao?uf=${encodeURIComponent(uf)}`,
+    );
+  }
+
+  /** `POST /v1/nfce/{chave}/reconciliar?uf=` — resolve documento sem confirmação. */
+  reconciliarNfce(chave: string, uf: string): Promise<NfeReconciliacao> {
+    return this.pedir<NfeReconciliacao>(
+      `/v1/nfce/${encodeURIComponent(chave)}/reconciliar?uf=${encodeURIComponent(uf)}`,
+      { method: "POST" },
+    );
+  }
+
+  /**
+   * `POST /v1/nfce/{chave}/cancelamento` — registra a **intenção** local.
+   *
+   * Não é evento autorizado: `aceito_sinteticamente` só existe depois de uma simulação explícita.
+   */
+  enfileirarCancelamentoNfce(chave: string, justificativa: string): Promise<CancelamentoNfce> {
+    return this.pedir<CancelamentoNfce>(
+      `/v1/nfce/${encodeURIComponent(chave)}/cancelamento`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ justificativa }),
+      },
+    );
+  }
+
+  /** `GET /v1/nfce/{chave}/cancelamento` — estado da intenção local. */
+  consultarCancelamentoNfce(chave: string): Promise<CancelamentoNfce> {
+    return this.pedir<CancelamentoNfce>(
+      `/v1/nfce/${encodeURIComponent(chave)}/cancelamento`,
+    );
+  }
+
+  /**
+   * `POST /v1/nfce/{chave}/cancelamento/simular` — grava retorno **sintético**.
+   *
+   * Nunca marca o documento como cancelado e nunca prova cancelamento fiscal.
+   */
+  simularCancelamentoNfce(
+    chave: string,
+    cstat: string,
+    motivo?: string,
+  ): Promise<CancelamentoNfce> {
+    return this.pedir<CancelamentoNfce>(
+      `/v1/nfce/${encodeURIComponent(chave)}/cancelamento/simular`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cstat, motivo }),
+      },
+    );
+  }
+
+  /** `POST /v1/nfce/{chave}/regularizacao?uf=` — enfileira a regularização de NFC-e offline. */
+  regularizarNfce(chave: string, uf: string): Promise<RegularizacaoNfce> {
+    return this.pedir<RegularizacaoNfce>(
+      `/v1/nfce/${encodeURIComponent(chave)}/regularizacao?uf=${encodeURIComponent(uf)}`,
+      { method: "POST" },
+    );
+  }
+
+  /** `GET /v1/nfce/{chave}/regularizacao` — estado da fila local. */
+  consultarRegularizacaoNfce(chave: string): Promise<RegularizacaoNfce> {
+    return this.pedir<RegularizacaoNfce>(
+      `/v1/nfce/${encodeURIComponent(chave)}/regularizacao`,
+    );
+  }
+
+  /** `POST /v1/nfce/${chave}/recibo` — vincula o `nRec` persistido à NFC-e, sem transmissão. */
+  enfileirarReciboNfce(chave: string, recibo: string): Promise<Record<string, unknown>> {
+    return this.pedir<Record<string, unknown>>(
+      `/v1/nfce/${encodeURIComponent(chave)}/recibo`,
+      { method: "POST", body: JSON.stringify({ recibo }) },
+    );
+  }
+
+  /** `GET /v1/nfce/${chave}/recibo` — estado local da consulta de recibo. */
+  consultarReciboNfce(chave: string): Promise<Record<string, unknown>> {
+    return this.pedir<Record<string, unknown>>(
+      `/v1/nfce/${encodeURIComponent(chave)}/recibo`,
+    );
+  }
+
+  /** `POST /v1/nfce/${chave}/recibo/simular` — retorno sintético, sem autorização fiscal. */
+  simularReciboNfce(
+    chave: string,
+    cstat: string,
+    motivo?: string,
+  ): Promise<Record<string, unknown>> {
+    return this.pedir<Record<string, unknown>>(
+      `/v1/nfce/${encodeURIComponent(chave)}/recibo/simular`,
+      { method: "POST", body: JSON.stringify({ cstat, motivo }) },
+    );
+  }
+
+  /** `POST /v1/nfce/{chave}/regularizacao/simular` — retorno sintético, sem transmissão. */
+  simularRegularizacaoNfce(
+    chave: string,
+    cstat: string,
+    motivo?: string,
+  ): Promise<RegularizacaoNfce> {
+    return this.pedir<RegularizacaoNfce>(
+      `/v1/nfce/${encodeURIComponent(chave)}/regularizacao/simular`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cstat, motivo }),
+      },
+    );
+  }
+
+  // ------------------------------------------------------------ transportes
+
+  /**
+   * `POST /v1/transportes/cte/emitir` — transmite o CT-e.
+   *
+   * O corpo é o `CTeTransmissaoIn` do OpenAPI (CT-e + `numero`, `chave`, `ambiente`). Mantido como
+   * objeto para não duplicar aqui um leiaute de dezenas de campos que muda com o schema.
+   */
+  emitirCte(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
+    return this.pedir<DocumentoTransporte>("/v1/transportes/cte/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/transportes/mdfe/emitir` — transmite o MDF-e (`MDFeTransmissaoIn`). */
+  emitirMdfe(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
+    return this.pedir<DocumentoTransporte>("/v1/transportes/mdfe/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/cancelar` — evento de cancelamento do CT-e. */
+  cancelarCte(
+    chave: string,
+    justificativa: string,
+    ambiente: "homologacao" | "producao" = "homologacao",
+  ): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/cancelar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ justificativa, ambiente }),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/carta-correcao` — correções do CT-e. */
+  cartaCorrecaoCte(
+    chave: string,
+    correcoes: string[],
+    ambiente: "homologacao" | "producao" = "homologacao",
+  ): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/carta-correcao`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ correcoes, ambiente }),
+      },
+    );
+  }
+
+  /** `GET /v1/transportes/status?documento=&uf=&ambiente=` — situação do serviço por UF. */
+  statusTransporte(
+    documento: "cte" | "mdfe",
+    uf: string,
+    ambiente: "1" | "2" = "2",
+  ): Promise<Record<string, unknown>> {
+    const parametros = new URLSearchParams({ documento, uf, ambiente });
+    return this.pedir<Record<string, unknown>>(
+      `/v1/transportes/status?${parametros.toString()}`,
+    );
+  }
+
   /** `GET /v1/erros` — catálogo com causa e ação, opcionalmente filtrado por origem. */
   catalogoErros(origem?: string): Promise<ErroCatalogo[]> {
     const sufixo = origem ? `?origem=${encodeURIComponent(origem)}` : "";
@@ -914,6 +1198,63 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+  }
+
+  /**
+   * `GET /v1/transportes/consulta` — consulta por chave de CT-e/MDF-e e reconcilia o documento.
+   */
+  consultarTransporte(
+    documento: "cte" | "mdfe",
+    chave: string,
+    uf: string,
+    ambiente = "2",
+  ): Promise<Record<string, unknown>> {
+    const query = new URLSearchParams({ documento, chave, uf, ambiente });
+    return this.pedir<Record<string, unknown>>(
+      `/v1/transportes/consulta?${query.toString()}`,
+    );
+  }
+
+  /**
+   * `POST /v1/transportes/cte` — gera o CT-e (DACTE) em PDF, sem transmitir.
+   *
+   * O corpo é o `CTeIn` do OpenAPI.
+   */
+  async gerarCte(pedido: Record<string, unknown>): Promise<ArrayBuffer> {
+    const resposta = await this.http(`${this.baseUrl}/v1/transportes/cte`, {
+      method: "POST",
+      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+    if (!resposta.ok) {
+      const problema = (await resposta.json().catch(() => ({
+        status: resposta.status,
+        title: resposta.statusText,
+        detail: resposta.statusText,
+        type: "about:blank",
+      }))) as Problema;
+      throw new ErroApi(problema);
+    }
+    return resposta.arrayBuffer();
+  }
+
+  /** `POST /v1/transportes/mdfe` — gera o MDF-e (DAMDFE) em PDF, sem transmitir. */
+  async gerarMdfe(pedido: Record<string, unknown>): Promise<ArrayBuffer> {
+    const resposta = await this.http(`${this.baseUrl}/v1/transportes/mdfe`, {
+      method: "POST",
+      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+    if (!resposta.ok) {
+      const problema = (await resposta.json().catch(() => ({
+        status: resposta.status,
+        title: resposta.statusText,
+        detail: resposta.statusText,
+        type: "about:blank",
+      }))) as Problema;
+      throw new ErroApi(problema);
+    }
+    return resposta.arrayBuffer();
   }
 
   /** `GET /v1/nfe/{chave}/danfe` — PDF do DANFE; só documento autorizado. */

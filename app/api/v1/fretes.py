@@ -13,6 +13,7 @@ etiqueta — comprar gasta saldo da loja e exige o cliente já ter pago o frete.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from decimal import Decimal
 
@@ -148,7 +149,14 @@ async def callback_oauth(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     try:
-        token = frete_service.trocar_codigo_por_token(code, settings.melhor_envio_sandbox, settings)
+        # Troca de `code` por token é httpx síncrono: em thread separada o loop do worker não para
+        # durante o round-trip com o provedor.
+        token = await asyncio.to_thread(
+            frete_service.trocar_codigo_por_token,
+            code,
+            settings.melhor_envio_sandbox,
+            settings,
+        )
     except (frete_service.ErroDeFrete, ErroMelhorEnvio) as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
 
@@ -261,8 +269,13 @@ async def cotar(
     ]
 
     try:
-        cotacao = cliente.cotar(
-            cep_origem=cep_origem, cep_destino=dados.cep_destino, produtos=produtos
+        # cotar usa httpx síncrono: em thread separada o loop do worker não para durante
+        # a cotação (o provedor pode levar segundos).
+        cotacao = await asyncio.to_thread(
+            cliente.cotar,
+            cep_origem=cep_origem,
+            cep_destino=dados.cep_destino,
+            produtos=produtos,
         )
     except ErroDeCotacao as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc

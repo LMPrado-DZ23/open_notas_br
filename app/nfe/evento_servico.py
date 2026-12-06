@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.idempotencia import travar
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.nfe.evento import (
     TP_CANCELAMENTO,
@@ -139,6 +140,10 @@ async def registrar(
         raise DocumentoNaoEncontrado(chave)
     if not documento.protocolo:
         raise DocumentoNaoAutorizado(chave)
+
+    # Duas chamadas simultâneas leem o mesmo `max(sequencia)` e calculam a mesma sequência; o UNIQUE
+    # evita duplicata, mas o segundo chamador leva 500. Serializa por (chave, tipo) antes de ler.
+    await travar(sessao, tenant_id, f"evento:{chave}:{tipo}")
 
     proxima = (
         (

@@ -2397,6 +2397,64 @@
         }
       }
     },
+    "/v1/emissoes/{invoice_id}/reconciliar": {
+      "post": {
+        "tags": [
+          "emissao"
+        ],
+        "summary": "Consulta a DPS persistida e conclui a emissão travada em PROCESSANDO",
+        "description": "Fecha a fatura que ficou em `PROCESSANDO` depois de um timeout ambíguo.\n\nA DPS foi enviada e a SEFAZ pode tê-la processado: aqui se pergunta pelo `id_dps` gravado no\nevento, em vez de reenviar às cegas. Se a nota existe, ela é persistida; se não, a fatura\ncontinua `PROCESSANDO` e o desfecho é o mesmo estado de antes.",
+        "operationId": "reconciliar_emissao_v1_emissoes__invoice_id__reconciliar_post",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmissaoDetalheOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fatura em outro estado ou sem o identificador da DPS"
+          },
+          "422": {
+            "description": "Sem certificado ativo ou configuração fiscal para o ambiente"
+          }
+        }
+      }
+    },
     "/v1/emissoes/{invoice_id}/danfse": {
       "get": {
         "tags": [

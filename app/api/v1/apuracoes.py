@@ -23,7 +23,7 @@ from app.assessment.schemas import (
     ApuracaoOut,
     GuiaOut,
 )
-from app.assessment.service import CompetenciaInvalida, ErroDeApuracao
+from app.assessment.service import ApuracaoComGuia, CompetenciaInvalida, ErroDeApuracao
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 
@@ -72,6 +72,9 @@ async def consolidar(
             ambiente=dados.ambiente,
         )
         await db.commit()
+    except ApuracaoComGuia as exc:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except CompetenciaInvalida as exc:
         await db.rollback()
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc

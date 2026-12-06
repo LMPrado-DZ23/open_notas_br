@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import exigir_admin, tenant_atual
+from app.core import auditoria
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.tenants import repository as repo
@@ -51,6 +52,16 @@ async def criar_tenant(
 ) -> TenantCriadoOut:
     try:
         tenant, api_key, webhook_secret = await service.criar_tenant(db, dados)
+        # Provisionar tenant é ato de plataforma: a trilha guarda o id criado, sem a API key.
+        await auditoria.registrar(
+            db,
+            acao="tenant.criar",
+            recurso_tipo="tenant",
+            recurso_id=str(tenant.id),
+            tenant_id=tenant.id,
+            ator="admin",
+            resultado="criado",
+        )
         await db.commit()
     except SlugJaExiste as exc:
         await db.rollback()

@@ -448,6 +448,181 @@ class Cliente:
             raise ErroDeRede("a API respondeu sem PDF")
         return resposta.corpo
 
+    # --- NFC-e (modelo 65) ------------------------------------------------------------------------
+
+    def gerar_nfce(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/nfce/gerar` — XML assinado da NFC-e, **sem** transmissão.
+
+        O pedido é o `PedidoNfceIn`: os campos da NF-e mais `url_qrcode` e `url_consulta`.
+        """
+        return self._json(self._pedir("POST", "/v1/nfce/gerar", corpo=pedido))
+
+    def emitir_nfce(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/nfce/emitir` — transmite a NFC-e.
+
+        Mesma regra da NF-e: a chave de idempotência é obrigatória e é o único retry seguro.
+        Em contingência offline o pedido precisa de `tipo_emissao="9"` e `assinatura_qrcode`.
+        """
+        if not idempotency_key:
+            raise ValueError("idempotency_key é obrigatória: é o que impede emissão duplicada")
+        resposta = self._pedir(
+            "POST",
+            "/v1/nfce/emitir",
+            corpo=pedido,
+            cabecalhos={"Idempotency-Key": idempotency_key},
+        )
+        return self._json(resposta)
+
+    def situacao_nfce(self, chave: str, uf: str) -> dict[str, Any]:
+        """`GET /v1/nfce/{chave}/situacao` — o que a SEFAZ responde (não altera nada)."""
+        return self._json(self._pedir("GET", f"/v1/nfce/{chave}/situacao?uf={uf}"))
+
+    def reconciliar_nfce(self, chave: str, uf: str) -> dict[str, Any]:
+        """`POST /v1/nfce/{chave}/reconciliar` — resolve documento sem confirmação."""
+        return self._json(self._pedir("POST", f"/v1/nfce/{chave}/reconciliar?uf={uf}"))
+
+    def enfileirar_cancelamento_nfce(self, chave: str, justificativa: str) -> dict[str, Any]:
+        """`POST /v1/nfce/{chave}/cancelamento` — registra a **intenção** local.
+
+        Não é evento autorizado: `autorizada` só fica verdadeiro com prova fiscal, e o
+        cancelamento ainda não é transmitido.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v1/nfce/{chave}/cancelamento",
+                corpo={"justificativa": justificativa},
+            )
+        )
+
+    def consultar_cancelamento_nfce(self, chave: str) -> dict[str, Any]:
+        """`GET /v1/nfce/{chave}/cancelamento` — estado da intenção local."""
+        return self._json(self._pedir("GET", f"/v1/nfce/{chave}/cancelamento"))
+
+    def simular_cancelamento_nfce(
+        self, chave: str, cstat: str, motivo: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/nfce/{chave}/cancelamento/simular` — retorno **sintético**.
+
+        Nunca marca o documento como cancelado nem prova cancelamento fiscal.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v1/nfce/{chave}/cancelamento/simular",
+                corpo={"cstat": cstat, "motivo": motivo},
+            )
+        )
+
+    def regularizar_nfce(self, chave: str, uf: str) -> dict[str, Any]:
+        """`POST /v1/nfce/{chave}/regularizacao` — enfileira a regularização de NFC-e offline."""
+        return self._json(self._pedir("POST", f"/v1/nfce/{chave}/regularizacao?uf={uf}"))
+
+    def consultar_regularizacao_nfce(self, chave: str) -> dict[str, Any]:
+        """`GET /v1/nfce/{chave}/regularizacao` — estado da fila local."""
+        return self._json(self._pedir("GET", f"/v1/nfce/{chave}/regularizacao"))
+
+    def enfileirar_recibo_nfce(self, chave: str, recibo: str) -> dict[str, Any]:
+        """`POST /v1/nfce/{chave}/recibo` — vincula o `nRec` persistido à NFC-e."""
+        return self._json(self._pedir("POST", f"/v1/nfce/{chave}/recibo", corpo={"recibo": recibo}))
+
+    def consultar_recibo_nfce(self, chave: str) -> dict[str, Any]:
+        """`GET /v1/nfce/{chave}/recibo` — estado local da consulta de recibo."""
+        return self._json(self._pedir("GET", f"/v1/nfce/{chave}/recibo"))
+
+    def simular_recibo_nfce(
+        self, chave: str, cstat: str, motivo: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/nfce/{chave}/recibo/simular` — retorno sintético, sem autorização fiscal."""
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v1/nfce/{chave}/recibo/simular",
+                corpo={"cstat": cstat, "motivo": motivo},
+            )
+        )
+
+    def simular_regularizacao_nfce(
+        self, chave: str, cstat: str, motivo: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/nfce/{chave}/regularizacao/simular` — retorno sintético, sem transmissão."""
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v1/nfce/{chave}/regularizacao/simular",
+                corpo={"cstat": cstat, "motivo": motivo},
+            )
+        )
+
+    # --- CT-e (57) e MDF-e (58) -------------------------------------------------------------------
+
+    def consultar_transporte(
+        self, documento: str, chave: str, uf: str, ambiente: str = "2"
+    ) -> dict[str, Any]:
+        """`GET /v1/transportes/consulta` — consulta por chave e reconcilia o documento."""
+        return self._json(
+            self._pedir(
+                "GET",
+                f"/v1/transportes/consulta?documento={documento}&chave={chave}"
+                f"&uf={uf}&ambiente={ambiente}",
+            )
+        )
+
+    def gerar_cte(self, pedido: dict[str, Any]) -> bytes:
+        """`POST /v1/transportes/cte` — DACTE em PDF, **sem** transmissão."""
+        resposta = self._pedir("POST", "/v1/transportes/cte", corpo=pedido)
+        if not resposta.corpo.startswith(b"%PDF"):
+            raise ErroDeRede("a API respondeu sem PDF")
+        return resposta.corpo
+
+    def gerar_mdfe(self, pedido: dict[str, Any]) -> bytes:
+        """`POST /v1/transportes/mdfe` — DAMDFE em PDF, **sem** transmissão."""
+        resposta = self._pedir("POST", "/v1/transportes/mdfe", corpo=pedido)
+        if not resposta.corpo.startswith(b"%PDF"):
+            raise ErroDeRede("a API respondeu sem PDF")
+        return resposta.corpo
+
+    def emitir_cte(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/emitir` — transmite o CT-e (`CTeTransmissaoIn`)."""
+        return self._json(self._pedir("POST", "/v1/transportes/cte/emitir", corpo=pedido))
+
+    def emitir_mdfe(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/mdfe/emitir` — transmite o MDF-e (`MDFeTransmissaoIn`)."""
+        return self._json(self._pedir("POST", "/v1/transportes/mdfe/emitir", corpo=pedido))
+
+    def cancelar_cte(
+        self, chave: str, justificativa: str, ambiente: str = "homologacao"
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/cancelar` — evento de cancelamento do CT-e."""
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v1/transportes/cte/{chave}/cancelar",
+                corpo={"justificativa": justificativa, "ambiente": ambiente},
+            )
+        )
+
+    def carta_correcao_cte(
+        self, chave: str, correcoes: list[str], ambiente: str = "homologacao"
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/carta-correcao` — correções do CT-e."""
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v1/transportes/cte/{chave}/carta-correcao",
+                corpo={"correcoes": correcoes, "ambiente": ambiente},
+            )
+        )
+
+    def status_transporte(self, documento: str, uf: str, ambiente: str = "2") -> dict[str, Any]:
+        """`GET /v1/transportes/status` — situação do serviço de CT-e/MDF-e por UF."""
+        return self._json(
+            self._pedir(
+                "GET",
+                f"/v1/transportes/status?documento={documento}&uf={uf}&ambiente={ambiente}",
+            )
+        )
+
 
 __all__ = [
     "CODIGO_TIMEOUT",
