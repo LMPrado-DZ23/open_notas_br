@@ -272,7 +272,7 @@ class NfeEvento(Base, MixinId):
 
 
 class NfeInutilizacao(Base, MixinId):
-    """Inutilização de faixa de numeração (modelo 55), com o protocolo do autorizador.
+    """Inutilização de faixa de numeração (modelos 55/65), com o protocolo do autorizador.
 
     A faixa é única por emitente/série/ano por `UNIQUE` no banco: pedir a mesma faixa duas vezes é rejeição
     na SEFAZ (256) e duas linhas contando a mesma história.

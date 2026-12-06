@@ -2659,7 +2659,7 @@
           }
         },
         {
-          "name": "Inutiliza faixa de numeração de NF-e (transmite ao autorizador)",
+          "name": "Inutiliza faixa de numeração de NF-e ou NFC-e (transmite ao autorizador)",
           "request": {
             "method": "POST",
             "header": [

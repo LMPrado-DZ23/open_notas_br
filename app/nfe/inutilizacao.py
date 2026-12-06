@@ -1,4 +1,4 @@
-"""Inutilização de numeração de NF-e (modelo 55) — o documento que evita buraco na sequência.
+"""Inutilização de numeração de NF-e (55) e NFC-e (65) — evita buracos na sequência.
 
 Fonte: MOC 7.0 §4.3.1 (`sources/oficiais/MOC7_Visao_Geral.pdf`) e o schema oficial
 `leiauteInutNFe_v4.00.xsd` (pacote 010d). Nada aqui é inferido:

@@ -11,9 +11,9 @@ go-live de `docs/ROADMAP.md` e os próximos passos de `docs/RELATORIO-FINAL.md` 
 
 | Métrica | Valor |
 |---|---|
-| Commit | `6f2b1be` (6f2b1be10a7b1d513043f70d402620c8771506ac) |
+| Commit | `86a6f36` (86a6f3616ec6381c764a673dca83c68aa5b842c1) |
 | Data da medição | 2026-12-06 |
-| Testes coletados | 4280 |
+| Testes coletados | 4281 |
 | Rotas na API | 113 |
 | Tabelas ORM | 33 |
 | Migrations | 32 (head `0032`) |
@@ -45,7 +45,7 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 | **NFS-e nacional** | 17 | 11 | 0 | 1 | 6 |
 | **NFS-e municipal (ABRASF)** | 17 | 4 | 1 | 12 | 0 |
 | **NF-e (55)** | 17 | 16 | 1 | 0 | 0 |
-| **NFC-e (65)** | 17 | 11 | 2 | 2 | 0 |
+| **NFC-e (65)** | 17 | 12 | 2 | 1 | 0 |
 | **CT-e (57)** | 17 | 11 | 0 | 5 | 0 |
 | **MDF-e (58)** | 17 | 9 | 0 | 6 | 0 |
 

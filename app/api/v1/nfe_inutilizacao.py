@@ -43,8 +43,6 @@ from app.nfe.validacao import ErroValidacaoNFe
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
-MODELO_NFE = "55"
-
 
 class InutilizacaoIn(BaseModel):
     uf: str = Field(min_length=2, max_length=2, description="sigla da UF do emitente (ex.: GO)")
@@ -73,10 +71,10 @@ class InutilizacaoOut(BaseModel):
     homologada: bool = Field(description="true só com cStat 102")
 
 
-async def _url_inutilizacao(db: AsyncSession, *, uf: str, ambiente: str) -> str:
+async def _url_inutilizacao(db: AsyncSession, *, uf: str, ambiente: str, modelo: str) -> str:
     url = await db.scalar(
         select(WebserviceSefaz.url).where(
-            WebserviceSefaz.modelo == MODELO_NFE,
+            WebserviceSefaz.modelo == modelo,
             WebserviceSefaz.uf == uf.upper(),
             WebserviceSefaz.ambiente == ambiente,
             WebserviceSefaz.servico == ServicoSefaz.NFE_INUTILIZACAO,
@@ -85,7 +83,7 @@ async def _url_inutilizacao(db: AsyncSession, *, uf: str, ambiente: str) -> str:
     if url is None:
         raise ErroDeCliente(
             CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
-            detalhe=f"sem endpoint de inutilização de NF-e para {uf.upper()}",
+            detalhe=f"sem endpoint de inutilização do modelo {modelo} para {uf.upper()}",
         )
     return url
 
@@ -93,7 +91,7 @@ async def _url_inutilizacao(db: AsyncSession, *, uf: str, ambiente: str) -> str:
 @router.post(
     "/inutilizacao",
     response_model=InutilizacaoOut,
-    summary="Inutiliza faixa de numeração de NF-e (transmite ao autorizador)",
+    summary="Inutiliza faixa de numeração de NF-e ou NFC-e (transmite ao autorizador)",
 )
 async def inutilizar_numeracao(
     pedido: InutilizacaoIn,
@@ -126,7 +124,7 @@ async def inutilizar_numeracao(
         cuf = codigo_de(pedido.uf)
     except UfDesconhecida as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    url = await _url_inutilizacao(db, uf=pedido.uf, ambiente=ambiente)
+    url = await _url_inutilizacao(db, uf=pedido.uf, ambiente=ambiente, modelo=pedido.modelo)
 
     async def chamada():
         return await inutilizar(
