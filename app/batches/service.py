@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
@@ -23,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.batches.csv import LinhaLote, LoteLido, ler_csv
+from app.core.idempotencia import travar
 from app.db.models.enums import StatusFatura, StatusLote
 from app.db.models.invoice import Invoice
 from app.db.models.ops import BatchJob
@@ -64,6 +66,13 @@ async def criar(
                 "status": "ignorada" if not linha.valida else "pendente",
                 "erro": linha.erro,
                 "idempotency_key": linha.idempotency_key,
+                # A linha viaja com o lote: o CSV não é persistido (é dado do cliente) e o
+                # worker reidrata daqui. Sem estes campos ele não tem o que emitir.
+                "valor": str(linha.valor) if linha.valor is not None else None,
+                "descricao": linha.descricao,
+                "competencia": linha.competencia,
+                "tomador_nome": linha.tomador_nome,
+                "tomador_documento": linha.tomador_documento,
             }
             for linha in lote.linhas
         ],
@@ -71,6 +80,30 @@ async def criar(
     sessao.add(job)
     await sessao.flush()
     return job, lote
+
+
+def linhas_do_job(job: BatchJob) -> LoteLido:
+    """Reidrata as linhas gravadas na criação.
+
+    O CSV original não é persistido, então o relatório da criação carrega a linha inteira — é dele
+    que o worker tira o que emitir. Função única para worker e teste: reidratar em dois lugares já
+    produziu lote que não emitia nada.
+    """
+    return LoteLido(
+        linhas=[
+            LinhaLote(
+                numero_linha=item.get("linha", 0),
+                idempotency_key=item.get("idempotency_key") or "",
+                erro=item.get("erro"),
+                valor=Decimal(str(item["valor"])) if item.get("valor") else None,
+                descricao=item.get("descricao") or "",
+                competencia=item.get("competencia"),
+                tomador_nome=item.get("tomador_nome"),
+                tomador_documento=item.get("tomador_documento"),
+            )
+            for item in (job.relatorio or [])
+        ]
+    )
 
 
 async def processar(
@@ -109,9 +142,25 @@ async def processar(
             falhas += 1
             continue
 
-        desfecho = await _processar_linha(
-            sessao, tenant, linha, emissao_service=emissao_service, adapter=adapter
-        )
+        # Cada linha roda em SAVEPOINT: falha de uma não desfaz as anteriores nem expira o `job`
+        # (o rollback da transação inteira descartava as linhas já emitidas e estourava
+        # `MissingGreenlet` ao tocar no job expirado).
+        try:
+            async with sessao.begin_nested():
+                desfecho = await _processar_linha(
+                    sessao, tenant, linha, emissao_service=emissao_service, adapter=adapter
+                )
+        except Exception as exc:
+            logger.warning(
+                "lote_linha_falhou",
+                extra={"linha": linha.numero_linha, "erro": str(exc)[:200]},
+            )
+            desfecho = {
+                "linha": linha.numero_linha,
+                "status": "falhou",
+                "idempotency_key": linha.idempotency_key,
+                "erro": str(exc)[:500],
+            }
         relatorio.append(desfecho)
         if desfecho["status"] in ("autorizado", "ja_existia"):
             sucesso += 1
@@ -165,6 +214,9 @@ async def _processar_linha(
     try:
         # Reprocessar o lote não pode duplicar nota: se a chave já foi usada, a
         # linha entra no relatório como "já existia" e reaproveita o documento.
+        # A trava usa a MESMA chave da rota de emissão: dois lotes diferentes com a mesma
+        # Idempotency-Key (ou lote + API) serializam aqui, em vez de colidir na constraint.
+        await travar(sessao, tenant.id, linha.idempotency_key)
         existente = await sessao.execute(
             select(Invoice).where(
                 Invoice.tenant_id == tenant.id,
@@ -205,18 +257,10 @@ async def _processar_linha(
             "idempotency_key": linha.idempotency_key,
             "erro": None,
         }
-    except Exception as exc:
-        await sessao.rollback()
-        logger.warning(
-            "lote_linha_falhou",
-            extra={"linha": linha.numero_linha, "erro": str(exc)[:200]},
-        )
-        return {
-            "linha": linha.numero_linha,
-            "status": "falhou",
-            "idempotency_key": linha.idempotency_key,
-            "erro": str(exc)[:500],
-        }
+    except Exception:
+        # Quem trata é `processar`, dentro de um SAVEPOINT por linha: rolar a transação inteira aqui
+        # desfaria as linhas anteriores e expiraria o `job` (MissingGreenlet no laço).
+        raise
 
 
 async def listar(

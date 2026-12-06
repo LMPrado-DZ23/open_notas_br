@@ -14,6 +14,7 @@ Diferente de `/v1/nfe/gerar`, esta rota **transmite**. Por isso ela é mais exig
 
 from __future__ import annotations
 
+import re
 import uuid
 
 from fastapi import APIRouter, Depends, Header
@@ -203,6 +204,21 @@ async def emitir_nfe(
     ambiente = AmbienteFiscal.PRODUCAO if pedido.ambiente == "1" else AmbienteFiscal.HOMOLOGACAO
     url = await _url_do_autorizador(db, uf=pedido.emitente.uf, ambiente=ambiente)
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+
+    # Assinar com certificado de outro CNPJ produz XML que a SEFAZ recusa (e, em produção, queima
+    # número). A NFS-e já compara titular e prestador (com procuração como caminho alternativo); a
+    # NF-e não tem representação, então a divergência é erro de pedido, não de transporte.
+    cnpj_certificado = re.sub(r"\D", "", getattr(certificado, "cnpj", None) or "")
+    cnpj_emitente = re.sub(r"\D", "", pedido.emitente.cnpj or "")
+    if cnpj_certificado != cnpj_emitente:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                "o certificado ativo não pertence ao CNPJ do emitente: "
+                f"certificado {cnpj_certificado or 'sem CNPJ'}, emitente {cnpj_emitente or 'vazio'}"
+            ),
+            proxima_acao="envie o certificado do CNPJ emitente em POST /v1/me/certificados",
+        )
 
     fatura = Invoice(
         tenant_id=tenant.id,

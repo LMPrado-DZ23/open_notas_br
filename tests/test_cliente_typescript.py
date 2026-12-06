@@ -98,16 +98,73 @@ ROTAS_COM_METODO = {
         "cartaCorrecaoNfe",
         "/v1/nfe/${encodeURIComponent(chave)}/carta-correcao",
     ),
+    # NFC-e (modelo 65) — passou a existir na F3 e o cliente ficou sem método até aqui.
+    "/v1/nfce/gerar": ("gerarNfce", "/v1/nfce/gerar"),
+    "/v1/nfce/emitir": ("emitirNfce", "/v1/nfce/emitir"),
+    "/v1/nfce/{chave}/situacao": (
+        "consultarSituacaoNfce",
+        "/v1/nfce/${encodeURIComponent(chave)}/situacao",
+    ),
+    "/v1/nfce/{chave}/reconciliar": (
+        "reconciliarNfce",
+        "/v1/nfce/${encodeURIComponent(chave)}/reconciliar",
+    ),
+    "/v1/nfce/{chave}/cancelamento": (
+        "enfileirarCancelamentoNfce",
+        "/v1/nfce/${encodeURIComponent(chave)}/cancelamento",
+    ),
+    "/v1/nfce/{chave}/cancelamento/simular": (
+        "simularCancelamentoNfce",
+        "/v1/nfce/${encodeURIComponent(chave)}/cancelamento/simular",
+    ),
+    "/v1/nfce/{chave}/regularizacao": (
+        "regularizarNfce",
+        "/v1/nfce/${encodeURIComponent(chave)}/regularizacao",
+    ),
+    "/v1/nfce/{chave}/regularizacao/simular": (
+        "simularRegularizacaoNfce",
+        "/v1/nfce/${encodeURIComponent(chave)}/regularizacao/simular",
+    ),
+    "/v1/nfce/{chave}/recibo": (
+        "enfileirarReciboNfce",
+        "/v1/nfce/${encodeURIComponent(chave)}/recibo",
+    ),
+    "/v1/nfce/{chave}/recibo/simular": (
+        "simularReciboNfce",
+        "/v1/nfce/${encodeURIComponent(chave)}/recibo/simular",
+    ),
+    # CT-e (57) e MDF-e (58) — mesma lacuna, famílias diferentes.
+    "/v1/transportes/cte/emitir": ("emitirCte", "/v1/transportes/cte/emitir"),
+    "/v1/transportes/mdfe/emitir": ("emitirMdfe", "/v1/transportes/mdfe/emitir"),
+    "/v1/transportes/cte/{chave}/cancelar": (
+        "cancelarCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/cancelar",
+    ),
+    "/v1/transportes/cte/{chave}/carta-correcao": (
+        "cartaCorrecaoCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/carta-correcao",
+    ),
+    "/v1/transportes/status": ("statusTransporte", "/v1/transportes/status"),
+    "/v1/transportes/consulta": (
+        "consultarTransporte",
+        "/v1/transportes/consulta",
+    ),
+    "/v1/transportes/cte": ("gerarCte", "/v1/transportes/cte"),
+    "/v1/transportes/mdfe": ("gerarMdfe", "/v1/transportes/mdfe"),
 }
+
+#: Famílias cujas rotas o cliente tipado precisa cobrir. NF-e era a única verificada.
+FAMILIAS = ("/v1/nfe/", "/v1/nfce/", "/v1/transportes/")
 
 
 class TestRotas:
-    def test_todas_as_rotas_de_nfe_tem_metodo(self, fonte: str) -> None:
+    def test_todas_as_rotas_das_familias_cobertas_tem_metodo(self, fonte: str) -> None:
         from app.main import criar_app
 
-        rotas = {caminho for caminho in criar_app().openapi()["paths"] if "/v1/nfe" in caminho}
+        caminhos = criar_app().openapi()["paths"]
+        rotas = {c for c in caminhos if c.startswith(FAMILIAS)}
         faltando = rotas - set(ROTAS_COM_METODO)
-        assert not faltando, f"rotas de NF-e sem método no cliente TS: {sorted(faltando)}"
+        assert not faltando, f"rotas sem método no cliente TS: {sorted(faltando)}"
 
     def test_cada_metodo_mapeado_existe_e_aponta_para_a_rota(self, fonte: str) -> None:
         for rota, (metodo, caminho) in ROTAS_COM_METODO.items():

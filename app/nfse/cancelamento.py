@@ -40,6 +40,7 @@ from app.nfse.evento import (
     construir_pedido_evento,
     id_pedido_evento,
 )
+from app.nfse.executor import em_thread
 
 logger = logging.getLogger(__name__)
 
@@ -154,10 +155,22 @@ async def cancelar(
         )
 
     try:
-        resposta = cliente.registrar_evento(chave, assinado)
+        resposta = await em_thread(cliente.registrar_evento, chave, assinado)
     except ErroSefin as erro:
-        await _registrar_falha_de_cancelamento(sessao, invoice, erro)
-        raise
+        # Desfecho ambíguo: a conexão caiu depois do envio, então o evento pode estar registrado.
+        # Reenviar às cegas pode ser recusado como duplicado e deixar a fatura autorizada aqui
+        # embora cancelada lá. Consultar o evento é o que a emissão já faz com a DPS.
+        recuperado = (
+            _evento_ja_registrado(cliente, chave) if erro.pode_ter_sido_processada else None
+        )
+        if recuperado is None:
+            await _registrar_falha_de_cancelamento(sessao, invoice, erro)
+            raise
+        logger.warning(
+            "cancelamento_recuperado_apos_timeout",
+            extra={"invoice_id": str(invoice.id), "chave": chave},
+        )
+        resposta = recuperado
     finally:
         if adapter is None:
             cliente.fechar()
@@ -192,6 +205,21 @@ async def cancelar(
         extra={"invoice_id": str(invoice.id), "chave": chave},
     )
     return resposta
+
+
+def _evento_ja_registrado(cliente: SefinAdapter, chave: str) -> RespostaEvento | None:
+    """Consulta o evento de cancelamento depois de um desfecho ambíguo.
+
+    Devolve a resposta quando a SEFIN já registrou o evento, e ``None`` quando não existe ou
+    quando a própria consulta falhou (aí não há como saber, e o erro original prevalece).
+    """
+    try:
+        xml = cliente.consultar_evento(chave, TIPO_CANCELAMENTO, 1)
+    except ErroSefin:
+        return None
+    if not xml:
+        return None
+    return RespostaEvento(evento_xml=xml)
 
 
 async def _registrar_falha_de_cancelamento(

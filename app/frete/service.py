@@ -15,6 +15,7 @@ Decisões que valem registro:
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -30,7 +31,13 @@ from app.core.config import Settings, get_settings
 from app.core.crypto import Cofre, aad_do_tenant
 from app.db.models.frete import FreteCredencial
 from app.frete.client import MelhorEnvioClient
-from app.frete.oauth import ErroDeAutorizacao, TokenOAuth, renovar, trocar_codigo
+from app.frete.oauth import (
+    ErroDeAutorizacao,
+    ErroMelhorEnvio,
+    TokenOAuth,
+    renovar,
+    trocar_codigo,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -187,26 +194,63 @@ async def _token_valido(
     if not token.expirado:
         return token
 
-    if not credencial.refresh_token_selado:
+    atual = credencial
+    if getattr(credencial, "id", None) is not None:
+        # Serializa a renovação na linha da credencial. Sem isto, duas requisições com o token
+        # vencido chamam o provedor ao mesmo tempo com o MESMO `refresh_token`; ele rotaciona o
+        # valor, e a última gravação vence — a outra fica com um refresh que o provedor invalidou.
+        travada = await sessao.execute(
+            select(FreteCredencial)
+            .where(FreteCredencial.id == credencial.id)
+            .with_for_update()
+            # `populate_existing`: a linha pode já estar no identity map com o token velho; sem
+            # isto o `SELECT ... FOR UPDATE` devolveria o objeto cacheado e a rechecagem mentiria.
+            .execution_options(populate_existing=True)
+        )
+        atual = travada.scalars().first() or credencial
+        token = TokenOAuth(
+            access_token=cofre.abrir(atual.access_token_selado, aad=aad).decode(),
+            refresh_token=None,
+            expira_em=atual.expira_em,
+        )
+        if not token.expirado:
+            # Outra requisição renovou enquanto esperávamos a trava: usa o token dela.
+            return token
+
+    if not atual.refresh_token_selado:
         raise NaoAutorizado(
             "o acesso ao Melhor Envio venceu e não há refresh_token: "
             "refaça a autorização em GET /v1/fretes/oauth/iniciar"
         )
 
-    refresh = cofre.abrir(credencial.refresh_token_selado, aad=aad).decode()
+    refresh = cofre.abrir(atual.refresh_token_selado, aad=aad).decode()
     try:
-        novo = renovar(
+        # `renovar` usa httpx síncrono: chamado direto daqui, ele para o event loop do worker
+        # inteiro durante o round-trip. Em thread separada o loop segue atendendo as outras
+        # requisições, e aí a trava de linha acima passa a ser o que impede a renovação dupla.
+        novo = await asyncio.to_thread(
+            renovar,
             refresh_token=refresh,
             client_id=settings.melhor_envio_client_id,
             client_secret=settings.melhor_envio_client_secret,
             sandbox=credencial.sandbox,
         )
-    except (ErroDeAutorizacao, Exception) as exc:
+    except ErroDeAutorizacao as exc:
+        # Autorização recusada (ex.: `Client invalid`): o refresh não serve mais, e insistir não
+        # resolve — desativar é honesto, porque só o lojista reautoriza.
         credencial.ativo = False
         await sessao.flush()
         raise NaoAutorizado(
             "não foi possível renovar o acesso ao Melhor Envio "
             f"({type(exc).__name__}); o lojista precisa autorizar de novo"
+        ) from exc
+    except ErroMelhorEnvio as exc:
+        # Rede, 5xx ou resposta inválida: é transitório. Desativar aqui obrigaria o lojista a
+        # reautorizar por causa de um timeout, e a credencial ficaria barrada mesmo depois de a
+        # rede voltar (o `ativo` é checado antes de renovar).
+        raise ErroDeFrete(
+            "não foi possível renovar o acesso ao Melhor Envio agora "
+            f"({type(exc).__name__}); tente a cotação novamente"
         ) from exc
 
     await salvar(sessao, credencial.tenant_id, novo, sandbox=credencial.sandbox, settings=settings)

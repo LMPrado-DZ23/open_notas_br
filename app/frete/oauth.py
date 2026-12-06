@@ -131,6 +131,22 @@ def _requisitar_token(
                 "a API recusou a autorização (Client invalid): a redirect_uri "
                 "enviada precisa ser idêntica à cadastrada no aplicativo"
             )
+        # Códigos do OAuth (RFC 6749 §5.2): `invalid_grant` é refresh expirado, revogado ou já
+        # rotacionado; `invalid_client`/`unauthorized_client` são credencial do app. Nos três,
+        # insistir não resolve — deactivate e pedir reautorização. Tratar como transitório
+        # deixaria a integração presa num loop de 503 com refresh morto.
+        codigo = ""
+        try:
+            corpo_erro = resposta.json()
+        except ValueError:
+            corpo_erro = {}
+        if isinstance(corpo_erro, dict):
+            codigo = str(corpo_erro.get("error", "") or "")
+        if codigo in {"invalid_grant", "invalid_client", "unauthorized_client"}:
+            raise ErroDeAutorizacao(
+                f"o Melhor Envio recusou a renovação ({codigo}): a autorização "
+                "precisa ser refeita pelo lojista"
+            )
         raise ErroMelhorEnvio(
             f"Melhor Envio recusou o token (HTTP {resposta.status_code}): {texto}"
         )

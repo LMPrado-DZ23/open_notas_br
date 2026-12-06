@@ -18,6 +18,7 @@ import pytest
 from app.core.config import Settings
 from app.frete import service
 from app.frete.client import MelhorEnvioClient
+from app.frete.oauth import ErroDeAutorizacao
 
 
 def _settings() -> Settings:
@@ -202,14 +203,14 @@ class TestRenovacao:
         assert token.access_token == "novo"
         assert gravados and gravados[0].access_token == "novo"
 
-    async def test_falha_na_renovacao_desativa_e_explica(self, monkeypatch) -> None:
+    async def test_autorizacao_recusada_desativa_e_explica(self, monkeypatch) -> None:
         settings = _settings()
         tenant_id = uuid.uuid4()
         credencial = self._credencial(settings, tenant_id, valido=False)
         sessao = SessaoFalsa(credencial)
 
         def renovar(**kwargs):
-            raise RuntimeError("refresh recusado")
+            raise ErroDeAutorizacao("a API recusou a autorização (Client invalid)")
 
         monkeypatch.setattr(service, "renovar", renovar)
 

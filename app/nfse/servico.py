@@ -17,7 +17,7 @@ Fluxo, em ordem, com as decisões que importam:
 from __future__ import annotations
 
 import logging
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -44,6 +44,7 @@ from app.nfse.dps import (
     extrair_id,
 )
 from app.nfse.errors import ErroSefin, TipoErroFiscal
+from app.nfse.executor import em_thread
 from app.nfse.procuracao import ResultadoProcuracao, avaliar
 from app.nfse.roteamento import decidir_rota
 from app.nfse.signer import ErroAssinatura, assinar_dps
@@ -480,7 +481,7 @@ async def emitir(
     proprio = adapter is None
 
     try:
-        resposta = cliente.emitir(dps_assinada)
+        resposta = await em_thread(cliente.emitir, dps_assinada)
     except ErroSefin as erro:
         # Timeout ambíguo: a nota pode existir. Consultar antes de acusar falha.
         if erro.pode_ter_sido_processada and id_dps:
@@ -496,6 +497,15 @@ async def emitir(
                     status=erro.tipo.value,
                     mensagem=str(erro),
                     resposta=erro.as_dict(),
+                    # Sem o `id_dps` gravado, ninguém — nem o operador — consegue consultar a DPS
+                    # depois: o identificador só existia em memória. É o que torna a
+                    # reconciliação (rota e varredor) possível mais tarde.
+                    requisicao={
+                        "id_dps": id_dps,
+                        "numero_dps": numero_dps,
+                        "serie": str(config.serie_dps or 1),
+                        "ambiente": config.ambiente.value,
+                    },
                 )
                 raise
             resposta = recuperada
@@ -526,13 +536,13 @@ async def _tentar_recuperar(
 ) -> RespostaEmissao | None:
     """Depois de timeout ambíguo, verifica se a SEFIN já gerou a nota."""
     try:
-        chave = cliente.consultar_dps(id_dps)
+        chave = await em_thread(cliente.consultar_dps, id_dps)
     except ErroSefin:
         return None
     if not chave:
         return None
     try:
-        return cliente.consultar_nfse(chave)
+        return await em_thread(cliente.consultar_nfse, chave)
     except ErroSefin:
         logger.warning(
             "nota_existe_mas_nao_foi_baixada",
@@ -609,6 +619,7 @@ async def _registrar_evento(
     status: str | None = None,
     mensagem: str | None = None,
     resposta: dict[str, Any] | None = None,
+    requisicao: dict[str, Any] | None = None,
     fiscal_document_id: Any = None,
 ) -> None:
     sessao.add(
@@ -620,6 +631,157 @@ async def _registrar_evento(
             status=status,
             mensagem=mensagem,
             resposta=resposta,
+            requisicao=requisicao,
         )
     )
     await sessao.flush()
+
+
+class ReconciliacaoInvalida(Exception):
+    """Não há o que reconciliar: fatura em outro estado ou sem o identificador da DPS."""
+
+
+#: Idade mínima (minutos) para o varredor tocar uma fatura em `PROCESSANDO`. Consultar a SEFIN
+#: cedo demais interroga uma DPS que ainda pode estar sendo processada do outro lado.
+IDADE_MINIMA_RECONCILIACAO = 15
+
+
+async def reconciliar_emissao(
+    sessao: AsyncSession,
+    *,
+    tenant: Tenant,
+    invoice_id: Any,
+    adapter: SefinAdapter | None = None,
+    settings: Settings | None = None,
+) -> Invoice:
+    """Consulta a DPS persistida e conclui a fatura se a SEFAZ já tiver gerado a nota.
+
+    É o caminho que faltava: uma emissão com timeout ambíguo fica em `PROCESSANDO`, com o `id_dps`
+    gravado no evento. Sem esta consulta, nem o operador nem o varredor conseguem sair do estado —
+    a nota existe na SEFIN e não aqui.
+    """
+    conf = settings or get_settings()
+    invoice = await sessao.scalar(
+        select(Invoice).where(Invoice.id == invoice_id, Invoice.tenant_id == tenant.id)
+    )
+    if invoice is None:
+        raise ReconciliacaoInvalida("fatura não encontrada para este tenant")
+    if invoice.status is not StatusFatura.PROCESSANDO:
+        raise ReconciliacaoInvalida(
+            f"fatura não está em PROCESSANDO (status {invoice.status.value}); não há o que reconciliar"
+        )
+
+    evento = await sessao.scalar(
+        select(InvoiceEvent)
+        .where(
+            InvoiceEvent.invoice_id == invoice.id,
+            InvoiceEvent.tipo == "timeout_ambiguo",
+            InvoiceEvent.requisicao.isnot(None),
+        )
+        .order_by(InvoiceEvent.id)
+        .limit(1)
+    )
+    requisicao: dict[str, Any] = dict(evento.requisicao or {}) if evento is not None else {}
+    id_dps = requisicao.get("id_dps")
+    if not id_dps:
+        raise ReconciliacaoInvalida(
+            "a tentativa anterior não guardou o id da DPS; consulte a chave na SEFAZ antes de repetir"
+        )
+
+    config = await _config_do_tenant(sessao, tenant.id, invoice.ambiente)
+    cliente = adapter
+    proprio = cliente is None
+    if cliente is None:
+        registro_cert = await certificados.ativo(sessao, tenant.id)
+        if registro_cert is None:
+            raise CertificadoAusente(
+                "nenhum certificado A1 ativo. Envie o .pfx em POST /v1/me/certificados."
+            )
+        certificado = await certificados.abrir_para_uso(
+            sessao, registro_cert, operacao="emissao", settings=conf
+        )
+        cliente = SefinNacionalClient(
+            config.ambiente,
+            certificado,
+            base_url=conf.sefin_base_url or None,
+            adn_base_url=None,
+            permitir_host_nao_oficial=bool(conf.sefin_permitir_host_nao_oficial),
+        )
+
+    try:
+        chave = await em_thread(cliente.consultar_dps, str(id_dps))
+        if not chave:
+            # A DPS não gerou nota: mantém PROCESSANDO e deixa a decisão com quem chamou.
+            return invoice
+        resposta = await em_thread(cliente.consultar_nfse, chave)
+    except ErroSefin as erro:
+        logger.warning(
+            "reconciliacao_inconclusiva",
+            extra={"invoice_id": str(invoice.id), "erro": erro.tipo.value},
+        )
+        return invoice
+    finally:
+        if proprio:
+            cliente.fechar()
+
+    documento = await _persistir_autorizacao(
+        sessao,
+        invoice=invoice,
+        resposta=resposta,
+        dps_assinada=b"",
+        ambiente=config.ambiente,
+    )
+    await _notificar_autorizacao(sessao, tenant, invoice, documento)
+    logger.warning(
+        "emissao_reconciliada",
+        extra={"invoice_id": str(invoice.id), "chave": resposta.chave_acesso},
+    )
+    return invoice
+
+
+async def reconciliar_pendentes(
+    sessao: AsyncSession,
+    *,
+    adapter: SefinAdapter | None = None,
+    settings: Settings | None = None,
+    idade_min: int = IDADE_MINIMA_RECONCILIACAO,
+    limite: int = 20,
+) -> list[Any]:
+    """Varre faturas antigas em `PROCESSANDO` e tenta concluir cada uma.
+
+    Cada fatura é reconciliada na própria transação: uma falha não desfaz as anteriores.
+    """
+    conf = settings or get_settings()
+    corte = datetime.now(UTC) - timedelta(minutes=idade_min)
+    resultado = await sessao.execute(
+        select(Invoice)
+        .where(Invoice.status == StatusFatura.PROCESSANDO, Invoice.updated_at <= corte)
+        .order_by(Invoice.updated_at)
+        .limit(limite)
+    )
+    faturas = list(resultado.scalars().all())
+
+    concluidas: list[Any] = []
+    for fatura in faturas:
+        fatura_id = fatura.id
+        tenant = await sessao.get(Tenant, fatura.tenant_id)
+        if tenant is None:  # pragma: no cover - integridade referencial impede
+            continue
+        try:
+            await reconciliar_emissao(
+                sessao, tenant=tenant, invoice_id=fatura_id, adapter=adapter, settings=conf
+            )
+            # Lido ANTES do commit: depois dele o objeto é expirado e tocar no atributo fora do
+            # `await` vira `MissingGreenlet`.
+            resolvida = fatura.status is StatusFatura.AUTORIZADA
+            await sessao.commit()
+        except Exception as exc:
+            await sessao.rollback()
+            logger.warning(
+                "reconciliacao_varredura_falhou",
+                extra={"invoice_id": str(fatura_id), "erro": str(exc)[:200]},
+            )
+            continue
+        if resolvida:
+            concluidas.append(fatura_id)
+    return concluidas

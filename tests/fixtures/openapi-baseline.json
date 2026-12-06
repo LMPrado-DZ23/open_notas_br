@@ -1,0 +1,1950 @@
+{
+  "DELETE /v1/credenciais-municipais/{codigo_ibge}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "codigo_ibge",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "object"
+  },
+  "DELETE /v1/fretes/credencial": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "object"
+  },
+  "DELETE /v1/me/certificados/{certificado_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "certificado_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/admin/permissoes": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__identidade__CatalogoOut"
+  },
+  "GET /v1/admin/tenants-alvo": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "tenant_alvo",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "object"
+  },
+  "GET /v1/apuracoes": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "deslocamento",
+        "query",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/apuracoes/{apuracao_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "apuracao_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ApuracaoDetalheOut"
+  },
+  "GET /v1/cadastro/credenciamento": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/cadastro/credenciamento/{uf}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "documento",
+        "query",
+        false
+      ],
+      [
+        "uf",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/RoteiroOut"
+  },
+  "GET /v1/cadastro/nfse/cobertura": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/CoberturaOut"
+  },
+  "GET /v1/cadastro/nfse/municipios": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/cep/{cep}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "cep",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EnderecoOut"
+  },
+  "GET /v1/cnpj/{cnpj}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "cnpj",
+        "path",
+        true
+      ],
+      [
+        "usar_cache",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "object"
+  },
+  "GET /v1/credenciais-municipais": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "object"
+  },
+  "GET /v1/emissoes": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "deslocamento",
+        "query",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/emissoes/cancelamento/motivos": {
+    "corpo_obrigatorio": [],
+    "parametros": [],
+    "resposta": "object"
+  },
+  "GET /v1/emissoes/eventos/disponiveis": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "incluir_oficio",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "object"
+  },
+  "GET /v1/emissoes/eventos/tipos": {
+    "corpo_obrigatorio": [],
+    "parametros": [],
+    "resposta": "array"
+  },
+  "GET /v1/emissoes/{invoice_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "invoice_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EmissaoDetalheOut"
+  },
+  "GET /v1/emissoes/{invoice_id}/danfse": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "invoice_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/emissoes/{invoice_id}/representacao": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "formato",
+        "query",
+        false
+      ],
+      [
+        "invoice_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/erros": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "origem",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/erros/{codigo}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "codigo",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ErroOut"
+  },
+  "GET /v1/eu": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/IdentidadeOut"
+  },
+  "GET /v1/fretes/oauth/callback": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "code",
+        "query",
+        false
+      ],
+      [
+        "error",
+        "query",
+        false
+      ],
+      [
+        "state",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/StatusOut"
+  },
+  "GET /v1/fretes/oauth/iniciar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/AutorizacaoOut"
+  },
+  "GET /v1/fretes/status": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/StatusOut"
+  },
+  "GET /v1/health": {
+    "corpo_obrigatorio": [],
+    "parametros": [],
+    "resposta": "#/components/schemas/SaudeOut"
+  },
+  "GET /v1/health/circuitos": {
+    "corpo_obrigatorio": [],
+    "parametros": [],
+    "resposta": "object"
+  },
+  "GET /v1/health/live": {
+    "corpo_obrigatorio": [],
+    "parametros": [],
+    "resposta": "#/components/schemas/VivoOut"
+  },
+  "GET /v1/lotes": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "deslocamento",
+        "query",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/lotes/{lote_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "lote_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/LoteDetalheOut"
+  },
+  "GET /v1/me": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/TenantOut"
+  },
+  "GET /v1/me/certificados": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/me/certificados/saude": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/SaudeCertificadoOut"
+  },
+  "GET /v1/me/certificados/{certificado_id}/usos": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "certificado_id",
+        "path",
+        true
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/me/config-fiscal": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/me/exportacao": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "incluir_xml",
+        "query",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "object"
+  },
+  "GET /v1/me/webhook": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/WebhookConfigOut"
+  },
+  "GET /v1/me/webhook/entregas": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/municipios": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "deslocamento",
+        "query",
+        false
+      ],
+      [
+        "homologado",
+        "query",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ],
+      [
+        "nome",
+        "query",
+        false
+      ],
+      [
+        "provedor",
+        "query",
+        false
+      ],
+      [
+        "uf",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "object"
+  },
+  "GET /v1/municipios/{codigo_ibge}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "codigo_ibge",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "object"
+  },
+  "GET /v1/nfce/{chave}/cancelamento": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/CancelamentoNfceOut"
+  },
+  "GET /v1/nfce/{chave}/regularizacao": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/RegularizacaoOut"
+  },
+  "GET /v1/nfce/{chave}/situacao": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/SituacaoOut"
+  },
+  "GET /v1/nfe/dfe/controle": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ControleOut"
+  },
+  "GET /v1/nfe/dfe/recebidos": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/RecebidosOut"
+  },
+  "GET /v1/nfe/documentos": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "apenas_autorizados",
+        "query",
+        false
+      ],
+      [
+        "cursor",
+        "query",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ListaDocumentosOut"
+  },
+  "GET /v1/nfe/status": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/NfeStatusOut"
+  },
+  "GET /v1/nfe/{chave}/danfe": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/nfe/{chave}/eventos-rtc": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/HistoricoRtcOut"
+  },
+  "GET /v1/nfe/{chave}/manifestacoes": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/HistoricoOut"
+  },
+  "GET /v1/nfe/{chave}/situacao": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/SituacaoOut"
+  },
+  "GET /v1/representacoes": {
+    "corpo_obrigatorio": [],
+    "parametros": [],
+    "resposta": "array"
+  },
+  "GET /v1/tabelas/cest": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ],
+      [
+        "q",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ListaCestOut"
+  },
+  "GET /v1/tabelas/cest/{codigo}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "codigo",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/tabelas/nbs": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ],
+      [
+        "q",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ListaNbsOut"
+  },
+  "GET /v1/tabelas/nbs/{codigo}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "codigo",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ItemNbsOut"
+  },
+  "GET /v1/tabelas/ncm": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ],
+      [
+        "q",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ListaNcmOut"
+  },
+  "GET /v1/tabelas/ncm/{codigo}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "codigo",
+        "path",
+        true
+      ],
+      [
+        "quando",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ItemNcmOut"
+  },
+  "GET /v1/tax/aliquotas": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/tax/aliquotas/{ano}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ano",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/AliquotaOut"
+  },
+  "GET /v1/tax/audit": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "trace_id",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "object"
+  },
+  "GET /v1/tax/audit/{registro_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "registro_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "object"
+  },
+  "GET /v1/tax/audit/{registro_id}/integridade": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "registro_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "object"
+  },
+  "GET /v1/tax/classificacoes": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ano",
+        "query",
+        false
+      ],
+      [
+        "busca",
+        "query",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/tax/classificacoes/catalogo": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/app__tax__schemas__CatalogoOut"
+  },
+  "GET /v1/tax/classificacoes/{codigo}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ano",
+        "query",
+        false
+      ],
+      [
+        "codigo",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ClassificacaoOut"
+  },
+  "GET /v1/tenants": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-Admin-Token",
+        "header",
+        false
+      ],
+      [
+        "deslocamento",
+        "query",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/PaginaTenants"
+  },
+  "GET /v1/transportes/status": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
+        "documento",
+        "query",
+        true
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "object"
+  },
+  "GET /v1/tributario/codigos/{grupo}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "grupo",
+        "path",
+        true
+      ],
+      [
+        "tag",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/CodigosOut"
+  },
+  "GET /v1/tributario/grupos": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "tag",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/version": {
+    "corpo_obrigatorio": [],
+    "parametros": [],
+    "resposta": "#/components/schemas/VersaoOut"
+  },
+  "POST /v1/admin/dlq/{item_id}/replay": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-Admin-Key",
+        "header",
+        false
+      ],
+      [
+        "item_id",
+        "path",
+        true
+      ],
+      [
+        "tenant_id",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "object"
+  },
+  "POST /v1/admin/tenants/{tenant_id}/revogar-chave": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-Admin-Key",
+        "header",
+        false
+      ],
+      [
+        "tenant_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/apuracoes": {
+    "corpo_obrigatorio": [
+      "competencia"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ApuracaoOut"
+  },
+  "POST /v1/apuracoes/{apuracao_id}/guia": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "apuracao_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/GuiaOut"
+  },
+  "POST /v1/credenciais-municipais": {
+    "corpo_obrigatorio": [
+      "codigo_ibge"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "object"
+  },
+  "POST /v1/emissoes": {
+    "corpo_obrigatorio": [
+      "descricao",
+      "valor"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        false
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/emissoes/{invoice_id}/cancelamento": {
+    "corpo_obrigatorio": [
+      "c_motivo",
+      "x_motivo"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "invoice_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/CancelamentoOut"
+  },
+  "POST /v1/emissoes/{invoice_id}/eventos": {
+    "corpo_obrigatorio": [
+      "codigo"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "invoice_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoRegistradoOut"
+  },
+  "POST /v1/fretes/cotacao": {
+    "corpo_obrigatorio": [
+      "cep_destino",
+      "itens"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/CotacaoOut"
+  },
+  "POST /v1/integracoes/brizu/atendimentos": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/integracoes/dz23/vendas": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/lotes": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "processar_agora",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/LoteDetalheOut"
+  },
+  "POST /v1/me/certificados": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/CertificadoOut"
+  },
+  "POST /v1/me/certificados/{certificado_id}/ativar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "certificado_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/CertificadoOut"
+  },
+  "POST /v1/me/rotacionar-chave": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/TenantKeyRotacionadaOut"
+  },
+  "POST /v1/me/webhook": {
+    "corpo_obrigatorio": [
+      "url"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/WebhookConfigOut"
+  },
+  "POST /v1/nfce/emitir": {
+    "corpo_obrigatorio": [
+      "destinatario",
+      "emitente",
+      "itens",
+      "url_consulta",
+      "url_qrcode"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/nfce/gerar": {
+    "corpo_obrigatorio": [
+      "destinatario",
+      "emitente",
+      "itens",
+      "url_consulta",
+      "url_qrcode"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/NfeGeradaOut"
+  },
+  "POST /v1/nfce/{chave}/cancelamento": {
+    "corpo_obrigatorio": [
+      "justificativa"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/CancelamentoNfceOut"
+  },
+  "POST /v1/nfce/{chave}/cancelamento/simular": {
+    "corpo_obrigatorio": [
+      "cstat"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/CancelamentoNfceOut"
+  },
+  "POST /v1/nfce/{chave}/reconciliar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ReconciliacaoOut"
+  },
+  "POST /v1/nfce/{chave}/regularizacao": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/RegularizacaoOut"
+  },
+  "POST /v1/nfce/{chave}/regularizacao/simular": {
+    "corpo_obrigatorio": [
+      "cstat"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/RegularizacaoOut"
+  },
+  "POST /v1/nfe/dfe/consultar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsultaOut"
+  },
+  "POST /v1/nfe/emitir": {
+    "corpo_obrigatorio": [
+      "destinatario",
+      "emitente",
+      "itens"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/nfe/gerar": {
+    "corpo_obrigatorio": [
+      "destinatario",
+      "emitente",
+      "itens"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/NfeGeradaOut"
+  },
+  "POST /v1/nfe/inutilizacao": {
+    "corpo_obrigatorio": [
+      "ano",
+      "justificativa",
+      "numero_final",
+      "numero_inicial",
+      "serie",
+      "uf"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/InutilizacaoOut"
+  },
+  "POST /v1/nfe/recibos/{recibo}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "recibo",
+        "path",
+        true
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ResultadoReciboOut"
+  },
+  "POST /v1/nfe/{chave}/cancelar": {
+    "corpo_obrigatorio": [
+      "justificativa"
+    ],
+    "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__nfe_eventos__EventoOut"
+  },
+  "POST /v1/nfe/{chave}/carta-correcao": {
+    "corpo_obrigatorio": [
+      "correcao"
+    ],
+    "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__nfe_eventos__EventoOut"
+  },
+  "POST /v1/nfe/{chave}/eventos-rtc": {
+    "corpo_obrigatorio": [
+      "tipo"
+    ],
+    "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoRTCOut"
+  },
+  "POST /v1/nfe/{chave}/manifestar": {
+    "corpo_obrigatorio": [
+      "tipo"
+    ],
+    "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ManifestacaoOut"
+  },
+  "POST /v1/nfe/{chave}/reconciliar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ReconciliacaoOut"
+  },
+  "POST /v1/representacoes": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "formato",
+        "query",
+        false
+      ],
+      [
+        "volumes",
+        "query",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/tax/simular": {
+    "corpo_obrigatorio": [
+      "valor_servico"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/app__tax__schemas__SimulacaoOut"
+  },
+  "POST /v1/tenants": {
+    "corpo_obrigatorio": [
+      "nome",
+      "slug"
+    ],
+    "parametros": [
+      [
+        "X-Admin-Token",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/TenantCriadoOut"
+  },
+  "POST /v1/transportes/cte": {
+    "corpo_obrigatorio": [
+      "chaves_documentos",
+      "data_emissao",
+      "destinatario",
+      "emitente",
+      "papel_tomador",
+      "peso",
+      "produto",
+      "rntrc",
+      "serie",
+      "valor_total"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/transportes/cte/emitir": {
+    "corpo_obrigatorio": [
+      "chave",
+      "chaves_documentos",
+      "data_emissao",
+      "destinatario",
+      "emitente",
+      "numero",
+      "papel_tomador",
+      "peso",
+      "produto",
+      "rntrc",
+      "serie",
+      "valor_total"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/DocumentoEmitidoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/cancelar": {
+    "corpo_obrigatorio": [
+      "justificativa"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/carta-correcao": {
+    "corpo_obrigatorio": [
+      "correcoes"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/mdfe": {
+    "corpo_obrigatorio": [
+      "data_emissao",
+      "descargas",
+      "emitente",
+      "municipios_carregamento",
+      "peso",
+      "serie",
+      "uf_fim",
+      "uf_inicio",
+      "valor_carga"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/transportes/mdfe/emitir": {
+    "corpo_obrigatorio": [
+      "chave",
+      "data_emissao",
+      "descargas",
+      "emitente",
+      "municipios_carregamento",
+      "numero",
+      "peso",
+      "serie",
+      "uf_fim",
+      "uf_inicio",
+      "valor_carga"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/DocumentoEmitidoOut"
+  },
+  "POST /v1/tributario/calcular": {
+    "corpo_obrigatorio": [
+      "aliquota",
+      "base",
+      "tributo"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/CalculoOut"
+  },
+  "POST /v1/tributario/simular": {
+    "corpo_obrigatorio": [
+      "itens",
+      "tributos"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__tributario__SimulacaoOut"
+  },
+  "PUT /v1/me/config-fiscal": {
+    "corpo_obrigatorio": [
+      "municipio_ibge"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/TenantFiscalConfigOut"
+  }
+}

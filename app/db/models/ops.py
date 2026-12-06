@@ -55,6 +55,10 @@ class WebhookDelivery(Base, MixinId, MixinTimestamps):
     )
 
     tipo_evento: Mapped[str] = mapped_column(String(60), nullable=False)
+
+    #: Chave canônica do fato (`<familia>:<chave>:<tipo_evento>:<desfecho>`). É o que impede a
+    #: mesma nota/evento virar duas entregas quando o emissor tabela (ou reenvia) a notificação.
+    chave_evento: Mapped[str | None] = mapped_column(String(160))
     url_destino: Mapped[str] = mapped_column(String(500), nullable=False)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
 
@@ -76,6 +80,9 @@ class WebhookDelivery(Base, MixinId, MixinTimestamps):
     entregue_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "chave_evento", name="uq_webhook_deliveries_tenant_chave_evento"
+        ),
         Index("ix_webhook_deliveries_tenant_status", "tenant_id", "status"),
         Index("ix_webhook_deliveries_pendentes", "status", "proxima_tentativa"),
     )

@@ -2,22 +2,24 @@
 
 Cliente tipado da API do `open_notas_br`. Cobre **apenas as rotas que existem**.
 
-## Por que alguns métodos não existem aqui
+## Cobertura
 
-Não há `emitirNfce`, `cartaCorrecao`, `inutilizar` nem `manifestar` porque **não há endpoint** para eles.
-Um método que sempre lança erro só transfere a mentira para o autocomplete: o dev descobre em runtime o
-que deveria descobrir lendo o contrato.
+O cliente cobre as famílias que o motor expõe hoje para integração: **NF-e (55)**, **NFC-e (65)**,
+**CT-e (57) e MDF-e (58)**, NFS-e nacional, tabelas fiscais e catálogo de erros.
 
-O que falta está declarado em [`docs/integrations/dz23.md`](../../docs/integrations/dz23.md), com o código
-de erro que o ERP deve tratar **se** a rota existir um dia:
+`tests/test_cliente_typescript.py` compara este cliente com o `openapi.json`: rota nova em
+`/v1/nfe`, `/v1/nfce` ou `/v1/transportes` sem método correspondente **reprova o build**, e método
+que aponta para rota inexistente também.
 
-| Pedido | Situação | Código |
-|---|---|---|
-| NFC-e (modelo 65) | sem rota | `NFCE_NAO_SUPORTADA` |
-| Transmitir NF-e/CT-e/MDF-e | sem rota | `TRANSMISSAO_NAO_DISPONIVEL` |
-| Contingência | sem rota | `CONTINGENCIA_NAO_SUPORTADA` |
-| Emitir por procuração | sem rota | `REPRESENTACAO_BLOQUEADA` |
-| NF-e com IBS/CBS | geração recusa | `NFE_REFORMA_SEM_FONTE` |
+Ainda sem método: `/v1/admin/*`, `/v1/apuracoes/*`, `/v1/fretes/*` e `/v1/tenants` — operação e
+back-office, não integração de emitente.
+
+## Honestidade de contrato
+
+Nenhum método aqui "sempre lança erro". Se a rota existe, o método existe e faz a chamada; se não
+existe, não há método — quem integra descobre lendo o contrato, não em runtime. O modo de contingência
+que ainda não tem transmissão (`tpEmis=9` para NFC-e) aparece como limite explícito na docstring do
+método que o recebe, não como stub.
 
 ## Uso
 
@@ -94,6 +96,51 @@ if (nota.autorizada) {
 | `reconciliarNfe(chave, uf)` | `POST /v1/nfe/{chave}/reconciliar` | resolver documento em `SEM_CONF` **antes** de reenviar |
 | `consultarReciboNfe(recibo, uf)` | `POST /v1/nfe/recibos/{recibo}` | desfecho do lote assíncrono (`105`) |
 | `danfeNfe(chave)` | `GET /v1/nfe/{chave}/danfe` | PDF do DANFE; só documento autorizado |
+
+## NFC-e (modelo 65)
+
+A NFC-e transmite de verdade. Ela exige duas URLs públicas no pedido (`url_qrcode`, `url_consulta`) e
+`tipo_emissao: "9"` pede `assinatura_qrcode` (contingência offline, ainda **sem** transmissão).
+
+```ts
+const nfce = await cliente.emitirNfce(pedidoNfce, "pdv-8842");
+if (!nfce.autorizada) {
+  // 504 do autorizador: consultar a chave antes de repetir
+  await cliente.reconciliarNfce(nfce.chave, "GO");
+}
+```
+
+| Método | Rota | Quando usar |
+|---|---|---|
+| `gerarNfce(pedido)` | `POST /v1/nfce/gerar` | XML assinado **sem** transmitir |
+| `emitirNfce(pedido, chave)` | `POST /v1/nfce/emitir` | transmitir; a mesma chave devolve o mesmo documento |
+| `consultarSituacaoNfce(chave, uf)` | `GET /v1/nfce/{chave}/situacao` | o que a SEFAZ diz (não altera nada) |
+| `reconciliarNfce(chave, uf)` | `POST /v1/nfce/{chave}/reconciliar` | resolver documento sem confirmação |
+| `enfileirarCancelamentoNfce(chave, justificativa)` | `POST /v1/nfce/{chave}/cancelamento` | registra a **intenção** local |
+| `consultarCancelamentoNfce(chave)` | `GET /v1/nfce/{chave}/cancelamento` | estado da intenção |
+| `simularCancelamentoNfce(chave, cstat, motivo?)` | `POST /v1/nfce/{chave}/cancelamento/simular` | retorno sintético — **não** é cancelamento fiscal |
+| `regularizarNfce(chave, uf)` | `POST /v1/nfce/{chave}/regularizacao` | enfileira regularização de NFC-e offline |
+| `consultarRegularizacaoNfce(chave)` | `GET /v1/nfce/{chave}/regularizacao` | estado da fila local |
+| `simularRegularizacaoNfce(chave, cstat, motivo?)` | `POST /v1/nfce/{chave}/regularizacao/simular` | retorno sintético |
+
+`CancelamentoNfce` e `RegularizacaoNfce` carregam `simulada` e `autorizada`: os dois campos existem
+para impedir que simulação seja lida como autorização.
+
+## CT-e (57) e MDF-e (58)
+
+| Método | Rota | Quando usar |
+|---|---|---|
+| `gerarCte(pedido)` | `POST /v1/transportes/cte` | DACTE em PDF, sem transmitir |
+| `gerarMdfe(pedido)` | `POST /v1/transportes/mdfe` | DAMDFE em PDF, sem transmitir |
+| `emitirCte(pedido)` | `POST /v1/transportes/cte/emitir` | transmitir o CT-e (`CTeTransmissaoIn`) |
+| `emitirMdfe(pedido)` | `POST /v1/transportes/mdfe/emitir` | transmitir o MDF-e (`MDFeTransmissaoIn`) |
+| `cancelarCte(chave, justificativa, ambiente?)` | `POST /v1/transportes/cte/{chave}/cancelar` | cancelamento do CT-e |
+| `cartaCorrecaoCte(chave, correcoes, ambiente?)` | `POST /v1/transportes/cte/{chave}/carta-correcao` | correções do CT-e |
+| `statusTransporte(documento, uf, ambiente?)` | `GET /v1/transportes/status` | situação do serviço por UF |
+
+O corpo de `emitirCte`/`emitirMdfe`/`gerarCte`/`gerarMdfe` é o schema do OpenAPI
+(`CTeTransmissaoIn`, `MDFeTransmissaoIn`, `CTeIn`, `MDFeIn`). Ele fica como objeto, sem duplicar aqui
+dezenas de campos que mudam com o leiaute.
 
 ### Tratando `AUTORIZADOR_INACESSIVEL` (504)
 

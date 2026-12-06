@@ -220,13 +220,18 @@ class TestContratoDeUso:
             api_key_escopos = ("leitura", "emissao")
 
         class CertificadoFalso:
-            pass
+            # O certificado real sempre identifica CNPJ; o dublê também precisa, senão a
+            # checagem de titularidade da rota barra antes do caminho de transporte.
+            cnpj = "11222333000181"
 
         async def ativo(*_a, **_k):
             return CertificadoFalso()
 
+        class CertificadoAberto:
+            cnpj = "11222333000181"
+
         async def abrir(*_a, **_k):
-            return object()
+            return CertificadoAberto()
 
         monkeypatch.setattr(nfe_emissao.certificados, "ativo", ativo)
         monkeypatch.setattr(nfe_emissao.certificados, "abrir_para_uso", abrir)

@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.idempotencia import travar
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.nfe.evento import (
     TP_CANCELAMENTO,
@@ -140,6 +141,10 @@ async def registrar(
     if not documento.protocolo:
         raise DocumentoNaoAutorizado(chave)
 
+    # Duas chamadas simultâneas leem o mesmo `max(sequencia)` e calculam a mesma sequência; o UNIQUE
+    # evita duplicata, mas o segundo chamador leva 500. Serializa por (chave, tipo) antes de ler.
+    await travar(sessao, tenant_id, f"evento:{chave}:{tipo}")
+
     proxima = (
         (
             await sessao.execute(
@@ -180,9 +185,18 @@ async def registrar(
     desfecho = next(
         (item for item in resultado.eventos if item.chave == chave and item.tp_evento == tipo), None
     )
-    cstat = desfecho.cstat if desfecho else resultado.cstat
-    motivo = desfecho.motivo if desfecho else resultado.motivo
-    protocolo = desfecho.protocolo if desfecho else None
+    if desfecho is None:
+        # O cStat do lote não prova que este evento foi registrado. Sem o
+        # retEvento correspondente não existe protocolo, sequência ou prova
+        # suficiente para persistir sucesso fiscal.
+        raise EventoRecusado(
+            resultado.cstat,
+            "retorno sem retEvento correspondente ao evento solicitado",
+        )
+
+    cstat = desfecho.cstat
+    motivo = desfecho.motivo
+    protocolo = desfecho.protocolo
 
     if cstat not in CSTAT_SUCESSO | CSTAT_JA_REGISTRADO:
         raise EventoRecusado(cstat, motivo)
@@ -191,14 +205,12 @@ async def registrar(
         tenant_id=tenant_id,
         fiscal_document_id=documento.id,
         tipo_evento=tipo,
-        sequencia=proxima if desfecho else 0,
+        sequencia=proxima,
         cstat=cstat,
         motivo=motivo,
         protocolo_evento=protocolo,
         xml_evento=assinado.decode("utf-8"),
-        proc_evento=(
-            desfecho.evento_xml.decode("utf-8") if desfecho and desfecho.evento_xml else None
-        ),
+        proc_evento=(desfecho.evento_xml.decode("utf-8") if desfecho.evento_xml else None),
     )
     sessao.add(registro)
 
@@ -215,7 +227,7 @@ async def registrar(
         cstat=cstat,
         motivo=motivo,
         protocolo=protocolo,
-        proc_evento=desfecho.evento_xml if desfecho else None,
+        proc_evento=desfecho.evento_xml,
         ja_estava_registrado=cstat in CSTAT_JA_REGISTRADO,
     )
 

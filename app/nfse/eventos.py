@@ -25,6 +25,7 @@ O schema não expressa essas regras.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Any
@@ -161,7 +162,11 @@ async def registrar(
         )
 
     try:
-        resposta = cliente.registrar_evento(chave, assinado, operacao=f"evento {codigo}")
+        # `registrar_evento` é httpx síncrono: em thread separada o loop do worker segue
+        # atendendo as outras requisições durante o round-trip com a SEFIN.
+        resposta = await asyncio.to_thread(
+            cliente.registrar_evento, chave, assinado, operacao=f"evento {codigo}"
+        )
     except ErroSefin as erro:
         await _registrar_falha(sessao, tenant, invoice, documento, codigo, erro)
         raise

@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.idempotencia import travar
 from app.db.models.invoice import DfeControle, DfeDocumento
 from app.nfe.dfe import ResultadoDistDFe, lacunas
 
@@ -94,6 +95,10 @@ async def guardar(
     resultado: ResultadoDistDFe,
 ) -> ResumoPersistencia:
     """Grava os documentos do lote e atualiza o controle — idempotente por NSU."""
+    # Duas consultas simultâneas do mesmo intervalo não veem a linha uma da outra (READ COMMITTED) e
+    # colidem na unicidade ao inserir o mesmo NSU. Serializa por tenant, como a emissão faz com a
+    # Idempotency-Key; a trava é liberada no commit/rollback de quem chamou.
+    await travar(db, tenant_id, "dfe:consulta")
     controle = await controle_do_tenant(db, tenant_id)
     recebidos = tuple(documento.nsu for documento in resultado.documentos)
 

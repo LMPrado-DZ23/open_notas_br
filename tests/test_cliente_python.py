@@ -469,3 +469,126 @@ class TestTransporteUrllib:
         transporte = TransporteFalso(corpo=b"nao-e-json")
         with pytest.raises(ErroDeRede, match="JSON"):
             _cliente(transporte).status_nfe("GO")
+
+
+class TestReciboNfce:
+    """Rotas de recibo NFC-e: existem no cliente e apontam para o caminho certo."""
+
+    CHAVE = "1" * 44
+
+    def test_enfileirar_manda_o_recibo(self) -> None:
+        transporte = TransporteFalso(corpo={"chave": "1" * 44})
+        _cliente(transporte).enfileirar_recibo_nfce(self.CHAVE, "123")
+
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith(f"/v1/nfce/{self.CHAVE}/recibo")
+
+    def test_consultar_usa_get(self) -> None:
+        transporte = TransporteFalso(corpo={"chave": "1" * 44})
+        _cliente(transporte).consultar_recibo_nfce(self.CHAVE)
+
+        assert transporte.ultima["metodo"] == "GET"
+        assert transporte.ultima["url"].endswith(f"/v1/nfce/{self.CHAVE}/recibo")
+
+    def test_simular_manda_cstat(self) -> None:
+        transporte = TransporteFalso(corpo={"status": "simulated_processed"})
+        _cliente(transporte).simular_recibo_nfce(self.CHAVE, "104", "ok")
+
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith(f"/v1/nfce/{self.CHAVE}/recibo/simular")
+        assert b"104" in transporte.ultima["corpo"]
+
+
+class TestNfceETransportes:
+    """Metodos novos do SDK: cada um dispara a rota certa, sem rede."""
+
+    CHAVE = "1" * 44
+
+    def test_gerar_nfce(self) -> None:
+        transporte = TransporteFalso(corpo={"chave": self.CHAVE})
+        _cliente(transporte).gerar_nfce({"itens": []})
+        assert transporte.ultima["url"].endswith("/v1/nfce/gerar")
+
+    def test_emitir_nfce_manda_idempotency(self) -> None:
+        transporte = TransporteFalso(corpo={"chave": self.CHAVE})
+        _cliente(transporte).emitir_nfce({"itens": []}, "idem-1")
+        assert transporte.ultima["url"].endswith("/v1/nfce/emitir")
+        assert "idem-1" in transporte.ultima["cabecalhos"].get("Idempotency-Key", "")
+
+    def test_situacao_e_reconciliacao_nfce(self) -> None:
+        transporte = TransporteFalso(corpo={"cstat": "100"})
+        cliente = _cliente(transporte)
+        cliente.situacao_nfce(self.CHAVE, "SP")
+        assert self.CHAVE in transporte.ultima["url"]
+        cliente.reconciliar_nfce(self.CHAVE, "SP")
+        assert "reconciliar" in transporte.ultima["url"]
+
+    def test_cancelamento_nfce(self) -> None:
+        transporte = TransporteFalso(corpo={"status": "pending"})
+        cliente = _cliente(transporte)
+        cliente.enfileirar_cancelamento_nfce(self.CHAVE, "erro de digitacao no pedido")
+        assert transporte.ultima["url"].endswith(f"/v1/nfce/{self.CHAVE}/cancelamento")
+        cliente.consultar_cancelamento_nfce(self.CHAVE)
+        assert transporte.ultima["metodo"] == "GET"
+        cliente.simular_cancelamento_nfce(self.CHAVE, "135", "ok")
+        assert transporte.ultima["url"].endswith("/cancelamento/simular")
+
+    def test_regularizacao_nfce(self) -> None:
+        transporte = TransporteFalso(corpo={"status": "pending"})
+        cliente = _cliente(transporte)
+        cliente.regularizar_nfce(self.CHAVE, "SP")
+        assert "regularizacao" in transporte.ultima["url"]
+        cliente.consultar_regularizacao_nfce(self.CHAVE)
+        assert transporte.ultima["metodo"] == "GET"
+        cliente.simular_regularizacao_nfce(self.CHAVE, "135", "ok")
+        assert transporte.ultima["url"].endswith("/regularizacao/simular")
+
+    def test_gerar_e_emitir_cte(self) -> None:
+        transporte = TransporteFalso(corpo=b"%PDF-1.4 dacte")
+        cliente = _cliente(transporte)
+        assert cliente.gerar_cte({"emitente": {"uf": "SP"}}).startswith(b"%PDF")
+        assert transporte.ultima["url"].endswith("/v1/transportes/cte")
+        transporte.corpo = {"chave": self.CHAVE}
+        cliente.emitir_cte({"chave": self.CHAVE})
+        assert transporte.ultima["url"].endswith("/v1/transportes/cte/emitir")
+
+    def test_gerar_e_emitir_mdfe(self) -> None:
+        transporte = TransporteFalso(corpo=b"%PDF-1.4 damdfe")
+        cliente = _cliente(transporte)
+        assert cliente.gerar_mdfe({"emitente": {"uf": "SP"}}).startswith(b"%PDF")
+        assert transporte.ultima["url"].endswith("/v1/transportes/mdfe")
+        transporte.corpo = {"chave": self.CHAVE}
+        cliente.emitir_mdfe({"chave": self.CHAVE})
+        assert transporte.ultima["url"].endswith("/v1/transportes/mdfe/emitir")
+
+    def test_cancelar_e_corrigir_cte(self) -> None:
+        transporte = TransporteFalso(corpo={"status": "ok"})
+        cliente = _cliente(transporte)
+        cliente.cancelar_cte(self.CHAVE, "motivo com tamanho suficiente")
+        assert transporte.ultima["url"].endswith(f"/v1/transportes/cte/{self.CHAVE}/cancelar")
+        cliente.carta_correcao_cte(self.CHAVE, "correcao com tamanho suficiente")
+        assert transporte.ultima["url"].endswith(f"/v1/transportes/cte/{self.CHAVE}/carta-correcao")
+
+    def test_emitir_nfce_sem_idempotency_recusa(self) -> None:
+        transporte = TransporteFalso(corpo={})
+        with pytest.raises(ValueError, match="idempotency_key"):
+            _cliente(transporte).emitir_nfce({"itens": []}, "")
+
+    def test_pdf_ausente_vira_erro_de_rede(self) -> None:
+        transporte = TransporteFalso(corpo={"chave": self.CHAVE})
+        cliente = _cliente(transporte)
+        with pytest.raises(ErroDeRede):
+            cliente.gerar_cte({"emitente": {"uf": "SP"}})
+        with pytest.raises(ErroDeRede):
+            cliente.gerar_mdfe({"emitente": {"uf": "SP"}})
+
+    def test_consultar_transporte(self) -> None:
+        transporte = TransporteFalso(corpo={"cstat": "100"})
+        _cliente(transporte).consultar_transporte("cte", self.CHAVE, "SP")
+        assert "/v1/transportes/consulta" in transporte.ultima["url"]
+        assert "documento=cte" in transporte.ultima["url"]
+
+    def test_status_transporte(self) -> None:
+        transporte = TransporteFalso(corpo={"cstat": "100"})
+        _cliente(transporte).status_transporte("cte", "SP")
+        assert "/v1/transportes/status" in transporte.ultima["url"]

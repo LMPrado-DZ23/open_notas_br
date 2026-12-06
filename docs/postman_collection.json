@@ -1079,6 +1079,36 @@
           }
         },
         {
+          "name": "Consulta a DPS persistida e conclui a emissão travada em PROCESSANDO",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/emissoes/{invoice_id}/reconciliar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "emissoes",
+                "{invoice_id}",
+                "reconciliar"
+              ]
+            },
+            "description": "Fecha a fatura que ficou em `PROCESSANDO` depois de um timeout ambíguo.\n\nA DPS foi enviada e a SEFAZ pode tê-la processado: aqui se pergunta pelo `id_dps` gravado no\nevento, em vez de reenviar às cegas. Se a nota existe, ela é persistida; se não, a fatura\ncontinua `PROCESSANDO` e o desfecho é o mesmo estado de antes."
+          }
+        },
+        {
           "name": "Representação impressa do documento (DANFE simplificado, DANFSe)",
           "request": {
             "method": "GET",

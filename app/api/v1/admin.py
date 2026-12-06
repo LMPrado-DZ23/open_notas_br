@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_auth import exigir_chave_admin
+from app.core import auditoria
 from app.db.session import get_session
 from app.worker import dlq as dlq_service
 
@@ -48,6 +49,17 @@ async def reprocessar_dlq(
         item = await dlq_service.preparar_replay(db, tenant_id=tenant_id, item_id=item_id)
     except dlq_service.ErroDLQ as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    # Ação de plataforma atravessa tenant: sem trilha persistida, "quem reprocessou" só existe em log,
+    # que rotaciona. A tabela de auditoria é append-only por trigger — é o lugar certo.
+    await auditoria.registrar(
+        db,
+        acao="dlq.replay",
+        recurso_tipo="dlq_item",
+        recurso_id=str(item.id),
+        tenant_id=tenant_id,
+        ator="admin",
+        resultado=str(item.status),
+    )
     await db.commit()
     return {
         "id": str(item.id),
@@ -80,6 +92,17 @@ async def revogar_chave_do_tenant(
 
     try:
         await tenant_service.revogar_chave(db, tenant_id)
+        # Revogar credencial é ação sensível: a trilha diz quando e para qual tenant, e sobrevive
+        # ao tenant (FK com ON DELETE SET NULL).
+        await auditoria.registrar(
+            db,
+            acao="tenant.revogar_chave",
+            recurso_tipo="tenant",
+            recurso_id=str(tenant_id),
+            tenant_id=tenant_id,
+            ator="admin",
+            resultado="revogada",
+        )
         await db.commit()
     except tenant_service.ErroDeTenant as exc:
         await db.rollback()

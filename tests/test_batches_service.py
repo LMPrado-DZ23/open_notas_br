@@ -58,9 +58,38 @@ class SessaoFalsa:
     async def rollback(self) -> None:
         self.rollbacks += 1
 
-    async def execute(self, consulta: object) -> ResultadoFalso:
+    async def execute(self, consulta: object, *args, **kwargs) -> ResultadoFalso:
+        # A trava por chave (`pg_try_advisory_xact_lock`) chama `execute` com parâmetros e não
+        # consome a fila de resultados.
+        if args or kwargs:
+            return ResultadoTrava()
         self.executadas.append(consulta)
         return ResultadoFalso(self._existente)
+
+    def begin_nested(self) -> SavepointFalso:
+        return SavepointFalso(self)
+
+
+class ResultadoTrava:
+    """Trava adquirida: `scalar_one_or_none()` devolve True."""
+
+    def scalar_one_or_none(self) -> bool:
+        return True
+
+
+class SavepointFalso:
+    """SAVEPOINT por linha: o rollback conta, mas não derruba o resto da transação."""
+
+    def __init__(self, sessao: SessaoFalsa) -> None:
+        self._sessao = sessao
+
+    async def __aenter__(self) -> SavepointFalso:
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb) -> bool:
+        if exc_type is not None:
+            self._sessao.rollbacks += 1
+        return False
 
 
 def _job() -> BatchJob:
@@ -218,21 +247,22 @@ class TestProcessarLinha:
         assert desfecho["chave"] == documento.chave
         assert sessao.adicionados, "fatura nova precisa ser adicionada à sessão"
 
-    async def test_erro_na_linha_faz_rollback_e_registra(self) -> None:
-        sessao = SessaoFalsa(existente=None)
+    async def test_erro_na_linha_vira_falha_e_usa_savepoint(self, monkeypatch) -> None:
+        """A falha de uma linha não pode derrubar a transação inteira (nem as linhas anteriores)."""
+        sessao = SessaoFalsa()
 
-        async def emitir(*a, **k):
+        async def explode(*a, **k):
             raise RuntimeError("SEFIN recusou")
 
-        emissao = SimpleNamespace(emitir=emitir)
+        monkeypatch.setattr(service, "_processar_linha", explode)
+        job = _job()
 
-        desfecho = await service._processar_linha(
-            sessao, TENANT, _linha(1), emissao_service=emissao, adapter=None
-        )
+        processado = await service.processar(sessao, job, _lote(_linha(1)), TENANT)
 
-        assert desfecho["status"] == "falhou"
-        assert "SEFIN recusou" in desfecho["erro"]
-        assert sessao.rollbacks == 1
+        assert processado.relatorio[0]["status"] == "falhou"
+        assert "SEFIN recusou" in processado.relatorio[0]["erro"]
+        assert sessao.rollbacks == 1, "o SAVEPOINT da linha deve ser desfeito"
+        assert processado.status is StatusLote.PARCIAL
 
 
 class TestConsultas:

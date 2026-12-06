@@ -374,6 +374,56 @@ async def consultar_emissao(
     )
 
 
+@router.post(
+    "/emissoes/{invoice_id}/reconciliar",
+    response_model=EmissaoDetalheOut,
+    summary="Consulta a DPS persistida e conclui a emissão travada em PROCESSANDO",
+    responses={
+        409: {"description": "Fatura em outro estado ou sem o identificador da DPS"},
+        422: {"description": "Sem certificado ativo ou configuração fiscal para o ambiente"},
+    },
+)
+async def reconciliar_emissao(
+    invoice_id: uuid.UUID,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> EmissaoDetalheOut:
+    """Fecha a fatura que ficou em `PROCESSANDO` depois de um timeout ambíguo.
+
+    A DPS foi enviada e a SEFAZ pode tê-la processado: aqui se pergunta pelo `id_dps` gravado no
+    evento, em vez de reenviar às cegas. Se a nota existe, ela é persistida; se não, a fatura
+    continua `PROCESSANDO` e o desfecho é o mesmo estado de antes.
+    """
+    resultado = await db.execute(
+        select(Invoice).where(Invoice.tenant_id == tenant.id, Invoice.id == invoice_id)
+    )
+    invoice = resultado.scalar_one_or_none()
+    if invoice is None:
+        raise HTTPException(status_code=404, detail="emissão não encontrada")
+
+    adaptador = SefinMockAdapter(invoice.ambiente) if settings.nfse_adapter == "mock" else None
+    try:
+        invoice = await emissao_service.reconciliar_emissao(
+            db, tenant=tenant, invoice_id=invoice_id, adapter=adaptador, settings=settings
+        )
+        await db.commit()
+        await db.refresh(invoice)
+    except emissao_service.ReconciliacaoInvalida as exc:
+        await db.rollback()
+        raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
+    except (emissao_service.CertificadoAusente, emissao_service.ConfiguracaoFiscalAusente) as exc:
+        await db.rollback()
+        raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
+
+    documento = await _documento_da_fatura(db, invoice)
+    base = _emissao_out(invoice, documento, ja_existia=False)
+    return EmissaoDetalheOut(
+        **base.model_dump(),
+        xml_autorizado=documento.xml_autorizado if documento else None,
+    )
+
+
 @router.get(
     "/emissoes",
     response_model=list[EmissaoOut],

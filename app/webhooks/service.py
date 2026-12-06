@@ -14,12 +14,15 @@ Regras que o código garante:
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import Cofre, aad_do_tenant
@@ -39,6 +42,47 @@ TIMEOUT_ENTREGA_SEGUNDOS = 10.0
 
 class ErroWebhook(Exception):
     """Falha ao configurar ou entregar webhook."""
+
+
+#: Hosts e sufixos que nunca são destino legítimo de webhook de cliente.
+_HOSTS_INTERNOS = frozenset({"localhost", "localhost.localdomain"})
+_SUFIXOS_INTERNOS = (".local", ".internal", ".localhost", ".home.arpa")
+
+
+def validar_destino(url: str) -> str:
+    """Recusa destino interno: SSRF por URL de webhook é o servidor postando onde o cliente mandar.
+
+    Bloqueia esquema não-HTTP, host interno por nome e endereço IP literal privado, loopback,
+    link-local (inclui `169.254.169.254`, o metadata de nuvem), reservado, multicast ou
+    não especificado. Nome DNS que resolve para IP privado ainda passa: resolver aqui não protege
+    contra rebinding — a defesa definitiva é resolver e fixar o IP na conexão, que o `httpx`
+    não expõe de forma limpa. Risco residual declarado no `SECURITY.md`.
+    """
+    partes = urlsplit(url)
+    if partes.scheme not in {"http", "https"}:
+        raise ErroWebhook("URL de webhook deve começar com http:// ou https://")
+    if not partes.hostname:
+        raise ErroWebhook("URL de webhook sem host")
+
+    host = partes.hostname.strip("[]").lower()
+    if host in _HOSTS_INTERNOS or host.endswith(_SUFIXOS_INTERNOS):
+        raise ErroWebhook("destino de webhook não pode apontar para host interno")
+
+    try:
+        endereco = ipaddress.ip_address(host)
+    except ValueError:
+        return url
+
+    if (
+        endereco.is_private
+        or endereco.is_loopback
+        or endereco.is_link_local
+        or endereco.is_reserved
+        or endereco.is_multicast
+        or endereco.is_unspecified
+    ):
+        raise ErroWebhook(f"destino de webhook não pode apontar para endereço interno ({endereco})")
+    return url
 
 
 def _agora() -> datetime:
@@ -85,6 +129,7 @@ async def configurar_endpoint(
     """
     if not url.startswith(("https://", "http://")):
         raise ErroWebhook("URL de webhook deve começar com http:// ou https://")
+    url = validar_destino(url)
 
     cofre = _cofre()
     tenant.webhook_url = url
@@ -124,9 +169,37 @@ async def enfileirar(
         logger.info("webhook_sem_endpoint", extra={"tenant_id": str(tenant.id)})
         return None
 
+    chave_evento = _chave_do_evento(tipo_evento, payload)
+    if chave_evento is not None:
+        # `ON CONFLICT DO NOTHING`: o mesmo fato não vira duas entregas. Se já existe, devolve a
+        # linha existente — o chamador continua tendo o objeto, e o cliente não recebe duplicata.
+        await sessao.execute(
+            insert(WebhookDelivery)
+            .values(
+                tenant_id=tenant.id,
+                tipo_evento=tipo_evento,
+                chave_evento=chave_evento,
+                url_destino=destino,
+                payload=payload,
+                status=StatusWebhook.PENDENTE,
+                tentativas=0,
+                proxima_tentativa=_agora(),
+            )
+            .on_conflict_do_nothing(index_elements=["tenant_id", "chave_evento"])
+        )
+        existente = await sessao.scalar(
+            select(WebhookDelivery).where(
+                WebhookDelivery.tenant_id == tenant.id,
+                WebhookDelivery.chave_evento == chave_evento,
+            )
+        )
+        assert existente is not None, "entrega deveria existir depois do conflito"
+        return existente
+
     entrega = WebhookDelivery(
         tenant_id=tenant.id,
         tipo_evento=tipo_evento,
+        chave_evento=chave_evento,
         url_destino=destino,
         payload=payload,
         status=StatusWebhook.PENDENTE,
@@ -136,6 +209,20 @@ async def enfileirar(
     sessao.add(entrega)
     await sessao.flush()
     return entrega
+
+
+def _chave_do_evento(tipo_evento: str, payload: dict[str, Any]) -> str | None:
+    """Chave canônica do fato para deduplicar entrega.
+
+    Formato decidido na auditoria (D16): `<familia>:<chave>:<tipo_evento>:<desfecho>`.
+    Sem `chave` no payload não há identidade fiscal suficiente; nesse caso não deduplica.
+    """
+    chave = str(payload.get("chave") or "").strip()
+    if not chave:
+        return None
+    familia = tipo_evento.split(".")[0] or "evento"
+    desfecho = str(payload.get("cstat") or tipo_evento.split(".")[-1] or "").strip()
+    return f"{familia}:{chave}:{tipo_evento}:{desfecho}"[:160]
 
 
 async def entregar(
@@ -151,6 +238,17 @@ async def entregar(
         entrega.status = StatusWebhook.FALHOU
         entrega.ultimo_erro = "tenant da entrega não existe"
         await sessao.flush()
+        return entrega
+
+    # Revalida na entrega: linha antiga (gravada antes desta regra) não pode virar SSRF por replay.
+    try:
+        validar_destino(entrega.url_destino)
+    except ErroWebhook as exc:
+        entrega.status = StatusWebhook.FALHOU
+        entrega.ultimo_erro = str(exc)[:500]
+        entrega.proxima_tentativa = None
+        await sessao.flush()
+        logger.error("webhook_destino_interno", extra={"entrega_id": str(entrega.id)})
         return entrega
 
     try:
