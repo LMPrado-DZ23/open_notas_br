@@ -5,14 +5,31 @@ anterior gravou `Testes coletados: 0` num projeto com 1068 testes porque o regex
 casou e o script seguiu em frente. Um painel que se diz derivado não pode inventar zero
 em silêncio.
 
+Por que este arquivo mudou (2026-12-06)
+---------------------------------------
+O painel "voltava para o antigo" por dois motivos, e o segundo era o pior:
+
+1. ninguém rodava a geração, e nada no gate reclamava — os números ficaram em 61 rotas e 2.541
+   testes enquanto o projeto já tinha 113 rotas e 4.281 testes;
+2. as seções "Lacunas do documento v10.0", "Fatias do plano original" e "Bloqueios externos" eram
+   **texto literal** dentro de `montar()`, congelado em 27/11. Mesmo regerado, o painel continuaria
+   dizendo "Admin auth — chave estática (ADR 0001)", "F9.5 Contingência ⬜" e "NFS-e multi-prefeitura
+   bloqueado" — coisas que o código já superou há semanas.
+
+Texto congelado dentro de um gerador é documento disfarçado de medição. As seções que descrevem
+**julgamento** (o que falta, o que está bloqueado) passam a viver nas fontes que já são geradas e
+conferidas no gate — `docs/ESTADO.md`, `docs/MATRIZ-CAPACIDADES.md`, `docs/RASTREABILIDADE.md`,
+`docs/DEPENDENCIAS-DO-DONO.md`. Aqui fica só o que se mede, mais o ponteiro para o resto.
+
 Uso:
-    python -m scripts.gerar_painel            # mede e grava
-    python -m scripts.gerar_painel --check    # mede e compara, sem gravar
+    python -m scripts.gerar_painel            # mede tudo (roda a suíte) e grava
+    python -m scripts.gerar_painel --check    # mede só a estrutura e compara (sem rodar a suíte)
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import pathlib
 import re
 import subprocess
@@ -21,6 +38,8 @@ from datetime import date
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
 PAINEL = RAIZ / "docs" / "PAINEL.md"
+MUNICIPIOS = RAIZ / "data" / "ibge_municipios.json"
+UFS = RAIZ / "data" / "ibge_ufs.json"
 
 
 class ErroDeMedicao(Exception):
@@ -61,6 +80,18 @@ def medir_testes() -> int:
         destino.unlink(missing_ok=True)
 
 
+def medir_seed() -> tuple[int, int]:
+    """Municípios e UFs do seed do IBGE, contados do arquivo — não de um número escrito à mão."""
+    try:
+        municipios = json.loads(MUNICIPIOS.read_text(encoding="utf-8"))
+        ufs = json.loads(UFS.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ErroDeMedicao(f"seed do IBGE ilegível: {exc}") from exc
+    if not municipios or not ufs:
+        raise ErroDeMedicao("seed do IBGE vazio")
+    return len(municipios), len(ufs)
+
+
 def medir_estrutura() -> dict[str, int | str]:
     sys.path.insert(0, str(RAIZ))
     import app.db.models  # noqa: F401 - registra as tabelas
@@ -71,15 +102,23 @@ def medir_estrutura() -> dict[str, int | str]:
     migrations = sorted(p.name for p in (RAIZ / "alembic" / "versions").glob("*.py"))
     if not rotas or not migrations:
         raise ErroDeMedicao("rotas ou migrations não medidas")
+    municipios, ufs = medir_seed()
     return {
         "rotas": rotas,
         "tabelas": len(Base.metadata.tables),
         "migrations": len(migrations),
         "head": migrations[-1].split("_")[0],
+        "municipios": municipios,
+        "ufs": ufs,
     }
 
 
-def montar(estrutura: dict[str, int | str], testes: int) -> str:
+def montar(estrutura: dict[str, int | str], testes: int | None) -> str:
+    testes_linha = (
+        f"| Testes aprovados | {testes} |\n"
+        if testes is not None
+        else "| Testes aprovados | ver `docs/ESTADO.md` |\n"
+    )
     return f"""# Painel (vista derivada)
 
 > Gerado por `python -m scripts.gerar_painel` em {date.today().isoformat()}. **Não editar à mão.**
@@ -92,54 +131,66 @@ def montar(estrutura: dict[str, int | str], testes: int) -> str:
 | Rotas | {estrutura["rotas"]} |
 | Tabelas ORM | {estrutura["tabelas"]} |
 | Migrations | {estrutura["migrations"]} (head `{estrutura["head"]}`) |
-| Testes aprovados | {testes} |
-| Municípios no seed | 5571 (IBGE, 27 UFs) |
+{testes_linha}| Municípios no seed | {estrutura["municipios"]} (IBGE, {estrutura["ufs"]} UFs) |
 | Postgres de teste | porta 55434, db `notasbr` |
 
-## Lacunas do documento v10.0
+## Onde está o resto (e por que não está aqui)
 
-Atualizado em 2026-11-27 (auditoria §61). O que mudou desde a primeira versão deste painel está
-marcado na coluna "o que falta" — as células antigas diziam "AUSENTE" para coisas que já existem.
+Este painel já teve tabelas de "lacunas", "fatias do plano" e "bloqueios externos" escritas como
+**texto literal** dentro do gerador. Congeladas em 27/11, continuaram afirmando coisas que o código
+já havia superado — "admin auth por chave estática (ADR 0001)", "contingência ⬜", "NFS-e
+multi-prefeitura bloqueado". Um documento que se diz derivado não pode carregar julgamento escrito à
+mão: ou mede, ou aponta para quem mede.
 
-| # | Lacuna | Estado | O que falta |
-|---|---|---|---|
-| 1 | Drivers NFS-e multi-prefeitura | 🔒 **bloqueado** | contrato, roteamento e fluxo ABRASF testados com transporte **falso**; **não existe cliente SOAP municipal** e nenhum provedor tem URL/leiaute com fonte oficial (§66). Ligar não habilitaria município nenhum |
-| 2 | Modelos município/credencial/webservice + rotas | ✅ | conectividade no cadastro (sem endpoint real por município) |
-| 3 | Transporte SOAP DF-e | 🌗 PARCIAL | transporte testado e status **real** medido (`cStat 107`); **autorização sem rota e sem credenciamento** |
-| 4 | `CalculoAudit` | ✅ | — |
-| 5 | RFC 7807 / circuit / DLQ / rate limit | 🌗 PARCIAL | circuit no fluxo, DLQ de webhook e rate limit **instalado**; falta traces (ADR 0003) |
-| 6 | Hash SHA-256 de XSD | ✅ | substituir pelo ZIP oficial do Portal Nacional |
-| 7 | `Idempotency-Key` por header | ✅ | concorrência e corpo divergente cobertos (§55, §57) |
+| Assunto | Fonte única | Gerador |
+|---|---|---|
+| Estado por documento/capacidade/UF e dependência | `docs/ESTADO.md` | `scripts.gerar_estado.py` |
+| Matriz de três dimensões (implementação, validação, dependência) | `docs/MATRIZ-CAPACIDADES.md` | `scripts.gerar_matriz.py` |
+| Requisito → fonte oficial → código → teste → evidência | `docs/RASTREABILIDADE.md` | `scripts.gerar_rastreabilidade.py` |
+| Cobertura em três eixos (linha/ramo, funcional, fiscal) | `docs/COBERTURA.md` | `scripts.gerar_cobertura.py` |
+| O que depende de decisão ou credencial do proprietário | `docs/DEPENDENCIAS-DO-DONO.md` | manual, por natureza |
+| Decisões de arquitetura e escopo | `docs/DECISOES.md` (ADRs) | manual, por natureza |
 
-## Fatias do plano original (F9)
-
-| Fatia | Estado |
-|---|---|
-| F9.0 Plano canônico | ✅ |
-| F9.1 Cotação Melhor Envio real | ⚠️ bloqueado (OAuth do proprietário) |
-| F9.2 NF-e XML + XSD + assinatura | ✅ |
-| F9.3 SOAP SEFAZ-GO | 🌗 transporte pronto, **sem rota de autorização** |
-| F9.4 Autorização NF-e | 🔒 credenciamento |
-| F9.5 Contingência | ⬜ |
-| F9.6 DANFE do nfeProc | ✅ |
-
-## Estado fiscal por documento
-
-**Movido.** A matriz por documento (geração, XSD, assinatura, transmissão, consulta, eventos,
-contingência, PDF) com o teste ou o motivo de bloqueio em cada célula vive em **`docs/ESTADO.md`**,
-gerado por `python -m scripts.gerar_estado` e conferido no gate.
-
-A tabela que estava aqui ficou vencida: dizia "módulo, sem rota" para CT-e e MDF-e depois de as rotas
-`POST /v1/transportes/cte` e `/mdfe` existirem. Duas fontes de estado divergem; agora há uma só.
-
-## Bloqueios externos
-
-1. `pip-audit` não instalado — **decidido no ADR 0002**, com gatilho (não é pendência esquecida)
-2. OAuth do Melhor Envio (só o proprietário)
-3. Credenciamento NF-e em Goiás
-4. Admin auth — **resolvido no ADR 0001** (chave estática, desligada por padrão)
-5. CSC por UF (NFC-e) e inutilização de CT-e/MDF-e (serviço inexistente no leiaute 4.00)
+Todas as quatro primeiras são conferidas no gate (`--check`): se o código mudar e o documento não,
+o gate reprova. Este painel entrou na mesma lista em 2026-12-06.
 """
+
+
+#: Linhas da baseline que o `--check` confere sem rodar a suíte. A contagem de testes fica de fora:
+#: medi-la exige `pytest` inteiro, e o gate já roda a suíte numa checagem própria.
+_ESTRUTURAIS = (
+    ("Rotas", r"^\| Rotas \| (?P<valor>\d+) \|$"),
+    ("Tabelas ORM", r"^\| Tabelas ORM \| (?P<valor>\d+) \|$"),
+    ("Migrations", r"^\| Migrations \| (?P<valor>\d+) \(head `(?P<head>[0-9A-Za-z]+)`\) \|$"),
+    (
+        "Municípios no seed",
+        r"^\| Municípios no seed \| (?P<valor>\d+) \(IBGE, (?P<ufs>\d+) UFs\) \|$",
+    ),
+)
+
+
+def conferir(conteudo: str, estrutura: dict[str, int | str]) -> str | None:
+    """Divergência encontrada no texto do painel, ou `None` se está em dia."""
+    for nome, padrao in _ESTRUTURAIS:
+        achado = re.search(padrao, conteudo, re.MULTILINE)
+        if achado is None:
+            return f"linha '{nome}' ausente ou em formato desconhecido no painel"
+        if int(achado.group("valor")) != int(estrutura[_chave(nome)]):
+            return f"'{nome}': painel diz {achado.group('valor')}, medido {estrutura[_chave(nome)]}"
+        if nome == "Migrations" and achado.group("head") != estrutura["head"]:
+            return f"head: painel diz {achado.group('head')}, medido {estrutura['head']}"
+        if nome == "Municípios no seed" and int(achado.group("ufs")) != int(estrutura["ufs"]):
+            return f"UFs: painel diz {achado.group('ufs')}, medido {estrutura['ufs']}"
+    return None
+
+
+def _chave(nome: str) -> str:
+    return {
+        "Rotas": "rotas",
+        "Tabelas ORM": "tabelas",
+        "Migrations": "migrations",
+        "Municípios no seed": "municipios",
+    }[nome]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -149,25 +200,25 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         estrutura = medir_estrutura()
-        testes = medir_testes()
+        testes = None if args.check else medir_testes()
     except ErroDeMedicao as exc:
         print(f"erro de medição: {exc}", file=sys.stderr)
         return 2
 
-    conteudo = montar(estrutura, testes)
     if args.check:
         atual = PAINEL.read_text(encoding="utf-8") if PAINEL.is_file() else ""
-        # A data muda à meia-noite; comparar a linha faria o `--check` reprovar sem nenhuma mudança
-        # de medição. O que importa é o conteúdo medido.
-        sem_data = re.compile(
-            r"^> Gerado por `python -m scripts\.gerar_painel` em .*$", re.MULTILINE
-        )
-        if sem_data.sub("", atual) != sem_data.sub("", conteudo):
-            print("painel divergiu do estado medido", file=sys.stderr)
+        divergencia = conferir(atual, estrutura)
+        if divergencia is not None:
+            print(
+                f"painel divergiu do estado medido: {divergencia}\n"
+                "Rode: python -m scripts.gerar_painel",
+                file=sys.stderr,
+            )
             return 1
-        print("painel em dia")
+        print("painel em dia (estrutura)")
         return 0
 
+    conteudo = montar(estrutura, testes)
     PAINEL.parent.mkdir(parents=True, exist_ok=True)
     PAINEL.write_text(conteudo, encoding="utf-8")
     print(
