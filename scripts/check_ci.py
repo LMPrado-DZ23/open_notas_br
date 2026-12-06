@@ -96,6 +96,13 @@ CHECAGENS: tuple[Checagem, ...] = (
         "cobertura em tres eixos",
         [sys.executable, "-m", "scripts.gerar_cobertura", "--check"],
     ),
+    # O painel ficou meses dizendo "61 rotas / 2.541 testes" porque nenhuma checagem olhava para ele:
+    # gerado a mao, envelhece calado. O `--check` confere so a estrutura (rotas, tabelas, migrations,
+    # seed) — a contagem de testes exigiria rodar a suite inteira, e isso a checagem abaixo ja faz.
+    Checagem(
+        "painel em dia",
+        [sys.executable, "-m", "scripts.gerar_painel", "--check"],
+    ),
     # `alembic check` responde "as migrations reproduzem os modelos?". Ficou fora por tempo
     # demais: o drift de defaults e do índice de `frete_credenciais` sobreviveu até a auditoria
     # §24 justamente porque nenhum gate olhava para isso.
