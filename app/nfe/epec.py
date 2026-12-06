@@ -65,6 +65,7 @@ class ResultadoEPEC:
             self.cstat_lote == "128"
             and self.cstat_evento in {"135", "573"}
             and self.tp_evento == TIPO_EVENTO
+            and self.chave is not None
         )
 
 
