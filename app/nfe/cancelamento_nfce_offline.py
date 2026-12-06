@@ -7,16 +7,26 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from lxml import etree
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models.enums import StatusCancelamentoNfce, TipoDocumento
+from app.db.models.enums import AmbienteFiscal, StatusCancelamentoNfce, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.nfce_cancelamento import NfceCancelamento
+from app.nfe.assinatura import ErroAssinatura
 from app.nfe.consulta import modelo_da_chave
-from app.nfe.evento import MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA
-from app.nfe.validacao import ErroValidacaoNFe
+from app.nfe.evento import (
+    MAX_JUSTIFICATIVA,
+    MIN_JUSTIFICATIVA,
+    assinar_evento,
+    cancelamento,
+    montar_env_evento,
+    montar_evento,
+    validar_env_evento,
+)
+from app.nfe.validacao import MAX_XML_BYTES, ErroValidacaoNFe
 
 
 class CancelamentoNfceInvalido(ValueError):
@@ -35,6 +45,10 @@ class ConflitoCancelamento(ValueError):
     """A mesma chave já foi registrada com outra justificativa."""
 
 
+class CertificadoEmitenteDivergente(ValueError):
+    """O certificado ativo não pertence ao emitente do documento autorizado."""
+
+
 ORIGENS_SOLICITACAO = frozenset({"api_key", "usuario", "interno", "legado"})
 
 
@@ -48,6 +62,7 @@ class ResultadoCancelamento:
     cstat: str
     motivo: str | None
     simulada: bool
+    evento_preparado_em: datetime | None = None
     autorizada: bool = False
     protocolo: str | None = None
 
@@ -171,6 +186,7 @@ async def simular_retorno(
         select(NfceCancelamento)
         .where(NfceCancelamento.tenant_id == tenant_id, NfceCancelamento.chave == chave)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if linha is None:
         raise DocumentoNaoEncontrado(chave)
@@ -179,6 +195,91 @@ async def simular_retorno(
     linha.ultimo_motivo = (motivo or "")[:500] or None
     linha.ultima_simulacao_em = datetime.now(UTC)
     linha.simulada = True
+    await sessao.commit()
+    return linha
+
+
+def _cnpj_do_xml_assinado(xml_assinado: str, chave: str) -> str:
+    bruto = xml_assinado.encode("utf-8")
+    if len(bruto) > MAX_XML_BYTES or b"<!DOCTYPE" in bruto.upper():
+        raise CancelamentoNfceInvalido("XML assinado inválido ou acima do limite permitido")
+    try:
+        parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
+        raiz = etree.fromstring(bruto, parser)
+    except (etree.XMLSyntaxError, ValueError) as exc:
+        raise CancelamentoNfceInvalido("XML assinado da NFC-e não pode ser lido") from exc
+    namespaces = {"nfe": "http://www.portalfiscal.inf.br/nfe"}
+    infos = raiz.xpath(".//nfe:infNFe", namespaces=namespaces)
+    if len(infos) != 1 or infos[0].get("Id") != f"NFe{chave}":
+        raise CancelamentoNfceInvalido("XML assinado não corresponde à chave da NFC-e")
+    cnpjs = infos[0].xpath("./nfe:emit/nfe:CNPJ/text()", namespaces=namespaces)
+    if len(cnpjs) != 1 or not re.fullmatch(r"\d{14}", cnpjs[0]):
+        raise CancelamentoNfceInvalido("XML assinado não contém CNPJ válido do emitente")
+    return cnpjs[0]
+
+
+async def preparar_evento(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    chave: str,
+    certificado,
+) -> NfceCancelamento:
+    """Gera e persiste o evento assinado localmente; não abre transporte fiscal."""
+    chave = _validar_chave(chave)
+    linha = await sessao.scalar(
+        select(NfceCancelamento)
+        .where(NfceCancelamento.tenant_id == tenant_id, NfceCancelamento.chave == chave)
+        .with_for_update()
+    )
+    if linha is None:
+        raise DocumentoNaoEncontrado(chave)
+    if linha.xml_evento_preparado is not None:
+        return linha
+
+    documento = await sessao.scalar(
+        select(FiscalDocument)
+        .where(
+            FiscalDocument.tenant_id == tenant_id,
+            FiscalDocument.id == linha.fiscal_document_id,
+            FiscalDocument.tipo_documento == TipoDocumento.NFCE,
+            FiscalDocument.chave == chave,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if documento is None:
+        raise DocumentoNaoEncontrado(chave)
+    if not documento.protocolo or documento.cancelado_em or documento.codigo_status == "CANCELADA":
+        raise DocumentoNaoCancelavel("documento NFC-e sem autorização válida para preparar evento")
+    if not documento.xml_assinado:
+        raise CancelamentoNfceInvalido("documento NFC-e não contém XML assinado")
+
+    cnpj = _cnpj_do_xml_assinado(documento.xml_assinado, chave)
+    if not certificado.cnpj or certificado.cnpj != cnpj:
+        raise CertificadoEmitenteDivergente("certificado ativo não corresponde ao emitente")
+    tp_amb = "1" if documento.ambiente == AmbienteFiscal.PRODUCAO else "2"
+    try:
+        evento = cancelamento(
+            chave=chave,
+            cnpj=cnpj,
+            protocolo=documento.protocolo,
+            justificativa=linha.justificativa,
+            tp_amb=tp_amb,
+            # Artefato local: não registra nem consome sequência no autorizador.
+            sequencia=1,
+        )
+        assinado = assinar_evento(montar_evento(evento), certificado)
+        envelope = montar_env_evento([assinado], id_lote=str(uuid.uuid4().int % 10**15))
+        validar_env_evento(envelope)
+    except (ErroAssinatura, ErroValidacaoNFe) as exc:
+        raise CancelamentoNfceInvalido(
+            "não foi possível preparar o evento de cancelamento"
+        ) from exc
+
+    linha.xml_evento_preparado = envelope.decode("utf-8")
+    linha.evento_preparado_em = datetime.now(UTC)
+    linha.certificado_fingerprint_sha256 = certificado.fingerprint_sha256
     await sessao.commit()
     return linha
 
@@ -194,16 +295,19 @@ def resultado(linha: NfceCancelamento) -> ResultadoCancelamento:
         cstat=linha.ultimo_cstat or "",
         motivo=linha.ultimo_motivo,
         simulada=linha.simulada,
+        evento_preparado_em=linha.evento_preparado_em,
     )
 
 
 __all__ = [
     "CancelamentoNfceInvalido",
+    "CertificadoEmitenteDivergente",
     "ConflitoCancelamento",
     "DocumentoNaoCancelavel",
     "DocumentoNaoEncontrado",
     "enfileirar",
     "obter",
+    "preparar_evento",
     "resultado",
     "simular_retorno",
 ]

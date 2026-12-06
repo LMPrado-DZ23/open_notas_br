@@ -118,6 +118,8 @@ class CancelamentoNfceOut(BaseModel):
     aceito_sinteticamente: bool = False
     autorizada: bool = False
     protocolo: str | None = None
+    evento_preparado: bool = False
+    evento_preparado_em: datetime | None = None
 
 
 class CancelamentoNfceSimuladaIn(BaseModel):
@@ -176,6 +178,8 @@ def _cancelamento_out(linha: cancelamento_nfce_offline.NfceCancelamento) -> Canc
         aceito_sinteticamente=resultado.aceito_sinteticamente,
         autorizada=resultado.autorizada,
         protocolo=resultado.protocolo,
+        evento_preparado=linha.xml_evento_preparado is not None,
+        evento_preparado_em=resultado.evento_preparado_em,
     )
 
 
@@ -608,6 +612,43 @@ async def consultar_cancelamento_nfce(
             CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
             detalhe="não existe intenção de cancelamento desta NFC-e para o tenant",
         )
+    return _cancelamento_out(linha)
+
+
+@router.post(
+    "/{chave}/cancelamento/preparar",
+    response_model=CancelamentoNfceOut,
+    summary="Prepara e assina localmente o evento de cancelamento NFC-e, sem transmissão",
+)
+async def preparar_cancelamento_nfce(
+    chave: str,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> CancelamentoNfceOut:
+    """Gera o artefato assinado localmente; não chama SEFAZ nem altera o estado fiscal."""
+    _exigir_escopo_de_transmissao(tenant)
+    chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
+    registro = await certificados.ativo(db, tenant.id)
+    if registro is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="nenhum certificado A1 ativo para assinar o evento de cancelamento",
+        )
+    certificado = await certificados.abrir_para_uso(
+        db, registro, operacao="nfce_cancelamento_preparar"
+    )
+    try:
+        linha = await cancelamento_nfce_offline.preparar_evento(
+            db, tenant_id=tenant.id, chave=chave, certificado=certificado
+        )
+    except cancelamento_nfce_offline.DocumentoNaoEncontrado as exc:
+        raise ErroDeCliente(CodigoErro.DOCUMENTO_NAO_ENCONTRADO, detalhe=str(exc)) from exc
+    except (
+        cancelamento_nfce_offline.DocumentoNaoCancelavel,
+        cancelamento_nfce_offline.CancelamentoNfceInvalido,
+        cancelamento_nfce_offline.CertificadoEmitenteDivergente,
+    ) as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     return _cancelamento_out(linha)
 
 

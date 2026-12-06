@@ -282,6 +282,38 @@ EVIDENCE: `pytest tests/test_nfce_consulta_recibo.py` -> 5 passed após correç�
 `python -m scripts.check_ci` -> todas as checagens rápidas passaram. A suíte completa local está em verificação.
 Nenhuma chamada SEFAZ, certificado real ou CSC real.
 
+## M1-NFCe-7 — Preparação local assinada do evento de cancelamento — 2026-12-06
+
+Estado: ✅ self-verified local; owner Codex; revisão consultiva de QA pelo DZ23 DeepSeek Chat e revisão estática
+de segurança pelo Gemini 3.8 Flash. Transmissão oficial e uso de certificado para envio continuam proibidos.
+Worktree exclusiva `open-notas-nfce-cancelamento-simulado`, baseada em `origin/main` `7d52139`.
+
+Objetivo: produzir e persistir localmente um `envEvento` assinado do evento 110111 para intenção de cancelamento
+NFC-e existente, sem abrir transporte, registrar evento na SEFAZ, alterar o estado fiscal do documento ou afirmar
+autorização.
+
+Critérios de aceite:
+
+1. A rota exige tenant e escopo, intenção NFC-e com protocolo, XML vinculado à chave e certificado do mesmo CNPJ;
+   valida limite/estrutura XML, assinatura do evento no XSD oficial e persiste apenas o artefato, instante UTC e
+   fingerprint SHA-256.
+2. Chave/tenant/documento/certificado divergentes, documento sem autorização ou já cancelado e falhas de parse,
+   assinatura ou schema são recusados; replay preserva o artefato e o instante originais.
+3. A preparação nunca chama transporte SEFAZ, nunca grava protocolo de cancelamento nem altera `FiscalDocument`;
+   testes usam exclusivamente PKCS#12 sintético gerado em memória.
+4. Migration 0033, contrato OpenAPI, Postman, SDKs Python/TypeScript, matriz e evidência de continuidade ficam
+   sincronizados; gate completo e cobertura de linhas/ramos permanecem verdes.
+
+EVIDENCE: `uv run --isolated --extra app --extra dev python -m scripts.check_ci --tudo` -> exit 0; 4299 testes,
+6 warnings, cobertura 100,00% (18053 statements e 3694 branches), Bandit/dependências/OpenAPI/Postman/XSDs/
+migrations sem falhas; PostgreSQL e Redis temporários isolados em loopback.
+EVIDENCE: testes de `tests/test_nfce_cancelamento.py` -> assinatura RSA-SHA1 verificada independentemente, XSD,
+idempotência e `FiscalDocument` inalterado; assinatura feita apenas com PKCS#12 sintético em memória.
+EVIDENCE: DZ23 Gemini 3.8 Flash -> `NENHUM_ACHADO_COMPROVADO`, revisão estática; DZ23 DeepSeek Chat fez triagem
+estática, sem executar testes nem editar arquivos. Codex implementou, reproduziu/corrigiu o ambiente de teste,
+revisou e executou a suíte integral.
+EVIDENCE: `git diff --check` -> sem erros de whitespace.
+
 ## Auditoria independente DSH — D1–D9
 
 Estado: 🌗 correções comprovadas parcialmente integradas; Codex aplica e verifica; DZ23 somente emite pareceres.

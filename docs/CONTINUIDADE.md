@@ -3,7 +3,36 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-06** · Agente: **Codex** · branch `codex/nfce-inutilizacao`, baseada em `86a6f36`.
+> Última atualização: **2026-12-06** · Agente: **Codex** · branch `codex/nfce-cancelamento-simulado`, baseada em `7d52139`.
+
+## 0.6. Fatia NFC-e — preparação local assinada do evento 110111
+
+- `POST /v1/nfce/{chave}/cancelamento/preparar` usa certificado A1 ativo do tenant para montar, assinar e validar
+  localmente `envEvento` no XSD oficial; exige intenção prévia e protocolo autorizado, confere chave/CNPJ/ambiente,
+  persiste o XML e o fingerprint SHA-256 do certificado.
+- A operação não importa o serviço de transporte de eventos, não envia XML, não grava `NfeEvento` e não altera
+  `FiscalDocument`. A resposta expõe somente a marca e o horário da preparação; autorização e protocolo permanecem
+  falsos/nulos. Repetição preserva bytes e horário.
+- Certificados de teste gerados em memória nos testes; nenhum certificado real foi aberto e nenhuma transmissão ocorreu.
+
+EVIDENCE: `uv run --isolated --extra app --extra dev python -m scripts.check_ci --tudo` -> exit 0; 4299 passed,
+6 warnings, cobertura linha/ramos 100,00% (18053 statements, 3694 branches), migration 0033 sem drift.
+Ambiente de teste PostgreSQL/Redis temporário isolado em loopback.
+EVIDENCE: suíte inclui assinatura RSA-SHA1 verificada independentemente com PKCS#12 sintético em memória, XSD,
+idempotência e `FiscalDocument` inalterado. O SDK Python e TypeScript apontam para a nova rota.
+EVIDENCE: PostgreSQL isolado `127.0.0.1:55439/open_notas_migration`: `alembic upgrade head` -> revisões 0001–0033
+aplicadas; `alembic check` -> nenhuma operação pendente; `alembic heads` -> `0033 (head)`.
+
+### DZ23
+
+- DeepSeek Chat fez triagem QA estática sobre os erros anteriores de `tmp_path`, o teste de health e a chamada SDK.
+  Não executou comandos nem alterou arquivos; seu diagnóstico não foi tratado como evidência. A reprodução confirmou
+  que o erro de `tmp_path` vinha de `--basetemp` apontado a diretório inexistente/malformado; a suíte passou com um
+  diretório de teste criado explicitamente. O health passou em execução isolada e na suíte integral com Redis próprio.
+- Gemini 3.8 Flash revisou estaticamente segurança, tenant, chave/XML, certificado e ausência de transporte e retornou
+  `NENHUM_ACHADO_COMPROVADO`. Não executou testes nem alterou arquivos.
+- Codex implementou, auditou o diff e executou todos os gates e a suíte integral. Nenhum documento foi transmitido;
+  nenhum certificado real foi utilizado.
 
 ## 0.5. Fatia NFC-e — endpoint de inutilização por modelo
 

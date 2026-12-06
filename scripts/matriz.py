@@ -630,9 +630,9 @@ _CELULAS_NFCE = (
         Dependencia.CERTIFICADO_A1,
         evidencia="tests/test_nfce_cancelamento.py",
         nota=(
-            "intenção idempotente e retorno sintético local; evento 110111 exige protocolo e assinatura "
-            "do emitente na integração oficial. CSC pertence ao QR Code, não ao evento; transmissão e "
-            "homologação permanecem fora do escopo (MOC 7.0 §4.9)"
+            "intenção idempotente, retorno sintético e preparação local do XML assinado 110111, validado "
+            "no XSD oficial; fingerprint do certificado registrado. Sem transporte, transmissão ou "
+            "autorização fiscal; CSC pertence ao QR Code (MOC 7.0 §4.9)"
         ),
     ),
     _c(
