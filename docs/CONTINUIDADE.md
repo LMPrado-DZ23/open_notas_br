@@ -3,7 +3,18 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-05** · Agente: **Codex** · branch `codex/nfce-conflito-409`, baseada em `579a15f`.
+> Última atualização: **2026-12-06** · Agente: **Codex** · branch `codex/d3-procnfe-integrity`, baseada em `6f2b1be`.
+
+## 0.4. Fatia D3 — integridade de reconciliação (self-verified local)
+
+- O `procNFe` já era validado contra XSD/XMLDSig no `main`; esta fatia corrigiu ambiente consultado divergente do ambiente persistido, aplicação de recibo em modelo/tipo indevido, parse inseguro, ausência de limite de tamanho e isolamento de XML malformado por item.
+- A revisão independente também comprovou que respostas tardias `217`/`204` podiam rebaixar o status após uma autorização persistida. `reconciliar` agora recusa reconsultar documento com protocolo/XML autorizado e `aplicar_recibo` ignora esses itens, preservando o artefato fiscal.
+- `EVIDENCE: pytest focado pós-correções -> 73 passed, exit 0; suíte integral -> 4280 passed, 6 warnings, cobertura linhas/ramos 100,00%, exit 0`.
+- `EVIDENCE: scripts.check_ci --tudo` -> lint, formatação, mypy (270 fontes), segredo (nenhum em 1273 arquivos), Bandit, pip check, OpenAPI, Postman, 174 XSD, DPS, catálogo fiscal, docs/matrizes, Alembic e suíte completa passaram no PostgreSQL descartável `127.0.0.1:55439`.
+- O instalador do hook foi ajustado para worktrees (`git rev-parse --git-path hooks`) e prefere `uv run --isolated --extra app --extra dev`, mantendo todas as checagens. A execução anterior via `.venv` local ficou excessivamente lenta no Bandit; o gate isolado concluiu normalmente.
+- Gemini 3.8 Flash e DeepSeek Chat revisaram a proteção monotônica e não encontraram falha comprovada; uma tentativa DeepSeek Flash foi inválida e o fallback OpenAI apontou a regressão, confirmada pelo Codex e corrigida. Nenhum subagente alterou arquivos ou executou testes.
+- Nota operacional: a primeira execução focada ocorreu antes de definir `TEST_DATABASE_URL` e usou o padrão `55434/notasbr_test`, banco de testes distinto de `notasbr`, que o fixture limpa. O conteúdo de teste que existia nesse banco compartilhado pode ter sido apagado; todas as execuções posteriores usaram o PostgreSQL descartável exclusivo em `55439`.
+- Nenhuma transmissão fiscal, certificado real ou alteração de migration/contrato. CI remoto ainda pendente; o gate local verde não substitui o CI do PR.
 
 ## 0.2. Fatia D7 fechada nesta branch
 
@@ -62,7 +73,7 @@ EVIDENCE: `gh pr checks 132` -> checks obrigatórios pass; PR #132 integrado ant
 
 ### Auditoria DSH D1–D9 — estado verificável
 
-- D1, D2, D4, D5, D6, D7, D8 e D9 foram corrigidos ou comprovados nesta branch; D3 permanece como fatia separada.
+- D1, D2, D4, D5, D6, D7, D8 e D9 foram corrigidos ou comprovados nesta branch. A implementação principal D3 entrou antes; as lacunas D3-A/B/C foram fechadas na fatia 0.4 acima, aguardando CI remoto.
 - D4 também possui bloqueio no gate de arranque: `production` com `simulacao_fiscal_habilitada=True` é recusado.
 - A auditoria independente adicionou D10–D12; os patches de retry/replay foram aplicados e passaram nos testes focados.
   EVIDENCE: `pytest tests/test_nfe_retry_apos_timeout.py tests/test_transportes_replay.py tests/test_nfce_consulta_recibo.py tests/test_mock_em_producao.py -q --no-cov` -> 16 passed.
@@ -88,7 +99,7 @@ EVIDENCE: `gh pr checks 132` -> checks obrigatórios pass; PR #132 integrado ant
 - O MOC 7.0 §4.9 registra o evento 110111, `nProt` e `xJust` de 15–255; o CSC permanece restrito ao QR Code.
   A integração oficial, assinatura/envio e homologação não fazem parte desta execução.
 - EVIDENCE: `tests/test_nfce_cancelamento.py` -> 7 testes focados da intenção e simulação; gate local de contrato passou.
-- Próximo item independente: D3 (XSD/assinatura e vínculo `protNFe/chNFe`).
+- Próxima ação após CI verde: auditar a próxima capacidade NFC-e ainda `IN_PROGRESS`/`NOT_STARTED` na matriz atual; seleção da capacidade pendente dessa revisão.
 
 ### Checkpoint atual — M1-NFCe-4 — 2026-12-05
 

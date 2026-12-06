@@ -134,6 +134,55 @@ class TransporteResposta:
 
 
 class TestReconciliacao:
+    async def test_ambiente_divergente_e_recusado_antes_do_transporte(
+        self, sessao_db, tenant_id
+    ) -> None:
+        documento = await _documento(sessao_db, tenant_id)
+        transporte = TransporteResposta(resposta_situacao(cstat="217", protocolo=None))
+
+        with pytest.raises(ValueError, match="ambiente da consulta diverge"):
+            await reconciliacao.reconciliar(
+                sessao_db,
+                tenant_id=tenant_id,
+                chave=CHAVE,
+                transporte=transporte,
+                url="https://producao.sefaz.invalida/nfe/ws",
+                ambiente="1",
+            )
+
+        assert transporte.chamadas == 0
+        await sessao_db.refresh(documento)
+        assert documento.codigo_status == "SEM_CONF"
+        assert documento.protocolo is None
+        assert documento.xml_autorizado is None
+
+    async def test_documento_com_autorizacao_persistida_nao_e_reconciliado_novamente(
+        self, sessao_db, tenant_id
+    ) -> None:
+        documento = await _documento(sessao_db, tenant_id)
+        documento.codigo_status = "AUTORIZADA"
+        documento.protocolo = "135260000000077"
+        documento.xml_autorizado = "<nfeProc/>"
+        await sessao_db.commit()
+        transporte = TransporteResposta(
+            resposta_situacao(cstat="217", protocolo=None, motivo="Nao consta")
+        )
+
+        with pytest.raises(ValueError, match="evidência persistida de autorização"):
+            await reconciliacao.reconciliar(
+                sessao_db,
+                tenant_id=tenant_id,
+                chave=CHAVE,
+                transporte=transporte,
+                url="https://homologacao.sefaz.invalida/nfe/ws",
+            )
+
+        assert transporte.chamadas == 0
+        await sessao_db.refresh(documento)
+        assert documento.codigo_status == "AUTORIZADA"
+        assert documento.protocolo == "135260000000077"
+        assert documento.xml_autorizado == "<nfeProc/>"
+
     async def test_100_recupera_protocolo_e_monta_procnfe(self, sessao_db, tenant_id) -> None:
         documento = await _documento(sessao_db, tenant_id)
         transporte = TransporteResposta(resposta_situacao(cstat="100"))

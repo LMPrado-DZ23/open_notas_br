@@ -5,7 +5,9 @@ from copy import deepcopy
 import pytest
 from app.db.models.invoice import FiscalDocument
 from app.nfe.nfeproc_verificacao import NfeProcInvalido, verificar_nfeproc
+from app.nfe.reconciliacao import montar_procnfe
 from app.nfe.servico import _montar_procnfe
+from app.nfe.validacao import MAX_XML_BYTES
 from lxml import etree
 from signxml import DigestAlgorithm, SignatureConfiguration, SignatureMethod, XMLVerifier
 
@@ -21,6 +23,25 @@ from tests.test_nfe_emissao_servico import (
 from tests.test_nfe_emissao_servico import certificado as certificado
 
 NS = {"n": NS_NFE}
+
+
+def test_montagem_nfeproc_recusa_doctype_antes_de_compor_o_artefato() -> None:
+    nfe_com_doctype = (
+        b'<!DOCTYPE NFe [<!ENTITY conteudo "nao resolver">]>'
+        b'<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe>&conteudo;</infNFe></NFe>'
+    )
+    protocolo = (
+        b'<protNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">'
+        b"<infProt><chNFe>" + b"5" * 44 + b"</chNFe></infProt></protNFe>"
+    )
+
+    with pytest.raises(NfeProcInvalido, match="xml_malformado"):
+        montar_procnfe(nfe_com_doctype, protocolo)
+
+
+def test_montagem_nfeproc_recusa_artefato_acima_do_limite() -> None:
+    with pytest.raises(NfeProcInvalido, match="tamanho"):
+        montar_procnfe(b" " * (MAX_XML_BYTES + 1), b"")
 
 
 @pytest.mark.parametrize("cstat_interno", ["100", "150"])
