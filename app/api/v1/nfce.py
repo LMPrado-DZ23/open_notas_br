@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Header
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -92,6 +92,11 @@ class RegularizacaoSimuladaIn(BaseModel):
 
 
 class CancelamentoNfceIn(BaseModel):
+    # A identidade da solicitação é atribuída pela credencial autenticada no
+    # servidor; campos extras não podem ser aceitos silenciosamente como se
+    # fossem parte do contrato público.
+    model_config = ConfigDict(extra="forbid")
+
     justificativa: str = Field(
         min_length=15,
         max_length=255,
