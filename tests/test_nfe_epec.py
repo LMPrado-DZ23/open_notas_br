@@ -14,6 +14,7 @@ from app.nfe.epec import (
     PASTA,
     TIPO_EVENTO,
     ErroEPEC,
+    ResultadoEPEC,
     assinar_env_evento,
     interpretar_retorno,
     montar_env_evento,
@@ -220,6 +221,17 @@ class TestRetorno:
 
     def test_evento_diferente_de_epec_nao_e_aceito(self) -> None:
         assert interpretar_retorno(self.retorno(tp_evento="110111")).aceito is False
+
+    def test_aceito_exige_chave_do_documento(self) -> None:
+        resultado = ResultadoEPEC(
+            cstat_lote="128",
+            motivo_lote="Lote processado",
+            cstat_evento="135",
+            motivo_evento="Evento registrado",
+            protocolo="152260000000001",
+            tp_evento=TIPO_EVENTO,
+        )
+        assert resultado.aceito is False
 
     def test_aceita_elemento_ja_na_raiz(self) -> None:
         """Resposta desenvelopada pelo cliente SOAP chega como `retEnvEvento` na raiz."""

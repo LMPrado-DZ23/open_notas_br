@@ -96,6 +96,20 @@ async def obter(
     )
 
 
+async def _obter_para_atualizacao(
+    sessao: AsyncSession, *, tenant_id: uuid.UUID, chave: str
+) -> NfceRegularizacao | None:
+    """Busca a fila e serializa atualizações concorrentes da mesma intenção."""
+    return await sessao.scalar(
+        select(NfceRegularizacao)
+        .where(
+            NfceRegularizacao.tenant_id == tenant_id,
+            NfceRegularizacao.chave == chave,
+        )
+        .with_for_update()
+    )
+
+
 async def enfileirar(
     sessao: AsyncSession,
     *,
@@ -165,7 +179,7 @@ async def simular_retorno(
     chave = _validar_chave(chave)
     if not re.fullmatch(r"\d{3}", cstat):
         raise RegularizacaoInvalida("cStat simulado deve ter três dígitos")
-    linha = await obter(sessao, tenant_id=tenant_id, chave=chave)
+    linha = await _obter_para_atualizacao(sessao, tenant_id=tenant_id, chave=chave)
     if linha is None:
         raise DocumentoNaoElegivel("não existe regularização desta chave para o tenant")
 
@@ -203,8 +217,12 @@ async def registrar_retorno_epec(
         raise RegularizacaoInvalida("retorno EPEC não corresponde à chave informada")
     if retorno.tp_evento != TIPO_EVENTO:
         raise RegularizacaoInvalida("retorno não é um evento EPEC")
+    if not re.fullmatch(r"\d{3}", retorno.cstat_lote):
+        raise RegularizacaoInvalida("cStat do lote EPEC deve ter três dígitos")
+    if retorno.cstat_evento is not None and not re.fullmatch(r"\d{3}", retorno.cstat_evento):
+        raise RegularizacaoInvalida("cStat do evento EPEC deve ter três dígitos")
 
-    linha = await obter(sessao, tenant_id=tenant_id, chave=chave)
+    linha = await _obter_para_atualizacao(sessao, tenant_id=tenant_id, chave=chave)
     if linha is None:
         raise DocumentoNaoElegivel("não existe regularização desta chave para o tenant")
 
@@ -219,9 +237,9 @@ async def registrar_retorno_epec(
         raise DocumentoNaoElegivel("documento fiscal não pertence ao tenant da regularização")
 
     linha.epec_tp_evento = retorno.tp_evento
-    linha.epec_cstat_lote = retorno.cstat_lote[:4] or None
+    linha.epec_cstat_lote = retorno.cstat_lote
     linha.epec_motivo_lote = (retorno.motivo_lote or "")[:500] or None
-    linha.epec_cstat_evento = (retorno.cstat_evento or "")[:4] or None
+    linha.epec_cstat_evento = retorno.cstat_evento
     linha.epec_motivo_evento = (retorno.motivo_evento or "")[:500] or None
     linha.epec_protocolo = (retorno.protocolo or "")[:20] or None
     linha.epec_aceito = retorno.aceito

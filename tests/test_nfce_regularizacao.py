@@ -9,7 +9,7 @@ from app.db.models.enums import StatusRegularizacao
 from app.db.models.invoice import FiscalDocument
 from app.db.models.nfce_regularizacao import NfceRegularizacao
 from app.nfe import regularizacao_offline
-from app.nfe.epec import TIPO_EVENTO, interpretar_retorno
+from app.nfe.epec import TIPO_EVENTO, ResultadoEPEC, interpretar_retorno
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
@@ -218,6 +218,50 @@ async def test_retorno_epec_rejeita_chave_ou_evento_divergente(
         )
 
 
+async def test_retorno_epec_rejeita_cstat_invalido_em_vez_de_truncar(
+    cliente, tenant_pronto, sessao_db
+) -> None:
+    chave = await _gerar_offline(cliente, tenant_pronto)
+    await cliente.post(
+        f"/v1/nfce/{chave}/regularizacao?uf=GO",
+        headers=tenant_pronto["cabecalho"],
+    )
+    retorno = ResultadoEPEC(
+        cstat_lote="1280",
+        motivo_lote="Lote processado",
+        cstat_evento="135",
+        motivo_evento="Evento registrado",
+        protocolo="152260000000001",
+        chave=chave,
+        tp_evento=TIPO_EVENTO,
+    )
+
+    with pytest.raises(regularizacao_offline.RegularizacaoInvalida, match="lote EPEC"):
+        await regularizacao_offline.registrar_retorno_epec(
+            sessao_db,
+            tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+            chave=chave,
+            retorno=retorno,
+        )
+
+    retorno_evento_invalido = ResultadoEPEC(
+        cstat_lote="128",
+        motivo_lote="Lote processado",
+        cstat_evento="1350",
+        motivo_evento="Evento registrado",
+        protocolo="152260000000001",
+        chave=chave,
+        tp_evento=TIPO_EVENTO,
+    )
+    with pytest.raises(regularizacao_offline.RegularizacaoInvalida, match="evento EPEC"):
+        await regularizacao_offline.registrar_retorno_epec(
+            sessao_db,
+            tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+            chave=chave,
+            retorno=retorno_evento_invalido,
+        )
+
+
 async def test_retorno_epec_rejeita_fila_ausente_e_documento_inconsistente(
     cliente, tenant_pronto, sessao_db, monkeypatch
 ) -> None:
@@ -255,7 +299,7 @@ async def test_retorno_epec_rejeita_fila_ausente_e_documento_inconsistente(
     async def scalar_documento_falso(*args, **kwargs):
         return documento
 
-    monkeypatch.setattr(regularizacao_offline, "obter", obter_linha_falsa)
+    monkeypatch.setattr(regularizacao_offline, "_obter_para_atualizacao", obter_linha_falsa)
     monkeypatch.setattr(sessao_db, "scalar", scalar_documento_falso)
     with pytest.raises(regularizacao_offline.DocumentoNaoElegivel):
         await regularizacao_offline.registrar_retorno_epec(
