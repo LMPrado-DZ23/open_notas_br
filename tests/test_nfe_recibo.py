@@ -17,6 +17,7 @@ import uuid
 import pytest
 from app.api.v1 import nfe_emissao
 from app.db.models.auditoria import AuditoriaEvento
+from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.nfe import reconciliacao
 from app.nfe.nfeproc_verificacao import NfeProcVerificado
@@ -33,6 +34,8 @@ from sqlalchemy import select
 RECIBO = "123456789012345"
 CHAVE = "5" * 44
 OUTRA_CHAVE = "7" * 44
+CHAVE_NFCE = "5" * 20 + "65" + "5" * 22
+CHAVE_NFE_SEGUNDA = "6" * 20 + "55" + "6" * 22
 PROTOCOLO = "135260000000077"
 
 
@@ -113,10 +116,16 @@ class TestLeiaute:
             interpretar_retorno(b'<?xml version="1.0"?><outra/>')
 
 
-async def _documento(sessao, tenant_id: uuid.UUID, *, chave: str) -> FiscalDocument:
+async def _documento(
+    sessao,
+    tenant_id: uuid.UUID,
+    *,
+    chave: str,
+    tipo_documento: TipoDocumento = TipoDocumento.NFE,
+) -> FiscalDocument:
     documento = FiscalDocument(
         tenant_id=tenant_id,
-        tipo_documento="nfe",
+        tipo_documento=tipo_documento,
         ambiente="homologacao",
         chave=chave,
         numero="1",
@@ -127,6 +136,16 @@ async def _documento(sessao, tenant_id: uuid.UUID, *, chave: str) -> FiscalDocum
     sessao.add(documento)
     await sessao.commit()
     return documento
+
+
+def _protocolo_xml(chave: str) -> bytes:
+    return (
+        b'<protNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">'
+        b"<infProt><tpAmb>2</tpAmb><chNFe>"
+        + chave.encode()
+        + b"</chNFe><nProt>135260000000077</nProt><cStat>100</cStat>"
+        b"<xMotivo>Autorizado</xMotivo></infProt></protNFe>"
+    )
 
 
 async def test_aplicar_recibo_persiste_autorizacao_verificada(
@@ -179,6 +198,248 @@ async def test_aplicar_recibo_persiste_autorizacao_verificada(
     assert atualizado.protocolo == PROTOCOLO
     assert atualizado.xml_autorizado is not None
     assert b"nfeProc" in atualizado.xml_autorizado.encode()
+
+
+async def test_aplicar_recibo_isola_xml_malformado_e_processa_item_seguinte(
+    sessao_db, tenant_id: uuid.UUID, monkeypatch
+) -> None:
+    invalido = await _documento(sessao_db, tenant_id, chave=CHAVE)
+    invalido.xml_assinado = "<NFe"
+    valido = await _documento(sessao_db, tenant_id, chave=CHAVE_NFE_SEGUNDA)
+
+    def verifica_local(candidato: bytes, **kwargs: str) -> NfeProcVerificado:
+        return NfeProcVerificado(
+            chave=kwargs["chave_esperada"],
+            tp_amb=kwargs["tp_amb_esperado"],
+            protocolo=PROTOCOLO,
+            cstat="100",
+            digest_value="",
+            xml_original=candidato,
+        )
+
+    monkeypatch.setattr(reconciliacao, "verificar_nfeproc", verifica_local)
+    resultado = ResultadoRecibo(
+        recibo=RECIBO,
+        cstat="104",
+        motivo="Lote processado",
+        resultados=(
+            ResultadoPorChave(
+                chave=CHAVE,
+                cstat="100",
+                motivo="Autorizado",
+                protocolo=PROTOCOLO,
+                protocolo_xml=_protocolo_xml(CHAVE),
+            ),
+            ResultadoPorChave(
+                chave=CHAVE_NFE_SEGUNDA,
+                cstat="100",
+                motivo="Autorizado",
+                protocolo=PROTOCOLO,
+                protocolo_xml=_protocolo_xml(CHAVE_NFE_SEGUNDA),
+            ),
+        ),
+    )
+
+    atualizados = await reconciliacao.aplicar_recibo(
+        sessao_db, tenant_id=tenant_id, resultado=resultado
+    )
+
+    assert atualizados == [valido.id]
+    await sessao_db.refresh(invalido)
+    await sessao_db.refresh(valido)
+    assert invalido.codigo_status == "105"
+    assert invalido.protocolo is None
+    assert invalido.xml_autorizado is None
+    assert valido.codigo_status == "AUTORIZADA"
+    assert valido.protocolo == PROTOCOLO
+    assert valido.xml_autorizado is not None
+
+
+async def test_aplicar_recibo_ignora_modelo_65_e_documento_que_nao_e_nfe(
+    sessao_db, tenant_id: uuid.UUID, monkeypatch
+) -> None:
+    nfce = await _documento(
+        sessao_db,
+        tenant_id,
+        chave=CHAVE_NFCE,
+        tipo_documento=TipoDocumento.NFCE,
+    )
+    tipo_divergente = await _documento(
+        sessao_db,
+        tenant_id,
+        chave=CHAVE_NFE_SEGUNDA,
+        tipo_documento=TipoDocumento.NFCE,
+    )
+
+    def nao_deve_verificar(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("recibo NF-e tentou aplicar artefato a documento NFC-e")
+
+    monkeypatch.setattr(reconciliacao, "verificar_nfeproc", nao_deve_verificar)
+    resultado = ResultadoRecibo(
+        recibo=RECIBO,
+        cstat="104",
+        motivo="Lote processado",
+        resultados=tuple(
+            ResultadoPorChave(
+                chave=chave,
+                cstat="100",
+                motivo="Autorizado",
+                protocolo=PROTOCOLO,
+                protocolo_xml=_protocolo_xml(chave),
+            )
+            for chave in (CHAVE_NFCE, CHAVE_NFE_SEGUNDA)
+        ),
+    )
+
+    atualizados = await reconciliacao.aplicar_recibo(
+        sessao_db, tenant_id=tenant_id, resultado=resultado
+    )
+
+    assert atualizados == []
+    await sessao_db.refresh(nfce)
+    await sessao_db.refresh(tipo_divergente)
+    for documento in (nfce, tipo_divergente):
+        assert documento.codigo_status == "105"
+        assert documento.protocolo is None
+        assert documento.xml_autorizado is None
+
+
+async def test_aplicar_recibo_ignora_chave_malformada_e_processa_item_seguinte(
+    sessao_db, tenant_id: uuid.UUID, monkeypatch
+) -> None:
+    valido = await _documento(sessao_db, tenant_id, chave=CHAVE)
+
+    def verifica_local(candidato: bytes, **kwargs: str) -> NfeProcVerificado:
+        return NfeProcVerificado(
+            chave=kwargs["chave_esperada"],
+            tp_amb=kwargs["tp_amb_esperado"],
+            protocolo=PROTOCOLO,
+            cstat="100",
+            digest_value="",
+            xml_original=candidato,
+        )
+
+    monkeypatch.setattr(reconciliacao, "verificar_nfeproc", verifica_local)
+    resultado = ResultadoRecibo(
+        recibo=RECIBO,
+        cstat="104",
+        motivo="Lote processado",
+        resultados=(
+            ResultadoPorChave(
+                chave="123",
+                cstat="100",
+                motivo="Autorizado",
+                protocolo=PROTOCOLO,
+                protocolo_xml=_protocolo_xml("123"),
+            ),
+            ResultadoPorChave(
+                chave=CHAVE,
+                cstat="100",
+                motivo="Autorizado",
+                protocolo=PROTOCOLO,
+                protocolo_xml=_protocolo_xml(CHAVE),
+            ),
+        ),
+    )
+
+    assert await reconciliacao.aplicar_recibo(
+        sessao_db, tenant_id=tenant_id, resultado=resultado
+    ) == [valido.id]
+
+
+async def test_aplicar_recibo_usa_tpamb_do_ambiente_producao_persistido(
+    sessao_db, tenant_id: uuid.UUID, monkeypatch
+) -> None:
+    documento = await _documento(sessao_db, tenant_id, chave=CHAVE)
+    documento.ambiente = "producao"
+    await sessao_db.commit()
+    observado: dict[str, str] = {}
+
+    def verifica_local(candidato: bytes, **kwargs: str) -> NfeProcVerificado:
+        observado.update(kwargs)
+        return NfeProcVerificado(
+            chave=CHAVE,
+            tp_amb="1",
+            protocolo=PROTOCOLO,
+            cstat="100",
+            digest_value="",
+            xml_original=candidato,
+        )
+
+    monkeypatch.setattr(reconciliacao, "verificar_nfeproc", verifica_local)
+    resultado = ResultadoRecibo(
+        recibo=RECIBO,
+        cstat="104",
+        motivo="Lote processado",
+        resultados=(
+            ResultadoPorChave(
+                chave=CHAVE,
+                cstat="100",
+                motivo="Autorizado",
+                protocolo=PROTOCOLO,
+                protocolo_xml=_protocolo_xml(CHAVE),
+            ),
+        ),
+    )
+
+    assert await reconciliacao.aplicar_recibo(
+        sessao_db, tenant_id=tenant_id, resultado=resultado
+    ) == [documento.id]
+    assert observado["tp_amb_esperado"] == "1"
+
+
+async def test_aplicar_recibo_tardio_nao_rebaixa_documento_autorizado(
+    sessao_db, tenant_id: uuid.UUID, monkeypatch
+) -> None:
+    documento = await _documento(sessao_db, tenant_id, chave=CHAVE)
+    documento.codigo_status = "AUTORIZADA"
+    documento.protocolo = PROTOCOLO
+    documento.xml_autorizado = "<nfeProc/>"
+    await sessao_db.commit()
+    monkeypatch.setattr(
+        reconciliacao,
+        "verificar_nfeproc",
+        lambda *_args, **_kwargs: pytest.fail("retorno não autorizador não deve verificar XML"),
+    )
+    resultado = ResultadoRecibo(
+        recibo=RECIBO,
+        cstat="104",
+        motivo="Lote processado",
+        resultados=(
+            ResultadoPorChave(
+                chave=CHAVE,
+                cstat="204",
+                motivo="Duplicidade",
+                protocolo=None,
+                protocolo_xml=None,
+            ),
+        ),
+    )
+
+    assert (
+        await reconciliacao.aplicar_recibo(sessao_db, tenant_id=tenant_id, resultado=resultado)
+        == []
+    )
+    await sessao_db.refresh(documento)
+    assert documento.codigo_status == "AUTORIZADA"
+    assert documento.protocolo == PROTOCOLO
+    assert documento.xml_autorizado == "<nfeProc/>"
+
+
+@pytest.mark.parametrize(
+    ("xml_assinado", "chave"),
+    [(None, CHAVE), ("<NFe/>", None)],
+)
+def test_verificar_procnfe_exige_xml_assinado_e_chave_persistida(xml_assinado, chave) -> None:
+    documento = FiscalDocument(xml_assinado=xml_assinado, chave=chave)
+    with pytest.raises(reconciliacao.NfeProcInvalido, match="ausente"):
+        reconciliacao._verificar_procnfe(documento, _protocolo_xml(CHAVE))
+
+
+def test_ambiente_persistido_invalido_e_rejeitado() -> None:
+    documento = FiscalDocument(ambiente="desconhecido")
+    with pytest.raises(ValueError, match="AmbienteFiscal"):
+        reconciliacao._tp_ambiente_documento(documento)
 
 
 class TestRota:

@@ -32,9 +32,10 @@ from app.nfe.consulta import (
     validar_pedido,
     validar_retorno,
 )
-from app.nfe.nfeproc_verificacao import NfeProcInvalido, verificar_nfeproc
+from app.nfe.nfeproc_verificacao import NfeProcInvalido, NfeProcVerificado, verificar_nfeproc
 from app.nfe.recibo import ResultadoRecibo
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
+from app.nfe.validacao import MAX_XML_BYTES, ErroValidacaoNFe, _parse_xml
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 
@@ -56,10 +57,41 @@ class ResultadoReconciliacao:
 
 def montar_procnfe(nfe_assinada: bytes, protocolo_xml: bytes) -> bytes:
     """`nfeProc` = NFe assinada + `protNFe` da consulta, com a versão do leiaute."""
+    if len(nfe_assinada) + len(protocolo_xml) > MAX_XML_BYTES:
+        raise NfeProcInvalido("tamanho", f"nfeProc excede o limite de {MAX_XML_BYTES} bytes")
     raiz = etree.Element(f"{{{NS}}}nfeProc", nsmap={None: NS}, versao="4.00")
-    raiz.append(etree.fromstring(nfe_assinada))
-    raiz.append(etree.fromstring(protocolo_xml))
+    raiz.append(_parsear_xml_proc(nfe_assinada, contexto="NFe assinada"))
+    raiz.append(_parsear_xml_proc(protocolo_xml, contexto="protNFe"))
     return etree.tostring(raiz, encoding="utf-8", xml_declaration=True)
+
+
+def _parsear_xml_proc(xml: bytes, *, contexto: str) -> etree._Element:
+    """Parseia XML recebido na fronteira fiscal com os limites e bloqueios do validador NF-e."""
+    try:
+        return _parse_xml(xml, contexto=contexto)
+    except ErroValidacaoNFe as exc:
+        raise NfeProcInvalido("xml_malformado", f"{contexto} inválido") from exc
+
+
+def _tp_ambiente_documento(documento: FiscalDocument) -> str:
+    """Converte o ambiente persistido do documento para o código usado pelo leiaute NF-e."""
+    ambiente = AmbienteFiscal(documento.ambiente)
+    return {
+        AmbienteFiscal.HOMOLOGACAO: "2",
+        AmbienteFiscal.PRODUCAO: "1",
+    }[ambiente]
+
+
+def _verificar_procnfe(documento: FiscalDocument, protocolo_xml: bytes) -> NfeProcVerificado:
+    """Monta e verifica o artefato usando chave e ambiente da mesma linha persistida."""
+    if not documento.xml_assinado or not documento.chave:
+        raise NfeProcInvalido("estrutura", "NF-e assinada ou chave persistida ausente")
+    candidato = montar_procnfe(documento.xml_assinado.encode("utf-8"), protocolo_xml)
+    return verificar_nfeproc(
+        candidato,
+        chave_esperada=documento.chave,
+        tp_amb_esperado=_tp_ambiente_documento(documento),
+    )
 
 
 async def reconciliar(
@@ -96,6 +128,12 @@ async def reconciliar(
     if documento is None:
         raise DocumentoNaoEncontrado(chave)
 
+    ambiente_documento = _tp_ambiente_documento(documento)
+    if ambiente != ambiente_documento:
+        raise ValueError("ambiente da consulta diverge do ambiente persistido do documento")
+    if documento.protocolo or documento.xml_autorizado:
+        raise ValueError("documento já possui evidência persistida de autorização")
+
     pedido = montar_consSitNFe(chave=chave, ambiente=ambiente)
     validar_pedido(pedido)
 
@@ -105,19 +143,14 @@ async def reconciliar(
     if situacao.chave != chave:
         raise ValueError("resposta de consulta pertence a outra chave")
     if situacao.protocolo_xml:
-        protocolo_raiz = etree.fromstring(situacao.protocolo_xml)
+        protocolo_raiz = _parsear_xml_proc(situacao.protocolo_xml, contexto="protNFe")
         protocolo_chave = protocolo_raiz.findtext(f".//{{{NS}}}chNFe")
         if protocolo_chave != chave:
             raise ValueError("protocolo de consulta pertence a outra chave")
 
     xml_autorizado: bytes | None = None
     if situacao.autorizada and situacao.protocolo_xml and documento.xml_assinado:
-        candidato = montar_procnfe(documento.xml_assinado.encode("utf-8"), situacao.protocolo_xml)
-        xml_autorizado = verificar_nfeproc(
-            candidato,
-            chave_esperada=chave,
-            tp_amb_esperado=ambiente,
-        ).xml_original
+        xml_autorizado = _verificar_procnfe(documento, situacao.protocolo_xml).xml_original
 
     documento.codigo_status = (
         "AUTORIZADA"
@@ -162,26 +195,31 @@ async def aplicar_recibo(
     """
     autorizados: list[uuid.UUID] = []
     for item in resultado.resultados:
+        try:
+            modelo = modelo_da_chave(item.chave)
+        except ErroValidacaoNFe:
+            continue
+        if modelo != "55":
+            continue
+
         documento = await sessao.scalar(
             select(FiscalDocument).where(
                 FiscalDocument.tenant_id == tenant_id,
                 FiscalDocument.chave == item.chave,
+                FiscalDocument.tipo_documento == TipoDocumento.NFE,
             )
         )
         if documento is None:
             continue
+        if documento.protocolo or documento.xml_autorizado:
+            # Uma resposta tardia de recibo não pode degradar uma autorização já
+            # persistida nem separar o protocolo do artefato processado.
+            continue
 
         xml_autorizado: bytes | None = None
         if item.autorizada and item.protocolo_xml and documento.xml_assinado:
-            candidato = montar_procnfe(documento.xml_assinado.encode("utf-8"), item.protocolo_xml)
             try:
-                xml_autorizado = verificar_nfeproc(
-                    candidato,
-                    chave_esperada=item.chave,
-                    tp_amb_esperado=(
-                        "2" if documento.ambiente == AmbienteFiscal.HOMOLOGACAO else "1"
-                    ),
-                ).xml_original
+                xml_autorizado = _verificar_procnfe(documento, item.protocolo_xml).xml_original
             except NfeProcInvalido:
                 # Um item inválido do lote não pode alterar o documento nem virar
                 # autorização por confiança no cStat do retorno.
