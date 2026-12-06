@@ -153,6 +153,29 @@ class TestCancelamento:
         assert resposta.status_code == 422
         assert "501" in resposta.json()["detail"]
 
+    async def test_lote_aceito_sem_ret_evento_nao_persiste_sucesso(
+        self, cliente, tenant_pronto, sessao_db, transporte_falso
+    ) -> None:
+        """O cStat do lote sozinho não prova o registro do evento solicitado."""
+        tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
+        documento = await _documento(sessao_db, tenant_id)
+        resposta_incompleta = retorno_evento(chave=CHAVE, cstat_lote="135")
+        inicio = resposta_incompleta.index(b"<retEvento")
+        fim = resposta_incompleta.index(b"</retEvento>") + len(b"</retEvento>")
+        transporte_falso["resposta"] = resposta_incompleta[:inicio] + resposta_incompleta[fim:]
+
+        resposta = await cliente.post(
+            f"/v1/nfe/{CHAVE}/cancelar", json=_corpo(), headers=tenant_pronto["cabecalho"]
+        )
+
+        assert resposta.status_code == 422
+        assert "retEvento correspondente" in resposta.json()["detail"]
+        assert (
+            await sessao_db.execute(
+                select(NfeEvento).where(NfeEvento.fiscal_document_id == documento.id)
+            )
+        ).scalar_one_or_none() is None
+
     async def test_documento_sem_protocolo_e_409(self, cliente, tenant_pronto, sessao_db) -> None:
         tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
         await _documento(sessao_db, tenant_id, autorizado=False)

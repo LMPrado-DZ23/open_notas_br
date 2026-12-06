@@ -1,7 +1,7 @@
 """webhook: chave canônica do evento para deduplicar entrega
 
 Revision ID: 0032
-Revises: 0030
+Revises: 0031
 Create Date: 2026-12-05
 
 Decisão do dono (D16): a entrega é identificada por `<familia>:<chave>:<tipo_evento>:<desfecho>`.
