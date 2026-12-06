@@ -48,11 +48,7 @@ async def test_enfileira_cancelamento_nfce_idempotente(cliente, tenant_pronto, s
 
     primeira = await cliente.post(
         f"/v1/nfce/{chave}/cancelamento",
-        json={
-            "justificativa": JUSTIFICATIVA,
-            "solicitado_por": "ator-forjado",
-            "origem": "interno",
-        },
+        json={"justificativa": JUSTIFICATIVA},
         headers=tenant_pronto["cabecalho"],
     )
     segunda = await cliente.post(
@@ -88,6 +84,25 @@ async def test_enfileira_cancelamento_nfce_idempotente(cliente, tenant_pronto, s
     )
     assert consulta.status_code == 200, consulta.text
     assert consulta.json()["status"] == StatusCancelamentoNfce.PENDENTE.value
+
+
+async def test_cancelamento_rejeita_proveniencia_enviada_no_corpo(
+    cliente, tenant_pronto, sessao_db
+) -> None:
+    await _documento_autorizado(sessao_db, tenant_pronto["tenant"]["id"])
+
+    resposta = await cliente.post(
+        f"/v1/nfce/{CHAVE_NFCE}/cancelamento",
+        json={
+            "justificativa": JUSTIFICATIVA,
+            "solicitado_por": "ator-forjado",
+            "origem": "interno",
+        },
+        headers=tenant_pronto["cabecalho"],
+    )
+
+    assert resposta.status_code == 422, resposta.text
+    assert "extra_forbidden" in resposta.text
 
 
 async def test_cancelamento_simulado_nao_marca_documento_como_cancelado(
@@ -381,4 +396,13 @@ async def test_servico_cancelamento_exige_proveniencia_valida(sessao_db, tenant_
             justificativa=JUSTIFICATIVA,
             solicitado_por="teste",
             origem="x-api-key-crua",
+        )
+    with pytest.raises(cancelamento_nfce_offline.CancelamentoNfceInvalido):
+        await cancelamento_nfce_offline.enfileirar(
+            sessao_db,
+            tenant_id=tenant_id,
+            chave=CHAVE_NFCE,
+            justificativa=JUSTIFICATIVA,
+            solicitado_por="a" * 121,
+            origem="interno",
         )
