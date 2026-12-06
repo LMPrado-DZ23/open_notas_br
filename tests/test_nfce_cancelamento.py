@@ -3,27 +3,55 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 from app.api.v1 import nfce
+from app.certificates.cofre import CertificadoA1
 from app.core.catalogo_erros import ErroDeCliente
 from app.db.models.enums import StatusCancelamentoNfce, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.tenant import Tenant
 from app.nfe import cancelamento_nfce_offline
+from app.nfe.assinatura import ErroAssinatura
+from app.nfe.base import digito_verificador
+from app.nfe.evento import NS as NS_EVENTO
+from app.nfe.evento import validar_env_evento
+from app.nfe.validacao import MAX_XML_BYTES, ErroValidacaoNFe
+from lxml import etree
+from signxml import DigestAlgorithm, SignatureConfiguration, SignatureMethod, XMLVerifier
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
+
+from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 CHAVE_NFCE = "5" * 20 + "65" + "5" * 22
 CHAVE_NFCE_OUTRA = "6" * 20 + "65" + "6" * 22
 CHAVE_NFE = "5" * 20 + "55" + "5" * 22
 PROTOCOLO = "135260000000099"
 JUSTIFICATIVA = "Operação não realizada pelo consumidor"
+CNPJ_EMITENTE = "11222333000181"
+_CHAVE_PREPARO_BASE = f"35 2612 {CNPJ_EMITENTE} 65 001 000000001 1 00000001".replace(" ", "")
+CHAVE_NFCE_PREPARO = _CHAVE_PREPARO_BASE + digito_verificador(_CHAVE_PREPARO_BASE)
 
 
-async def _documento_autorizado(sessao_db, tenant_id: str, *, chave: str = CHAVE_NFCE):
+async def _documento_autorizado(
+    sessao_db,
+    tenant_id: str,
+    *,
+    chave: str = CHAVE_NFCE,
+    cnpj_emitente: str | None = None,
+):
+    xml_assinado = (
+        f'<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe{chave}"/></NFe>'
+    )
+    if cnpj_emitente:
+        xml_assinado = (
+            f'<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe{chave}">'
+            f"<emit><CNPJ>{cnpj_emitente}</CNPJ></emit></infNFe></NFe>"
+        )
     documento = FiscalDocument(
         tenant_id=uuid.UUID(str(tenant_id)),
         tipo_documento=TipoDocumento.NFCE,
@@ -33,13 +61,28 @@ async def _documento_autorizado(sessao_db, tenant_id: str, *, chave: str = CHAVE
         serie="1",
         protocolo=PROTOCOLO,
         codigo_status="100",
-        xml_assinado=(
-            f'<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe{chave}"/></NFe>'
-        ),
+        xml_assinado=xml_assinado,
     )
     sessao_db.add(documento)
     await sessao_db.commit()
     return documento
+
+
+async def _preparar_com_certificado(cliente, tenant_pronto, monkeypatch, certificado, chave):
+    async def certificado_ativo(db, tenant_id):
+        assert tenant_id == uuid.UUID(tenant_pronto["tenant"]["id"])
+        return SimpleNamespace(id=uuid.uuid4())
+
+    async def abrir_para_uso(db, registro, *, operacao, **kwargs):
+        assert operacao == "nfce_cancelamento_preparar"
+        return certificado
+
+    monkeypatch.setattr(nfce.certificados, "ativo", certificado_ativo)
+    monkeypatch.setattr(nfce.certificados, "abrir_para_uso", abrir_para_uso)
+    return await cliente.post(
+        f"/v1/nfce/{chave}/cancelamento/preparar",
+        headers=tenant_pronto["cabecalho"],
+    )
 
 
 async def test_enfileira_cancelamento_nfce_idempotente(cliente, tenant_pronto, sessao_db) -> None:
@@ -84,6 +127,261 @@ async def test_enfileira_cancelamento_nfce_idempotente(cliente, tenant_pronto, s
     )
     assert consulta.status_code == 200, consulta.text
     assert consulta.json()["status"] == StatusCancelamentoNfce.PENDENTE.value
+
+
+async def test_prepara_evento_assinado_localmente_sem_alterar_documento(
+    cliente, tenant_pronto, sessao_db, monkeypatch
+) -> None:
+    documento = await _documento_autorizado(
+        sessao_db,
+        tenant_pronto["tenant"]["id"],
+        chave=CHAVE_NFCE_PREPARO,
+        cnpj_emitente=CNPJ_EMITENTE,
+    )
+    intencao = await cliente.post(
+        f"/v1/nfce/{CHAVE_NFCE_PREPARO}/cancelamento",
+        json={"justificativa": JUSTIFICATIVA},
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert intencao.status_code == 200, intencao.text
+
+    certificado = CertificadoA1.de_pfx(gerar_pfx(cnpj=CNPJ_EMITENTE), SENHA)
+    preparada = await _preparar_com_certificado(
+        cliente, tenant_pronto, monkeypatch, certificado, CHAVE_NFCE_PREPARO
+    )
+    assert preparada.status_code == 200, preparada.text
+    assert preparada.json()["evento_preparado"] is True
+    assert preparada.json()["evento_preparado_em"]
+    assert preparada.json()["autorizada"] is False
+    assert preparada.json()["protocolo"] is None
+
+    linha = await sessao_db.scalar(
+        select(NfceCancelamento).where(NfceCancelamento.chave == CHAVE_NFCE_PREPARO)
+    )
+    assert linha is not None
+    assert linha.certificado_fingerprint_sha256 == certificado.fingerprint_sha256
+    xml_preparado = linha.xml_evento_preparado
+    quando_preparado = linha.evento_preparado_em
+    assert xml_preparado
+    validar_env_evento(xml_preparado.encode("utf-8"))
+    envelope = etree.fromstring(xml_preparado.encode("utf-8"))
+    evento = envelope.find(f"{{{NS_EVENTO}}}evento")
+    assert evento is not None
+    _, cadeia = certificado.material_para_assinatura()
+    XMLVerifier().verify(
+        evento,
+        x509_cert=cadeia[0],
+        expect_config=SignatureConfiguration(
+            signature_methods=frozenset({SignatureMethod.RSA_SHA1}),
+            digest_algorithms=frozenset({DigestAlgorithm.SHA1}),
+        ),
+    )
+
+    repetida = await _preparar_com_certificado(
+        cliente, tenant_pronto, monkeypatch, certificado, CHAVE_NFCE_PREPARO
+    )
+    assert repetida.status_code == 200, repetida.text
+    await sessao_db.refresh(linha)
+    assert linha.xml_evento_preparado == xml_preparado
+    assert linha.evento_preparado_em == quando_preparado
+
+    await sessao_db.refresh(documento)
+    assert documento.codigo_status == "100"
+    assert documento.cancelado_em is None
+    assert documento.protocolo == PROTOCOLO
+
+
+@pytest.mark.parametrize("cnpj_certificado", ["22333444000195", None])
+async def test_preparacao_rejeita_certificado_de_outro_emitente(
+    cliente, tenant_pronto, sessao_db, monkeypatch, cnpj_certificado
+) -> None:
+    await _documento_autorizado(
+        sessao_db,
+        tenant_pronto["tenant"]["id"],
+        chave=CHAVE_NFCE_PREPARO,
+        cnpj_emitente=CNPJ_EMITENTE,
+    )
+    intencao = await cliente.post(
+        f"/v1/nfce/{CHAVE_NFCE_PREPARO}/cancelamento",
+        json={"justificativa": JUSTIFICATIVA},
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert intencao.status_code == 200, intencao.text
+    certificado = CertificadoA1.de_pfx(gerar_pfx(cnpj=cnpj_certificado), SENHA)
+
+    resposta = await _preparar_com_certificado(
+        cliente, tenant_pronto, monkeypatch, certificado, CHAVE_NFCE_PREPARO
+    )
+
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+    linha = await sessao_db.scalar(
+        select(NfceCancelamento).where(NfceCancelamento.chave == CHAVE_NFCE_PREPARO)
+    )
+    assert linha is not None
+    assert linha.xml_evento_preparado is None
+    assert linha.evento_preparado_em is None
+
+
+@pytest.mark.parametrize(
+    "xml",
+    [
+        "x" * (MAX_XML_BYTES + 1),
+        "<!DOCTYPE NFe [<!ENTITY x 'x'>]><NFe>&x;</NFe>",
+        "<NFe",
+        f'<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe{CHAVE_NFCE_OUTRA}">'
+        f"<emit><CNPJ>{CNPJ_EMITENTE}</CNPJ></emit></infNFe></NFe>",
+        f'<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe{CHAVE_NFCE_PREPARO}">'
+        "<emit><CNPJ>invalido</CNPJ></emit></infNFe></NFe>",
+    ],
+)
+def test_leitor_xml_assinado_rejeita_limites_e_identidades_invalidas(xml: str) -> None:
+    with pytest.raises(cancelamento_nfce_offline.CancelamentoNfceInvalido):
+        cancelamento_nfce_offline._cnpj_do_xml_assinado(xml, CHAVE_NFCE_PREPARO)
+
+
+async def test_preparacao_exige_intencao_existente(sessao_db, tenant_id) -> None:
+    with pytest.raises(cancelamento_nfce_offline.DocumentoNaoEncontrado):
+        await cancelamento_nfce_offline.preparar_evento(
+            sessao_db,
+            tenant_id=tenant_id,
+            chave=CHAVE_NFCE_PREPARO,
+            certificado=SimpleNamespace(),
+        )
+
+
+async def test_preparacao_documento_excluido_entre_intencao_e_assinatura(tenant_id) -> None:
+    linha = SimpleNamespace(
+        xml_evento_preparado=None,
+        fiscal_document_id=uuid.uuid4(),
+        justificativa=JUSTIFICATIVA,
+    )
+
+    class SessaoFalsa:
+        chamadas = 0
+
+        async def scalar(self, _consulta):
+            self.chamadas += 1
+            return linha if self.chamadas == 1 else None
+
+    with pytest.raises(cancelamento_nfce_offline.DocumentoNaoEncontrado):
+        await cancelamento_nfce_offline.preparar_evento(
+            SessaoFalsa(),
+            tenant_id=tenant_id,
+            chave=CHAVE_NFCE_PREPARO,
+            certificado=SimpleNamespace(),
+        )
+
+
+@pytest.mark.parametrize(
+    ("campo", "valor", "erro"),
+    [
+        ("protocolo", None, cancelamento_nfce_offline.DocumentoNaoCancelavel),
+        ("cancelado_em", datetime.now(UTC), cancelamento_nfce_offline.DocumentoNaoCancelavel),
+        ("codigo_status", "CANCELADA", cancelamento_nfce_offline.DocumentoNaoCancelavel),
+        ("xml_assinado", None, cancelamento_nfce_offline.CancelamentoNfceInvalido),
+    ],
+)
+async def test_preparacao_exige_prova_fiscal_e_xml(
+    cliente, tenant_pronto, sessao_db, monkeypatch, campo, valor, erro
+) -> None:
+    documento = await _documento_autorizado(
+        sessao_db,
+        tenant_pronto["tenant"]["id"],
+        chave=CHAVE_NFCE_PREPARO,
+        cnpj_emitente=CNPJ_EMITENTE,
+    )
+    criada = await cliente.post(
+        f"/v1/nfce/{CHAVE_NFCE_PREPARO}/cancelamento",
+        json={"justificativa": JUSTIFICATIVA},
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert criada.status_code == 200, criada.text
+    setattr(documento, campo, valor)
+    await sessao_db.commit()
+    certificado = CertificadoA1.de_pfx(gerar_pfx(cnpj=CNPJ_EMITENTE), SENHA)
+
+    with pytest.raises(erro):
+        await cancelamento_nfce_offline.preparar_evento(
+            sessao_db,
+            tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+            chave=CHAVE_NFCE_PREPARO,
+            certificado=certificado,
+        )
+
+
+@pytest.mark.parametrize(
+    ("ponto", "tipo_erro"),
+    [
+        ("validar_env_evento", ErroValidacaoNFe),
+        ("assinar_evento", ErroAssinatura),
+    ],
+)
+async def test_preparacao_mapeia_falha_de_assinatura_ou_schema(
+    monkeypatch, sessao_db, tenant_id, ponto, tipo_erro
+) -> None:
+    documento = await _documento_autorizado(
+        sessao_db,
+        str(tenant_id),
+        chave=CHAVE_NFCE_PREPARO,
+        cnpj_emitente=CNPJ_EMITENTE,
+    )
+    await cancelamento_nfce_offline.enfileirar(
+        sessao_db,
+        tenant_id=tenant_id,
+        chave=CHAVE_NFCE_PREPARO,
+        justificativa=JUSTIFICATIVA,
+        solicitado_por="teste",
+        origem="interno",
+    )
+    certificado = CertificadoA1.de_pfx(gerar_pfx(cnpj=CNPJ_EMITENTE), SENHA)
+
+    def falha(_xml, *_args, **_kwargs):
+        raise tipo_erro("preparação recusada")
+
+    monkeypatch.setattr(cancelamento_nfce_offline, ponto, falha)
+    with pytest.raises(cancelamento_nfce_offline.CancelamentoNfceInvalido):
+        await cancelamento_nfce_offline.preparar_evento(
+            sessao_db, tenant_id=tenant_id, chave=documento.chave, certificado=certificado
+        )
+
+
+async def test_rota_de_preparacao_rejeita_ausencia_de_certificado(monkeypatch) -> None:
+    async def nenhum_certificado(_db, _tenant_id):
+        return None
+
+    monkeypatch.setattr(nfce, "_exigir_escopo_de_transmissao", lambda _tenant: None)
+    monkeypatch.setattr(nfce.certificados, "ativo", nenhum_certificado)
+    with pytest.raises(ErroDeCliente) as erro:
+        await nfce.preparar_cancelamento_nfce(
+            CHAVE_NFCE_PREPARO,
+            tenant=SimpleNamespace(id=uuid.uuid4()),
+            db=SimpleNamespace(),
+        )
+    assert erro.value.codigo.value == "CERTIFICADO_AUSENTE"
+
+
+async def test_rota_de_preparacao_mapeia_intencao_ausente(monkeypatch) -> None:
+    async def certificado_ativo(_db, _tenant_id):
+        return SimpleNamespace(id=uuid.uuid4())
+
+    async def abrir_certificado(_db, _registro, **_kwargs):
+        return SimpleNamespace(cnpj=CNPJ_EMITENTE)
+
+    async def sem_intencao(*_args, **_kwargs):
+        raise cancelamento_nfce_offline.DocumentoNaoEncontrado(CHAVE_NFCE_PREPARO)
+
+    monkeypatch.setattr(nfce, "_exigir_escopo_de_transmissao", lambda _tenant: None)
+    monkeypatch.setattr(nfce.certificados, "ativo", certificado_ativo)
+    monkeypatch.setattr(nfce.certificados, "abrir_para_uso", abrir_certificado)
+    monkeypatch.setattr(nfce.cancelamento_nfce_offline, "preparar_evento", sem_intencao)
+    with pytest.raises(ErroDeCliente) as erro:
+        await nfce.preparar_cancelamento_nfce(
+            CHAVE_NFCE_PREPARO,
+            tenant=SimpleNamespace(id=uuid.uuid4()),
+            db=SimpleNamespace(),
+        )
+    assert erro.value.codigo.value == "DOCUMENTO_NAO_ENCONTRADO"
 
 
 async def test_cancelamento_rejeita_proveniencia_enviada_no_corpo(

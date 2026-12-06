@@ -499,6 +499,10 @@ class Cliente:
         """`GET /v1/nfce/{chave}/cancelamento` — estado da intenção local."""
         return self._json(self._pedir("GET", f"/v1/nfce/{chave}/cancelamento"))
 
+    def preparar_cancelamento_nfce(self, chave: str) -> dict[str, Any]:
+        """Prepara e assina localmente o evento 110111; não transmite nem autoriza."""
+        return self._json(self._pedir("POST", f"/v1/nfce/{chave}/cancelamento/preparar"))
+
     def simular_cancelamento_nfce(
         self, chave: str, cstat: str, motivo: str | None = None
     ) -> dict[str, Any]:

@@ -532,6 +532,9 @@ class TestNfceETransportes:
         assert transporte.ultima["metodo"] == "GET"
         cliente.simular_cancelamento_nfce(self.CHAVE, "135", "ok")
         assert transporte.ultima["url"].endswith("/cancelamento/simular")
+        cliente.preparar_cancelamento_nfce(self.CHAVE)
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith("/cancelamento/preparar")
 
     def test_regularizacao_nfce(self) -> None:
         transporte = TransporteFalso(corpo={"status": "pending"})

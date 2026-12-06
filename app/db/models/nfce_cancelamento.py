@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     String,
+    Text,
     UniqueConstraint,
     Uuid,
 )
@@ -53,6 +54,10 @@ class NfceCancelamento(Base, MixinId, MixinTimestamps):
     ultimo_motivo: Mapped[str | None] = mapped_column(String(500))
     ultima_simulacao_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     simulada: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="false")
+    #: Artefato local assinado; não é prova de transmissão ou autorização.
+    xml_evento_preparado: Mapped[str | None] = mapped_column(Text)
+    evento_preparado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    certificado_fingerprint_sha256: Mapped[str | None] = mapped_column(String(64))
 
     __table_args__ = (
         CheckConstraint(
@@ -62,6 +67,10 @@ class NfceCancelamento(Base, MixinId, MixinTimestamps):
         CheckConstraint(
             "origem IN ('api_key', 'usuario', 'interno', 'legado')",
             name="ck_nfce_cancelamentos_origem",
+        ),
+        CheckConstraint(
+            "certificado_fingerprint_sha256 IS NULL OR length(certificado_fingerprint_sha256) = 64",
+            name="ck_nfce_cancelamentos_fingerprint_sha256",
         ),
         ForeignKeyConstraint(
             ["tenant_id", "fiscal_document_id"],

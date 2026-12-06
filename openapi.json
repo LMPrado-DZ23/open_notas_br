@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT"
     },
-    "version": "0.2.0"
+    "version": "0.7.0"
   },
   "paths": {
     "/health/live": {
@@ -4201,6 +4201,67 @@
         ],
         "summary": "Consulta a intenção local de cancelamento NFC-e",
         "operationId": "consultar_cancelamento_nfce_v1_nfce__chave__cancelamento_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelamentoNfceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfce/{chave}/cancelamento/preparar": {
+      "post": {
+        "tags": [
+          "nfce"
+        ],
+        "summary": "Prepara e assina localmente o evento de cancelamento NFC-e, sem transmissão",
+        "description": "Gera o artefato assinado localmente; não chama SEFAZ nem altera o estado fiscal.",
+        "operationId": "preparar_cancelamento_nfce_v1_nfce__chave__cancelamento_preparar_post",
         "parameters": [
           {
             "name": "chave",
@@ -8723,6 +8784,23 @@
               }
             ],
             "title": "Protocolo"
+          },
+          "evento_preparado": {
+            "type": "boolean",
+            "title": "Evento Preparado",
+            "default": false
+          },
+          "evento_preparado_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evento Preparado Em"
           }
         },
         "type": "object",

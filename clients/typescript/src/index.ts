@@ -431,6 +431,8 @@ export interface CancelamentoNfce {
   aceito_sinteticamente?: boolean;
   autorizada?: boolean;
   protocolo?: string | null;
+  evento_preparado?: boolean;
+  evento_preparado_em?: string | null;
 }
 
 /** Estados da fila local de regularização de NFC-e offline. */
@@ -809,6 +811,14 @@ export class ClienteNotas {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ justificativa }),
       },
+    );
+  }
+
+  /** Prepara e assina localmente o evento 110111. Não transmite e não autoriza. */
+  prepararCancelamentoNfce(chave: string): Promise<CancelamentoNfce> {
+    return this.pedir<CancelamentoNfce>(
+      `/v1/nfce/${encodeURIComponent(chave)}/cancelamento/preparar`,
+      { method: "POST" },
     );
   }
 
