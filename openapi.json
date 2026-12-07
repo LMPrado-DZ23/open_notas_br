@@ -8345,6 +8345,7 @@
         "properties": {
           "arquivo": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "Arquivo",
             "description": "CSV com cabeçalho"
@@ -8360,6 +8361,7 @@
         "properties": {
           "arquivo": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "Arquivo",
             "description": "Arquivo .pfx ou .p12"
@@ -8388,6 +8390,7 @@
         "properties": {
           "arquivo": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "Arquivo",
             "description": "XML autorizado (nfeProc ou NFe)"
