@@ -37,7 +37,7 @@ app = [
   # Fixado EXATO, não `>=`: o `openapi.json` versionado é comparado com o gerado no CI, e um patch do FastAPI
   # (0.165.0 x 0.165.1) já mudou o schema `HTTPValidationError` e quebrou o contrato. Subir versão é PR
   # explícito, com `openapi.json` regenerado e o diff revisado.
-  "fastapi==0.165.0",
+  "fastapi==0.165.1",
   # FastAPI 0.165 usa a assinatura posicionada de opentelemetry-api.get_logger;
   # 1.46.0 mudou a API para keyword-only e quebra toda rota ASGI.
   "opentelemetry-api>=1.45.2,<1.46",
