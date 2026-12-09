@@ -187,6 +187,15 @@ REQUISITOS: tuple[Requisito, ...] = (
         ambiente="local",
         observacao="o teste lê o arquivo do CTN e confere a letra do art. 173",
     ),
+    Requisito(
+        "R-017",
+        "Não aplicabilidade da inutilização no CT-e modelo 57, leiaute 4.00",
+        "F-NT-CTE-2023-001-V1-03",
+        "docs/cte-inutilizacao-4.00-bloqueio.md",
+        "",
+        evidencia="sources/oficiais/insumos-2026-12-06/cte/esquemas/PL_CTe_400_NT2026.001_v1.01_corrigido.zip",
+        observacao="NT registra desativação; MOC 4.00 e pacote oficial 4.00 corroboram; escopo não inclui NF-e/NFC-e",
+    ),
 )
 
 

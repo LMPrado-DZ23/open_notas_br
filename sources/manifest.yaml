@@ -631,6 +631,29 @@ fontes:
     data_acesso: "2026-12-03"
     tipo: "PDF document, version 1.7, 82 page(s)"
     status_coleta: coletado
+  - id: F-XSD-CTE-PL-400-NT-2026-001-CORRIGIDO
+    requisito: [R-017]
+    titulo: "Pacote oficial PL_CTe 4.00 corrigido — NT 2026.001 v1.01"
+    arquivo: sources/oficiais/insumos-2026-12-06/cte/esquemas/PL_CTe_400_NT2026.001_v1.01_corrigido.zip
+    bytes: 92782
+    sha256: 6d61b6a586f8afc7312761cd7d16450770d194b5eae1a84805431975bd1a3ee4
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=2oAI3pZFSWk%3D"
+    url_pagina: "https://www.cte.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=0xlG1bdBass%3D"
+    data_acesso: "2026-12-06"
+    versao_declarada: "PL_CTe 4.00 — NT 2026.001 v1.01 corrigido"
+    status_coleta: coletado
+    resultado: "47 itens; nenhum XSD inutCTe. Não há leiaute de inutilização vigente no pacote 4.00."
+  - id: F-NT-CTE-2023-001-V1-03
+    requisito: [R-017]
+    titulo: "Nota Técnica CT-e 2023.001 v1.03 — desativação do serviço de inutilização"
+    arquivo: sources/oficiais/insumos-2026-12-06/cte/notas-tecnicas/CT-e-NT-2023.001-v1.03.pdf
+    bytes: 728956
+    sha256: f3afe7d1aea6e4a2d05c20861344180baccce54da0e21f2bbcf2e41f0b032e3b
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=WxTUtPhfcKE%3D"
+    data_acesso: "2026-12-06"
+    versao_declarada: "NT 2023.001 v1.03"
+    status_coleta: coletado
+    resultado: "A NT desativa o serviço de inutilização."
   - id: F-INS-nfe-anexo-i-leiaute-e-regra-de-validao-nf-e-e-nfc-e
     requisito: [REQ-2]
     titulo: "Anexo I - Leiaute e Regra de Validação - NF-e e NFC-e"

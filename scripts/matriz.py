@@ -789,9 +789,11 @@ _CELULAS_CTE = (
     _c(
         "CT-e (57)",
         "inutilização",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CREDENCIAMENTO,
+        Implementacao.NOT_APPLICABLE,
+        fonte=(
+            "CT-e modelo 57, leiaute 4.00: MOC CT-e 4.00 (histórico: eliminação do serviço) "
+            "e NT 2023.001 v1.03 (desativação); ver docs/cte-inutilizacao-4.00-bloqueio.md"
+        ),
     ),
     _c(
         "CT-e (57)",

@@ -18,9 +18,11 @@ from pathlib import Path
 import asyncpg
 import pytest
 
+from tests import suporte
+
 RAIZ = Path(__file__).resolve().parent.parent
 TABELA = "numeracao_nfe"
-BANCO = "notasbr_migracoes"
+BANCO = suporte.nome_banco_migracoes()
 
 
 def _dsn_administrativo() -> str:

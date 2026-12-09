@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import sys
 
 import asyncpg
@@ -15,6 +16,8 @@ import asyncpg
 #: Banco dedicado à checagem de migrations. Separado do `notasbr_test` de propósito: a suíte
 #: apaga aquele banco entre execuções, e a checagem precisa de um schema estável em `head`.
 NOME = os.environ.get("BANCO_MIGRACOES", "notasbr_migracoes")
+if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", NOME):
+    raise SystemExit("BANCO_MIGRACOES deve ser um identificador PostgreSQL simples")
 
 
 def _dsn_administrativo() -> str:

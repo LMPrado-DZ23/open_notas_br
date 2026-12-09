@@ -3,11 +3,24 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-09** · Agente: **Codex** · branch documental `codex/m0-alembic-collision-20261209`, baseada em `main@ac9f0ed69e2c1416a42bb37998914a6dd8f57211`. O lote fiscal foi integrado pelo PR #152; o bloco M0 anterior foi integrado pelo PR #153.
+> Última atualização: **2026-12-09** · Agente: **Codex** · branch de trabalho `codex/cte-inutilizacao-evidence-20261209`, lote implementado no SHA `52d5aac8d3b09a76a7f84fcf392434b86f1951c3`, baseado em `main@8e28f17fda15a12aaf63c0c9940a0008fcc07ae0`. O CI remoto deste lote ainda precisa ser executado no SHA publicado.
 >
 > Fechamento obrigatório de cada bloco: registrar somente o estado verificado em `docs/CONTINUIDADE.md` e na matriz afetada; atualizar `lab/painel/dados.json`, regenerar `painel-OpenNotas.html` com `OPEN_NOTAS_RAIZ` apontando para esta worktree e rodar os testes do painel. O painel é derivado; não alterar percentual sem recalcular a fonte.
 
 ## Estado atual — V6/M0 — 2026-12-09
+
+### Atualização — inaplicabilidade da inutilização CT-e 4.00
+
+- Lote local `52d5aac8d3b09a76a7f84fcf392434b86f1951c3` classifica somente CT-e modelo 57, leiaute 4.00, como `NOT_APPLICABLE` para inutilização. MOC 4.00/NT 2023.001 v1.03 e pacote oficial PL_CTe 4.00 estão preservados com hashes em `sources/manifest.yaml`; a célula da matriz e `R-017` foram atualizados. NF-e/NFC-e não foram afetadas.
+- O helper de testes agora aceita nomes PostgreSQL isolados por checkout (`TEST_DATABASE_NAME` e `BANCO_MIGRACOES`) e recusa identificadores inválidos, evitando reutilizar os bancos de outra worktree. Nenhum banco antigo foi apagado ou alterado.
+- Verificação local: `scripts.check_ci` (gate rápido) passou; `alembic check` passou no banco isolado. `tests/test_suporte.py` + `tests/test_migration_roundtrip.py`: 11 passed. A suíte integral, antes da última correção do banco dedicado, terminou com 4.338 passed e 1 falha no roundtrip por revision antiga `0040`; o caso corrigido passou isoladamente. A suíte integral ainda não foi repetida depois dessa correção; CI remoto é necessário para confirmar o SHA final.
+- DZ23 `gemini:gemini-3.1-flash-lite`, request `6e88fafc-0609-445a-9b86-620d15ad1cae`, recebeu papel backend e devolveu proposta textual parcial. Não editou arquivos nem executou testes; Codex aplicou e verificou o diff.
+- Próximo passo: publicar esta branch como draft, aguardar todos os checks do SHA verde e então atualizar este estado/painel. Sem transmissão fiscal e sem uso de certificado.
+
+EVIDENCE: `uv run --isolated --extra app --extra dev python -m scripts.check_ci` -> exit 0, todos os checks rápidos passaram no lote local.
+EVIDENCE: `alembic check` com `DATABASE_URL` no banco exclusivo `notasbr_cte_m0_20261209` -> “No new upgrade operations detected”.
+EVIDENCE: `pytest --basetemp ... tests/test_suporte.py tests/test_migration_roundtrip.py` -> 11 passed no banco de roundtrip exclusivo `notasbr_cte_m0_migrations_20261209`.
+EVIDENCE: `scripts.check_ci --tudo` antes da correção de isolamento final -> 4.338 passed, 1 falhou (`test_migration_0016_e_reversivel`, DB fixo já em revision 0040), cobertura 100%; a correção foi validada focadamente, full rerun pendente.
 
 - PR #152 foi integrado por squash em `20624a2def7edd254796d7a9d683abc489a2d6b0`. O CI do head e o CI pós-merge `48240725218` passaram em todos os três jobs. Resultado do pós-merge: 4.333 passed, 1 skipped, 6 warnings, cobertura 100,00% (18.139 statements/3.728 branches) e Alembic sem drift. O conteúdo integrado adiciona CNAE IBGE com hash, oráculo de teste DANFSe MIT, validações E0330 e documentação NFS-e; não houve transmissão fiscal ou uso de certificado.
 - O painel externo `lab/painel/painel-OpenNotas.html` foi regenerado após cada bloco; última verificação: `tests/test_painel.py` 13 passed. O percentual universal V6 permanece não calculado.

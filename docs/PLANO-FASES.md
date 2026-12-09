@@ -39,7 +39,7 @@ frente mais quente: é o que o DZ23 consome para montar as telas.
 | F1 | NF-e (55) ponta a ponta: transmissão, autorização, consulta, DANFE, numeração, idempotência | F0 | ✅ em integração ⚠️ homologar (D2) |
 | F2 | NF-e: consultas, eventos (cancelamento, CC-e, inutilização), distribuição DF-e | F1 | 🌗 DF-e e manifestação em curso (insumos D16 obtidos) |
 | F3 | NFC-e (65): geração, CSC, QR Code, transmissão, contingência offline | F1 | 🌗 só representação (PDF) |
-| F4 | CT-e (57) e MDF-e (58): rotas, autorização, consulta, eventos, DACTE/DAMDFE | F1 | 🌗 geração e PDF prontos; transmissão pendente |
+| F4 | CT-e (57) e MDF-e (58): rotas, autorização, consulta, eventos, DACTE/DAMDFE; inutilização CT-e excluída no MOC 4.00 | F1 | 🌗 geração e PDF prontos; transmissão pendente |
 | F5 | Contingência (SVC-AN/SVC-RS, EPEC) | F1–F4 | ⬜ |
 | F6 | Reforma tributária no XML (IBS/CBS/IS) | F1 | ⚠️ fonte oficial da NT ainda não integrada; hoje o emissor **recusa** |
 | F7 | Gate aprofundado de segurança (ASVS 2, RBAC no backend, **validação de token de identidade e evidência de MFA**, rate limit fail-closed, LGPD, retenção) | F1–F6, F10–F12 | 🌗 em curso: cota de emissão, auth administrativa (ADR-013) e motor de retenção prontos; RBAC e validação de token em implementação |
