@@ -111,6 +111,11 @@ class TestConstantes:
             ("https://foo..example/nfse", ("foo..example",), False),
             ("https://foo_bar.example/nfse", ("foo_bar.example",), False),
             ("https://2130706433/nfse", ("2130706433",), False),
+            # Unicode IDNA 2003 pode divergir da forma usada pelo HTTPX/IDNA 2008.
+            ("https://faß.de/nfse", ("fass.de",), False),
+            ("https://faß.de/nfse", ("xn--fa-hia.de",), False),
+            ("https://mirror.example/nfse", ("mirrör.example",), False),
+            ("https://xn--fa-hia.de/nfse", ("xn--fa-hia.de",), True),
         ],
     )
     def test_override_exige_https_e_allowlist_exata(
