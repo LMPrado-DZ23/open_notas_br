@@ -14,8 +14,8 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | implementacao | `IMPLEMENTATION_PENDING` | 1 |
 | implementacao | `IMPLEMENTED` | 63 |
 | implementacao | `IN_PROGRESS` | 3 |
-| implementacao | `NOT_APPLICABLE` | 10 |
-| implementacao | `NOT_STARTED` | 25 |
+| implementacao | `NOT_APPLICABLE` | 11 |
+| implementacao | `NOT_STARTED` | 24 |
 | validacao | `HOMOLOGATED` | 6 |
 | validacao | `NONE` | 36 |
 | validacao | `TESTED_INTEGRATION` | 25 |
@@ -23,10 +23,10 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | dependencia | `AUTORIZACAO_DO_DONO` | 4 |
 | dependencia | `CERTIFICADO_A1` | 5 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
-| dependencia | `CREDENCIAMENTO` | 28 |
+| dependencia | `CREDENCIAMENTO` | 27 |
 | dependencia | `CSC` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 1 |
-| dependencia | `NONE` | 51 |
+| dependencia | `NONE` | 52 |
 
 ## 2. Células
 
@@ -132,7 +132,7 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_transportes_consulta_rota.py`](../tests/test_transportes_consulta_rota.py) | rota /v1/transportes/consulta usa resposta sintética, parser retConsSitCTe e reconciliação tenant/modelo/chave; sem SEFAZ real |
 | cancelamento | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_evento_rotas.py`](../tests/test_cte_evento_rotas.py) | evento 110111 com retEventoCTe 135/573; falta credenciamento para homologar (D2) |
 | carta de correção | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_evento_rotas.py`](../tests/test_cte_evento_rotas.py) | evento 110110 com xCondUso copiado do XSD; falta credenciamento para homologar (D2) |
-| inutilização | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| inutilização | `NOT_APPLICABLE` | `NONE` | `NONE` |  | CT-e modelo 57, leiaute 4.00: MOC CT-e 4.00 (histórico: eliminação do serviço) e NT 2023.001 v1.03 (desativação); ver docs/cte-inutilizacao-4.00-bloqueio.md |
 | manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | CT-e não tem manifestação do destinatário; tem desacordo e eventos próprios |
 | distribuição DF-e | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | contingência | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
