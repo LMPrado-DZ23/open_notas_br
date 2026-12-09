@@ -3,11 +3,29 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-09** · Agente: **Codex** · branch `codex/cnae-danfse-oracles`, commit de feature `1dae6e6`; lote validado localmente e branch ainda não publicada. A worktree principal `codex/orm-parity-dfe-0037-0039` permanece isolada e intocada.
+> Última atualização: **2026-12-09** · Agente: **Codex** · branch documental `codex/continuity-m0-20261209`, baseada em `main@20624a2def7edd254796d7a9d683abc489a2d6b0`. O lote fiscal foi integrado pelo PR #152; a referência antiga `codex/cnae-danfse-oracles@de5ad01c` foi squash-mergeada no SHA acima.
 >
 > Fechamento obrigatório de cada bloco: registrar somente o estado verificado em `docs/CONTINUIDADE.md` e na matriz afetada; atualizar `lab/painel/dados.json`, regenerar `painel-OpenNotas.html` com `OPEN_NOTAS_RAIZ` apontando para esta worktree e rodar os testes do painel. O painel é derivado; não alterar percentual sem recalcular a fonte.
 
-## 0.7. Lote CNAE/DANFSe e backlog fiscal (em validação)
+## Estado atual — V6/M0 — 2026-12-09
+
+- PR #152 foi integrado por squash em `20624a2def7edd254796d7a9d683abc489a2d6b0`. O CI do head e o CI pós-merge `48240725218` passaram em todos os três jobs. Resultado do pós-merge: 4.333 passed, 1 skipped, 6 warnings, cobertura 100,00% (18.139 statements/3.728 branches) e Alembic sem drift. O conteúdo integrado adiciona CNAE IBGE com hash, oráculo de teste DANFSe MIT, validações E0330 e documentação NFS-e; não houve transmissão fiscal ou uso de certificado.
+- O painel externo `lab/painel/painel-OpenNotas.html` foi regenerado após cada bloco; última verificação: `tests/test_painel.py` 13 passed. O percentual universal V6 permanece não calculado.
+- Snapshot M0 em 2026-12-09: 38 worktrees, 37 sujas e 1 limpa, 21 branches locais na captura; raiz `fix/painel-derivado-nao-envelhece` com 177 caminhos. Há 688 entradas de status em 426 caminhos únicos, 151 sobreposições (24 fingerprints base→working idênticos, 127 divergentes). O snapshot path-only e fingerprints estão preservados em `C:\Users\lmpra\Documents\deepseek-harness\default-workspace\_open_notas_br-preserved-2026-12-08\m0-inventory-20261209` com SHA nos arquivos `SHA256.txt`, `PATH-SHA256.txt` e `CONTENT-SHA256.txt`. A captura precede esta branch documental.
+- Recontagem M0 após a abertura do PR #153: 38 worktrees (37 sujas/1 limpa), 22 branches locais e 177 caminhos sujos na raiz; `gh pr list --state all` encontrou um único PR aberto (#153). O mapa branch/worktree/PR foi capturado com HEAD `4bf37a5` e preservado em `branch-worktree-pr-map-20261209.csv` (SHA-256 `0FF829275371EBCCBE9BF5180D7A4B8FD301C4B160228E37C0F4DF7DEFE056B3`); o head atual do PR é `ac0c1d8`. Várias branches têm HEAD ancestral de `origin/main`, mas seus worktrees seguem sujos; não são descartáveis por esse critério.
+- Colisão Alembic comprovada: `origin/main` usa revision `0033` para `0033_nfce_cancelamento_evento_preparado.py` (`0033 -> 0032`); WIPs MDF-e/DFE também declaram `0033 -> 0032`, e há dois corpos MDF-e diferentes. Nenhuma migration foi alterada e nenhum banco implantado foi consultado. Não renumerar nem aplicar sem conhecer o histórico `alembic_version` dos ambientes.
+- O WIP de rate limit `a02-ratelimit-final` permanece preservado, não promovido: 44 testes focados, Ruff, formatação, mypy e diff check passaram; o HEAD `7d52139` é ancestral e está cinco commits atrás de `origin/main@20624a2`, não tem `uv.lock` e ainda requer portabilidade e gate integral. Cópia/hash em `...\\m0-inventory-20261209\\preserved-worktrees\\a02-ratelimit-final`.
+- DZ23: `deepseek:deepseek-flash` retornou `response_invalid`; fallback efetivo `gemini:gemini-3.1-flash-lite` deu parecer estático, sem editar/testar. Em migrações, `qwen_token_plan:qwen3.8-max` expirou duas vezes e fallback `gemini:gemini-3.1-flash-lite` recomendou aguardar o histórico dos bancos; não houve edição nem consulta externa. Codex conferiu os achados no código e descartou alegações sem comprovação.
+- Próxima ação: continuar M0 por grupos de WIP, comparando base, diff, PR e migration graph. Preservar os 37 worktrees sujos; não remover por nome/ancestralidade apenas. Atualizar a matriz universal somente com evidência. Nenhuma transmissão ou certificado.
+
+EVIDENCE: `gh pr view 152 --json state,mergeCommit` + `gh run view 48240725218` -> PR merged em `20624a2`; CI `success`, 4.333 passed/1 skipped, 100,00%, Alembic sem drift (`#152`, run `48240725218`).
+EVIDENCE: `git worktree list --porcelain`, `git status --porcelain --untracked-files=all` por worktree e inventário externo -> 38 worktrees, 37 sujas/1 limpa; 21 branches na captura; raiz 177 caminhos (`worktree-reconciliation-20261209.csv`, SHA-256 `660C3D4FC53A696AC660D0B331480E1DA008B3E922BCB32939232B06FB5E1D1E`).
+EVIDENCE: fingerprints path/base/working tree -> 151 paths sobrepostos; 24 pares iguais, 127 divergentes; `app/api/v1/nfce.py` varia em oito worktrees (`overlap-content-groups-20261209.csv`, SHA-256 `981AEFF1CD6F2115FB1FD1E0D8460A9959D7379AA879F1737858AE24CE3FDD8C`).
+EVIDENCE: `git worktree list --porcelain`, `git status --porcelain --untracked-files=all` por worktree, `git branch -vv`, `git rev-list --left-right --count origin/main...<branch>` e `gh pr list --state all` -> 38 worktrees, 37 sujas, 22 branches locais, um PR aberto; mapa CSV preservado com SHA `0FF829275371EBCCBE9BF5180D7A4B8FD301C4B160228E37C0F4DF7DEFE056B3`.
+EVIDENCE: `git show origin/main:alembic/versions/0033_nfce_cancelamento_evento_preparado.py` + leitura dos candidatos 0033 -> main e WIP usam revision `0033` com mesmo parent e DDL distinto; sem acesso a bancos implantados (`migration-collision-0033-20261209.md`, SHA-256 `3AB27BC04EBFACEFCE481618210429ADEE78BD0F51CF823E30695425716A8A2F`).
+EVIDENCE: `python -I gerar-painel.py` + `python -m pytest -q tests/test_painel.py` -> painel regenerado; 13 passed (`lab/painel`).
+
+## 0.7. Lote CNAE/DANFSe e backlog fiscal (integrado ao main)
 
 - CNAE IBGE: snapshot bruto de 1.332 subclasses com manifesto SHA-256 e verificador integrado ao CI.
 - Oráculo DANFSe: `@notaas/danfse-viewer@1.0.13` MIT isolado em job Node; fixture XML sintética e teste de campos/renderização.
