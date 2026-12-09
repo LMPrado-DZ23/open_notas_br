@@ -3,11 +3,24 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-09** · Agente: **Codex** · branch de trabalho `codex/cte-inutilizacao-evidence-20261209`, lote implementado no SHA `52d5aac8d3b09a76a7f84fcf392434b86f1951c3`, baseado em `main@8e28f17fda15a12aaf63c0c9940a0008fcc07ae0`. O CI remoto deste lote ainda precisa ser executado no SHA publicado.
+> Última atualização: **2026-12-09 07:52 -03:00** · Agente: **Codex** · branch documental ativa `codex/continuity-post-merge-155`, baseada em `main@aba553de611ccaba2d0513b780ba35c2d1ba2149`. Estado do lote #155 e CI pós-merge abaixo; os registros anteriores permanecem como histórico.
 >
 > Fechamento obrigatório de cada bloco: registrar somente o estado verificado em `docs/CONTINUIDADE.md` e na matriz afetada; atualizar `lab/painel/dados.json`, regenerar `painel-OpenNotas.html` com `OPEN_NOTAS_RAIZ` apontando para esta worktree e rodar os testes do painel. O painel é derivado; não alterar percentual sem recalcular a fonte.
 
 ## Estado atual — V6/M0 — 2026-12-09
+
+### Situação vigente — PR #155 e CI pós-merge
+
+- PR #155 foi squash-merged em `main@aba553de611ccaba2d0513b780ba35c2d1ba2149` às 10:33:41Z. CI do head `2319deb946b742a09f3165e38cc1eab379eba7e2`, run `48280297121`, terminou `success` nos três jobs: 4.343 testes passaram, 1 foi pulado, cobertura 100,00% e Alembic sem drift.
+- CI pós-merge `48282392405`, no SHA `aba553de611ccaba2d0513b780ba35c2d1ba2149`, terminou **success** nos três jobs. Testes: 4.343 passaram, 1 foi pulado, 6 warnings; cobertura 100,00% (18.139 statements/3.728 branches); migrations sem drift. M0 permanece aberto pela reconciliação de branches e worktrees.
+- Painel externo regenerado após o merge para refletir o estado verde; `tests/test_painel.py` passou 13/13.
+- Próximo passo: continuar a reconciliação M0 agrupando branches e worktrees por SHA, PR, diff e migration graph; preservar os candidatos CT-e desacordo e MDF-e eventos por colisões entre worktrees.
+- Nenhuma nota fiscal foi transmitida e nenhum certificado foi usado.
+
+EVIDENCE: `gh pr view 155 --json state,mergedAt,mergeCommit,headRefOid` -> PR `MERGED`, merge `aba553de`, head `2319deb`.
+EVIDENCE: `gh run view 48280297121 --repo LMPrado-DZ23/open_notas_br` -> `success`, 3/3 jobs, 4.343 passed, 1 skipped, 100,00%, migrations sem drift.
+EVIDENCE: `gh run view 48282392405 --repo LMPrado-DZ23/open_notas_br --json status,conclusion,headSha` -> `completed/success`, head `aba553de`; log -> 4.343 passed, 1 skipped, cobertura 100,00%, migrations sem drift.
+EVIDENCE: `Python312\python.exe -I -m pytest -q --basetemp <temp exclusivo> C:\Users\lmpra\Documents\deepseek-harness\default-workspace\lab\painel\tests\test_painel.py` -> 13 passed; `gerar-painel.py` -> exit 0, 36 tarefas renderizadas.
 
 ### Atualização — inaplicabilidade da inutilização CT-e 4.00
 
@@ -15,7 +28,7 @@
 - O helper de testes agora aceita nomes PostgreSQL isolados por checkout (`TEST_DATABASE_NAME` e `BANCO_MIGRACOES`) e recusa identificadores inválidos, evitando reutilizar os bancos de outra worktree. Nenhum banco antigo foi apagado ou alterado.
 - Verificação local: `scripts.check_ci` (gate rápido) passou; `alembic check` passou no banco isolado. `tests/test_suporte.py` + `tests/test_migration_roundtrip.py`: 11 passed. A suíte integral, antes da última correção do banco dedicado, terminou com 4.338 passed e 1 falha no roundtrip por revision antiga `0040`; o caso corrigido passou isoladamente. A suíte integral ainda não foi repetida depois dessa correção; CI remoto é necessário para confirmar o SHA final.
 - DZ23 `gemini:gemini-3.1-flash-lite`, request `6e88fafc-0609-445a-9b86-620d15ad1cae`, recebeu papel backend e devolveu proposta textual parcial. Não editou arquivos nem executou testes; Codex aplicou e verificou o diff.
-- Próximo passo: publicar esta branch como draft, aguardar todos os checks do SHA verde e então atualizar este estado/painel. Sem transmissão fiscal e sem uso de certificado.
+- Histórico de antes da integração: esta branch foi publicada como PR draft #155, teve CI verde e foi squash-merged; o estado vigente e o CI pós-merge estão registrados acima.
 
 EVIDENCE: `uv run --isolated --extra app --extra dev python -m scripts.check_ci` -> exit 0, todos os checks rápidos passaram no lote local.
 EVIDENCE: `alembic check` com `DATABASE_URL` no banco exclusivo `notasbr_cte_m0_20261209` -> “No new upgrade operations detected”.
