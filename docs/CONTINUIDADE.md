@@ -3,13 +3,29 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-09 07:52 -03:00** · Agente: **Codex** · branch documental ativa `codex/continuity-post-merge-155`, baseada em `main@aba553de611ccaba2d0513b780ba35c2d1ba2149`. Estado do lote #155 e CI pós-merge abaixo; os registros anteriores permanecem como histórico.
+> Última atualização: **2026-12-09** · Agente: **Codex** · branch ativa `codex/nfse-override-allowlist-20261209`, commit do lote A13 `9299913ad2e24aa7e1ac1d4ba199bfd7c56bda4e`; base `main@6a5d6d7c28f09ca0bb40f043620c5448b17275bb`. Painel regenerado e testado; PR draft/CI remoto ainda não iniciado nesta atualização.
 >
 > Fechamento obrigatório de cada bloco: registrar somente o estado verificado em `docs/CONTINUIDADE.md` e na matriz afetada; atualizar `lab/painel/dados.json`, regenerar `painel-OpenNotas.html` com `OPEN_NOTAS_RAIZ` apontando para esta worktree e rodar os testes do painel. O painel é derivado; não alterar percentual sem recalcular a fonte.
 
 ## Estado atual — V6/M0 — 2026-12-09
 
-### Situação vigente — PR #155 e CI pós-merge
+### Lote M0-A13 — override NFS-e restringido
+
+- A auditoria independente confirmou que o `main@6a5d6d7` aceitava host override HTTPS arbitrário quando a flag estava ligada e permitia ativar essa flag em produção. A correção está no commit `9299913ad2e24aa7e1ac1d4ba199bfd7c56bda4e` da branch `codex/nfse-override-allowlist-20261209`.
+- Produção agora recusa `SEFIN_PERMITIR_HOST_NAO_OFICIAL=true` no startup e no construtor do cliente. Hosts oficiais foram reduzidos a SEFIN/ADN concretos dos dois ambientes. Override exige HTTPS, hostname exato de `SEFIN_HOSTS_OVERRIDE_ALLOWLIST`, sem userinfo, porta inválida/vazia, trailing dot, IP ambíguo ou zona IPv6. IP literal só aceita endereço global canônico e explicitamente allowlisted. A validação ocorre antes de `client.request`.
+- V5.1 e V6 foram incorporadas byte a byte em `docs/MASTER_MISSION_V5.md` e `docs/MASTER_MISSION_V6.md`; SHA-256: V5.1 `42E51CC40C4AE0AF7F80209AA2FA7ED9D676CD16F0732A7C7E2C4739D15126C8`; V6 `EBD09D949A0DD190E608D6D981A64698AFE4F68875D021B35FC05C7C90BF27BB`. O registro estruturado fica em `docs/LOT-M0-A13-20261209.json` e `docs/LOG.jsonl`.
+- Gate local `scripts.check_ci --tudo`: **exit 0**, 4.373 passed, cobertura 100,00% (18.190 statements/3.750 branches), 6 warnings, Alembic sem drift. Banco de teste e de migrations foram exclusivos (`notasbr_codex_a13_gate3_20261209*`) no container `open-notas-ci-candidate-20261208`; `basetemp` também ficou fora do checkout. Gate rápido após commit: exit 0. PR/CI remotos ainda não executados.
+- DZ23 não implementou nem testou: DeepSeek Flash devolveu `response_invalid`/sem conteúdo; fallback Gemini Flash Lite trouxe proposta incompleta que foi descartada; Z.AI GLM-5.3 retornou apenas `#`. A implementação e os testes foram feitos pelo Codex. O subagente Codex Wegener fez revisão somente leitura, que detectou subdomínios oficiais amplos e porta vazia; ambos foram corrigidos e cobertos.
+- Limite não verificado: DNS de hostname allowlisted não foi resolvido/pinado nos testes. A configuração é administrativa para espelho e o cliente mantém TLS; não declarar segurança contra comprometimento do DNS. Nenhuma conexão fiscal, certificado ou transmissão ocorreu.
+- Próximo: conferir árvore limpa, publicar branch como PR draft e acompanhar CI remoto até verde; manter M0 aberto e não integrar antes dos checks verdes.
+
+EVIDENCE: `uv run --isolated --extra app --extra dev python -m scripts.check_ci --tudo` com bancos dedicados e `PYTEST_ADDOPTS=--basetemp=<diretório externo exclusivo>` -> exit 0; 4.373 passed, 100,00%, migrations sem drift.
+EVIDENCE: `pytest tests/test_nfse_contrato.py tests/test_mock_em_producao.py tests/test_ultimos_ramos.py` no DB exclusivo -> 108 passed; Ruff e `git diff --check` -> exit 0.
+EVIDENCE: `Get-FileHash docs/MASTER_MISSION_V5.md` e `docs/MASTER_MISSION_V6.md` -> hashes V5.1/V6 acima; cópias correspondem ao checkout preservado.
+
+### Histórico — PR #155 e CI pós-merge
+
+### Histórico — situação do PR #155 e CI pós-merge
 
 - PR #155 foi squash-merged em `main@aba553de611ccaba2d0513b780ba35c2d1ba2149` às 10:33:41Z. CI do head `2319deb946b742a09f3165e38cc1eab379eba7e2`, run `48280297121`, terminou `success` nos três jobs: 4.343 testes passaram, 1 foi pulado, cobertura 100,00% e Alembic sem drift.
 - CI pós-merge `48282392405`, no SHA `aba553de611ccaba2d0513b780ba35c2d1ba2149`, terminou **success** nos três jobs. Testes: 4.343 passaram, 1 foi pulado, 6 warnings; cobertura 100,00% (18.139 statements/3.728 branches); migrations sem drift. M0 permanece aberto pela reconciliação de branches e worktrees.

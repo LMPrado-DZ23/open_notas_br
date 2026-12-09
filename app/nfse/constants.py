@@ -11,7 +11,9 @@ usa um leiaute e a homologação já usa outro.
 
 from __future__ import annotations
 
+import ipaddress
 import logging
+import re
 from datetime import datetime, timedelta, timezone, tzinfo
 from enum import StrEnum
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -35,10 +37,13 @@ SERIE_API_MAX = 49_999
 #: Consulta pública de uma NFS-e pela chave (abre no navegador).
 URL_CONSULTA_PUBLICA = "https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave={chave}"
 
-#: Hosts oficiais. Usado como allowlist: o cliente recusa falar com outro host,
-#: para que um override de ambiente mal configurado não envie DPS assinada para
-#: um servidor desconhecido.
-HOSTS_OFICIAIS = ("nfse.gov.br", "producaorestrita.nfse.gov.br")
+#: Hosts oficiais concretos usados por SEFIN/ADN nos dois ambientes.
+HOSTS_OFICIAIS = (
+    "sefin.nfse.gov.br",
+    "adn.nfse.gov.br",
+    "sefin.producaorestrita.nfse.gov.br",
+    "adn.producaorestrita.nfse.gov.br",
+)
 
 #: URLs da SEFIN Nacional. [CONFIRMADO] na referência; [A VALIDAR] contra
 #: documentação oficial, porque a referência também não cita fonte primária.
@@ -86,18 +91,89 @@ def adn_url(ambiente: AmbienteFiscal) -> str:
     return ADN_PRODUCAO if ambiente is AmbienteFiscal.PRODUCAO else ADN_HOMOLOGACAO
 
 
-def host_permitido(url: str, *, permitir_override: bool = False) -> bool:
-    """True se a URL aponta para um host oficial (ou override foi autorizado).
+def host_permitido(
+    url: str,
+    *,
+    permitir_override: bool = False,
+    hosts_allowlist: tuple[str, ...] = (),
+) -> bool:
+    """Valida destino HTTPS oficial ou host de override explicitamente autorizado."""
+    from urllib.parse import urlsplit
 
-    O override existe para desenvolvimento e para espelhos internos; sem ele, uma
-    variável de ambiente errada mandaria DPS assinada para terceiros.
-    """
-    if permitir_override:
-        return url.startswith(("http://", "https://"))
-    from urllib.parse import urlparse
+    try:
+        partes = urlsplit(url)
+        host = partes.hostname
+        porta = partes.port
+    except ValueError:
+        return False
+    if (
+        partes.scheme.lower() != "https"
+        or host is None
+        or partes.username is not None
+        or partes.password is not None
+        or partes.netloc.rsplit("@", 1)[-1].endswith(":")
+        or porta not in (None, 443)
+        or host.endswith(".")
+        or "%" in host
+        or any(ord(caractere) < 32 for caractere in url)
+    ):
+        return False
 
-    host = (urlparse(url).hostname or "").lower()
-    return any(host == oficial or host.endswith(f".{oficial}") for oficial in HOSTS_OFICIAIS)
+    host = host.lower()
+    if host in HOSTS_OFICIAIS:
+        return True
+    if not permitir_override:
+        return False
+
+    allowlist: set[str] = set()
+    for item in hosts_allowlist:
+        candidato = item.strip().lower()
+        if not candidato or candidato.endswith(".") or "%" in candidato:
+            continue
+        try:
+            ip = ipaddress.ip_address(candidato)
+        except ValueError:
+            if (
+                "/" in candidato
+                or ":" in candidato
+                or "@" in candidato
+                or re.fullmatch(r"[0-9.]+", candidato)
+            ):
+                continue
+            try:
+                candidato_ascii = candidato.encode("idna").decode("ascii")
+            except UnicodeError:
+                continue
+            if len(candidato_ascii) > 253 or any(
+                not label
+                or len(label) > 63
+                or re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", label) is None
+                for label in candidato_ascii.split(".")
+            ):
+                continue
+            allowlist.add(candidato_ascii)
+        else:
+            if not isinstance(ip, ipaddress.IPv6Address) or ip.ipv4_mapped is None:
+                allowlist.add(ip.compressed)
+
+    try:
+        ip_destino = ipaddress.ip_address(host)
+    except ValueError:
+        try:
+            host_ascii = host.encode("idna").decode("ascii")
+        except UnicodeError:
+            return False
+        if len(host_ascii) > 253 or any(
+            not label
+            or len(label) > 63
+            or re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", label) is None
+            for label in host_ascii.split(".")
+        ):
+            return False
+        return host_ascii in allowlist
+    if isinstance(ip_destino, ipaddress.IPv6Address) and ip_destino.ipv4_mapped is not None:
+        return False
+    return ip_destino.is_global and ip_destino.compressed in allowlist
 
 
 # ---------------------------------------------------------------------------

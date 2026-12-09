@@ -202,6 +202,7 @@ def _cliente_sefin_sem_mtls() -> SefinNacionalClient:
     cliente.base_url = "https://sefin.producaorestrita.nfse.gov.br/SefinNacional"
     cliente.adn_base_url = "https://adn.producaorestrita.nfse.gov.br"
     cliente.permitir_host_nao_oficial = False
+    cliente.hosts_override_allowlist = ()
     cliente._cliente = None
     return cliente
 
