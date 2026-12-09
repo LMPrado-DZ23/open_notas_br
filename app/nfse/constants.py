@@ -124,11 +124,15 @@ def host_permitido(
         return True
     if not permitir_override:
         return False
+    # Reject Unicode hostnames: stdlib IDNA 2003 may produce a different host
+    # than HTTPX's IDNA 2008 handling. Require explicit ASCII A-labels instead.
+    if not host.isascii():
+        return False
 
     allowlist: set[str] = set()
     for item in hosts_allowlist:
         candidato = item.strip().lower()
-        if not candidato or candidato.endswith(".") or "%" in candidato:
+        if not candidato or not candidato.isascii() or candidato.endswith(".") or "%" in candidato:
             continue
         try:
             ip = ipaddress.ip_address(candidato)
