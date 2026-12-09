@@ -89,13 +89,20 @@ def criar_cliente(
     return httpx.Client(**kwargs)
 
 
-def verificar_destino(url: str, *, permitir_override: bool = False) -> None:
+def verificar_destino(
+    url: str,
+    *,
+    permitir_override: bool = False,
+    hosts_allowlist: tuple[str, ...] = (),
+) -> None:
     """Recusa enviar para host que não seja oficial.
 
     Protege contra variável de ambiente mal configurada: DPS assinada não sai para
     servidor desconhecido.
     """
-    if not host_permitido(url, permitir_override=permitir_override):
+    if not host_permitido(
+        url, permitir_override=permitir_override, hosts_allowlist=hosts_allowlist
+    ):
         raise ErroSefin(
             TipoErroFiscal.VALIDACAO_LOCAL,
             f"host não permitido para comunicação oficial: {url}",
@@ -110,6 +117,7 @@ def executar(
     operacao: str,
     pode_ser_ambigua: bool = False,
     permitir_override: bool = False,
+    hosts_allowlist: tuple[str, ...] = (),
     **kwargs: Any,
 ) -> ResultadoHTTP:
     """Executa a requisição e converte falha de transporte em `ErroSefin`.
@@ -118,7 +126,7 @@ def executar(
     conexão cair depois do envio, o documento pode ter sido gerado, e o chamador
     precisa consultar antes de reenviar.
     """
-    verificar_destino(url, permitir_override=permitir_override)
+    verificar_destino(url, permitir_override=permitir_override, hosts_allowlist=hosts_allowlist)
 
     inicio = time.perf_counter()
     try:

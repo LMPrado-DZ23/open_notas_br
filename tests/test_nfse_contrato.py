@@ -10,8 +10,10 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import app.nfse.adapter as adapter_module
 import httpx
 import pytest
+from app.core.config import Settings
 from app.db.models.enums import AmbienteFiscal
 from app.nfse.adapter import (
     LoteDistribuicao,
@@ -73,6 +75,9 @@ class TestConstantes:
         [
             ("https://sefin.nfse.gov.br/SefinNacional/nfse", True),
             ("https://adn.producaorestrita.nfse.gov.br/contribuintes/DFe/0", True),
+            ("https://unexpected.nfse.gov.br/nfse", False),
+            ("https://attacker.producaorestrita.nfse.gov.br/nfse", False),
+            ("https://nfse.gov.br/nfse", False),
             ("https://evil.example.com/nfse", False),
             ("https://nfse.gov.br.evil.com/nfse", False),
             ("http://127.0.0.1:8080/nfse", False),
@@ -81,8 +86,37 @@ class TestConstantes:
     def test_allowlist_de_host(self, url: str, esperado: bool) -> None:
         assert host_permitido(url) is esperado
 
-    def test_allowlist_aceita_override_explicito(self) -> None:
-        assert host_permitido("http://127.0.0.1:9999/nfse", permitir_override=True) is True
+    @pytest.mark.parametrize(
+        ("url", "allowlist", "esperado"),
+        [
+            ("https://mirror.example/nfse", ("mirror.example",), True),
+            ("https://sub.mirror.example/nfse", ("mirror.example",), False),
+            ("https://mirror.example./nfse", ("mirror.example",), False),
+            ("http://mirror.example/nfse", ("mirror.example",), False),
+            ("https://u@mirror.example/nfse", ("mirror.example",), False),
+            ("https://mirror.example:444/nfse", ("mirror.example",), False),
+            ("https://mirror.example:99999/nfse", ("mirror.example",), False),
+            ("https://mirror.example:/nfse", ("mirror.example",), False),
+            ("https://mirror.example:443/nfse", ("mirror.example",), True),
+            ("https://8.8.8.8/nfse", ("8.8.8.8",), True),
+            ("https://8.8.8.8/nfse", (), False),
+            ("https://127.0.0.1/nfse", ("127.0.0.1",), False),
+            ("https://[::ffff:8.8.8.8]/nfse", ("::ffff:808:808",), False),
+            ("https://[2001:4860:4860::8888]/nfse", ("2001:4860:4860::8888",), True),
+            ("https://[fe80::1%25eth0]/nfse", ("fe80::1",), False),
+            ("https://mirror.example/nfse", ("bad/item",), False),
+            ("https://mirror.example/nfse", ("",), False),
+            ("https://mirror.example/nfse", ("mirror.example.",), False),
+            ("https://mirror.example/nfse", ("mirror%.example",), False),
+            ("https://foo..example/nfse", ("foo..example",), False),
+            ("https://foo_bar.example/nfse", ("foo_bar.example",), False),
+            ("https://2130706433/nfse", ("2130706433",), False),
+        ],
+    )
+    def test_override_exige_https_e_allowlist_exata(
+        self, url: str, allowlist: tuple[str, ...], esperado: bool
+    ) -> None:
+        assert host_permitido(url, permitir_override=True, hosts_allowlist=allowlist) is esperado
 
 
 class TestJanelaDeLeiaute:
@@ -315,6 +349,84 @@ class TestClienteEmissao:
 
         assert excinfo.value.tipo is TipoErroFiscal.VALIDACAO_LOCAL
         assert chamou["valor"] is False, "não pode haver requisição para host não oficial"
+
+    def test_override_em_ambiente_fiscal_de_producao_e_recusado(self) -> None:
+        with pytest.raises(ValueError, match="não é permitido em produção"):
+            SefinNacionalClient(
+                AmbienteFiscal.PRODUCAO,
+                permitir_host_nao_oficial=True,
+                base_url="https://mirror.example",
+                transport=httpx.MockTransport(lambda request: httpx.Response(200)),
+            )
+
+    def test_override_em_ambiente_configurado_como_producao_e_recusado(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            adapter_module,
+            "get_settings",
+            lambda: Settings(
+                environment="production",
+                nfse_adapter="sefin",
+                simulacao_fiscal_habilitada=False,
+            ),
+        )
+        with pytest.raises(ValueError, match="não é permitido em produção"):
+            SefinNacionalClient(
+                AmbienteFiscal.HOMOLOGACAO,
+                permitir_host_nao_oficial=True,
+                base_url="https://mirror.example",
+                transport=httpx.MockTransport(lambda request: httpx.Response(200)),
+            )
+
+    def test_override_exige_host_exato_da_configuracao(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            adapter_module,
+            "get_settings",
+            lambda: Settings(
+                environment="test",
+                nfse_adapter="sefin",
+                sefin_hosts_override_allowlist="mirror.example",
+            ),
+        )
+        chamadas: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            chamadas.append(request.url.host)
+            return httpx.Response(404, json={})
+
+        cliente = SefinNacionalClient(
+            AmbienteFiscal.HOMOLOGACAO,
+            base_url="https://mirror.example",
+            permitir_host_nao_oficial=True,
+            transport=httpx.MockTransport(handler),
+        )
+        assert cliente.consultar_dps("DPS-inexistente") is None
+        cliente.fechar()
+        assert chamadas == ["mirror.example"]
+
+    def test_host_nao_listado_nao_atinge_transporte_mesmo_com_override(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            adapter_module,
+            "get_settings",
+            lambda: Settings(environment="test", nfse_adapter="sefin"),
+        )
+        chamou = False
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            nonlocal chamou
+            chamou = True
+            return httpx.Response(404, json={})
+
+        cliente = SefinNacionalClient(
+            AmbienteFiscal.HOMOLOGACAO,
+            base_url="https://mirror.example",
+            permitir_host_nao_oficial=True,
+            transport=httpx.MockTransport(handler),
+        )
+        with pytest.raises(ErroSefin) as excinfo:
+            cliente.consultar_dps("DPS-inexistente")
+        cliente.fechar()
+        assert excinfo.value.tipo is TipoErroFiscal.VALIDACAO_LOCAL
+        assert chamou is False
 
 
 class TestClienteConsulta:

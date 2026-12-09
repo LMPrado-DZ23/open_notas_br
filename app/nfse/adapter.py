@@ -29,6 +29,7 @@ from typing import Any, Protocol, runtime_checkable
 import httpx
 
 from app.certificates.cofre import CertificadoA1
+from app.core.config import get_settings
 from app.db.models.enums import AmbienteFiscal
 from app.nfse.constants import (
     adn_url,
@@ -193,9 +194,19 @@ class SefinNacionalClient:
     ) -> None:
         self.ambiente = ambiente
         self.certificado = certificado
+        configuracao = get_settings()
+        if permitir_host_nao_oficial and (
+            configuracao.is_production or ambiente is AmbienteFiscal.PRODUCAO
+        ):
+            raise ValueError("override de host SEFIN não é permitido em produção")
         self.base_url = (base_url or sefin_url(ambiente)).rstrip("/")
         self.adn_base_url = (adn_base_url or adn_url(ambiente)).rstrip("/")
         self.permitir_host_nao_oficial = permitir_host_nao_oficial
+        self.hosts_override_allowlist = tuple(
+            host.strip()
+            for host in configuracao.sefin_hosts_override_allowlist.split(",")
+            if host.strip()
+        )
         self._cliente = criar_cliente(
             certificado, transport=transport, timeout_leitura=timeout_leitura
         )
@@ -241,6 +252,7 @@ class SefinNacionalClient:
             operacao=operacao,
             pode_ser_ambigua=pode_ser_ambigua,
             permitir_override=self.permitir_host_nao_oficial,
+            hosts_allowlist=self.hosts_override_allowlist,
             **kwargs,
         )
 

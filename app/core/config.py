@@ -104,6 +104,8 @@ class Settings(BaseSettings):
     #: Permite apontar a SEFIN para host que não seja `nfse.gov.br`.
     #: Só para espelho interno/homologação própria; desligado por padrão.
     sefin_permitir_host_nao_oficial: bool = False
+    #: Hosts/IPs HTTPS exatos autorizados para espelho de homologação, separados por vírgula.
+    sefin_hosts_override_allowlist: str = ""
     #: `sefin` = cliente real (padrão). `mock` = dublê determinístico, para
     #: demonstrar o fluxo sem certificado real e rodar a suíte em CI.
     # -- Frete / etiqueta de envio (Melhor Envio) -----------------------
@@ -262,3 +264,5 @@ def validar_ambiente_de_execucao(conf: Settings) -> None:
             "SIMULACAO_FISCAL_HABILITADA=true não é permitido com ENVIRONMENT=production. "
             "Retornos fiscais sintéticos não podem ser habilitados em produção."
         )
+    if conf.is_production and conf.sefin_permitir_host_nao_oficial:
+        raise ValueError("SEFIN_PERMITIR_HOST_NAO_OFICIAL=true não é permitido em produção.")
