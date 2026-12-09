@@ -148,7 +148,7 @@ REQUISITOS: tuple[Requisito, ...] = (
     Requisito(
         "R-012",
         "Cobrança de ISS com alíquota em percentual (pAliq), não fração",
-        "F-ANEXO-VI-RN-1.04.01",
+        "F-ANEXO-VI-RN-1.04.02",
         "app/nfse/servico.py",
         "tests/test_nfse_servico.py",
         ambiente="produção restrita",

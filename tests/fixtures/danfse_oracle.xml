@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">
+  <infNFSe Id="NFS35503081234567890123456789012345678901234567890123">
+    <nNFSe>152</nNFSe>
+    <cStat>100</cStat>
+    <dhProc>2026-11-25T13:12:43-03:00</dhProc>
+    <ambGer>2</ambGer>
+    <finNFSe>0</finNFSe>
+    <emit>
+      <CNPJ>11222333000181</CNPJ>
+      <xNome>BARBEARIA CENTRO LTDA</xNome>
+      <IM>123456</IM>
+      <fone>1133334444</fone>
+      <email>contato@barbearia.test</email>
+      <end>
+        <endNac><CEP>01001000</CEP></endNac>
+        <xLgr>Rua da Barbearia</xLgr>
+        <nro>100</nro>
+        <xBairro>Centro</xBairro>
+      </end>
+    </emit>
+    <DPS>
+      <infDPS>
+        <serie>1</serie>
+        <nDPS>42</nDPS>
+        <dCompet>2026-11-25</dCompet>
+        <dhEmi>2026-11-25T13:12:40-03:00</dhEmi>
+        <toma>
+          <CPF>11144477735</CPF>
+          <xNome>CLIENTE EXEMPLO DA SILVA</xNome>
+          <email>cliente@exemplo.test</email>
+          <end>
+            <endNac><CEP>04180112</CEP></endNac>
+            <xLgr>Travessa 19 de Agosto</xLgr>
+            <nro>123</nro>
+            <xBairro>Jardim Maria Estela</xBairro>
+          </end>
+        </toma>
+        <serv>
+          <locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest>
+          <cServ>
+            <cTribNac>010701</cTribNac>
+            <cNBS>123456789</cNBS>
+            <xDescServ>Corte de cabelo masculino</xDescServ>
+          </cServ>
+        </serv>
+        <valores>
+          <vServPrest><vServ>85.00</vServ></vServPrest>
+          <trib>
+            <tribMun>
+              <tribISSQN>1</tribISSQN>
+              <tpRetISSQN>1</tpRetISSQN>
+              <pAliq>0.0500</pAliq>
+            </tribMun>
+            <tribFed><vRetIRRF>1.28</vRetIRRF></tribFed>
+          </trib>
+        </valores>
+      </infDPS>
+    </DPS>
+    <valores>
+      <vLiq>83.72</vLiq>
+    </valores>
+    <IBSCBS>
+      <valores>
+        <trib>
+          <gIBSCBS>
+            <CST>000</CST>
+            <cClassTrib>000001</cClassTrib>
+            <vBC>85.00</vBC>
+            <vIBSTot>0.09</vIBSTot>
+            <gIBSUF><vIBSUF>0.04</vIBSUF></gIBSUF>
+            <gIBSMun><vIBSMun>0.05</vIBSMun></gIBSMun>
+            <gCBS><vCBS>0.77</vCBS></gCBS>
+          </gIBSCBS>
+        </trib>
+        <vTotIBSCBS>0.86</vTotIBSCBS>
+      </valores>
+    </IBSCBS>
+  </infNFSe>
+</NFSe>

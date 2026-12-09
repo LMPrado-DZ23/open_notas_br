@@ -1,0 +1,11 @@
+{
+  "fonte": "https://servicodados.ibge.gov.br/api/v2/cnae/subclasses",
+  "orgao": "IBGE / CONCLA",
+  "classificacao": "CNAE-Subclasses 2.3",
+  "nivel": "subclasse",
+  "obtido_em_utc": "2026-12-08T16:42:03Z",
+  "arquivo": "cnae_ibge_subclasses.json",
+  "sha256": "787e14982265b0ffedf5f0180cbec8a2ea64d117fca459b76608ebc99dd668a7",
+  "bytes": 3648251,
+  "registros": 1332
+}

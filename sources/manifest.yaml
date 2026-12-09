@@ -203,6 +203,24 @@ fontes:
     status_coleta: coletado
     limitacao: "regras de negócio dos grupos IBS/CBS e de condomínios"
 
+  - id: F-ANEXO-VI-RN-1.04.02
+    requisito: [REQ-1, REQ-2]
+    orgao: cgnfs-e
+    titulo: "Anexo VI — Leiautes e Regras de Negócio RTC IBS/CBS v1.04.02 (NT009 v1.02)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/rtc"
+    url_arquivo: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/anexovi-leiautesrn_rtc_ibscbs-v1-04-02-nt009.xlsx"
+    arquivo: sources/oficiais/anexovi-leiautesrn_rtc_ibscbs-v1-04-02-nt009.xlsx
+    bytes: 297879
+    sha256: 5c585d80f6c789bd0180131ae526829ced4a4833d89c7d0c323be8965c319697
+    data_acesso: "2026-12-08"
+    versao_declarada: "v1.04.02 — Anexo VI integrante da NT009 v1.02"
+    status_coleta: coletado
+    limitacao: >
+      Confirma a publicação oficial do leiaute e das regras de negócio, mas não fornece os XSD nem confirma
+      quais URLs de emissão/compartilhamento v1.02 estão operacionalmente ativos. A página de Atualizações e
+      Implantações consultada em 2026-12-08 listava o Release 3 na Produção Restrita em 07/12; não se usou
+      isso para inferir disponibilidade operacional em produção.
+
   - id: F-ANEXO-VII-INDOp-1.03.00
     requisito: [REQ-3]
     orgao: cgnfs-e

@@ -20,6 +20,7 @@ from app.nfse.errors import (
     _uma_mensagem,
     extrair_alertas,
     extrair_mensagens,
+    orientacao,
 )
 
 
@@ -122,6 +123,16 @@ class TestExtrairAlertas:
 
 
 class TestErroSefin:
+    @pytest.mark.parametrize("codigo", ["E1235", "E0237", "E0314", "E0330"])
+    def test_catalogo_orienta_rejeicoes_confirmadas_em_portugues(self, codigo: str) -> None:
+        mensagem = orientacao(codigo)
+
+        assert mensagem is not None
+        assert any(caractere in mensagem for caractere in "áéíóúãõç")
+
+    def test_catalogo_nao_inventa_orientacao_para_codigo_desconhecido(self) -> None:
+        assert orientacao("E0245") is None
+
     def test_transitorio_por_tipo(self) -> None:
         indisponivel = ErroSefin(TipoErroFiscal.INDISPONIVEL, "fora")
         rejeicao = ErroSefin(TipoErroFiscal.REJEICAO, "recusada")

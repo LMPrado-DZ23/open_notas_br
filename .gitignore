@@ -82,10 +82,16 @@ logs/
 # Artefatos de cobertura e de execucao local
 .coverage
 .coverage.*
+.coverage-*
 .cov-*
 coverage.xml
 htmlcov/
 .pytest_cache/
+/.pytest-*/
+/.pytest-codex-*/
+/_pytest-*/
+Users*Temp*/
+Users*pytest*/
 .ruff_cache/
 *.log
 # Fontes oficiais baixadas: os ZIPs, PDFs e HTMLs ficam versionados (hash reverificável no manifesto).
@@ -116,6 +122,7 @@ pip-install-*
 pytest-of-*/
 
 # Cliente TypeScript
+node_modules/
 clients/typescript/node_modules/
 clients/typescript/dist/
 

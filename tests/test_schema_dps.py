@@ -19,7 +19,14 @@ import pytest
 from app.core.schemas import raiz_schemas
 from app.db.models.enums import AmbienteFiscal
 from app.nfse.constants import FUSO_BR
-from app.nfse.dps import DpsInput, Prestador, Tomador, dps_para_bytes
+from app.nfse.dps import (
+    ComercioExterior,
+    DpsInput,
+    EnderecoExterior,
+    Prestador,
+    Tomador,
+    dps_para_bytes,
+)
 from app.nfse.signer import assinar_dps
 from lxml import etree
 
@@ -83,6 +90,46 @@ class TestSchemaDps:
             ibscbs=Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="123456789")
         )
         doc = etree.fromstring(dps_para_bytes(com_ibs))
+        assert schema_dps.validate(doc), [
+            f"linha {e.line}: {e.message}" for e in list(schema_dps.error_log)[:5]
+        ]
+
+    def test_exportacao_com_endereco_exterior_intermediario_e_comext_valida(
+        self, schema_dps: etree.XMLSchema
+    ) -> None:
+        comercio = ComercioExterior(
+            md_prestacao="1",
+            vinc_prest="0",
+            tp_moeda="986",
+            mec_af_comex_prestador="01",
+            mec_af_comex_tomador="01",
+            mov_temp_bens="1",
+            mdic="0",
+            n_fatura="12345",
+            v_fatura=Decimal("10.00"),
+        )
+        tomador = Tomador(
+            nome="Tomador sintético",
+            documento="11144477735",
+            endereco=EnderecoExterior(
+                logradouro="Main Street",
+                numero="10",
+                bairro="Downtown",
+                codigo_pais="US",
+                codigo_postal="10001",
+                cidade="New York",
+                estado_provincia="NY",
+            ),
+        )
+        dps = entrada(
+            tomador=tomador,
+            intermediario=Tomador(nome="Intermediário sintético", documento="11144477735"),
+            c_pais_prestacao="US",
+            comercio_exterior=comercio,
+        )
+
+        doc = etree.fromstring(dps_para_bytes(dps))
+
         assert schema_dps.validate(doc), [
             f"linha {e.line}: {e.message}" for e in list(schema_dps.error_log)[:5]
         ]
