@@ -3,7 +3,7 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-09** · Agente: **Codex** · branch `codex/cnae-danfse-oracles`, HEAD `774e0fd51f936d0b1ce46112002da1b732e3985b`; mudanças locais ainda não commitadas. A worktree principal `codex/orm-parity-dfe-0037-0039` permanece isolada e intocada.
+> Última atualização: **2026-12-09** · Agente: **Codex** · branch `codex/cnae-danfse-oracles`, commit de feature `1dae6e6`; lote validado localmente e branch ainda não publicada. A worktree principal `codex/orm-parity-dfe-0037-0039` permanece isolada e intocada.
 >
 > Fechamento obrigatório de cada bloco: registrar somente o estado verificado em `docs/CONTINUIDADE.md` e na matriz afetada; atualizar `lab/painel/dados.json`, regenerar `painel-OpenNotas.html` com `OPEN_NOTAS_RAIZ` apontando para esta worktree e rodar os testes do painel. O painel é derivado; não alterar percentual sem recalcular a fonte.
 
