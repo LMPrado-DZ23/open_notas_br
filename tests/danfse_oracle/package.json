@@ -1,0 +1,22 @@
+{
+  "name": "open-notas-br-danfse-oracle",
+  "version": "0.0.0",
+  "description": "Test-only DANFSe rendering oracle",
+  "private": true,
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "example": "examples",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "node oracle.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@notaas/danfse-viewer": "1.0.13"
+  }
+}

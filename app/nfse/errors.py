@@ -125,6 +125,11 @@ LIMITE_MENSAGEM = 300
 #: descrição da SEFIN. Todas as entradas abaixo foram observadas em chamadas reais
 #: contra a Produção Restrita (ver docs/REFERENCIAS.md §14).
 ORIENTACAO_POR_CODIGO: dict[str, str] = {
+    "E1235": (
+        "a DPS foi recusada por falha de schema XML. Confira a versão do leiaute "
+        "vigente no ambiente e valide o XML contra o XSD oficial correspondente; "
+        "não altere a versão sem confirmar a data de implantação."
+    ),
     "E0312": (
         "o serviço informado não está administrado pelo município de incidência. "
         "Causa mais comum: o município não aderiu ao emissor nacional "
@@ -136,6 +141,20 @@ ORIENTACAO_POR_CODIGO: dict[str, str] = {
         "a data de emissão (dhEmi) ficou à frente do relógio da SEFIN. A SEFIN "
         "compara o horário literal da DPS com o horário local dela; envie dhEmi "
         "com o relógio já decorrido, não no futuro."
+    ),
+    "E0314": (
+        "o código de tributação municipal informado não existe ou não está "
+        "administrado pelo município de incidência na competência da DPS. "
+        "Confirme a parametrização municipal vigente; a regra prevê exceção para MEI."
+    ),
+    "E0330": (
+        "a DPS indica exportação de serviço e exige o grupo de comércio exterior. "
+        "Confira se há país estrangeiro no endereço do tomador ou intermediário, "
+        "no país de prestação ou se a incidência do ISS foi informada como exportação."
+    ),
+    "E0237": (
+        "o tomador precisa ter endereço nacional para esta retenção do ISS. "
+        "Informe o endereço, salvo quando o próprio tomador emitir a DPS (`tpEmit=2`)."
     ),
     "E0714": (
         "a SEFIN não conseguiu validar a assinatura XMLDSig. Causas confirmadas: "

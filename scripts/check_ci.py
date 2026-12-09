@@ -61,6 +61,10 @@ CHECAGENS: tuple[Checagem, ...] = (
         [sys.executable, "-m", "scripts.gerar_manifesto_xsd", "--check"],
     ),
     Checagem(
+        "integridade da tabela CNAE IBGE",
+        [sys.executable, "-m", "scripts.check_cnae_manifest"],
+    ),
+    Checagem(
         "schema da DPS",
         [sys.executable, "-m", "pytest", "tests/test_schema_dps.py", "-q"],
     ),

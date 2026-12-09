@@ -1387,3 +1387,20 @@ Implementação desta fatia: `PedidoNfceIn.sincrono=false` monta o lote e persis
 em processamento; `nfce_consultas_recibo` registra fila, tenant, chave, estado e tentativas; as rotas de consulta
 e simulação são locais e nunca gravam protocolo ou XML autorizado. O transporte oficial `consReciNFe`, certificado,
 homologação e produção continuam explicitamente fora do escopo autorizado.
+
+## 35. NT009 v1.02 — Anexo VI publicado; endpoints e XSD ainda separados (2026-12-08)
+
+O Portal RTC atualmente lista a **NT009 v1.02** e seu **Anexo VI v1.04.02**. O XLSX oficial está
+versionado em `sources/oficiais/anexovi-leiautesrn_rtc_ibscbs-v1-04-02-nt009.xlsx` e registrado como
+`F-ANEXO-VI-RN-1.04.02` em `sources/manifest.yaml` (297.879 bytes, SHA-256
+`5c585d80f6c789bd0180131ae526829ced4a4833d89c7d0c323be8965c319697`). A regra E0237 está na aba
+`RN DPS_NFS-e`, linha 357; E0314 na linha 451; E0330 na linha 465.
+
+Fonte oficial do XLSX: <https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/anexovi-leiautesrn_rtc_ibscbs-v1-04-02-nt009.xlsx>.
+Índice RTC: <https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/rtc>.
+
+O XLSX prova a publicação do leiaute e das regras, **não** prova por si só quais XSD ou URLs operacionais
+estão ativos em cada ambiente. O comunicado de 04/12, atualizado em 07/12, anunciou Releases 1–3 em
+Produção para 08/12 e endpoints v1.02 novos com convivência temporária dos v1.01; a página de atualizações
+consultada em 08/12 ainda listava Release 3 em Produção Restrita em 07/12. Registramos essa diferença como
+estado operacional não confirmado e não fizemos chamadas de emissão, consulta, cancelamento ou transmissão.

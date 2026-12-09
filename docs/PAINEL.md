@@ -1,16 +1,16 @@
 # Painel (vista derivada)
 
-> Gerado por `python -m scripts.gerar_painel` em 2026-12-06. **Não editar à mão.**
+> Gerado por `python -m scripts.gerar_painel` em 2026-12-08. **Não editar à mão.**
 > Fonte de verdade da intenção: `PLANO.md`. Do estado: código + testes medidos agora.
 
 ## Baseline medida
 
 | Métrica | Valor |
 |---|---|
-| Rotas | 113 |
+| Rotas | 114 |
 | Tabelas ORM | 33 |
-| Migrations | 32 (head `0032`) |
-| Testes aprovados | 4296 |
+| Migrations | 33 (head `0033`) |
+| Testes aprovados | 4310 |
 | Municípios no seed | 5571 (IBGE, 27 UFs) |
 | Postgres de teste | porta 55434, db `notasbr` |
 

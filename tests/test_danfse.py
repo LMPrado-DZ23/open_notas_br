@@ -12,6 +12,7 @@ em `docs/REFERENCIAS.md`.
 from __future__ import annotations
 
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 from app.danfse.parser import parse_danfse
@@ -196,8 +197,9 @@ class TestParser:
 
 @pytest.fixture(scope="module")
 def pdf() -> bytes:
-    """DANFSe gerado uma vez e reaproveitado pelos casos de PDF."""
-    return gerar_danfse(parse_danfse(NFSE_XML))
+    """Valida o PDF com o mesmo XML sintético usado pelo oráculo Node."""
+    xml = Path(__file__).with_name("fixtures") / "danfse_oracle.xml"
+    return gerar_danfse(parse_danfse(xml.read_text(encoding="utf-8")))
 
 
 @pytest.fixture(scope="module")

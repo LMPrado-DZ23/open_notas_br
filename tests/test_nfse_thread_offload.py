@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import threading
 import time
+from contextlib import suppress
 
 import pytest
 from app.core.config import Settings, get_settings
@@ -41,30 +42,51 @@ async def test_emissao_da_sefin_roda_fora_do_loop(cliente, pronto, monkeypatch) 
 
     original = SefinMockAdapter.emitir
     threads: dict[str, int] = {}
+    chamada_iniciada = threading.Event()
+    chamada_concluida = threading.Event()
 
     def emitir_lento(self, dps_assinada: bytes):
         threads["adapter"] = threading.get_ident()
-        time.sleep(0.2)
-        return original(self, dps_assinada)
+        chamada_iniciada.set()
+        time.sleep(0.5)
+        try:
+            return original(self, dps_assinada)
+        finally:
+            chamada_concluida.set()
 
     monkeypatch.setattr(SefinMockAdapter, "emitir", emitir_lento)
 
     loop = asyncio.get_running_loop()
-    atrasos: list[float] = []
+    batidas: list[float] = []
 
     async def ticker() -> None:
         while True:
-            inicio = loop.time()
             await asyncio.sleep(0.01)
-            atrasos.append(loop.time() - inicio - 0.01)
+            batidas.append(loop.time())
 
     vigia = asyncio.create_task(ticker())
-    resposta = await cliente.post(
-        "/v1/emissoes",
-        json=corpo_emissao("thread-offload-0001"),
-        headers=pronto["cabecalho"],
+    requisicao = asyncio.create_task(
+        cliente.post(
+            "/v1/emissoes",
+            json=corpo_emissao("thread-offload-0001"),
+            headers=pronto["cabecalho"],
+        )
     )
-    vigia.cancel()
+    try:
+        prazo = loop.time() + 2
+        while not chamada_iniciada.is_set() and loop.time() < prazo:
+            await asyncio.sleep(0.01)
+
+        assert chamada_iniciada.is_set(), "o dublê do adapter não iniciou"
+        batidas_antes = len(batidas)
+        await asyncio.sleep(0.05)
+        batidas_durante_chamada = len(batidas) - batidas_antes
+        concluida_durante_espera = chamada_concluida.is_set()
+        resposta = await requisicao
+    finally:
+        vigia.cancel()
+        with suppress(asyncio.CancelledError):
+            await vigia
 
     assert resposta.status_code == 201, resposta.text
     assert threads, "o dublê do adapter não foi chamado"
@@ -73,7 +95,5 @@ async def test_emissao_da_sefin_roda_fora_do_loop(cliente, pronto, monkeypatch) 
     assert threads["adapter"] != thread_do_loop, (
         "a chamada à SEFIN rodou na thread do event loop: o worker inteiro fica parado no round-trip"
     )
-    assert atrasos, "o loop não rodou nenhuma volta durante a emissão"
-    assert max(atrasos) < 0.15, (
-        f"o loop ficou {max(atrasos) * 1000:.0f} ms parado durante a emissão"
-    )
+    assert not concluida_durante_espera, "o adapter concluiu enquanto o loop aguardava 50 ms"
+    assert batidas_durante_chamada > 0, "o loop não avançou durante a chamada bloqueante do adapter"

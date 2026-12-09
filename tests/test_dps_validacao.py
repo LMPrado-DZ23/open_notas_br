@@ -15,8 +15,10 @@ import pytest
 from app.db.models.enums import AmbienteFiscal
 from app.nfse.constants import FUSO_BR
 from app.nfse.dps import (
+    ComercioExterior,
     DpsInput,
     Endereco,
+    EnderecoExterior,
     ErroDps,
     Ibscbs,
     Prestador,
@@ -57,6 +59,34 @@ def _recusa(entrada: DpsInput, trecho: str) -> None:
     with pytest.raises(ErroDps) as erro:
         dps_para_bytes(entrada)
     assert trecho in str(erro.value), f"mensagem inesperada: {erro.value}"
+
+
+def _comercio_exterior(**overrides) -> ComercioExterior:
+    dados = {
+        "md_prestacao": "1",
+        "vinc_prest": "0",
+        "tp_moeda": "986",
+        "mec_af_comex_prestador": "01",
+        "mec_af_comex_tomador": "01",
+        "mov_temp_bens": "1",
+        "mdic": "1",
+    }
+    dados.update(overrides)
+    return ComercioExterior(**dados)
+
+
+def _endereco_exterior(**overrides) -> EnderecoExterior:
+    dados = {
+        "logradouro": "Main Street",
+        "numero": "10",
+        "bairro": "Downtown",
+        "codigo_pais": "US",
+        "codigo_postal": "10001",
+        "cidade": "New York",
+        "estado_provincia": "NY",
+    }
+    dados.update(overrides)
+    return EnderecoExterior(**dados)
 
 
 class TestIdDps:
@@ -128,6 +158,37 @@ class TestValidacaoDaEntrada:
 
     def test_tp_ret_issqn_invalido(self) -> None:
         _recusa(_entrada(tributacao=Tributacao(tp_ret_issqn="9")), "tpRetISSQN")
+
+    def test_iss_retido_exige_tomador(self) -> None:
+        _recusa(
+            _entrada(tributacao=Tributacao(tp_ret_issqn="2"), tomador=None),
+            "endereço nacional do tomador",
+        )
+
+    def test_iss_retido_exige_endereco_nacional_do_tomador(self) -> None:
+        _recusa(
+            _entrada(
+                tributacao=Tributacao(tp_ret_issqn="2"),
+                tomador=Tomador(nome="Tomador de teste"),
+            ),
+            "endereço nacional do tomador",
+        )
+
+    def test_iss_retido_aceita_endereco_nacional_do_tomador(self) -> None:
+        bruto = dps_para_bytes(_entrada(tributacao=Tributacao(tp_ret_issqn="2"))).decode()
+
+        assert "<toma>" in bruto and "<cMun>5200258</cMun>" in bruto
+
+    def test_emissao_pelo_tomador_exime_endereco_com_iss_retido(self) -> None:
+        bruto = dps_para_bytes(
+            _entrada(
+                tp_emit="2",
+                tributacao=Tributacao(tp_ret_issqn="2"),
+                tomador=Tomador(nome="Tomador de teste"),
+            )
+        ).decode()
+
+        assert "<tpEmit>2</tpEmit>" in bruto and "<toma>" in bruto
 
     def test_tomador_sem_nome_recusa(self) -> None:
         _recusa(_entrada(tomador=Tomador(nome="   ")), "nome do tomador")
@@ -227,6 +288,111 @@ class TestRamosRestantes:
         ).decode()
 
         assert "<regApTribSN>1</regApTribSN>" in bruto
+
+
+class TestE0330ComercioExterior:
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            {
+                "tomador": Tomador(
+                    nome="Tomador estrangeiro",
+                    endereco=EnderecoExterior(
+                        logradouro="Main Street",
+                        numero="10",
+                        bairro="Downtown",
+                        codigo_pais="US",
+                        codigo_postal="10001",
+                        cidade="New York",
+                        estado_provincia="NY",
+                    ),
+                )
+            },
+            {
+                "intermediario": Tomador(
+                    nome="Intermediário estrangeiro",
+                    endereco=EnderecoExterior(
+                        logradouro="Main Street",
+                        numero="10",
+                        bairro="Downtown",
+                        codigo_pais="US",
+                        codigo_postal="10001",
+                        cidade="New York",
+                        estado_provincia="NY",
+                    ),
+                )
+            },
+            {"c_pais_prestacao": "US"},
+            {"tributacao": Tributacao(trib_issqn="3")},
+        ],
+        ids=[
+            "tomador-no-exterior",
+            "intermediario-no-exterior",
+            "pais-da-prestacao",
+            "iss-exportacao",
+        ],
+    )
+    def test_cada_condicao_de_exportacao_exige_comext(self, overrides: dict) -> None:
+        _recusa(_entrada(**overrides), "E0330")
+
+    def test_e0330_nao_exige_comext_quando_tomador_emite(self) -> None:
+        entrada = _entrada(
+            tp_emit="2",
+            c_pais_prestacao="US",
+            tributacao=Tributacao(trib_issqn="3"),
+        )
+
+        bruto = dps_para_bytes(entrada).decode()
+
+        assert "<cPaisPrestacao>US</cPaisPrestacao>" in bruto
+        assert "<comExt>" not in bruto
+
+    def test_c_pais_prestacao_e_c_loc_prestacao_sao_excludentes(self) -> None:
+        _recusa(_entrada(c_pais_prestacao="US", c_loc_prestacao="5200258"), "não ambos")
+
+    def test_tp_emit_invalido_recusa(self) -> None:
+        _recusa(_entrada(tp_emit="0"), "tpEmit inválido")
+
+    def test_c_pais_prestacao_com_formato_invalido_recusa(self) -> None:
+        _recusa(_entrada(c_pais_prestacao="USA"), "ISO 3166-1 alfa-2")
+
+    @pytest.mark.parametrize(
+        "campo",
+        [
+            "md_prestacao",
+            "vinc_prest",
+            "tp_moeda",
+            "mec_af_comex_prestador",
+            "mec_af_comex_tomador",
+            "mov_temp_bens",
+            "mdic",
+        ],
+    )
+    def test_comext_recusa_cada_campo_obrigatorio_vazio(self, campo: str) -> None:
+        _recusa(
+            _entrada(comercio_exterior=_comercio_exterior(**{campo: ""})),
+            "comExt exige",
+        )
+
+    @pytest.mark.parametrize(
+        ("overrides", "mensagem"),
+        [
+            ({"codigo_pais": "USA"}, "código do país"),
+            ({"codigo_pais": "BR"}, "formato nacional"),
+            ({"codigo_postal": ""}, "código postal"),
+            ({"cidade": ""}, "código postal"),
+            ({"estado_provincia": ""}, "código postal"),
+            ({"logradouro": ""}, "logradouro, número e bairro"),
+            ({"numero": ""}, "logradouro, número e bairro"),
+            ({"bairro": ""}, "logradouro, número e bairro"),
+        ],
+    )
+    def test_endereco_exterior_invalido_recusa(self, overrides: dict, mensagem: str) -> None:
+        tomador = Tomador(nome="Tomador estrangeiro", endereco=_endereco_exterior(**overrides))
+        _recusa(
+            _entrada(tomador=tomador, comercio_exterior=_comercio_exterior()),
+            mensagem,
+        )
 
     def test_aliquota_informada_vira_paliq(self) -> None:
         bruto = dps_para_bytes(_entrada(tributacao=Tributacao(p_aliq=Decimal("0.05")))).decode()

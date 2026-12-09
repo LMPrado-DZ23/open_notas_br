@@ -3,7 +3,31 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-06** · Agente: **Codex** · branch `codex/nfce-cancelamento-simulado`, baseada em `7d52139`.
+> Última atualização: **2026-12-09** · Agente: **Codex** · branch `codex/cnae-danfse-oracles`, commit de feature `1dae6e6`; lote validado localmente e branch ainda não publicada. A worktree principal `codex/orm-parity-dfe-0037-0039` permanece isolada e intocada.
+>
+> Fechamento obrigatório de cada bloco: registrar somente o estado verificado em `docs/CONTINUIDADE.md` e na matriz afetada; atualizar `lab/painel/dados.json`, regenerar `painel-OpenNotas.html` com `OPEN_NOTAS_RAIZ` apontando para esta worktree e rodar os testes do painel. O painel é derivado; não alterar percentual sem recalcular a fonte.
+
+## 0.7. Lote CNAE/DANFSe e backlog fiscal (em validação)
+
+- CNAE IBGE: snapshot bruto de 1.332 subclasses com manifesto SHA-256 e verificador integrado ao CI.
+- Oráculo DANFSe: `@notaas/danfse-viewer@1.0.13` MIT isolado em job Node; fixture XML sintética e teste de campos/renderização.
+- Catálogo de rejeições NFS-e cobre orientações E1235, E0237, E0314 e E0330; as condições E0008/E0237/E0314/E0330 foram cotejadas com Anexo VI v1.04.02/NT009 v1.02. URLs/XSD ativos de v1.02 continuam não confirmados.
+- E0330: `DpsInput` agora representa endereço estrangeiro, intermediário, `cPaisPrestacao` e `comExt`; a regra exige `comExt` para os quatro gatilhos oficiais quando `tpEmit=1`. Regra e XML foram validados apenas contra XSD oficial local 1.01, com dados sintéticos; isso não comprova aceitação por endpoint v1.02 nem pela SEFIN.
+- EVIDENCE: `uv run --isolated --extra app --extra dev pytest -q --no-cov -o addopts='' tests/test_dps_validacao.py tests/test_schema_dps.py` -> 58 passed; cobre quatro gatilhos E0330 e DPS sintética com tomador estrangeiro, intermediário e `comExt` válida no XSD local.
+- EVIDENCE: `check_ci --tudo` inicial após E0330 -> 4.317 testes passaram, mas cobertura total 99,94% (< 100%); `coverage report -m app/nfse/dps.py` identificou sete linhas/caminhos sem cobertura (`282, 287, 323, 357, 359, 361, 369`). Adicionadas regressões para tpEmit/país inválidos, cada campo obrigatório de `comExt` e endereço estrangeiro inválido; revisão independente confirmou a ordem de validação e o uso de `comExt` válido para alcançar os ramos de endereço.
+- EVIDENCE: execução subsequente de `uv run --isolated --extra app --extra dev python -m scripts.check_ci --tudo` com PostgreSQL ativo de ponta a ponta -> exit 0, “Todas as checagens passaram”; 4.334 passed, 6 warnings, 100,00% de cobertura (18.139 statements, 3.728 branches), Alembic “No new upgrade operations detected”. Basetemp externo `_pytest-final-gate-20261209c`. Não houve transmissão ou uso de certificado fiscal.
+- Anexo VI v1.04.02 baixado do link oficial RTC e agora versionado em `sources/oficiais/anexovi-leiautesrn_rtc_ibscbs-v1-04-02-nt009.xlsx` (297.879 bytes, SHA-256 `5c585d80f6c789bd0180131ae526829ced4a4833d89c7d0c323be8965c319697`), com entrada `F-ANEXO-VI-RN-1.04.02` no manifesto. `R-012` agora rastreia a versão nova; a antiga permanece registrada como histórica.
+- O portal atual confirma NT009 v1.02 e Anexo VI v1.04.02 publicados. O comunicado previu os Releases 1–3 em Produção para 08/12, mas a página de atualizações consultada em 08/12 ainda listava Release 3 em Produção Restrita em 07/12; portanto, endpoints e XSD ativos em Produção permanecem não confirmados. Nenhum endpoint fiscal foi chamado.
+- Gemini 3.1 Flash Lite via DZ23 recebeu a execução de registro do XLSX, mas retornou apenas uma proposta textual e não alterou a worktree. Codex aplicou a entrada no manifesto, referências e backlog, atualizou `scripts/rastreabilidade.py` e regenerou `docs/RASTREABILIDADE.md`.
+- EVIDENCE: hash do XLSX conferido contra manifesto (297.879 bytes); leitura XML do XLSX confirmou E0237 na aba `RN DPS_NFS-e`, linha 357, E0314 linha 451 e E0330 linha 465.
+- EVIDENCE: `python -m scripts.gerar_rastreabilidade --check`, validação YAML+hash, `git diff --check` e `python -m scripts.check_ci` -> exit 0; todas as checagens estruturais passaram.
+- M-F11: plano diferencial iniciado; falta mapear casos normativos executáveis, capacidade do motor e integração real dos oráculos. O arquivo JSON sugerido por DZ23 não existe e a resposta não cobre a matriz solicitada, portanto foi rejeitada.
+- EVIDENCE: `npm ci --ignore-scripts --prefix tests/danfse_oracle` e `npm test --prefix tests/danfse_oracle` -> exit 0, parser/HTML comparados com fixture sintética.
+- EVIDENCE: `ruff check`, `ruff format --check`, `pytest -q --no-cov tests/test_cnae_manifest.py tests/test_danfse.py tests/test_nfse_errors.py`, `scripts.check_cnae_manifest` e `git diff --check` -> exit 0; CNAE 1.332 registros, hash conferido.
+- EVIDENCE: `uv run --isolated --extra app --extra dev python -m scripts.check_ci --tudo` com `TEST_DATABASE_URL=postgresql+asyncpg://notasbr:notasbr@127.0.0.1:55435/notasbr` e `DATABASE_URL=postgresql+asyncpg://notasbr:notasbr@127.0.0.1:55435/notasbr_test` -> exit 0, “Todas as checagens passaram”; Alembic sem operações pendentes. PostgreSQL temporário isolado `open-notas-ci-candidate-20261208`.
+- EVIDENCE: suíte integral -> 4.310 passed, 6 warnings, cobertura 100,00% (18.055 statements, 3.696 branches), 1.845,99 s. Dois `RuntimeWarning` de limpeza async observados no contexto da suíte foram reexecutados com `-W error::RuntimeWarning`: 2 passed, exit 0, sem reprodução. Permanecem avisos Starlette/testes de fixture nos logs da suíte.
+- EVIDENCE: pytest deixou 104 fixtures temporárias (1.240.433 bytes) numa pasta top-level mutilada `Users...pytest-full-isolated...`; conteúdo foi movido para fora do checkout com hashes conferidos, manifesto SHA-256 `9F8098DB73EC97AD0C0A7DF493A1A14FDF8371413A5CE27150881E2B91BD082B`. `.gitignore` agora cobre `/.pytest-*/`, `/.pytest-codex-*/`, `/_pytest-*/`, `Users*Temp*/` e `Users*pytest*/`.
+- EVIDENCE: snapshot M0 externo `codex-current-worktrees-20261208.csv` (SHA-256 `057B854D61D93D4DA47999FF795C7E60F922FCC860580D61CDC44FA6C9ECDD9B`) -> 38 worktrees/38 sujas, 18 detached, 21 branches; detalhamento expandido de 747 ocorrências/480 caminhos únicos e relação com PR/main preservados em CSVs adjacentes. O WIP da raiz tem 177 caminhos (104 modificados, 73 novos); não houve remoção de worktree.
 
 ## 0.6. Fatia NFC-e — preparação local assinada do evento 110111
 

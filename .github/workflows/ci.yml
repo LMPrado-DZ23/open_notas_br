@@ -116,6 +116,9 @@ jobs:
       - name: Integridade dos XSD (manifesto SHA-256)
         run: python -m scripts.gerar_manifesto_xsd --check
 
+      - name: Integridade da tabela CNAE IBGE (manifesto SHA-256)
+        run: python -m scripts.check_cnae_manifest
+
       - name: Testes com cobertura
         run: pytest --cov=app --cov=notasbr --cov-report=term-missing
 
@@ -171,3 +174,21 @@ jobs:
                  tests/test_eventos_tipos.py \
                  tests/test_contrato_sefin_real.py \
                  tests/test_openapi_sincronizado.py -v
+
+  danfse-oracle:
+    name: Oráculo independente do DANFSe
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/danfse_oracle/package-lock.json
+
+      - name: Instalar oráculo de teste fixado
+        run: npm ci --prefix tests/danfse_oracle
+
+      - name: Comparar campos do DANFSe com o oráculo MIT
+        run: npm test --prefix tests/danfse_oracle
