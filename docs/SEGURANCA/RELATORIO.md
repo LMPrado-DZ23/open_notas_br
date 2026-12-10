@@ -67,8 +67,10 @@ fail-closed). O middleware global continua desligado por padrão (`rate_limit_ha
 | **Corrigido:** a `action` SOAP de cada serviço não chegava ao HTTP (`action=""`). Agora vai por chamada (`ClienteSefaz.chamar(soap_action=...)`), na versão SOAP do envelope | `test_rota_apresenta_certificado_do_tenant_e_action_do_servico`, `test_action_e_aplicada_por_chamada_no_mesmo_transporte` |
 | **Corrigido:** erro de conexão/TLS/timeout do `httpx` escapava do `ClienteSefaz` como 500; agora é `ErroTransporte` → `AUTORIZADOR_INACESSIVEL` | `test_servidor_recusa_cliente_sem_certificado_e_rota_responde_504`, `test_falha_de_conexao_do_httpx_vira_erro_de_transporte` |
 | Inventário: rota nova com dependência de transporte fora do ponto único, `TransporteHTTP` sem `ssl_context` ou chamada sem `soap_action` reprovam a suíte | `tests/test_transporte_inventario.py` |
+| Abertura **preguiçosa**: a dependência devolve `TransporteDoTenant`, que só abre o A1 (com registro de uso) na primeira chamada de rede. Repetição idempotente, recusas anteriores (escopo, cota, idempotência, validação) e a simulação do `/v2` não tocam o cofre; duas chamadas na mesma requisição abrem uma vez | `test_replay_de_emissao_autorizada_sem_certificado_devolve_o_documento`, `tests/test_transporte_ordem_recusas.py` (passa igual contra a `main` anterior), `test_duas_chamadas_de_rede_abrem_o_certificado_uma_vez`, `test_v2_simulacao_nao_abre_o_cofre_para_transmitir` |
+| **Corrigido:** dois A1 ativos (`CertificadoAmbiguo`) viravam 500 fora da NFS-e; agora 409 `CERTIFICADO_AMBIGUO` | `test_dois_certificados_ativos_viram_409_do_catalogo` |
 
-Efeito colateral declarado: a dependência abre o certificado antes do corpo da rota. Tenant sem A1 ativo recebe
-`CERTIFICADO_AUSENTE` mesmo quando outra recusa (escopo de chave legada, documento inexistente) também se
-aplicaria. Limite: a `action` de NF-e segue o namespace nacional (`[SOAP_V4]` do ACBr), como o corpo; as
-variações de SP/BA exigem mudar o envelope junto e não foram feitas.
+Quem monta o envelope sem `ClienteSefaz.chamar` envia por `app.nfe.transporte.enviar_ao_servico(transporte, url=,
+corpo=, timeout_s=, soap_action=, soap_versao=)`; `transporte.enviar(...)` direto em `app/` reprova o inventário.
+Limite: a `action` de NF-e segue o namespace nacional (`[SOAP_V4]` do ACBr), como o corpo; as variações de SP/BA
+exigem mudar o envelope junto e não foram feitas.

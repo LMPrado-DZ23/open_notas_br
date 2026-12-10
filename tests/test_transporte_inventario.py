@@ -201,7 +201,8 @@ def test_toda_chamada_ao_autorizador_leva_a_action_do_servico() -> None:
                     sem_acao.append(f"{relativo}:{no.lineno}")
     assert not sem_acao, f"chamada ao autorizador sem soap_action/soap_versao: {sem_acao}"
     # Piso: se o detector parar de achar as chamadas (refatoração), o teste não pode passar vazio.
-    assert chamadas >= 20
+    # Hoje são 21; a recepção compactada (CT-e/MDF-e) sai do `chamar` para `enviar_ao_servico`, daí a folga.
+    assert chamadas >= 15
 
 
 def test_nenhum_envio_direto_ao_autorizador_sem_action() -> None:
