@@ -10,6 +10,13 @@ Regra, em ordem:
 3. Qualquer outra situação levanta `ErroRotaMunicipal` com **código estável** (`CodigoRotaMunicipal`),
    motivo e pendência — nunca cai para o nacional por omissão.
 
+A decisão chega **amarrada** ao município e ao ambiente (`DecisaoMunicipal`, criada por
+`decidir_rota_municipal`): `resolver_emissor` não recebe código IBGE nem ambiente avulsos, então uma
+decisão calculada para o município A não monta o driver de B.
+
+Registro: `namespace_xml`, quando preenchido, precisa ser o `targetNamespace` do XSD 2.04; `homologado`
+falso só atende homologação — produção exige registro que já passou por emissão real.
+
 Os códigos aqui **não** estão no catálogo HTTP (`app/core/catalogo_erros.py`): nenhuma rota expõe o
 emissor municipal ainda, e a regra daquele catálogo é só registrar código de caminho que existe.
 """
@@ -34,8 +41,8 @@ from app.nfse.abrasf204.driver import (
     DriverAbrasf204,
     TransporteSoapAbrasf,
 )
-from app.nfse.abrasf204.esquema import VERSAO_LEIAUTE
-from app.nfse.roteamento import DecisaoRota
+from app.nfse.abrasf204.esquema import NS_NFSE, VERSAO_LEIAUTE
+from app.nfse.roteamento import DecisaoRota, decidir_rota
 
 Ambiente = Literal["homologacao", "producao"]
 
@@ -52,8 +59,12 @@ class CodigoRotaMunicipal(StrEnum):
     MUNICIPIO_SEM_REGISTRO = "NFSE_MUNICIPIO_SEM_REGISTRO"
     #: Município registrado com provedor que não tem driver municipal implementado.
     PROVEDOR_SEM_DRIVER = "NFSE_PROVEDOR_MUNICIPAL_SEM_DRIVER"
-    #: Registro ABRASF 2.04 sem URL do ambiente, com versão/encoding incompatível.
+    #: Registro ABRASF 2.04 sem URL do ambiente, ou com URL recusada pela política de destino.
     REGISTRO_INCOMPLETO = "NFSE_REGISTRO_MUNICIPAL_INCOMPLETO"
+    #: Registro com versão, encoding ou namespace diferente do que o driver 2.04 implementa.
+    REGISTRO_INCOMPATIVEL = "NFSE_REGISTRO_MUNICIPAL_INCOMPATIVEL"
+    #: Registro ainda não homologado pedido em produção.
+    MUNICIPIO_NAO_HOMOLOGADO = "NFSE_MUNICIPIO_NAO_HOMOLOGADO"
     #: O município exige credencial de webservice e o tenant não tem uma ativa e completa.
     CREDENCIAL_AUSENTE = "NFSE_CREDENCIAL_MUNICIPAL_AUSENTE"
 
@@ -66,6 +77,46 @@ class ErroRotaMunicipal(Exception):
         self.codigo = codigo
         self.motivo = motivo
         self.pendencia = pendencia
+
+
+@dataclass(frozen=True, slots=True)
+class DecisaoMunicipal:
+    """`DecisaoRota` com o município e o ambiente para os quais ela foi calculada."""
+
+    codigo_ibge: str
+    ambiente: Ambiente
+    decisao: DecisaoRota
+
+    def __post_init__(self) -> None:
+        if len(self.codigo_ibge) != 7 or not self.codigo_ibge.isdigit():
+            raise ValueError(f"código IBGE inválido: {self.codigo_ibge!r}")
+        if self.ambiente not in ("homologacao", "producao"):
+            raise ValueError(f"ambiente inválido: {self.ambiente!r}")
+
+
+def decidir_rota_municipal(
+    *,
+    codigo_ibge: str,
+    ambiente: Ambiente,
+    aderente_emissor_nacional: bool,
+    aderente_confirmado: bool,
+    simples_nacional: bool,
+    optante_mei: bool,
+    competencia: str | None,
+) -> DecisaoMunicipal:
+    """Calcula `decidir_rota` para o ambiente e devolve a decisão amarrada ao município."""
+    return DecisaoMunicipal(
+        codigo_ibge=codigo_ibge,
+        ambiente=ambiente,
+        decisao=decidir_rota(
+            aderente_emissor_nacional=aderente_emissor_nacional,
+            aderente_confirmado=aderente_confirmado,
+            simples_nacional=simples_nacional,
+            optante_mei=optante_mei,
+            competencia=competencia,
+            ambiente=ambiente,
+        ),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,16 +152,29 @@ def configuracao_do_registro(
         )
     if municipio.versao_layout not in (None, VERSAO_LEIAUTE):
         raise ErroRotaMunicipal(
-            CodigoRotaMunicipal.REGISTRO_INCOMPLETO,
+            CodigoRotaMunicipal.REGISTRO_INCOMPATIVEL,
             f"município {codigo} com provedor abrasf_2_04 e versao_layout {municipio.versao_layout!r}",
             pendencia="corrigir provedor ou versao_layout no registro conforme o manual do município",
         )
     if _valor(municipio.encoding) != "UTF-8":
         raise ErroRotaMunicipal(
-            CodigoRotaMunicipal.REGISTRO_INCOMPLETO,
+            CodigoRotaMunicipal.REGISTRO_INCOMPATIVEL,
             f"município {codigo} registrado com encoding {_valor(municipio.encoding)!r}; "
             "o manual ABRASF 2.04 (item 7.4) fixa UTF-8",
             pendencia="conferir o encoding no manual do município e corrigir o registro",
+        )
+    if municipio.namespace_xml not in (None, NS_NFSE):
+        raise ErroRotaMunicipal(
+            CodigoRotaMunicipal.REGISTRO_INCOMPATIVEL,
+            f"município {codigo} registrado com namespace {municipio.namespace_xml!r}; "
+            f"o XSD ABRASF 2.04 usa {NS_NFSE!r}",
+            pendencia="conferir o namespace no manual do município; outro namespace exige outro driver",
+        )
+    if ambiente == "producao" and not municipio.homologado:
+        raise ErroRotaMunicipal(
+            CodigoRotaMunicipal.MUNICIPIO_NAO_HOMOLOGADO,
+            f"município {codigo} ainda não homologado; só atende o ambiente de homologação",
+            pendencia="emitir em homologação de ponta a ponta e marcar `homologado` no registro",
         )
     url = municipio.url_homologacao if ambiente == "homologacao" else municipio.url_producao
     if not url:
@@ -168,24 +232,23 @@ async def _credencial(
 async def resolver_emissor(
     sessao: AsyncSession,
     *,
-    decisao: DecisaoRota,
+    decisao: DecisaoMunicipal,
     tenant_id: uuid.UUID,
-    codigo_ibge: str,
-    ambiente: Ambiente,
     transporte: TransporteSoapAbrasf,
     cofre: Cofre,
     certificado: CertificadoA1 | None = None,
     versao_soap: str = "1.1",
 ) -> Emissor:
-    """Resolve o emissor da nota a partir da decisão de rota e do registro do município."""
-    if decisao.permitido and decisao.rota == "nacional":
-        return Emissor(rota="nacional", motivo=decisao.motivo)
+    """Resolve o emissor da nota a partir da decisão amarrada e do registro do município."""
+    codigo_ibge, ambiente, rota = decisao.codigo_ibge, decisao.ambiente, decisao.decisao
+    if rota.permitido and rota.rota == "nacional":
+        return Emissor(rota="nacional", motivo=rota.motivo)
 
-    if decisao.rota != "municipal":
+    if rota.rota != "municipal":
         raise ErroRotaMunicipal(
             CodigoRotaMunicipal.ROTA_INDEFINIDA,
-            decisao.motivo,
-            pendencia=decisao.pendencia or "confirmar o parâmetro municipal em fonte oficial",
+            rota.motivo,
+            pendencia=rota.pendencia or "confirmar o parâmetro municipal em fonte oficial",
         )
 
     municipio = (

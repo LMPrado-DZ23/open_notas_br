@@ -12,8 +12,9 @@ O que o WSDL fixa, e este módulo segue:
 Manual 2.04, item 9.2: os documentos XML "serão enviados de forma textual (como uma string) como
 parâmetros do serviço". Por isso cabeçalho e dados entram como **texto escapado**, não como XML aninhado.
 
-SOAP 1.2 não está no WSDL oficial. Fica aceito só como parâmetro explícito do registro do município,
-para provedor que publique binding 1.2 no próprio WSDL; o padrão é 1.1.
+SOAP 1.2 não está no WSDL oficial. Fica aceito só como parâmetro explícito de **quem chama**
+(`versao_soap` em `resolver_emissor`/`ConfiguracaoAbrasf204`), para provedor que publique binding 1.2 no
+próprio WSDL; o registro `municipios_nfse` não tem coluna para isso. O padrão é 1.1.
 """
 
 from __future__ import annotations

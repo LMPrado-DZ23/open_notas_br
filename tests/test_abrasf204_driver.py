@@ -117,7 +117,10 @@ class TestGerarNfse:
         resultado = await _driver(transporte, certificado).gerar_nfse(rps_exemplo())
         assert resultado.sucesso is False
         assert resultado.codigo == "E160"
-        assert resultado.mensagem == "E160: Mensagem do código E160; E10: Mensagem do código E10"
+        assert resultado.mensagem == (
+            "E160: Mensagem do código E160 (correção: Corrija o campo.); "
+            "E10: Mensagem do código E10 (correção: Corrija o campo.)"
+        )
         assert resultado.erro_categoria is CategoriaErro.MUNICIPIO
 
     async def test_sem_assinatura_quando_o_registro_desliga(self) -> None:
@@ -385,8 +388,7 @@ class TestCredencialNuncaVaza:
         assert resultado.sucesso is False
         assert resultado.erro_categoria is CategoriaErro.MUNICIPIO
         assert (
-            resultado.mensagem
-            == "falha de transporte: 401 para ***:***@nfse.municipio-ficticio.test"
+            resultado.mensagem == "falha de transporte: 401 para ***@nfse.municipio-ficticio.test"
         )
         registros = " ".join(f"{r.getMessage()} {r.__dict__}" for r in caplog.records)
         assert "abrasf204_transporte_falhou" in registros

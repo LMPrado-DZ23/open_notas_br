@@ -17,11 +17,12 @@ from app.nfse import credenciais
 from app.nfse.abrasf204.driver import DriverAbrasf204
 from app.nfse.abrasf204.roteamento import (
     CodigoRotaMunicipal,
+    DecisaoMunicipal,
     ErroRotaMunicipal,
+    decidir_rota_municipal,
     resolver_emissor,
 )
 from app.nfse.abrasf204.soap import Operacao
-from app.nfse.roteamento import decidir_rota
 from sqlalchemy import select
 
 from tests.apoio_abrasf204 import (
@@ -38,30 +39,21 @@ URL_PRODUCAO = "https://nfse-producao.municipio-ficticio.test/ws"
 SENHA_WS = "senha-ws-do-cofre"
 USUARIO_WS = "usuario-ws-do-cofre"
 
-NACIONAL = decidir_rota(
-    aderente_emissor_nacional=True,
-    aderente_confirmado=True,
-    simples_nacional=False,
-    optante_mei=False,
-    competencia="2026-10",
-    ambiente="producao",
-)
-MUNICIPAL = decidir_rota(
-    aderente_emissor_nacional=False,
-    aderente_confirmado=True,
-    simples_nacional=False,
-    optante_mei=False,
-    competencia="2026-10",
-    ambiente="producao",
-)
-INDEFINIDA = decidir_rota(
-    aderente_emissor_nacional=False,
-    aderente_confirmado=False,
-    simples_nacional=False,
-    optante_mei=False,
-    competencia="2026-10",
-    ambiente="producao",
-)
+#: Parâmetros de `decidir_rota` por cenário; o município e o ambiente entram na decisão amarrada.
+NACIONAL = {"aderente_emissor_nacional": True, "aderente_confirmado": True}
+MUNICIPAL = {"aderente_emissor_nacional": False, "aderente_confirmado": True}
+INDEFINIDA = {"aderente_emissor_nacional": False, "aderente_confirmado": False}
+
+
+def decisao(codigo: str, ambiente: str = "homologacao", cenario=None) -> DecisaoMunicipal:
+    return decidir_rota_municipal(
+        codigo_ibge=codigo,
+        ambiente=ambiente,
+        simples_nacional=False,
+        optante_mei=False,
+        competencia="2026-10",
+        **(cenario or MUNICIPAL),
+    )
 
 
 @pytest.fixture
@@ -94,6 +86,8 @@ async def registrar(sessao, codigo: str, **campos) -> MunicipioNFSe:
         "assina_rps": True,
         "assina_lote": True,
         "fonte_url": FONTE_FICTICIA,
+        "namespace_xml": None,
+        "homologado": False,
     }
     valores.update(campos)
     municipio = (
@@ -109,14 +103,12 @@ async def registrar(sessao, codigo: str, **campos) -> MunicipioNFSe:
 
 
 async def _resolver(
-    sessao, tenant, cofre, codigo, *, decisao=MUNICIPAL, ambiente="homologacao", **extra
+    sessao, tenant, cofre, codigo, *, decisao_rota=None, ambiente="homologacao", **extra
 ):
     return await resolver_emissor(
         sessao,
-        decisao=decisao,
+        decisao=decisao(codigo, ambiente, decisao_rota),
         tenant_id=tenant.id,
-        codigo_ibge=codigo,
-        ambiente=ambiente,
         transporte=extra.pop("transporte", TransporteFalso(b"")),
         cofre=cofre,
         **extra,
@@ -131,7 +123,7 @@ async def _erro(sessao, tenant, cofre, codigo, **extra) -> ErroRotaMunicipal:
 
 class TestNacional:
     async def test_aderente_vai_para_o_nacional(self, sessao_db, tenant, cofre) -> None:
-        emissor = await _resolver(sessao_db, tenant, cofre, "9999910", decisao=NACIONAL)
+        emissor = await _resolver(sessao_db, tenant, cofre, "9999910", decisao_rota=NACIONAL)
         assert emissor.rota == "nacional"
         assert emissor.driver is None
 
@@ -139,13 +131,15 @@ class TestNacional:
         self, sessao_db, tenant, cofre
     ) -> None:
         await registrar(sessao_db, "9999911")
-        emissor = await _resolver(sessao_db, tenant, cofre, "9999911", decisao=NACIONAL)
+        emissor = await _resolver(sessao_db, tenant, cofre, "9999911", decisao_rota=NACIONAL)
         assert emissor.rota == "nacional"
 
     async def test_rota_indefinida_tem_codigo_estavel(self, sessao_db, tenant, cofre) -> None:
-        erro = await _erro(sessao_db, tenant, cofre, "9999912", decisao=INDEFINIDA)
+        erro = await _erro(
+            sessao_db, tenant, cofre, "9999912", decisao_rota=INDEFINIDA, ambiente="producao"
+        )
         assert erro.codigo is CodigoRotaMunicipal.ROTA_INDEFINIDA
-        assert erro.pendencia == INDEFINIDA.pendencia
+        assert erro.pendencia == decisao("9999912", "producao", INDEFINIDA).decisao.pendencia
         assert str(erro).startswith("[NFSE_ROTA_INDEFINIDA]")
 
 
@@ -166,12 +160,10 @@ class TestRegistro:
     @pytest.mark.parametrize(
         ("campos", "ambiente", "trecho"),
         [
-            ({"versao_layout": "2.03"}, "homologacao", "versao_layout"),
-            ({"encoding": EncodingXML.ISO8859_1}, "homologacao", "UTF-8"),
             ({"url_homologacao": None}, "homologacao", "sem URL"),
-            ({"url_producao": None}, "producao", "sem URL"),
+            ({"url_producao": None, "homologado": True}, "producao", "sem URL"),
         ],
-        ids=["versao", "encoding", "sem_url_homologacao", "sem_url_producao"],
+        ids=["sem_url_homologacao", "sem_url_producao"],
     )
     async def test_registro_incompleto(
         self, sessao_db, tenant, cofre, campos, ambiente, trecho
@@ -188,7 +180,9 @@ class TestRegistro:
         assert "SOAP" in erro.motivo
 
     async def test_ambiente_escolhe_a_url_do_registro(self, sessao_db, tenant, cofre) -> None:
-        await registrar(sessao_db, "9999917", versao_layout="2.04", assina_lote=False)
+        await registrar(
+            sessao_db, "9999917", versao_layout="2.04", assina_lote=False, homologado=True
+        )
         homologacao = await _resolver(sessao_db, tenant, cofre, "9999917")
         producao = await _resolver(sessao_db, tenant, cofre, "9999917", ambiente="producao")
         assert homologacao.rota == producao.rota == "abrasf_2_04"
@@ -302,3 +296,71 @@ class TestCredencial:
         emissor = await _resolver(sessao_db, tenant, cofre, "9999924")
         assert emissor.inscricao_municipal == "888"
         assert emissor.driver._credencial is None
+
+
+class TestContraprovaRegistro:
+    """B4, B5 e B10 da contraprova independente do PR #167."""
+
+    @pytest.mark.parametrize(
+        ("campos", "trecho"),
+        [
+            ({"versao_layout": "2.03"}, "versao_layout"),
+            ({"encoding": EncodingXML.ISO8859_1}, "UTF-8"),
+            ({"namespace_xml": "http://www.abrasf.org.br/ABRASF/arquivos/nfse.xsd"}, "namespace"),
+        ],
+        ids=["versao", "encoding", "namespace"],
+    )
+    async def test_registro_incompativel(self, sessao_db, tenant, cofre, campos, trecho) -> None:
+        await registrar(sessao_db, "9999930", **campos)
+        erro = await _erro(sessao_db, tenant, cofre, "9999930")
+        assert erro.codigo is CodigoRotaMunicipal.REGISTRO_INCOMPATIVEL
+        assert erro.codigo.value == "NFSE_REGISTRO_MUNICIPAL_INCOMPATIVEL"
+        assert trecho in erro.motivo
+
+    async def test_namespace_do_padrao_e_aceito(self, sessao_db, tenant, cofre) -> None:
+        await registrar(sessao_db, "9999931", namespace_xml="http://www.abrasf.org.br/nfse.xsd")
+        emissor = await _resolver(sessao_db, tenant, cofre, "9999931")
+        assert emissor.rota == "abrasf_2_04"
+
+    async def test_nao_homologado_nao_atende_producao(self, sessao_db, tenant, cofre) -> None:
+        await registrar(sessao_db, "9999932", homologado=False)
+        erro = await _erro(sessao_db, tenant, cofre, "9999932", ambiente="producao")
+        assert erro.codigo is CodigoRotaMunicipal.MUNICIPIO_NAO_HOMOLOGADO
+        assert erro.codigo.value == "NFSE_MUNICIPIO_NAO_HOMOLOGADO"
+        homologacao = await _resolver(sessao_db, tenant, cofre, "9999932")
+        assert homologacao.rota == "abrasf_2_04"
+
+    async def test_decisao_amarrada_ao_municipio_e_ambiente(self, sessao_db, tenant, cofre) -> None:
+        await registrar(sessao_db, "9999933", url_homologacao=URL_FICTICIA)
+        await registrar(sessao_db, "9999934", url_homologacao=URL_PRODUCAO)
+        amarrada = decisao("9999933")
+        assert (amarrada.codigo_ibge, amarrada.ambiente) == ("9999933", "homologacao")
+        emissor = await resolver_emissor(
+            sessao_db,
+            decisao=amarrada,
+            tenant_id=tenant.id,
+            transporte=TransporteFalso(b""),
+            cofre=cofre,
+        )
+        assert emissor.driver._conf.codigo_ibge == "9999933"
+        assert emissor.driver._conf.url == URL_FICTICIA
+        with pytest.raises(TypeError):
+            await resolver_emissor(  # type: ignore[call-arg]
+                sessao_db,
+                decisao=amarrada,
+                codigo_ibge="9999934",
+                tenant_id=tenant.id,
+                transporte=TransporteFalso(b""),
+                cofre=cofre,
+            )
+
+    @pytest.mark.parametrize(("codigo", "ambiente"), [("123", "homologacao"), ("9999935", "teste")])
+    def test_decisao_recusa_municipio_ou_ambiente_invalido(self, codigo, ambiente) -> None:
+        with pytest.raises(ValueError):
+            decisao(codigo, ambiente)
+
+    async def test_url_interna_no_registro(self, sessao_db, tenant, cofre) -> None:
+        await registrar(sessao_db, "9999936", url_homologacao="https://169.254.169.254/ws")
+        erro = await _erro(sessao_db, tenant, cofre, "9999936")
+        assert erro.codigo is CodigoRotaMunicipal.REGISTRO_INCOMPLETO
+        assert "interno" in erro.motivo

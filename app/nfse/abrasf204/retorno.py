@@ -11,6 +11,14 @@ Erro x alerta, como o XSD define:
 
 Datas de retorno (`xsd:dateTime`, formato `AAAA-MM-DDTHH:mm:ss` no manual 8.1) ficam como **texto**: o
 leiaute não traz fuso, e atribuir um seria inventar o horário do município.
+
+Cada item é lido **só no caminho que o XSD define** para o elemento de resposta (filhos diretos da
+raiz ou de `ListaNfse`), nunca por busca em descendentes: uma `ListaMensagemRetorno` dentro de
+`Signature/Object` (conteúdo `any` do XMLDSig) não pode transformar nota gerada em falha.
+
+Limite conhecido: a assinatura do município no retorno (`Nfse/Signature`, `NfseCancelamento/Signature`)
+**não é verificada**. Verificá-la exigiria o certificado de cada administração municipal, que não está
+em nenhuma fonte versionada; a conferência feita aqui é de leiaute e de correspondência com o pedido.
 """
 
 from __future__ import annotations
@@ -66,6 +74,8 @@ class NfseRetornada:
     #: `numero/serie/tipo` do RPS que originou a nota, quando presente.
     rps: tuple[str, str, str] | None
     cancelada: bool
+    #: CNPJ ou CPF do `Prestador` da declaração que originou a nota.
+    prestador: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +92,8 @@ class RetornoAbrasf:
     data_recebimento: str | None = None
     situacao_lote: SituacaoLote | None = None
     data_hora_cancelamento: str | None = None
+    #: `numero/cpf_cnpj/codigo_municipio` da nota cuja confirmação de cancelamento veio no retorno.
+    nfse_cancelada: tuple[str, str, str] | None = None
 
 
 def _q(*nomes: str) -> str:
@@ -104,7 +116,14 @@ def _ident_rps(raiz: etree._Element, *caminho: str) -> tuple[str, str, str] | No
     )
 
 
-def _mensagens(raiz: etree._Element, lista: str) -> tuple[Mensagem, ...]:
+def _cpf_cnpj(raiz: etree._Element, *caminho: str) -> str:
+    """`tcCpfCnpj` obrigatório nos caminhos lidos (o XSD já validado garante a presença)."""
+    grupo = raiz.find(_q(*caminho, "CpfCnpj"))
+    return _texto(grupo, "Cnpj") or _texto(grupo, "Cpf") or ""
+
+
+def _mensagens(raiz: etree._Element, *caminho: str) -> tuple[Mensagem, ...]:
+    """`MensagemRetorno` da lista no caminho exato do XSD (`raiz/<caminho>/MensagemRetorno`)."""
     return tuple(
         Mensagem(
             codigo=_texto(item, "Codigo") or "",
@@ -112,27 +131,22 @@ def _mensagens(raiz: etree._Element, lista: str) -> tuple[Mensagem, ...]:
             correcao=_texto(item, "Correcao"),
             rps=_ident_rps(item, "IdentificacaoRps"),
         )
-        for grupo in raiz.iter(_q(lista))
-        for item in grupo.iterfind(_q("MensagemRetorno"))
+        for item in raiz.iterfind(_q(*caminho, "MensagemRetorno"))
     )
 
 
 def _nfse(comp: etree._Element) -> NfseRetornada:
     inf = comp.find(_q("Nfse", "InfNfse"))
     # O XSD exige `Nfse/InfNfse` em `tcCompNfse`; a validação anterior garante a presença.
+    declaracao = ("DeclaracaoPrestacaoServico", "InfDeclaracaoPrestacaoServico")
     return NfseRetornada(
         numero=_texto(inf, "Numero") or "",
         codigo_verificacao=_texto(inf, "CodigoVerificacao") or "",
         data_emissao=_texto(inf, "DataEmissao") or "",
         xml=etree.tostring(comp, encoding="UTF-8"),
-        rps=_ident_rps(
-            inf,
-            "DeclaracaoPrestacaoServico",
-            "InfDeclaracaoPrestacaoServico",
-            "Rps",
-            "IdentificacaoRps",
-        ),
+        rps=_ident_rps(inf, *declaracao, "Rps", "IdentificacaoRps"),
         cancelada=comp.find(_q("NfseCancelamento")) is not None,
+        prestador=_cpf_cnpj(inf, *declaracao, "Prestador"),
     )
 
 
@@ -143,6 +157,9 @@ def _sucesso(operacao: Operacao, retorno: RetornoAbrasf) -> bool:
         return retorno.protocolo is not None
     if operacao is Operacao.CANCELAR_NFSE:
         return retorno.data_hora_cancelamento is not None
+    if operacao is Operacao.CONSULTAR_LOTE_RPS:
+        # tsSituacaoLoteRps: só 4 (Processado com Sucesso) é sucesso; 3 com ListaNfse continua erro.
+        return retorno.situacao_lote is SituacaoLote.PROCESSADO_COM_SUCESSO and bool(retorno.nfses)
     return bool(retorno.nfses)
 
 
@@ -152,19 +169,29 @@ def interpretar(operacao: Operacao, xml: bytes) -> RetornoAbrasf:
     validar(raiz, elemento=ELEMENTO_RESPOSTA[operacao])
 
     situacao = _texto(raiz, "Situacao")
+    # `CompNfse` é filho direto em ConsultarNfseRpsResposta e filho de `ListaNfse` nas demais.
+    compostos = [*raiz.iterfind(_q("CompNfse")), *raiz.iterfind(_q("ListaNfse", "CompNfse"))]
+    cancelamento = ("RetCancelamento", "NfseCancelamento", "Confirmacao")
+    pedido = (*cancelamento, "Pedido", "InfPedidoCancelamento", "IdentificacaoNfse")
+    identificacao = raiz.find(_q(*pedido))
     parcial = RetornoAbrasf(
         operacao=operacao,
         sucesso=False,
         erros=_mensagens(raiz, "ListaMensagemRetorno")
         + _mensagens(raiz, "ListaMensagemRetornoLote"),
-        alertas=_mensagens(raiz, "ListaMensagemAlertaRetorno"),
-        nfses=tuple(_nfse(comp) for comp in raiz.iter(_q("CompNfse"))),
+        alertas=_mensagens(raiz, "ListaNfse", "ListaMensagemAlertaRetorno"),
+        nfses=tuple(_nfse(comp) for comp in compostos),
         protocolo=_texto(raiz, "Protocolo"),
         numero_lote=_texto(raiz, "NumeroLote"),
         data_recebimento=_texto(raiz, "DataRecebimento"),
         situacao_lote=None if situacao is None else SituacaoLote(situacao),
-        data_hora_cancelamento=_texto(
-            raiz, "RetCancelamento", "NfseCancelamento", "Confirmacao", "DataHora"
+        data_hora_cancelamento=_texto(raiz, *cancelamento, "DataHora"),
+        nfse_cancelada=None
+        if identificacao is None
+        else (
+            _texto(identificacao, "Numero") or "",
+            _cpf_cnpj(identificacao),
+            _texto(identificacao, "CodigoMunicipio") or "",
         ),
     )
     return replace(parcial, sucesso=_sucesso(operacao, parcial))

@@ -5,7 +5,14 @@ pública é validado contra a errata antes de sair daqui, então XML fora do lei
 transporte.
 
 Formato de dado (manual 2.04, item 8.1): data `AAAA-MM-DD`; decimal com ponto e sem separador de
-milhar; sem zero não significativo; tag de valor nulo **omitida** (não vazia).
+milhar; sem zero **à esquerda** nem espaço de preenchimento ("não deve ser inserido caractere não
+significativo para preencher o tamanho completo do campo, ou seja, zeros antes de número"); tag de valor
+nulo **omitida** (não vazia). Casas decimais à direita não são preenchimento: o mesmo item dá
+"1,00 = 1.00 ou 1" e "0,50 = 0.50 ou 0.5" como formas válidas, e o driver emite sempre duas casas
+(`1500.00`, `5.00`), a forma que casa com `tsValor`/`tsAliquota` (fractionDigits 2).
+
+Entrada inválida (tipo errado, caractere de controle, número fora da precisão) vira
+`ErroLeiauteAbrasf` com o nome do campo; nenhuma exceção crua do lxml ou do `decimal` sai daqui.
 
 O RPS e o pedido de cancelamento são montados como **elementos isolados com o namespace declarado**
 (`<Rps xmlns="http://www.abrasf.org.br/nfse.xsd">`), porque o manual (7.3.3, Observação) manda assinar
@@ -16,7 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from lxml import etree
 
@@ -42,11 +49,33 @@ def _q(nome: str) -> str:
     return f"{{{NS_NFSE}}}{nome}"
 
 
+def _texto_xml(nome: str, valor: object) -> str:
+    """Exige `str` e recusa o que o XML 1.0 não admite (o lxml levantaria `ValueError` cru)."""
+    if not isinstance(valor, str):
+        raise ErroLeiauteAbrasf(f"{nome} exige texto, recebido {type(valor).__name__}")
+    try:
+        etree.Element("teste").text = valor
+    except ValueError as exc:
+        raise ErroLeiauteAbrasf(f"{nome} com caractere não permitido em XML: {exc}") from exc
+    return valor
+
+
 def _filho(pai: etree._Element, nome: str, texto: str | None = None) -> etree._Element:
     elemento = etree.SubElement(pai, _q(nome))
     if texto is not None:
-        elemento.text = texto
+        elemento.text = _texto_xml(nome, texto)
     return elemento
+
+
+def _atributo(elemento: etree._Element, nome: str, valor: object) -> None:
+    elemento.set(nome, _texto_xml(nome, valor))
+
+
+def _inteiro(valor: object, *, campo: str) -> str:
+    """Inteiro ou código de enum (`IntEnum`); `bool` e `None` não passam por número."""
+    if isinstance(valor, bool) or not isinstance(valor, int):
+        raise ErroLeiauteAbrasf(f"{campo} exige inteiro, recebido {type(valor).__name__}")
+    return str(int(valor))
 
 
 def _opcional(pai: etree._Element, nome: str, texto: str | None) -> None:
@@ -55,8 +84,10 @@ def _opcional(pai: etree._Element, nome: str, texto: str | None) -> None:
         _filho(pai, nome, texto)
 
 
-def _sim_nao(valor: bool) -> str:
-    """`tsSimNao`: 1 Sim; 2 Não."""
+def _sim_nao(valor: bool, *, campo: str) -> str:
+    """`tsSimNao`: 1 Sim; 2 Não. Campo obrigatório ausente (`None`) é erro, não "Não"."""
+    if not isinstance(valor, bool):
+        raise ErroLeiauteAbrasf(f"{campo} exige bool, recebido {type(valor).__name__}")
     return "1" if valor else "2"
 
 
@@ -75,9 +106,15 @@ def _decimal(valor: Decimal, *, campo: str) -> str:
     """
     if not isinstance(valor, Decimal):
         raise ErroLeiauteAbrasf(f"{campo} exige Decimal, recebido {type(valor).__name__}")
-    if not valor.is_finite() or valor != valor.quantize(_CENTAVO):
+    if not valor.is_finite():
+        raise ErroLeiauteAbrasf(f"{campo} não é número finito: {valor}")
+    try:
+        centavos = valor.quantize(_CENTAVO)
+    except InvalidOperation as exc:
+        raise ErroLeiauteAbrasf(f"{campo} fora da precisão suportada: {valor}") from exc
+    if valor != centavos:
         raise ErroLeiauteAbrasf(f"{campo} com mais de duas casas decimais: {valor}")
-    return format(valor.quantize(_CENTAVO), "f")
+    return format(centavos, "f")
 
 
 def _cpf_cnpj(pai: etree._Element, valor: CpfCnpj) -> None:
@@ -98,9 +135,9 @@ def _pessoa(pai: etree._Element, nome: str, pessoa: IdentificacaoPessoa) -> None
 
 def _identificacao_rps(pai: etree._Element, nome: str, ident: IdentificacaoRps) -> None:
     grupo = _filho(pai, nome)
-    _filho(grupo, "Numero", str(ident.numero))
+    _filho(grupo, "Numero", _inteiro(ident.numero, campo="Numero"))
     _filho(grupo, "Serie", ident.serie)
-    _filho(grupo, "Tipo", str(int(ident.tipo)))
+    _filho(grupo, "Tipo", _inteiro(ident.tipo, campo="Tipo"))
 
 
 def _endereco(pai: etree._Element, endereco: Endereco) -> None:
@@ -161,9 +198,13 @@ def _valores(pai: etree._Element, valores: Valores) -> None:
 def _servico(pai: etree._Element, servico: Servico) -> None:
     grupo = _filho(pai, "Servico")
     _valores(grupo, servico.valores)
-    _filho(grupo, "IssRetido", _sim_nao(servico.iss_retido))
+    _filho(grupo, "IssRetido", _sim_nao(servico.iss_retido, campo="IssRetido"))
     if servico.responsavel_retencao is not None:
-        _filho(grupo, "ResponsavelRetencao", str(int(servico.responsavel_retencao)))
+        _filho(
+            grupo,
+            "ResponsavelRetencao",
+            _inteiro(servico.responsavel_retencao, campo="ResponsavelRetencao"),
+        )
     _filho(grupo, "ItemListaServico", servico.item_lista_servico)
     _opcional(grupo, "CodigoCnae", servico.codigo_cnae)
     _opcional(grupo, "CodigoTributacaoMunicipio", servico.codigo_tributacao_municipio)
@@ -171,7 +212,7 @@ def _servico(pai: etree._Element, servico: Servico) -> None:
     _filho(grupo, "Discriminacao", servico.discriminacao)
     _filho(grupo, "CodigoMunicipio", servico.codigo_municipio)
     _opcional(grupo, "CodigoPais", servico.codigo_pais)
-    _filho(grupo, "ExigibilidadeISS", str(int(servico.exigibilidade_iss)))
+    _filho(grupo, "ExigibilidadeISS", _inteiro(servico.exigibilidade_iss, campo="ExigibilidadeISS"))
     _opcional(grupo, "IdentifNaoExigibilidade", servico.identif_nao_exigibilidade)
     _opcional(grupo, "MunicipioIncidencia", servico.municipio_incidencia)
     _opcional(grupo, "NumeroProcesso", servico.numero_processo)
@@ -181,12 +222,12 @@ def montar_rps(rps: Rps) -> etree._Element:
     """`Rps` (`tcDeclaracaoPrestacaoServico`) isolado, com namespace, ainda sem assinatura."""
     raiz = etree.Element(_q("Rps"), nsmap={None: NS_NFSE})
     inf = _filho(raiz, "InfDeclaracaoPrestacaoServico")
-    inf.set("Id", rps.id_declaracao)
+    _atributo(inf, "Id", rps.id_declaracao)
 
     grupo_rps = _filho(inf, "Rps")
     _identificacao_rps(grupo_rps, "IdentificacaoRps", rps.identificacao)
     _filho(grupo_rps, "DataEmissao", _data(rps.data_emissao))
-    _filho(grupo_rps, "Status", str(int(rps.status)))
+    _filho(grupo_rps, "Status", _inteiro(rps.status, campo="Status"))
 
     _filho(inf, "Competencia", _data(rps.competencia))
     _servico(inf, rps.servico)
@@ -194,9 +235,17 @@ def montar_rps(rps: Rps) -> etree._Element:
     if rps.tomador is not None:
         _tomador(inf, rps.tomador)
     if rps.regime_especial_tributacao is not None:
-        _filho(inf, "RegimeEspecialTributacao", str(int(rps.regime_especial_tributacao)))
-    _filho(inf, "OptanteSimplesNacional", _sim_nao(rps.optante_simples_nacional))
-    _filho(inf, "IncentivoFiscal", _sim_nao(rps.incentivo_fiscal))
+        _filho(
+            inf,
+            "RegimeEspecialTributacao",
+            _inteiro(rps.regime_especial_tributacao, campo="RegimeEspecialTributacao"),
+        )
+    _filho(
+        inf,
+        "OptanteSimplesNacional",
+        _sim_nao(rps.optante_simples_nacional, campo="OptanteSimplesNacional"),
+    )
+    _filho(inf, "IncentivoFiscal", _sim_nao(rps.incentivo_fiscal, campo="IncentivoFiscal"))
     _opcional(inf, "InformacoesComplementares", rps.informacoes_complementares)
     return raiz
 
@@ -205,13 +254,15 @@ def montar_pedido_cancelamento(pedido: PedidoCancelamento) -> etree._Element:
     """`Pedido` (`tcPedidoCancelamento`) isolado, com namespace, ainda sem assinatura."""
     raiz = etree.Element(_q("Pedido"), nsmap={None: NS_NFSE})
     inf = _filho(raiz, "InfPedidoCancelamento")
-    inf.set("Id", pedido.id_pedido)
+    _atributo(inf, "Id", pedido.id_pedido)
     ident = _filho(inf, "IdentificacaoNfse")
-    _filho(ident, "Numero", str(pedido.numero_nfse))
+    _filho(ident, "Numero", _inteiro(pedido.numero_nfse, campo="Numero"))
     _cpf_cnpj(ident, pedido.cpf_cnpj)
     _opcional(ident, "InscricaoMunicipal", pedido.inscricao_municipal)
     _filho(ident, "CodigoMunicipio", pedido.codigo_municipio)
-    _filho(inf, "CodigoCancelamento", str(int(pedido.codigo_cancelamento)))
+    _filho(
+        inf, "CodigoCancelamento", _inteiro(pedido.codigo_cancelamento, campo="CodigoCancelamento")
+    )
     return raiz
 
 
@@ -229,6 +280,19 @@ def montar_gerar_nfse(rps: etree._Element) -> etree._Element:
     return envio
 
 
+def exigir_ids_unicos(lote: Lote) -> None:
+    """Recusa `Id` repetido no lote (entre RPS, ou do lote igual ao de um RPS).
+
+    A referência da assinatura é `URI="#Id"`: com dois elementos de mesmo `Id` não se sabe qual foi
+    assinado. Conferido **antes** de assinar, para nada sair com referência ambígua.
+    """
+    vistos: set[object] = set()
+    for identificador in (lote.id_lote, *(rps.id_declaracao for rps in lote.rps)):
+        if identificador in vistos:
+            raise ErroLeiauteAbrasf(f"Id duplicado no lote: {identificador!r}")
+        vistos.add(identificador)
+
+
 def montar_lote(lote: Lote, rps: Iterable[etree._Element], *, sincrono: bool) -> etree._Element:
     """`EnviarLoteRpsSincronoEnvio` ou `EnviarLoteRpsEnvio`, ainda sem a assinatura do lote.
 
@@ -239,9 +303,9 @@ def montar_lote(lote: Lote, rps: Iterable[etree._Element], *, sincrono: bool) ->
     nome = "EnviarLoteRpsSincronoEnvio" if sincrono else "EnviarLoteRpsEnvio"
     envio = etree.Element(_q(nome), nsmap={None: NS_NFSE})
     grupo = _filho(envio, "LoteRps")
-    grupo.set("Id", lote.id_lote)
+    _atributo(grupo, "Id", lote.id_lote)
     grupo.set("versao", VERSAO_LEIAUTE)
-    _filho(grupo, "NumeroLote", str(lote.numero_lote))
+    _filho(grupo, "NumeroLote", _inteiro(lote.numero_lote, campo="NumeroLote"))
     _pessoa(grupo, "Prestador", lote.prestador)
     _filho(grupo, "QuantidadeRps", str(len(lista)))
     lista_rps = _filho(grupo, "ListaRps")

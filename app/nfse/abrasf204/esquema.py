@@ -8,10 +8,21 @@ derivada do oficial por `scripts/gerar_errata_abrasf_204.py` (diferença única 
 Manual de Orientação do Contribuinte 2.04, item 7.4.2: cada mensagem de pedido **deve** ser validada
 pelo XSD antes do envio. Aqui a regra vale também para o retorno: resposta fora do leiaute não é
 interpretada (ler campo de XML que não segue o schema é adivinhar).
+
+Integridade: a errata é conferida por sha256 **na carga** (`validador`), contra os mesmos valores
+registrados em `data/xsd_manifest.json` e em `ORIGEM.md` (teste amarra os três). O valor fica no código,
+e não lido do manifesto, porque o manifesto é caminho relativo ao diretório de trabalho e não vai no
+wheel; um schema alterado no disco não chega a validar nada.
+
+DOCTYPE: o SOAP 1.1 (seção 3) proíbe declaração de tipo de documento numa mensagem, e o manual 2.04
+(7.4) fixa UTF-8. A recusa é decidida pelo documento **já parseado** (`docinfo.doctype`), não por busca
+de bytes, para valer em qualquer codificação (UTF-16 inclusive); o parser não carrega DTD nem expande
+entidade.
 """
 
 from __future__ import annotations
 
+import hashlib
 from functools import lru_cache
 from typing import Final
 
@@ -28,6 +39,10 @@ VERSAO_LEIAUTE: Final = "2.04"
 
 DIR_ERRATA: Final = raiz_schemas() / "abrasf-2.04-errata"
 SCHEMA: Final = DIR_ERRATA / "nfse-v2-04-errata.xsd"
+XMLDSIG: Final = DIR_ERRATA / "xmldsig-core-schema20020212.xsd"
+#: sha256 da errata e do XMLDSig ao lado (iguais aos de `data/xsd_manifest.json` e `ORIGEM.md`).
+SHA256_SCHEMA = "0f98a13e31e40d3e9a868b33c8cb7d2ba01099e4af987ac740f854b90d73cc29"
+SHA256_XMLDSIG = "8c9792a056aedcadfc95bf16f2d7448a35da40df71533e20aea37d0329980c48"
 
 #: Teto de tamanho de mensagem lida. Lote síncrono de 50 RPS assinados cabe com folga; acima disso é
 #: resposta anômala, e não vale a pena parsear um corpo gigante vindo de fora.
@@ -50,20 +65,26 @@ def parser_seguro() -> etree.XMLParser:
 
 
 def ler_xml(xml: bytes, *, contexto: str) -> etree._Element:
-    """Parse seguro. Recusa DOCTYPE e corpo acima de `MAX_XML_BYTES` antes de parsear."""
+    """Parse seguro. Recusa corpo acima de `MAX_XML_BYTES` e qualquer DOCTYPE, em qualquer codificação."""
     if len(xml) > MAX_XML_BYTES:
         raise ErroLeiauteAbrasf(f"{contexto}: XML excede {MAX_XML_BYTES} bytes")
-    if b"<!DOCTYPE" in xml.upper():
-        raise ErroLeiauteAbrasf(f"{contexto}: DOCTYPE não permitido")
     try:
-        return etree.fromstring(xml, parser=parser_seguro())
+        raiz = etree.fromstring(xml, parser=parser_seguro())
     except etree.XMLSyntaxError as exc:
         raise ErroLeiauteAbrasf(f"{contexto}: XML malformado: {exc}") from exc
+    if raiz.getroottree().docinfo.doctype:
+        raise ErroLeiauteAbrasf(f"{contexto}: DOCTYPE não permitido")
+    return raiz
 
 
 @lru_cache(maxsize=1)
 def validador() -> etree.XMLSchema:
-    """Compila a errata uma vez por processo (o arquivo é imutável entre deploys)."""
+    """Confere o sha256 da errata e a compila, uma vez por processo."""
+    for arquivo, esperado in ((SCHEMA, SHA256_SCHEMA), (XMLDSIG, SHA256_XMLDSIG)):
+        if hashlib.sha256(arquivo.read_bytes()).hexdigest() != esperado:
+            raise ErroLeiauteAbrasf(
+                f"sha256 de {arquivo.name} diverge do manifesto; schema não carregado"
+            )
     return etree.XMLSchema(etree.parse(str(SCHEMA), parser=parser_seguro()))
 
 
