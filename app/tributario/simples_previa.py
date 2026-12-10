@@ -55,7 +55,7 @@ from app.tributario.simples import (
     aliquota_efetiva_fracao,
     arredondar_centavo,
     decimal_da_fracao,
-    decimal_de,
+    dinheiro_de,
     efetiva_exibida,
     faixa_de,
     faixas,
@@ -264,12 +264,20 @@ def fontes() -> tuple[Fonte, ...]:
 
 
 def competencia_de(texto: str) -> date:
+    """`AAAA-MM` → primeiro dia do mês. Formato errado ou data que o calendário recusa (ano 0000) é
+    `SimplesInvalido`, nunca `ValueError` cru (que a rota devolveria como 500)."""
     casamento = _RE_COMPETENCIA.match(texto)
     if casamento is None:
         raise SimplesInvalido(
             f"competência precisa ser AAAA-MM: {texto!r}", codigo="SIMPLES_COMPETENCIA_INVALIDA"
         )
-    return date(int(casamento.group(1)), int(casamento.group(2)), 1)
+    try:
+        return date(int(casamento.group(1)), int(casamento.group(2)), 1)
+    except ValueError as exc:
+        raise SimplesInvalido(
+            f"competência não é data válida: {texto!r} ({exc})",
+            codigo="SIMPLES_COMPETENCIA_INVALIDA",
+        ) from exc
 
 
 def exigir_vigencia(competencia: date) -> Vigencia:
@@ -378,8 +386,8 @@ def calcular_previa(
     faixas(identificador)  # anexo inexistente para aqui, antes de qualquer conta
     data = competencia_de(competencia)
     janela = exigir_vigencia(data)
-    receita = decimal_de(rbt12, rotulo="RBT12")
-    mensal = decimal_de(receita_mes, rotulo="receita do mês")
+    receita = dinheiro_de(rbt12, rotulo="RBT12")
+    mensal = dinheiro_de(receita_mes, rotulo="receita do mês")
     if receita <= 0:
         raise SimplesInvalido(f"RBT12 precisa ser maior que zero (alíquota indefinida): {receita}")
     if mensal < 0:

@@ -41,6 +41,8 @@ CENTAVO: Final = Decimal("0.01")
 PERCENTUAL: Final = Decimal("100")
 #: Casas da alíquota efetiva **exibida** (percentual). O valor devido não usa a exibida: usa a fração exata.
 CASAS_EXIBICAO: Final = Decimal("0.0001")
+#: Limite técnico de magnitude para valores em reais (não é regra fiscal; ver `dinheiro_de`).
+LIMITE_TECNICO: Final = Decimal("1E+15")
 ANEXOS: Final = ("I", "II", "III", "IV", "V")
 
 
@@ -155,9 +157,25 @@ def decimal_de(valor: Decimal | str | int, *, rotulo: str) -> Decimal:
     return convertido
 
 
+def dinheiro_de(valor: Decimal | str | int, *, rotulo: str) -> Decimal:
+    """Valor em reais: `Decimal` finito, abaixo do limite técnico e sem fração de centavo.
+
+    O limite não é regra fiscal: acima dele as contas em `Decimal` (28 dígitos) deixariam de ser exatas e
+    `quantize` estouraria `InvalidOperation` (o pedido virava 500). Recusar é melhor que arredondar calado.
+    """
+    convertido = decimal_de(valor, rotulo=rotulo)
+    if abs(convertido) >= LIMITE_TECNICO:
+        raise SimplesInvalido(
+            f"{rotulo} fora do limite técnico (menor que {LIMITE_TECNICO:,.0f} em módulo): {valor!r}"
+        )
+    if convertido != convertido.quantize(CENTAVO):
+        raise SimplesInvalido(f"{rotulo} tem fração de centavo: {valor!r}")
+    return convertido
+
+
 def faixa_de(anexo: str, rbt12: Decimal | str | int) -> Faixa:
     """Faixa em que a receita cai. Teto do anexo gera `ExcedeTeto` (tratamento do excesso não implementado)."""
-    receita = decimal_de(rbt12, rotulo="RBT12")
+    receita = dinheiro_de(rbt12, rotulo="RBT12")
     if receita < 0:
         raise SimplesInvalido(f"RBT12 não pode ser negativa: {receita}")
     tabela = faixas(anexo)
@@ -211,14 +229,9 @@ def efetiva_exibida(valor: Fraction) -> Decimal:
     return arredondar(valor, 4)
 
 
-def aliquota_efetiva_exata(faixa: Faixa, rbt12: Decimal) -> Decimal:
-    """Alíquota efetiva em percentual para exibição (28 dígitos), derivada da fração exata."""
-    return decimal_da_fracao(aliquota_efetiva_fracao(faixa, rbt12))
-
-
 def aliquota_efetiva(anexo: str, rbt12: Decimal | str | int) -> ResultadoSimples:
     """Aplica a fórmula do art. 18 §1º-A e devolve a memória (percentual exibido com 4 casas)."""
-    receita = decimal_de(rbt12, rotulo="RBT12")
+    receita = dinheiro_de(rbt12, rotulo="RBT12")
     faixa = faixa_de(anexo, receita)
     efetiva = efetiva_exibida(aliquota_efetiva_fracao(faixa, receita))
     return ResultadoSimples(
@@ -240,10 +253,10 @@ def valor_devido(
     anexo: str, rbt12: Decimal | str | int, receita_mes: Decimal | str | int
 ) -> Decimal:
     """Tributo do mês em reais com 2 casas (ROUND_HALF_UP), sem arredondar a alíquota antes."""
-    mensal = decimal_de(receita_mes, rotulo="receita do mês")
+    mensal = dinheiro_de(receita_mes, rotulo="receita do mês")
     if mensal < 0:
         raise SimplesInvalido(f"receita do mês não pode ser negativa: {mensal}")
-    receita = decimal_de(rbt12, rotulo="RBT12")
+    receita = dinheiro_de(rbt12, rotulo="RBT12")
     return valor_devido_exato(faixa_de(anexo, receita), receita, mensal)
 
 
@@ -251,6 +264,7 @@ __all__ = [
     "ANEXOS",
     "CASAS_EXIBICAO",
     "CENTAVO",
+    "LIMITE_TECNICO",
     "ErroSimples",
     "ExcedeTeto",
     "Faixa",
@@ -259,13 +273,13 @@ __all__ = [
     "SemTabelaVigente",
     "SimplesInvalido",
     "aliquota_efetiva",
-    "aliquota_efetiva_exata",
     "aliquota_efetiva_fracao",
     "anexos",
     "arredondar",
     "arredondar_centavo",
     "decimal_da_fracao",
     "decimal_de",
+    "dinheiro_de",
     "efetiva_exibida",
     "faixa_de",
     "faixas",

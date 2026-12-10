@@ -98,5 +98,37 @@ class TestPrevia:
         if codigo != "PEDIDO_INVALIDO":
             assert corpo["fonte_faltante"]
 
+    @pytest.mark.parametrize(
+        "mudanca",
+        [
+            {"competencia": "0000-01"},
+            {"receita_mes": "1E+999999"},
+            {"rbt12": "1E+30"},
+            {"receita_mes": "1000.001"},
+        ],
+    )
+    async def test_valor_que_passa_no_modelo_nao_vira_500(
+        self, cliente, tenant_pronto, mudanca: dict[str, object]
+    ) -> None:
+        """Antes: `0000-01` levantava ValueError e `1E+999999` InvalidOperation, ambos 500."""
+        resposta = await cliente.post(
+            ROTA, json={**PEDIDO, **mudanca}, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert resposta.status_code == 422, resposta.text
+        corpo = resposta.json()
+        assert corpo["codigo"] == "PEDIDO_INVALIDO"
+        assert corpo["motivo"] in ("SIMPLES_COMPETENCIA_INVALIDA", "SIMPLES_ENTRADA_INVALIDA")
+
+    @pytest.mark.parametrize("mudanca", [{"rbt12": "NaN"}, {"receita_mes": "Infinity"}])
+    async def test_nan_e_infinito_param_no_modelo(
+        self, cliente, tenant_pronto, mudanca: dict[str, object]
+    ) -> None:
+        """O modelo HTTP já recusa NaN e infinito (validação do Pydantic, 422): nem chega ao cálculo."""
+        resposta = await cliente.post(
+            ROTA, json={**PEDIDO, **mudanca}, headers=tenant_pronto["cabecalho"]
+        )
+        assert resposta.status_code == 422, resposta.text
+
     async def test_sem_chave_e_401(self, cliente) -> None:
         assert (await cliente.post(ROTA, json=PEDIDO)).status_code == 401

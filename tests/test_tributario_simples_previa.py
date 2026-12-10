@@ -612,3 +612,39 @@ class TestEmpateDeMeioCentavo:
             assert _soma(previa) == esperado
             conferidos += 1
         assert conferidos >= 40
+
+
+class TestEntradasQuePassavamNoModelo:
+    """Valores que o modelo HTTP aceita e que estouravam depois: cada um vira erro estável."""
+
+    @pytest.mark.parametrize("competencia", ["0000-01", "0000-12"])
+    def test_ano_zero_e_competencia_invalida(self, competencia: str) -> None:
+        with pytest.raises(SimplesInvalido) as erro:
+            calcular_previa(anexo="I", competencia=competencia, rbt12="300000", receita_mes="1")
+        assert erro.value.codigo == "SIMPLES_COMPETENCIA_INVALIDA"
+
+    @pytest.mark.parametrize("campo", ["rbt12", "receita_mes"])
+    @pytest.mark.parametrize("valor", ["1E+30", "1E+999999"])
+    def test_magnitude_absurda_e_entrada_invalida(self, campo: str, valor: str) -> None:
+        """`1E+999999` na receita do mês estourava `decimal.InvalidOperation` (500 na rota)."""
+        entradas = {"rbt12": "300000", "receita_mes": "1000", campo: valor}
+        with pytest.raises(SimplesInvalido, match="limite") as erro:
+            calcular_previa(anexo="I", competencia=COMPETENCIA, **entradas)
+        assert erro.value.codigo == "SIMPLES_ENTRADA_INVALIDA"
+
+    @pytest.mark.parametrize("campo", ["rbt12", "receita_mes"])
+    def test_fracao_de_centavo_e_entrada_invalida(self, campo: str) -> None:
+        entradas = {"rbt12": "300000", "receita_mes": "1000", campo: "1000.001"}
+        with pytest.raises(SimplesInvalido, match="centavo") as erro:
+            calcular_previa(anexo="I", competencia=COMPETENCIA, **entradas)
+        assert erro.value.codigo == "SIMPLES_ENTRADA_INVALIDA"
+
+    def test_zeros_a_direita_nao_sao_fracao_de_centavo(self) -> None:
+        assert _previa("I", "300000.0000", "25000.000").valor_devido == Decimal("1330.00")
+
+    def test_no_limite_ainda_calcula(self) -> None:
+        """999.999.999.999.999,99 é o maior mês aceito; 1E+15 já passa do limite técnico."""
+        previa = _previa("I", "300000.00", "999999999999999.99")
+        assert _soma(previa) == previa.valor_devido
+        with pytest.raises(SimplesInvalido, match="limite"):
+            _previa("I", "300000.00", "1E+15")
