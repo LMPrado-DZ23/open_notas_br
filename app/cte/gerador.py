@@ -13,7 +13,7 @@ from decimal import Decimal
 from lxml import etree
 
 from app.core.fiscal import dh_emi
-from app.cte import PapelTomador, validar
+from app.cte import PapelTomador, qrcode, validar
 from notasbr.chave import ChaveAcesso
 from notasbr.erros import ChaveInvalida
 
@@ -192,6 +192,11 @@ def gerar(dados: DadosCTe) -> bytes:
     inf_modal.set("versaoModal", VERSAO)
     rodo = _sub(inf_modal, "rodo")
     _sub(rodo, "RNTRC", dados.rntrc)
+
+    # Regra H128 (rejeição 850): `infCTeSupl` depois de `infCte` e antes da assinatura (MOC §9.2.1 e §9.4).
+    # `tpAmb` deste gerador é sempre homologação ("2"), o mesmo valor que vai no `ide`.
+    supl = _sub(cte, "infCTeSupl")
+    _sub(supl, "qrCodCTe", qrcode.montar(chave=dados.chave, ambiente="2", uf=dados.emitente.uf))
 
     # O CT-e só é válido **assinado**: o schema exige `Signature` depois de `infCte`.
     # Por isso `gerar()` devolve a árvore e quem chama assina; `gerar_assinado()` faz os dois

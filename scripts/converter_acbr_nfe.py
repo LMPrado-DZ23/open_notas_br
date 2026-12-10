@@ -31,6 +31,10 @@ SAIDA = Path("data/endpoints_nfe_acbr.json")
 #: Linhas de CT-e/CT-e OS da página oficial da SVRS (`scripts.extrair_servicos_cte_svrs`).
 OFICIAL_CTE = Path("data/endpoints_cte_oficial.json")
 MODELOS_CTE = frozenset({"57", "67"})
+#: Serviços do CT-e extraídos da página oficial (URLs de QR Code por autorizador e ambiente).
+SERVICOS_CTE_OFICIAL = Path("data/cte_servicos_svrs.json")
+#: UF x ambiente -> URL de consulta do QR Code do CT-e (lida por `app.cte.qrcode`).
+SAIDA_QRCODE = Path("data/cte_qrcode_uf.json")
 
 #: Chave no INI (minúscula) -> serviço do nosso enum.
 FONTE_CTE = "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini"
@@ -187,6 +191,41 @@ def linhas_acbr() -> tuple[list[dict], Counter]:
     return linhas, usados
 
 
+def tabela_qrcode(linhas: list[dict], oficial: dict) -> dict:
+    """URL de QR Code do CT-e por UF e ambiente.
+
+    A URL é sempre a da página oficial da SVRS para o autorizador. Quem é o autorizador da UF vem da página
+    quando ela afirma (MG, MS, MT, PR, SP, RS) e, nas demais, do bloco `Usar=` do INI do ACBr — procedência
+    gravada em `procedencia_autorizador`. O ACBr nomeia o bloco da SEFAZ Virtual SP como "SP": a tradução para
+    a sigla oficial usa a relação UF -> autorizador da própria página.
+    """
+    autorizadores = oficial["autorizadores"]
+    uf_oficial = oficial["uf_autorizador"]
+    ufs: dict[str, dict[str, dict[str, str]]] = {}
+    for linha in linhas:
+        if linha["modelo"] != "57":
+            continue
+        uf, ambiente = linha["uf"], linha["ambiente"]
+        if uf in uf_oficial:
+            sigla, procedencia = uf_oficial[uf], "oficial"
+        else:
+            bruto = linha["autorizador"]
+            sigla, procedencia = uf_oficial.get(bruto, bruto), "terceiro"
+        if sigla not in autorizadores:
+            continue
+        ufs.setdefault(uf, {})[ambiente] = {
+            "autorizador": sigla,
+            "procedencia_autorizador": procedencia,
+            "url": autorizadores[sigla]["ambientes"][ambiente]["qrcode"],
+        }
+    return {
+        "fonte_url": oficial["fonte"]["url"],
+        "fonte_autorizador_terceiro": FONTE_CTE,
+        "formato": "<url>?chCTe=<chave de 44 posições>&tpAmb=<1|2> (MOC CT-e 4.00 §9.2.1, emissão normal)",
+        "ufs": {uf: dict(sorted(ambientes.items())) for uf, ambientes in sorted(ufs.items())},
+    }
+
+
 def main() -> int:
     if not INI.is_file():
         print(f"arquivo ausente: {INI} (baixe de {FONTE})")
@@ -213,6 +252,13 @@ def main() -> int:
         print(f"  ERRO: {erro}")
 
     SAIDA.write_text(json.dumps(linhas, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if SERVICOS_CTE_OFICIAL.is_file():
+        oficial = json.loads(SERVICOS_CTE_OFICIAL.read_text(encoding="utf-8"))
+        qr = tabela_qrcode(linhas_acbr()[0], oficial)
+        SAIDA_QRCODE.write_text(
+            json.dumps(qr, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        print(f"QR Code do CT-e: {len(qr['ufs'])} UF(s) -> {SAIDA_QRCODE}")
     ufs_com = len({linha["uf"] for linha in linhas})
     print(f"linhas={len(linhas)} válidas={len(validas)} erros={len(erros)} UFs={ufs_com}/27")
     print(f"autorizadores usados: {usados.most_common(6)}")

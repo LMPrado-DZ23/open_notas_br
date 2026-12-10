@@ -25,6 +25,7 @@ from typing import Literal
 from lxml import etree
 
 from app.core.fiscal import dh_emi
+from app.cte import qrcode
 from app.cteos import MODELO, NS, VERSAO, TipoServicoOS, validar
 from notasbr.chave import ChaveAcesso, codigo_uf
 from notasbr.erros import ChaveInvalida
@@ -610,6 +611,9 @@ def gerar(dados: DadosCTeOS) -> etree._Element:
 
     _impostos(inf, dados)
     _normal(inf, dados)
+    # Regra H128 (rejeição 850): `infCTeSupl` depois de `infCte`, antes da assinatura (MOC §9.2.1 e §9.4).
+    qr = qrcode.montar(chave=dados.chave, ambiente=dados.ambiente, uf=dados.emitente.endereco.uf)
+    _sub(_sub(raiz, "infCTeSupl"), "qrCodCTe", qr)
     return raiz
 
 
