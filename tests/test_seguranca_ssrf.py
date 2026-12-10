@@ -155,6 +155,16 @@ class TestConfiguracaoPelaApi:
         assert resposta.status_code == 422, resposta.text
         assert "interno" in resposta.text
 
+    @pytest.mark.parametrize("url", [None, ""])
+    async def test_criacao_sem_webhook_continua_aceita(self, cliente, url) -> None:
+        """Contraprova: a regra nova não pode tornar o webhook obrigatório na criação."""
+        resposta = await cliente.post(
+            "/v1/tenants",
+            json={"slug": "ssrf-sem-hook", "nome": "Sem Hook LTDA", "webhook_url": url},
+        )
+
+        assert resposta.status_code == 201, resposta.text
+
 
 class TestEntrega:
     async def _entrega(self, cliente, sessao_db, url_destino: str):
