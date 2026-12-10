@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 import asyncpg
@@ -149,3 +150,112 @@ def test_migration_0035_e_reversivel() -> None:
     subida_de_novo = _alembic("upgrade", "head")
     assert subida_de_novo.returncode == 0, subida_de_novo.stderr
     assert _rodar(_insere_endpoint_67()) is True, "segundo upgrade não restaurou o CHECK ampliado"
+
+
+_TENANT_0036 = "00000000-0000-0000-0000-000000000036"
+_DOCUMENTOS_0036 = {
+    # id do documento -> (tipo, cstat do encerramento) — só MDF-e com encerramento aceito ganha a data.
+    "00000000-0000-0000-0000-0000000036a1": ("mdfe", "135"),
+    "00000000-0000-0000-0000-0000000036a2": ("mdfe", "631"),
+    "00000000-0000-0000-0000-0000000036a3": ("mdfe", "609"),
+    "00000000-0000-0000-0000-0000000036a4": ("cte", "135"),
+}
+
+
+async def _semear_0036() -> None:
+    """MDF-e com encerramento aceito, duplicado (631), rejeitado, e um CT-e com o mesmo código de evento."""
+    conexao = await asyncpg.connect(_url_banco_dedicado().replace("+asyncpg", ""))
+    try:
+        # O banco dedicado sobrevive entre execuções: a semente da rodada anterior sai antes.
+        tenant = uuid.UUID(_TENANT_0036)
+        await conexao.execute("delete from nfe_eventos where tenant_id = $1", tenant)
+        await conexao.execute("delete from fiscal_documents where tenant_id = $1", tenant)
+        await conexao.execute("delete from tenants where id = $1", tenant)
+        await conexao.execute(
+            "insert into tenants (id, slug, nome, api_key_prefix, api_key_hash) "
+            "values ($1, 'mig-0036', 'Migração 0036', 'mig0036', 'x')",
+            uuid.UUID(_TENANT_0036),
+        )
+        for numero, (documento_id, (tipo, cstat)) in enumerate(_DOCUMENTOS_0036.items(), start=1):
+            await conexao.execute(
+                "insert into fiscal_documents (id, tenant_id, tipo_documento, chave) values ($1, $2, $3, $4)",
+                uuid.UUID(documento_id),
+                uuid.UUID(_TENANT_0036),
+                tipo,
+                f"{numero:044d}",
+            )
+            await conexao.execute(
+                "insert into nfe_eventos (id, tenant_id, fiscal_document_id, tipo_evento, sequencia, cstat, "
+                "created_at) values ($1, $2, $3, '110112', 1, $4, '2026-12-03T10:00:00-03:00')",
+                uuid.uuid4(),
+                uuid.UUID(_TENANT_0036),
+                uuid.UUID(documento_id),
+                cstat,
+            )
+    finally:
+        await conexao.close()
+
+
+async def _estado_0036() -> dict[str, object]:
+    conexao = await asyncpg.connect(_url_banco_dedicado().replace("+asyncpg", ""))
+    try:
+        tabelas = {
+            linha["table_name"]
+            for linha in await conexao.fetch(
+                "select table_name from information_schema.tables where table_name like 'dfe_distribuicao_%'"
+            )
+        }
+        tem_coluna = bool(
+            await conexao.fetchval(
+                "select 1 from information_schema.columns where table_name = 'fiscal_documents' "
+                "and column_name = 'encerrado_em'"
+            )
+        )
+        encerrados: dict[str, bool] = {}
+        if tem_coluna:
+            for linha in await conexao.fetch(
+                "select id, encerrado_em from fiscal_documents where tenant_id = $1",
+                uuid.UUID(_TENANT_0036),
+            ):
+                encerrados[str(linha["id"])] = linha["encerrado_em"] is not None
+        return {"tabelas": tabelas, "coluna": tem_coluna, "encerrados": encerrados}
+    finally:
+        await conexao.close()
+
+
+def test_migration_0036_e_reversivel_e_marca_encerrados_existentes() -> None:
+    """0036: `encerrado_em` (com a data dos encerramentos já aceitos) e as tabelas de distribuição DF-e."""
+    preparar = subprocess.run(
+        [sys.executable, "-m", "scripts.preparar_banco_migracoes"],
+        cwd=RAIZ,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert preparar.returncode == 0, preparar.stderr
+
+    # Chega a 0035 vindo de qualquer ponto: sobe tudo e desce uma (o banco dedicado não é zerado).
+    no_topo = _alembic("upgrade", "head")
+    assert no_topo.returncode == 0, no_topo.stderr
+    ate_0035 = _alembic("downgrade", "0035")
+    assert ate_0035.returncode == 0, ate_0035.stderr
+    _rodar(_semear_0036())
+
+    subida = _alembic("upgrade", "head")
+    assert subida.returncode == 0, subida.stderr
+    estado = _rodar(_estado_0036())
+    assert estado["tabelas"] == {"dfe_distribuicao_controle", "dfe_distribuicao_documentos"}
+    assert estado["encerrados"] == {
+        "00000000-0000-0000-0000-0000000036a1": True,
+        "00000000-0000-0000-0000-0000000036a2": True,
+        "00000000-0000-0000-0000-0000000036a3": False,
+        "00000000-0000-0000-0000-0000000036a4": False,
+    }
+
+    descida = _alembic("downgrade", "0035")
+    assert descida.returncode == 0, descida.stderr
+    assert _rodar(_estado_0036()) == {"tabelas": set(), "coluna": False, "encerrados": {}}
+
+    subida_de_novo = _alembic("upgrade", "head")
+    assert subida_de_novo.returncode == 0, subida_de_novo.stderr
+    assert _rodar(_estado_0036())["coluna"] is True
