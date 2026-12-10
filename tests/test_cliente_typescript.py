@@ -172,6 +172,18 @@ ROTAS_COM_METODO = {
         "naoEncerradosMdfe",
         "/v1/transportes/mdfe/nao-encerrados",
     ),
+    "/v1/transportes/mdfe/distribuicao/consultar": (
+        "consultarDistribuicaoMdfe",
+        "/v1/transportes/mdfe/distribuicao/consultar",
+    ),
+    "/v1/transportes/mdfe/distribuicao/recebidos": (
+        "recebidosDistribuicaoMdfe",
+        "/v1/transportes/mdfe/distribuicao/recebidos",
+    ),
+    "/v1/transportes/mdfe/distribuicao/controle": (
+        "controleDistribuicaoMdfe",
+        "/v1/transportes/mdfe/distribuicao/controle",
+    ),
     "/v1/transportes/consulta": (
         "consultarTransporte",
         "/v1/transportes/consulta",

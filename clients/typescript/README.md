@@ -144,6 +144,9 @@ para impedir que simulação seja lida como autorização.
 | `incluirDfeMdfe(chave, pedido)` | `POST /v1/transportes/mdfe/{chave}/dfe` | inclusão de DF-e (110115) |
 | `statusTransporte(documento, uf, ambiente?)` | `GET /v1/transportes/status` | situação do serviço por UF |
 | `naoEncerradosMdfe(uf, ambiente?, cnpj?)` | `GET /v1/transportes/mdfe/nao-encerrados` | MDF-e do emitente ainda não encerrados (`MDFeConsNaoEnc`) |
+| `consultarDistribuicaoMdfe(pedido)` | `POST /v1/transportes/mdfe/distribuicao/consultar` | um lote da distribuição DF-e do MDF-e (`distNSU`, ou `consNSU` com `nsu`) |
+| `recebidosDistribuicaoMdfe(filtro?)` | `GET /v1/transportes/mdfe/distribuicao/recebidos` | MDF-e e eventos recebidos por distribuição |
+| `controleDistribuicaoMdfe(ambiente?)` | `GET /v1/transportes/mdfe/distribuicao/controle` | último NSU, lacunas e espera por interessado e ambiente |
 
 O corpo de `emitirCte`/`emitirMdfe`/`gerarCte`/`gerarMdfe` é o schema do OpenAPI
 (`CTeTransmissaoIn`, `MDFeTransmissaoIn`, `CTeIn`, `MDFeIn`). Ele fica como objeto, sem duplicar aqui

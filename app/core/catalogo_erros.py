@@ -86,6 +86,9 @@ class CodigoErro(StrEnum):
     CERTIFICADO_CNPJ_BASE_DIVERGENTE = "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
     AMBIENTE_PRODUCAO_NAO_HABILITADO = "AMBIENTE_PRODUCAO_NAO_HABILITADO"
     AUTORIZADOR_TIMEOUT = "AUTORIZADOR_TIMEOUT"
+    #: Distribuição DF-e do MDF-e: o autorizador mandou esperar (NT MDF-e 2015.002 §3.5 e §3.11) e o prazo gravado
+    #: ainda não passou. `proxima_consulta_em` no corpo diz quando.
+    DISTRIBUICAO_EM_ESPERA = "DISTRIBUICAO_EM_ESPERA"
 
 
 @dataclass(frozen=True, slots=True)
@@ -388,6 +391,17 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Autorizador sem resposta depois do envio",
         mensagem="o pedido saiu e o autorizador não respondeu: o documento pode ter sido processado",
         proxima_acao="não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida",
+        retryable=True,
+    ),
+    CodigoErro.DISTRIBUICAO_EM_ESPERA: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=429,
+        titulo="Distribuição DF-e em espera",
+        mensagem="o autorizador mandou esperar antes de uma nova consulta de distribuição",
+        proxima_acao=(
+            "consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador "
+            "rejeita como consumo indevido (678)"
+        ),
         retryable=True,
     ),
 }

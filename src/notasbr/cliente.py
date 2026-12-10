@@ -694,6 +694,46 @@ class Cliente:
         """`POST /v1/transportes/mdfe/{chave}/dfe` — evento 110115 (`InclusaoDFeMDFeIn`)."""
         return self._json(self._pedir("POST", f"/v1/transportes/mdfe/{chave}/dfe", corpo=pedido))
 
+    def consultar_distribuicao_mdfe(
+        self,
+        uf: str,
+        *,
+        ambiente: str = "2",
+        cnpj: str | None = None,
+        nsu: str | None = None,
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/mdfe/distribuicao/consultar` — um lote da distribuição DF-e do MDF-e.
+
+        Sem `nsu`, continua do último NSU gravado (`distNSU`); com `nsu`, fecha uma lacuna (`consNSU`).
+        Espera mandada pelo autorizador volta como `DISTRIBUICAO_EM_ESPERA` (429).
+        """
+        corpo: dict[str, Any] = {"uf": uf, "ambiente": ambiente}
+        if cnpj:
+            corpo["cnpj"] = cnpj
+        if nsu:
+            corpo["nsu"] = nsu
+        return self._json(
+            self._pedir("POST", "/v1/transportes/mdfe/distribuicao/consultar", corpo=corpo)
+        )
+
+    def recebidos_distribuicao_mdfe(
+        self, *, ambiente: str | None = None, cnpj: str | None = None, limite: int = 20
+    ) -> dict[str, Any]:
+        """`GET /v1/transportes/mdfe/distribuicao/recebidos` — MDF-e e eventos recebidos."""
+        caminho = f"/v1/transportes/mdfe/distribuicao/recebidos?limite={limite}"
+        if ambiente:
+            caminho += f"&ambiente={ambiente}"
+        if cnpj:
+            caminho += f"&cnpj={cnpj}"
+        return self._json(self._pedir("GET", caminho))
+
+    def controle_distribuicao_mdfe(self, *, ambiente: str | None = None) -> dict[str, Any]:
+        """`GET /v1/transportes/mdfe/distribuicao/controle` — último NSU, lacunas e espera."""
+        caminho = "/v1/transportes/mdfe/distribuicao/controle"
+        if ambiente:
+            caminho += f"?ambiente={ambiente}"
+        return self._json(self._pedir("GET", caminho))
+
     def nao_encerrados_mdfe(
         self, uf: str, ambiente: str = "2", cnpj: str | None = None
     ) -> dict[str, Any]:

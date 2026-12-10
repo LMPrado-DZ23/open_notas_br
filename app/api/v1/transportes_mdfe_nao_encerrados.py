@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_session, tenant_atual
 from app.certificates import service as certificados
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.db.models.tenant import Tenant
@@ -177,6 +178,11 @@ async def consultar_nao_encerrados(
             chamada,
             erros_transitorios=(ErroTransporte,),
         )
+    except CircuitoAberto as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto para o autorizador; tente em {exc.retry_after_s:.0f}s",
+        ) from exc
     except (ErroTransporte, ErroSefazDefinitivo) as exc:
         raise ErroDeCliente(CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=str(exc)) from exc
 

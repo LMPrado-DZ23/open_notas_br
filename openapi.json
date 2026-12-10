@@ -8571,6 +8571,238 @@
         }
       }
     },
+    "/v1/transportes/mdfe/distribuicao/consultar": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Consulta a distribuição DF-e do MDF-e (MDFeDistribuicaoDFe) e grava o que voltou",
+        "operationId": "consultar_distribuicao_v1_transportes_mdfe_distribuicao_consultar_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsultaDistribuicaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultaDistribuicaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transportes/mdfe/distribuicao/recebidos": {
+      "get": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "MDF-e e eventos recebidos por distribuição DF-e, do NSU mais recente",
+        "operationId": "listar_recebidos_mdfe_v1_transportes_mdfe_distribuicao_recebidos_get",
+        "parameters": [
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "1",
+                    "2"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "cnpj",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cnpj"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecebidosMDFeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transportes/mdfe/distribuicao/controle": {
+      "get": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Último NSU, lacunas e espera da distribuição DF-e do MDF-e, por interessado e ambiente",
+        "operationId": "consultar_controle_mdfe_v1_transportes_mdfe_distribuicao_controle_get",
+        "parameters": [
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "1",
+                    "2"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlesMDFeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/version": {
       "get": {
         "tags": [
@@ -10968,6 +11200,160 @@
         ],
         "title": "CondutorMDFeIn"
       },
+      "ConsultaDistribuicaoIn": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Uf",
+            "description": "UF do interessado (catálogo)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Ambiente",
+            "description": "1 produção, 2 homologação",
+            "default": "2"
+          },
+          "cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj",
+            "description": "interessado; omitido, vale o CNPJ do certificado ativo (mesma base obrigatória)"
+          },
+          "nsu": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,15}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nsu",
+            "description": "consNSU: um NSU específico (lacuna); omitido, distNSU a partir do controle"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uf"
+        ],
+        "title": "ConsultaDistribuicaoIn"
+      },
+      "ConsultaDistribuicaoOut": {
+        "properties": {
+          "cnpj": {
+            "type": "string",
+            "title": "Cnpj"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "modo": {
+            "type": "string",
+            "enum": [
+              "distNSU",
+              "consNSU"
+            ],
+            "title": "Modo"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "ultimo_nsu": {
+            "type": "string",
+            "title": "Ultimo Nsu"
+          },
+          "max_nsu": {
+            "type": "string",
+            "title": "Max Nsu"
+          },
+          "documentos_gravados": {
+            "type": "integer",
+            "title": "Documentos Gravados"
+          },
+          "documentos_repetidos": {
+            "type": "integer",
+            "title": "Documentos Repetidos"
+          },
+          "lacunas": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lacunas",
+            "description": "NSUs pulados pelo autorizador, a pedir com `nsu`"
+          },
+          "proxima_consulta_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Consulta Em",
+            "description": "antes disto, nova distNSU é recusada (NT §3.5 e §3.11)"
+          },
+          "motivo_espera": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Espera"
+          },
+          "deve_continuar": {
+            "type": "boolean",
+            "title": "Deve Continuar",
+            "description": "há NSU a buscar e nada manda esperar"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cnpj",
+          "ambiente",
+          "modo",
+          "cstat",
+          "ultimo_nsu",
+          "max_nsu",
+          "documentos_gravados",
+          "documentos_repetidos",
+          "lacunas",
+          "deve_continuar"
+        ],
+        "title": "ConsultaDistribuicaoOut"
+      },
       "ConsultaIn": {
         "properties": {
           "ult_nsu": {
@@ -11192,6 +11578,76 @@
         ],
         "title": "ConsultaReciboNfceSimuladaIn"
       },
+      "ControleMDFeOut": {
+        "properties": {
+          "cnpj": {
+            "type": "string",
+            "title": "Cnpj"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "ultimo_nsu": {
+            "type": "string",
+            "title": "Ultimo Nsu"
+          },
+          "max_nsu": {
+            "type": "string",
+            "title": "Max Nsu"
+          },
+          "lacunas": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lacunas"
+          },
+          "proxima_consulta_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Consulta Em"
+          },
+          "motivo_espera": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Espera"
+          },
+          "ultimo_cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Cstat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cnpj",
+          "ambiente",
+          "ultimo_nsu",
+          "max_nsu",
+          "lacunas"
+        ],
+        "title": "ControleMDFeOut"
+      },
       "ControleOut": {
         "properties": {
           "ultimo_nsu": {
@@ -11218,6 +11674,22 @@
           "lacunas"
         ],
         "title": "ControleOut"
+      },
+      "ControlesMDFeOut": {
+        "properties": {
+          "controles": {
+            "items": {
+              "$ref": "#/components/schemas/ControleMDFeOut"
+            },
+            "type": "array",
+            "title": "Controles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "controles"
+        ],
+        "title": "ControlesMDFeOut"
       },
       "CorrecaoIn": {
         "properties": {
@@ -11595,6 +12067,58 @@
           "autorizado"
         ],
         "title": "DocumentoEmitidoOut"
+      },
+      "DocumentoMDFeRecebidoOut": {
+        "properties": {
+          "nsu": {
+            "type": "string",
+            "title": "Nsu"
+          },
+          "schema": {
+            "type": "string",
+            "title": "Schema"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "cnpj": {
+            "type": "string",
+            "title": "Cnpj"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "recebido_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recebido Em"
+          },
+          "xml": {
+            "type": "string",
+            "title": "Xml",
+            "description": "XML descompactado, como veio no docZip"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nsu",
+          "schema",
+          "chave",
+          "cnpj",
+          "ambiente",
+          "recebido_em",
+          "xml"
+        ],
+        "title": "DocumentoMDFeRecebidoOut"
       },
       "DocumentoRecebidoOut": {
         "properties": {
@@ -16820,6 +17344,27 @@
         ],
         "title": "ProvedorNFSe",
         "description": "Provedor/layout que responde pelo município."
+      },
+      "RecebidosMDFeOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "documentos": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoMDFeRecebidoOut"
+            },
+            "type": "array",
+            "title": "Documentos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "documentos"
+        ],
+        "title": "RecebidosMDFeOut"
       },
       "RecebidosOut": {
         "properties": {

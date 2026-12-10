@@ -251,6 +251,7 @@ export type CodigoErro =
   | "CERTIFICADO_VENCIDO"
   | "CONTINGENCIA_NAO_SUPORTADA"
   | "COTA_EXCEDIDA"
+  | "DISTRIBUICAO_EM_ESPERA"
   | "DOCUMENTO_NAO_ENCONTRADO"
   | "DOCUMENTO_SEM_XML_AUTORIZADO"
   | "ESCOPO_INSUFICIENTE"
@@ -1131,6 +1132,66 @@ export class ClienteNotas {
   }> {
     const parametros = new URLSearchParams({ uf, ambiente, ...(cnpj ? { cnpj } : {}) });
     return this.pedir(`/v1/transportes/mdfe/nao-encerrados?${parametros.toString()}`);
+  }
+
+  /**
+   * `POST /v1/transportes/mdfe/distribuicao/consultar` — um lote da distribuição DF-e do MDF-e.
+   *
+   * Sem `nsu`, continua do último NSU gravado (`distNSU`); com `nsu`, fecha uma lacuna (`consNSU`).
+   * Espera mandada pelo autorizador volta como `DISTRIBUICAO_EM_ESPERA` (429), com `proxima_consulta_em`.
+   */
+  consultarDistribuicaoMdfe(pedido: {
+    uf: string;
+    ambiente?: "1" | "2";
+    cnpj?: string;
+    nsu?: string;
+  }): Promise<{
+    cnpj: string;
+    ambiente: string;
+    modo: "distNSU" | "consNSU";
+    cstat: string;
+    motivo: string | null;
+    ultimo_nsu: string;
+    max_nsu: string;
+    documentos_gravados: number;
+    documentos_repetidos: number;
+    lacunas: string[];
+    proxima_consulta_em: string | null;
+    motivo_espera: string | null;
+    deve_continuar: boolean;
+  }> {
+    return this.pedir("/v1/transportes/mdfe/distribuicao/consultar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v1/transportes/mdfe/distribuicao/recebidos` — MDF-e e eventos recebidos, do NSU mais recente. */
+  recebidosDistribuicaoMdfe(
+    filtro: { ambiente?: "1" | "2"; cnpj?: string; limite?: number } = {},
+  ): Promise<{ total: number; documentos: Array<Record<string, unknown>> }> {
+    const parametros = new URLSearchParams({ limite: String(filtro.limite ?? 20) });
+    if (filtro.ambiente) parametros.set("ambiente", filtro.ambiente);
+    if (filtro.cnpj) parametros.set("cnpj", filtro.cnpj);
+    return this.pedir(`/v1/transportes/mdfe/distribuicao/recebidos?${parametros.toString()}`);
+  }
+
+  /** `GET /v1/transportes/mdfe/distribuicao/controle` — último NSU, lacunas e espera por interessado. */
+  controleDistribuicaoMdfe(ambiente?: "1" | "2"): Promise<{
+    controles: Array<{
+      cnpj: string;
+      ambiente: string;
+      ultimo_nsu: string;
+      max_nsu: string;
+      lacunas: string[];
+      proxima_consulta_em: string | null;
+      motivo_espera: string | null;
+      ultimo_cstat: string | null;
+    }>;
+  }> {
+    const sufixo = ambiente ? `?ambiente=${ambiente}` : "";
+    return this.pedir(`/v1/transportes/mdfe/distribuicao/controle${sufixo}`);
   }
 
   /** `GET /v1/transportes/status?documento=&uf=&ambiente=` — situação do serviço por UF. */

@@ -212,6 +212,20 @@ class TestRota:
         assert resposta.status_code == 504, resposta.text
         assert "ilegível" in resposta.json()["detail"]
 
+    async def test_circuito_aberto_e_504_sem_chamar(
+        self, cliente, tenant_pronto, catalogo_mdfe, autorizador_falso, monkeypatch
+    ):
+        from app.core.circuit import CircuitoAberto
+
+        async def aberto(*_args, **_kwargs):
+            raise CircuitoAberto(12.0)
+
+        monkeypatch.setattr(rota, "executar", aberto)
+        resposta = await cliente.get(ROTA, params={"uf": "GO"}, headers=tenant_pronto["cabecalho"])
+        assert resposta.status_code == 504, resposta.text
+        assert "circuito aberto" in resposta.json()["detail"]
+        assert autorizador_falso["enviados"] == []
+
     async def test_sem_credencial_e_401(self, cliente):
         resposta = await cliente.get(ROTA, params={"uf": "GO"})
         assert resposta.status_code == 401

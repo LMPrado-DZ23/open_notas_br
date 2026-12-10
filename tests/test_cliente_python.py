@@ -646,6 +646,35 @@ class TestNfceETransportes:
         assert "/v1/transportes/consulta" in transporte.ultima["url"]
         assert "documento=cte" in transporte.ultima["url"]
 
+    def test_distribuicao_mdfe(self) -> None:
+        transporte = TransporteFalso(corpo={"cstat": "138"})
+        cliente = _cliente(transporte)
+        assert cliente.consultar_distribuicao_mdfe("GO")["cstat"] == "138"
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith("/v1/transportes/mdfe/distribuicao/consultar")
+        assert json.loads(transporte.ultima["corpo"]) == {"uf": "GO", "ambiente": "2"}
+        cliente.consultar_distribuicao_mdfe("GO", ambiente="1", cnpj="11222333000262", nsu="7")
+        assert json.loads(transporte.ultima["corpo"]) == {
+            "uf": "GO",
+            "ambiente": "1",
+            "cnpj": "11222333000262",
+            "nsu": "7",
+        }
+
+        cliente.recebidos_distribuicao_mdfe()
+        assert transporte.ultima["url"].endswith(
+            "/v1/transportes/mdfe/distribuicao/recebidos?limite=20"
+        )
+        cliente.recebidos_distribuicao_mdfe(ambiente="2", cnpj="11222333000181", limite=5)
+        assert transporte.ultima["url"].endswith(
+            "recebidos?limite=5&ambiente=2&cnpj=11222333000181"
+        )
+
+        cliente.controle_distribuicao_mdfe()
+        assert transporte.ultima["url"].endswith("/v1/transportes/mdfe/distribuicao/controle")
+        cliente.controle_distribuicao_mdfe(ambiente="1")
+        assert transporte.ultima["url"].endswith("/controle?ambiente=1")
+
     def test_nao_encerrados_mdfe(self) -> None:
         transporte = TransporteFalso(corpo={"situacao": "nenhum"})
         cliente = _cliente(transporte)

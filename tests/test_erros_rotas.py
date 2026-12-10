@@ -53,7 +53,12 @@ class TestLista:
         [
             (
                 "SEFAZ",
-                {"AUTORIZADOR_INACESSIVEL", "AUTORIZADOR_TIMEOUT", "EVENTO_SEQUENCIA_EM_USO"},
+                {
+                    "AUTORIZADOR_INACESSIVEL",
+                    "AUTORIZADOR_TIMEOUT",
+                    "DISTRIBUICAO_EM_ESPERA",
+                    "EVENTO_SEQUENCIA_EM_USO",
+                },
             ),
             ("MUNICIPIO", {"MUNICIPIO_NAO_ADERENTE"}),
             (
