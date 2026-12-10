@@ -618,6 +618,44 @@ class Cliente:
             )
         )
 
+    def cancelar_mdfe(self, chave: str, justificativa: str) -> dict[str, Any]:
+        """`POST /v1/transportes/mdfe/{chave}/cancelar` — evento 110111 (cancelamento do MDF-e)."""
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v1/transportes/mdfe/{chave}/cancelar",
+                corpo={"justificativa": justificativa},
+            )
+        )
+
+    def encerrar_mdfe(
+        self, chave: str, municipio_ibge: str, data_encerramento: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/mdfe/{chave}/encerrar` — evento 110112 (encerramento do MDF-e).
+
+        `data_encerramento` é `AAAA-MM-DD`; omitida, a API usa o dia corrente em Brasília.
+        """
+        corpo: dict[str, Any] = {"municipio_ibge": municipio_ibge}
+        if data_encerramento is not None:
+            corpo["data_encerramento"] = data_encerramento
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/mdfe/{chave}/encerrar", corpo=corpo)
+        )
+
+    def incluir_condutor_mdfe(self, chave: str, nome: str, cpf: str) -> dict[str, Any]:
+        """`POST /v1/transportes/mdfe/{chave}/condutores` — evento 110114 (inclusão de condutor)."""
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v1/transportes/mdfe/{chave}/condutores",
+                corpo={"nome": nome, "cpf": cpf},
+            )
+        )
+
+    def incluir_dfe_mdfe(self, chave: str, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/mdfe/{chave}/dfe` — evento 110115 (`InclusaoDFeMDFeIn`)."""
+        return self._json(self._pedir("POST", f"/v1/transportes/mdfe/{chave}/dfe", corpo=pedido))
+
     def status_transporte(self, documento: str, uf: str, ambiente: str = "2") -> dict[str, Any]:
         """`GET /v1/transportes/status` — situação do serviço de CT-e/MDF-e por UF."""
         return self._json(
