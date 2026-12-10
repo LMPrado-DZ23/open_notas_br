@@ -1,0 +1,127 @@
+"""SEFAZ simulada: o ambiente `simulacao` do contrato v2 (ONB-070).
+
+É um **transporte** (`TransporteSOAP`) que responde em processo, sem rede: o caminho inteiro do serviço
+real roda (reserva de número, geração, assinatura, XSD, persistência antes do envio, interpretação do
+retorno), e só a autoridade é trocada. Por isso um cliente pode testar contra este modo sem mudar o contrato
+que usa em homologação.
+
+Marcas de simulação, para nenhuma prova sintética passar por real:
+
+- a resposta da API diz `autoridade: "simulador"` e `ambiente: "simulacao"`;
+- `tpAmb` é sempre `2` (nunca `1`);
+- `verAplic` é `SIMULADOR-ONB` e todo `xMotivo` começa com `SIMULACAO:`;
+- o `nProt` sintético começa com `9`.
+
+Cenários (`cenario_simulacao` do pedido): `autorizar` (cStat 100), `rejeitar` (cStat 999, "erro não
+catalogado"), `denegar` (cStat 302, uso denegado) e `sem_resposta` (o envio estoura; nada é registrado, e
+a consulta posterior responde 217, "não consta").
+
+O simulador não guarda estado: a consulta de situação sempre responde 217. Isso é coerente com os
+cenários, porque o único desfecho que pede reconsulta é `sem_resposta`, em que nada chegou à "autoridade".
+"""
+
+from __future__ import annotations
+
+import hashlib
+from datetime import UTC, datetime
+
+from lxml import etree
+
+from app.core.fiscal import FUSO_BRASILIA
+
+NS = "http://www.portalfiscal.inf.br/nfe"
+NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
+VER_APLIC = "SIMULADOR-ONB"
+URL_SIMULADOR = "https://simulador.sefaz.invalid/nfe"
+
+CENARIOS = {
+    "autorizar": ("100", "SIMULACAO: Autorizado o uso da NF-e"),
+    "rejeitar": ("999", "SIMULACAO: Rejeição: Erro não catalogado"),
+    "denegar": ("302", "SIMULACAO: Uso Denegado: Irregularidade fiscal do destinatário"),
+}
+
+
+def _agora() -> str:
+    return datetime.now(UTC).astimezone(FUSO_BRASILIA).isoformat(timespec="seconds")
+
+
+def _protocolo(semente: str) -> str:
+    """15 dígitos determinísticos por semente, prefixo `9` (sintético)."""
+    numero = int(hashlib.sha256(semente.encode()).hexdigest(), 16) % 10**14
+    return f"9{numero:014d}"
+
+
+def _envelope(conteudo: str) -> bytes:
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+        f"{conteudo}</soap:Body></soap:Envelope>"
+    ).encode()
+
+
+class SefazSimulada:
+    """Transporte em processo. `cenario` vale para a autorização; eventos são sempre registrados."""
+
+    def __init__(self, cenario: str = "autorizar") -> None:
+        self.cenario = cenario
+
+    async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        raiz = etree.fromstring(corpo)
+        if raiz.find(f".//{{{NS}}}enviNFe") is not None:
+            return self._autorizar(raiz)
+        if raiz.find(f".//{{{NS}}}envEvento") is not None:
+            return self._evento(raiz)
+        return self._consulta(raiz)
+
+    def _autorizar(self, raiz: etree._Element) -> bytes:
+        if self.cenario == "sem_resposta":
+            raise TimeoutError("SIMULACAO: autorizador sem resposta")
+        inf = raiz.find(f".//{{{NS}}}infNFe")
+        assert inf is not None  # o envelope sai do gerador, que sempre escreve infNFe
+        chave = inf.attrib["Id"][3:]
+        digest = raiz.findtext(f".//{{{NS_DSIG}}}DigestValue") or ""
+        cstat, motivo = CENARIOS[self.cenario]
+        protocolo = "" if cstat == "999" else f"<nProt>{_protocolo(chave)}</nProt>"
+        momento = _agora()
+        return _envelope(
+            f'<retEnviNFe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb>'
+            f"<verAplic>{VER_APLIC}</verAplic><cStat>104</cStat>"
+            f"<xMotivo>SIMULACAO: Lote processado</xMotivo><cUF>{chave[:2]}</cUF>"
+            f"<dhRecbto>{momento}</dhRecbto>"
+            f'<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>{VER_APLIC}</verAplic>'
+            f"<chNFe>{chave}</chNFe><dhRecbto>{momento}</dhRecbto>{protocolo}"
+            f"<digVal>{digest}</digVal><cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo>"
+            "</infProt></protNFe></retEnviNFe>"
+        )
+
+    def _evento(self, raiz: etree._Element) -> bytes:
+        inf = raiz.find(f".//{{{NS}}}infEvento")
+        assert inf is not None  # validado no XSD antes do envio
+        chave = inf.findtext(f"{{{NS}}}chNFe") or ""
+        tipo = inf.findtext(f"{{{NS}}}tpEvento") or ""
+        sequencia = inf.findtext(f"{{{NS}}}nSeqEvento") or "1"
+        momento = _agora()
+        return _envelope(
+            f'<retEnvEvento xmlns="{NS}" versao="1.00"><idLote>1</idLote><tpAmb>2</tpAmb>'
+            f"<verAplic>{VER_APLIC}</verAplic><cOrgao>{chave[:2]}</cOrgao><cStat>128</cStat>"
+            "<xMotivo>SIMULACAO: Lote de evento processado</xMotivo>"
+            f'<retEvento versao="1.00"><infEvento><tpAmb>2</tpAmb><verAplic>{VER_APLIC}</verAplic>'
+            f"<cOrgao>{chave[:2]}</cOrgao><cStat>135</cStat>"
+            "<xMotivo>SIMULACAO: Evento registrado e vinculado a NF-e</xMotivo>"
+            f"<chNFe>{chave}</chNFe><tpEvento>{tipo}</tpEvento><nSeqEvento>{sequencia}</nSeqEvento>"
+            f"<dhRegEvento>{momento}</dhRegEvento><nProt>{_protocolo(chave + tipo + sequencia)}</nProt>"
+            "</infEvento></retEvento></retEnvEvento>"
+        )
+
+    def _consulta(self, raiz: etree._Element) -> bytes:
+        chave = raiz.findtext(f".//{{{NS}}}chNFe") or ""
+        return _envelope(
+            f'<retConsSitNFe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb>'
+            f"<verAplic>{VER_APLIC}</verAplic><cStat>217</cStat>"
+            "<xMotivo>SIMULACAO: Rejeição: NF-e não consta na base de dados da SEFAZ</xMotivo>"
+            f"<cUF>{chave[:2]}</cUF><dhRecbto>{_agora()}</dhRecbto><chNFe>{chave}</chNFe>"
+            "</retConsSitNFe>"
+        )
+
+
+__all__ = ["CENARIOS", "URL_SIMULADOR", "SefazSimulada"]

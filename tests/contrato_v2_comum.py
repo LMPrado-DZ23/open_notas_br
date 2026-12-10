@@ -1,0 +1,111 @@
+"""Pedidos e helpers do contrato v2 (ONB-NNN), compartilhados pelos testes do `/v2`."""
+
+from __future__ import annotations
+
+import copy
+import uuid
+
+EMITENTE = {
+    "cnpj": "11222333000181",
+    "nome": "Emitente Teste",
+    "ie": "1234567890",
+    "crt": "3",
+    "logradouro": "Rua A",
+    "numero": "1",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000",
+}
+DESTINATARIO = {
+    "documento": "11144477735",
+    "nome": "Consumidor Teste",
+    "logradouro": "Rua B",
+    "numero": "2",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000",
+}
+
+
+def referencia() -> str:
+    return uuid.uuid4().hex
+
+
+def item(**extra) -> dict:
+    """Item de R$ 100,00 com ICMS 17%, PIS 1,65% e COFINS 7,6%, calculados como o DZ23 manda."""
+    base = {
+        "cProd": "SKU1",
+        "xProd": "Produto",
+        "NCM": "22030000",
+        "CFOP": "5102",
+        "uCom": "UN",
+        "qCom_dec": "2.0000",
+        "vUnCom_cents": 5000,
+        "vProd_cents": 10000,
+        "ICMS": {
+            "orig": "0",
+            "CST": "00",
+            "modBC": "3",
+            "vBC_cents": 10000,
+            "pICMS_ppm": 170000,
+            "vICMS_cents": 1700,
+        },
+        "PIS": {"CST": "01", "vBC_cents": 10000, "pPIS_ppm": 16500, "vPIS_cents": 165},
+        "COFINS": {"CST": "01", "vBC_cents": 10000, "pCOFINS_ppm": 76000, "vCOFINS_cents": 760},
+    }
+    base.update(extra)
+    return base
+
+
+def totais(itens: list[dict]) -> dict:
+    def soma(f):
+        return sum(f(i) or 0 for i in itens)
+
+    v_prod = soma(lambda i: i["vProd_cents"])
+    v_desc = soma(lambda i: i.get("vDesc_cents", 0))
+    return {
+        "vBC_cents": soma(lambda i: i["ICMS"].get("vBC_cents")),
+        "vICMS_cents": soma(lambda i: i["ICMS"].get("vICMS_cents")),
+        "vProd_cents": v_prod,
+        "vDesc_cents": v_desc,
+        "vPIS_cents": soma(lambda i: i["PIS"].get("vPIS_cents")),
+        "vCOFINS_cents": soma(lambda i: i["COFINS"].get("vCOFINS_cents")),
+        "vNF_cents": v_prod - v_desc,
+    }
+
+
+def pedido(*, ambiente: str = "simulacao", itens: list[dict] | None = None, **extra) -> dict:
+    itens = itens if itens is not None else [item()]
+    corpo = {
+        "referencia": referencia(),
+        "ambiente": ambiente,
+        "calculo": {
+            "id": str(uuid.uuid4()),
+            "motor": "fiscal-engine:v1",
+            "arredondamento": "nbr5891-half-even-v1",
+        },
+        "emitente": copy.deepcopy(EMITENTE),
+        "destinatario": copy.deepcopy(DESTINATARIO),
+        "itens": itens,
+        "total": totais(itens),
+    }
+    corpo.update(extra)
+    return corpo
+
+
+def pedido_nfce(**extra) -> dict:
+    return pedido(
+        nfce={
+            "url_qrcode": "https://nfce.example.invalid/qrcode",
+            "url_consulta": "https://nfce.example.invalid/consulta",
+        },
+        **extra,
+    )
+
+
+def cabecalho(base: dict, corpo: dict) -> dict:
+    return {**base, "Idempotency-Key": corpo["referencia"]}
