@@ -111,6 +111,7 @@ def ret_evento(
     motivo: str = "Evento registrado e vinculado a MDF-e",
     protocolo: str | None = "935260000000123",
     com_vinculo: bool = True,
+    tp_amb: str = "2",
 ) -> bytes:
     """`retEventoMDFe` sintético, na ordem do `TRetEvento` de `eventoMDFeTiposBasico_v3.00.xsd`."""
     vinculo = ""
@@ -124,7 +125,7 @@ def ret_evento(
                 f"<dhRegEvento>2026-12-03T10:00:00-03:00</dhRegEvento><nProt>{protocolo}</nProt>"
             )
     return (
-        f'<retEventoMDFe xmlns="{NS}" versao="3.00"><infEvento><tpAmb>2</tpAmb>'
+        f'<retEventoMDFe xmlns="{NS}" versao="3.00"><infEvento><tpAmb>{tp_amb}</tpAmb>'
         f"<verAplic>RS20260101</verAplic><cOrgao>52</cOrgao><cStat>{cstat}</cStat>"
         f"<xMotivo>{motivo}</xMotivo>{vinculo}</infEvento></retEventoMDFe>"
     ).encode()
@@ -564,6 +565,10 @@ class TestRetorno:
         assert resultado.sequencia == "1"
         assert resultado.protocolo == "935260000000123"
         assert resultado.registrado_em == "2026-12-03T10:00:00-03:00"
+        assert resultado.ambiente == "2"
+
+    def test_ambiente_do_retorno_e_lido(self) -> None:
+        assert interpretar_retorno(ret_evento(tp_amb="1")).ambiente == "1"
 
     @pytest.mark.parametrize("cstat", sorted(CSTAT_REGISTRADO))
     def test_todo_cstat_de_registro_do_moc_e_aceite(self, cstat: str) -> None:
@@ -618,6 +623,40 @@ class TestRetorno:
             interpretar_retorno(
                 f'<retEventoMDFe xmlns="{NS}" versao="3.00"><infEvento/></retEventoMDFe>'.encode()
             )
+
+
+class TestDetalheCanonico:
+    """O que identifica "o mesmo pedido" entre duas tentativas é o `detEvento`, não o XML inteiro."""
+
+    def test_mesmo_pedido_em_momentos_diferentes_tem_o_mesmo_detalhe(self, certificado) -> None:
+        primeiro = assinar(
+            montar_inclusao_condutor(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                nome="JOAO DA SILVA",
+                cpf="12345678909",
+                dh_evento="2026-12-03T10:00:00-03:00",
+            ),
+            certificado,
+        )
+        segundo = montar_inclusao_condutor(
+            chave=CHAVE,
+            cnpj=CNPJ,
+            nome="JOAO DA SILVA",
+            cpf="12345678909",
+            dh_evento="2026-12-03T10:05:00-03:00",
+        )
+        assert primeiro != segundo
+        assert construtor.detalhe_canonico(primeiro) == construtor.detalhe_canonico(segundo)
+
+    def test_pedido_diferente_tem_detalhe_diferente(self) -> None:
+        um = montar_inclusao_condutor(
+            chave=CHAVE, cnpj=CNPJ, nome="JOAO DA SILVA", cpf="12345678909"
+        )
+        outro = montar_inclusao_condutor(
+            chave=CHAVE, cnpj=CNPJ, nome="MARIA DE SOUZA", cpf="98765432100"
+        )
+        assert construtor.detalhe_canonico(um) != construtor.detalhe_canonico(outro)
 
 
 class TestProcEvento:

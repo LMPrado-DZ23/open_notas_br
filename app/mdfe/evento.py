@@ -441,6 +441,18 @@ def montar(
     return _MONTADORES[type(pedido)](pedido, comum, protocolo)
 
 
+def detalhe_canonico(xml: bytes | str) -> bytes:
+    """O `detEvento` em forma canônica: a identidade do pedido entre duas tentativas.
+
+    Comparar o XML inteiro não serve — `dhEvento` e a assinatura mudam a cada tentativa. O que diz se dois
+    eventos pedem a mesma coisa é a parte específica (justificativa, condutor, documentos).
+    """
+    bruto = xml.encode("utf-8") if isinstance(xml, str) else xml
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    detalhe = etree.fromstring(bruto, parser).find(f"{{{NS_MDFE}}}infEvento/{{{NS_MDFE}}}detEvento")
+    return etree.tostring(detalhe, method="c14n")
+
+
 def assinar(xml: bytes, certificado: Any) -> bytes:
     """Assina o evento e valida nos dois XSD — o schema exige `Signature` dentro do `eventoMDFe`."""
     assinado = _assinar(xml, certificado)
@@ -494,6 +506,7 @@ __all__ = [
     "InclusaoDFe",
     "Pedido",
     "assinar",
+    "detalhe_canonico",
     "enviar_evento",
     "identificador",
     "montar",

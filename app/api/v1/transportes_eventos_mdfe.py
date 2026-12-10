@@ -97,11 +97,21 @@ class EventoMDFeOut(BaseModel):
     motivo: str | None = None
     protocolo: str | None = None
     aceito: bool = Field(
-        description="true para 135, 134 e 136 (registrado) e para 631 (já estava registrado)"
+        description=(
+            "true para 135, 134 e 136 (registrado) e para 631 quando ele responde ao pedido: evento único "
+            "(cancelar, encerrar) ou repetição de tentativa pendente de mesmo conteúdo"
+        )
     )
     duplicado: bool = Field(
         default=False,
         description="true quando o evento já existia: 631 do autorizador ou evento único já aceito aqui",
+    )
+    comprovado: bool = Field(
+        default=False,
+        description=(
+            "true quando há protocolo de registro e procEventoMDFe gravados; aceite por 631 (duplicidade) "
+            "diz que o evento existe no autorizador, mas vem sem protocolo e sem prova"
+        ),
     )
 
 

@@ -12,8 +12,10 @@ Os códigos vêm do MOC MDF-e 3.00b, não de analogia com NF-e ou CT-e (que usam
 Os três primeiros são registro; `631` diz que o evento **já estava** registrado — tratar como falha faria o
 cliente reenviar para sempre. O resto é rejeição, e o motivo vem no `xMotivo`.
 
-O leiaute (`TRetEvento` em `eventoMDFeTiposBasico_v3.00.xsd`) só obriga `chMDFe`, `tpEvento`, `nSeqEvento`,
-`dhRegEvento` e `nProt` quando há registro; numa rejeição eles podem faltar, e aqui viram `None`.
+No schema (`TRetEvento` em `eventoMDFeTiposBasico_v3.00.xsd`) só `tpAmb`, `verAplic`, `cOrgao`, `cStat` e
+`xMotivo` são obrigatórios; `chMDFe`, `tpEvento`, `nSeqEvento`, `dhRegEvento` e `nProt` são `minOccurs="0"`.
+O texto do MOC (5.1.2) os dá como obrigatórios quando há registro, mas o XSD não garante — então quem lê não
+pode contar com eles: ausentes, viram `None`, e quem confere o retorno compara só o que veio.
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ class ResultadoEventoMDFe:
     sequencia: str | None
     protocolo: str | None
     registrado_em: str | None
+    ambiente: str | None
     registrado: bool
     duplicado: bool
 
@@ -89,6 +92,7 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoEventoMDFe:
         sequencia=primeiro("nSeqEvento"),
         protocolo=primeiro("nProt"),
         registrado_em=primeiro("dhRegEvento"),
+        ambiente=primeiro("tpAmb"),
         registrado=cstat in CSTAT_REGISTRADO,
         duplicado=cstat in CSTAT_DUPLICADO,
     )

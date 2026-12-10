@@ -17,7 +17,7 @@ Nada aqui fala com a SEFAZ: o transporte é o dublê de `transporte_falso`.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from app.core.schemas import raiz_schemas
@@ -214,6 +214,7 @@ class TestCancelamento:
             "protocolo": "935260000000123",
             "aceito": True,
             "duplicado": False,
+            "comprovado": True,
         }
 
         # O que saiu: uma chamada, para a URL da tabela, com evento válido nos dois schemas.
@@ -269,6 +270,9 @@ class TestCancelamento:
         assert retorno.status_code == 200, retorno.text
         assert retorno.json()["duplicado"] is True
         assert retorno.json()["aceito"] is True
+        # Duplicidade diz que o evento existe, mas não devolve protocolo: o aceite vem sem prova.
+        assert retorno.json()["comprovado"] is False
+        assert retorno.json()["protocolo"] is None
         assert (await _documento(sessao_db)).cancelado_em is not None
         eventos = await _eventos(sessao_db)
         # Duplicidade não devolve o par evento/protocolo: não há `proc` a montar.
@@ -365,7 +369,9 @@ class TestCancelamento:
         assert retorno.status_code == 504, retorno.text
         assert retorno.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
         assert (await _documento(sessao_db)).cancelado_em is None
-        assert await _eventos(sessao_db) == []
+        pendentes = await _eventos(sessao_db)
+        assert [(e.sequencia, e.cstat) for e in pendentes] == [(1, None)]
+        assert "<Signature" in (pendentes[0].xml_evento or "")
 
         # A nova tentativa sai com a mesma sequência: se o primeiro envio tiver chegado, o autorizador
         # responde 631 e o motor trata como aceite, em vez de queimar a sequência 2.
@@ -399,7 +405,7 @@ class TestCancelamento:
 
         assert retorno.status_code == 504, retorno.text
         assert "SOAP Fault" in retorno.json()["detail"]
-        assert await _eventos(sessao_db) == []
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, None)]
 
     async def test_circuito_aberto_e_504(
         self, cliente, tenant_pronto, documento_mdfe, transporte_falso, monkeypatch
@@ -434,7 +440,7 @@ class TestCancelamento:
         assert retorno.status_code == 504, retorno.text
         assert "retEventoMDFe" in retorno.json()["detail"]
         assert (await _documento(sessao_db)).cancelado_em is None
-        assert await _eventos(sessao_db) == []
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, None)]
 
     @pytest.mark.parametrize(
         "extra",
@@ -442,13 +448,13 @@ class TestCancelamento:
             {"chave": "52" + "9" * 42},
             {"tipo": "110112"},
             {"sequencia": 2},
-            {"com_vinculo": False},
+            {"tp_amb": "1"},
         ],
     )
     async def test_registro_que_nao_corresponde_ao_evento_enviado_nao_e_aceite(
         self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, extra
     ) -> None:
-        """`135` de outra chave, outro tipo ou outra sequência não prova o registro **deste** evento."""
+        """`135` de outra chave, tipo, sequência ou ambiente não prova o registro **deste** evento."""
         transporte_falso["resposta"] = resposta("135", **extra)
 
         retorno = await cliente.post(
@@ -460,7 +466,8 @@ class TestCancelamento:
         assert retorno.status_code == 504, retorno.text
         assert "não corresponde" in retorno.json()["detail"]
         assert (await _documento(sessao_db)).cancelado_em is None
-        assert await _eventos(sessao_db) == []
+        # O desfecho fica desconhecido: a intenção continua gravada, sem aceite.
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, None)]
 
 
 class TestEncerramento:
@@ -1028,7 +1035,8 @@ class TestEndpointEAmbiente:
         self, cliente, tenant_pronto, sessao_db, capturar
     ) -> None:
         """Com endpoint de produção na tabela, o evento sai com `tpAmb` 1 e para a URL de produção."""
-        _estado, enviados = capturar
+        estado, enviados = capturar
+        estado["resposta"] = resposta(tp_amb="1")
         url = "https://mdfe.svrs.rs.gov.br/ws/mdferecepcaoevento/MDFeRecepcaoEvento.asmx"
         tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
         sessao_db.add(_endpoint(ServicoSefaz.MDFE_RECEPCAO_EVENTO, url, ambiente="1"))
@@ -1044,3 +1052,421 @@ class TestEndpointEAmbiente:
         assert retorno.status_code == 200, retorno.text
         assert [item["url"] for item in enviados] == [url]
         assert evento_enviado(enviados[0]["corpo"]).findtext(f".//{{{NS}}}tpAmb") == "1"
+
+
+OUTRO_CONDUTOR = {"nome": "MARIA DE SOUZA", "cpf": "98765432100"}
+
+
+@pytest.fixture
+def roteiro(transporte_falso):
+    """Respostas em fila, uma por envio; exceção na fila simula queda. Guarda o que foi enviado."""
+    fila: list[bytes | Exception] = []
+    enviados: list[bytes] = []
+
+    async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        enviados.append(corpo)
+        item = fila.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    transporte_falso["impl"] = impl
+    return fila, enviados
+
+
+def _queda() -> Exception:
+    from app.nfe.transporte import ErroTransporte
+
+    return ErroTransporte("timeout")
+
+
+def _sequencias(enviados: list[bytes]) -> list[str | None]:
+    return [evento_enviado(corpo).findtext(f".//{{{NS}}}nSeqEvento") for corpo in enviados]
+
+
+def _duplicidade(tipo: str, sequencia: int = 1) -> bytes:
+    return resposta(
+        "631",
+        tipo=tipo,
+        sequencia=sequencia,
+        motivo="Rejeicao: Duplicidade de evento",
+        protocolo=None,
+    )
+
+
+class TestDesfechoDesconhecido:
+    """Timeout não apaga o que foi tentado: a intenção fica gravada e decide o que um 631 significa."""
+
+    async def test_timeout_de_a_e_pedido_b_nao_vira_aceite_de_b_por_631(
+        self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db
+    ) -> None:
+        """O defeito original: B saía na sequência de A, o autorizador respondia 631 e B era "aceito"."""
+        fila, enviados = roteiro
+        fila.extend([_queda(), resposta(tipo="110114", sequencia=2)])
+
+        de_a = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+        de_b = await cliente.post(
+            f"{BASE}/condutores", json=OUTRO_CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert de_a.status_code == 504, de_a.text
+        assert de_b.status_code == 200, de_b.text
+        # B não disputa a sequência de desfecho desconhecido: sai na seguinte e é provado por 135.
+        assert _sequencias(enviados) == ["1", "2"]
+        assert de_b.json()["sequencia"] == 2
+        assert de_b.json()["comprovado"] is True
+        eventos = await _eventos(sessao_db)
+        assert [(e.sequencia, e.cstat) for e in eventos] == [(1, None), (2, "135")]
+        assert "JOAO DA SILVA" in (eventos[0].xml_evento or "")
+        assert "MARIA DE SOUZA" in (eventos[1].xml_evento or "")
+
+    async def test_repetir_o_mesmo_pedido_depois_de_timeout_aceita_631_sem_prova(
+        self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db
+    ) -> None:
+        fila, enviados = roteiro
+        fila.extend([_queda(), _duplicidade("110114")])
+
+        await cliente.post(f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"])
+        pendente = (await _eventos(sessao_db))[0].xml_evento
+        de_novo = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert de_novo.status_code == 200, de_novo.text
+        assert _sequencias(enviados) == ["1", "1"]
+        corpo = de_novo.json()
+        assert (corpo["aceito"], corpo["duplicado"], corpo["comprovado"]) == (True, True, False)
+        assert corpo["protocolo"] is None
+        eventos = await _eventos(sessao_db)
+        assert [(e.sequencia, e.cstat) for e in eventos] == [(1, "631")]
+        # O que está no autorizador é a primeira tentativa: é o XML dela que fica.
+        assert eventos[0].xml_evento == pendente
+        assert eventos[0].proc_evento is None
+
+    async def test_repetir_o_mesmo_pedido_depois_de_timeout_e_receber_135(
+        self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db
+    ) -> None:
+        """O primeiro envio não chegou: o registro provado é o do segundo, com o XML do segundo."""
+        fila, enviados = roteiro
+        fila.extend([_queda(), resposta(tipo="110115")])
+
+        await cliente.post(f"{BASE}/dfe", json=INCLUSAO_DFE, headers=tenant_pronto["cabecalho"])
+        de_novo = await cliente.post(
+            f"{BASE}/dfe", json=INCLUSAO_DFE, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert de_novo.status_code == 200, de_novo.text
+        assert _sequencias(enviados) == ["1", "1"]
+        assert de_novo.json()["comprovado"] is True
+        eventos = await _eventos(sessao_db)
+        assert [(e.sequencia, e.cstat) for e in eventos] == [(1, "135")]
+        # O XML gravado é o do envio que o autorizador registrou (mesma assinatura).
+        assinatura = "{http://www.w3.org/2000/09/xmldsig#}SignatureValue"
+        gravada = etree.fromstring((eventos[0].xml_evento or "").encode("utf-8")).findtext(
+            f".//{assinatura}"
+        )
+        assert gravada == evento_enviado(enviados[1]).findtext(f".//{assinatura}")
+        assert eventos[0].proc_evento is not None
+
+    @pytest.mark.parametrize(
+        ("rota", "corpo", "tipo"),
+        [("condutores", CONDUTOR, "110114"), ("dfe", INCLUSAO_DFE, "110115")],
+    )
+    async def test_631_sem_tentativa_pendente_nossa_e_409_e_a_proxima_segue(
+        self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db, rota, corpo, tipo
+    ) -> None:
+        fila, enviados = roteiro
+        fila.extend([_duplicidade(tipo), resposta(tipo=tipo, sequencia=2)])
+
+        recusada = await cliente.post(
+            f"{BASE}/{rota}", json=corpo, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert recusada.status_code == 409, recusada.text
+        assert recusada.json()["codigo"] == "EVENTO_SEQUENCIA_EM_USO"
+        assert "não consegue provar" in recusada.json()["detail"]
+        eventos = await _eventos(sessao_db)
+        assert [(e.sequencia, e.cstat, e.proc_evento) for e in eventos] == [(1, "631", None)]
+        auditoria = (
+            (
+                await sessao_db.execute(
+                    select(AuditoriaEvento).where(AuditoriaEvento.acao == "mdfe.evento")
+                )
+            )
+            .scalars()
+            .all()
+        )
+        # A auditoria guarda o detalhe como texto.
+        assert [(a.resultado, str(a.detalhe["aceito"])) for a in auditoria] == [("631", "False")]
+
+        seguinte = await cliente.post(
+            f"{BASE}/{rota}", json=corpo, headers=tenant_pronto["cabecalho"]
+        )
+        assert seguinte.status_code == 200, seguinte.text
+        assert seguinte.json()["sequencia"] == 2
+        assert _sequencias(enviados) == ["1", "2"]
+
+    async def test_631_em_sequencia_antes_recusada_tambem_e_409(
+        self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db
+    ) -> None:
+        """Linha recusada não é tentativa pendente: 631 ali é evento de outra origem."""
+        fila, _enviados = roteiro
+        fila.extend(
+            [
+                resposta("645", tipo="110114", motivo="Rejeicao: CPF invalido", protocolo=None),
+                _duplicidade("110114"),
+            ]
+        )
+        await cliente.post(f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"])
+        retorno = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 409, retorno.text
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "631")]
+
+    async def test_cancelamento_com_justificativa_diferente_depois_de_timeout(
+        self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db
+    ) -> None:
+        """Evento único: 631 vale como "já existe", sem prova, e o XML guardado é o da tentativa pendente."""
+        fila, enviados = roteiro
+        fila.extend([_queda(), _duplicidade("110111")])
+
+        await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+        de_novo = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": "outro motivo, com tamanho suficiente"},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert de_novo.status_code == 200, de_novo.text
+        corpo = de_novo.json()
+        assert (corpo["aceito"], corpo["duplicado"], corpo["comprovado"]) == (True, True, False)
+        assert _sequencias(enviados) == ["1", "1"]
+        eventos = await _eventos(sessao_db)
+        assert [(e.sequencia, e.cstat) for e in eventos] == [(1, "631")]
+        assert JUSTIFICATIVA in (eventos[0].xml_evento or "")
+        assert (await _documento(sessao_db)).cancelado_em is not None
+
+        # Repetir devolve o mesmo desfecho sem prova, sem nova chamada.
+        replay = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert replay.json()["comprovado"] is False
+        assert len(enviados) == 2
+
+    async def test_cancelamento_pendente_que_recebe_135_guarda_o_que_foi_provado(
+        self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db
+    ) -> None:
+        fila, _enviados = roteiro
+        fila.extend([_queda(), resposta()])
+        await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+        de_novo = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": "outro motivo, com tamanho suficiente"},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert de_novo.json()["comprovado"] is True
+        eventos = await _eventos(sessao_db)
+        assert [(e.sequencia, e.cstat) for e in eventos] == [(1, "135")]
+        assert "outro motivo" in (eventos[0].xml_evento or "")
+
+    @pytest.mark.parametrize("extra", [{"chave": "52" + "9" * 42}, {"tipo": "110114"}])
+    async def test_631_que_nao_corresponde_ao_enviado_nao_e_aceite(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, extra
+    ) -> None:
+        transporte_falso["resposta"] = resposta("631", protocolo=None, **extra)
+
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert retorno.status_code == 504, retorno.text
+        assert (await _documento(sessao_db)).cancelado_em is None
+
+    async def test_registro_sem_os_campos_opcionais_do_retorno_e_aceite(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
+    ) -> None:
+        """`chMDFe`, `tpEvento` e `nSeqEvento` são `minOccurs=0`: ausência não reprova o registro."""
+        transporte_falso["resposta"] = resposta("135", com_vinculo=False)
+
+        retorno = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 200, retorno.text
+        assert retorno.json()["aceito"] is True
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "135")]
+
+    async def test_outra_requisicao_resolveu_a_intencao_durante_a_espera(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db, monkeypatch
+    ) -> None:
+        """Entre gravar a intenção e retomar a trava, outra requisição concluiu: esta não envia."""
+        from app.mdfe import evento_servico
+        from sqlalchemy import update
+
+        _estado, enviados = capturar
+        original = evento_servico.travar
+        chamadas = 0
+
+        async def travar(db, tenant_id, chave):
+            nonlocal chamadas
+            chamadas += 1
+            if chamadas == 2:
+                await sessao_db.execute(update(NfeEvento).values(cstat="135"))
+                await sessao_db.commit()
+            await original(db, tenant_id, chave)
+
+        monkeypatch.setattr(evento_servico, "travar", travar)
+
+        retorno = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 409, retorno.text
+        assert retorno.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert enviados == []
+
+
+class TestAuditoriaNaMesmaTransacao:
+    async def test_falha_na_auditoria_nao_deixa_evento_aceito_sem_trilha(
+        self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db, monkeypatch
+    ) -> None:
+        from app.mdfe import evento_servico
+
+        fila, enviados = roteiro
+        fila.extend([resposta(tipo="110114"), _duplicidade("110114")])
+        original = evento_servico.auditoria.registrar
+
+        async def quebra(*_args, **_kwargs):
+            raise RuntimeError("auditoria fora do ar")
+
+        monkeypatch.setattr(evento_servico.auditoria, "registrar", quebra)
+        with pytest.raises(RuntimeError, match="auditoria fora do ar"):
+            await cliente.post(
+                f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+            )
+
+        # Nada de aceite sem auditoria: sobra só a intenção, com desfecho desconhecido.
+        eventos = await _eventos(sessao_db)
+        assert [(e.sequencia, e.cstat, e.proc_evento) for e in eventos] == [(1, None, None)]
+
+        # A repetição não duplica a inclusão: reenvia na mesma sequência e o 631 fecha o desfecho.
+        monkeypatch.setattr(evento_servico.auditoria, "registrar", original)
+        de_novo = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+        assert de_novo.status_code == 200, de_novo.text
+        assert de_novo.json()["aceito"] is True
+        assert _sequencias(enviados) == ["1", "1"]
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "631")]
+
+    async def test_falha_na_auditoria_do_cancelamento_nao_marca_cancelado(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        from app.mdfe import evento_servico
+
+        transporte_falso["resposta"] = resposta()
+
+        async def quebra(*_args, **_kwargs):
+            raise RuntimeError("auditoria fora do ar")
+
+        monkeypatch.setattr(evento_servico.auditoria, "registrar", quebra)
+        with pytest.raises(RuntimeError):
+            await cliente.post(
+                f"{BASE}/cancelar",
+                json={"justificativa": JUSTIFICATIVA},
+                headers=tenant_pronto["cabecalho"],
+            )
+
+        assert (await _documento(sessao_db)).cancelado_em is None
+
+
+class TestSituacaoDoDocumento:
+    """Evento só em MDF-e autorizado e vivo — conferido no que está gravado, sem chamar o autorizador."""
+
+    @pytest.mark.parametrize(("rota", "corpo"), ROTAS)
+    async def test_mdfe_cancelado_nao_recebe_evento(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento, capturar, rota, corpo
+    ) -> None:
+        _estado, enviados = capturar
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        sessao_db.add(_documento_manual(tenant.id, cancelado_em=datetime(2026, 12, 3, tzinfo=UTC)))
+        await sessao_db.commit()
+
+        retorno = await cliente.post(
+            f"{BASE}/{rota}", json=corpo, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 422, retorno.text
+        assert retorno.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert "cancelado" in retorno.json()["detail"]
+        assert enviados == []
+        assert await _eventos(sessao_db) == []
+
+    async def test_depois_de_cancelar_as_outras_rotas_recusam_e_o_cancelamento_repete(
+        self, cliente, tenant_pronto, documento_mdfe, capturar
+    ) -> None:
+        _estado, enviados = capturar
+        cabecalho = tenant_pronto["cabecalho"]
+        await cliente.post(
+            f"{BASE}/cancelar", json={"justificativa": JUSTIFICATIVA}, headers=cabecalho
+        )
+
+        encerrar = await cliente.post(f"{BASE}/encerrar", json=ENCERRAMENTO, headers=cabecalho)
+        repetido = await cliente.post(
+            f"{BASE}/cancelar", json={"justificativa": JUSTIFICATIVA}, headers=cabecalho
+        )
+
+        assert encerrar.status_code == 422, encerrar.text
+        assert repetido.status_code == 200, repetido.text
+        assert repetido.json()["duplicado"] is True
+        assert len(enviados) == 1
+
+    @pytest.mark.parametrize("status", ["204", "101", "132", "SEM_CONF", None])
+    async def test_status_gravado_que_nao_e_de_autorizacao_recusa(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento, capturar, status
+    ) -> None:
+        _estado, enviados = capturar
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        sessao_db.add(_documento_manual(tenant.id, codigo_status=status))
+        await sessao_db.commit()
+
+        retorno = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 422, retorno.text
+        assert "não está autorizado" in retorno.json()["detail"]
+        assert enviados == []
+
+    @pytest.mark.parametrize("status", ["100", "150", "AUTORIZADA"])
+    async def test_status_de_autorizacao_gravado_pela_emissao_ou_pela_reconciliacao_aceita(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento, capturar, status
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = resposta(tipo="110114")
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        sessao_db.add(_documento_manual(tenant.id, codigo_status=status))
+        await sessao_db.commit()
+
+        retorno = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 200, retorno.text
