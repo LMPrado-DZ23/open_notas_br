@@ -10,7 +10,7 @@
 |---|---|---|
 | Linha/ramo | caminhos de código executados pelos testes | **não medido nesta máquina** — rode a suíte com cobertura antes de gerar. |
 | Funcional | fluxos ponta a ponta exercitados pelo `demo_e2e` (sem rede) | **11 passos**, 20 verificações |
-| Fiscal | células da matriz de capacidades | **204 células**: 72 `IMPLEMENTED`, 1 `IMPLEMENTATION_PENDING`, 118 `NOT_STARTED` |
+| Fiscal | células da matriz de capacidades | **204 células**: 73 `IMPLEMENTED`, 1 `IMPLEMENTATION_PENDING`, 117 `NOT_STARTED` |
 
 **Nenhum eixo substitui o outro.** Cobertura de linha em 100% convive com 47 células sem
 implementação; um fluxo funcional verde não prova que o autorizador aceita o documento.
@@ -41,13 +41,13 @@ Não é teste unitário: é o caminho completo (tenant → config → certificad
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| Implementação | `IMPLEMENTED` | 72 |
+| Implementação | `IMPLEMENTED` | 73 |
 | Implementação | `IMPLEMENTATION_PENDING` | 1 |
-| Implementação | `NOT_STARTED` | 118 |
+| Implementação | `NOT_STARTED` | 117 |
 | Validação | `HOMOLOGATED` | 6 |
-| Validação | `TESTED_INTEGRATION` | 34 |
+| Validação | `TESTED_INTEGRATION` | 35 |
 | Validação | `TESTED_LOCAL` | 34 |
-| Validação | `NONE` | 130 |
+| Validação | `NONE` | 129 |
 
 Fonte: [`docs/MATRIZ-CAPACIDADES.md`](MATRIZ-CAPACIDADES.md) (gerada por `scripts/gerar_matriz.py`).
 
