@@ -142,6 +142,28 @@ CASOS: dict[str, Caso] = {
         na_query="chave",
         params={"documento": "cte", "uf": "GO", "ambiente": "2"},
     ),
+    # MDF-e
+    "POST /v1/transportes/mdfe/{chave}/cancelar": Caso(
+        "mdfe", json={"justificativa": _JUSTIFICATIVA}
+    ),
+    "POST /v1/transportes/mdfe/{chave}/encerrar": Caso("mdfe", json={"municipio_ibge": "5208707"}),
+    "POST /v1/transportes/mdfe/{chave}/condutores": Caso(
+        "mdfe", json={"nome": "CONDUTOR DE TESTE", "cpf": "11144477735"}
+    ),
+    "POST /v1/transportes/mdfe/{chave}/dfe": Caso(
+        "mdfe",
+        json={
+            "municipio_carregamento_ibge": "5208707",
+            "municipio_carregamento": "GOIANIA",
+            "documentos": [
+                {
+                    "municipio_descarga_ibge": "5201108",
+                    "municipio_descarga": "ANAPOLIS",
+                    "chave_nfe": _chave("55", 95),
+                }
+            ],
+        },
+    ),
 }
 
 
@@ -269,12 +291,14 @@ async def cenario(cliente, app_teste, sessao_db):
 
     tenant_a = uuid.UUID(a["tenant"]["id"])
     chave_nfe, chave_nfce, chave_cte = _chave("55", 1), _chave("65", 2), _chave("57", 3)
+    chave_mdfe = _chave("58", 4)
     nfce = _documento(tenant_a, TipoDocumento.NFCE, chave_nfce)
     sessao_db.add_all(
         [
             _documento(tenant_a, TipoDocumento.NFE, chave_nfe),
             nfce,
             _documento(tenant_a, TipoDocumento.CTE, chave_cte),
+            _documento(tenant_a, TipoDocumento.MDFE, chave_mdfe),
         ]
     )
     await sessao_db.flush()
@@ -325,6 +349,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "nfe": (chave_nfe, _chave("55", 91)),
             "nfce": (chave_nfce, _chave("65", 92)),
             "cte": (chave_cte, _chave("57", 93)),
+            "mdfe": (chave_mdfe, _chave("58", 94)),
             "recibo": ("521234567890123", "529999999999999"),
         },
     }
