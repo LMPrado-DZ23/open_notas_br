@@ -935,6 +935,42 @@ export class ClienteNotas {
     });
   }
 
+  /**
+   * `POST /v1/transportes/cte-os/emitir` — transmite o CT-e OS (modelo 67).
+   *
+   * O corpo é o `CTeOSTransmissaoIn` do OpenAPI.
+   */
+  emitirCteOs(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
+    return this.pedir<DocumentoTransporte>("/v1/transportes/cte-os/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
+   * `POST /v1/transportes/cte-os` — XML do CT-e OS (modelo 67) assinado, sem transmitir.
+   *
+   * O corpo é o `CTeOSIn` do OpenAPI.
+   */
+  async gerarCteOs(pedido: Record<string, unknown>): Promise<string> {
+    const resposta = await this.http(`${this.baseUrl}/v1/transportes/cte-os`, {
+      method: "POST",
+      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+    if (!resposta.ok) {
+      const problema = (await resposta.json().catch(() => ({
+        status: resposta.status,
+        title: resposta.statusText,
+        detail: resposta.statusText,
+        type: "about:blank",
+      }))) as Problema;
+      throw new ErroApi(problema);
+    }
+    return resposta.text();
+  }
+
   /** `POST /v1/transportes/cte/{chave}/cancelar` — evento de cancelamento do CT-e. */
   cancelarCte(
     chave: string,

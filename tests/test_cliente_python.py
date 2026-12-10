@@ -564,6 +564,20 @@ class TestNfceETransportes:
         cliente.emitir_mdfe({"chave": self.CHAVE})
         assert transporte.ultima["url"].endswith("/v1/transportes/mdfe/emitir")
 
+    def test_gerar_e_emitir_cteos(self) -> None:
+        transporte = TransporteFalso(corpo=b'<?xml version="1.0"?><CTeOS/>')
+        cliente = _cliente(transporte)
+        assert cliente.gerar_cteos({"tipo_servico": "6"}).startswith(b"<?xml")
+        assert transporte.ultima["url"].endswith("/v1/transportes/cte-os")
+        transporte.corpo = {"chave": self.CHAVE}
+        cliente.emitir_cteos({"chave": self.CHAVE})
+        assert transporte.ultima["url"].endswith("/v1/transportes/cte-os/emitir")
+
+    def test_gerar_cteos_sem_xml_e_erro_de_rede(self) -> None:
+        transporte = TransporteFalso(corpo=b"%PDF-1.4")
+        with pytest.raises(ErroDeRede, match="sem XML"):
+            _cliente(transporte).gerar_cteos({"tipo_servico": "6"})
+
     def test_cancelar_e_corrigir_cte(self) -> None:
         transporte = TransporteFalso(corpo={"status": "ok"})
         cliente = _cliente(transporte)
