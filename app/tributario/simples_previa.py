@@ -36,7 +36,8 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, Decimal
+from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Final
@@ -45,15 +46,17 @@ from app.tributario.simples import (
     ARQUIVO as ARQUIVO_ANEXOS,
 )
 from app.tributario.simples import (
-    CASAS_EXIBICAO,
     CENTAVO,
     PERCENTUAL,
     Faixa,
     NaoSuportado,
     SemTabelaVigente,
     SimplesInvalido,
-    aliquota_efetiva_exata,
+    aliquota_efetiva_fracao,
+    arredondar_centavo,
+    decimal_da_fracao,
     decimal_de,
+    efetiva_exibida,
     faixa_de,
     faixas,
 )
@@ -389,23 +392,26 @@ def calcular_previa(
     )
     faixa = faixa_de(identificador, receita)
     percentuais = percentuais_da_faixa(identificador, faixa.numero)
-    efetiva = aliquota_efetiva_exata(faixa, receita)
+    fracao = aliquota_efetiva_fracao(faixa, receita)
+    efetiva = decimal_da_fracao(fracao)
     tabela = partilhas()[identificador]
     if tabela.tributo_com_teto is not None and tabela.teto_percentual is not None:
         pct_teto = dict(percentuais)[tabela.tributo_com_teto]
-        efetivo_tributo = efetiva * pct_teto / PERCENTUAL
-        if efetivo_tributo > tabela.teto_percentual:
+        efetivo_tributo = fracao * Fraction(pct_teto) / 100
+        if efetivo_tributo > Fraction(tabela.teto_percentual):
             raise NaoSuportado(
-                f"não suportado: {tabela.tributo_com_teto} efetivo de {_texto(efetivo_tributo)}% passa do "
+                f"não suportado: {tabela.tributo_com_teto} efetivo de "
+                f"{_texto(decimal_da_fracao(efetivo_tributo))}% passa do "
                 f"teto de {tabela.teto_percentual}% da nota (*) do Anexo {identificador}; falta fonte "
                 f"({FONTE_ISS_EXCEDENTE})",
                 codigo="SIMPLES_ISS_ACIMA_DO_TETO",
                 fonte_faltante=FONTE_ISS_EXCEDENTE,
             )
-    sem_arredondar = mensal * efetiva / PERCENTUAL
-    valor = sem_arredondar.quantize(CENTAVO, rounding=ROUND_HALF_UP)
+    sem_arredondar = Fraction(mensal) * fracao / 100
+    valor = arredondar_centavo(sem_arredondar)
+    # A partilha reparte o valor já arredondado: `valor x percentual / 100` é exato em `Decimal` (2 + 2 casas).
     partes = repartir(valor, percentuais)
-    exibida = efetiva.quantize(CASAS_EXIBICAO, rounding=ROUND_HALF_UP)
+    exibida = efetiva_exibida(fracao)
     centavos_residuo = sum((parte.ajuste_residuo for parte in partes), Decimal("0.00"))
 
     passos = (
@@ -417,8 +423,9 @@ def calcular_previa(
         f"3. alíquota efetiva = ({_texto(receita)} x {_texto(faixa.aliquota_nominal)} / 100 - "
         f"{_texto(faixa.valor_a_deduzir)}) / {_texto(receita)} x 100 = {_texto(efetiva)}% "
         f"(exibida com 4 casas: {_texto(exibida)}%)",
-        f"4. valor devido = {_texto(mensal)} x {_texto(efetiva)} / 100 = {_texto(sem_arredondar)} -> "
-        f"{_texto(valor)} (ROUND_HALF_UP no centavo)",
+        f"4. valor devido = {_texto(mensal)} x {_texto(efetiva)} / 100 = "
+        f"{_texto(decimal_da_fracao(sem_arredondar))} (fração exata {sem_arredondar.numerator}/"
+        f"{sem_arredondar.denominator}) -> {_texto(valor)} (ROUND_HALF_UP no centavo, sobre a fração)",
         *(
             f"5.{indice}. {parte.tributo} = {_texto(valor)} x {_texto(parte.percentual)} / 100 = "
             f"{_texto(parte.valor_exato)} -> {_texto(parte.valor)}"

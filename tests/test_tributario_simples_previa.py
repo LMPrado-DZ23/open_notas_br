@@ -13,8 +13,10 @@ Pelo menos três casos por anexo: primeira faixa, faixa intermediária e limite 
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Iterator
 from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -352,8 +354,9 @@ class TestMemoria:
         passos = _previa("I", "300000.00", "25000.00").passos
         texto = "\n".join(passos)
         assert "faixa 2 do Anexo I" in texto
-        assert "(300000.00 x 7.30 / 100 - 5940.00) / 300000.00 x 100 = 5.3200%" in texto
-        assert "25000.00 x 5.3200 / 100 = 1330.000000 -> 1330.00" in texto
+        assert "(300000.00 x 7.30 / 100 - 5940.00) / 300000.00 x 100 = 5.32%" in texto
+        assert "exibida com 4 casas: 5.3200%" in texto
+        assert "25000.00 x 5.32 / 100 = 1330 (fração exata 1330/1) -> 1330.00" in texto
         assert (
             "PIS/Pasep = 1330.00 x 2.76 / 100 = 36.7080 -> 36.71 (recebeu 0.01 do resíduo)" in texto
         )
@@ -541,3 +544,71 @@ class TestFontesConfiguraveis:
 
 def _previa_em(competencia: str) -> simples_previa.PreviaSimples:
     return calcular_previa(anexo="I", competencia=competencia, rbt12="300000", receita_mes="1000")
+
+
+def _exato(anexo: str, faixa_numero: int, rbt12: Decimal, mes: Decimal) -> Fraction:
+    """Oráculo do teste: valor = mes x (RBT12 x nominal - 100 x dedução) / (100 x RBT12), em fração."""
+    faixa = faixas(anexo)[faixa_numero - 1]
+    return (
+        Fraction(mes)
+        * (
+            Fraction(rbt12) * Fraction(faixa.aliquota_nominal)
+            - 100 * Fraction(faixa.valor_a_deduzir)
+        )
+        / (100 * Fraction(rbt12))
+    )
+
+
+def _casos_de_empate() -> list[tuple[str, int, Decimal, Decimal]]:
+    """Gera, pela fórmula, pares (RBT12, mês) cujo valor exato termina em meio centavo (x,xx5).
+
+    O mês é a RBT12 dividida por 1, 2, 4 ou 5 (quando dá centavo inteiro): assim a fração fecha em poucas
+    casas e o empate aparece. Até 4 casos por faixa, nas faixas 1 a 5 dos cinco anexos.
+    """
+    casos: list[tuple[str, int, Decimal, Decimal]] = []
+    for anexo in ANEXOS:
+        for faixa in faixas(anexo)[:5]:
+            achados = 0
+            inicio = int(max(faixa.de, Decimal("1.00")) * 100)
+            for centavos in range(inicio, inicio + 40_000, 7):
+                if achados >= 4:
+                    break
+                rbt12 = Decimal(centavos) / 100
+                for divisor in (1, 2, 4, 5):
+                    if centavos % divisor:
+                        continue
+                    mes = Decimal(centavos // divisor) / 100
+                    if (_exato(anexo, faixa.numero, rbt12, mes) * 100) % 1 == Fraction(1, 2):
+                        casos.append((anexo, faixa.numero, rbt12, mes))
+                        achados += 1
+                        break
+    return casos
+
+
+class TestEmpateDeMeioCentavo:
+    """A divisão intermediária (28 dígitos) arredondava a taxa para baixo e o meio centavo caía."""
+
+    def test_caso_do_revisor(self) -> None:
+        """Anexo I, RBT12 203.730, mês 101.865 (= RBT12 / 2):
+        valor = (203.730 x 7,30% - 5.940) / 2 = (14.872,29 - 5.940) / 2 = 4.466,145 → 4.466,15."""
+        previa = _previa("I", "203730", "101865")
+        assert previa.valor_devido == Decimal("4466.15")
+        assert _soma(previa) == Decimal("4466.15")
+
+    def test_grade_gerada_pela_formula(self) -> None:
+        casos = _casos_de_empate()
+        assert len(casos) >= 40, len(casos)
+        conferidos = 0
+        for anexo, numero, rbt12, mes in casos:
+            exato = _exato(anexo, numero, rbt12, mes)
+            esperado = Decimal(math.floor(exato * 100 + Fraction(1, 2))) / 100
+            try:
+                previa = _previa(anexo, str(rbt12), str(mes))
+            except NaoSuportado as erro:
+                assert erro.codigo == "SIMPLES_ISS_ACIMA_DO_TETO"
+                continue
+            assert previa.faixa.numero == numero
+            assert previa.valor_devido == esperado, (anexo, rbt12, mes, exato)
+            assert _soma(previa) == esperado
+            conferidos += 1
+        assert conferidos >= 40

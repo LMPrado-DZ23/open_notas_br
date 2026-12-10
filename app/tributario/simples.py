@@ -27,8 +27,10 @@ Erros têm `codigo` estável (o que o cliente compara) e, quando a recusa é por
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 from typing import Final
@@ -170,23 +172,55 @@ def faixa_de(anexo: str, rbt12: Decimal | str | int) -> Faixa:
     )
 
 
-def aliquota_efetiva_exata(faixa: Faixa, rbt12: Decimal) -> Decimal:
-    """Fração da fórmula, em percentual, sem arredondar (precisão do contexto `Decimal`, 28 dígitos)."""
+def aliquota_efetiva_fracao(faixa: Faixa, rbt12: Decimal) -> Fraction:
+    """A fórmula como **fração exata**, em percentual: `(RBT12 x nominal - 100 x dedução) / RBT12`.
+
+    Numerador e denominador ficam inteiros até o fim. Dividir antes, em `Decimal` de 28 dígitos, truncava a
+    taxa e derrubava o meio centavo: Anexo I, RBT12 203.730, mês 101.865 dava 4.466,14 em vez de 4.466,15.
+    """
     if rbt12 == 0:
         # Sem receita não há denominador: alíquota efetiva indefinida, e devolver 0 esconderia a divisão.
         raise SimplesInvalido("RBT12 zero: a alíquota efetiva é indefinida (divisão por zero)")
+    receita = Fraction(rbt12)
     return (
-        (rbt12 * faixa.aliquota_nominal / PERCENTUAL - faixa.valor_a_deduzir) / rbt12 * PERCENTUAL
-    )
+        receita * Fraction(faixa.aliquota_nominal) - 100 * Fraction(faixa.valor_a_deduzir)
+    ) / receita
+
+
+def decimal_da_fracao(valor: Fraction) -> Decimal:
+    """Representação `Decimal` da fração, **só para exibir** (28 dígitos); nenhuma conta usa este valor."""
+    return Decimal(valor.numerator) / Decimal(valor.denominator)
+
+
+def arredondar(valor: Fraction, casas: int) -> Decimal:
+    """`ROUND_HALF_UP` direto sobre a fração exata, sem passar por divisão de 28 dígitos.
+
+    Só recebe valor não negativo (receita e alíquota efetiva validadas antes), por isso `floor(x + 1/2)`.
+    """
+    escala = 10**casas
+    return Decimal(math.floor(valor * escala + Fraction(1, 2))).scaleb(-casas)
+
+
+def arredondar_centavo(valor: Fraction) -> Decimal:
+    """O único arredondamento do dinheiro: ao centavo, metade para cima."""
+    return arredondar(valor, 2)
+
+
+def efetiva_exibida(valor: Fraction) -> Decimal:
+    """Alíquota efetiva com 4 casas, metade para cima: só exibição."""
+    return arredondar(valor, 4)
+
+
+def aliquota_efetiva_exata(faixa: Faixa, rbt12: Decimal) -> Decimal:
+    """Alíquota efetiva em percentual para exibição (28 dígitos), derivada da fração exata."""
+    return decimal_da_fracao(aliquota_efetiva_fracao(faixa, rbt12))
 
 
 def aliquota_efetiva(anexo: str, rbt12: Decimal | str | int) -> ResultadoSimples:
     """Aplica a fórmula do art. 18 §1º-A e devolve a memória (percentual exibido com 4 casas)."""
     receita = decimal_de(rbt12, rotulo="RBT12")
     faixa = faixa_de(anexo, receita)
-    efetiva = aliquota_efetiva_exata(faixa, receita).quantize(
-        CASAS_EXIBICAO, rounding=ROUND_HALF_UP
-    )
+    efetiva = efetiva_exibida(aliquota_efetiva_fracao(faixa, receita))
     return ResultadoSimples(
         anexo=anexo.upper(),
         rbt12=receita,
@@ -198,10 +232,8 @@ def aliquota_efetiva(anexo: str, rbt12: Decimal | str | int) -> ResultadoSimples
 
 
 def valor_devido_exato(faixa: Faixa, rbt12: Decimal, receita_mes: Decimal) -> Decimal:
-    """`receita do mes x aliquota efetiva`, com a fração inteira: um único arredondamento, no centavo."""
-    return (receita_mes * aliquota_efetiva_exata(faixa, rbt12) / PERCENTUAL).quantize(
-        CENTAVO, rounding=ROUND_HALF_UP
-    )
+    """`receita do mes x aliquota efetiva / 100` em fração exata; um único arredondamento, no centavo."""
+    return arredondar_centavo(Fraction(receita_mes) * aliquota_efetiva_fracao(faixa, rbt12) / 100)
 
 
 def valor_devido(
@@ -228,8 +260,13 @@ __all__ = [
     "SimplesInvalido",
     "aliquota_efetiva",
     "aliquota_efetiva_exata",
+    "aliquota_efetiva_fracao",
     "anexos",
+    "arredondar",
+    "arredondar_centavo",
+    "decimal_da_fracao",
     "decimal_de",
+    "efetiva_exibida",
     "faixa_de",
     "faixas",
     "valor_devido",
