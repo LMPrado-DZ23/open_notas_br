@@ -111,12 +111,14 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
         _sub(prod, "qCom", _t(item.quantidade, 4))
         _sub(prod, "vUnCom", _t(item.valor_unitario, 10))
         _sub(prod, "vProd", _t(item.valor_total))
-        if item.desconto:
-            _sub(prod, "vDesc", _t(item.desconto))
         _sub(prod, "cEANTrib", "SEM GTIN")
         _sub(prod, "uTrib", item.unidade)
         _sub(prod, "qTrib", _t(item.quantidade, 4))
         _sub(prod, "vUnTrib", _t(item.valor_unitario, 10))
+        if item.desconto:
+            # Ordem do XSD 4.00: `vDesc` vem depois de `vUnTrib` (e de `vFrete`/`vSeg`), não de `vProd`.
+            # Na posição antiga, toda NF-e com desconto era recusada pelo schema.
+            _sub(prod, "vDesc", _t(item.desconto))
         _sub(prod, "indTot", "1")
         total_bruto += item.valor_total
         total_desconto += item.desconto
