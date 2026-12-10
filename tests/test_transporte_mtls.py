@@ -40,9 +40,9 @@ from app.db.models.tenant import TenantCertificate
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.mdfe import evento as mdfe_evento
 from app.mdfe import transmissao as mdfe_transmissao
-from app.nfe import acoes, dfe_servico
+from app.nfe import acoes, dfe_servico, transporte_tenant
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteHTTP
-from app.nfe.transporte_tenant import transporte_do_tenant
+from app.nfe.transporte_tenant import TransporteDoTenant, transporte_do_tenant
 from sqlalchemy import select, update
 
 from tests.mtls_local import CNPJ, SENHA, AcDeTeste, confiar_na_ac, iniciar
@@ -85,6 +85,7 @@ _LINHAS = [
             ServicoSefaz.NFE_AUTORIZACAO,
             ServicoSefaz.NFE_RECEPCAO_EVENTO,
             ServicoSefaz.NFE_STATUS,
+            ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
         )
     ),
     ("55", "AN", ServicoSefaz.NFE_DISTRIBUICAO),
@@ -172,6 +173,8 @@ class Familia:
     preparar: Callable[..., Awaitable[None]]
     #: A chamada medida, com a dependência real.
     chamar: Callable[..., Awaitable]
+    #: Código com que a rota traduz o HTTP 500 do servidor (o `/v2` tem catálogo próprio de tempo esgotado).
+    codigo_falha: str = "AUTORIZADOR_INACESSIVEL"
 
 
 async def _nada(*_args) -> None:
@@ -288,13 +291,120 @@ FAMILIAS = [
         ),
     ),
 ]
+
+
+# ---------------------------------------------------------------------------- contrato /v2 (homologação)
+def _ret_v2_autorizado(corpo_enviado: bytes) -> bytes:
+    """Autorização com prova completa para a chave e o digest do que foi enviado (mesmo formato do `/v2`)."""
+    from lxml import etree
+
+    from tests.nfe_comum import retorno_nfe
+
+    raiz = etree.fromstring(corpo_enviado)
+    inf = raiz.find(".//{http://www.portalfiscal.inf.br/nfe}infNFe")
+    assert inf is not None
+    chave = inf.attrib["Id"][3:]
+    digest = raiz.findtext(".//{http://www.w3.org/2000/09/xmldsig#}DigestValue")
+    return retorno_nfe(
+        "<tpAmb>2</tpAmb><verAplic>SVRS</verAplic><cStat>104</cStat><xMotivo>Lote processado</xMotivo>"
+        "<cUF>52</cUF><dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto>"
+        '<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
+        f"<chNFe>{chave}</chNFe><dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto>"
+        f"<nProt>152260000000001</nProt><digVal>{digest}</digVal><cStat>100</cStat>"
+        "<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>"
+    )
+
+
+class _DubleV2:
+    """Dublê de preparação do `/v2`: responde pelo corpo enviado, ou cai (para deixar situação incerta)."""
+
+    def __init__(self, *, autorizar: bool) -> None:
+        self._autorizar = autorizar
+
+    async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        if not self._autorizar:
+            raise ErroTransporte("sem resposta na preparação")
+        return _ret_v2_autorizado(corpo)
+
+
+async def _emitir_v2(cliente, tenant):
+    from tests.contrato_v2_comum import cabecalho, pedido
+
+    corpo = pedido(ambiente="homologacao")
+    tenant["v2_ref"] = corpo["referencia"]
+    return await cliente.post(
+        "/v2/nfe/documentos", json=corpo, headers=cabecalho(tenant["cabecalho"], corpo)
+    )
+
+
+def _preparar_v2(*, autorizar: bool):
+    async def preparar(cliente, app_teste, sessao_db, tenant) -> None:
+        app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: _DubleV2(
+            autorizar=autorizar
+        )
+        try:
+            resposta = await _emitir_v2(cliente, tenant)
+        finally:
+            app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
+        assert resposta.status_code in (201, 504), resposta.text
+
+    return preparar
+
+
+async def _chamar_v2_emissao(cliente, tenant):
+    return await _emitir_v2(cliente, tenant)
+
+
+async def _chamar_v2_reconsulta(cliente, tenant):
+    return await cliente.post(
+        f"/v2/nfe/documentos/{tenant['v2_ref']}/reconsultar", headers=tenant["cabecalho"]
+    )
+
+
+async def _chamar_v2_evento(cliente, tenant):
+    return await cliente.post(
+        f"/v2/nfe/documentos/{tenant['v2_ref']}/eventos",
+        json={
+            "tipo": "cancelamento",
+            "idempotencia": uuid.uuid4().hex,
+            "dados": {"justificativa": "Cancelamento por erro de digitacao no pedido"},
+        },
+        headers=tenant["cabecalho"],
+    )
+
+
+FAMILIAS += [
+    Familia(
+        "v2_emissao",
+        ServicoSefaz.NFE_AUTORIZACAO,
+        acoes.ACAO_AUTORIZACAO,
+        _nada,
+        _chamar_v2_emissao,
+        codigo_falha="AUTORIZADOR_TIMEOUT",
+    ),
+    Familia(
+        "v2_reconsulta",
+        ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+        acoes.ACAO_CONSULTA_PROTOCOLO,
+        _preparar_v2(autorizar=False),
+        _chamar_v2_reconsulta,
+    ),
+    Familia(
+        "v2_evento",
+        ServicoSefaz.NFE_RECEPCAO_EVENTO,
+        acoes.ACAO_RECEPCAO_EVENTO,
+        _preparar_v2(autorizar=True),
+        _chamar_v2_evento,
+        codigo_falha="AUTORIZADOR_TIMEOUT",
+    ),
+]
 _IDS = [familia.nome for familia in FAMILIAS]
 
 
-def _conferir_resposta_de_falha_do_autorizador(resposta) -> None:
+def _conferir_resposta_de_falha_do_autorizador(resposta, familia: Familia) -> None:
     """O servidor responde 500: a rota tem de traduzir para erro catalogado, nunca 500 próprio."""
     assert resposta.status_code != 500, resposta.text
-    assert resposta.json().get("codigo") == "AUTORIZADOR_INACESSIVEL", resposta.text
+    assert resposta.json().get("codigo") == familia.codigo_falha, resposta.text
 
 
 # --------------------------------------------------------------------------------------------------
@@ -317,7 +427,7 @@ async def test_rota_apresenta_certificado_do_tenant_e_action_do_servico(
         assert pedido.cabecalhos["Content-Type"].startswith("application/soap+xml")
         assert pedido.caminho == f"/ws/{familia.servico.value}"
     assert servidor.falhas_tls == []
-    _conferir_resposta_de_falha_do_autorizador(resposta)
+    _conferir_resposta_de_falha_do_autorizador(resposta, familia)
 
 
 def _dependencia(nome: str):
@@ -517,7 +627,7 @@ async def test_servidor_recusa_cliente_sem_certificado_e_rota_responde_504(
         cofre._carregar_raizes_do_sistema(contexto)
         return TransporteHTTP(ssl_context=contexto)
 
-    monkeypatch.setattr(nfe_emissao, "transporte_do_tenant", transporte_sem_certificado)
+    monkeypatch.setattr(transporte_tenant, "transporte_do_tenant", transporte_sem_certificado)
 
     resposta = await FAMILIAS[0].chamar(cliente, tenant)
 
@@ -600,7 +710,8 @@ async def test_pem_temporario_some_mesmo_quando_o_contexto_falha(
         raise ssl.SSLError("cadeia recusada")
 
     monkeypatch.setattr(ssl.SSLContext, "load_cert_chain", recusar)
-    with pytest.raises(ssl.SSLError):
+    # `ssl.SSLError` é `OSError`: viraria "queda de rede" no `ClienteSefaz`. Sai como erro do certificado.
+    with pytest.raises(ErroCertificado, match="não pôde ser carregado"):
         await transporte_do_tenant(sessao_db, tenant_id)
     assert list(pasta.iterdir()) == []
 
@@ -741,3 +852,150 @@ def test_actions_de_nfe_conferem_com_as_fontes_registradas() -> None:
         encoding="utf-8"
     )
     assert f'soapAction="{acoes.ACAO_STATUS}"' in wsdl
+
+
+# --------------------------------------------------------------------------------------------------
+# Abertura preguiçosa
+# --------------------------------------------------------------------------------------------------
+async def _usos(sessao_db, tenant_id) -> list[CertificadoUso]:
+    sessao_db.expire_all()
+    return list(
+        (
+            await sessao_db.scalars(
+                select(CertificadoUso).where(CertificadoUso.tenant_id == tenant_id)
+            )
+        ).all()
+    )
+
+
+async def test_replay_de_emissao_autorizada_sem_certificado_devolve_o_documento(
+    cliente, app_teste, sessao_db, servidor, endpoints, ac
+) -> None:
+    """Repetir pedido já concluído devolve o resultado gravado: não depende de A1 nem toca o cofre."""
+    from tests.nfe_comum import autorizar_enviado
+
+    tenant = await _tenant(cliente, ac, apelido="replay")
+    cabecalhos = {**tenant["cabecalho"], "Idempotency-Key": "replay-autorizada-01"}
+
+    class Autoriza:
+        async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            return await autorizar_enviado(url=url, corpo=corpo, timeout_s=timeout_s)
+
+    app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: Autoriza()
+    try:
+        primeira = await cliente.post("/v1/nfe/emitir", json=dict(PEDIDO), headers=cabecalhos)
+    finally:
+        app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
+    assert primeira.status_code == 201, primeira.text
+    await sessao_db.execute(
+        update(TenantCertificate)
+        .where(TenantCertificate.tenant_id == tenant["id"])
+        .values(ativo=False)
+    )
+    await sessao_db.commit()
+    usos_antes = len(await _usos(sessao_db, tenant["id"]))
+
+    segunda = await cliente.post("/v1/nfe/emitir", json=dict(PEDIDO), headers=cabecalhos)
+
+    assert segunda.status_code == 201, segunda.text
+    assert segunda.json()["ja_existia"] is True
+    assert segunda.json()["chave"] == primeira.json()["chave"]
+    assert segunda.json()["protocolo"] == primeira.json()["protocolo"]
+    assert len(await _usos(sessao_db, tenant["id"])) == usos_antes
+    assert servidor.conexoes == 0
+
+
+async def test_duas_chamadas_de_rede_abrem_o_certificado_uma_vez(
+    sessao_db, tenant_id, ac, servidor
+) -> None:
+    pfx, der = ac.a1(apelido="uma-vez")
+    await certificados.registrar(
+        sessao_db, tenant_id, apelido="uma-vez", pfx=pfx, senha=SENHA.decode()
+    )
+    await sessao_db.commit()
+    transporte = TransporteDoTenant(sessao_db, tenant_id)
+    assert await _usos(sessao_db, tenant_id) == []  # criar não abre
+
+    cliente = ClienteSefaz(transporte, timeout_s=5)
+    for acao in (acoes.ACAO_AUTORIZACAO, acoes.ACAO_RET_AUTORIZACAO):
+        with pytest.raises(ErroTransporte, match="HTTP 500"):
+            await cliente.chamar(
+                url=servidor.url("ws/x"),
+                xml_fiscal=b"<consReciNFe/>",
+                soap_action=acao,
+                soap_versao=acoes.SOAP_VERSAO,
+            )
+
+    usos = await _usos(sessao_db, tenant_id)
+    assert [(uso.operacao, uso.sucesso) for uso in usos] == [("transmissao", True)]
+    assert [pedido.acao for pedido in servidor.pedidos] == [
+        acoes.ACAO_AUTORIZACAO,
+        acoes.ACAO_RET_AUTORIZACAO,
+    ]
+    assert {pedido.certificado_cliente for pedido in servidor.pedidos} == {der}
+
+
+async def test_v2_simulacao_nao_abre_o_cofre_para_transmitir(
+    cliente, sessao_db, servidor, endpoints, ac
+) -> None:
+    """Ambiente `simulacao` fala com a SEFAZ em processo: nenhum mTLS, nenhum uso `transmissao`."""
+    from tests.contrato_v2_comum import cabecalho, pedido
+
+    tenant = await _tenant(cliente, ac, apelido="v2-simulacao")
+    corpo = pedido(ambiente="simulacao")
+
+    resposta = await cliente.post(
+        "/v2/nfe/documentos", json=corpo, headers=cabecalho(tenant["cabecalho"], corpo)
+    )
+
+    assert resposta.status_code == 201, resposta.text
+    assert resposta.json()["autoridade"] == "simulador"
+    operacoes = {uso.operacao for uso in await _usos(sessao_db, tenant["id"])}
+    assert "transmissao" not in operacoes
+    assert servidor.conexoes == 0
+
+
+async def test_v2_ambiente_real_exige_certificado_de_cliente(
+    cliente, sessao_db, servidor, endpoints, ac
+) -> None:
+    tenant = await _tenant(cliente, ac, apelido="v2-real")
+
+    resposta = await _emitir_v2(cliente, tenant)
+
+    assert resposta.json()["codigo"] == "AUTORIZADOR_TIMEOUT", resposta.text
+    assert [pedido.certificado_cliente for pedido in servidor.pedidos] == [tenant["der"]]
+    operacoes = {uso.operacao for uso in await _usos(sessao_db, tenant["id"])}
+    assert "transmissao" in operacoes
+
+
+# --------------------------------------------------------------------------------------------------
+# CertificadoAmbiguo → erro estável do catálogo
+# --------------------------------------------------------------------------------------------------
+async def test_dois_certificados_ativos_viram_409_do_catalogo(
+    cliente, sessao_db, servidor, endpoints, ac
+) -> None:
+    tenant = await _tenant(cliente, ac, apelido="ambiguo-1")
+    pfx, _der = ac.a1(apelido="ambiguo-2")
+    enviado = await cliente.post(
+        "/v1/me/certificados",
+        files={"arquivo": ("a1.pfx", pfx, "application/x-pkcs12")},
+        data={"senha": SENHA.decode(), "apelido": "ambiguo-2"},
+        headers=tenant["cabecalho"],
+    )
+    assert enviado.status_code in (200, 201), enviado.text
+    await sessao_db.execute(
+        update(TenantCertificate)
+        .where(TenantCertificate.tenant_id == tenant["id"])
+        .values(ativo=True)
+    )
+    await sessao_db.commit()
+
+    # Rota que assina (a própria rota pergunta pelo certificado) e rota que só transmite (abertura preguiçosa).
+    emissao = await FAMILIAS[0].chamar(cliente, tenant)
+    status = await cliente.get("/v1/nfe/status?uf=GO", headers=tenant["cabecalho"])
+
+    for resposta in (emissao, status):
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.json()["codigo"] == "CERTIFICADO_AMBIGUO"
+        assert "POST /v1/me/certificados" in resposta.json()["proxima_acao"]
+    assert servidor.conexoes == 0

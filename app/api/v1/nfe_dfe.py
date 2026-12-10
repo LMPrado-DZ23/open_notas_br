@@ -26,7 +26,7 @@ from app.db.session import get_session
 from app.nfe.dfe_repositorio import controle_do_tenant, documentos_do_tenant
 from app.nfe.dfe_servico import ConsultaDFeInvalida, PedidoDFe, consultar
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
-from app.nfe.transporte_tenant import transporte_do_tenant
+from app.nfe.transporte_tenant import TransporteDoTenant
 
 router = APIRouter(prefix="/nfe/dfe", tags=["nfe"])
 
@@ -69,9 +69,10 @@ async def obter_transporte(
 ) -> TransporteSOAP:
     """Transporte HTTP real com o A1 do tenant (mTLS), montado pelo ponto único do cofre.
 
-    Testes sobrescrevem esta dependência. Sem certificado ativo, `CERTIFICADO_AUSENTE` antes de conectar.
+    Testes sobrescrevem esta dependência. Abertura preguiçosa: sem A1 ativo, `CERTIFICADO_AUSENTE` na primeira
+    chamada de rede, antes de conectar.
     """
-    return await transporte_do_tenant(db, tenant.id, operacao="consulta_dfe")
+    return TransporteDoTenant(db, tenant.id, operacao="consulta_dfe")
 
 
 class ConsultaIn(BaseModel):

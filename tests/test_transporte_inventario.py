@@ -24,10 +24,13 @@ from app.api.deps import tenant_atual, tenant_autenticado
 from app.api.v1 import nfe_dfe, nfe_emissao, nfe_eventos_rtc, nfe_manifestacao, transportes_consulta
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
+from app.db.models.certificado_uso import CertificadoUso
 from app.db.models.tenant import Tenant
 from app.nfe.transporte import TransporteSOAP
+from app.nfe.transporte_tenant import TransporteDoTenant
 from app.rbac.deps import sujeito_atual
 from fastapi.routing import APIRoute
+from sqlalchemy import select
 
 RAIZ_APP = Path(__file__).resolve().parents[1] / "app"
 
@@ -120,7 +123,9 @@ def test_tenant_autenticado_falha_fechado_sem_autenticacao() -> None:
 
 
 async def test_toda_dependencia_de_transporte_exige_certificado(sessao_db) -> None:
-    """Chamada de verdade, sem dublê: tenant sem A1 → `CERTIFICADO_AUSENTE`, nunca um transporte cru."""
+    """Chamada de verdade, sem dublê: a dependência devolve o transporte preguiçoso do tenant, que não toca o
+    cofre ao ser criado e, na primeira chamada de rede, recusa com `CERTIFICADO_AUSENTE` — nunca um transporte
+    cru. A URL aponta para uma porta que ninguém escuta: se algo conectasse, o erro seria de transporte."""
     tenant = Tenant(
         slug="inventario-transporte",
         nome="Inventário",
@@ -135,7 +140,6 @@ async def test_toda_dependencia_de_transporte_exige_certificado(sessao_db) -> No
         "db": sessao_db,
         "sessao": sessao_db,
         "conf": get_settings(),
-        "request": SimpleNamespace(method="GET"),
         "documento": "cte",
         "ambiente": "2",
     }
@@ -143,9 +147,13 @@ async def test_toda_dependencia_de_transporte_exige_certificado(sessao_db) -> No
         parametros = inspect.signature(funcao).parameters
         faltando = set(parametros) - set(valores)
         assert not faltando, f"{funcao.__qualname__}: parâmetro novo sem valor de teste {faltando}"
+        transporte = await funcao(**{nome: valores[nome] for nome in parametros})
+        assert isinstance(transporte, TransporteDoTenant), funcao.__module__
         with pytest.raises(ErroDeCliente) as erro:
-            await funcao(**{nome: valores[nome] for nome in parametros})
+            await transporte.enviar(url="https://127.0.0.1:9/ws", corpo=b"<x/>", timeout_s=1)
         assert erro.value.codigo == CodigoErro.CERTIFICADO_AUSENTE, funcao.__module__
+    usos = (await sessao_db.scalars(select(CertificadoUso))).all()
+    assert usos == []
 
 
 def _arvores():

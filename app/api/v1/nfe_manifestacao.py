@@ -32,7 +32,7 @@ from app.nfe.manifestacao_servico import (
     manifestar,
 )
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
-from app.nfe.transporte_tenant import transporte_do_tenant
+from app.nfe.transporte_tenant import TransporteDoTenant
 from app.rbac.deps import Sujeito, exigir_permissao, sujeito_atual
 from app.rbac.permissoes import Permissao
 
@@ -49,9 +49,9 @@ async def obter_transporte(
     """Transporte HTTP real com o A1 do tenant (mTLS), montado pelo ponto único do cofre.
 
     O tenant é o que a rota já autenticou (token ou API key). Testes sobrescrevem esta dependência.
-    Sem certificado ativo, `CERTIFICADO_AUSENTE` antes de conectar.
+    Abertura preguiçosa: sem A1 ativo, `CERTIFICADO_AUSENTE` na primeira chamada de rede, antes de conectar.
     """
-    return await transporte_do_tenant(db, tenant.id, operacao="manifestacao")
+    return TransporteDoTenant(db, tenant.id, operacao="manifestacao")
 
 
 class ManifestacaoIn(BaseModel):

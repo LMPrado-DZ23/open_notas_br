@@ -34,7 +34,7 @@ from app.nfe.transporte import (
     ErroTransporte,
     TransporteSOAP,
 )
-from app.nfe.transporte_tenant import transporte_do_tenant
+from app.nfe.transporte_tenant import TransporteDoTenant
 from app.transportes import reconciliacao
 
 logger = logging.getLogger(__name__)
@@ -62,16 +62,21 @@ async def obter_transporte_consulta(
     documento: Annotated[Literal["cte", "mdfe"], Query(description="Documento")],
     ambiente: Annotated[Literal["1", "2"], Query(description="1 produção, 2 homologação")],
 ) -> TransporteSOAP:
-    """Abre o transporte mTLS apenas no caminho real; testes substituem esta dependência.
+    """Transporte mTLS do tenant, aberto só na chamada de rede; testes substituem esta dependência.
 
-    O certificado passa pelo ponto único (`transporte_do_tenant`); a action do serviço de consulta fica
-    como padrão do transporte e é reaplicada por chamada pelo módulo do documento.
+    O certificado passa pelo ponto único (`TransporteDoTenant`); a action do serviço de consulta fica como
+    padrão do transporte e é reaplicada por chamada pelo módulo do documento.
     """
-    transporte = await transporte_do_tenant(
-        sessao, tenant.id, operacao="consulta_transporte", ambiente=ambiente, settings=conf
-    )
     modulo = _PERFIS[documento][2]
-    return transporte.para_servico(soap_action=modulo.ACAO, soap_versao=modulo.SOAP_VERSAO)
+    return TransporteDoTenant(
+        sessao,
+        tenant.id,
+        operacao="consulta_transporte",
+        ambiente=ambiente,
+        settings=conf,
+        soap_action=modulo.ACAO,
+        soap_versao=modulo.SOAP_VERSAO,
+    )
 
 
 @router.get(

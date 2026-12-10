@@ -17,12 +17,12 @@ from __future__ import annotations
 import re
 import uuid
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import METODOS_DE_LEITURA, tenant_atual, tenant_autenticado
+from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -46,7 +46,7 @@ from app.nfe import servico as emissao
 from app.nfe.pedido import PedidoNfeIn
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
-from app.nfe.transporte_tenant import transporte_do_tenant
+from app.nfe.transporte_tenant import TransporteDoTenant
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
@@ -78,28 +78,23 @@ def obter_cota() -> EmissaoCota:
 
 
 async def obter_transporte(
-    request: Request,
     tenant: Tenant = Depends(tenant_autenticado),
     db: AsyncSession = Depends(get_session),
 ) -> TransporteSOAP:
-    """Transporte HTTP real com o certificado A1 **do tenant** (mTLS).
+    """Transporte HTTP real com o certificado A1 **do tenant** (mTLS), aberto só quando for usado.
 
-    É a dependência das rotas de NF-e, NFC-e, CT-e e MDF-e que falam com o autorizador. Antes devolvia
-    `TransporteHTTP()` sem certificado de cliente: nenhuma chamada real autenticaria. Agora abre o A1 ativo
-    pelo cofre (uso registrado como `transmissao`) e falha com erro estável — `CERTIFICADO_AUSENTE` ou
-    `CERTIFICADO_VENCIDO` — antes de qualquer conexão. A `action` SOAP é aplicada por chamada.
+    É a dependência das rotas de NF-e, NFC-e, CT-e, MDF-e e do contrato `/v2` que falam com o autorizador.
+    Antes devolvia `TransporteHTTP()` sem certificado de cliente: nenhuma chamada real autenticaria. Agora
+    devolve `TransporteDoTenant`, que abre o A1 pelo cofre (uso registrado como `transmissao`) na primeira
+    chamada de rede e falha com erro estável — `CERTIFICADO_AUSENTE` ou `CERTIFICADO_VENCIDO` — antes de
+    conectar. A dependência em si não toca o cofre: a ordem das recusas da rota (escopo, cota, idempotência,
+    validação) é a mesma de antes, e a repetição idempotente não depende de certificado.
 
-    O tenant é o que a rota já autenticou (`tenant_autenticado`): API key ou token, sem header próprio.
-
-    O nome e a forma de dependência são contrato: outras frentes importam `obter_transporte` e os testes o
-    substituem por `app.dependency_overrides`.
+    O tenant é o que a rota já autenticou (`tenant_autenticado`). O nome e a forma de dependência são
+    contrato: outras frentes importam `obter_transporte` e os testes o substituem por
+    `app.dependency_overrides`.
     """
-    if request.method.upper() not in METODOS_DE_LEITURA:
-        # Escrita é transmissão: a chave legada (sem escopo declarado) é barrada **antes** de abrir o
-        # certificado — 403 de escopo tem precedência sobre 422 de certificado, e a chave privada não é
-        # decifrada para uma requisição que não pode transmitir. Leitura (status, situação) não exige.
-        _exigir_escopo_de_transmissao(tenant)
-    return await transporte_do_tenant(db, tenant.id)
+    return TransporteDoTenant(db, tenant.id)
 
 
 def _exigir_escopo_de_transmissao(tenant: Tenant) -> None:

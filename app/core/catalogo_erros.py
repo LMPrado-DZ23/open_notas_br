@@ -34,6 +34,8 @@ class CodigoErro(StrEnum):
     CERTIFICADO_AUSENTE = "CERTIFICADO_AUSENTE"
     #: O certificado ativo está fora da validade declarada.
     CERTIFICADO_VENCIDO = "CERTIFICADO_VENCIDO"
+    #: Mais de um certificado A1 ativo para o tenant: assinar ou conectar com um deles seria escolher às cegas.
+    CERTIFICADO_AMBIGUO = "CERTIFICADO_AMBIGUO"
     #: Município sem aderência ao padrão nacional da NFS-e — o emissor nacional não o atende.
     MUNICIPIO_NAO_ADERENTE = "MUNICIPIO_NAO_ADERENTE"
     #: NFC-e (`mod=65`) não é gerada: falta CSC, QR Code e contingência da UF.
@@ -117,6 +119,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Certificado digital ausente",
         mensagem="o tenant não tem certificado A1 ativo",
         proxima_acao="envie o A1 em POST /v1/me/certificados e ative com POST /v1/me/certificados/{id}/ativar",
+    ),
+    CodigoErro.CERTIFICADO_AMBIGUO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Mais de um certificado ativo",
+        mensagem="o tenant tem mais de um certificado A1 ativo e o sistema não escolhe um deles às cegas",
+        proxima_acao="ative apenas um certificado em POST /v1/me/certificados/{id}/ativar",
     ),
     CodigoErro.CERTIFICADO_VENCIDO: Definicao(
         origem=OrigemErro.VALIDACAO,
