@@ -51,7 +51,7 @@ class TestLista:
     @pytest.mark.parametrize(
         ("origem", "esperado"),
         [
-            ("SEFAZ", {"AUTORIZADOR_INACESSIVEL"}),
+            ("SEFAZ", {"AUTORIZADOR_INACESSIVEL", "EVENTO_SEQUENCIA_EM_USO"}),
             ("MUNICIPIO", {"MUNICIPIO_NAO_ADERENTE"}),
             (
                 "INTERNO",

@@ -72,11 +72,13 @@ descobrir por acidente.
   em relação ao certificado informado, nada além.
 - **Escopo de API key é por método HTTP**, não por recurso: `GET`/`HEAD`/`OPTIONS`
   exigem `leitura`, o resto exige `emissao`. Não existe `documentos:ler`.
-- **Rate limit é fail-open por padrão**: se o storage (Redis) cai, a requisição passa. Preferimos
-  disponibilidade a bloquear emissão legítima — e isso está registrado, não escondido. Para quem opera
-  exposto, `RATE_LIMIT_FAIL_CLOSED=true` inverte a escolha: storage fora devolve **503** com
-  `Retry-After` e corpo `rate-limit-indisponivel`, distinto do **429** de cota estourada. O padrão não
-  muda sem configuração explícita.
+- **Rate limit é fail-closed por padrão** (`RATE_LIMIT_FAIL_CLOSED=true`): se o storage (Redis) cai,
+  a requisição recebe **503** com `Retry-After` e corpo `rate-limit-indisponivel`, distinto do **429** de
+  cota estourada. A cota de emissão conta no Redis e também recusa com o Redis fora — emitir passa a
+  depender do Redis no ar. `RATE_LIMIT_FAIL_CLOSED=false` reverte o middleware para atender sem cota.
+- **Webhook e DNS rebinding**: o destino é validado (IP literal e nome resolvido) na configuração e a
+  cada entrega, mas o IP validado não é fixado na conexão do `httpx`; um nome que troca de endereço
+  entre a checagem e a conexão ainda é risco residual.
 - **Circuit breaker é compartilhado entre tenants** (por autorizador e operação). É
   intencional: o autorizador é o mesmo, e o estado não carrega dado de cliente.
 - **Replay de DLQ não guarda identidade de operador**, só token de admin; a trilha é a

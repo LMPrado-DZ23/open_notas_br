@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **204 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 31/193 células concluídas** (16.06%); 11 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 32/193 células concluídas** (16.58%); 11 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,13 +16,13 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 1 |
-| implementacao | `IMPLEMENTED` | 63 |
+| implementacao | `IMPLEMENTED` | 64 |
 | implementacao | `IN_PROGRESS` | 3 |
 | implementacao | `NOT_APPLICABLE` | 11 |
-| implementacao | `NOT_STARTED` | 126 |
+| implementacao | `NOT_STARTED` | 125 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 138 |
-| validacao | `TESTED_INTEGRATION` | 25 |
+| validacao | `NONE` | 137 |
+| validacao | `TESTED_INTEGRATION` | 26 |
 | validacao | `TESTED_LOCAL` | 35 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 4 |
 | dependencia | `CERTIFICADO_A1` | 5 |
@@ -181,7 +181,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_transportes_consulta_rota.py`](../tests/test_transportes_consulta_rota.py) | rota /v1/transportes/consulta usa resposta sintética, parser retConsSitMDFe e reconciliação tenant/modelo/chave; sem SEFAZ real |
-| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_mdfe_evento_rotas.py`](../tests/test_mdfe_evento_rotas.py) | evento 110111 por rota, validado em evCancMDFe/eventoMDFe/retEventoMDFe/procEventoMDFe 3.00 com retorno sintético de registro e de rejeição; a mesma rota-base registra encerramento (110112), inclusão de condutor (110114) e de DF-e (110115); sem SEFAZ real |
 | carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | MDF-e não tem CC-e; tem encerramento e cancelamento |
 | inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | MDF-e não tem manifestação do destinatário |

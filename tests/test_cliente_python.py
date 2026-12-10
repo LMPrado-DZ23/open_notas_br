@@ -572,6 +572,37 @@ class TestNfceETransportes:
         cliente.carta_correcao_cte(self.CHAVE, "correcao com tamanho suficiente")
         assert transporte.ultima["url"].endswith(f"/v1/transportes/cte/{self.CHAVE}/carta-correcao")
 
+    def test_eventos_do_mdfe(self) -> None:
+        transporte = TransporteFalso(corpo={"aceito": True})
+        cliente = _cliente(transporte)
+        base = f"/v1/transportes/mdfe/{self.CHAVE}"
+
+        cliente.cancelar_mdfe(self.CHAVE, "motivo com tamanho suficiente")
+        assert transporte.ultima["url"].endswith(f"{base}/cancelar")
+        assert json.loads(transporte.ultima["corpo"]) == {
+            "justificativa": "motivo com tamanho suficiente"
+        }
+
+        cliente.encerrar_mdfe(self.CHAVE, "5208707")
+        assert transporte.ultima["url"].endswith(f"{base}/encerrar")
+        assert json.loads(transporte.ultima["corpo"]) == {"municipio_ibge": "5208707"}
+        cliente.encerrar_mdfe(self.CHAVE, "5208707", "2026-12-03")
+        assert json.loads(transporte.ultima["corpo"]) == {
+            "municipio_ibge": "5208707",
+            "data_encerramento": "2026-12-03",
+        }
+
+        cliente.incluir_condutor_mdfe(self.CHAVE, "JOAO DA SILVA", "12345678909")
+        assert transporte.ultima["url"].endswith(f"{base}/condutores")
+        assert json.loads(transporte.ultima["corpo"]) == {
+            "nome": "JOAO DA SILVA",
+            "cpf": "12345678909",
+        }
+
+        cliente.incluir_dfe_mdfe(self.CHAVE, {"documentos": []})
+        assert transporte.ultima["url"].endswith(f"{base}/dfe")
+        assert json.loads(transporte.ultima["corpo"]) == {"documentos": []}
+
     def test_emitir_nfce_sem_idempotency_recusa(self) -> None:
         transporte = TransporteFalso(corpo={})
         with pytest.raises(ValueError, match="idempotency_key"):
