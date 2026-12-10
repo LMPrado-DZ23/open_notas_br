@@ -31,6 +31,9 @@ class ServicoSefaz(enum.StrEnum):
     CTE_RECEPCAO_EVENTO = "CTeRecepcaoEvento"
     CTE_STATUS = "CTeStatusServico"
     CTE_CONSULTA_PROTOCOLO = "CTeConsultaV4"
+    #: Recepção do CT-e OS (modelo 67), MOC 4.00 item 4.3. Sem linha cadastrada: o CHECK de `modelo` desta
+    #: tabela ainda não aceita "67" (ver `app/api/v1/transportes_cteos.py`).
+    CTE_RECEPCAO_OS = "CTeRecepcaoOS"
     MDFE_RECEPCAO_SINC = "MDFeRecepcaoSinc"
     MDFE_RECEPCAO_EVENTO = "MDFeRecepcaoEvento"
     MDFE_STATUS = "MDFeStatusServico"

@@ -3640,6 +3640,83 @@
           }
         },
         {
+          "name": "Gera e assina um CT-e OS (modelo 67; não transmite)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/transportes/cte-os",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "transportes",
+                "cte-os"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_servico\": {},\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"formato_impressao\": \"1\",\n  \"emitente\": {},\n  \"tomador\": {},\n  \"inicio\": {},\n  \"fim\": {},\n  \"percurso\": [\n    \"\"\n  ],\n  \"valor_total\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"tributos_federais\": {},\n  \"descricao_servico\": \"\",\n  \"quantidade\": 0,\n  \"modal\": {},\n  \"documentos_referenciados\": [\n    {}\n  ],\n  \"observacoes\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Emite CT-e OS: gera, assina, valida, transmite (CTeRecepcaoOSV4) e persiste o protocolo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/transportes/cte-os/emitir",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "transportes",
+                "cte-os",
+                "emitir"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_servico\": {},\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"formato_impressao\": \"1\",\n  \"emitente\": {},\n  \"tomador\": {},\n  \"inicio\": {},\n  \"fim\": {},\n  \"percurso\": [\n    \"\"\n  ],\n  \"valor_total\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"tributos_federais\": {},\n  \"descricao_servico\": \"\",\n  \"quantidade\": 0,\n  \"modal\": {},\n  \"documentos_referenciados\": [\n    {}\n  ],\n  \"observacoes\": \"\",\n  \"ambiente\": \"homologacao\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Emite CT-e: gera, assina, valida, transmite e persiste o protocolo",
           "request": {
             "method": "POST",
