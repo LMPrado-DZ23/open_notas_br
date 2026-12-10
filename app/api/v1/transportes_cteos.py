@@ -17,7 +17,6 @@ O tenant vem da API key. Não há `tenant_id` no corpo.
 from __future__ import annotations
 
 import logging
-import re
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -27,9 +26,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
-from app.api.v1.transportes import MEDIA_XML, _certificado_do_tenant, _identidade_documento
+from app.api.v1.transportes import (
+    MEDIA_XML,
+    _certificado_do_tenant,
+    _identidade_documento,
+    exigir_certificado_do_emitente,
+)
 from app.api.v1.transportes_transmissao import DocumentoEmitidoOut, _ambiente, _fluxo, _Perfil
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.cteos import MODELO, ErroCTeOS
 from app.cteos import autorizacao as cteos_autorizacao
@@ -87,18 +90,8 @@ async def gerar_cteos_assinado(
     conf: Annotated[Settings, Depends(get_settings)],
 ) -> Response:
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
-    # Antes de reservar número: assinar com A1 de outro CNPJ queimaria a sequência e gravaria um documento
-    # que o autorizador recusa. É a mesma guarda que `_fluxo` aplica na emissão.
-    cnpj_certificado = re.sub(r"\D", "", getattr(certificado, "cnpj", None) or "")
-    if cnpj_certificado != payload.emitente.cnpj:
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO,
-            detalhe=(
-                "o certificado ativo não pertence ao CNPJ do emitente: "
-                f"certificado {cnpj_certificado or 'sem CNPJ'}, emitente {payload.emitente.cnpj}"
-            ),
-            proxima_acao="envie o certificado do CNPJ emitente em POST /v1/me/certificados",
-        )
+    # Antes de reservar número: assinar com A1 de outro CNPJ queimaria a sequência.
+    exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
     payload = await _identidade_documento(payload, tenant=tenant, sessao=sessao, modelo=MODELO)
     try:
         xml = gerar_assinado(payload.para_dominio(ambiente=TP_AMB_HOMOLOGACAO), certificado)

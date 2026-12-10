@@ -225,3 +225,59 @@ class TestMDFe:
         )
         assert resposta.status_code == 200, resposta.text
         assert _x509_do_xml(resposta.content) == ambiente_emissao["cert_der"]
+
+
+class TestEmitenteDiferenteDoCertificado:
+    """O A1 do tenant não assina CT-e/MDF-e de outro CNPJ: recusa antes de reservar número e de gravar."""
+
+    OUTRO_CNPJ = "11444777000161"
+
+    async def _sem_documentos(self) -> None:
+        from app.db.models.invoice import FiscalDocument
+        from app.db.session import obter_sessionmaker
+        from sqlalchemy import select
+
+        async with obter_sessionmaker()() as sessao:
+            assert await sessao.scalar(select(FiscalDocument.id)) is None
+
+    async def test_cte_recusa_sem_consumir_numero(self, cliente, ambiente_emissao) -> None:
+        payload = cte(data_emissao="2026-11-26T12:00:00")
+        payload.pop("numero")
+        payload.pop("chave")
+        divergente = {**payload, "emitente": {**payload["emitente"], "cnpj": self.OUTRO_CNPJ}}
+
+        recusada = await cliente.post(
+            "/v1/transportes/cte", json=divergente, headers=ambiente_emissao["cabecalho"]
+        )
+        assert recusada.status_code == 422, recusada.text
+        assert recusada.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert "não pertence ao CNPJ do emitente" in recusada.json()["detail"]
+        await self._sem_documentos()
+
+        correta = await cliente.post(
+            "/v1/transportes/cte", json=payload, headers=ambiente_emissao["cabecalho"]
+        )
+        assert correta.status_code == 200, correta.text
+        identificador = etree.fromstring(correta.content).find("{*}infCte").get("Id")
+        assert ChaveAcesso.parse(identificador.removeprefix("CTe")).numero_int == 1
+
+    async def test_mdfe_recusa_sem_consumir_numero(self, cliente, ambiente_emissao) -> None:
+        payload = TestMDFeIn().base()
+        payload.pop("numero")
+        payload.pop("chave")
+        divergente = {**payload, "emitente": {**payload["emitente"], "cnpj": self.OUTRO_CNPJ}}
+
+        recusada = await cliente.post(
+            "/v1/transportes/mdfe", json=divergente, headers=ambiente_emissao["cabecalho"]
+        )
+        assert recusada.status_code == 422, recusada.text
+        assert recusada.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert "não pertence ao CNPJ do emitente" in recusada.json()["detail"]
+        await self._sem_documentos()
+
+        correta = await cliente.post(
+            "/v1/transportes/mdfe", json=payload, headers=ambiente_emissao["cabecalho"]
+        )
+        assert correta.status_code == 200, correta.text
+        identificador = etree.fromstring(correta.content).find("{*}infMDFe").get("Id")
+        assert ChaveAcesso.parse(identificador.removeprefix("MDFe")).numero_int == 1
