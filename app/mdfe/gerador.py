@@ -4,7 +4,11 @@ Mesmo desenho do CT-e: `gerar()` monta na ordem extraída do `xs:sequence`; `ger
 assina e valida. O MDF-e só é válido assinado.
 
 Escopo: modal rodoviário (`rodo`), emissão normal, carga própria. Contingência e outros modais
-ficam para quando houver caso real.
+ficam para quando houver caso real: chave de contingência é recusada pelo QR Code (`app.mdfe.qrcode`), antes
+de assinar.
+
+`infMDFeSupl/qrCodMDFe` (regra F114, rejeição 480; MOC 3.00b §9.2.1 e §9.4) entra depois de `infMDFe` e antes
+da assinatura, com a URL da página oficial da SVRS e o mesmo `tpAmb` do `ide`.
 """
 
 from __future__ import annotations
@@ -16,12 +20,14 @@ from decimal import Decimal
 from lxml import etree
 
 from app.core.fiscal import dh_emi
-from app.mdfe import validar
+from app.mdfe import qrcode, validar
 from notasbr.chave import ChaveAcesso
 from notasbr.erros import ChaveInvalida
 
 NS = "http://www.portalfiscal.inf.br/mdfe"
 VERSAO = "3.00"
+#: Ambiente que este gerador declara no `ide` (homologação) e repete no QR Code.
+TP_AMB = "2"
 
 
 def _sub(pai, tag, texto=None):
@@ -101,7 +107,7 @@ def gerar(dados: DadosMDFe) -> etree._Element:
 
     ide = _sub(inf, "ide")
     _sub(ide, "cUF", dados.emitente.municipio_ibge[:2])
-    _sub(ide, "tpAmb", "2")
+    _sub(ide, "tpAmb", TP_AMB)
     _sub(ide, "tpEmit", "1")
     _sub(ide, "mod", "58")
     _sub(ide, "serie", dados.serie)
@@ -150,6 +156,11 @@ def gerar(dados: DadosMDFe) -> etree._Element:
     _sub(tot, "vCarga", f"{dados.valor_carga:.2f}")
     _sub(tot, "cUnid", "01")
     _sub(tot, "qCarga", f"{dados.peso:.4f}")
+
+    # Regra F114 (rejeição 480): `infMDFeSupl` depois de `infMDFe`, antes da assinatura (MOC §9.2.1 e §9.4).
+    # `tpAmb` deste gerador é sempre homologação ("2"), o mesmo valor que vai no `ide`.
+    supl = _sub(raiz, "infMDFeSupl")
+    _sub(supl, "qrCodMDFe", qrcode.montar(chave=dados.chave, ambiente=TP_AMB))
 
     return raiz
 
