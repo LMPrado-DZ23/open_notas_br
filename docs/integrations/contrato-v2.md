@@ -1,0 +1,123 @@
+# Contrato v2 — página gerada do código
+
+> **Gerado** por `python -m scripts.gerar_integracao_v2 --apply`. Não edite à mão: o gate
+> (`scripts/check_ci.py`) falha quando esta página diverge do código.
+
+## Rotas
+
+| Método | Rota | Para quê | Parâmetros |
+|---|---|---|---|
+| `GET` | `/v2/capacidades` | O que cada modelo faz no contrato v2 | — |
+| `GET` | `/v2/nfce/credenciais/csc` | CSC configurados da NFC-e: só metadados (existe, idToken, datas) | — |
+| `PUT` | `/v2/nfce/credenciais/csc` | Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta | — |
+| `GET` | `/v2/version` | Versão da API e do contrato | — |
+| `POST` | `/v2/webhooks/entregas/{entrega_id}/reprocessar` | Recoloca na fila uma entrega de webhook que falhou (mesma entrega, sem duplicar aviso) | `entrega_id` (path, obrigatório) |
+| `GET` | `/v2/{modelo}/contingencia` | Modalidades de contingência do modelo e o que o motor faz em cada uma | `modelo` (path, obrigatório), `uf` (query, obrigatório) |
+| `POST` | `/v2/{modelo}/documentos` | Emite o documento: valida, monta, assina, valida no XSD e transmite | `modelo` (path, obrigatório), `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/{modelo}/documentos/{referencia}` | Estado do documento com prova, sem ir à autoridade | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
+| `GET` | `/v2/{modelo}/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
+| `POST` | `/v2/{modelo}/documentos/{referencia}/eventos` | Pede um evento (cancelamento, carta de correção) com prova | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
+| `POST` | `/v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar` | Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `idempotencia` (path, obrigatório) |
+| `GET` | `/v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFe) | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
+| `GET` | `/v2/{modelo}/documentos/{referencia}/pdf` | Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `formato` (query) |
+| `POST` | `/v2/{modelo}/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
+| `GET` | `/v2/{modelo}/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfeProc) | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
+| `POST` | `/v2/{modelo}/inutilizacoes` | Inutiliza uma faixa de numeração, idempotente por referência, com prova | `modelo` (path, obrigatório) |
+| `GET` | `/v2/{modelo}/series/{serie}` | Próximo número, último autorizado e lacunas conhecidas da série | `modelo` (path, obrigatório), `serie` (path, obrigatório) |
+| `GET` | `/v2/{modelo}/status-servico` | Status do autorizador da UF (consStatServ); nunca emite | `modelo` (path, obrigatório), `uf` (query, obrigatório), `ambiente` (query) |
+
+## Corpos de entrada
+
+### `CscIn` — `PUT /v2/nfce/credenciais/csc`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `uf` | string | sim |
+| `ambiente` | `homologacao` \| `producao` | sim |
+| `id_token` | string | sim |
+| `csc` | string | sim |
+
+### `PedidoV2NumeradoIn` — `POST /v2/{modelo}/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `referencia` | string | sim |
+| `substitui_referencia` | string ou null | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `dhEmi` | string ou null | não |
+| `natOp` | string | não |
+| `serie` | integer | não |
+| `emitente` | app__nfe__pedido__EmitenteIn | sim |
+| `destinatario` | DestinatarioIn | sim |
+| `itens` | lista de ItemV2In | sim |
+| `total` | TotalV2In | sim |
+| `infCpl` | string ou null | não |
+| `nfce` | NfceV2In ou null | não |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `denegar` \| `sem_resposta` ou null | não |
+| `numero` | integer ou null | não |
+| `finalidade_numero` | `regularizacao` \| `migracao` ou null | não |
+
+### `EventoV2In` — `POST /v2/{modelo}/documentos/{referencia}/eventos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `tipo` | string | sim |
+| `idempotencia` | string | sim |
+| `dados` | object | não |
+
+### `InutilizacaoV2In` — `POST /v2/{modelo}/inutilizacoes`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `referencia` | string | sim |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `uf` | string | sim |
+| `serie` | integer | sim |
+| `numero_inicial` | integer | sim |
+| `numero_final` | integer | sim |
+| `justificativa` | string | sim |
+| `ano` | string ou null | não |
+
+## Estados
+
+**Documento:** `recebido`, `processando`, `autorizado`, `rejeitado`, `denegado`, `cancelado`, `situacao_incerta`, `erro_envio`.
+
+**Evento:** `registrado`, `rejeitado`, `situacao_incerta`, `nao_registrado`.
+
+## Avisos de webhook
+
+Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.epec`, `contingencia.offline`, `contingencia.svc_an`, `contingencia.svc_rs`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `servico.degradado`.
+
+## Códigos de erro usados pelo v2
+
+| Código | HTTP | `retryable` | Próxima ação |
+|---|---|---|---|
+| `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | não | use `simulacao` ou `homologacao`; produção depende de habilitação do dono |
+| `AUTORIZADOR_INACESSIVEL` | 504 | sim | repita a MESMA requisição com a mesma Idempotency-Key; antes de reenviar, consulte a situação pelo identificador devolvido |
+| `AUTORIZADOR_TIMEOUT` | 504 | sim | não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida |
+| `CAPACIDADE_INDISPONIVEL` | 409 | não | consulte GET /v2/capacidades; não insista |
+| `CERTIFICADO_AUSENTE` | 422 | não | envie o A1 em POST /v1/me/certificados e ative com POST /v1/me/certificados/{id}/ativar |
+| `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | não | ative o certificado do CNPJ emitente em POST /v1/me/certificados |
+| `COTA_EXCEDIDA` | 429 | sim | aguarde o tempo de `Retry-After` e repita; se a operação é legítima nesse volume, fale com o suporte para revisar a cota do plano |
+| `DOCUMENTO_NAO_ENCONTRADO` | 404 | não | confira a chave; documentos de outra empresa não são acessíveis por esta credencial |
+| `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | não | reconsulte o documento; XML e PDF só existem com prova |
+| `ENTREGA_NAO_ENCONTRADA` | 404 | não | liste GET /v1/me/webhook/entregas e use o id de uma entrega deste tenant |
+| `ESCOPO_INSUFICIENTE` | 403 | não | use uma chave com `emissao` para escrever, ou `leitura` para consultar; ou rotacione a chave com os escopos necessários |
+| `EVENTO_FORA_DO_PRAZO` | 409 | não | siga o procedimento da UF para documento fora do prazo; o serviço não transmite evento vencido |
+| `EVENTO_INEXISTENTE_NO_MODELO` | 422 | não | confira o tipo de evento em GET /v2/capacidades |
+| `EVENTO_NAO_ENCONTRADO` | 404 | não | liste GET .../documentos/{referencia}/eventos e use a idempotência de um evento pedido |
+| `EVENTO_NAO_PERMITIDO_NO_ESTADO` | 409 | não | consulte o documento; só documento autorizado com prova recebe cancelamento |
+| `IDEMPOTENCIA_CABECALHO_DIVERGENTE` | 422 | não | envie o mesmo valor nos dois lugares |
+| `IDEMPOTENCIA_CONFLITO` | 409 | não | gere uma referência nova para um pedido diferente; para a tentativa nova de pedido rejeitado, envie `substitui_referencia` |
+| `LIMITADOR_INDISPONIVEL` | 503 | sim | repita em alguns segundos; se persistir, é incidente de infraestrutura, não cota |
+| `MODELO_SEM_MOTOR` | 501 | não | consulte GET /v2/capacidades; não insista nesta rota até o modelo aparecer com `motor_v2: true` |
+| `NUMERO_EM_USO` | 409 | não | consulte GET /v2/{modelo}/series/{serie}; para reaproveitar número rejeitado use `substitui_referencia` |
+| `PEDIDO_INVALIDO` | 422 | não | corrija o campo citado em `detail` e envie de novo |
+| `REGRA_LEIAUTE` | 422 | não | corrija o campo citado em `detalhes` |
+| `REPRESENTACAO_BLOQUEADA` | 409 | não | emita com o certificado do próprio emitente; o modelo não guarda o CNPJ do emitente separado do certificado (ADR 0005) |
+| `SIMULACAO_FISCAL_DESABILITADA` | 403 | não | habilite SIMULACAO_FISCAL_HABILITADA somente em ambiente não produtivo controlado |
+| `TENTATIVA_ANTERIOR_NAO_FINAL` | 409 | não | reconsulte a referência anterior; se ela estiver autorizada, não há o que substituir |
+| `TOTAL_DIVERGENTE` | 422 | não | corrija o total citado em `detalhes` (diferença em centavos) e envie de novo |
+| `TRANSMISSAO_NAO_DISPONIVEL` | 501 | não | use a rota de geração e transmita pelo seu próprio meio; transmissão exige credenciamento do emitente na UF |
+| `TRIBUTO_INCONSISTENTE` | 422 | não | confira o item e a tag citados em `detalhes`; o serviço não recalcula |

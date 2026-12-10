@@ -79,6 +79,18 @@ HTTP_201 = 201
 NS = "http://www.portalfiscal.inf.br/nfe"
 #: Leiaute que o gerador usa hoje. O `PL_010h` veio da referência `sped-nfe` (ver `app/core/schemas.py`).
 LEIAUTE_NFE = {"versao": "4.00", "pacote": "PL_010h"}
+#: Vocabulário de estado do documento no v2 (ONB-030), na ordem do ciclo de vida. `em_contingencia`,
+#: `cancelamento_pendente` e `encerrado` são da ONB-030 mas nenhum caminho do motor os grava ainda.
+ESTADOS_DOCUMENTO = (
+    "recebido",
+    "processando",
+    "autorizado",
+    "rejeitado",
+    "denegado",
+    "cancelado",
+    "situacao_incerta",
+    "erro_envio",
+)
 #: Estados terminados **sem nota**: só eles podem ser substituídos por uma tentativa nova (ONB-021).
 SUBSTITUIVEIS = frozenset({"rejeitado", "erro_envio"})
 #: Estados que têm XML com prova da autoridade (ONB-050).
