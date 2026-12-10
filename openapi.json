@@ -10720,12 +10720,18 @@
           "aceito": {
             "type": "boolean",
             "title": "Aceito",
-            "description": "true para 135, 134 e 136 (registrado) e para 631 (já estava registrado)"
+            "description": "true para 135, 134 e 136 (registrado) e para 631 quando ele responde ao pedido: evento único (cancelar, encerrar) ou repetição de tentativa pendente de mesmo conteúdo"
           },
           "duplicado": {
             "type": "boolean",
             "title": "Duplicado",
             "description": "true quando o evento já existia: 631 do autorizador ou evento único já aceito aqui",
+            "default": false
+          },
+          "comprovado": {
+            "type": "boolean",
+            "title": "Comprovado",
+            "description": "true quando há protocolo de registro e procEventoMDFe gravados; aceite por 631 (duplicidade) diz que o evento existe no autorizador, mas vem sem protocolo e sem prova",
             "default": false
           }
         },

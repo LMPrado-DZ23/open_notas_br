@@ -215,6 +215,7 @@ export type CodigoErro =
   | "COTA_EXCEDIDA"
   | "DOCUMENTO_NAO_ENCONTRADO"
   | "ESCOPO_INSUFICIENTE"
+  | "EVENTO_SEQUENCIA_EM_USO"
   | "IDEMPOTENCIA_EM_ANDAMENTO"
   | "LIMITADOR_INDISPONIVEL"
   | "MUNICIPIO_NAO_ADERENTE"
@@ -487,6 +488,8 @@ export interface EventoTransporte {
   protocolo?: string | null;
   aceito: boolean;
   duplicado?: boolean;
+  /** Só MDF-e: há protocolo e `procEventoMDFe` gravados. Aceite por 631 vem com `false`. */
+  comprovado?: boolean;
 }
 
 export interface Opcoes {
