@@ -15,3 +15,6 @@ data/xsd_manifest.json -text
 # `.md` com CRLF no Windows, o hash mudou e a integridade passou no CI (Linux) e falhou aqui. Mesma causa
 # dos `.xsd`, mesma correção.
 src/notasbr/schemas/**/*.md -text
+
+# Página oficial do Portal SVRS do CT-e (Serviços): o sha256 em sources/manifest.yaml é dos bytes baixados (CRLF).
+sources/oficiais/svrs-cte-2026-12-10/*.html -text
