@@ -317,3 +317,25 @@ def test_estado_do_desfecho(cstat, autorizada, prova_ok, estado):
     assert (
         provas.estado_do_desfecho(cstat=cstat, autorizada=autorizada, prova_ok=prova_ok) == estado
     )
+
+
+def test_prova_completa_exige_cada_peca():
+    chave = _chave("55")
+    boa = {
+        "cStat": "100",
+        "xMotivo": None,
+        "nProt": "152260000000001",
+        "chave": chave,
+        "tpAmb": "2",
+        "dhRecbto": "2026-12-10T10:00:00-03:00",
+        "digVal": None,
+    }
+    assert provas.prova_completa(boa, modelo="55", tp_amb="2")
+    for campo, valor in (
+        ("cStat", "999"),
+        ("nProt", "15226"),
+        ("chave", chave[:-1] + "x"),
+        ("tpAmb", "1"),
+        ("dhRecbto", "data-invalida"),
+    ):
+        assert not provas.prova_completa({**boa, campo: valor}, modelo="55", tp_amb="2"), campo

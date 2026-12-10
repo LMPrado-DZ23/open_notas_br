@@ -134,7 +134,7 @@ class EventoV2Out(BaseModel):
     estado: Literal["registrado", "rejeitado", "situacao_incerta"]
     ja_existia: bool = False
     sequencia: int | None = None
-    prova: ProvaEventoOut
+    prova_evento: ProvaEventoOut
     rejeicao: dict[str, Any] | None = None
 
 
@@ -607,6 +607,16 @@ async def reconsultar_documento(
         registro.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
     if registro.estado != anterior:
         await _avisar(db, tenant, registro)
+    await auditoria.registrar(
+        db,
+        acao=f"v2.{modelo}.reconsultar",
+        recurso_tipo="documento_v2",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        recurso_id=documento.chave,
+        resultado=registro.estado,
+        detalhe={"chave": documento.chave, "cstat": resultado.cstat, "idempotency_key": referencia},
+    )
     await db.commit()
     return _saida(registro, documento)
 
@@ -644,7 +654,7 @@ async def xml_documento(
 def _prova_evento(proc: str | None) -> ProvaEventoOut:
     if not proc:
         return ProvaEventoOut()
-    inf = etree.fromstring(proc.encode("utf-8")).find(f".//{{{NS}}}infEvento")
+    inf = etree.fromstring(proc.encode("utf-8"), provas.PARSER_SEGURO).find(f".//{{{NS}}}infEvento")
     assert inf is not None  # `retEvento` gravado só depois de interpretado com infEvento
 
     def campo(tag: str) -> str | None:
@@ -668,7 +678,7 @@ async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool)
         estado=evento.estado,
         ja_existia=ja_existia,
         sequencia=registrado.sequencia if registrado else None,
-        prova=_prova_evento(registrado.proc_evento if registrado else None),
+        prova_evento=_prova_evento(registrado.proc_evento if registrado else None),
         rejeicao=evento.rejeicao,
     )
 
@@ -824,12 +834,33 @@ async def pedir_evento(
             NfeEvento.sequencia == resultado.sequencia,
         )
     )
-    evento.nfe_evento_id = gravado.id if gravado else None
-    evento.estado = "registrado"
-    await _avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
-    if pedido.tipo == "cancelamento":
-        registro.estado = "cancelado"
-        await _avisar(db, tenant, registro)
+    if gravado is None:
+        # Sem o `NfeEvento` gravado não há prova local do registro: nunca anunciar evento registrado nem
+        # documento cancelado sem prova (ONB-031). Fica incerto, como um timeout.
+        evento.estado = "situacao_incerta"
+    else:
+        evento.nfe_evento_id = gravado.id
+        evento.estado = "registrado"
+        await _avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
+        if pedido.tipo == "cancelamento":
+            registro.estado = "cancelado"
+            await _avisar(db, tenant, registro)
+    await auditoria.registrar(
+        db,
+        acao=f"v2.{modelo}.evento",
+        recurso_tipo="evento_v2",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        recurso_id=documento.chave,
+        resultado=evento.estado,
+        detalhe={
+            "chave": documento.chave,
+            "tipo_evento": str(definicao.codigo),
+            "sequencia": resultado.sequencia,
+            "cstat": resultado.cstat,
+            "idempotency_key": pedido.idempotencia,
+        },
+    )
     await db.commit()
     return await _saida_evento(db, evento, ja_existia=False)
 

@@ -23,6 +23,11 @@ CSTAT_DENEGADA = frozenset({"110", "301", "302", "303"})
 CSTAT_INCERTA = frozenset({"204", "539"})
 CSTAT_PROCESSANDO = frozenset({"103", "105"})
 
+#: XML guardado é lido sem entidades, sem rede e sem DTD (mesma política da ADR 0013).
+PARSER_SEGURO = etree.XMLParser(
+    resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False
+)
+
 CAMPOS_PROVA = ("cStat", "xMotivo", "nProt", "chave", "tpAmb", "dhRecbto", "digVal")
 
 
@@ -42,7 +47,7 @@ def extrair_prova(xml_autorizado: str | None) -> dict[str, str | None]:
     prova = prova_vazia()
     if not xml_autorizado:
         return prova
-    raiz = etree.fromstring(xml_autorizado.encode("utf-8"))
+    raiz = etree.fromstring(xml_autorizado.encode("utf-8"), PARSER_SEGURO)
     inf = raiz.find(f".//{{{NS}}}infProt")
     if inf is None:
         return prova
@@ -66,7 +71,7 @@ def prova_completa(prova: dict[str, str | None], *, modelo: str, tp_amb: str) ->
         and bool(re.fullmatch(r"\d{15}", prova["nProt"] or ""))
         and chave_valida(prova["chave"], modelo)
         and prova["tpAmb"] == tp_amb
-        and prova["dhRecbto"] is not None
+        and instante(prova["dhRecbto"]) is not None
     )
 
 

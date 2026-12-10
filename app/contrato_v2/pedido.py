@@ -127,7 +127,14 @@ class PedidoV2In(_Estrito):
     referencia: str = Field(
         pattern=REFERENCIA, description="32 caracteres [A-Za-z0-9] gerados pelo cliente"
     )
-    substitui_referencia: str | None = Field(default=None, pattern=REFERENCIA)
+    substitui_referencia: str | None = Field(
+        default=None,
+        pattern=REFERENCIA,
+        description=(
+            "referência da tentativa anterior que terminou SEM nota (rejeitada ou erro de envio); liga as "
+            "duas tentativas no histórico. Não é substituição fiscal de documento (não gera NFref)"
+        ),
+    )
     ambiente: Literal["simulacao", "homologacao", "producao"]
     calculo: CalculoIn
     dhEmi: AwareDatetime | None = Field(default=None, description="ISO 8601 com fuso")

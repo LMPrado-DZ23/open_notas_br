@@ -179,6 +179,12 @@ async def test_simples_nacional_com_csosn(cliente, tenant_pronto):
         itens=[item(ICMS={"orig": "0", "CSOSN": "102"})],
     )
     assert doc["estado"] == "autorizado"
+    xml = await cliente.get(
+        f"/v2/nfe/documentos/{doc['referencia']}/xml", headers=tenant_pronto["cabecalho"]
+    )
+    raiz = etree.fromstring(xml.content)
+    assert raiz.findtext(f".//{{{NS}}}ICMSSN102/{{{NS}}}CSOSN") == "102"
+    assert raiz.findtext(f".//{{{NS}}}emit/{{{NS}}}CRT") == "1"
 
 
 async def test_dh_emi_do_pedido_vai_para_o_xml(cliente, tenant_pronto):
@@ -348,6 +354,25 @@ async def test_isolamento_entre_tenants(cliente, tenant_pronto, transporte_falso
             f"/v2/nfe/documentos/{corpo['referencia']}{rota}", headers=outro["cabecalho"]
         )
         assert resposta.status_code == 404
+    # Escrita também falha fechada: outro tenant não reconsulta nem pede evento.
+    reconsulta = await cliente.post(
+        f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar", headers=outro["cabecalho"]
+    )
+    assert reconsulta.status_code == 404
+    evento, _ = await _evento(cliente, outro, corpo["referencia"])
+    assert evento.status_code == 404
+    proprio = await cliente.get(
+        f"/v2/nfe/documentos/{corpo['referencia']}", headers=tenant_pronto["cabecalho"]
+    )
+    assert proprio.json()["estado"] == "autorizado"
+
+
+async def test_sem_chave_de_api_e_401(cliente):
+    corpo = pedido()
+    resposta = await cliente.post(
+        "/v2/nfe/documentos", json=corpo, headers={"Idempotency-Key": corpo["referencia"]}
+    )
+    assert resposta.status_code == 401
 
 
 @pytest.mark.parametrize(
@@ -615,8 +640,8 @@ async def test_cancelamento_registra_com_protocolo_e_xml_do_evento(cliente, tena
     assert resposta.status_code == 201, resposta.text
     evento = resposta.json()
     assert evento["estado"] == "registrado" and evento["sequencia"] == 1
-    assert evento["prova"]["cStat"] == "135" and len(evento["prova"]["nProt"]) == 15
-    assert evento["prova"]["tpEvento"] == "110111" and evento["prova"]["dhRegEvento"]
+    assert evento["prova_evento"]["cStat"] == "135" and len(evento["prova_evento"]["nProt"]) == 15
+    assert evento["prova_evento"]["tpEvento"] == "110111" and evento["prova_evento"]["dhRegEvento"]
     cab = tenant_pronto["cabecalho"]
     doc = (await cliente.get(f"/v2/nfe/documentos/{ref}", headers=cab)).json()
     assert doc["estado"] == "cancelado"
@@ -724,7 +749,7 @@ async def test_evento_rejeitado_pela_autoridade(cliente, tenant_pronto, transpor
     assert resposta.status_code == 201
     evento = resposta.json()
     assert evento["estado"] == "rejeitado" and evento["rejeicao"]["cStat"] == "580"
-    assert evento["sequencia"] is None and evento["prova"]["nProt"] is None
+    assert evento["sequencia"] is None and evento["prova_evento"]["nProt"] is None
     sem_xml = await cliente.get(
         f"/v2/nfe/documentos/{corpo['referencia']}/eventos/cancelamento/1/xml",
         headers=tenant_pronto["cabecalho"],
@@ -811,3 +836,33 @@ async def test_aviso_de_webhook_tem_corpo_minimo_e_sequencia_crescente(
         select(DocumentoV2).where(DocumentoV2.referencia == corpo["referencia"])
     )
     assert registro.sequencia_aviso == 3
+
+
+async def test_evento_sem_prova_gravada_fica_incerto_e_nao_cancela(
+    cliente, tenant_pronto, monkeypatch
+):
+    """Achado crítico da revisão DeepSeek: sem `NfeEvento` gravado não há "registrado" nem "cancelado"."""
+    from app.api.v2 import documentos
+    from app.nfe.evento_servico import ResultadoRegistro
+
+    corpo, doc = await _emitido(cliente, tenant_pronto)
+
+    async def sem_gravar(*args, **kwargs):
+        return ResultadoRegistro(
+            chave=doc["chave"],
+            tipo_evento="110111",
+            sequencia=1,
+            cstat="135",
+            motivo=None,
+            protocolo="135260000000099",
+            proc_evento=None,
+            ja_estava_registrado=False,
+        )
+
+    monkeypatch.setattr(documentos.evento_servico, "registrar", sem_gravar)
+    resposta, _ = await _evento(cliente, tenant_pronto, corpo["referencia"])
+    assert resposta.json()["estado"] == "situacao_incerta"
+    consulta = await cliente.get(
+        f"/v2/nfe/documentos/{corpo['referencia']}", headers=tenant_pronto["cabecalho"]
+    )
+    assert consulta.json()["estado"] == "autorizado"

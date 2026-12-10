@@ -103,3 +103,32 @@ ficam parciais até a P1 (ST/IPI/IBS-CBS e EPEC).
 python -m scripts.check_ci                         # gate do repositório
 python -m pytest tests/test_contrato_v2.py tests/test_contrato_v2_pedido.py -q
 ```
+
+## Revisão independente (autor ≠ revisor)
+
+Ferramenta: `D:\IA-Workspace\DZ23\ferramentas\auditor.mjs --repo ../open_notas_br --base a8d5f96` sobre o commit
+`4d999ed`. Pareceres completos em `D:\IA-Workspace\DZ23\evidencias\auditorias\2026-12-10-13-18-open-notas-contrato-v2-P0-*.md`.
+
+| Revisor | Achado | Decisão |
+|---|---|---|
+| Codex | ALTO: "fiscal só pela Focus NFe" | **não procede** — regra do plano F0 do DZ23, substituída pela DEC-69 (o motor próprio é o principal) |
+| DeepSeek flash | CRÍTICO: evento "registrado" e documento "cancelado" sem `NfeEvento` gravado | **corrigido** — sem prova gravada o evento fica `situacao_incerta` e o documento não muda; teste `test_evento_sem_prova_gravada_fica_incerto_e_nao_cancela` |
+| DeepSeek flash | ALTO: sem auditoria na reconsulta e nos eventos | **corrigido** — `auditoria.registrar` nas duas rotas |
+| DeepSeek flash | ALTO: `updated_at` não muda | **não procede** — `MixinTimestamps` tem `onupdate=func.now()` no ORM |
+| DeepSeek flash | ALTO: `substitui_referencia` descartado | **não procede** — é ligação entre tentativas (gravada em `documentos_v2`), não substituição fiscal; descrição do campo explicitada |
+| DeepSeek flash | ALTO: `X-API-Key` opcional no OpenAPI | **não procede** — padrão do v1; sem chave a resposta é 401 (teste `test_sem_chave_de_api_e_401`) |
+| DeepSeek flash | ALTO: isolamento só testado na leitura | **corrigido** — reconsulta e evento de outro tenant dão 404 |
+| DeepSeek flash | MÉDIO: parser XML padrão na prova | **corrigido** — `PARSER_SEGURO` (sem entidades, sem rede, sem DTD) |
+| DeepSeek flash | BAIXO: `dhRecbto` inválido contava como prova | **corrigido** — `prova_completa` exige data com fuso válida |
+| DeepSeek flash | MÉDIO: teste do Simples não confere o XML | **corrigido** — confere `ICMSSN102/CSOSN` e `CRT` |
+| DeepSeek flash | MÉDIO: evento incerto sem rota de reconsulta | **pendente declarado** (ONB-040, lista "O que falta") |
+| DeepSeek flash | MÉDIO: reconsulta não completa prova incompleta já com protocolo | **pendente declarado** — evita sobrescrever prova; caso raro, fica `situacao_incerta` |
+| DeepSeek flash | MÉDIO: CRT 2 e 4 sem conferência | **pendente [A CONFIRMAR]** — regra por CRT 2/4 precisa de fonte antes de virar recusa |
+| DeepSeek flash | BAIXO: CST 40/41/50 recusam vBC/pICMS | **não procede** — o grupo `ICMS40` do leiaute 4.00 não tem esses campos |
+| DeepSeek flash | MÉDIO: matriz com `TESTED_INTEGRATION` contra simulador | **não procede** — mesmo critério das demais células com transporte falso; a nota diz "sem homologação real" |
+| DeepSeek flash | MÉDIO: doc diz que v1 transmite | **não procede** — `/v1/nfe/emitir` e `/v1/nfce/emitir` existem no OpenAPI; o texto antigo é que estava desatualizado (divergência já apontada no documento de requisitos, §1.2) |
+| DeepSeek flash | demais BAIXO (gerador sem defesa em profundidade, soma de vICMS, reforma no ramo v2, `ao_persistir` síncrono) | **aceitos como estão** — o pedido v2 é a barreira; v2 nunca põe `reforma` nem `valor_icms` |
+
+**Pendente de medição:** `docs/PAINEL.md`. O `scripts.gerar_painel` roda a suíte inteira com limite interno de
+1800 s e estourou duas vezes nesta máquina, carregada com outro gate. A regeneração fica para o rebase sobre a
+`main` nova, quando quem integra roda os geradores.

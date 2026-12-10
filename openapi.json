@@ -11908,7 +11908,7 @@
             ],
             "title": "Sequencia"
           },
-          "prova": {
+          "prova_evento": {
             "$ref": "#/components/schemas/ProvaEventoOut"
           },
           "rejeicao": {
@@ -11929,7 +11929,7 @@
           "tipo",
           "idempotencia",
           "estado",
-          "prova"
+          "prova_evento"
         ],
         "title": "EventoV2Out"
       },
@@ -14373,7 +14373,8 @@
                 "type": "null"
               }
             ],
-            "title": "Substitui Referencia"
+            "title": "Substitui Referencia",
+            "description": "referência da tentativa anterior que terminou SEM nota (rejeitada ou erro de envio); liga as duas tentativas no histórico. Não é substituição fiscal de documento (não gera NFref)"
           },
           "ambiente": {
             "type": "string",
