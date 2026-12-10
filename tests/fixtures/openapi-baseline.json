@@ -2110,6 +2110,22 @@
     ],
     "resposta": "#/components/schemas/CalculoOut"
   },
+  "POST /v1/tributario/simples/previa": {
+    "corpo_obrigatorio": [
+      "anexo",
+      "competencia",
+      "rbt12",
+      "receita_mes"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/PreviaSimplesOut"
+  },
   "POST /v1/tributario/simular": {
     "corpo_obrigatorio": [
       "itens",

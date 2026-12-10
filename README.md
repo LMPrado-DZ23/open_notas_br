@@ -362,6 +362,21 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `LIMITADOR_INDISPONIVEL` | 503 | não foi possível contar a cota; política *fail-closed* — `retryable: true` |
 | `SIMPLES_NAO_SUPORTADO` | 422 | prévia do Simples sem regra extraída (teto, faixa sem percentual, ISS > 5%, fator R, sublimite, ST, monofásico); `motivo` e `fonte_faltante` no corpo |
 | `SIMPLES_SEM_TABELA_VIGENTE` | 422 | prévia do Simples para competência fora de [2018-01, 2027-01) |
+| `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | contrato v2 (`/v2`): o tenant não tem produção habilitada para este modelo |
+| `AUTORIZADOR_TIMEOUT` | 504 | contrato v2 (`/v2`): o pedido saiu e o autorizador não respondeu: o documento pode ter sido processado |
+| `CAPACIDADE_INDISPONIVEL` | 409 | contrato v2 (`/v2`): o modelo tem esta capacidade na fonte oficial, mas o serviço ainda não a faz |
+| `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | contrato v2 (`/v2`): as 8 primeiras posições do CNPJ do certificado diferem das do emitente (MOC 7.0, Anexo I, regra 213) |
+| `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | contrato v2 (`/v2`): o documento não tem XML com prova da autoridade |
+| `EVENTO_FORA_DO_PRAZO` | 409 | contrato v2 (`/v2`): o prazo da fonte oficial para este evento venceu |
+| `EVENTO_INEXISTENTE_NO_MODELO` | 422 | contrato v2 (`/v2`): a fonte oficial não define este evento para o modelo |
+| `EVENTO_NAO_PERMITIDO_NO_ESTADO` | 409 | contrato v2 (`/v2`): o estado atual do documento não admite este evento |
+| `IDEMPOTENCIA_CABECALHO_DIVERGENTE` | 422 | contrato v2 (`/v2`): o cabeçalho Idempotency-Key precisa ser igual à `referencia` do corpo |
+| `IDEMPOTENCIA_CONFLITO` | 409 | contrato v2 (`/v2`): a mesma referência já existe com corpo diferente; nada foi alterado |
+| `MODELO_SEM_MOTOR` | 501 | contrato v2 (`/v2`): este modelo ainda não é emitido pelo contrato v2 |
+| `REGRA_LEIAUTE` | 422 | contrato v2 (`/v2`): o pedido viola uma regra do leiaute que dá para conferir sem a autoridade |
+| `TENTATIVA_ANTERIOR_NAO_FINAL` | 409 | contrato v2 (`/v2`): `substitui_referencia` só vale para documento rejeitado ou com erro de envio |
+| `TOTAL_DIVERGENTE` | 422 | contrato v2 (`/v2`): um total do pedido não é a soma exata dos itens |
+| `TRIBUTO_INCONSISTENTE` | 422 | contrato v2 (`/v2`): um valor de tributo não é base x alíquota arredondado pela ABNT NBR 5891 (empate para o par) |
 
 O catálogo vive em [`app/core/catalogo_erros.py`](app/core/catalogo_erros.py) e tem teste por código
 (`tests/test_catalogo_erros.py`). Capacidade sem rota **não** ganhou endpoint só para devolver erro:

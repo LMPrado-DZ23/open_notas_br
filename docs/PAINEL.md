@@ -7,12 +7,12 @@
 
 | Métrica | Valor |
 |---|---|
-| Rotas | 118 |
-| Tabelas ORM | 33 |
-| Migrations | 33 (head `0033`) |
+| Rotas | 126 |
+| Tabelas ORM | 35 |
+| Migrations | 34 (head `0034`) |
 | Testes aprovados | ver `docs/ESTADO.md` |
 | Municípios no seed | 5571 (IBGE, 27 UFs) |
-| Cobertura fiscal universal V7 | 16.58%; 204 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 32/193, 11 N/A oficiais |
+| Cobertura fiscal universal V7 | 17.10%; 204 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 33/193, 11 N/A oficiais |
 | Postgres de teste | porta 55434, db `notasbr` |
 
 ## Onde está o resto (e por que não está aqui)

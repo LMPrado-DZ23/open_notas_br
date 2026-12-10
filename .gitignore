@@ -143,3 +143,6 @@ temp-*.html
 temp-*.txt
 temp-*.py
 tmp*
+
+# Relatório do ensaio local com certificado real (scripts/ensaio_certificado_real.py)
+ensaio-certificado*.json
