@@ -2,7 +2,8 @@
 
 Parte dos construtores de `tests/construir.py` (chave válida, CNPJ/CPF de exemplo público) e
 acrescenta só o que o leiaute oficial prevê e os construtores não geram: telefone, transportadora,
-`infCpl`, tomador `toma3`, `veicTracao`/condutor do MDF-e e o suplemento com QR Code.
+veículo, cobrança, `infCpl`, tomador `toma3`, `veicTracao`/condutor do MDF-e e o suplemento com QR
+Code.
 
 Nenhum dado é real. CNPJ 11.222.333/0001-81 e CPF 111.444.777-35 são os exemplos didáticos públicos
 já usados em `tests/construir.py`; nomes, placas e números são inventados. Nada aqui depende de
@@ -11,6 +12,7 @@ relógio, fuso ou aleatoriedade.
 
 from __future__ import annotations
 
+import copy
 from xml.etree import ElementTree as ET
 
 from notasbr.chave import montar_chave
@@ -20,6 +22,8 @@ from tests.construir import CNPJ_DESTINATARIO, CNPJ_EMITENTE, cte, mdfe, nfe, tr
 CPF_CONSUMIDOR = "11144477735"
 CNPJ_TRANSPORTADORA = "11222333000181"
 URL_CONSULTA_NFCE = "https://www.exemplo.fazenda.gov.br/nfce/consulta"
+QR_CTE = "https://www.exemplo.fazenda.gov.br/cte/qrcode?chCTe=SINTETICO"
+QR_MDFE = "https://www.exemplo.fazenda.gov.br/mdfe/qrcode?chMDFe=SINTETICO"
 
 
 def _namespace(elemento: ET.Element) -> str:
@@ -49,16 +53,61 @@ def _definir(pai: ET.Element, nome: str, valor: str) -> None:
     (alvo if alvo is not None else _filho(pai, nome)).text = valor
 
 
+def _chave(modelo: str, numero: int, cnpj: str) -> str:
+    return montar_chave(
+        c_uf="35",
+        aamm="2501",
+        cnpj=cnpj,
+        modelo=modelo,
+        serie="1",
+        numero=str(numero),
+        tp_emis="1",
+        c_nf=f"{numero:08d}",
+    )
+
+
 # ----------------------------------------------------------------------
 # NF-e (DANFE A4)
 # ----------------------------------------------------------------------
-def nfe_danfe(*, tp_amb: str = "1", com_protocolo: bool = True) -> bytes:
-    """NF-e modelo 55 com emitente, destinatário, dois itens, transportadora, volume e `infCpl`."""
+def com_itens(xml: bytes, total: int) -> bytes:
+    """Repete o primeiro `det` até a NF-e ter `total` itens, numerados e com descrição própria."""
+
+    def repetir(raiz: ET.Element) -> None:
+        inf = _achar(raiz, "NFe", "infNFe")
+        dets = [e for e in inf if local(e.tag) == "det"]
+        for filho in dets:
+            inf.remove(filho)
+        posicao = list(inf).index(_achar(inf, "total"))
+        for numero in range(1, total + 1):
+            novo = copy.deepcopy(dets[0])
+            novo.set("nItem", str(numero))
+            _definir(_achar(novo, "prod"), "xProd", f"Produto {numero}")
+            _definir(_achar(novo, "prod"), "cProd", str(numero))
+            inf.insert(posicao + numero - 1, novo)
+
+    return transformar(xml, repetir)
+
+
+def nfe_danfe(*, tp_amb: str = "1", com_protocolo: bool = True, itens: int = 2) -> bytes:
+    """NF-e modelo 55 completa para o DANFE A4.
+
+    Traz emitente com telefone, IE de ST e IM, destinatário, `itens` itens (o primeiro com
+    `infAdProd`), fatura com duplicatas, transportadora com veículo, volume, `ISSQNtot`,
+    `infAdFisco` e `infCpl`.
+    """
 
     def enriquecer(raiz: ET.Element) -> None:
         inf = _achar(raiz, "NFe", "infNFe")
-        _filho(_achar(inf, "emit", "enderEmit"), "fone", "1133334444")
+        emit = _achar(inf, "emit")
+        _filho(_achar(emit, "enderEmit"), "fone", "1133334444")
+        _filho(emit, "IEST", "444444444444")
+        _filho(emit, "IM", "55555")
         _filho(_achar(inf, "dest", "enderDest"), "fone", "2144445555")
+        _filho(_achar(inf, "det"), "infAdProd", "Garantia de 12 meses, lote 77")
+        issqn = _filho(_achar(inf, "total"), "ISSQNtot")
+        _filho(issqn, "vServ", "300.00")
+        _filho(issqn, "vBC", "300.00")
+        _filho(issqn, "vISS", "15.00")
         transp = _achar(inf, "transp")
         _definir(transp, "modFrete", "1")
         # No leiaute 4.00 a transportadora traz `xEnder`, `xMun` e `UF` direto em `transporta`
@@ -70,10 +119,27 @@ def nfe_danfe(*, tp_amb: str = "1", com_protocolo: bool = True) -> bytes:
         _filho(transporta, "xEnder", "Rodovia Exemplo km 10")
         _filho(transporta, "xMun", "Campinas")
         _filho(transporta, "UF", "SP")
+        veiculo = _filho(transp, "veicTransp")
+        _filho(veiculo, "placa", "ABC1D23")
+        _filho(veiculo, "UF", "SP")
+        _filho(veiculo, "RNTC", "12345678")
+        _filho(_achar(transp, "vol"), "nVol", "A-1")
+        cobranca = _filho(inf, "cobr")
+        fatura = _filho(cobranca, "fat")
+        _filho(fatura, "nFat", "001")
+        _filho(fatura, "vOrig", "2000.00")
+        _filho(fatura, "vDesc", "0.00")
+        _filho(fatura, "vLiq", "2000.00")
+        for numero, vencimento in (("001", "2025-02-15"), ("002", "2025-03-15")):
+            duplicata = _filho(cobranca, "dup")
+            _filho(duplicata, "nDup", numero)
+            _filho(duplicata, "dVenc", vencimento)
+            _filho(duplicata, "vDup", "1000.00")
         info = _filho(inf, "infAdic")
+        _filho(info, "infAdFisco", "Mercadoria sujeita a regime especial")
         _filho(info, "infCpl", "Pedido 4567 - entregar no periodo da manha")
 
-    return transformar(
+    xml = transformar(
         nfe(
             dois_itens=True,
             tp_amb=tp_amb,
@@ -90,13 +156,27 @@ def nfe_danfe(*, tp_amb: str = "1", com_protocolo: bool = True) -> bytes:
         ),
         enriquecer,
     )
+    return com_itens(xml, itens)
 
 
 # ----------------------------------------------------------------------
 # NFC-e (DANFE NFC-e / cupom)
 # ----------------------------------------------------------------------
-def nfce_cupom(*, tp_amb: str = "1", com_protocolo: bool = True) -> bytes:
-    """NFC-e modelo 65 com dois itens, consumidor identificado por CPF e QR Code no suplemento."""
+def nfce_cupom(
+    *,
+    tp_amb: str = "1",
+    com_protocolo: bool = True,
+    consumidor: str | None = "cpf",
+    tp_emis: str = "1",
+    com_qr: bool = True,
+    com_url: bool = True,
+    extras: bool = False,
+) -> bytes:
+    """NFC-e modelo 65 com dois itens e o suplemento (`qrCode` e `urlChave`) que o emissor grava.
+
+    `consumidor` é `cpf`, `cnpj`, `estrangeiro` ou `None` (não identificado). Com `extras`, entram
+    frete, desconto, segundo pagamento, troco, `infAdFisco`, nome e endereço do consumidor.
+    """
 
     def enriquecer(raiz: ET.Element) -> None:
         nfe_elem = _achar(raiz, "NFe")
@@ -105,12 +185,40 @@ def nfce_cupom(*, tp_amb: str = "1", com_protocolo: bool = True) -> bytes:
         dest = _achar(inf, "dest")
         for filho in list(dest):
             dest.remove(filho)
-        _filho(dest, "CPF", CPF_CONSUMIDOR)
-        suplemento = _filho(nfe_elem, "infNFeSupl")
-        _filho(
-            suplemento, "qrCode", f"{URL_CONSULTA_NFCE}/qrcode?p={chave}|2|{tp_amb}|1|HASHSINTETICO"
-        )
-        _filho(suplemento, "urlChave", URL_CONSULTA_NFCE)
+        if consumidor == "cpf":
+            _filho(dest, "CPF", CPF_CONSUMIDOR)
+        elif consumidor == "cnpj":
+            _filho(dest, "CNPJ", CNPJ_TRANSPORTADORA)
+        elif consumidor == "estrangeiro":
+            _filho(dest, "idEstrangeiro", "PASSAPORTE-123")
+        _definir(_achar(inf, "ide"), "tpEmis", tp_emis)
+        if extras:
+            _filho(dest, "xNome", "Consumidor Exemplo")
+            endereco = _filho(dest, "enderDest")
+            _filho(endereco, "xLgr", "Rua Entrega")
+            _filho(endereco, "nro", "9")
+            _filho(endereco, "xBairro", "Centro")
+            _filho(endereco, "xMun", "Sao Paulo")
+            _filho(endereco, "UF", "SP")
+            totais = _achar(inf, "total", "ICMSTot")
+            _definir(totais, "vFrete", "2.00")
+            _definir(totais, "vDesc", "1.00")
+            pagamento = _achar(inf, "pag")
+            segundo = _filho(pagamento, "detPag")
+            _filho(segundo, "tPag", "17")
+            _filho(segundo, "vPag", "50.00")
+            _filho(pagamento, "vTroco", "0.20")
+            _filho(_filho(inf, "infAdic"), "infAdFisco", "Mensagem fiscal da UF")
+        if com_qr or com_url:
+            suplemento = _filho(nfe_elem, "infNFeSupl")
+            if com_qr:
+                _filho(
+                    suplemento,
+                    "qrCode",
+                    f"{URL_CONSULTA_NFCE}/qrcode?p={chave}|2|{tp_amb}|1|HASHSINTETICO",
+                )
+            if com_url:
+                _filho(suplemento, "urlChave", URL_CONSULTA_NFCE)
 
     return transformar(
         nfe(
@@ -127,17 +235,30 @@ def nfce_cupom(*, tp_amb: str = "1", com_protocolo: bool = True) -> bytes:
 # ----------------------------------------------------------------------
 # CT-e (DACTE)
 # ----------------------------------------------------------------------
-def _chave(modelo: str, numero: int, cnpj: str) -> str:
-    return montar_chave(
-        c_uf="35",
-        aamm="2501",
-        cnpj=cnpj,
-        modelo=modelo,
-        serie="1",
-        numero=str(numero),
-        tp_emis="1",
-        c_nf=f"{numero:08d}",
-    )
+ICMS_CTE = {
+    "ICMS20": [
+        ("CST", "20"),
+        ("pRedBC", "10.00"),
+        ("vBC", "1350.00"),
+        ("pICMS", "12.00"),
+        ("vICMS", "162.00"),
+    ],
+    "ICMS45": [("CST", "40")],
+    "ICMS60": [
+        ("CST", "60"),
+        ("vBCSTRet", "1500.00"),
+        ("vICMSSTRet", "180.00"),
+        ("pICMSSTRet", "12.00"),
+    ],
+    "ICMSOutraUF": [
+        ("CST", "90"),
+        ("pRedBCOutraUF", "5.00"),
+        ("vBCOutraUF", "1425.00"),
+        ("pICMSOutraUF", "7.00"),
+        ("vICMSOutraUF", "99.75"),
+    ],
+    "ICMSSN": [("indSN", "1")],
+}
 
 
 def cte_dacte(
@@ -147,10 +268,14 @@ def cte_dacte(
     toma3: str | None = "3",
     toma4: bool = False,
     chaves_nfe: int = 1,
+    icms: str | None = "ICMS00",
+    com_exped_receb: bool = True,
 ) -> bytes:
     """CT-e com tomador. `toma3` é o código `toma` (0 rem, 1 exped, 2 receb, 3 dest).
 
-    `chaves_nfe` acima de 1 acrescenta NF-e transportadas, de chaves válidas e distintas.
+    `chaves_nfe` acima de 1 acrescenta NF-e transportadas, de chaves válidas e distintas. `icms`
+    é o grupo de tributação (`ICMS00`, `ICMS20`, `ICMS45`, `ICMS60`, `ICMSOutraUF`, `ICMSSN`) ou
+    `None` para CT-e sem o grupo `imp`.
     """
 
     def enriquecer(raiz: ET.Element) -> None:
@@ -165,13 +290,35 @@ def cte_dacte(
             _filho(tomador, "xNome", "Tomador Quatro Exemplo")
         elif toma3 is not None:
             _filho(_filho(ide, "toma3"), "toma", toma3)
+        if com_exped_receb:
+            for grupo, grupo_endereco, nome in (
+                ("exped", "enderExped", "Expedidor Exemplo"),
+                ("receb", "enderReceb", "Recebedor Exemplo"),
+            ):
+                pessoa = _filho(inf, grupo)
+                _filho(pessoa, "CNPJ", CNPJ_DESTINATARIO)
+                _filho(pessoa, "xNome", nome)
+                endereco = _filho(pessoa, grupo_endereco)
+                _filho(endereco, "xLgr", "Rua Terminal")
+                _filho(endereco, "nro", "7")
+                _filho(endereco, "xMun", "Santos")
+                _filho(endereco, "UF", "SP")
+        imposto = _achar(inf, "imp")
+        grupo_icms = _achar(imposto, "ICMS")
+        if icms != "ICMS00":
+            for filho in list(grupo_icms):
+                grupo_icms.remove(filho)
+        if icms is None:
+            imposto.remove(grupo_icms)
+        elif icms != "ICMS00":
+            variante = _filho(grupo_icms, icms)
+            for campo, valor in ICMS_CTE[icms]:
+                _filho(variante, campo, valor)
         documentos = _achar(inf, "infCTeNorm", "infDoc")
         for numero in range(1000, 1000 + chaves_nfe - 1):
             _filho(_filho(documentos, "infNFe"), "chave", _chave("55", numero, CNPJ_DESTINATARIO))
         suplemento = _filho(_achar(raiz, "CTe"), "infCTeSupl")
-        _filho(
-            suplemento, "qrCodCTe", "https://www.exemplo.fazenda.gov.br/cte/qrcode?chCTe=SINTETICO"
-        )
+        _filho(suplemento, "qrCodCTe", QR_CTE)
 
     return transformar(cte(com_protocolo=com_protocolo), enriquecer)
 
@@ -179,10 +326,18 @@ def cte_dacte(
 # ----------------------------------------------------------------------
 # MDF-e (DAMDFE)
 # ----------------------------------------------------------------------
-def mdfe_damdfe(*, tp_amb: str = "1", com_protocolo: bool = True, chaves_cte: int = 1) -> bytes:
+def mdfe_damdfe(
+    *,
+    tp_amb: str = "1",
+    com_protocolo: bool = True,
+    chaves_cte: int = 1,
+    chaves_nfe: int = 0,
+    condutores: int = 1,
+) -> bytes:
     """MDF-e rodoviário no leiaute 3.00b: `infANTT/RNTRC` e `veicTracao` com condutor.
 
-    `chaves_cte` acima de 1 vincula mais CT-e, de chaves válidas e distintas.
+    `chaves_cte` acima de 1 vincula mais CT-e e `chaves_nfe` vincula NF-e, de chaves válidas e
+    distintas; `condutores` é o número de condutores do veículo de tração.
     """
 
     def enriquecer(raiz: ET.Element) -> None:
@@ -200,15 +355,17 @@ def mdfe_damdfe(*, tp_amb: str = "1", com_protocolo: bool = True, chaves_cte: in
         _filho(veiculo, "tara", legado["tara"])
         _filho(veiculo, "capKG", legado["capKG"])
         _filho(veiculo, "capM3", legado["capM3"])
-        condutor = _filho(veiculo, "condutor")
-        _filho(condutor, "xNome", "Condutor Exemplo")
-        _filho(condutor, "CPF", CPF_CONSUMIDOR)
+        for numero in range(condutores):
+            condutor = _filho(veiculo, "condutor")
+            nome_condutor = "Condutor Exemplo" if numero == 0 else f"Condutor {numero + 1}"
+            _filho(condutor, "xNome", nome_condutor)
+            _filho(condutor, "CPF", CPF_CONSUMIDOR)
+        municipio = _achar(inf, "infDoc", "infMunDescarga")
+        for numero in range(chaves_nfe):
+            chave_nfe = _chave("55", 3000 + numero, CNPJ_DESTINATARIO)
+            _filho(_filho(municipio, "infNFe"), "chNFe", chave_nfe)
         suplemento = _filho(_achar(raiz, "MDFe"), "infMDFeSupl")
-        _filho(
-            suplemento,
-            "qrCodMDFe",
-            "https://www.exemplo.fazenda.gov.br/mdfe/qrcode?chMDFe=SINTETICO",
-        )
+        _filho(suplemento, "qrCodMDFe", QR_MDFE)
 
     chaves = None
     if chaves_cte > 1:
