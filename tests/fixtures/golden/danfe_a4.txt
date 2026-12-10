@@ -1,0 +1,96 @@
+=== página 1 ===
+DANFE
+DOCUMENTO AUXILIAR DA NOTA FISCAL ELETRÔNICA
+O XML autorizado prevalece sobre este impresso
+NF-e 123 Série 1 Modelo 55
+Operação 1-SAÍDA
+FOLHA 01/03
+Emissão 15/01/2025 10:30
+CHAVE DE ACESSO 3525 0111 2223 3300 0181 5500 1000 0001 2311 2345 6782 PROTOCOLO DE AUTORIZAÇÃO DE USO
+135250000000001 15/01/2025 10:31:00
+Consulta de autenticidade no portal nacional da NF-e www.nfe.fazenda.gov.br/portal ou no site da Sefaz Autorizadora
+EMITENTE
+NOME/RAZÃO SOCIAL Empresa Exemplo LTDA
+CNPJ/CPF 11.222.333/0001-81
+INSCRIÇÃO ESTADUAL 111111111111
+INSCRIÇÃO ESTADUAL ST 444444444444
+ENDEREÇO Rua Exemplo, 100, Centro
+MUNICÍPIO/UF Sao Paulo/SP CEP 01001-000
+TELEFONE 1133334444
+DESTINATÁRIO / REMETENTE
+NOME/RAZÃO SOCIAL Cliente Exemplo SA
+CNPJ/CPF 11.222.333/0001-81
+INSCRIÇÃO ESTADUAL 222222222222
+ENDEREÇO Rua Exemplo, 100, Centro
+MUNICÍPIO/UF Sao Paulo/SP CEP 01001-000
+TELEFONE 2144445555
+NATUREZA DA OPERAÇÃO Venda de mercadoria
+FATURA / DUPLICATAS
+FATURA Nº 001; valor original 2.000,00; desconto 0,00; valor líquido 2.000,00
+DUPLICATAS 001 15/02/2025 1.000,00; 002 15/03/2025 1.000,00
+CÁLCULO DO IMPOSTO
+BASE ICMS 2.000,00
+VALOR ICMS 360,00
+BASE ICMS ST 0,00
+VALOR ICMS ST 0,00
+VALOR PRODUTOS 2.000,00
+VALOR FRETE 0,00
+Gerado localmente por open_notas_br. Leiaute [A VALIDAR] contra o MOC vigente; o XML autorizado prevalece.
+=== página 2 ===
+DANFE
+DOCUMENTO AUXILIAR DA NOTA FISCAL ELETRÔNICA
+O XML autorizado prevalece sobre este impresso
+NF-e 123 Série 1 Modelo 55
+Operação 1-SAÍDA
+FOLHA 02/03
+Emissão 15/01/2025 10:30
+CHAVE DE ACESSO 3525 0111 2223 3300 0181 5500 1000 0001 2311 2345 6782 PROTOCOLO DE AUTORIZAÇÃO DE USO
+135250000000001 15/01/2025 10:31:00
+Consulta de autenticidade no portal nacional da NF-e www.nfe.fazenda.gov.br/portal ou no site da Sefaz Autorizadora
+Empresa Exemplo LTDA
+CNPJ/CPF 11.222.333/0001-81 IE 111111111111 IE ST 444444444444 NATUREZA DA OPERAÇÃO Venda de mercadoria
+CÁLCULO DO IMPOSTO (continuação)
+VALOR SEGURO 0,00
+DESCONTO 0,00
+OUTRAS DESPESAS 0,00
+VALOR IPI 0,00
+VALOR TOTAL DA NOTA 2.000,00
+TRANSPORTADOR / VOLUMES TRANSPORTADOS
+NOME/RAZÃO SOCIAL Transportes Exemplo LTDA
+CNPJ/CPF 11.222.333/0001-81
+INSCRIÇÃO ESTADUAL 333333333333
+ENDEREÇO Rodovia Exemplo km 10
+MUNICÍPIO/UF Campinas/SP
+MODALIDADE DO FRETE 1-Contratação do Frete por conta do Destinatário (FOB)
+CÓDIGO ANTT 12345678
+PLACA DO VEÍCULO ABC1D23 SP
+VOLUMES 2 Caixa marca EXEMPLO numeração A-1 peso líq. 10.500 kg peso bruto 11.250 kg
+CÓDIGO DESCRIÇÃO NCM CST/CSOSN CFOP UN QTD V. UNIT V. TOTAL B.CÁLC. ICMS VALOR ICMS ALÍQ. ICMS
+1 Produto 1
+Garantia de 12 meses, lote 77
+94036000 000 5102 UN 10.0000 100,00 1.000,00 1.000,00 180,00 18,00
+2 Produto 2
+Garantia de 12 meses, lote 77
+94036000 000 5102 UN 10.0000 100,00 1.000,00 1.000,00 180,00 18,00
+CÁLCULO DO ISSQN
+INSCRIÇÃO MUNICIPAL 55555
+VALOR TOTAL DOS SERVIÇOS 300,00
+BASE DE CÁLCULO DO ISSQN 300,00
+VALOR DO ISSQN 15,00
+Gerado localmente por open_notas_br. Leiaute [A VALIDAR] contra o MOC vigente; o XML autorizado prevalece.
+=== página 3 ===
+DANFE
+DOCUMENTO AUXILIAR DA NOTA FISCAL ELETRÔNICA
+O XML autorizado prevalece sobre este impresso
+NF-e 123 Série 1 Modelo 55
+Operação 1-SAÍDA
+FOLHA 03/03
+Emissão 15/01/2025 10:30
+CHAVE DE ACESSO 3525 0111 2223 3300 0181 5500 1000 0001 2311 2345 6782 PROTOCOLO DE AUTORIZAÇÃO DE USO
+135250000000001 15/01/2025 10:31:00
+Consulta de autenticidade no portal nacional da NF-e www.nfe.fazenda.gov.br/portal ou no site da Sefaz Autorizadora
+Empresa Exemplo LTDA
+CNPJ/CPF 11.222.333/0001-81 IE 111111111111 IE ST 444444444444 NATUREZA DA OPERAÇÃO Venda de mercadoria
+DADOS ADICIONAIS
+INFORMAÇÕES COMPLEMENTARES Mercadoria sujeita a regime especial Pedido 4567 - entregar no periodo da manha
+Gerado localmente por open_notas_br. Leiaute [A VALIDAR] contra o MOC vigente; o XML autorizado prevalece.

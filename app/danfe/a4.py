@@ -2,13 +2,19 @@
 
 Cobre os blocos que a representação impressa precisa para conferência:
 
-1. Emitente (identificação, endereço, IE)
+1. Emitente (identificação, endereço, IE, IE do substituto tributário, telefone)
 2. Destinatário/remetente
-3. Fatura/duplicatas
+3. Fatura/duplicatas (quando a NF-e tem `cobr`)
 4. Cálculo do imposto
-5. Transportador e volumes
-6. Dados dos produtos/serviços (itens)
-7. Dados adicionais
+5. Transportador, veículo e volumes
+6. Dados dos produtos/serviços (itens), com as colunas que o MOC 7.0 Anexo II item 3.1.7 não
+   deixa suprimir: código, descrição, NCM, CST/CSOSN, CFOP, unidade, quantidade, valor unitário,
+   valor total, base de cálculo, valor e alíquota do ICMS
+7. Cálculo do ISSQN (quando a NF-e tem `ISSQNtot`)
+8. Dados adicionais (`infAdFisco` e `infCpl`)
+
+Paginação (Anexo II itens 3.5 e 3.10.2): o que não cabe numa folha continua na seguinte, com o
+cabeçalho repetido, "FOLHA n/N" e o cabeçalho do quadro de produtos; nenhum item é cortado.
 
 Não implementa: modais específicos (combustível, medicamento, veículos), código
 de barras do protocolo em Code128 do padrão oficial, nem as marcas d'água do
@@ -25,19 +31,23 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
-from io import BytesIO
 
 from reportlab.graphics.barcode import code128
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.units import mm
+from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
 
+from app.danfe.comum import (
+    ZONA_AVISO_PAISAGEM,
+    avisos_sem_valor_fiscal,
+    chave_em_blocos,
+    data_hora_completa,
+    desenhar_avisos,
+    protocolo_com_data,
+)
+from app.danfe.pagina import CINZA, ESCURO, LINHA, ROTULO, Folhas, duas_passadas
 from notasbr.xml_util import local, parse_seguro, texto
-
-ESCURO = colors.HexColor("#111111")
-CINZA = colors.HexColor("#e6e6e6")
-LINHA = colors.HexColor("#888888")
 
 
 @dataclass(slots=True)
@@ -50,12 +60,19 @@ class ItemNfe:
     quantidade: str = ""
     valor_unitario: str = ""
     valor_total: str = ""
+    cst: str = ""
+    base_icms: str = ""
+    valor_icms: str = ""
+    aliquota_icms: str = ""
+    informacoes_adicionais: str = ""
 
 
 @dataclass(slots=True)
 class DadosDanfeA4:
     chave: str = ""
     protocolo: str = ""
+    status: str = ""
+    data_autorizacao: str = ""
     numero: str = ""
     serie: str = ""
     modelo: str = ""
@@ -69,6 +86,7 @@ class DadosDanfeA4:
     emitente_nome: str = ""
     emitente_documento: str = ""
     emitente_ie: str = ""
+    emitente_ie_st: str = ""
     emitente_endereco: str = ""
     emitente_municipio_uf: str = ""
     emitente_cep: str = ""
@@ -100,7 +118,18 @@ class DadosDanfeA4:
     transportador_endereco: str = ""
     transportador_municipio_uf: str = ""
     modalidade_frete: str = ""
+    veiculo_antt: str = ""
+    veiculo_placa: str = ""
+    veiculo_uf: str = ""
     volumes: list[dict[str, str]] = field(default_factory=list)
+
+    fatura: str = ""
+    duplicatas: list[str] = field(default_factory=list)
+
+    issqn_inscricao_municipal: str = ""
+    issqn_valor_servicos: str = ""
+    issqn_base: str = ""
+    issqn_valor: str = ""
 
     informacoes_adicionais: str = ""
     itens: list[ItemNfe] = field(default_factory=list)
@@ -170,6 +199,78 @@ def _endereco(raiz, prefixo: str) -> tuple[str, str, str]:
     return ", ".join(partes), municipio_uf, cep
 
 
+def _preencher_icms(item: ItemNfe, det) -> None:
+    """CST/CSOSN, base, valor e alíquota do ICMS do item (N11 a N17), de qualquer `ICMSxx`.
+
+    A origem (`orig`) vem antes do CST na coluna, como no leiaute do DANFE (item 3.1.7 do Anexo II).
+    """
+    grupo = next(
+        (g for e in det.iter() if local(e.tag) == "ICMS" for g in e),
+        None,
+    )
+    if grupo is None:
+        return
+    situacao = _procurar(grupo, "CST") or _procurar(grupo, "CSOSN")
+    item.cst = f"{_procurar(grupo, 'orig')}{situacao}"
+    item.base_icms = _moeda(_procurar(grupo, "vBC"))
+    item.valor_icms = _moeda(_procurar(grupo, "vICMS"))
+    item.aliquota_icms = _moeda(_procurar(grupo, "pICMS"))
+
+
+def _fatura(raiz) -> str:
+    """Fatura da cobrança (`cobr/fat`): número, valor original, desconto e valor líquido."""
+    partes = []
+    for rotulo, campo in (
+        ("Nº", "nFat"),
+        ("valor original", "vOrig"),
+        ("desconto", "vDesc"),
+        ("valor líquido", "vLiq"),
+    ):
+        valor = _procurar(raiz, f"NFe/infNFe/cobr/fat/{campo}")
+        if valor:
+            partes.append(f"{rotulo} {valor if campo == 'nFat' else _moeda(valor)}")
+    return "; ".join(partes)
+
+
+def _duplicatas(raiz) -> list[str]:
+    """Duplicatas (`cobr/dup`): número, vencimento e valor, na ordem do XML."""
+    duplicatas = []
+    for elemento in raiz.iter():
+        if local(elemento.tag) != "dup":
+            continue
+        vencimento = _procurar(elemento, "dVenc")
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", vencimento):
+            vencimento = f"{vencimento[8:]}/{vencimento[5:7]}/{vencimento[:4]}"
+        duplicatas.append(
+            " ".join(
+                filter(
+                    None,
+                    [
+                        _procurar(elemento, "nDup"),
+                        vencimento,
+                        _moeda(_procurar(elemento, "vDup")),
+                    ],
+                )
+            )
+        )
+    return duplicatas
+
+
+def _informacoes_complementares(raiz) -> str:
+    """`infAdFisco` e `infCpl` (item 3.1.8) e o ICMS desonerado, que o item 3.10.5 manda copiar."""
+    partes = [
+        _procurar(raiz, "NFe/infNFe/infAdic/infAdFisco"),
+        _procurar(raiz, "NFe/infNFe/infAdic/infCpl"),
+    ]
+    desonerado = _procurar(raiz, "NFe/infNFe/total/ICMSTot/vICMSDeson")
+    try:
+        if Decimal(desonerado) > 0:
+            partes.append(f"Valor do ICMS desonerado: {_moeda(desonerado)}")
+    except InvalidOperation:
+        pass
+    return " ".join(filter(None, partes))
+
+
 MODALIDADES_FRETE = {
     "0": "0-Contratação do Frete por conta do Remetente (CIF)",
     "1": "1-Contratação do Frete por conta do Destinatário (FOB)",
@@ -198,8 +299,15 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
     destinatario_endereco, destinatario_municipio_uf, destinatario_cep = _endereco(
         raiz, "NFe/infNFe/dest/enderDest"
     )
-    transportador_endereco, transportador_municipio_uf, _ = _endereco(
-        raiz, "NFe/infNFe/transp/transporta/enderTransporta"
+    # No leiaute 4.00 a transportadora traz `xEnder`, `xMun` e `UF` direto em `transporta`
+    # (X03-X10); não existe grupo `enderTransporta`.
+    transportador_endereco = _procurar(raiz, "NFe/infNFe/transp/transporta/xEnder")
+    transportador_municipio = _procurar(raiz, "NFe/infNFe/transp/transporta/xMun")
+    transportador_uf = _procurar(raiz, "NFe/infNFe/transp/transporta/UF")
+    transportador_municipio_uf = (
+        f"{transportador_municipio}/{transportador_uf}"
+        if transportador_municipio or transportador_uf
+        else ""
     )
 
     modalidade = _procurar(raiz, "NFe/infNFe/transp/modFrete")
@@ -207,6 +315,8 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
     nota = DadosDanfeA4(
         chave=chave,
         protocolo=_procurar(raiz, "protNFe/infProt/nProt"),
+        status=_procurar(raiz, "protNFe/infProt/cStat"),
+        data_autorizacao=data_hora_completa(_procurar(raiz, "protNFe/infProt/dhRecbto")),
         numero=_procurar(raiz, "NFe/infNFe/ide/nNF"),
         serie=_procurar(raiz, "NFe/infNFe/ide/serie"),
         modelo=_procurar(raiz, "NFe/infNFe/ide/mod"),
@@ -223,6 +333,7 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
             _procurar(raiz, "NFe/infNFe/emit/CNPJ") or _procurar(raiz, "NFe/infNFe/emit/CPF")
         ),
         emitente_ie=_procurar(raiz, "NFe/infNFe/emit/IE"),
+        emitente_ie_st=_procurar(raiz, "NFe/infNFe/emit/IEST"),
         emitente_endereco=emitente_endereco,
         emitente_municipio_uf=emitente_municipio_uf,
         emitente_cep=emitente_cep,
@@ -256,8 +367,17 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
         transportador_endereco=transportador_endereco,
         transportador_municipio_uf=transportador_municipio_uf,
         modalidade_frete=MODALIDADES_FRETE.get(modalidade, modalidade),
-        informacoes_adicionais=_procurar(raiz, "NFe/infNFe/infAdic/infCpl"),
+        veiculo_antt=_procurar(raiz, "NFe/infNFe/transp/veicTransp/RNTC"),
+        veiculo_placa=_procurar(raiz, "NFe/infNFe/transp/veicTransp/placa"),
+        veiculo_uf=_procurar(raiz, "NFe/infNFe/transp/veicTransp/UF"),
+        fatura=_fatura(raiz),
+        issqn_inscricao_municipal=_procurar(raiz, "NFe/infNFe/emit/IM"),
+        issqn_valor_servicos=_moeda(_procurar(raiz, "NFe/infNFe/total/ISSQNtot/vServ")),
+        issqn_base=_moeda(_procurar(raiz, "NFe/infNFe/total/ISSQNtot/vBC")),
+        issqn_valor=_moeda(_procurar(raiz, "NFe/infNFe/total/ISSQNtot/vISS")),
+        informacoes_adicionais=_informacoes_complementares(raiz),
     )
+    nota.duplicatas = _duplicatas(raiz)
 
     # Itens
     for det in raiz.iter():
@@ -272,7 +392,9 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
             quantidade=_procurar(det, "prod/qCom"),
             valor_unitario=_moeda(_procurar(det, "prod/vUnCom")),
             valor_total=_moeda(_procurar(det, "prod/vProd")),
+            informacoes_adicionais=_procurar(det, "infAdProd"),
         )
+        _preencher_icms(item, det)
         nota.itens.append(item)
 
     # Volumes
@@ -286,6 +408,7 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
                 "marca": _procurar(vol, "marca"),
                 "peso_liquido": _procurar(vol, "pesoL"),
                 "peso_bruto": _procurar(vol, "pesoB"),
+                "numeracao": _procurar(vol, "nVol"),
             }
         )
 
@@ -301,141 +424,213 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
     return nota
 
 
-class _Desenho:
-    def __init__(self, pdf: canvas.Canvas) -> None:
-        self.pdf = pdf
-        self.largura, self.altura = landscape(A4)
-        self.margem = 8 * mm
-        self.y = self.altura - self.margem
+#: MOC 7.0 Anexo II, item 3.7: "Todos os caracteres deverão estar impressos na fonte Times New
+#: Roman ou na fonte Courier New". `Times-Roman` e `Times-Bold` são as fontes-base do PDF (não
+#: precisam de arquivo de fonte) equivalentes à Times New Roman.
+NORMAL = "Times-Roman"
+NEGRITO = "Times-Bold"
 
-    def bloco(self, titulo: str, linhas: list[tuple[str, str]], altura: float) -> None:
-        util = self.largura - 2 * self.margem
-        self.pdf.setFillColor(CINZA)
-        self.pdf.rect(self.margem, self.y - 4.4 * mm, util, 4.8 * mm, fill=1, stroke=0)
-        self.pdf.setFillColor(ESCURO)
-        self.pdf.setFont("Helvetica-Bold", 7)
-        self.pdf.drawString(self.margem + 1.5 * mm, self.y - 3.2 * mm, titulo)
-        self.y -= 6 * mm
+TEXTO_AUTENTICIDADE = (
+    "Consulta de autenticidade no portal nacional da NF-e www.nfe.fazenda.gov.br/portal "
+    "ou no site da Sefaz Autorizadora"
+)
 
-        topo = self.y + 2 * mm
-        for rotulo, valor in linhas:
-            if not valor:
-                continue
-            self.pdf.setFont("Helvetica", 6)
-            self.pdf.setFillColor(colors.HexColor("#555555"))
-            self.pdf.drawString(self.margem + 1.5 * mm, self.y, rotulo)
-            self.pdf.setFont("Helvetica-Bold", 7.2)
-            self.pdf.setFillColor(ESCURO)
-            self.pdf.drawString(self.margem + 30 * mm, self.y, valor[:150])
-            self.y -= 3.6 * mm
-        self.pdf.setStrokeColor(LINHA)
-        self.pdf.rect(self.margem, topo - altura * mm + 2 * mm, util, altura * mm, fill=0, stroke=1)
-        self.y -= 3 * mm
-
-    def tabela_itens(self, itens: list[ItemNfe]) -> None:
-        util = self.largura - 2 * self.margem
-        colunas = [
-            ("CÓDIGO", 24, "codigo"),
-            ("DESCRIÇÃO", 88, "descricao"),
-            ("NCM", 20, "ncm"),
-            ("CFOP", 14, "cfop"),
-            ("UN", 12, "unidade"),
-            ("QTD", 18, "quantidade"),
-            ("V. UNIT", 22, "valor_unitario"),
-            ("V. TOTAL", 24, "valor_total"),
-        ]
-        self.pdf.setFillColor(CINZA)
-        self.pdf.rect(self.margem, self.y - 4.4 * mm, util, 4.8 * mm, fill=1, stroke=0)
-        self.pdf.setFillColor(ESCURO)
-        self.pdf.setFont("Helvetica-Bold", 6.5)
-        x = self.margem + 1.5 * mm
-        for rotulo, largura, _ in colunas:
-            self.pdf.drawString(x, self.y - 3.2 * mm, rotulo)
-            x += largura * mm
-        self.y -= 6 * mm
-
-        self.pdf.setFont("Helvetica", 6.8)
-        for item in itens[:14]:
-            x = self.margem + 1.5 * mm
-            for _, largura, campo in colunas:
-                valor = getattr(item, campo)
-                limite = int(largura * 1.6)
-                self.pdf.drawString(x, self.y, str(valor)[:limite])
-                x += largura * mm
-            self.y -= 3.4 * mm
-        if len(itens) > 14:
-            self.pdf.setFont("Helvetica-Oblique", 6.5)
-            self.pdf.drawString(
-                self.margem + 1.5 * mm,
-                self.y,
-                f"... mais {len(itens) - 14} item(ns) — continuação em outra folha",
-            )
-            self.y -= 3.4 * mm
+#: (rótulo, largura em mm, campo). Ordem e conjunto do item 3.1.7 do Anexo II; as colunas opcionais
+#: (desconto, ICMS ST, IPI) o manual deixa suprimir. Somam 277 mm dos 281 mm úteis da folha.
+COLUNAS = [
+    ("CÓDIGO", 22, "codigo"),
+    ("DESCRIÇÃO", 96, "descricao"),
+    ("NCM", 16, "ncm"),
+    ("CST/CSOSN", 17, "cst"),
+    ("CFOP", 11, "cfop"),
+    ("UN", 9, "unidade"),
+    ("QTD", 16, "quantidade"),
+    ("V. UNIT", 18, "valor_unitario"),
+    ("V. TOTAL", 20, "valor_total"),
+    ("B.CÁLC. ICMS", 20, "base_icms"),
+    ("VALOR ICMS", 18, "valor_icms"),
+    ("ALÍQ. ICMS", 14, "aliquota_icms"),
+]
+ALTURA_ITEM = 3.4 * mm
 
 
-def gerar_danfe_a4(dados: DadosDanfeA4) -> bytes:
-    """Gera o DANFE A4 (paisagem) em PDF."""
-    buffer = BytesIO()
-    pdf = canvas.Canvas(buffer, pagesize=landscape(A4))
-    pdf.setTitle(f"DANFE {dados.chave}")
-
-    desenho = _Desenho(pdf)
-
-    # Cabeçalho
-    pdf.setFont("Helvetica-Bold", 12)
+def _cabecalho(f: Folhas, dados: DadosDanfeA4) -> float:
+    """Cabeçalho repetido em cada folha (item 3.5) com os corpos mínimos do item 3.7.4."""
+    pdf, margem = f.pdf, f.margem
+    y = f.altura - margem
+    direita = f.largura - margem
+    pdf.setFont(NEGRITO, 12)  # "DANFE": negrito, no mínimo 12 pt
     pdf.setFillColor(ESCURO)
-    pdf.drawString(desenho.margem, desenho.y, "DANFE")
-    pdf.setFont("Helvetica", 6.6)
+    pdf.drawString(margem, y, "DANFE")
+    pdf.setFont(NEGRITO, 8)  # identificação do documento: no mínimo 8 pt
+    pdf.drawString(margem, y - 4.5 * mm, "DOCUMENTO AUXILIAR DA NOTA FISCAL ELETRÔNICA")
+    pdf.setFont(NORMAL, 8)
+    pdf.drawString(margem, y - 8.5 * mm, "O XML autorizado prevalece sobre este impresso")
+    # Número, série, operação e folha: negrito, no mínimo 10 pt.
+    pdf.setFont(NEGRITO, 10)
+    pdf.drawRightString(
+        direita, y, f"NF-e {dados.numero}  Série {dados.serie}  Modelo {dados.modelo}"
+    )
+    pdf.drawRightString(direita, y - 4.5 * mm, f"Operação {dados.operacao}")
+    pdf.drawRightString(direita, y - 9 * mm, f"FOLHA {f.folha:02d}/{f.total:02d}")
+    pdf.setFont(NORMAL, 8)
+    pdf.drawRightString(direita, y - 13 * mm, f"Emissão {dados.emissao}")
+    # Homologação, documento sem protocolo ou com uso não autorizado: marca de "sem valor fiscal".
+    desenhar_avisos(
+        pdf,
+        avisos_sem_valor_fiscal(
+            "nfe",
+            dados.ambiente,
+            dados.protocolo,
+            tipo_emissao=dados.tipo_emissao,
+            status=dados.status,
+        ),
+        x_inicio=ZONA_AVISO_PAISAGEM[0],
+        x_fim=ZONA_AVISO_PAISAGEM[1],
+        y=y,
+        tamanho_maximo=10,
+        fonte=NEGRITO,
+    )
+    y -= 17 * mm
+
+    pdf.setFont(NORMAL, 6)
+    pdf.setFillColor(ROTULO)
+    pdf.drawString(margem, y, "CHAVE DE ACESSO")
+    pdf.setFont(NEGRITO, 10)  # chave: negrito (item 3.7.5)
+    pdf.setFillColor(ESCURO)
+    pdf.drawString(margem + 22 * mm, y, chave_em_blocos(dados.chave) or "—")
+    pdf.setFont(NORMAL, 6)
+    pdf.setFillColor(ROTULO)
+    pdf.drawString(margem + 150 * mm, y, "PROTOCOLO DE AUTORIZAÇÃO DE USO")
+    pdf.setFont(NEGRITO, 10)
+    pdf.setFillColor(ESCURO)
     pdf.drawString(
-        desenho.margem,
-        desenho.y - 4 * mm,
-        "Documento Auxiliar da Nota Fiscal Eletrônica — o XML autorizado prevalece sobre este impresso",
+        margem + 150 * mm,
+        y - 4 * mm,
+        protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "—",
     )
-    pdf.setFont("Helvetica-Bold", 8)
-    pdf.drawRightString(
-        desenho.largura - desenho.margem,
-        desenho.y,
-        f"NF-e {dados.numero}  Série {dados.serie}  Modelo {dados.modelo}",
-    )
-    pdf.setFont("Helvetica", 7)
-    pdf.drawRightString(
-        desenho.largura - desenho.margem,
-        desenho.y - 4 * mm,
-        f"Operação {dados.operacao}   Emissão {dados.emissao}",
-    )
-    desenho.y -= 9 * mm
-
-    # Chave + protocolo
-    pdf.setFont("Helvetica", 6.2)
-    pdf.setFillColor(colors.HexColor("#555555"))
-    pdf.drawString(desenho.margem, desenho.y, "CHAVE DE ACESSO")
-    pdf.setFont("Helvetica-Bold", 7)
-    pdf.setFillColor(ESCURO)
-    pdf.drawString(desenho.margem + 26 * mm, desenho.y, dados.chave or "—")
-    pdf.setFont("Helvetica", 6.2)
-    pdf.setFillColor(colors.HexColor("#555555"))
-    pdf.drawString(desenho.margem + 150 * mm, desenho.y, "PROTOCOLO")
-    pdf.setFont("Helvetica-Bold", 7)
-    pdf.setFillColor(ESCURO)
-    pdf.drawString(desenho.margem + 170 * mm, desenho.y, dados.protocolo or "—")
-    desenho.y -= 4 * mm
+    y -= 4 * mm
     if dados.chave:
         barra = code128.Code128(dados.chave, barHeight=8 * mm, barWidth=0.42)
-        barra.drawOn(pdf, desenho.margem, desenho.y - 8 * mm)
-        desenho.y -= 10 * mm
+        barra.drawOn(pdf, margem, y - 8 * mm)
+        y -= 10 * mm
+    pdf.setFont(NORMAL, 10)
+    pdf.setFillColor(ESCURO)
+    pdf.drawString(margem, y - 1.5 * mm, TEXTO_AUTENTICIDADE)
+    y -= 6 * mm
 
-    desenho.bloco(
+    if f.folha > 1:
+        # Folhas adicionais repetem emitente, natureza da operação e inscrições (item 3.5).
+        pdf.setFont(NEGRITO, 12)
+        pdf.drawString(margem, y, dados.emitente_nome)
+        y -= 5 * mm
+        pdf.setFont(NEGRITO, 10)
+        identificacao = [
+            f"CNPJ/CPF {dados.emitente_documento}" if dados.emitente_documento else "",
+            f"IE {dados.emitente_ie}" if dados.emitente_ie else "",
+            f"IE ST {dados.emitente_ie_st}" if dados.emitente_ie_st else "",
+            f"NATUREZA DA OPERAÇÃO {dados.natureza}" if dados.natureza else "",
+        ]
+        for parte in simpleSplit("   ".join(filter(None, identificacao)), NEGRITO, 10, f.util):
+            pdf.drawString(margem, y, parte)
+            y -= 4.5 * mm
+        y -= 1 * mm
+    return y
+
+
+def _rodape(f: Folhas, dados: DadosDanfeA4) -> None:
+    pdf = f.pdf
+    pdf.setFont(NORMAL, 6)
+    pdf.setFillColor(colors.HexColor("#666666"))
+    pdf.drawString(
+        f.margem,
+        5 * mm,
+        "Gerado localmente por open_notas_br. Leiaute [A VALIDAR] contra o MOC vigente; "
+        "o XML autorizado prevalece.",
+    )
+    if dados.ausentes:
+        pdf.drawString(
+            f.margem,
+            2.5 * mm,
+            f"Campos não encontrados no XML: {', '.join(dados.ausentes)}",
+        )
+
+
+def _volume(volume: dict[str, str]) -> str:
+    return " ".join(
+        filter(
+            None,
+            [
+                f"{volume.get('quantidade') or ''} {volume.get('especie') or ''}".strip(),
+                f"marca {volume['marca']}" if volume.get("marca") else "",
+                f"numeração {volume['numeracao']}" if volume.get("numeracao") else "",
+                f"peso líq. {volume['peso_liquido']} kg" if volume.get("peso_liquido") else "",
+                f"peso bruto {volume['peso_bruto']} kg" if volume.get("peso_bruto") else "",
+            ],
+        )
+    )
+
+
+def _cabecalho_tabela(f: Folhas) -> None:
+    f.pdf.setFillColor(CINZA)
+    f.pdf.rect(f.margem, f.y - 4.4 * mm, f.util, 4.8 * mm, fill=1, stroke=0)
+    f.pdf.setFillColor(ESCURO)
+    f.pdf.setFont(NEGRITO, 6.5)
+    x = f.margem + 1.5 * mm
+    for rotulo, largura, _ in COLUNAS:
+        f.pdf.drawString(x, f.y - 3.2 * mm, rotulo)
+        x += largura * mm
+    f.y -= 6 * mm
+
+
+def _tabela_itens(f: Folhas, itens: list[ItemNfe]) -> None:
+    """Quadro de produtos: quebra o texto das células e continua em nova folha, com o cabeçalho."""
+    f.garantir(6 * mm + 2 * ALTURA_ITEM)
+    _cabecalho_tabela(f)
+    f.pdf.setFont(NORMAL, 6.8)
+    for item in itens:
+        celulas = []
+        for _, largura, campo in COLUNAS:
+            partes = simpleSplit(str(getattr(item, campo)), NORMAL, 6.8, (largura - 1.5) * mm)
+            if campo == "descricao":
+                partes += simpleSplit(
+                    item.informacoes_adicionais, NORMAL, 6.8, (largura - 1.5) * mm
+                )
+            celulas.append(partes or [""])
+        altura = max(len(partes) for partes in celulas) * ALTURA_ITEM + 1 * mm
+        if f.y - altura < f.limite_inferior:
+            f.nova_folha()
+            _cabecalho_tabela(f)
+        f.pdf.setFillColor(ESCURO)
+        f.pdf.setFont(NORMAL, 6.8)
+        x = f.margem + 1.5 * mm
+        for (_, largura, _campo), partes in zip(COLUNAS, celulas, strict=True):
+            for linha, parte in enumerate(partes):
+                f.pdf.drawString(x, f.y - linha * ALTURA_ITEM, parte)
+            x += largura * mm
+        f.y -= altura
+        f.pdf.setStrokeColor(LINHA)
+        f.pdf.setDash(0.6, 1.2)
+        f.pdf.line(f.margem, f.y + 2.2 * mm, f.margem + f.util, f.y + 2.2 * mm)
+        f.pdf.setDash()
+    f.y -= 2 * mm
+
+
+def _quadros(f: Folhas, dados: DadosDanfeA4) -> None:
+    f.bloco(
         "EMITENTE",
         [
             ("NOME/RAZÃO SOCIAL", dados.emitente_nome),
             ("CNPJ/CPF", dados.emitente_documento),
             ("INSCRIÇÃO ESTADUAL", dados.emitente_ie),
+            ("INSCRIÇÃO ESTADUAL ST", dados.emitente_ie_st),
             ("ENDEREÇO", dados.emitente_endereco),
             ("MUNICÍPIO/UF", f"{dados.emitente_municipio_uf}  CEP {dados.emitente_cep}".strip()),
+            ("TELEFONE", dados.emitente_telefone),
         ],
-        26,
+        tamanho_valor=12,  # item 3.7.6: razão social, no mínimo 12 pt; demais dados, 8 pt
     )
-    desenho.bloco(
+    f.bloco(
         "DESTINATÁRIO / REMETENTE",
         [
             ("NOME/RAZÃO SOCIAL", dados.destinatario_nome),
@@ -446,11 +641,17 @@ def gerar_danfe_a4(dados: DadosDanfeA4) -> bytes:
                 "MUNICÍPIO/UF",
                 f"{dados.destinatario_municipio_uf}  CEP {dados.destinatario_cep}".strip(),
             ),
+            ("TELEFONE", dados.destinatario_telefone),
+            ("DATA/HORA DA SAÍDA", dados.saida),
             ("NATUREZA DA OPERAÇÃO", dados.natureza),
         ],
-        30,
     )
-    desenho.bloco(
+    if dados.fatura or dados.duplicatas:
+        f.bloco(
+            "FATURA / DUPLICATAS",
+            [("FATURA", dados.fatura), ("DUPLICATAS", "; ".join(dados.duplicatas))],
+        )
+    f.bloco(
         "CÁLCULO DO IMPOSTO",
         [
             ("BASE ICMS", dados.base_icms),
@@ -465,9 +666,8 @@ def gerar_danfe_a4(dados: DadosDanfeA4) -> bytes:
             ("VALOR IPI", dados.valor_ipi),
             ("VALOR TOTAL DA NOTA", dados.valor_total),
         ],
-        44,
     )
-    desenho.bloco(
+    f.bloco(
         "TRANSPORTADOR / VOLUMES TRANSPORTADOS",
         [
             ("NOME/RAZÃO SOCIAL", dados.transportador_nome),
@@ -476,53 +676,51 @@ def gerar_danfe_a4(dados: DadosDanfeA4) -> bytes:
             ("ENDEREÇO", dados.transportador_endereco),
             ("MUNICÍPIO/UF", dados.transportador_municipio_uf),
             ("MODALIDADE DO FRETE", dados.modalidade_frete),
-            (
-                "VOLUMES",
-                "; ".join(
-                    " ".join(
-                        filter(
-                            None,
-                            [
-                                f"{v.get('quantidade') or ''} {v.get('especie') or ''}".strip(),
-                                f"marca {v['marca']}" if v.get("marca") else "",
-                                f"peso líq. {v['peso_liquido']} kg"
-                                if v.get("peso_liquido")
-                                else "",
-                                f"peso bruto {v['peso_bruto']} kg" if v.get("peso_bruto") else "",
-                            ],
-                        )
-                    )
-                    for v in dados.volumes
-                ),
-            ),
+            ("CÓDIGO ANTT", dados.veiculo_antt),
+            ("PLACA DO VEÍCULO", " ".join(filter(None, [dados.veiculo_placa, dados.veiculo_uf]))),
+            ("VOLUMES", "; ".join(_volume(volume) for volume in dados.volumes)),
         ],
-        34,
     )
-
-    desenho.tabela_itens(dados.itens)
-
+    _tabela_itens(f, dados.itens)
+    if (
+        dados.issqn_inscricao_municipal
+        or dados.issqn_valor_servicos
+        or dados.issqn_base
+        or dados.issqn_valor
+    ):
+        f.bloco(
+            "CÁLCULO DO ISSQN",
+            [
+                ("INSCRIÇÃO MUNICIPAL", dados.issqn_inscricao_municipal),
+                ("VALOR TOTAL DOS SERVIÇOS", dados.issqn_valor_servicos),
+                ("BASE DE CÁLCULO DO ISSQN", dados.issqn_base),
+                ("VALOR DO ISSQN", dados.issqn_valor),
+            ],
+            recuo=42,
+        )
     if dados.informacoes_adicionais:
-        desenho.bloco(
+        f.bloco(
             "DADOS ADICIONAIS",
             [("INFORMAÇÕES COMPLEMENTARES", dados.informacoes_adicionais)],
-            12,
+            recuo=42,
         )
 
-    pdf.setFont("Helvetica", 5.8)
-    pdf.setFillColor(colors.HexColor("#666666"))
-    pdf.drawString(
-        desenho.margem,
-        5 * mm,
-        "Gerado localmente por open_notas_br. Leiaute [A VALIDAR] contra o MOC vigente; "
-        "o XML autorizado prevalece.",
-    )
-    if dados.ausentes:
-        pdf.drawString(
-            desenho.margem,
-            2.5 * mm,
-            f"Campos não encontrados no XML: {', '.join(dados.ausentes)}",
-        )
 
-    pdf.showPage()
-    pdf.save()
-    return buffer.getvalue()
+def gerar_danfe_a4(dados: DadosDanfeA4) -> bytes:
+    """Gera o DANFE A4 (paisagem) em PDF, com quantas folhas forem necessárias."""
+
+    def desenhar(pdf: canvas.Canvas, total: int) -> int:
+        pdf.setTitle(f"DANFE {dados.chave}")
+        folhas = Folhas(
+            pdf,
+            total=total,
+            cabecalho=lambda f: _cabecalho(f, dados),
+            rodape=lambda f: _rodape(f, dados),
+            fonte=NORMAL,
+            fonte_negrito=NEGRITO,
+            tamanho_valor=10,  # item 3.7.9: demais campos, no mínimo 10 pt
+        )
+        _quadros(folhas, dados)
+        return folhas.fechar()
+
+    return duas_passadas(desenhar)

@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **204 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 33/193 células concluídas** (17.10%); 11 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 37/193 células concluídas** (19.17%); 11 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -22,8 +22,8 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | implementacao | `NOT_STARTED` | 125 |
 | validacao | `HOMOLOGATED` | 6 |
 | validacao | `NONE` | 137 |
-| validacao | `TESTED_INTEGRATION` | 27 |
-| validacao | `TESTED_LOCAL` | 34 |
+| validacao | `TESTED_INTEGRATION` | 31 |
+| validacao | `TESTED_LOCAL` | 30 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 4 |
 | dependencia | `CERTIFICADO_A1` | 5 |
 | dependencia | `CONTRATO_MUNICIPAL` | 12 |
@@ -99,7 +99,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `AUTORIZACAO_DO_DONO` | [`tests/test_nfe_manifestacao_rota.py`](../tests/test_nfe_manifestacao_rota.py) | 4 eventos (210200/210210/210220/210240) com o mapa do XSD oficial, assinatura por evento, rota e persistência; falta A1 ICP-Brasil para transmitir. Endpoint do AN confirmado na página oficial |
 | distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `AUTORIZACAO_DO_DONO` | [`tests/test_nfe_dfe_servico.py`](../tests/test_nfe_dfe_servico.py) | distNSU/consNSU/consChNFe, docZip com teto de descompressão, dedup por NSU e controle de NSU; namespace/SOAPAction por referências de terceiro corroboradas (D27-A aberto); WSDL oficial 403 |
 | contingência | agregado sem discriminação de escopo | `PENDENTE` | `IN_PROGRESS` | `TESTED_LOCAL` | `AUTORIZACAO_DO_DONO` | [`tests/test_nfe_epec.py`](../tests/test_nfe_epec.py) | EPEC (110140) monta, assina e valida no XSD oficial (pacote do portal, D28 resolvido); modos do tpEmis conferidos contra o leiaute e mapa UF -> SVC-AN/SVC-RS do portal. Falta a TRANSMISSAO ao autorizador de contingencia e o fluxo de entrada/saida com regularizacao |
-| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_golden_representacoes.py`](../tests/test_golden_representacoes.py) | golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas e contingência FS/EPEC |
 | armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfe_emissao_servico.py`](../tests/test_nfe_emissao_servico.py) | reserva atômica chamada por servico.emitir(); a sequência avança 1, 2 e o número é consumido mesmo quando o envio fica sem confirmação |
 
@@ -121,7 +121,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e é documento de consumidor final; não há manifestação |
 | distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CSC` |  |  |
 | contingência | agregado sem discriminação de escopo | `PENDENTE` | `IN_PROGRESS` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_regularizacao.py`](../tests/test_nfce_regularizacao.py) | QR v3 offline local e fila idempotente de regularização por tenant têm contrato e testes; reenvio/transmissão e regularização por UF continuam fora do lote |
-| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) | cupom/DANFE NFC-e gerado a partir do XML |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_golden_representacoes.py`](../tests/test_golden_representacoes.py) | golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9); fora: segunda via em contingência e conferência de fonte (o manual não fixa) |
 | armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | XML assinado persistido em FiscalDocument sem protocolo, pois a rota é local-only |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | reserva por tenant + série + modelo, com chamadas sequenciais sem chave repetida |
 
@@ -143,7 +143,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | CT-e não tem manifestação do destinatário; tem desacordo e eventos próprios |
 | distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | contingência | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_golden_representacoes.py`](../tests/test_golden_representacoes.py) | golden do DACTE conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; fora: quadros dos modais não rodoviários |
 | armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | XML assinado da rota local persistido sem protocolo, pois não há transmissão |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | reserva atômica por tenant+série+modelo; chave é composta quando identidade é omitida |
 
@@ -187,7 +187,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | MDF-e não tem manifestação do destinatário |
 | distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
 | contingência | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_golden_representacoes.py`](../tests/test_golden_representacoes.py) | golden do DAMDFE conferido contra o anexo II do MOC 3.00b: chave, protocolo com data, RNTRC, veículo e condutores, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infMDFeSupl/qrCodMDFe; fora: modais aéreo, aquaviário e ferroviário |
 | armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | XML assinado da rota local persistido sem protocolo, pois não há transmissão |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | reserva atômica por tenant+série+modelo; chave é composta quando identidade é omitida |
 
