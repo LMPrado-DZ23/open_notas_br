@@ -98,11 +98,16 @@ def medir_estrutura() -> dict[str, int | str]:
     from app.db.base import Base
     from app.main import criar_app
 
+    from scripts import matriz
+
     rotas = len(criar_app().openapi()["paths"])
     migrations = sorted(p.name for p in (RAIZ / "alembic" / "versions").glob("*.py"))
     if not rotas or not migrations:
         raise ErroDeMedicao("rotas ou migrations não medidas")
     municipios, ufs = medir_seed()
+    inventario_concluidas, inventario_aplicaveis, inaplicaveis = matriz.progresso_inventario()
+    escopo = matriz.progresso_escopo()
+    pendentes_mapeamento = matriz.escopos_pendentes()
     return {
         "rotas": rotas,
         "tabelas": len(Base.metadata.tables),
@@ -110,6 +115,13 @@ def medir_estrutura() -> dict[str, int | str]:
         "head": migrations[-1].split("_")[0],
         "municipios": municipios,
         "ufs": ufs,
+        "escopo_v7_concluidas": inventario_concluidas,
+        "escopo_v7_aplicaveis": inventario_aplicaveis,
+        "escopo_v7_na": inaplicaveis,
+        "escopo_v7_percentual": (
+            f"{escopo[0] / escopo[1]:.2%}" if escopo is not None else "NÃO CALCULÁVEL"
+        ),
+        "escopo_v7_mapeamento_pendente": pendentes_mapeamento,
     }
 
 
@@ -132,6 +144,7 @@ def montar(estrutura: dict[str, int | str], testes: int | None) -> str:
 | Tabelas ORM | {estrutura["tabelas"]} |
 | Migrations | {estrutura["migrations"]} (head `{estrutura["head"]}`) |
 {testes_linha}| Municípios no seed | {estrutura["municipios"]} (IBGE, {estrutura["ufs"]} UFs) |
+| Cobertura fiscal universal V7 | {estrutura["escopo_v7_percentual"]}; {estrutura["escopo_v7_mapeamento_pendente"]} células sem escopo enumerado; inventário provisório {estrutura["escopo_v7_concluidas"]}/{estrutura["escopo_v7_aplicaveis"]}, {estrutura["escopo_v7_na"]} N/A oficiais |
 | Postgres de teste | porta 55434, db `notasbr` |
 
 ## Onde está o resto (e por que não está aqui)
@@ -181,6 +194,14 @@ def conferir(conteudo: str, estrutura: dict[str, int | str]) -> str | None:
             return f"head: painel diz {achado.group('head')}, medido {estrutura['head']}"
         if nome == "Municípios no seed" and int(achado.group("ufs")) != int(estrutura["ufs"]):
             return f"UFs: painel diz {achado.group('ufs')}, medido {estrutura['ufs']}"
+    esperado = (
+        f"| Cobertura fiscal universal V7 | {estrutura['escopo_v7_percentual']}; "
+        f"{estrutura['escopo_v7_mapeamento_pendente']} células sem escopo enumerado; "
+        f"inventário provisório {estrutura['escopo_v7_concluidas']}/"
+        f"{estrutura['escopo_v7_aplicaveis']}, {estrutura['escopo_v7_na']} N/A oficiais |"
+    )
+    if esperado not in conteudo.splitlines():
+        return "'Cobertura fiscal universal V7' ausente ou diferente da matriz"
     return None
 
 
@@ -196,11 +217,16 @@ def _chave(nome: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Gera o painel medindo o estado real.")
     parser.add_argument("--check", action="store_true", help="compara sem gravar")
+    parser.add_argument(
+        "--no-tests",
+        action="store_true",
+        help="atualiza os dados estruturais sem reexecutar a suíte; testes vêm de docs/ESTADO.md",
+    )
     args = parser.parse_args(argv)
 
     try:
         estrutura = medir_estrutura()
-        testes = None if args.check else medir_testes()
+        testes = None if args.check or args.no_tests else medir_testes()
     except ErroDeMedicao as exc:
         print(f"erro de medição: {exc}", file=sys.stderr)
         return 2

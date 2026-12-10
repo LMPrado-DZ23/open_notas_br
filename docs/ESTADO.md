@@ -11,12 +11,13 @@ go-live de `docs/ROADMAP.md` e os próximos passos de `docs/RELATORIO-FINAL.md` 
 
 | Métrica | Valor |
 |---|---|
-| Commit | `ed835ff` (ed835ff5c5847847f921780dc19424786ee8df9d) |
-| Data da medição | 2026-12-09 |
-| Testes coletados | 4377 |
+| Commit | `a8d5f96` (a8d5f96e3afc407b668d29220465f81174488c8e) |
+| Data da medição | 2026-12-10 |
+| Testes coletados | 4402 |
 | Rotas na API | 114 |
 | Tabelas ORM | 33 |
 | Migrations | 33 (head `0033`) |
+| Escopo fiscal universal V7 | NÃO CALCULÁVEL; 204 células sem escopo enumerado; inventário provisório 31/193, 11 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -33,21 +34,27 @@ não existirem duas verdades.
 |---|---|
 | Implementação | `NOT_STARTED`, `IMPLEMENTATION_PENDING`, `IN_PROGRESS`, `IMPLEMENTED`, `NOT_APPLICABLE` |
 | Validação | `NONE`, `TESTED_LOCAL`, `TESTED_INTEGRATION`, `HOMOLOGATED`, `PRODUCTION_VALIDATED` |
-| Dependência | `NONE`, `CERTIFICADO_A1`, `CREDENCIAMENTO`, `CSC`, `CONTRATO_MUNICIPAL`, `FONTE_OFICIAL_INDISPONIVEL`, `AUTORIZACAO_DO_DONO` |
+| Dependência | `NONE`, `CERTIFICADO_A1`, `CREDENCIAMENTO`, `CSC`, `CSRT`, `CREDENCIAL_MUNICIPAL`, `CONTRATO_MUNICIPAL`, `CONTRATO_EXTERNO`, `FONTE_OFICIAL_INDISPONIVEL`, `AUTORIZACAO_DO_DONO`, `OUTRA_DEPENDENCIA` |
 
 Regra que a matriz faz valer: **falta de código é `NOT_STARTED` com dependência `NONE`**, nunca bloqueio
 externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que dispense a capacidade.
 
 ## Resumo por documento
 
-| Documento | Células | Implementadas | Em andamento | Não iniciadas | Homologadas |
+| Documento/domínio | Células | Implementadas | Em andamento | Não iniciadas | Homologadas |
 |---|---|---|---|---|---|
 | **NFS-e nacional** | 17 | 11 | 0 | 1 | 6 |
-| **NFS-e municipal (ABRASF)** | 17 | 4 | 1 | 12 | 0 |
+| **NFS-e municipal (ABRASF)** | 20 | 4 | 1 | 15 | 0 |
 | **NF-e (55)** | 17 | 16 | 1 | 0 | 0 |
 | **NFC-e (65)** | 17 | 12 | 2 | 1 | 0 |
 | **CT-e (57)** | 17 | 11 | 0 | 4 | 0 |
+| **CT-e OS (67)** | 17 | 0 | 0 | 17 | 0 |
 | **MDF-e (58)** | 17 | 9 | 0 | 6 | 0 |
+| **NFS-e municipal por padrão** | 3 | 0 | 0 | 3 | 0 |
+| **Recebidas e tomadas** | 7 | 0 | 0 | 7 | 0 |
+| **Motor tributário universal** | 48 | 0 | 0 | 48 | 0 |
+| **Multiconsumidor** | 14 | 0 | 0 | 14 | 0 |
+| **Capacidades de backend (V7 §10)** | 10 | 0 | 0 | 10 | 0 |
 
 ## Tabelas fiscais oficiais
 

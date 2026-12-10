@@ -24,11 +24,22 @@ O arquivo gerado é `docs/MATRIZ-CAPACIDADES.md`; nunca editar à mão.
 
 from __future__ import annotations
 
+import json
+import re
+import unicodedata
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
+_UFS_IBGE = frozenset(
+    item["sigla"]
+    for item in json.loads((RAIZ / "data" / "ibge_ufs.json").read_text(encoding="utf-8"))
+)
+_CODIGOS_MUNICIPIOS_IBGE = frozenset(
+    item["codigo_ibge"]
+    for item in json.loads((RAIZ / "data" / "ibge_municipios.json").read_text(encoding="utf-8"))
+)
 
 
 class Implementacao(StrEnum):
@@ -47,15 +58,24 @@ class Validacao(StrEnum):
     PRODUCTION_VALIDATED = "PRODUCTION_VALIDATED"
 
 
+class MapeamentoEscopo(StrEnum):
+    PENDENTE = "PENDENTE"
+    COMPLETO = "COMPLETO"
+
+
 class Dependencia(StrEnum):
     NONE = "NONE"
     # 2026-12-04: o proprietario informou que os certificados A1 (PF e PJ) estao na maquina, mas **nao autorizou
     CERTIFICADO_A1 = "CERTIFICADO_A1"
     CREDENCIAMENTO = "CREDENCIAMENTO"
     CSC = "CSC"
+    CSRT = "CSRT"
     CONTRATO_MUNICIPAL = "CONTRATO_MUNICIPAL"
+    CREDENCIAL_MUNICIPAL = "CREDENCIAL_MUNICIPAL"
+    CONTRATO_EXTERNO = "CONTRATO_EXTERNO"
     FONTE_OFICIAL_INDISPONIVEL = "FONTE_OFICIAL_INDISPONIVEL"
     AUTORIZACAO_DO_DONO = "AUTORIZACAO_DO_DONO"
+    OUTRA_DEPENDENCIA = "OUTRA_DEPENDENCIA"
 
 
 DOCUMENTOS: tuple[str, ...] = (
@@ -64,6 +84,7 @@ DOCUMENTOS: tuple[str, ...] = (
     "NF-e (55)",
     "NFC-e (65)",
     "CT-e (57)",
+    "CT-e OS (67)",
     "MDF-e (58)",
 )
 
@@ -87,6 +108,52 @@ CAPACIDADES: tuple[str, ...] = (
     "numeração",
 )
 
+CAPACIDADES_UNIVERSAIS: tuple[str, ...] = (
+    "emissão municipal por padrão",
+    "consulta municipal por padrão",
+    "cancelamento municipal por padrão",
+    "NF-e recebida via DistDFe e manifestação",
+    "CT-e recebido via distribuição",
+    "MDF-e recebido/distribuído",
+    "NFS-e tomada via ADN",
+    "NSU contínuo e cooldown persistido",
+    "webhook de documento recebido",
+    "consulta estruturada, XML e PDF",
+    "cálculo tributário",
+    "hierarquia consumidor → tenant → empresa → estabelecimento",
+    "credenciais e escopos por consumidor",
+    "webhooks, cotas e rate limit por consumidor",
+    "auditoria e relatório de uso por consumidor",
+    "vínculo autorizado sem duplicar certificado, cofre ou numeração",
+    "migração expand-contract compatível com /v1",
+    "isolamento cruzado em DB",
+    "isolamento cruzado em API",
+    "isolamento cruzado em cache",
+    "isolamento cruzado em storage",
+    "isolamento cruzado em filas",
+    "isolamento cruzado em DLQ",
+    "isolamento cruzado em logs",
+    "isolamento cruzado sob concorrência",
+    "recebimento completo (V7 §10.1)",
+    "venda/pedido → documento e gatilho idempotente (V7 §10.2)",
+    "preflight e onboarding por UF/município (V7 §10.3)",
+    "Capability API por documento, UF e ambiente (V7 §10.4)",
+    "catálogo de rejeições em português (V7 §10.5)",
+    "prévia de cálculo com memória, versão e fonte (V7 §10.6)",
+    "llms.txt, documentação e MCP escopado (V7 §10.7)",
+    "detector de Nota Técnica para backlog sem ativação (V7 §10.8)",
+    "exportação XML em lote e permissões delegadas (V7 §10.9)",
+    "infRespTec e CSRT por UF em cofre (V7 §10.10)",
+)
+
+DOMINIOS_UNIVERSAIS: tuple[str, ...] = (
+    "NFS-e municipal por padrão",
+    "Recebidas e tomadas",
+    "Motor tributário universal",
+    "Multiconsumidor",
+    "Capacidades de backend (V7 §10)",
+)
+
 
 @dataclass(frozen=True)
 class Celula:
@@ -98,6 +165,29 @@ class Celula:
     evidencia: str = ""
     nota: str = ""
     fonte: str = ""
+    escopo: Escopo = field(default_factory=lambda: Escopo())
+    mapeamento_escopo: MapeamentoEscopo = MapeamentoEscopo.PENDENTE
+
+
+@dataclass(frozen=True)
+class Escopo:
+    """Recorte fiscal/operacional da célula; campos ausentes significam agregado, não cobertura universal."""
+
+    identidade: str = ""
+    uf: str = ""
+    municipio: str = ""
+    ambiente: str = ""
+    versao: str = ""
+    padrao: str = ""
+    consumidor: str = ""
+    regime: str = ""
+    tributo: str = ""
+    operacao: str = ""
+    direcao: str = ""
+    requisito: str = ""
+    vigencia: str = ""
+    relacao: str = ""
+    documento_fiscal: str = ""
 
 
 def _c(
@@ -109,10 +199,109 @@ def _c(
     evidencia: str = "",
     nota: str = "",
     fonte: str = "",
+    escopo: Escopo | None = None,
+    mapeamento_escopo: MapeamentoEscopo = MapeamentoEscopo.PENDENTE,
 ) -> Celula:
     return Celula(
-        documento, capacidade, implementacao, validacao, dependencia, evidencia, nota, fonte
+        documento,
+        capacidade,
+        implementacao,
+        validacao,
+        dependencia,
+        evidencia,
+        nota,
+        fonte,
+        escopo or Escopo(),
+        mapeamento_escopo,
     )
+
+
+_PADRAO_AGREGADO = re.compile(
+    r"\b(?:todos?|todas?|qualquer|universais?|agregad[oa]s?|nao classificado|por documentar)\b"
+)
+
+
+def _valor_nao_enumerado(valor: str) -> bool:
+    normalizado = unicodedata.normalize("NFKD", valor.casefold())
+    sem_acentos = "".join(
+        caractere for caractere in normalizado if not unicodedata.combining(caractere)
+    )
+    return bool(_PADRAO_AGREGADO.search(sem_acentos))
+
+
+def _eixos_obrigatorios(celula: Celula) -> tuple[str, ...]:
+    """Eixos que precisam estar discriminados antes de contar uma célula como mapeada."""
+    if celula.documento in ("NFS-e municipal (ABRASF)", "NFS-e municipal por padrão"):
+        return ("identidade", "uf", "municipio", "ambiente", "padrao", "versao", "operacao")
+    if celula.documento == "Motor tributário universal":
+        return ("identidade", "uf", "regime", "tributo", "operacao", "vigencia")
+    if celula.documento == "Recebidas e tomadas":
+        return ("uf", "identidade", "direcao", "ambiente", "versao", "operacao")
+    if celula.documento == "Multiconsumidor":
+        return ("consumidor", "relacao")
+    if celula.documento == "Capacidades de backend (V7 §10)":
+        if celula.escopo.requisito == "V7 §10.1":
+            return ("uf", "identidade", "direcao", "ambiente", "versao", "operacao", "requisito")
+        if celula.escopo.requisito == "V7 §10.2":
+            return ("consumidor", "identidade", "operacao", "requisito")
+        if celula.escopo.requisito == "V7 §10.3":
+            return ("uf", "municipio", "requisito")
+        if celula.escopo.requisito == "V7 §10.4":
+            return ("uf", "identidade", "ambiente", "requisito")
+        if celula.escopo.requisito == "V7 §10.5":
+            return ("identidade", "operacao", "requisito")
+        if celula.escopo.requisito == "V7 §10.6":
+            return ("uf", "regime", "tributo", "operacao", "vigencia", "requisito")
+        if celula.escopo.requisito == "V7 §10.7":
+            return ("consumidor", "relacao", "operacao", "requisito")
+        if celula.escopo.requisito == "V7 §10.8":
+            return ("ambiente", "versao", "requisito")
+        if celula.escopo.requisito == "V7 §10.9":
+            return ("consumidor", "identidade", "operacao", "requisito")
+        if celula.escopo.requisito == "V7 §10.10":
+            return ("uf", "identidade", "documento_fiscal", "requisito")
+        return ()
+    if celula.documento in DOCUMENTOS:
+        return ("identidade", "uf", "ambiente", "versao", "operacao")
+    return ()
+
+
+def _validar_mapeamento_escopo(celula: Celula) -> list[str]:
+    """Recusa `COMPLETO` sem fonte ou com agregados que escondem eixos da missão."""
+    if celula.mapeamento_escopo is not MapeamentoEscopo.COMPLETO:
+        return []
+
+    rotulo = f"{celula.documento} x {celula.capacidade}"
+    erros: list[str] = []
+    if not celula.fonte.strip():
+        erros.append(f"{rotulo}: mapeamento completo sem fonte rastreável")
+    elif not celula.fonte.startswith("https://") and not (RAIZ / celula.fonte).is_file():
+        erros.append(f"{rotulo}: fonte de mapeamento não é URL HTTPS nem arquivo existente")
+
+    if celula.documento == "Capacidades de backend (V7 §10)" and not re.fullmatch(
+        r"V7 §10\.(?:[1-9]|10)", celula.escopo.requisito
+    ):
+        erros.append(f"{rotulo}: requisito de backend desconhecido: {celula.escopo.requisito!r}")
+    eixos = _eixos_obrigatorios(celula)
+    ausentes = [nome for nome in eixos if not getattr(celula.escopo, nome).strip()]
+    agregados = [
+        nome for nome in eixos if _valor_nao_enumerado(getattr(celula.escopo, nome).strip())
+    ]
+    if ausentes:
+        erros.append(f"{rotulo}: mapeamento completo sem eixos {', '.join(ausentes)}")
+    if agregados:
+        erros.append(f"{rotulo}: eixos ainda agregados: {', '.join(agregados)}")
+
+    if celula.escopo.uf and celula.escopo.uf not in _UFS_IBGE:
+        erros.append(f"{rotulo}: UF não consta em data/ibge_ufs.json: {celula.escopo.uf!r}")
+    if celula.escopo.municipio:
+        if len(celula.escopo.municipio) != 7 or not celula.escopo.municipio.isdigit():
+            erros.append(f"{rotulo}: município deve ser código IBGE de 7 dígitos")
+        elif celula.escopo.municipio not in _CODIGOS_MUNICIPIOS_IBGE:
+            erros.append(f"{rotulo}: município não consta em data/ibge_municipios.json")
+    if celula.escopo.documento_fiscal and celula.escopo.documento_fiscal not in DOCUMENTOS:
+        erros.append(f"{rotulo}: documento fiscal desconhecido: {celula.escopo.documento_fiscal!r}")
+    return erros
 
 
 _CELULAS_NFSE_NACIONAL = (
@@ -970,13 +1159,114 @@ _CELULAS_MDFE = (
     ),
 )
 
+_CELULAS_CTE_OS = tuple(
+    _c("CT-e OS (67)", capacidade, Implementacao.NOT_STARTED) for capacidade in CAPACIDADES
+)
+
+_REGIMES_TRIBUTARIOS = ("Simples Nacional", "MEI", "Lucro Presumido", "Lucro Real")
+_TRIBUTOS_UNIVERSAIS = (
+    "ICMS",
+    "ICMS-ST",
+    "FCP",
+    "FECOP",
+    "DIFAL",
+    "IPI",
+    "PIS",
+    "COFINS",
+    "ISS",
+    "CBS",
+    "IBS",
+    "IS",
+)
+
+
+def _celulas_universais() -> tuple[Celula, ...]:
+    celulas: list[Celula] = []
+
+    # O padrão é chave da célula. A matriz não infere cobertura municipal a partir de ABRASF.
+    for documento, padrao, versao in (
+        ("NFS-e municipal (ABRASF)", "ABRASF", "2.04"),
+        ("NFS-e municipal por padrão", "driver municipal específico", "por documentar"),
+    ):
+        for operacao, capacidade in (
+            ("emissão", CAPACIDADES_UNIVERSAIS[0]),
+            ("consulta", CAPACIDADES_UNIVERSAIS[1]),
+            ("cancelamento", CAPACIDADES_UNIVERSAIS[2]),
+        ):
+            celulas.append(
+                _c(
+                    documento,
+                    capacidade,
+                    Implementacao.NOT_STARTED,
+                    escopo=Escopo(padrao=padrao, versao=versao, operacao=operacao),
+                )
+            )
+
+    recebidas = (
+        ("NF-e recebida", CAPACIDADES_UNIVERSAIS[3], "recebida"),
+        ("CT-e recebido", CAPACIDADES_UNIVERSAIS[4], "recebida"),
+        ("MDF-e distribuído", CAPACIDADES_UNIVERSAIS[5], "recebida"),
+        ("NFS-e tomada", CAPACIDADES_UNIVERSAIS[6], "tomada"),
+        ("documentos fiscais", CAPACIDADES_UNIVERSAIS[7], "recebida/tomada"),
+        ("documentos fiscais", CAPACIDADES_UNIVERSAIS[8], "recebida/tomada"),
+        ("documentos fiscais", CAPACIDADES_UNIVERSAIS[9], "recebida/tomada"),
+    )
+    celulas.extend(
+        _c(
+            "Recebidas e tomadas",
+            capacidade,
+            Implementacao.NOT_STARTED,
+            escopo=Escopo(identidade=tipo_documento, direcao=direcao),
+        )
+        for tipo_documento, capacidade, direcao in recebidas
+    )
+
+    celulas.extend(
+        _c(
+            "Motor tributário universal",
+            CAPACIDADES_UNIVERSAIS[10],
+            Implementacao.NOT_STARTED,
+            nota="combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial",
+            escopo=Escopo(regime=regime, tributo=tributo),
+        )
+        for regime in _REGIMES_TRIBUTARIOS
+        for tributo in _TRIBUTOS_UNIVERSAIS
+    )
+
+    multiconsumidor = CAPACIDADES_UNIVERSAIS[11:25]
+    celulas.extend(
+        _c(
+            "Multiconsumidor",
+            capacidade,
+            Implementacao.NOT_STARTED,
+            escopo=Escopo(consumidor="escopo universal"),
+        )
+        for capacidade in multiconsumidor
+    )
+
+    celulas.extend(
+        _c(
+            "Capacidades de backend (V7 §10)",
+            capacidade,
+            Implementacao.NOT_STARTED,
+            escopo=Escopo(requisito=f"V7 §10.{numero}"),
+        )
+        for numero, capacidade in enumerate(CAPACIDADES_UNIVERSAIS[25:], start=1)
+    )
+    return tuple(celulas)
+
+
+CELULAS_UNIVERSAIS = _celulas_universais()
+
 CELULAS: tuple[Celula, ...] = (
     *_CELULAS_NFSE_NACIONAL,
     *_CELULAS_NFSE_MUNICIPAL,
     *_CELULAS_NFE,
     *_CELULAS_NFCE,
     *_CELULAS_CTE,
+    *_CELULAS_CTE_OS,
     *_CELULAS_MDFE,
+    *CELULAS_UNIVERSAIS,
 )
 
 #: Tabela "antes → depois": como cada célula era classificada na matriz antiga (uma dimensão) e por quê.
@@ -1020,12 +1310,14 @@ ANTES_DEPOIS: tuple[tuple[str, str, str], ...] = (
 def validar() -> list[str]:
     """Invariantes da matriz. Devolve a lista de erros (vazia = íntegra)."""
     erros: list[str] = []
-    vistas: set[tuple[str, str]] = set()
+    vistas: set[tuple[str, str, Escopo]] = set()
+    categorias = (*DOCUMENTOS, *DOMINIOS_UNIVERSAIS)
+    capacidades_validas = (*CAPACIDADES, *CAPACIDADES_UNIVERSAIS)
 
     for celula in CELULAS:
-        chave = (celula.documento, celula.capacidade)
+        chave = (celula.documento, celula.capacidade, celula.escopo)
         if chave in vistas:
-            erros.append(f"célula duplicada: {chave[0]} x {chave[1]}")
+            erros.append(f"célula duplicada: {chave[0]} x {chave[1]} x {chave[2]}")
         vistas.add(chave)
 
         if not isinstance(celula.implementacao, Implementacao):
@@ -1040,10 +1332,22 @@ def validar() -> list[str]:
             erros.append(
                 f"{chave[0]} x {chave[1]}: dependência não é Dependencia: {celula.dependencia!r}"
             )
+        if not isinstance(celula.mapeamento_escopo, MapeamentoEscopo):
+            erros.append(
+                f"{chave[0]} x {chave[1]}: mapeamento de escopo inválido: "
+                f"{celula.mapeamento_escopo!r}"
+            )
+        if celula.mapeamento_escopo is MapeamentoEscopo.COMPLETO and not (
+            celula.evidencia or celula.fonte or celula.nota
+        ):
+            erros.append(
+                f"{chave[0]} x {chave[1]}: escopo marcado completo sem evidência de delimitação"
+            )
+        erros.extend(_validar_mapeamento_escopo(celula))
 
-        if celula.capacidade not in CAPACIDADES:
+        if celula.capacidade not in capacidades_validas:
             erros.append(f"capacidade desconhecida: {celula.capacidade!r}")
-        if celula.documento not in DOCUMENTOS:
+        if celula.documento not in categorias:
             erros.append(f"documento desconhecido: {celula.documento!r}")
 
         if celula.validacao in (Validacao.HOMOLOGATED, Validacao.PRODUCTION_VALIDATED):
@@ -1067,8 +1371,23 @@ def validar() -> list[str]:
 
     for documento in DOCUMENTOS:
         for capacidade in CAPACIDADES:
-            if (documento, capacidade) not in vistas:
+            if (documento, capacidade, Escopo()) not in vistas:
                 erros.append(f"célula ausente: {documento} x {capacidade}")
+
+    celulas_e1 = (*_CELULAS_CTE_OS, *CELULAS_UNIVERSAIS)
+    for celula in celulas_e1:
+        chave = (celula.documento, celula.capacidade, celula.escopo)
+        if chave not in vistas:
+            erros.append(f"célula universal E1 ausente: {chave[0]} x {chave[1]} x {chave[2]}")
+        if (
+            celula.implementacao is not Implementacao.NOT_STARTED
+            or celula.validacao is not Validacao.NONE
+            or celula.dependencia is not Dependencia.NONE
+        ):
+            erros.append(
+                f"célula E1 sem evidência deve iniciar NOT_STARTED/NONE/NONE: "
+                f"{celula.documento} x {celula.capacidade} x {celula.escopo}"
+            )
 
     return erros
 
@@ -1085,6 +1404,45 @@ def contagem(por: str) -> dict[str, int]:
         valor = str(getattr(celula, campo))
         resultado[valor] = resultado.get(valor, 0) + 1
     return dict(sorted(resultado.items()))
+
+
+def progresso_inventario() -> tuple[int, int, int]:
+    """Progresso provisório das linhas cadastradas, sem afirmar cobertura universal."""
+    inaplicaveis = sum(
+        1
+        for celula in CELULAS
+        if celula.implementacao is Implementacao.NOT_APPLICABLE and bool(celula.fonte)
+    )
+    aplicaveis = len(CELULAS) - inaplicaveis
+    if aplicaveis <= 0:
+        raise ValueError("escopo universal sem células aplicáveis")
+    concluidas = sum(
+        1
+        for celula in CELULAS
+        if celula.implementacao is Implementacao.IMPLEMENTED
+        and celula.validacao
+        in (Validacao.TESTED_INTEGRATION, Validacao.HOMOLOGATED, Validacao.PRODUCTION_VALIDATED)
+    )
+    return concluidas, aplicaveis, inaplicaveis
+
+
+def escopos_pendentes() -> int:
+    """Conta células ainda sem enumeração completa das dimensões relevantes."""
+    return sum(
+        c.mapeamento_escopo is not MapeamentoEscopo.COMPLETO or bool(_validar_mapeamento_escopo(c))
+        for c in CELULAS
+    )
+
+
+def progresso_escopo() -> tuple[int, int, int] | None:
+    """Devolve o progresso universal só quando todas as células têm escopo enumerado.
+
+    `None` significa que ainda não há denominador universal confiável. As linhas cadastradas podem
+    ser acompanhadas por `progresso_inventario()`, sempre identificadas como provisórias.
+    """
+    if escopos_pendentes():
+        return None
+    return progresso_inventario()
 
 
 @dataclass

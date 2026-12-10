@@ -3,11 +3,29 @@
 > Documento de handoff vivo. **PLANO.md** é intenção; **docs/ESTADO.md** (e a matriz de capacidades) é
 > estado medido; este arquivo diz **o que fazer agora**. Atualizar ao fim de cada fase.
 >
-> Última atualização: **2026-12-09** · Agente: **Codex** · branch ativa `codex/nfse-override-allowlist-20261209`, commit do lote A13 `9299913ad2e24aa7e1ac1d4ba199bfd7c56bda4e`; base `main@6a5d6d7c28f09ca0bb40f043620c5448b17275bb`. Painel regenerado e testado; PR draft/CI remoto ainda não iniciado nesta atualização.
+> Última atualização: **2026-12-10** · Agente: **Codex** · plano vigente V7, SHA-256 `43AE8294EB60B903C88D7BFBA4C4A2C0EFB212E25D8E8432C963DA96CB6848D9`.
 >
 > Fechamento obrigatório de cada bloco: registrar somente o estado verificado em `docs/CONTINUIDADE.md` e na matriz afetada; atualizar `lab/painel/dados.json`, regenerar `painel-OpenNotas.html` com `OPEN_NOTAS_RAIZ` apontando para esta worktree e rodar os testes do painel. O painel é derivado; não alterar percentual sem recalcular a fonte.
 
-## Estado atual — V6/M0 — 2026-12-09
+## Agora — V7 / E1 — 2026-12-10
+
+- Plano vigente: `docs/MASTER_MISSION_V7.md`, cópia conferida, SHA-256 `43ae8294eb60b903c88d7bfba4c4a2c0efb212e25d8e8432c963da96cb6848d9`. Fase: M1/E1; revisão do mapeamento de escopo em andamento.
+- Branch de execução: `codex/v7-e1-universal-matrix@a8d5f96e3afc407b668d29220465f81174488c8e`, worktree `C:\Users\lmpra\.codex\worktrees\v7-e1-universal-matrix\open_notas_br`. Diff local não commitado; sem PR. `origin/main` observado no mesmo SHA.
+- A base `main@ed835ff5c5847847f921780dc19424786ee8df9d` passou o gate integral: 4.373 testes, 100,00%, 6 warnings. Isso é evidência dessa base, não substitui gates no SHA E1. CI pós-merge de `a8d5f96` já constava verde no handoff.
+- E1 registra 204 linhas (193 aplicáveis e 11 N/A com fonte). As 31 linhas integradas em `31/193 = 16,06%` são apenas inventário provisório. **Cobertura universal: NÃO CALCULÁVEL** porque 204/204 linhas ainda estão `PENDENTE` no mapeamento completo de escopo. Não usar 16,06% como percentual de conclusão do motor.
+- Achado confirmado pela revisão Codex Schrodinger: eixos agregados deixam a matriz universal sem denominador comprovado. Correção aplicada: estado separado `MapeamentoEscopo`, cobertura universal não calculável enquanto houver pendências, rótulo explícito de inventário provisório e teste contra células universais sem chave/mapeamento completo.
+- Verificação nesta worktree: `scripts.check_ci --tudo` passou com saída 0 em PostgreSQL dedicado ao E1 e `basetemp` exclusivo: **4.390 passed, 6 warnings, 100,00% de cobertura** (18.192 statements, 3.752 branches). Alembic reportou `No new upgrade operations detected`; lint, formato, mypy, Bandit, dependências, OpenAPI, Postman, 174 XSD, CNAE, schema DPS, catálogo fiscal, estado, matriz, rastreabilidade, cobertura em três eixos e painel passaram. O teste temporário de diagnóstico do offload foi removido; `tests/test_nfse_thread_offload.py` e `tests/test_emissoes_ramos.py` passaram juntos (65 testes).
+- Duas falhas de ambiente em execuções anteriores foram esclarecidas: a primeira checagem Alembic herdou o `DATABASE_URL` padrão e comparou um banco local diferente; `alembic check` explícito no DB E1 passou. O pytest da execução anterior concluiu os testes, mas a finalização falhou ao limpar `pytest-current` do temp global; a repetição completa com `PYTEST_ADDOPTS=--basetemp=<diretório exclusivo>` terminou normalmente. Não houve alteração em banco de produção.
+- DZ23 consensus planejou Gemini/DeepSeek/Qwen/Z.AI: 4 chamadas recebidas, porém só Gemini produziu texto (3 respostas por fallback); DeepSeek `response_invalid`, Qwen timeout, Z.AI retornou `#`. Não contar como quatro revisões independentes. Acesso direto à worktree segue negado pelo processo MCP apesar da raiz constar no TOML; snapshot aprovado em `default-workspace/_v7_e1_audit_snapshot` usado para a consulta.
+- E2 começou em paralelo: agente Codex Bohr está portando contingência offline CT-e na worktree `codex/v7-e2-cte-contingency`, sobre `origin/main@a8d5f96`; WIP fonte `cte-contingencia-offline@7d52139` permanece intocado. Nenhum commit/PR ainda. Sem certificado, credencial fiscal ou transmissão. Próximo: completar a enumeração do denominador E1 e revisar o diff E2; atualizar o painel a cada fatia concluída. Não publicar E1 enquanto seu aceite não estiver demonstrado.
+
+EVIDENCE: `git rev-parse HEAD; git branch --show-current` -> `a8d5f96e3afc407b668d29220465f81174488c8e`; `codex/v7-e1-universal-matrix`.
+EVIDENCE: `uv run --isolated --extra app --extra dev python -m scripts.check_ci --tudo` com DB PostgreSQL E1 e `basetemp` exclusivos -> exit 0; 4.390 passed, 100,00%, 6 warnings.
+EVIDENCE: `uv run --isolated --extra app --extra dev python -m alembic check` com `DATABASE_URL` apontado ao DB E1 -> `No new upgrade operations detected` (exit 0).
+EVIDENCE: `pytest tests/test_nfse_thread_offload.py tests/test_emissoes_ramos.py` -> 65 passed; `pytest lab/painel/tests/test_painel.py` -> 13 passed.
+EVIDENCE: `docs/MATRIZ-CAPACIDADES.md:8-9`, `docs/ESTADO.md:20`, `docs/PAINEL.md:15` -> cobertura universal não calculável; inventário 31/193 explicitamente provisório.
+
+## Histórico — V6/M0 — 2026-12-09
 
 ### Lote M0-A13 — override NFS-e restringido
 

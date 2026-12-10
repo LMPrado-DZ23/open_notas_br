@@ -1,11 +1,16 @@
-# Matriz de capacidades — documento x capacidade x ambiente x dependência
+# Matriz universal de capacidades — documento x capacidade x escopo fiscal/operacional
 
 > **Gerado por `python -m scripts.gerar_matriz`. Não edite à mão.**
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**102 células** — 6 documentos x 17 capacidades.
-O ambiente não é uma coluna separada porque o **nível de validação já o determina**: `TESTED_LOCAL` é local/mock, `TESTED_INTEGRATION` é transporte falso com respostas reais, `HOMOLOGATED` é protocolo real em homologação/produção restrita e `PRODUCTION_VALIDATED` é produção.
+**204 células cadastradas (inventário ainda incompleto)** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura universal V7: NÃO CALCULÁVEL** — 204/204 células ainda não têm escopo completamente enumerado.
+**Inventário provisório:** 31/193 linhas aplicáveis com implementação e integração (16.06%); 11 linhas `NOT_APPLICABLE` com fonte oficial. Este percentual não é a conclusão do motor.
+Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
+Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
+O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
+`MapeamentoEscopo.COMPLETO` exige fonte rastreável e eixos específicos: documento (identidade, UF, ambiente, versão e operação); NFS-e municipal (também município IBGE e padrão); tributos (identidade, regime, tributo, operação e vigência); recebidas/tomadas (documento e direção); multiconsumidor (consumidor e relação). Backend exige requisito §10 conhecido; §10.10 discrimina UF e tipo documental. Códigos municipais são conferidos contra o catálogo IBGE. Agregados em texto livre (ex.: `todos os ambientes`) permanecem pendentes.
 
 ## 1. Contagem por dimensão
 
@@ -15,9 +20,9 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | implementacao | `IMPLEMENTED` | 63 |
 | implementacao | `IN_PROGRESS` | 3 |
 | implementacao | `NOT_APPLICABLE` | 11 |
-| implementacao | `NOT_STARTED` | 24 |
+| implementacao | `NOT_STARTED` | 126 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 36 |
+| validacao | `NONE` | 138 |
 | validacao | `TESTED_INTEGRATION` | 25 |
 | validacao | `TESTED_LOCAL` | 35 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 4 |
@@ -26,141 +31,273 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 | dependencia | `CREDENCIAMENTO` | 27 |
 | dependencia | `CSC` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 1 |
-| dependencia | `NONE` | 52 |
+| dependencia | `NONE` | 154 |
 
 ## 2. Células
 
 ### NFS-e nacional
 
-| Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
-|---|---|---|---|---|---|
-| geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
-| validação XSD | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`docs/REFERENCIAS.md`](../docs/REFERENCIAS.md) | XSD da DPS aceito pela SEFIN na autorização real (§15) |
-| assinatura | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`docs/REFERENCIAS.md`](../docs/REFERENCIAS.md) | assinatura aceita na autorização real (§15) |
-| transmissão | `IMPLEMENTED` | `HOMOLOGATED` | `AUTORIZACAO_DO_DONO` | [`docs/REFERENCIAS.md`](../docs/REFERENCIAS.md) | Produção Restrita (tpAmb=2) real; produção (tpAmb=1) nunca exercitada, por A6 |
-| autorização síncrona | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`docs/REFERENCIAS.md`](../docs/REFERENCIAS.md) | cStat 100 em Produção Restrita |
-| autorização assíncrona | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Manual NFS-e nacional: autorização síncrona por DPS; não há lote/recibo |
-| consulta de recibo | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Manual NFS-e nacional: não há recibo de lote no padrão nacional |
-| consulta por chave/situação | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`tests/test_nfse_servico.py`](../tests/test_nfse_servico.py) |  |
-| cancelamento | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`tests/test_cancelamento.py`](../tests/test_cancelamento.py) | ciclo real: emitir → consultar → cancelar |
-| carta de correção | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Manual NFS-e nacional: correção é por substituição, não por CC-e |
-| inutilização | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Manual NFS-e nacional: numeração de DPS não tem inutilização |
-| manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Padrão nacional da NFS-e não define manifestação do destinatário |
-| distribuição DF-e | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_roteamento.py`](../tests/test_nfse_roteamento.py) | ADN implementado; sem chamada real |
-| contingência | `NOT_STARTED` | `NONE` | `NONE` |  | padrão nacional não define contingência; falta decisão/fonte |
-| representação (PDF) | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfe_danfe.py`](../tests/test_nfe_danfe.py) | GET /v1/nfe/{chave}/danfe: só documento com protocolo, procNFe validado no XSD antes de virar papel, PDF real e no-store; nota não autorizada recusa |
-| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
-| numeração | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_concorrencia_numeracao.py`](../tests/test_concorrencia_numeracao.py) | UPDATE ... RETURNING, provado com dois contextos de banco |
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
+| validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`docs/REFERENCIAS.md`](../docs/REFERENCIAS.md) | XSD da DPS aceito pela SEFIN na autorização real (§15) |
+| assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`docs/REFERENCIAS.md`](../docs/REFERENCIAS.md) | assinatura aceita na autorização real (§15) |
+| transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `HOMOLOGATED` | `AUTORIZACAO_DO_DONO` | [`docs/REFERENCIAS.md`](../docs/REFERENCIAS.md) | Produção Restrita (tpAmb=2) real; produção (tpAmb=1) nunca exercitada, por A6 |
+| autorização síncrona | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`docs/REFERENCIAS.md`](../docs/REFERENCIAS.md) | cStat 100 em Produção Restrita |
+| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Manual NFS-e nacional: autorização síncrona por DPS; não há lote/recibo |
+| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Manual NFS-e nacional: não há recibo de lote no padrão nacional |
+| consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`tests/test_nfse_servico.py`](../tests/test_nfse_servico.py) |  |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`tests/test_cancelamento.py`](../tests/test_cancelamento.py) | ciclo real: emitir → consultar → cancelar |
+| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Manual NFS-e nacional: correção é por substituição, não por CC-e |
+| inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Manual NFS-e nacional: numeração de DPS não tem inutilização |
+| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Padrão nacional da NFS-e não define manifestação do destinatário |
+| distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_roteamento.py`](../tests/test_nfse_roteamento.py) | ADN implementado; sem chamada real |
+| contingência | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | padrão nacional não define contingência; falta decisão/fonte |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfe_danfe.py`](../tests/test_nfe_danfe.py) | GET /v1/nfe/{chave}/danfe: só documento com protocolo, procNFe validado no XSD antes de virar papel, PDF real e no-store; nota não autorizada recusa |
+| armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
+| numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_concorrencia_numeracao.py`](../tests/test_concorrencia_numeracao.py) | UPDATE ... RETURNING, provado com dois contextos de banco |
 
 ### NFS-e municipal (ABRASF)
 
-| Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
-|---|---|---|---|---|---|
-| geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_drivers_abrasf.py`](../tests/test_nfse_drivers_abrasf.py) |  |
-| validação XSD | `IMPLEMENTATION_PENDING` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` | [`docs/auditoria_inicial.md`](../docs/auditoria_inicial.md) | não há pacote oficial versionado por ABRASF/município com proveniência e hash; a versão do cadastro não chega à fábrica e o driver só faz parse XML; não inventar XSD/URL (F9) |
-| assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_drivers_abrasf.py`](../tests/test_nfse_drivers_abrasf.py) |  |
-| transmissão | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  | sem cliente SOAP municipal |
-| autorização síncrona | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
-| autorização assíncrona | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
-| consulta de recibo | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
-| consulta por chave/situação | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
-| cancelamento | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
-| carta de correção | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
-| inutilização | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
-| manifestação do destinatário | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
-| distribuição DF-e | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
-| contingência | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
-| representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
-| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
-| numeração | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_drivers_abrasf.py`](../tests/test_nfse_drivers_abrasf.py) |  |
+| validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTATION_PENDING` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` | [`docs/auditoria_inicial.md`](../docs/auditoria_inicial.md) | não há pacote oficial versionado por ABRASF/município com proveniência e hash; a versão do cadastro não chega à fábrica e o driver só faz parse XML; não inventar XSD/URL (F9) |
+| assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_drivers_abrasf.py`](../tests/test_nfse_drivers_abrasf.py) |  |
+| transmissão | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  | sem cliente SOAP municipal |
+| autorização síncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| contingência | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
+| armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
+| numeração | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| emissão municipal por padrão | versao=2.04; padrao=ABRASF; operacao=emissão | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| consulta municipal por padrão | versao=2.04; padrao=ABRASF; operacao=consulta | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| cancelamento municipal por padrão | versao=2.04; padrao=ABRASF; operacao=cancelamento | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
 
 ### NF-e (55)
 
-| Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
-|---|---|---|---|---|---|
-| geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_reforma.py`](../tests/test_nfe_reforma.py) | inclui os grupos IBS/CBS da reforma quando o item traz CST/cClassTrib: o XML assinado passa no nfe_v4.00.xsd oficial (teste). Sem esses codigos o grupo nao e gerado, e o motor nao os escolhe. Eventos RTC do emitente (112110-112150) tambem gerados e validados: tests/test_nfe_eventos_rtc.py |
-| validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | XSD 4.00 versionado, validado no teste |
-| assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) |  |
-| transmissão | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emitir_rota.py`](../tests/test_nfe_emitir_rota.py) | POST /v1/nfe/emitir: idempotencia, escopo explicito, URL so da tabela oficial e concorrencia de dois clientes sem numero repetido; HOMOLOGATED so com protocolo real (D2) |
-| autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emitir_rota.py`](../tests/test_nfe_emitir_rota.py) | POST /v1/nfe/emitir devolve protocolo e procNFe; HOMOLOGATED só com protocolo real |
-| autorização assíncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_recibo.py`](../tests/test_nfe_recibo.py) | 105 guarda recibo e o desfecho vem por POST /v1/nfe/recibos/{recibo}; HOMOLOGATED só com protocolo real (D2) |
-| consulta de recibo | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_recibo.py`](../tests/test_nfe_recibo.py) | consReciNFe validado no XSD oficial; 104 aplica protocolo e procNFe por chave, 105 não altera nada, chave de outro emitente é ignorada |
-| consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_consulta.py`](../tests/test_nfe_consulta.py) | GET /v1/nfe/{chave}/situacao e POST .../reconciliar com consSitNFe validado no XSD oficial (PL 010d, REFERENCIAS §17); 217 marca NAO_CONSTA e não autoriza; status do serviço é outra coisa |
-| cancelamento | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_eventos_transmissao.py`](../tests/test_nfe_eventos_transmissao.py) | evento 110111 com campos da MOC 7.0 §4.9.1, envelope validado no XSD oficial; HOMOLOGATED depende de credenciamento (D2) |
-| carta de correção | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_eventos_transmissao.py`](../tests/test_nfe_eventos_transmissao.py) | evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; HOMOLOGATED depende de credenciamento (D2) |
-| inutilização | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_inutilizacao_rota.py`](../tests/test_nfe_inutilizacao_rota.py) | rota com faixa única no banco, cUF pela tabela do IBGE e 102/256 tratados; HOMOLOGATED depende de credenciamento (D2) |
-| manifestação do destinatário | `IMPLEMENTED` | `TESTED_LOCAL` | `AUTORIZACAO_DO_DONO` | [`tests/test_nfe_manifestacao_rota.py`](../tests/test_nfe_manifestacao_rota.py) | 4 eventos (210200/210210/210220/210240) com o mapa do XSD oficial, assinatura por evento, rota e persistência; falta A1 ICP-Brasil para transmitir. Endpoint do AN confirmado na página oficial |
-| distribuição DF-e | `IMPLEMENTED` | `TESTED_LOCAL` | `AUTORIZACAO_DO_DONO` | [`tests/test_nfe_dfe_servico.py`](../tests/test_nfe_dfe_servico.py) | distNSU/consNSU/consChNFe, docZip com teto de descompressão, dedup por NSU e controle de NSU; namespace/SOAPAction por referências de terceiro corroboradas (D27-A aberto); WSDL oficial 403 |
-| contingência | `IN_PROGRESS` | `TESTED_LOCAL` | `AUTORIZACAO_DO_DONO` | [`tests/test_nfe_epec.py`](../tests/test_nfe_epec.py) | EPEC (110140) monta, assina e valida no XSD oficial (pacote do portal, D28 resolvido); modos do tpEmis conferidos contra o leiaute e mapa UF -> SVC-AN/SVC-RS do portal. Falta a TRANSMISSAO ao autorizador de contingencia e o fluxo de entrada/saida com regularizacao |
-| representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
-| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
-| numeração | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfe_emissao_servico.py`](../tests/test_nfe_emissao_servico.py) | reserva atômica chamada por servico.emitir(); a sequência avança 1, 2 e o número é consumido mesmo quando o envio fica sem confirmação |
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_reforma.py`](../tests/test_nfe_reforma.py) | inclui os grupos IBS/CBS da reforma quando o item traz CST/cClassTrib: o XML assinado passa no nfe_v4.00.xsd oficial (teste). Sem esses codigos o grupo nao e gerado, e o motor nao os escolhe. Eventos RTC do emitente (112110-112150) tambem gerados e validados: tests/test_nfe_eventos_rtc.py |
+| validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | XSD 4.00 versionado, validado no teste |
+| assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) |  |
+| transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emitir_rota.py`](../tests/test_nfe_emitir_rota.py) | POST /v1/nfe/emitir: idempotencia, escopo explicito, URL so da tabela oficial e concorrencia de dois clientes sem numero repetido; HOMOLOGATED so com protocolo real (D2) |
+| autorização síncrona | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emitir_rota.py`](../tests/test_nfe_emitir_rota.py) | POST /v1/nfe/emitir devolve protocolo e procNFe; HOMOLOGATED só com protocolo real |
+| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_recibo.py`](../tests/test_nfe_recibo.py) | 105 guarda recibo e o desfecho vem por POST /v1/nfe/recibos/{recibo}; HOMOLOGATED só com protocolo real (D2) |
+| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_recibo.py`](../tests/test_nfe_recibo.py) | consReciNFe validado no XSD oficial; 104 aplica protocolo e procNFe por chave, 105 não altera nada, chave de outro emitente é ignorada |
+| consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_consulta.py`](../tests/test_nfe_consulta.py) | GET /v1/nfe/{chave}/situacao e POST .../reconciliar com consSitNFe validado no XSD oficial (PL 010d, REFERENCIAS §17); 217 marca NAO_CONSTA e não autoriza; status do serviço é outra coisa |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_eventos_transmissao.py`](../tests/test_nfe_eventos_transmissao.py) | evento 110111 com campos da MOC 7.0 §4.9.1, envelope validado no XSD oficial; HOMOLOGATED depende de credenciamento (D2) |
+| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_eventos_transmissao.py`](../tests/test_nfe_eventos_transmissao.py) | evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; HOMOLOGATED depende de credenciamento (D2) |
+| inutilização | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_inutilizacao_rota.py`](../tests/test_nfe_inutilizacao_rota.py) | rota com faixa única no banco, cUF pela tabela do IBGE e 102/256 tratados; HOMOLOGATED depende de credenciamento (D2) |
+| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `AUTORIZACAO_DO_DONO` | [`tests/test_nfe_manifestacao_rota.py`](../tests/test_nfe_manifestacao_rota.py) | 4 eventos (210200/210210/210220/210240) com o mapa do XSD oficial, assinatura por evento, rota e persistência; falta A1 ICP-Brasil para transmitir. Endpoint do AN confirmado na página oficial |
+| distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `AUTORIZACAO_DO_DONO` | [`tests/test_nfe_dfe_servico.py`](../tests/test_nfe_dfe_servico.py) | distNSU/consNSU/consChNFe, docZip com teto de descompressão, dedup por NSU e controle de NSU; namespace/SOAPAction por referências de terceiro corroboradas (D27-A aberto); WSDL oficial 403 |
+| contingência | agregado sem discriminação de escopo | `PENDENTE` | `IN_PROGRESS` | `TESTED_LOCAL` | `AUTORIZACAO_DO_DONO` | [`tests/test_nfe_epec.py`](../tests/test_nfe_epec.py) | EPEC (110140) monta, assina e valida no XSD oficial (pacote do portal, D28 resolvido); modos do tpEmis conferidos contra o leiaute e mapa UF -> SVC-AN/SVC-RS do portal. Falta a TRANSMISSAO ao autorizador de contingencia e o fluxo de entrada/saida com regularizacao |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
+| armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
+| numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfe_emissao_servico.py`](../tests/test_nfe_emissao_servico.py) | reserva atômica chamada por servico.emitir(); a sequência avança 1, 2 e o número é consumido mesmo quando o envio fica sem confirmação |
 
 ### NFC-e (65)
 
-| Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
-|---|---|---|---|---|---|
-| geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | núcleo local e POST /v1/nfce/gerar montam/assinam mod=65, persistem o XML e geram QR Code v3; sem transmissão |
-| validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) |  |
-| assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) |  |
-| transmissão | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_emitir_rota.py`](../tests/test_nfce_emitir_rota.py) | POST /v1/nfce/emitir usa endpoint modelo65 da tabela por UF/ambiente, escopo, cota, idempotência e transporte simulado; sem envio oficial |
-| autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_emitir_rota.py`](../tests/test_nfce_emitir_rota.py) | protocolo sintético vinculado à chave modelo65 e persistido no serviço/API com transporte falso; sem homologação |
-| autorização assíncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_consulta_recibo.py`](../tests/test_nfce_consulta_recibo.py) | POST /v1/nfce/emitir aceita sincrono=false, monta indSinc=0 e persiste nRec para reconciliação; transporte permanece sintético e não há autorização oficial |
-| consulta de recibo | `IMPLEMENTED` | `TESTED_LOCAL` | `CERTIFICADO_A1` | [`tests/test_nfce_consulta_recibo.py`](../tests/test_nfce_consulta_recibo.py) | fila idempotente por tenant/chave, estados locais e simulação de 103/104/100/106; consReciNFe real e homologação continuam fora do escopo |
-| consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfce_consulta.py`](../tests/test_nfce_consulta.py) | GET/POST por chave usam consSitNFe/retConsSitNFe, endpoint modelo65 da tabela oficial, isolamento tenant/tipo e rejeição de protocolo de outra chave; transporte sintético, sem homologação ou transmissão real |
-| cancelamento | `IN_PROGRESS` | `TESTED_LOCAL` | `CERTIFICADO_A1` | [`tests/test_nfce_cancelamento.py`](../tests/test_nfce_cancelamento.py) | intenção idempotente, retorno sintético e preparação local do XML assinado 110111, validado no XSD oficial; fingerprint do certificado registrado. Sem transporte, transmissão ou autorização fiscal; CSC pertence ao QR Code (MOC 7.0 §4.9) |
-| carta de correção | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e não admite carta de correção; correção é por cancelamento |
-| inutilização | `IMPLEMENTED` | `TESTED_LOCAL` | `CREDENCIAMENTO` | [`tests/test_nfe_inutilizacao_rota.py`](../tests/test_nfe_inutilizacao_rota.py) | POST /v1/nfe/inutilizacao seleciona o endpoint de modelo 65 e envia mod=65 com transporte e resposta sintéticos; sem transmissão oficial. HOMOLOGATED depende de credenciamento (D2) |
-| manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e é documento de consumidor final; não há manifestação |
-| distribuição DF-e | `NOT_STARTED` | `NONE` | `CSC` |  |  |
-| contingência | `IN_PROGRESS` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_regularizacao.py`](../tests/test_nfce_regularizacao.py) | QR v3 offline local e fila idempotente de regularização por tenant têm contrato e testes; reenvio/transmissão e regularização por UF continuam fora do lote |
-| representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) | cupom/DANFE NFC-e gerado a partir do XML |
-| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | XML assinado persistido em FiscalDocument sem protocolo, pois a rota é local-only |
-| numeração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | reserva por tenant + série + modelo, com chamadas sequenciais sem chave repetida |
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | núcleo local e POST /v1/nfce/gerar montam/assinam mod=65, persistem o XML e geram QR Code v3; sem transmissão |
+| validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) |  |
+| assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_gerador.py`](../tests/test_nfce_gerador.py) |  |
+| transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_emitir_rota.py`](../tests/test_nfce_emitir_rota.py) | POST /v1/nfce/emitir usa endpoint modelo65 da tabela por UF/ambiente, escopo, cota, idempotência e transporte simulado; sem envio oficial |
+| autorização síncrona | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_emitir_rota.py`](../tests/test_nfce_emitir_rota.py) | protocolo sintético vinculado à chave modelo65 e persistido no serviço/API com transporte falso; sem homologação |
+| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_consulta_recibo.py`](../tests/test_nfce_consulta_recibo.py) | POST /v1/nfce/emitir aceita sincrono=false, monta indSinc=0 e persiste nRec para reconciliação; transporte permanece sintético e não há autorização oficial |
+| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `CERTIFICADO_A1` | [`tests/test_nfce_consulta_recibo.py`](../tests/test_nfce_consulta_recibo.py) | fila idempotente por tenant/chave, estados locais e simulação de 103/104/100/106; consReciNFe real e homologação continuam fora do escopo |
+| consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfce_consulta.py`](../tests/test_nfce_consulta.py) | GET/POST por chave usam consSitNFe/retConsSitNFe, endpoint modelo65 da tabela oficial, isolamento tenant/tipo e rejeição de protocolo de outra chave; transporte sintético, sem homologação ou transmissão real |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IN_PROGRESS` | `TESTED_LOCAL` | `CERTIFICADO_A1` | [`tests/test_nfce_cancelamento.py`](../tests/test_nfce_cancelamento.py) | intenção idempotente, retorno sintético e preparação local do XML assinado 110111, validado no XSD oficial; fingerprint do certificado registrado. Sem transporte, transmissão ou autorização fiscal; CSC pertence ao QR Code (MOC 7.0 §4.9) |
+| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e não admite carta de correção; correção é por cancelamento |
+| inutilização | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `CREDENCIAMENTO` | [`tests/test_nfe_inutilizacao_rota.py`](../tests/test_nfe_inutilizacao_rota.py) | POST /v1/nfe/inutilizacao seleciona o endpoint de modelo 65 e envia mod=65 com transporte e resposta sintéticos; sem transmissão oficial. HOMOLOGATED depende de credenciamento (D2) |
+| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e é documento de consumidor final; não há manifestação |
+| distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CSC` |  |  |
+| contingência | agregado sem discriminação de escopo | `PENDENTE` | `IN_PROGRESS` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfce_regularizacao.py`](../tests/test_nfce_regularizacao.py) | QR v3 offline local e fila idempotente de regularização por tenant têm contrato e testes; reenvio/transmissão e regularização por UF continuam fora do lote |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) | cupom/DANFE NFC-e gerado a partir do XML |
+| armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | XML assinado persistido em FiscalDocument sem protocolo, pois a rota é local-only |
+| numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfe_pedido.py`](../tests/test_nfe_pedido.py) | reserva por tenant + série + modelo, com chamadas sequenciais sem chave repetida |
 
 ### CT-e (57)
 
-| Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
-|---|---|---|---|---|---|
-| geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
-| validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
-| assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
-| transmissão | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_transmissao.py`](../tests/test_cte_transmissao.py) | POST /v1/transportes/cte/emitir: transporte falso; falta credenciamento para homologar (D2) |
-| autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_transmissao.py`](../tests/test_cte_transmissao.py) | retCTe 100/103/105 e persistência de cteProc; sem protocolo não autoriza |
-| autorização assíncrona | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_transportes_consulta_rota.py`](../tests/test_transportes_consulta_rota.py) | rota /v1/transportes/consulta usa resposta sintética, parser retConsSitCTe e reconciliação tenant/modelo/chave; sem SEFAZ real |
-| cancelamento | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_evento_rotas.py`](../tests/test_cte_evento_rotas.py) | evento 110111 com retEventoCTe 135/573; falta credenciamento para homologar (D2) |
-| carta de correção | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_evento_rotas.py`](../tests/test_cte_evento_rotas.py) | evento 110110 com xCondUso copiado do XSD; falta credenciamento para homologar (D2) |
-| inutilização | `NOT_APPLICABLE` | `NONE` | `NONE` |  | CT-e modelo 57, leiaute 4.00: MOC CT-e 4.00 (histórico: eliminação do serviço) e NT 2023.001 v1.03 (desativação); ver docs/cte-inutilizacao-4.00-bloqueio.md |
-| manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | CT-e não tem manifestação do destinatário; tem desacordo e eventos próprios |
-| distribuição DF-e | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| contingência | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
-| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | XML assinado da rota local persistido sem protocolo, pois não há transmissão |
-| numeração | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | reserva atômica por tenant+série+modelo; chave é composta quando identidade é omitida |
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
+| validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
+| assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
+| transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_transmissao.py`](../tests/test_cte_transmissao.py) | POST /v1/transportes/cte/emitir: transporte falso; falta credenciamento para homologar (D2) |
+| autorização síncrona | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_transmissao.py`](../tests/test_cte_transmissao.py) | retCTe 100/103/105 e persistência de cteProc; sem protocolo não autoriza |
+| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_transportes_consulta_rota.py`](../tests/test_transportes_consulta_rota.py) | rota /v1/transportes/consulta usa resposta sintética, parser retConsSitCTe e reconciliação tenant/modelo/chave; sem SEFAZ real |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_evento_rotas.py`](../tests/test_cte_evento_rotas.py) | evento 110111 com retEventoCTe 135/573; falta credenciamento para homologar (D2) |
+| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cte_evento_rotas.py`](../tests/test_cte_evento_rotas.py) | evento 110110 com xCondUso copiado do XSD; falta credenciamento para homologar (D2) |
+| inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | CT-e modelo 57, leiaute 4.00: MOC CT-e 4.00 (histórico: eliminação do serviço) e NT 2023.001 v1.03 (desativação); ver docs/cte-inutilizacao-4.00-bloqueio.md |
+| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | CT-e não tem manifestação do destinatário; tem desacordo e eventos próprios |
+| distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| contingência | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
+| armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | XML assinado da rota local persistido sem protocolo, pois não há transmissão |
+| numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | reserva atômica por tenant+série+modelo; chave é composta quando identidade é omitida |
+
+### CT-e OS (67)
+
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| geração | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| assinatura | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| transmissão | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| autorização síncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| contingência | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| numeração | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
 
 ### MDF-e (58)
 
-| Capacidade | Implementação | Validação | Dependência | Evidência | Nota |
-|---|---|---|---|---|---|
-| geração | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
-| validação XSD | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
-| assinatura | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
-| transmissão | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_mdfe_transmissao.py`](../tests/test_mdfe_transmissao.py) | POST /v1/transportes/mdfe/emitir: transporte falso; falta credenciamento para homologar (D2) |
-| autorização síncrona | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_mdfe_transmissao.py`](../tests/test_mdfe_transmissao.py) | retMDFe 100/103/105 e persistência de mdfeProc; sem protocolo não autoriza |
-| autorização assíncrona | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| consulta de recibo | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| consulta por chave/situação | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_transportes_consulta_rota.py`](../tests/test_transportes_consulta_rota.py) | rota /v1/transportes/consulta usa resposta sintética, parser retConsSitMDFe e reconciliação tenant/modelo/chave; sem SEFAZ real |
-| cancelamento | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| carta de correção | `NOT_APPLICABLE` | `NONE` | `NONE` |  | MDF-e não tem CC-e; tem encerramento e cancelamento |
-| inutilização | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| manifestação do destinatário | `NOT_APPLICABLE` | `NONE` | `NONE` |  | MDF-e não tem manifestação do destinatário |
-| distribuição DF-e | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| contingência | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| representação (PDF) | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
-| armazenamento | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | XML assinado da rota local persistido sem protocolo, pois não há transmissão |
-| numeração | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | reserva atômica por tenant+série+modelo; chave é composta quando identidade é omitida |
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
+| validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
+| assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_rotas.py`](../tests/test_transporte_rotas.py) |  |
+| transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_mdfe_transmissao.py`](../tests/test_mdfe_transmissao.py) | POST /v1/transportes/mdfe/emitir: transporte falso; falta credenciamento para homologar (D2) |
+| autorização síncrona | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_mdfe_transmissao.py`](../tests/test_mdfe_transmissao.py) | retMDFe 100/103/105 e persistência de mdfeProc; sem protocolo não autoriza |
+| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_transportes_consulta_rota.py`](../tests/test_transportes_consulta_rota.py) | rota /v1/transportes/consulta usa resposta sintética, parser retConsSitMDFe e reconciliação tenant/modelo/chave; sem SEFAZ real |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | MDF-e não tem CC-e; tem encerramento e cancelamento |
+| inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | MDF-e não tem manifestação do destinatário |
+| distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| contingência | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
+| armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | XML assinado da rota local persistido sem protocolo, pois não há transmissão |
+| numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_transporte_emissao_rota.py`](../tests/test_transporte_emissao_rota.py) | reserva atômica por tenant+série+modelo; chave é composta quando identidade é omitida |
+
+### NFS-e municipal por padrão
+
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| emissão municipal por padrão | versao=por documentar; padrao=driver municipal específico; operacao=emissão | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| consulta municipal por padrão | versao=por documentar; padrao=driver municipal específico; operacao=consulta | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| cancelamento municipal por padrão | versao=por documentar; padrao=driver municipal específico; operacao=cancelamento | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+
+### Recebidas e tomadas
+
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| NF-e recebida via DistDFe e manifestação | identidade=NF-e recebida; direcao=recebida | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| CT-e recebido via distribuição | identidade=CT-e recebido; direcao=recebida | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| MDF-e recebido/distribuído | identidade=MDF-e distribuído; direcao=recebida | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| NFS-e tomada via ADN | identidade=NFS-e tomada; direcao=tomada | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| NSU contínuo e cooldown persistido | identidade=documentos fiscais; direcao=recebida/tomada | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| webhook de documento recebido | identidade=documentos fiscais; direcao=recebida/tomada | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| consulta estruturada, XML e PDF | identidade=documentos fiscais; direcao=recebida/tomada | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+
+### Motor tributário universal
+
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| cálculo tributário | regime=Simples Nacional; tributo=ICMS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Simples Nacional; tributo=ICMS-ST | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Simples Nacional; tributo=FCP | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Simples Nacional; tributo=FECOP | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Simples Nacional; tributo=DIFAL | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Simples Nacional; tributo=IPI | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Simples Nacional; tributo=PIS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Simples Nacional; tributo=COFINS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Simples Nacional; tributo=ISS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Simples Nacional; tributo=CBS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Simples Nacional; tributo=IBS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Simples Nacional; tributo=IS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=MEI; tributo=ICMS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=MEI; tributo=ICMS-ST | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=MEI; tributo=FCP | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=MEI; tributo=FECOP | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=MEI; tributo=DIFAL | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=MEI; tributo=IPI | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=MEI; tributo=PIS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=MEI; tributo=COFINS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=MEI; tributo=ISS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=MEI; tributo=CBS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=MEI; tributo=IBS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=MEI; tributo=IS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Presumido; tributo=ICMS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Presumido; tributo=ICMS-ST | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Presumido; tributo=FCP | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Presumido; tributo=FECOP | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Presumido; tributo=DIFAL | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Presumido; tributo=IPI | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Presumido; tributo=PIS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Presumido; tributo=COFINS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Presumido; tributo=ISS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Presumido; tributo=CBS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Presumido; tributo=IBS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Presumido; tributo=IS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Real; tributo=ICMS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Real; tributo=ICMS-ST | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Real; tributo=FCP | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Real; tributo=FECOP | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Real; tributo=DIFAL | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Real; tributo=IPI | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Real; tributo=PIS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Real; tributo=COFINS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Real; tributo=ISS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Real; tributo=CBS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Real; tributo=IBS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+| cálculo tributário | regime=Lucro Real; tributo=IS | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial |
+
+### Multiconsumidor
+
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| hierarquia consumidor → tenant → empresa → estabelecimento | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| credenciais e escopos por consumidor | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| webhooks, cotas e rate limit por consumidor | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| auditoria e relatório de uso por consumidor | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| vínculo autorizado sem duplicar certificado, cofre ou numeração | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| migração expand-contract compatível com /v1 | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| isolamento cruzado em DB | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| isolamento cruzado em API | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| isolamento cruzado em cache | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| isolamento cruzado em storage | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| isolamento cruzado em filas | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| isolamento cruzado em DLQ | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| isolamento cruzado em logs | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| isolamento cruzado sob concorrência | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+
+### Capacidades de backend (V7 §10)
+
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| recebimento completo (V7 §10.1) | requisito=V7 §10.1 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| venda/pedido → documento e gatilho idempotente (V7 §10.2) | requisito=V7 §10.2 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| preflight e onboarding por UF/município (V7 §10.3) | requisito=V7 §10.3 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| Capability API por documento, UF e ambiente (V7 §10.4) | requisito=V7 §10.4 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| catálogo de rejeições em português (V7 §10.5) | requisito=V7 §10.5 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| prévia de cálculo com memória, versão e fonte (V7 §10.6) | requisito=V7 §10.6 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| llms.txt, documentação e MCP escopado (V7 §10.7) | requisito=V7 §10.7 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| detector de Nota Técnica para backlog sem ativação (V7 §10.8) | requisito=V7 §10.8 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| exportação XML em lote e permissões delegadas (V7 §10.9) | requisito=V7 §10.9 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| infRespTec e CSRT por UF em cofre (V7 §10.10) | requisito=V7 §10.10 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
 
 ## 3. Antes → depois (por que a classificação mudou)
 
@@ -199,9 +336,13 @@ O ambiente não é uma coluna separada porque o **nível de validação já o de
 - `CERTIFICADO_A1` — certificado A1
 - `CREDENCIAMENTO` — credenciamento na SEFAZ da UF
 - `CSC` — CSC/`idToken` da NFC-e
+- `CSRT` — CSRT por UF
 - `CONTRATO_MUNICIPAL` — contrato/credencial municipal
+- `CREDENCIAL_MUNICIPAL` — credencial municipal
+- `CONTRATO_EXTERNO` — contrato com serviço externo
 - `FONTE_OFICIAL_INDISPONIVEL` — fonte oficial não localizada (pesquisa registrada)
 - `AUTORIZACAO_DO_DONO` — autorização escrita do dono (A6)
+- `OUTRA_DEPENDENCIA` — outra dependência registrada
 
 ## 5. O que esta matriz não prova
 

@@ -1,6 +1,6 @@
 # Painel (vista derivada)
 
-> Gerado por `python -m scripts.gerar_painel` em 2026-12-08. **Não editar à mão.**
+> Gerado por `python -m scripts.gerar_painel` em 2026-12-09. **Não editar à mão.**
 > Fonte de verdade da intenção: `PLANO.md`. Do estado: código + testes medidos agora.
 
 ## Baseline medida
@@ -10,8 +10,9 @@
 | Rotas | 114 |
 | Tabelas ORM | 33 |
 | Migrations | 33 (head `0033`) |
-| Testes aprovados | 4310 |
+| Testes aprovados | ver `docs/ESTADO.md` |
 | Municípios no seed | 5571 (IBGE, 27 UFs) |
+| Cobertura fiscal universal V7 | NÃO CALCULÁVEL; 204 células sem escopo enumerado; inventário provisório 31/193, 11 N/A oficiais |
 | Postgres de teste | porta 55434, db `notasbr` |
 
 ## Onde está o resto (e por que não está aqui)
