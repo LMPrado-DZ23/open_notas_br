@@ -240,7 +240,7 @@ def texto_fora_da_area(pdf: bytes, *, area_util: bool = True) -> list[str]:
         limite_x = largura - (8 * mm if area_util else 0)
         rodape = trecho.texto.startswith(("Gerado localmente", "Campos não encontrados"))
         piso = 0 if (rodape or not area_util) else 12 * mm
-        dentro_x = 0 <= trecho.x and trecho.x + trecho.largura <= limite_x + 0.5
+        dentro_x = trecho.x >= 0 and trecho.x + trecho.largura <= limite_x + 0.5
         if not (dentro_x and piso <= trecho.y <= altura):
             fora.append(trecho.texto)
     return fora
