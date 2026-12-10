@@ -3437,6 +3437,37 @@ fontes:
     resultado_pesquisa: >-
       Formato nao confirmado; NAO salvo como contrato. Registrado para nao repetir a tentativa nem inventar contrato.
     data_acesso: '2026-12-04'
+  - id: F-ABRASF-2.04-XSD
+    titulo: "ABRASF NFS-e 2.04 - schema XML (schema xml nfs-e v2-04.zip), revisao de 26/09/2018"
+    orgao: ABRASF (GT-01, Camara Tecnica Permanente)
+    requisito: E13
+    url_arquivo: https://abrasf.org.br/biblioteca/arquivos-publicos/schema-nfse-v2-04/download
+    arquivo: sources/oficiais/abrasf-nfse-2.04/ABRASF-NFSe-2.04-schemas.zip
+    bytes: 5976
+    sha256: fb072bd0711249211828e977bb6a09163a847c5536687ae454a79438725f349a
+    md5_publicado_pela_abrasf: 2a1efae6faaab4c0a837c9a377d43f31
+    conteudo: "schema nfse v2-04.xsd (59942 B, sha256 3ba59f309ac02d7a4b41712bec75974f201823fa4e31444d27062e4de37673de)"
+    status_coleta: coletado
+    limitacao: >-
+      O XSD oficial usa minOccurs/maxOccurs no elemento global CompNfse e nao compila no lxml; nao traz o
+      xmldsig-core-schema20020212.xsd que importa. A copia compilavel e uma errata derivada por script
+      (scripts/gerar_errata_abrasf_204.py) em src/notasbr/schemas/abrasf-2.04-errata/ORIGEM.md.
+    data_acesso: '2026-12-03'
+  - id: F-ABRASF-2.04-WSDL
+    titulo: "ABRASF NFS-e 2.04 - WSDL (wsdl nfs-e v2-04.zip)"
+    orgao: ABRASF (GT-01, Camara Tecnica Permanente)
+    requisito: E13
+    url_arquivo: https://abrasf.org.br/biblioteca/arquivos-publicos/wsdl-nfse-v2-04/download
+    arquivo: sources/oficiais/abrasf-nfse-2.04/ABRASF-NFSe-2.04-wsdl.zip
+    bytes: 1267
+    sha256: 46f361f90aebb0dd86c6811d2eff72a7abd38803ed488d80b07eff30e53c86e3
+    md5_publicado_pela_abrasf: e683ebf2bb9b1bbcdcfaf7c1176cdbc1
+    conteudo: >-
+      nfse.wsdl: binding SOAP 1.1 document/literal; cada operacao recebe nfseCabecMsg e nfseDadosMsg (xsd:string)
+      e devolve outputXML (xsd:string); soapAction http://nfse.abrasf.org.br/<Operacao>. O soap:address
+      (http://ws.pbh.gov.br) e exemplo do documento, nao endpoint de municipio: nenhuma URL foi tirada daqui.
+    status_coleta: coletado
+    data_acesso: '2026-12-03'
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"
