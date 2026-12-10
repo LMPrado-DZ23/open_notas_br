@@ -3502,6 +3502,27 @@ fontes:
       (http://ws.pbh.gov.br) e exemplo do documento, nao endpoint de municipio: nenhuma URL foi tirada daqui.
     status_coleta: coletado
     data_acesso: '2026-12-03'
+  - id: F-SVRS-CTE-SERVICOS
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal SVRS do CT-e — Serviços (Relação de Serviços Web, URLs de QR Code por autorizador)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/cte/Servicos"
+    arquivo: sources/oficiais/svrs-cte-2026-12-10/cte-servicos.html
+    bytes: 70369
+    sha256: 7165752d90bcdbb23ab17a569386f77e5eb2c7fadd985d5b13ed3d309edace7a
+    data_acesso: "2026-12-10"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Página indicada pelo MOC CT-e 4.00 §4 (c) e §9.2.1 e pelas regras H129/H130 do Anexo I. Fonte das URLs de
+      CTeRecepcaoSincV4, CTeRecepcaoOSV4, CTeConsultaV4, CTeStatusServicoV4 e CTeRecepcaoEventoV4 e da URL de
+      QR Code por autorizador (MG, MS, MT, PR, SVSP, SVRS) e ambiente. Extração por
+      `scripts/extrair_servicos_cte_svrs.py` para `data/cte_servicos_svrs.json`.
+    limitacao: >
+      A página não traz a relação de todas as UFs por autorizador: só o nome de cada autorizador, que identifica
+      MG, MS, MT, PR, SP (SVSP) e RS (SVRS). As outras 21 UFs continuam com a atribuição do catálogo de terceiro.
+      No bloco "SEFAZ Minas Gerais (MG) - Produção" uma linha rotulada CTeStatusServicoV4 aponta para
+      `.../CTeConsultaV4` (anomalia registrada pelo extrator).
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"

@@ -8152,6 +8152,117 @@
         }
       }
     },
+    "/v1/transportes/cte-os": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Gera e assina um CT-e OS (modelo 67; não transmite)",
+        "operationId": "gerar_cteos_assinado_v1_transportes_cte_os_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CTeOSIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XML do CT-e OS assinado e validado",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Dados inválidos, certificado ausente ou XML recusado pelo schema"
+          }
+        }
+      }
+    },
+    "/v1/transportes/cte-os/emitir": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Emite CT-e OS: gera, assina, valida, transmite (CTeRecepcaoOSV4) e persiste o protocolo",
+        "operationId": "emitir_cteos_v1_transportes_cte_os_emitir_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CTeOSTransmissaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoEmitidoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/transportes/status": {
       "get": {
         "tags": [
@@ -9458,6 +9569,639 @@
         ],
         "title": "CTeIn"
       },
+      "CTeOSIn": {
+        "properties": {
+          "numero": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 999999999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Serie"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{44}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "tipo_servico": {
+            "$ref": "#/components/schemas/TipoServicoOS"
+          },
+          "cfop": {
+            "type": "string",
+            "pattern": "^[123567][0-9]([0-9][1-9]|[1-9][0-9])$",
+            "title": "Cfop"
+          },
+          "natureza_operacao": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Natureza Operacao"
+          },
+          "data_emissao": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Data Emissao"
+          },
+          "ind_ie_tomador": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "9"
+            ],
+            "title": "Ind Ie Tomador"
+          },
+          "formato_impressao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Formato Impressao",
+            "default": "1"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteOSIn"
+          },
+          "tomador": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TomadorIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inicio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fim": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "percurso": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "AC",
+                    "AL",
+                    "AM",
+                    "AP",
+                    "BA",
+                    "CE",
+                    "DF",
+                    "ES",
+                    "GO",
+                    "MA",
+                    "MG",
+                    "MS",
+                    "MT",
+                    "PA",
+                    "PB",
+                    "PE",
+                    "PI",
+                    "PR",
+                    "RJ",
+                    "RN",
+                    "RO",
+                    "RR",
+                    "RS",
+                    "SC",
+                    "SE",
+                    "SP",
+                    "TO"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "EX"
+                }
+              ]
+            },
+            "type": "array",
+            "maxItems": 25,
+            "title": "Percurso"
+          },
+          "valor_total": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Total"
+          },
+          "valor_receber": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Receber"
+          },
+          "componentes": {
+            "items": {
+              "$ref": "#/components/schemas/ComponenteIn"
+            },
+            "type": "array",
+            "title": "Componentes"
+          },
+          "icms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Icms00In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms20In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms45In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms90In"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsOutraUFIn"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsSNIn"
+              }
+            ],
+            "title": "Icms",
+            "discriminator": {
+              "propertyName": "grupo",
+              "mapping": {
+                "ICMS00": "#/components/schemas/Icms00In",
+                "ICMS20": "#/components/schemas/Icms20In",
+                "ICMS45": "#/components/schemas/Icms45In",
+                "ICMS90": "#/components/schemas/Icms90In",
+                "ICMSOutraUF": "#/components/schemas/IcmsOutraUFIn",
+                "ICMSSN": "#/components/schemas/IcmsSNIn"
+              }
+            }
+          },
+          "valor_total_tributos": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Tributos"
+          },
+          "informacoes_fisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Informacoes Fisco"
+          },
+          "tributos_federais": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TributosFederaisIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "descricao_servico": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Descricao Servico"
+          },
+          "quantidade": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantidade"
+          },
+          "modal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModalRodoviarioOSIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "documentos_referenciados": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoReferenciadoIn"
+            },
+            "type": "array",
+            "title": "Documentos Referenciados"
+          },
+          "observacoes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacoes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "serie",
+          "tipo_servico",
+          "cfop",
+          "natureza_operacao",
+          "data_emissao",
+          "ind_ie_tomador",
+          "emitente",
+          "valor_total",
+          "valor_receber",
+          "icms",
+          "descricao_servico"
+        ],
+        "title": "CTeOSIn"
+      },
+      "CTeOSTransmissaoIn": {
+        "properties": {
+          "numero": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Numero"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Serie"
+          },
+          "chave": {
+            "type": "string",
+            "pattern": "^\\d{44}$",
+            "title": "Chave"
+          },
+          "tipo_servico": {
+            "$ref": "#/components/schemas/TipoServicoOS"
+          },
+          "cfop": {
+            "type": "string",
+            "pattern": "^[123567][0-9]([0-9][1-9]|[1-9][0-9])$",
+            "title": "Cfop"
+          },
+          "natureza_operacao": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Natureza Operacao"
+          },
+          "data_emissao": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Data Emissao"
+          },
+          "ind_ie_tomador": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "9"
+            ],
+            "title": "Ind Ie Tomador"
+          },
+          "formato_impressao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Formato Impressao",
+            "default": "1"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteOSIn"
+          },
+          "tomador": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TomadorIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inicio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fim": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "percurso": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "AC",
+                    "AL",
+                    "AM",
+                    "AP",
+                    "BA",
+                    "CE",
+                    "DF",
+                    "ES",
+                    "GO",
+                    "MA",
+                    "MG",
+                    "MS",
+                    "MT",
+                    "PA",
+                    "PB",
+                    "PE",
+                    "PI",
+                    "PR",
+                    "RJ",
+                    "RN",
+                    "RO",
+                    "RR",
+                    "RS",
+                    "SC",
+                    "SE",
+                    "SP",
+                    "TO"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "EX"
+                }
+              ]
+            },
+            "type": "array",
+            "maxItems": 25,
+            "title": "Percurso"
+          },
+          "valor_total": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Total"
+          },
+          "valor_receber": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Receber"
+          },
+          "componentes": {
+            "items": {
+              "$ref": "#/components/schemas/ComponenteIn"
+            },
+            "type": "array",
+            "title": "Componentes"
+          },
+          "icms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Icms00In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms20In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms45In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms90In"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsOutraUFIn"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsSNIn"
+              }
+            ],
+            "title": "Icms",
+            "discriminator": {
+              "propertyName": "grupo",
+              "mapping": {
+                "ICMS00": "#/components/schemas/Icms00In",
+                "ICMS20": "#/components/schemas/Icms20In",
+                "ICMS45": "#/components/schemas/Icms45In",
+                "ICMS90": "#/components/schemas/Icms90In",
+                "ICMSOutraUF": "#/components/schemas/IcmsOutraUFIn",
+                "ICMSSN": "#/components/schemas/IcmsSNIn"
+              }
+            }
+          },
+          "valor_total_tributos": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Tributos"
+          },
+          "informacoes_fisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Informacoes Fisco"
+          },
+          "tributos_federais": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TributosFederaisIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "descricao_servico": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Descricao Servico"
+          },
+          "quantidade": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantidade"
+          },
+          "modal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModalRodoviarioOSIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "documentos_referenciados": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoReferenciadoIn"
+            },
+            "type": "array",
+            "title": "Documentos Referenciados"
+          },
+          "observacoes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacoes"
+          },
+          "ambiente": {
+            "type": "string",
+            "pattern": "^(homologacao|producao)$",
+            "title": "Ambiente",
+            "description": "produção exige autorização escrita do dono (A6)",
+            "default": "homologacao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "numero",
+          "serie",
+          "chave",
+          "tipo_servico",
+          "cfop",
+          "natureza_operacao",
+          "data_emissao",
+          "ind_ie_tomador",
+          "emitente",
+          "valor_total",
+          "valor_receber",
+          "icms",
+          "descricao_servico"
+        ],
+        "title": "CTeOSTransmissaoIn"
+      },
       "CTeTransmissaoIn": {
         "properties": {
           "numero": {
@@ -10074,6 +10818,34 @@
           "CST"
         ],
         "title": "CofinsIn"
+      },
+      "ComponenteIn": {
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 15,
+            "minLength": 1,
+            "title": "Nome"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nome",
+          "valor"
+        ],
+        "title": "ComponenteIn"
       },
       "CondutorMDFeIn": {
         "properties": {
@@ -10767,6 +11539,90 @@
         ],
         "title": "DocumentoRecebidoOut"
       },
+      "DocumentoReferenciadoIn": {
+        "properties": {
+          "chave_bpe": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{44}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Bpe"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "serie": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 3,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serie"
+          },
+          "subserie": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 3,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subserie"
+          },
+          "data_emissao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Emissao"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "type": "object",
+        "title": "DocumentoReferenciadoIn"
+      },
       "DocumentoV2Out": {
         "properties": {
           "modelo": {
@@ -11165,6 +12021,73 @@
         "title": "EmissaoOut",
         "description": "Resultado de uma emissão."
       },
+      "EmitenteOSIn": {
+        "properties": {
+          "cnpj": {
+            "type": "string",
+            "pattern": "^\\d{14}$",
+            "title": "Cnpj"
+          },
+          "ie": {
+            "type": "string",
+            "pattern": "^\\d{2,14}$",
+            "title": "Ie"
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Nome"
+          },
+          "nome_fantasia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome Fantasia"
+          },
+          "crt": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "title": "Crt"
+          },
+          "endereco": {
+            "$ref": "#/components/schemas/EnderecoIn"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{6,14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cnpj",
+          "ie",
+          "nome",
+          "crt",
+          "endereco"
+        ],
+        "title": "EmitenteOSIn"
+      },
       "EncerramentoMDFeIn": {
         "properties": {
           "municipio_ibge": {
@@ -11192,6 +12115,107 @@
           "municipio_ibge"
         ],
         "title": "EncerramentoMDFeIn"
+      },
+      "EnderecoIn": {
+        "properties": {
+          "logradouro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Logradouro"
+          },
+          "numero": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "complemento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complemento"
+          },
+          "bairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Bairro"
+          },
+          "municipio_ibge": {
+            "type": "string",
+            "pattern": "^\\d{7}$",
+            "title": "Municipio Ibge"
+          },
+          "municipio": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Municipio"
+          },
+          "uf": {
+            "type": "string",
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO"
+            ],
+            "title": "Uf"
+          },
+          "cep": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cep"
+          }
+        },
+        "type": "object",
+        "required": [
+          "logradouro",
+          "numero",
+          "bairro",
+          "municipio_ibge",
+          "municipio",
+          "uf"
+        ],
+        "title": "EnderecoIn"
       },
       "EnderecoOut": {
         "properties": {
@@ -12058,6 +13082,35 @@
         ],
         "title": "FonteOut"
       },
+      "FretamentoIn": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Tipo"
+          },
+          "dh_viagem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dh Viagem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tipo"
+        ],
+        "title": "FretamentoIn"
+      },
       "GuiaOut": {
         "properties": {
           "provedor": {
@@ -12170,6 +13223,232 @@
         ],
         "title": "HistoricoRtcOut"
       },
+      "Icms00In": {
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "const": "ICMS00",
+            "title": "Grupo"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo",
+          "base",
+          "aliquota",
+          "valor"
+        ],
+        "title": "Icms00In"
+      },
+      "Icms20In": {
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "const": "ICMS20",
+            "title": "Grupo"
+          },
+          "reducao_base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Reducao Base"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo",
+          "reducao_base",
+          "base",
+          "aliquota",
+          "valor"
+        ],
+        "title": "Icms20In"
+      },
+      "Icms45In": {
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "const": "ICMS45",
+            "title": "Grupo"
+          },
+          "cst": {
+            "type": "string",
+            "enum": [
+              "40",
+              "41",
+              "51"
+            ],
+            "title": "Cst"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo",
+          "cst"
+        ],
+        "title": "Icms45In"
+      },
+      "Icms90In": {
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "const": "ICMS90",
+            "title": "Grupo"
+          },
+          "reducao_base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reducao Base"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "credito": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credito"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo",
+          "base",
+          "aliquota",
+          "valor"
+        ],
+        "title": "Icms90In"
+      },
       "IcmsIn": {
         "properties": {
           "orig": {
@@ -12272,6 +13551,88 @@
           "orig"
         ],
         "title": "IcmsIn"
+      },
+      "IcmsOutraUFIn": {
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "const": "ICMSOutraUF",
+            "title": "Grupo"
+          },
+          "reducao_base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reducao Base"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo",
+          "base",
+          "aliquota",
+          "valor"
+        ],
+        "title": "IcmsOutraUFIn"
+      },
+      "IcmsSNIn": {
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "const": "ICMSSN",
+            "title": "Grupo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo"
+        ],
+        "title": "IcmsSNIn"
       },
       "IdentidadeOut": {
         "properties": {
@@ -13158,6 +14519,69 @@
         ],
         "title": "ListaNcmOut"
       },
+      "LocalIn": {
+        "properties": {
+          "municipio_ibge": {
+            "type": "string",
+            "pattern": "^\\d{7}$",
+            "title": "Municipio Ibge"
+          },
+          "municipio": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Municipio"
+          },
+          "uf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AC",
+                  "AL",
+                  "AM",
+                  "AP",
+                  "BA",
+                  "CE",
+                  "DF",
+                  "ES",
+                  "GO",
+                  "MA",
+                  "MG",
+                  "MS",
+                  "MT",
+                  "PA",
+                  "PB",
+                  "PE",
+                  "PI",
+                  "PR",
+                  "RJ",
+                  "RN",
+                  "RO",
+                  "RR",
+                  "RS",
+                  "SC",
+                  "SE",
+                  "SP",
+                  "TO"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "EX"
+              }
+            ],
+            "title": "Uf"
+          }
+        },
+        "type": "object",
+        "required": [
+          "municipio_ibge",
+          "municipio",
+          "uf"
+        ],
+        "title": "LocalIn"
+      },
       "LoteDetalheOut": {
         "properties": {
           "id": {
@@ -13673,6 +15097,56 @@
           "registrada_em"
         ],
         "title": "ManifestacaoRegistradaOut"
+      },
+      "ModalRodoviarioOSIn": {
+        "properties": {
+          "taf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taf"
+          },
+          "nro_reg_estadual": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{25}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nro Reg Estadual"
+          },
+          "veiculo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VeiculoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fretamento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FretamentoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ModalRodoviarioOSIn"
       },
       "ModeloV2": {
         "type": "string",
@@ -16414,6 +17888,109 @@
         "title": "TenantOut",
         "description": "Visão pública do tenant. Nunca inclui hash nem segredo."
       },
+      "TipoServicoOS": {
+        "type": "string",
+        "enum": [
+          "6",
+          "7",
+          "8"
+        ],
+        "title": "TipoServicoOS",
+        "description": "`ide/tpServ` do CT-e OS. Valores e nomes do XSD (`TCTeOS/infCte/ide/tpServ`)."
+      },
+      "TomadorIn": {
+        "properties": {
+          "cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "cpf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "ie": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(\\d{0,14}|ISENTO)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ie"
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Nome"
+          },
+          "nome_fantasia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome Fantasia"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{6,14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "endereco": {
+            "$ref": "#/components/schemas/EnderecoIn"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[^@]+@[^\\.]+\\..+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nome",
+          "endereco"
+        ],
+        "title": "TomadorIn"
+      },
       "TotalV2In": {
         "properties": {
           "vBC_cents": {
@@ -16578,6 +18155,87 @@
         ],
         "title": "TributoCalculadoOut"
       },
+      "TributosFederaisIn": {
+        "properties": {
+          "pis": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pis"
+          },
+          "cofins": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cofins"
+          },
+          "ir": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ir"
+          },
+          "inss": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inss"
+          },
+          "csll": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csll"
+          }
+        },
+        "type": "object",
+        "title": "TributosFederaisIn"
+      },
       "UfResumoOut": {
         "properties": {
           "uf": {
@@ -16701,6 +18359,77 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VeiculoIn": {
+        "properties": {
+          "placa": {
+            "type": "string",
+            "pattern": "^([A-Z]{2,3}[0-9]{4}|[A-Z]{3,4}[0-9]{3}|[A-Z0-9]{7})$",
+            "title": "Placa"
+          },
+          "renavam": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 11,
+                "minLength": 9
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renavam"
+          },
+          "uf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AC",
+                  "AL",
+                  "AM",
+                  "AP",
+                  "BA",
+                  "CE",
+                  "DF",
+                  "ES",
+                  "GO",
+                  "MA",
+                  "MG",
+                  "MS",
+                  "MT",
+                  "PA",
+                  "PB",
+                  "PE",
+                  "PI",
+                  "PR",
+                  "RJ",
+                  "RN",
+                  "RO",
+                  "RR",
+                  "RS",
+                  "SC",
+                  "SE",
+                  "SP",
+                  "TO"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "EX"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uf"
+          }
+        },
+        "type": "object",
+        "required": [
+          "placa"
+        ],
+        "title": "VeiculoIn"
       },
       "VersaoOut": {
         "properties": {

@@ -621,6 +621,17 @@ class Cliente:
         """`POST /v1/transportes/mdfe/emitir` — transmite o MDF-e (`MDFeTransmissaoIn`)."""
         return self._json(self._pedir("POST", "/v1/transportes/mdfe/emitir", corpo=pedido))
 
+    def gerar_cteos(self, pedido: dict[str, Any]) -> bytes:
+        """`POST /v1/transportes/cte-os` — XML do CT-e OS (modelo 67) assinado, **sem** transmissão."""
+        resposta = self._pedir("POST", "/v1/transportes/cte-os", corpo=pedido)
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
+
+    def emitir_cteos(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-os/emitir` — transmite o CT-e OS (`CTeOSTransmissaoIn`)."""
+        return self._json(self._pedir("POST", "/v1/transportes/cte-os/emitir", corpo=pedido))
+
     def cancelar_cte(
         self, chave: str, justificativa: str, ambiente: str = "homologacao"
     ) -> dict[str, Any]:

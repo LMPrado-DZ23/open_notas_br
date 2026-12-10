@@ -1,0 +1,331 @@
+{
+  "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
+  "fonte_autorizador_terceiro": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+  "formato": "<url>?chCTe=<chave de 44 posições>&tpAmb=<1|2> (MOC CT-e 4.00 §9.2.1, emissão normal)",
+  "ufs": {
+    "AC": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "AL": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "AM": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "AP": {
+      "1": {
+        "autorizador": "SVSP",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://nfe.fazenda.sp.gov.br/CTeConsulta/qrCode"
+      },
+      "2": {
+        "autorizador": "SVSP",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeConsulta/qrCode"
+      }
+    },
+    "BA": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "CE": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "DF": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "ES": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "GO": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "MA": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "MG": {
+      "1": {
+        "autorizador": "MG",
+        "procedencia_autorizador": "oficial",
+        "url": "https://portalcte.fazenda.mg.gov.br/portalcte/sistema/qrcode.xhtml"
+      },
+      "2": {
+        "autorizador": "MG",
+        "procedencia_autorizador": "oficial",
+        "url": "https://portalcte.fazenda.mg.gov.br/portalcte/sistema/qrcode.xhtml"
+      }
+    },
+    "MS": {
+      "1": {
+        "autorizador": "MS",
+        "procedencia_autorizador": "oficial",
+        "url": "http://www.dfe.ms.gov.br/cte/qrcode"
+      },
+      "2": {
+        "autorizador": "MS",
+        "procedencia_autorizador": "oficial",
+        "url": "http://www.dfe.ms.gov.br/cte/qrcode"
+      }
+    },
+    "MT": {
+      "1": {
+        "autorizador": "MT",
+        "procedencia_autorizador": "oficial",
+        "url": "https://www.sefaz.mt.gov.br/cte/qrcode"
+      },
+      "2": {
+        "autorizador": "MT",
+        "procedencia_autorizador": "oficial",
+        "url": "https://homologacao.sefaz.mt.gov.br/cte/qrcode"
+      }
+    },
+    "PA": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "PB": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "PE": {
+      "1": {
+        "autorizador": "SVSP",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://nfe.fazenda.sp.gov.br/CTeConsulta/qrCode"
+      },
+      "2": {
+        "autorizador": "SVSP",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeConsulta/qrCode"
+      }
+    },
+    "PI": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "PR": {
+      "1": {
+        "autorizador": "PR",
+        "procedencia_autorizador": "oficial",
+        "url": "http://www.fazenda.pr.gov.br/cte/qrcode"
+      },
+      "2": {
+        "autorizador": "PR",
+        "procedencia_autorizador": "oficial",
+        "url": "http://www.fazenda.pr.gov.br/cte/qrcode"
+      }
+    },
+    "RJ": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "RN": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "RO": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "RR": {
+      "1": {
+        "autorizador": "SVSP",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://nfe.fazenda.sp.gov.br/CTeConsulta/qrCode"
+      },
+      "2": {
+        "autorizador": "SVSP",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeConsulta/qrCode"
+      }
+    },
+    "RS": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "oficial",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "oficial",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "SC": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "SE": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    },
+    "SP": {
+      "1": {
+        "autorizador": "SVSP",
+        "procedencia_autorizador": "oficial",
+        "url": "https://nfe.fazenda.sp.gov.br/CTeConsulta/qrCode"
+      },
+      "2": {
+        "autorizador": "SVSP",
+        "procedencia_autorizador": "oficial",
+        "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeConsulta/qrCode"
+      }
+    },
+    "TO": {
+      "1": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      },
+      "2": {
+        "autorizador": "SVRS",
+        "procedencia_autorizador": "terceiro",
+        "url": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode"
+      }
+    }
+  }
+}

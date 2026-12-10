@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 #: As 27 UFs. Recusa qualquer outra sigla — erro de digitação viraria endpoint órfão.
 #: Modelos suportados no catálogo. 55 NF-e, 65 NFC-e, 57 CT-e, 58 MDF-e.
-MODELOS = frozenset({"55", "65", "57", "58"})
+MODELOS = frozenset({"55", "65", "57", "58", "67"})
 
 UFS = (
     "AC",

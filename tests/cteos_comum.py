@@ -1,0 +1,175 @@
+"""Dados de teste compartilhados do CT-e OS (modelo 67).
+
+Um lugar só para o pedido de exemplo: domínio, borda HTTP e rotas usam o mesmo caso, e um ajuste de leiaute
+não precisa ser repetido em quatro arquivos.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from typing import Any
+
+from notasbr.chave import montar_chave
+
+NS = "http://www.portalfiscal.inf.br/cte"
+CNPJ = "11222333000181"
+FUSO = timezone(timedelta(hours=-3))
+EMISSAO = datetime(2026, 11, 26, 12, 0, tzinfo=FUSO)
+
+
+def chave_os(*, numero: int = 1, serie: int = 1, c_uf: str = "52", tp_emis: str = "1") -> str:
+    return montar_chave(
+        c_uf=c_uf,
+        aamm="2611",
+        cnpj=CNPJ,
+        modelo="67",
+        serie=str(serie),
+        numero=str(numero),
+        tp_emis=tp_emis,
+        c_nf="12345678",
+    )
+
+
+CHAVE = chave_os()
+
+
+def endereco(**extra: Any) -> dict[str, Any]:
+    base = {
+        "logradouro": "RUA A",
+        "numero": "100",
+        "bairro": "CENTRO",
+        "municipio_ibge": "5208707",
+        "municipio": "GOIANIA",
+        "uf": "GO",
+    }
+    base.update(extra)
+    return base
+
+
+def pedido(**extra: Any) -> dict[str, Any]:
+    """Pedido HTTP de transporte de pessoas interestadual GO -> DF, válido no XSD e nas regras locais."""
+    base: dict[str, Any] = {
+        "numero": 1,
+        "serie": 1,
+        "chave": CHAVE,
+        "tipo_servico": "6",
+        "cfop": "6357",
+        "natureza_operacao": "PRESTACAO DE SERVICO DE TRANSPORTE DE PESSOAS",
+        "data_emissao": "2026-11-26T12:00:00-03:00",
+        "ind_ie_tomador": "1",
+        "emitente": {
+            "cnpj": CNPJ,
+            "ie": "123456789",
+            "nome": "TRANSPORTADORA TESTE",
+            "crt": "3",
+            "endereco": endereco(cep="74000000"),
+        },
+        "tomador": {
+            "cnpj": CNPJ,
+            "ie": "123456789",
+            "nome": "TOMADOR TESTE",
+            "endereco": endereco(),
+        },
+        "inicio": {"municipio_ibge": "5208707", "municipio": "GOIANIA", "uf": "GO"},
+        "fim": {"municipio_ibge": "5300108", "municipio": "BRASILIA", "uf": "DF"},
+        "valor_total": "1000.00",
+        "valor_receber": "1000.00",
+        "componentes": [{"nome": "FRETAMENTO", "valor": "1000.00"}],
+        "icms": {"grupo": "ICMS00", "base": "1000.00", "aliquota": "12.00", "valor": "120.00"},
+        "tributos_federais": {"inss": "110.00"},
+        "descricao_servico": "FRETAMENTO EVENTUAL",
+        "quantidade": "40.0000",
+        "modal": {
+            "taf": "123456789012",
+            "fretamento": {"tipo": "1", "dh_viagem": "2026-11-27T08:00:00-03:00"},
+        },
+    }
+    base.update(extra)
+    return base
+
+
+def dados(**extra: Any):
+    """`DadosCTeOS` do mesmo caso de `pedido()`, montado direto no domínio."""
+    from app.cteos import TipoServicoOS
+    from app.cteos.gerador import (
+        Componente,
+        DadosCTeOS,
+        Emitente,
+        Endereco,
+        Fretamento,
+        Icms00,
+        Local,
+        ModalRodoviarioOS,
+        Tomador,
+        TributosFederais,
+    )
+
+    base: dict[str, Any] = {
+        "numero": 1,
+        "serie": 1,
+        "chave": CHAVE,
+        "ambiente": "2",
+        "tipo_servico": TipoServicoOS.PESSOAS,
+        "cfop": "6357",
+        "natureza_operacao": "PRESTACAO DE SERVICO DE TRANSPORTE DE PESSOAS",
+        "data_emissao": EMISSAO,
+        "ind_ie_tomador": "1",
+        "emitente": Emitente(
+            cnpj=CNPJ,
+            ie="123456789",
+            nome="TRANSPORTADORA TESTE",
+            crt="3",
+            endereco=Endereco(**endereco(cep="74000000")),
+        ),
+        "tomador": Tomador(
+            nome="TOMADOR TESTE", cnpj=CNPJ, ie="123456789", endereco=Endereco(**endereco())
+        ),
+        "inicio": Local("5208707", "GOIANIA", "GO"),
+        "fim": Local("5300108", "BRASILIA", "DF"),
+        "valor_total": Decimal("1000.00"),
+        "valor_receber": Decimal("1000.00"),
+        "componentes": (Componente("FRETAMENTO", Decimal("1000.00")),),
+        "icms": Icms00(base=Decimal("1000.00"), aliquota=Decimal("12.00"), valor=Decimal("120.00")),
+        "tributos_federais": TributosFederais(inss=Decimal("110.00")),
+        "descricao_servico": "FRETAMENTO EVENTUAL",
+        "quantidade": Decimal("40.0000"),
+        "modal": ModalRodoviarioOS(
+            taf="123456789012",
+            fretamento=Fretamento(tipo="1", dh_viagem=EMISSAO + timedelta(hours=20)),
+        ),
+    }
+    base.update(extra)
+    return DadosCTeOS(**base)
+
+
+def ret_cteos(
+    cstat: str = "100",
+    *,
+    chave: str = CHAVE,
+    com_protocolo: bool = True,
+    motivo: str = "Autorizado o uso do CT-e",
+    envelope: bool = True,
+) -> bytes:
+    """`retCTeOS` no leiaute oficial, opcionalmente dentro do envelope SOAP 1.2 que o transporte devolve."""
+    protocolo = ""
+    if com_protocolo:
+        protocolo = (
+            '<protCTe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>SVRS-TESTE</verAplic>'
+            f"<chCTe>{chave}</chCTe><dhRecbto>2026-11-26T12:00:05-03:00</dhRecbto>"
+            f"<nProt>152260000000001</nProt><digVal>YWJjZGVmZ2hpamtsbW5vcHFyc3Q=</digVal>"
+            f"<cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo></infProt></protCTe>"
+        )
+    retorno = (
+        f'<retCTeOS xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb><cUF>52</cUF>'
+        f"<verAplic>SVRS-TESTE</verAplic><cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo>"
+        f"{protocolo}</retCTeOS>"
+    )
+    if not envelope:
+        return retorno.encode()
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+        f'<cteRecepcaoOSResult xmlns="http://www.portalfiscal.inf.br/cte/wsdl/CTeRecepcaoOSV4">'
+        f"{retorno}</cteRecepcaoOSResult></soap:Body></soap:Envelope>"
+    ).encode()

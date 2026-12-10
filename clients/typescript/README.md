@@ -134,6 +134,8 @@ para impedir que simulação seja lida como autorização.
 | `gerarMdfe(pedido)` | `POST /v1/transportes/mdfe` | DAMDFE em PDF, sem transmitir |
 | `emitirCte(pedido)` | `POST /v1/transportes/cte/emitir` | transmitir o CT-e (`CTeTransmissaoIn`) |
 | `emitirMdfe(pedido)` | `POST /v1/transportes/mdfe/emitir` | transmitir o MDF-e (`MDFeTransmissaoIn`) |
+| `gerarCteOs(pedido)` | `POST /v1/transportes/cte-os` | XML do CT-e OS (modelo 67) assinado, sem transmitir (`CTeOSIn`) |
+| `emitirCteOs(pedido)` | `POST /v1/transportes/cte-os/emitir` | transmitir o CT-e OS (`CTeOSTransmissaoIn`) |
 | `cancelarCte(chave, justificativa, ambiente?)` | `POST /v1/transportes/cte/{chave}/cancelar` | cancelamento do CT-e |
 | `cartaCorrecaoCte(chave, correcoes, ambiente?)` | `POST /v1/transportes/cte/{chave}/carta-correcao` | correções do CT-e |
 | `cancelarMdfe(chave, justificativa)` | `POST /v1/transportes/mdfe/{chave}/cancelar` | cancelamento do MDF-e (110111) |

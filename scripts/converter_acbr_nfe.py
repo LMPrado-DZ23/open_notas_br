@@ -28,6 +28,13 @@ from app.catalogo import UFS, validar_lote
 INI = Path("data/fontes/ACBrNFeServicos.ini")
 FONTE = "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini"
 SAIDA = Path("data/endpoints_nfe_acbr.json")
+#: Linhas de CT-e/CT-e OS da página oficial da SVRS (`scripts.extrair_servicos_cte_svrs`).
+OFICIAL_CTE = Path("data/endpoints_cte_oficial.json")
+MODELOS_CTE = frozenset({"57", "67"})
+#: Serviços do CT-e extraídos da página oficial (URLs de QR Code por autorizador e ambiente).
+SERVICOS_CTE_OFICIAL = Path("data/cte_servicos_svrs.json")
+#: UF x ambiente -> URL de consulta do QR Code do CT-e (lida por `app.cte.qrcode`).
+SAIDA_QRCODE = Path("data/cte_qrcode_uf.json")
 
 #: Chave no INI (minúscula) -> serviço do nosso enum.
 FONTE_CTE = "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini"
@@ -47,6 +54,18 @@ MAPA_CTE = {
     "recepcaoevento_4.00": "CTeRecepcaoEvento",
     "ctestatusservico_3.00": "CTeStatusServico",
     "ctestatusservico_4.00": "CTeStatusServico",
+    # Consulta por chave (`CTeConsultaV4`): só a 4.00, a do leiaute implementado.
+    "cteconsultaprotocolo_4.00": "CTeConsultaV4",
+}
+#: CT-e OS (modelo 67): mesmo INI e mesmos blocos por UF do CT-e. A recepção é própria (`CTeRecepcaoOSV4`,
+#: MOC CT-e 4.00 §4.3); status e evento são os mesmos serviços do CT-e, repetidos com `modelo='67'` porque a
+#: tabela separa endpoint por modelo. Só a versão 4.00: o leiaute implementado é o 4.00.
+MAPA_CTE_OS = {
+    "cterecepcaoos_4.00": "CTeRecepcaoOS",
+    "recepcaoevento_4.00": "CTeRecepcaoEvento",
+    "cterecepcaoevento_4.00": "CTeRecepcaoEvento",
+    "ctestatusservico_4.00": "CTeStatusServico",
+    "cteconsultaprotocolo_4.00": "CTeConsultaV4",
 }
 MAPA_MDFE = {
     "mdferecepcaosinc_3.00": "MDFeRecepcaoSinc",
@@ -83,6 +102,13 @@ def ler_secoes(caminho: Path | None = None) -> dict[str, dict[str, str]]:
     return secoes
 
 
+def ufs_com_cte_oficial() -> frozenset[str]:
+    """UFs cujos endpoints de CT-e vêm da página oficial (prevalece sobre o ACBr)."""
+    if not OFICIAL_CTE.is_file():
+        return frozenset()
+    return frozenset(linha["uf"] for linha in json.loads(OFICIAL_CTE.read_text(encoding="utf-8")))
+
+
 def resolver(secoes: dict[str, dict[str, str]], inicial: str) -> tuple[str, dict[str, str]]:
     """Segue a cadeia `Usar=` até um bloco com chaves de serviço."""
     atual = inicial
@@ -104,11 +130,8 @@ def limpar(url: str) -> str:
     return url.split("?")[0].strip()
 
 
-def main() -> int:
-    if not INI.is_file():
-        print(f"arquivo ausente: {INI} (baixe de {FONTE})")
-        return 2
-
+def linhas_acbr() -> tuple[list[dict], Counter]:
+    """Linhas do catálogo lidas dos INI do ACBr (todas as UFs), deduplicadas por versão."""
     linhas: list[dict] = []
     usados: Counter = Counter()
 
@@ -119,6 +142,7 @@ def main() -> int:
         (INI, "NFe", "55", MAPA, FONTE),
         (INI, "NFCe", "65", MAPA, FONTE),
         (Path("data/fontes/ACBrCTeServicos.ini"), "CTe", "57", MAPA_CTE, FONTE_CTE),
+        (Path("data/fontes/ACBrCTeServicos.ini"), "CTe", "67", MAPA_CTE_OS, FONTE_CTE),
         (Path("data/fontes/ACBrMDFeServicos.ini"), "MDFe", "58", MAPA_MDFE, FONTE_MDFE),
     )
 
@@ -164,11 +188,77 @@ def main() -> int:
         print(f"deduplicado: {len(linhas)} -> {len(unicas)} (versões 3.00/4.00 do mesmo serviço)")
     linhas = list(unicas.values())
 
+    return linhas, usados
+
+
+def tabela_qrcode(linhas: list[dict], oficial: dict) -> dict:
+    """URL de QR Code do CT-e por UF e ambiente.
+
+    A URL é sempre a da página oficial da SVRS para o autorizador. Quem é o autorizador da UF vem da página
+    quando ela afirma (MG, MS, MT, PR, SP, RS) e, nas demais, do bloco `Usar=` do INI do ACBr — procedência
+    gravada em `procedencia_autorizador`. O ACBr nomeia o bloco da SEFAZ Virtual SP como "SP": a tradução para
+    a sigla oficial usa a relação UF -> autorizador da própria página.
+    """
+    autorizadores = oficial["autorizadores"]
+    uf_oficial = oficial["uf_autorizador"]
+    ufs: dict[str, dict[str, dict[str, str]]] = {}
+    for linha in linhas:
+        if linha["modelo"] != "57":
+            continue
+        uf, ambiente = linha["uf"], linha["ambiente"]
+        if uf in uf_oficial:
+            sigla, procedencia = uf_oficial[uf], "oficial"
+        else:
+            bruto = linha["autorizador"]
+            sigla, procedencia = uf_oficial.get(bruto, bruto), "terceiro"
+        if sigla not in autorizadores:
+            continue
+        ufs.setdefault(uf, {})[ambiente] = {
+            "autorizador": sigla,
+            "procedencia_autorizador": procedencia,
+            "url": autorizadores[sigla]["ambientes"][ambiente]["qrcode"],
+        }
+    return {
+        "fonte_url": oficial["fonte"]["url"],
+        "fonte_autorizador_terceiro": FONTE_CTE,
+        "formato": "<url>?chCTe=<chave de 44 posições>&tpAmb=<1|2> (MOC CT-e 4.00 §9.2.1, emissão normal)",
+        "ufs": {uf: dict(sorted(ambientes.items())) for uf, ambientes in sorted(ufs.items())},
+    }
+
+
+def main() -> int:
+    if not INI.is_file():
+        print(f"arquivo ausente: {INI} (baixe de {FONTE})")
+        return 2
+
+    linhas, usados = linhas_acbr()
+
+    # CT-e (57) e CT-e OS (67): onde a página oficial da SVRS identifica a UF, vale a página oficial
+    # (`data/endpoints_cte_oficial.json`, gerado por `scripts.extrair_servicos_cte_svrs`). As linhas do ACBr
+    # dessas UFs saem daqui para não haver duas procedências para o mesmo endpoint.
+    ufs_oficiais = ufs_com_cte_oficial()
+    antes = len(linhas)
+    linhas = [
+        linha
+        for linha in linhas
+        if not (linha["modelo"] in MODELOS_CTE and linha["uf"] in ufs_oficiais)
+    ]
+    print(
+        f"CT-e pela fonte oficial em {sorted(ufs_oficiais)}: {antes - len(linhas)} linha(s) do ACBr removida(s)"
+    )
+
     validas, erros = validar_lote(linhas)
     for erro in erros[:5]:
         print(f"  ERRO: {erro}")
 
     SAIDA.write_text(json.dumps(linhas, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if SERVICOS_CTE_OFICIAL.is_file():
+        oficial = json.loads(SERVICOS_CTE_OFICIAL.read_text(encoding="utf-8"))
+        qr = tabela_qrcode(linhas_acbr()[0], oficial)
+        SAIDA_QRCODE.write_text(
+            json.dumps(qr, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        print(f"QR Code do CT-e: {len(qr['ufs'])} UF(s) -> {SAIDA_QRCODE}")
     ufs_com = len({linha["uf"] for linha in linhas})
     print(f"linhas={len(linhas)} válidas={len(validas)} erros={len(erros)} UFs={ufs_com}/27")
     print(f"autorizadores usados: {usados.most_common(6)}")

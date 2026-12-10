@@ -11,6 +11,7 @@ assinar em nome de outro CNPJ.
 from __future__ import annotations
 
 import logging
+import re
 import secrets
 from datetime import UTC, datetime
 from typing import Annotated
@@ -20,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
 from app.certificates import service as certificados
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.cte import ErroCTe
 from app.cte.gerador import gerar_assinado as gerar_cte
@@ -77,6 +79,26 @@ async def _identidade_documento(payload, *, tenant: Tenant, sessao: AsyncSession
     return payload.model_copy(update={"numero": numero, "chave": chave})
 
 
+def exigir_certificado_do_emitente(certificado: object, cnpj_emitente: str | None) -> None:
+    """Recusa assinar CT-e, CT-e OS ou MDF-e com o A1 de outro CNPJ.
+
+    Uma guarda só para as rotas de geração (57, 58, 67) e para o fluxo de transmissão: assinar com
+    certificado de outro titular produz documento que o autorizador recusa, e nas rotas de geração isso
+    ainda queimaria número. Chamar **antes** de reservar a numeração.
+    """
+    cnpj_certificado = re.sub(r"\D", "", getattr(certificado, "cnpj", None) or "")
+    cnpj_do_emitente = re.sub(r"\D", "", cnpj_emitente or "")
+    if cnpj_certificado != cnpj_do_emitente:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                "o certificado ativo não pertence ao CNPJ do emitente: "
+                f"certificado {cnpj_certificado or 'sem CNPJ'}, emitente {cnpj_do_emitente or 'vazio'}"
+            ),
+            proxima_acao="envie o certificado do CNPJ emitente em POST /v1/me/certificados",
+        )
+
+
 async def _certificado_do_tenant(sessao: AsyncSession, tenant: Tenant, conf: Settings):
     """Carrega o A1 ativo do tenant ou recusa com mensagem acionável.
 
@@ -115,6 +137,7 @@ async def gerar_cte_assinado(
     conf: Annotated[Settings, Depends(get_settings)],
 ) -> Response:
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
+    exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
     payload = await _identidade_documento(
         payload, tenant=tenant, sessao=sessao, modelo=numeracao.MODELO_CTE
     )
@@ -165,6 +188,7 @@ async def gerar_mdfe_assinado(
     conf: Annotated[Settings, Depends(get_settings)],
 ) -> Response:
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
+    exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
     payload = await _identidade_documento(
         payload, tenant=tenant, sessao=sessao, modelo=numeracao.MODELO_MDFE
     )
