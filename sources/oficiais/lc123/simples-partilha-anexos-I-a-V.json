@@ -1,0 +1,654 @@
+{
+ "fonte": "d17-simples/lcp123.htm",
+ "sha256_fonte": "5f5869f49e5d62e7546e3f2e4165eb0af21cfb9b21785ab89cadb1f65742a21f",
+ "aviso": "Percentuais do texto compilado da LC 123/2006 neste arquivo. O HTML contém a marca (Vide Lei Complementar nº 214, de 2025). Não usar esta partilha numa competência em que a LC 214 já produz efeito sem reler a lei.",
+ "anexos": {
+  "I": {
+   "colunas": [
+    "IRPJ",
+    "CSLL",
+    "Cofins",
+    "PIS/Pasep",
+    "CPP",
+    "ICMS"
+   ],
+   "faixas": [
+    {
+     "faixa": 1,
+     "percentuais": {
+      "IRPJ": "5.50",
+      "CSLL": "3.50",
+      "Cofins": "12.74",
+      "PIS/Pasep": "2.76",
+      "CPP": "41.50",
+      "ICMS": "34.00"
+     },
+     "texto_original": [
+      "5,50%",
+      "3,50%",
+      "12,74%",
+      "2,76%",
+      "41,50%",
+      "34,00%"
+     ]
+    },
+    {
+     "faixa": 2,
+     "percentuais": {
+      "IRPJ": "5.50",
+      "CSLL": "3.50",
+      "Cofins": "12.74",
+      "PIS/Pasep": "2.76",
+      "CPP": "41.50",
+      "ICMS": "34.00"
+     },
+     "texto_original": [
+      "5,50%",
+      "3,50%",
+      "12,74%",
+      "2,76%",
+      "41,50%",
+      "34,00%"
+     ]
+    },
+    {
+     "faixa": 3,
+     "percentuais": {
+      "IRPJ": "5.50",
+      "CSLL": "3.50",
+      "Cofins": "12.74",
+      "PIS/Pasep": "2.76",
+      "CPP": "42.00",
+      "ICMS": "33.50"
+     },
+     "texto_original": [
+      "5,50%",
+      "3,50%",
+      "12,74%",
+      "2,76%",
+      "42,00%",
+      "33,50%"
+     ]
+    },
+    {
+     "faixa": 4,
+     "percentuais": {
+      "IRPJ": "5.50",
+      "CSLL": "3.50",
+      "Cofins": "12.74",
+      "PIS/Pasep": "2.76",
+      "CPP": "42.00",
+      "ICMS": "33.50"
+     },
+     "texto_original": [
+      "5,50%",
+      "3,50%",
+      "12,74%",
+      "2,76%",
+      "42,00%",
+      "33,50%"
+     ]
+    },
+    {
+     "faixa": 5,
+     "percentuais": {
+      "IRPJ": "5.50",
+      "CSLL": "3.50",
+      "Cofins": "12.74",
+      "PIS/Pasep": "2.76",
+      "CPP": "42.00",
+      "ICMS": "33.50"
+     },
+     "texto_original": [
+      "5,50%",
+      "3,50%",
+      "12,74%",
+      "2,76%",
+      "42,00%",
+      "33,50%"
+     ]
+    },
+    {
+     "faixa": 6,
+     "percentuais": {
+      "IRPJ": "13.50",
+      "CSLL": "10.00",
+      "Cofins": "28.27",
+      "PIS/Pasep": "6.13",
+      "CPP": "42.10",
+      "ICMS": null
+     },
+     "texto_original": [
+      "13,50%",
+      "10,00%",
+      "28,27%",
+      "6,13%",
+      "42,10%",
+      "-"
+     ],
+     "sem_percentual": [
+      "ICMS"
+     ]
+    }
+   ]
+  },
+  "II": {
+   "colunas": [
+    "IRPJ",
+    "CSLL",
+    "Cofins",
+    "PIS/Pasep",
+    "CPP",
+    "IPI",
+    "ICMS"
+   ],
+   "faixas": [
+    {
+     "faixa": 1,
+     "percentuais": {
+      "IRPJ": "5.50",
+      "CSLL": "3.50",
+      "Cofins": "11.51",
+      "PIS/Pasep": "2.49",
+      "CPP": "37.50",
+      "IPI": "7.50",
+      "ICMS": "32.00"
+     },
+     "texto_original": [
+      "5,50%",
+      "3,50%",
+      "11,51%",
+      "2,49%",
+      "37,50%",
+      "7,50%",
+      "32,00%"
+     ]
+    },
+    {
+     "faixa": 2,
+     "percentuais": {
+      "IRPJ": "5.50",
+      "CSLL": "3.50",
+      "Cofins": "11.51",
+      "PIS/Pasep": "2.49",
+      "CPP": "37.50",
+      "IPI": "7.50",
+      "ICMS": "32.00"
+     },
+     "texto_original": [
+      "5,50%",
+      "3,50%",
+      "11,51%",
+      "2,49%",
+      "37,50%",
+      "7,50%",
+      "32,00%"
+     ]
+    },
+    {
+     "faixa": 3,
+     "percentuais": {
+      "IRPJ": "5.50",
+      "CSLL": "3.50",
+      "Cofins": "11.51",
+      "PIS/Pasep": "2.49",
+      "CPP": "37.50",
+      "IPI": "7.50",
+      "ICMS": "32.00"
+     },
+     "texto_original": [
+      "5,50%",
+      "3,50%",
+      "11,51%",
+      "2,49%",
+      "37,50%",
+      "7,50%",
+      "32,00%"
+     ]
+    },
+    {
+     "faixa": 4,
+     "percentuais": {
+      "IRPJ": "5.50",
+      "CSLL": "3.50",
+      "Cofins": "11.51",
+      "PIS/Pasep": "2.49",
+      "CPP": "37.50",
+      "IPI": "7.50",
+      "ICMS": "32.00"
+     },
+     "texto_original": [
+      "5,50%",
+      "3,50%",
+      "11,51%",
+      "2,49%",
+      "37,50%",
+      "7,50%",
+      "32,00%"
+     ]
+    },
+    {
+     "faixa": 5,
+     "percentuais": {
+      "IRPJ": "5.50",
+      "CSLL": "3.50",
+      "Cofins": "11.51",
+      "PIS/Pasep": "2.49",
+      "CPP": "37.50",
+      "IPI": "7.50",
+      "ICMS": "32.00"
+     },
+     "texto_original": [
+      "5,50%",
+      "3,50%",
+      "11,51%",
+      "2,49%",
+      "37,50%",
+      "7,50%",
+      "32,00%"
+     ]
+    },
+    {
+     "faixa": 6,
+     "percentuais": {
+      "IRPJ": "8.50",
+      "CSLL": "7.50",
+      "Cofins": "20.96",
+      "PIS/Pasep": "4.54",
+      "CPP": "23.50",
+      "IPI": "35.00",
+      "ICMS": null
+     },
+     "texto_original": [
+      "8,50%",
+      "7,50%",
+      "20,96%",
+      "4,54%",
+      "23,50%",
+      "35,00%",
+      "-"
+     ],
+     "sem_percentual": [
+      "ICMS"
+     ]
+    }
+   ]
+  },
+  "III": {
+   "colunas": [
+    "IRPJ",
+    "CSLL",
+    "Cofins",
+    "PIS/Pasep",
+    "CPP",
+    "ISS (*)"
+   ],
+   "faixas": [
+    {
+     "faixa": 1,
+     "percentuais": {
+      "IRPJ": "4.00",
+      "CSLL": "3.50",
+      "Cofins": "12.82",
+      "PIS/Pasep": "2.78",
+      "CPP": "43.40",
+      "ISS": "33.50"
+     },
+     "texto_original": [
+      "4,00%",
+      "3,50%",
+      "12,82%",
+      "2,78%",
+      "43,40%",
+      "33,50%"
+     ]
+    },
+    {
+     "faixa": 2,
+     "percentuais": {
+      "IRPJ": "4.00",
+      "CSLL": "3.50",
+      "Cofins": "14.05",
+      "PIS/Pasep": "3.05",
+      "CPP": "43.40",
+      "ISS": "32.00"
+     },
+     "texto_original": [
+      "4,00%",
+      "3,50%",
+      "14,05%",
+      "3,05%",
+      "43,40%",
+      "32,00%"
+     ]
+    },
+    {
+     "faixa": 3,
+     "percentuais": {
+      "IRPJ": "4.00",
+      "CSLL": "3.50",
+      "Cofins": "13.64",
+      "PIS/Pasep": "2.96",
+      "CPP": "43.40",
+      "ISS": "32.50"
+     },
+     "texto_original": [
+      "4,00%",
+      "3,50%",
+      "13,64%",
+      "2,96%",
+      "43,40%",
+      "32,50%"
+     ]
+    },
+    {
+     "faixa": 4,
+     "percentuais": {
+      "IRPJ": "4.00",
+      "CSLL": "3.50",
+      "Cofins": "13.64",
+      "PIS/Pasep": "2.96",
+      "CPP": "43.40",
+      "ISS": "32.50"
+     },
+     "texto_original": [
+      "4,00%",
+      "3,50%",
+      "13,64%",
+      "2,96%",
+      "43,40%",
+      "32,50%"
+     ]
+    },
+    {
+     "faixa": 5,
+     "percentuais": {
+      "IRPJ": "4.00",
+      "CSLL": "3.50",
+      "Cofins": "12.82",
+      "PIS/Pasep": "2.78",
+      "CPP": "43.40",
+      "ISS": "33.50"
+     },
+     "texto_original": [
+      "4,00%",
+      "3,50%",
+      "12,82%",
+      "2,78%",
+      "43,40%",
+      "33,50% (*)"
+     ]
+    },
+    {
+     "faixa": 6,
+     "percentuais": {
+      "IRPJ": "35.00",
+      "CSLL": "15.00",
+      "Cofins": "16.03",
+      "PIS/Pasep": "3.47",
+      "CPP": "30.50",
+      "ISS": null
+     },
+     "texto_original": [
+      "35,00%",
+      "15,00%",
+      "16,03%",
+      "3,47%",
+      "30,50%",
+      "–"
+     ],
+     "sem_percentual": [
+      "ISS"
+     ]
+    }
+   ],
+   "nota": "(*) O percentual efetivo máximo devido ao ISS será de 5%, transferindo-se a diferença, de forma proporcional, aos tributos federais da mesma faixa de receita bruta anual. Sendo assim, na 5 a faixa, quando a alíquota efetiva for superior a 14,92537%, a repartição será:"
+  },
+  "IV": {
+   "colunas": [
+    "IRPJ",
+    "CSLL",
+    "Cofins",
+    "PIS/Pasep",
+    "ISS (*)"
+   ],
+   "faixas": [
+    {
+     "faixa": 1,
+     "percentuais": {
+      "IRPJ": "18.80",
+      "CSLL": "15.20",
+      "Cofins": "17.67",
+      "PIS/Pasep": "3.83",
+      "ISS": "44.50"
+     },
+     "texto_original": [
+      "18,80%",
+      "15,20%",
+      "17,67%",
+      "3,83%",
+      "44,50%"
+     ]
+    },
+    {
+     "faixa": 2,
+     "percentuais": {
+      "IRPJ": "19.80",
+      "CSLL": "15.20",
+      "Cofins": "20.55",
+      "PIS/Pasep": "4.45",
+      "ISS": "40.00"
+     },
+     "texto_original": [
+      "19,80%",
+      "15,20%",
+      "20,55%",
+      "4,45%",
+      "40,00%"
+     ]
+    },
+    {
+     "faixa": 3,
+     "percentuais": {
+      "IRPJ": "20.80",
+      "CSLL": "15.20",
+      "Cofins": "19.73",
+      "PIS/Pasep": "4.27",
+      "ISS": "40.00"
+     },
+     "texto_original": [
+      "20,80%",
+      "15,20%",
+      "19,73%",
+      "4,27%",
+      "40,00%"
+     ]
+    },
+    {
+     "faixa": 4,
+     "percentuais": {
+      "IRPJ": "17.80",
+      "CSLL": "19.20",
+      "Cofins": "18.90",
+      "PIS/Pasep": "4.10",
+      "ISS": "40.00"
+     },
+     "texto_original": [
+      "17,80%",
+      "19,20%",
+      "18,90%",
+      "4,10%",
+      "40,00%"
+     ]
+    },
+    {
+     "faixa": 5,
+     "percentuais": {
+      "IRPJ": "18.80",
+      "CSLL": "19.20",
+      "Cofins": "18.08",
+      "PIS/Pasep": "3.92",
+      "ISS": "40.00"
+     },
+     "texto_original": [
+      "18,80%",
+      "19,20%",
+      "18,08%",
+      "3,92%",
+      "40,00% (*)"
+     ]
+    },
+    {
+     "faixa": 6,
+     "percentuais": {
+      "IRPJ": "53.50",
+      "CSLL": "21.50",
+      "Cofins": "20.55",
+      "PIS/Pasep": "4.45",
+      "ISS": null
+     },
+     "texto_original": [
+      "53,50%",
+      "21,50%",
+      "20,55%",
+      "4,45%",
+      "-"
+     ],
+     "sem_percentual": [
+      "ISS"
+     ]
+    }
+   ],
+   "nota": "(*) O percentual efetivo máximo devido ao ISS será de 5%, transferindo-se a diferença, de forma proporcional, aos tributos federais da mesma faixa de receita bruta anual. Sendo assim, na 5 a faixa, quando a alíquota efetiva for superior a 12,5%, a repartição será:"
+  },
+  "V": {
+   "colunas": [
+    "IRPJ",
+    "CSLL",
+    "Cofins",
+    "PIS/Pasep",
+    "CPP",
+    "ISS"
+   ],
+   "faixas": [
+    {
+     "faixa": 1,
+     "percentuais": {
+      "IRPJ": "25.00",
+      "CSLL": "15.00",
+      "Cofins": "14.10",
+      "PIS/Pasep": "3.05",
+      "CPP": "28.85",
+      "ISS": "14.00"
+     },
+     "texto_original": [
+      "25,00%",
+      "15,00%",
+      "14,10%",
+      "3,05%",
+      "28,85%",
+      "14,00%"
+     ]
+    },
+    {
+     "faixa": 2,
+     "percentuais": {
+      "IRPJ": "23.00",
+      "CSLL": "15.00",
+      "Cofins": "14.10",
+      "PIS/Pasep": "3.05",
+      "CPP": "27.85",
+      "ISS": "17.00"
+     },
+     "texto_original": [
+      "23,00%",
+      "15,00%",
+      "14,10%",
+      "3,05%",
+      "27,85%",
+      "17,00%"
+     ]
+    },
+    {
+     "faixa": 3,
+     "percentuais": {
+      "IRPJ": "24.00",
+      "CSLL": "15.00",
+      "Cofins": "14.92",
+      "PIS/Pasep": "3.23",
+      "CPP": "23.85",
+      "ISS": "19.00"
+     },
+     "texto_original": [
+      "24,00%",
+      "15,00%",
+      "14,92%",
+      "3,23%",
+      "23,85%",
+      "19,00%"
+     ]
+    },
+    {
+     "faixa": 4,
+     "percentuais": {
+      "IRPJ": "21.00",
+      "CSLL": "15.00",
+      "Cofins": "15.74",
+      "PIS/Pasep": "3.41",
+      "CPP": "23.85",
+      "ISS": "21.00"
+     },
+     "texto_original": [
+      "21,00%",
+      "15,00%",
+      "15,74%",
+      "3,41%",
+      "23,85%",
+      "21,00%"
+     ]
+    },
+    {
+     "faixa": 5,
+     "percentuais": {
+      "IRPJ": "23.00",
+      "CSLL": "12.50",
+      "Cofins": "14.10",
+      "PIS/Pasep": "3.05",
+      "CPP": "23.85",
+      "ISS": "23.50"
+     },
+     "texto_original": [
+      "23,00%",
+      "12,50%",
+      "14,10%",
+      "3,05%",
+      "23,85%",
+      "23,50%"
+     ]
+    },
+    {
+     "faixa": 6,
+     "percentuais": {
+      "IRPJ": "35.00",
+      "CSLL": "15.50",
+      "Cofins": "16.44",
+      "PIS/Pasep": "3.56",
+      "CPP": "29.50",
+      "ISS": null
+     },
+     "texto_original": [
+      "35,00%",
+      "15,50%",
+      "16,44%",
+      "3,56%",
+      "29,50%",
+      "-"
+     ],
+     "sem_percentual": [
+      "ISS"
+     ]
+    }
+   ]
+  }
+ }
+}

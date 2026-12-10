@@ -338,6 +338,33 @@ class Cliente:
             )
         )
 
+    def previa_simples(
+        self,
+        *,
+        anexo: str,
+        competencia: str,
+        rbt12: str,
+        receita_mes: str,
+    ) -> dict[str, Any]:
+        """`POST /v1/tributario/simples/previa` — Simples Nacional pela tabela oficial da LC 123.
+
+        Valores em **texto decimal** (`"300000.00"`), nunca float. Devolve valor do mês, partilha por tributo,
+        memória (`passos`), versão da regra, vigência e fontes com sha256. Combinação sem regra extraída
+        volta 422 `SIMPLES_NAO_SUPORTADO`; competência fora da tabela, `SIMPLES_SEM_TABELA_VIGENTE`.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                "/v1/tributario/simples/previa",
+                corpo={
+                    "anexo": anexo,
+                    "competencia": competencia,
+                    "rbt12": rbt12,
+                    "receita_mes": receita_mes,
+                },
+            )
+        )
+
     def codigos_fiscais(self, grupo: str, tag: str = "CST") -> dict[str, Any]:
         """`GET /v1/tributario/codigos/{grupo}` — códigos oficiais daquele grupo."""
         return self._json(self._pedir("GET", f"/v1/tributario/codigos/{grupo}?tag={tag}"))

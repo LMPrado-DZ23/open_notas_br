@@ -21,3 +21,8 @@ sources/oficiais/svrs-cte-2026-12-10/*.html -text
 # Gerados por scripts/extrair_servicos_cte_svrs.py; o --check compara bytes.
 data/cte_servicos_svrs.json -text
 data/endpoints_cte_oficial.json -text
+# Fontes do Simples (D17): o sha256 do HTML da LC 123 e dos JSON derivados está no manifesto e é conferido
+# por teste. Com `text=auto` o git trocava CRLF por LF e o hash do repositório deixava de ser o publicado
+# (o blob do lcp123.htm guardado tinha 82e332c8..., não o 5f5869f4... registrado). Mesma correção dos `.xsd`.
+sources/oficiais/lc123/*.htm -text
+sources/oficiais/lc123/*.json -text

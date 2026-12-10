@@ -265,6 +265,16 @@ class TestRotas:
         assert transporte.ultima["url"].endswith("/v1/tributario/simular")
         assert b"itens" in transporte.ultima["corpo"]
 
+    def test_previa_simples(self) -> None:
+        transporte = TransporteFalso(corpo={"valor_devido": "1330.00"})
+        cliente = _cliente(transporte)
+        resposta = cliente.previa_simples(
+            anexo="I", competencia="2026-11", rbt12="300000.00", receita_mes="25000.00"
+        )
+        assert resposta["valor_devido"] == "1330.00"
+        assert transporte.ultima["url"].endswith("/v1/tributario/simples/previa")
+        assert b'"rbt12": "300000.00"' in transporte.ultima["corpo"]
+
     def test_grupos_fiscais_devolve_lista(self) -> None:
         """A rota devolve lista, não objeto: `_json` exige dicionário, então este caminho é próprio."""
         transporte = TransporteFalso(corpo=b'["ICMS00", "ICMS40"]')

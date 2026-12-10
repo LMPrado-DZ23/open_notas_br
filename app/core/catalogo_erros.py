@@ -63,6 +63,11 @@ class CodigoErro(StrEnum):
     CANCELAMENTO_NFCE_CONFLITO = "CANCELAMENTO_NFCE_CONFLITO"
     #: Autorizador não respondeu (timeout, conexão recusada, 5xx). Transitório: retentar com a MESMA chave.
     AUTORIZADOR_INACESSIVEL = "AUTORIZADOR_INACESSIVEL"
+    #: Prévia do Simples com combinação sem regra extraída (teto, fator R, sublimite, ISS > 5%, ST, monofásico,
+    #: faixa sem percentual). O campo `motivo` diz qual; `fonte_faltante`, o que falta.
+    SIMPLES_NAO_SUPORTADO = "SIMPLES_NAO_SUPORTADO"
+    #: Prévia do Simples para competência sem tabela carregada (antes de 2018-01 ou a partir da LC 214/2025).
+    SIMPLES_SEM_TABELA_VIGENTE = "SIMPLES_SEM_TABELA_VIGENTE"
     #: O autorizador acusou duplicidade numa sequência de evento que este sistema não tem como provar que é sua.
     EVENTO_SEQUENCIA_EM_USO = "EVENTO_SEQUENCIA_EM_USO"
     #: Contrato v2 (ONB-080).
@@ -258,6 +263,26 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Limitador de emissão indisponível",
         mensagem="não foi possível contar a cota de emissão; a política é falhar fechada",
         proxima_acao="repita em alguns segundos; se persistir, é incidente de infraestrutura, não cota",
+    ),
+    CodigoErro.SIMPLES_NAO_SUPORTADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Combinação do Simples não suportada",
+        mensagem="a prévia do Simples não tem regra extraída da lei para esta combinação",
+        proxima_acao=(
+            "leia `motivo` e `fonte_faltante`; não há cálculo alternativo nem valor zero no lugar. "
+            "Apure este caso fora da prévia até a regra ter fonte em sources/manifest.yaml"
+        ),
+    ),
+    CodigoErro.SIMPLES_SEM_TABELA_VIGENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Competência sem tabela do Simples",
+        mensagem="não há tabela do Simples carregada para a competência informada",
+        proxima_acao=(
+            "informe competência dentro da vigência devolvida em `detail`; a partir de 2027-01 os Anexos "
+            "da LC 214/2025 ainda não foram extraídos"
+        ),
     ),
     CodigoErro.IDEMPOTENCIA_CONFLITO: Definicao(
         origem=OrigemErro.VALIDACAO,

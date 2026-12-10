@@ -136,6 +136,40 @@ export interface DocumentoRecebido {
 }
 
 /** Resultado da simulação: valores por item, totais e o critério de arredondamento. */
+/** Resposta de `POST /v1/tributario/simples/previa`: valores em texto decimal, nunca number. */
+export interface PreviaSimples {
+  anexo: string;
+  competencia: string;
+  rbt12: string;
+  receita_mes: string;
+  faixa: {
+    numero: number;
+    de: string;
+    ate: string;
+    aliquota_nominal: string;
+    valor_a_deduzir: string;
+    texto_original: string[];
+  };
+  aliquota_efetiva: string;
+  aliquota_efetiva_exata: string;
+  valor_devido: string;
+  partilha: Array<{
+    tributo: string;
+    percentual: string;
+    valor_exato: string;
+    valor: string;
+    ajuste_residuo: string;
+  }>;
+  passos: string[];
+  formula: string;
+  fonte_formula: string;
+  regra_arredondamento: string;
+  versao_regra: string;
+  vigencia_inicio: string;
+  vigencia_fim_exclusivo: string;
+  fontes: Array<{ documento: string; referencia: string; arquivo: string; sha256: string }>;
+}
+
 export interface SimulacaoDocumento {
   itens: Array<{
     descricao: string | null;
@@ -235,6 +269,8 @@ export type CodigoErro =
   | "PEDIDO_INVALIDO"
   | "REGRA_LEIAUTE"
   | "REPRESENTACAO_BLOQUEADA"
+  | "SIMPLES_NAO_SUPORTADO"
+  | "SIMPLES_SEM_TABELA_VIGENTE"
   | "SIMULACAO_FISCAL_DESABILITADA"
   | "TENTATIVA_ANTERIOR_NAO_FINAL"
   | "TOTAL_DIVERGENTE"
@@ -1268,6 +1304,25 @@ export class ClienteNotas {
     tributos: Array<{ tributo: string; aliquota: string | number }>;
   }): Promise<SimulacaoDocumento> {
     return this.pedir<SimulacaoDocumento>("/v1/tributario/simular", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
+   * `POST /v1/tributario/simples/previa` — Simples Nacional pela tabela oficial da LC 123.
+   *
+   * Valores em texto decimal. Combinação sem regra extraída volta 422 `SIMPLES_NAO_SUPORTADO` (com
+   * `motivo` e `fonte_faltante`); competência fora da tabela, `SIMPLES_SEM_TABELA_VIGENTE`.
+   */
+  previaSimples(pedido: {
+    anexo: string;
+    competencia: string;
+    rbt12: string;
+    receita_mes: string;
+  }): Promise<PreviaSimples> {
+    return this.pedir<PreviaSimples>("/v1/tributario/simples/previa", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
