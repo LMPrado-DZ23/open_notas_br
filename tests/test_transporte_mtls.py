@@ -96,6 +96,8 @@ _LINHAS = [
     ("58", "GO", ServicoSefaz.MDFE_RECEPCAO_SINC),
     ("67", "GO", ServicoSefaz.CTE_RECEPCAO_OS),
     ("58", "GO", ServicoSefaz.MDFE_RECEPCAO_EVENTO),
+    ("65", "GO", ServicoSefaz.NFE_CONSULTA_PROTOCOLO),
+    ("57", "GO", ServicoSefaz.CTE_CONSULTA_PROTOCOLO),
 ]
 
 
@@ -716,10 +718,18 @@ async def test_pem_temporario_some_mesmo_quando_o_contexto_falha(
     )
     await sessao_db.commit()
 
-    def recusar(self, *args, **kwargs):
-        raise ssl.SSLError("cadeia recusada")
+    from app.certificates import cofre
 
-    monkeypatch.setattr(ssl.SSLContext, "load_cert_chain", recusar)
+    escrever = cofre._escrever_privado
+
+    def escrever_e_recusar(caminho, conteudo) -> None:
+        # Falha **depois** de o PEM existir em disco: é o caso em que a limpeza importa. Só no cofre — trocar
+        # `ssl.SSLContext.load_cert_chain` inteiro derrubaria também a conexão do banco.
+        escrever(caminho, conteudo)
+        if caminho.name == "key.pem":
+            raise ssl.SSLError("cadeia recusada")
+
+    monkeypatch.setattr(cofre, "_escrever_privado", escrever_e_recusar)
     # `ssl.SSLError` é `OSError`: viraria "queda de rede" no `ClienteSefaz`. Sai como erro do certificado.
     with pytest.raises(ErroCertificado, match="não pôde ser carregado"):
         await transporte_do_tenant(sessao_db, tenant_id)
@@ -1009,3 +1019,176 @@ async def test_dois_certificados_ativos_viram_409_do_catalogo(
         assert resposta.json()["codigo"] == "CERTIFICADO_AMBIGUO"
         assert "POST /v1/me/certificados" in resposta.json()["proxima_acao"]
     assert servidor.conexoes == 0
+
+
+# --------------------------------------------------------------------------------------------------
+# Trilha de uso do certificado: durável, independente da transação da rota
+# --------------------------------------------------------------------------------------------------
+_NS_NFE = "http://www.portalfiscal.inf.br/nfe"
+
+
+def _soap(interno: bytes) -> bytes:
+    return (
+        b'<?xml version="1.0" encoding="utf-8"?>'
+        b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+        + interno
+        + b"</soap:Body></soap:Envelope>"
+    )
+
+
+def _sit(chave: str) -> bytes:
+    from tests.test_nfce_consulta import resposta_situacao
+
+    corpo = resposta_situacao(cstat="100", chave=chave)
+    return _soap(corpo.split(b"?>", 1)[1])
+
+
+_CHAVE_NFE_SIT = "5" * 44
+_CHAVE_NFCE_SIT = "5" * 20 + "65" + "5" * 22
+
+#: Rotas **de leitura** que falam com o autorizador pelo transporte do tenant (o inventário confere a lista).
+LEITURAS = [
+    (
+        "nfe_status",
+        "/nfe/status",
+        "/v1/nfe/status?uf=GO",
+        _soap(
+            f'<retConsStatServ xmlns="{_NS_NFE}" versao="4.00"><tpAmb>2</tpAmb>'
+            "<cStat>107</cStat><xMotivo>Servico em Operacao</xMotivo></retConsStatServ>".encode()
+        ),
+        200,
+    ),
+    (
+        "nfe_situacao",
+        "/nfe/{chave}/situacao",
+        f"/v1/nfe/{_CHAVE_NFE_SIT}/situacao?uf=GO",
+        _sit(_CHAVE_NFE_SIT),
+        200,
+    ),
+    (
+        "nfce_situacao",
+        "/nfce/{chave}/situacao",
+        f"/v1/nfce/{_CHAVE_NFCE_SIT}/situacao?uf=GO",
+        _sit(_CHAVE_NFCE_SIT),
+        200,
+    ),
+    (
+        "transportes_consulta",
+        "/transportes/consulta",
+        f"/v1/transportes/consulta?documento=cte&chave={CHAVE_CTE}&uf=GO&ambiente=2",
+        b"",
+        None,
+    ),
+]
+
+
+async def _usos_duraveis(tenant_id) -> list[tuple[str, bool]]:
+    """O que **outra** sessão enxerga: só o que foi de fato commitado."""
+    from app.db.session import obter_sessionmaker
+
+    async with obter_sessionmaker()() as nova:
+        linhas = await nova.execute(
+            select(CertificadoUso.operacao, CertificadoUso.sucesso).where(
+                CertificadoUso.tenant_id == tenant_id
+            )
+        )
+        return [(operacao, sucesso) for operacao, sucesso in linhas]
+
+
+def test_lista_de_leituras_cobre_o_inventario() -> None:
+    from tests.test_transporte_inventario import CONHECIDAS, _dependencias, _rotas_do_app
+
+    leituras = {
+        rota.path
+        for rota in _rotas_do_app()
+        if rota.methods <= {"GET", "HEAD"}
+        and any(funcao in CONHECIDAS for funcao in _dependencias(rota.dependant))
+    }
+    assert leituras == {caminho for _nome, caminho, *_ in LEITURAS}
+
+
+@pytest.mark.parametrize(
+    ("caminho_rota", "url", "corpo", "status"),
+    [linha[1:] for linha in LEITURAS],
+    ids=[linha[0] for linha in LEITURAS],
+)
+async def test_leitura_com_rede_deixa_uso_duravel(
+    caminho_rota, url, corpo, status, cliente, servidor, endpoints, ac
+) -> None:
+    """(i) A rota de leitura não faz commit; mesmo assim o uso do A1 apresentado no mTLS fica gravado."""
+    tenant = await _tenant(cliente, ac, apelido="leitura")
+    servidor.status_resposta = 200 if corpo else 500
+    servidor.corpo_resposta = corpo
+
+    resposta = await cliente.get(url, headers=tenant["cabecalho"])
+
+    if status is not None:
+        assert resposta.status_code == status, resposta.text
+    assert [pedido.certificado_cliente for pedido in servidor.pedidos][:1] == [tenant["der"]]
+    usos = [uso for uso in await _usos_duraveis(tenant["id"]) if uso[0] != "assinatura"]
+    assert len(usos) == 1 and usos[0][1] is True, usos
+
+
+async def test_rota_que_falha_depois_da_rede_mantem_so_o_uso(
+    cliente, sessao_db, servidor, endpoints, ac
+) -> None:
+    """(ii) A rota recusa depois da chamada real e faz rollback: o uso fica, nada mais da requisição fica."""
+    from app.db.models.invoice import FiscalDocument
+
+    tenant = await _tenant(cliente, ac, apelido="rollback")
+    servidor.status_resposta = 200
+    servidor.corpo_resposta = _sit("6" * 44)  # resposta de outra chave: a rota recusa
+
+    resposta = await cliente.get(
+        f"/v1/nfe/{_CHAVE_NFE_SIT}/situacao?uf=GO", headers=tenant["cabecalho"]
+    )
+
+    assert resposta.status_code >= 400, resposta.text
+    assert servidor.pedidos
+    assert await _usos_duraveis(tenant["id"]) == [("transmissao", True)]
+    sessao_db.expire_all()
+    documentos = (
+        await sessao_db.scalars(
+            select(FiscalDocument).where(FiscalDocument.tenant_id == tenant["id"])
+        )
+    ).all()
+    assert documentos == []
+
+
+async def test_trilha_de_uso_nao_commita_alteracao_alheia_da_rota(sessao_db, tenant_id, ac) -> None:
+    """(iv) O uso é gravado em transação própria: a alteração pendente da sessão da rota não vai junto."""
+    from app.db.models.tenant import Tenant
+
+    pfx, _der = ac.a1(apelido="alheia")
+    await certificados.registrar(
+        sessao_db, tenant_id, apelido="alheia", pfx=pfx, senha=SENHA.decode()
+    )
+    await sessao_db.commit()
+    tenant = await sessao_db.get(Tenant, tenant_id)
+    assert tenant is not None
+    tenant.nome = "alteracao-pendente-da-rota"
+    await sessao_db.flush()
+
+    await TransporteDoTenant(sessao_db, tenant_id).abrir()
+    await sessao_db.rollback()
+
+    from app.db.session import obter_sessionmaker
+
+    async with obter_sessionmaker()() as nova:
+        nome = await nova.scalar(select(Tenant.nome).where(Tenant.id == tenant_id))
+    assert nome != "alteracao-pendente-da-rota"
+    assert await _usos_duraveis(tenant_id) == [("transmissao", True)]
+
+
+async def test_falha_ao_abrir_tambem_fica_na_trilha(sessao_db, tenant_id, ac) -> None:
+    pfx, _der = ac.a1(apelido="vencido-trilha", dias=0)
+    await certificados.registrar(
+        sessao_db, tenant_id, apelido="vencido-trilha", pfx=pfx, senha=SENHA.decode()
+    )
+    await sessao_db.commit()
+
+    with pytest.raises(ErroCertificado):
+        await TransporteDoTenant(sessao_db, tenant_id).abrir()
+    await sessao_db.rollback()
+
+    assert await _usos_duraveis(tenant_id) == [("transmissao", False)]

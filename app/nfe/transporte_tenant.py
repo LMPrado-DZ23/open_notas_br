@@ -10,8 +10,9 @@ Regras que este módulo garante:
 - **certificado do próprio tenant**: a busca é por `tenant_id`; não existe caminho para o certificado de outro;
 - **erro estável antes de qualquer conexão**: sem certificado ativo → `CERTIFICADO_AUSENTE`; vencido →
   `CERTIFICADO_VENCIDO` (levantado por `abrir_para_uso`). Nada é enviado nesses casos;
-- **uso registrado**: a abertura passa por `certificados.abrir_para_uso`, que grava a linha em
-  `certificado_usos` com a operação nomeada (inclusive quando falha);
+- **uso registrado e durável**: a abertura passa por `certificados.abrir_para_uso`, que grava a linha em
+  `certificado_usos` com a operação nomeada (inclusive quando falha), numa transação própria commitada na hora:
+  o registro sobrevive a rota de leitura sem commit e a rollback da rota, e não leva junto nada da requisição;
 - **chave privada só em memória**: o contexto TLS vem de `CertificadoA1.ssl_context()`, que escreve o PEM em
   diretório privado temporário e o apaga ao sair — também em erro. Nada aqui loga ou devolve o certificado;
 - **verificação do servidor ligada**: o contexto é o padrão do Python com as raízes do sistema (ICP-Brasil no
@@ -38,6 +39,7 @@ from app.certificates import service as certificados
 from app.certificates.cofre import ErroCertificado
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings
+from app.db.session import obter_sessionmaker
 from app.nfe.transporte import TransporteHTTP, enviar_ao_servico
 
 #: Operação registrada em `certificado_usos` quando o certificado abre a conexão com o autorizador.
@@ -66,9 +68,17 @@ async def transporte_do_tenant(
                 "certificado do emitente (mTLS)"
             ),
         )
-    certificado = await certificados.abrir_para_uso(
-        sessao, registro, operacao=operacao, ambiente=ambiente, settings=settings
-    )
+    # A trilha de uso vai em sessão e transação **próprias**, commitada aqui mesmo, sucesso ou falha. Na sessão da
+    # rota ela dependia do destino da requisição: rota de leitura não faz commit, rota que recusa depois da chamada
+    # faz rollback — e o uso do A1 que de fato foi apresentado no mTLS sumia da auditoria. Commitar a sessão da rota
+    # não resolve: levaria junto trabalho alheio da requisição. A sessão própria só contém a linha de uso.
+    async with obter_sessionmaker()() as trilha:
+        try:
+            certificado = await certificados.abrir_para_uso(
+                trilha, registro, operacao=operacao, ambiente=ambiente, settings=settings
+            )
+        finally:
+            await trilha.commit()
     try:
         contexto = certificado.ssl_context()
     except ssl.SSLError as exc:
