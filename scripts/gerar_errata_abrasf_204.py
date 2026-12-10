@@ -50,7 +50,9 @@ DESTINO = RAIZ / "src" / "notasbr" / "schemas" / "abrasf-2.04-errata"
 XSD_ERRATA = DESTINO / "nfse-v2-04-errata.xsd"
 XMLDSIG_ERRATA = DESTINO / "xmldsig-core-schema20020212.xsd"
 
-TRECHO_OFICIAL = b'<xsd:element name="CompNfse" type="tcCompNfse" \r\n\t\tminOccurs="1" maxOccurs="1"/>'
+TRECHO_OFICIAL = (
+    b'<xsd:element name="CompNfse" type="tcCompNfse" \r\n\t\tminOccurs="1" maxOccurs="1"/>'
+)
 TRECHO_ERRATA = b'<xsd:element name="CompNfse" type="tcCompNfse"/>'
 
 
@@ -79,7 +81,9 @@ def gerar() -> dict[Path, bytes]:
     oficial = xsd_oficial()
     ocorrencias = oficial.count(TRECHO_OFICIAL)
     if ocorrencias != 1:
-        raise ErroErrata(f"trecho da errata encontrado {ocorrencias} vez(es); esperado exatamente 1")
+        raise ErroErrata(
+            f"trecho da errata encontrado {ocorrencias} vez(es); esperado exatamente 1"
+        )
     xmldsig = XMLDSIG_ORIGEM.read_bytes()
     if _sha256(xmldsig) != SHA256_XMLDSIG:
         raise ErroErrata(f"sha256 do XMLDSig de origem divergente: {XMLDSIG_ORIGEM}")

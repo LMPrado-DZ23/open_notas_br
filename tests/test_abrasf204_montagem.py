@@ -165,7 +165,9 @@ class TestRecusasLocais:
         with pytest.raises(ErroLeiauteAbrasf, match="exige date"):
             montar_rps(replace(rps_exemplo(), data_emissao=valor))
 
-    @pytest.mark.parametrize("cpf_cnpj", [CpfCnpj(), CpfCnpj(cnpj="11222333000181", cpf="12345678909")])
+    @pytest.mark.parametrize(
+        "cpf_cnpj", [CpfCnpj(), CpfCnpj(cnpj="11222333000181", cpf="12345678909")]
+    )
     def test_cpf_cnpj_exige_exatamente_um(self, cpf_cnpj) -> None:
         with pytest.raises(ErroLeiauteAbrasf, match="exatamente um"):
             montar_rps(replace(rps_exemplo(), prestador=IdentificacaoPessoa(cpf_cnpj)))
@@ -218,18 +220,22 @@ class TestConsultasCancelamentoCabecalho:
         assert inf.findtext("n:CodigoCancelamento", namespaces=N) == "1"
 
     def test_cancelamento_por_cpf_sem_inscricao(self) -> None:
-        pedido = replace(pedido_exemplo(), cpf_cnpj=CpfCnpj(cpf="12345678909"), inscricao_municipal=None)
+        pedido = replace(
+            pedido_exemplo(), cpf_cnpj=CpfCnpj(cpf="12345678909"), inscricao_municipal=None
+        )
         envio = montar_cancelar(montar_pedido_cancelamento(pedido))
         assert envio.findtext(".//n:Cpf", namespaces=N) == "12345678909"
 
     def test_cabecalho(self) -> None:
-        assert serializar(montar_cabecalho()) == (
-            f'<cabecalho xmlns="{NS_NFSE}" versao="2.04"><versaoDados>2.04</versaoDados></cabecalho>'
-        ).encode()
+        assert (
+            serializar(montar_cabecalho())
+            == (
+                f'<cabecalho xmlns="{NS_NFSE}" versao="2.04"><versaoDados>2.04</versaoDados></cabecalho>'
+            ).encode()
+        )
 
     def test_serializa_sem_declaracao_e_em_utf8(self) -> None:
         bruto = serializar(montar_rps(rps_exemplo()))
         assert not bruto.startswith(b"<?xml")
         assert "técnico".encode() in bruto
         assert b"\n" not in bruto
-

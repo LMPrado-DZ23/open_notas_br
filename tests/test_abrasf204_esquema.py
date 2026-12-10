@@ -15,7 +15,6 @@ import pytest
 from app.nfse.abrasf204 import esquema
 from app.nfse.abrasf204.esquema import NS_NFSE, ErroLeiauteAbrasf, ler_xml, validar
 from lxml import etree
-
 from scripts import gerar_errata_abrasf_204 as errata
 
 
@@ -24,12 +23,17 @@ class TestErrata:
         bruto = errata.ZIP_OFICIAL.read_bytes()
         assert hashlib.sha256(bruto).hexdigest() == errata.SHA256_ZIP
         # MD5 publicado pela ABRASF em "Relação de códigos de hash da NFS-e versão 2.04".
-        assert hashlib.md5(bruto, usedforsecurity=False).hexdigest() == "2a1efae6faaab4c0a837c9a377d43f31"
+        assert (
+            hashlib.md5(bruto, usedforsecurity=False).hexdigest()
+            == "2a1efae6faaab4c0a837c9a377d43f31"
+        )
 
     def test_oficial_nao_compila_no_lxml(self, tmp_path) -> None:
         with zipfile.ZipFile(errata.ZIP_OFICIAL) as pacote:
             (tmp_path / "oficial.xsd").write_bytes(pacote.read(errata.NOME_NO_ZIP))
-        (tmp_path / "xmldsig-core-schema20020212.xsd").write_bytes(errata.XMLDSIG_ORIGEM.read_bytes())
+        (tmp_path / "xmldsig-core-schema20020212.xsd").write_bytes(
+            errata.XMLDSIG_ORIGEM.read_bytes()
+        )
         with pytest.raises(etree.XMLSchemaParseError, match="minOccurs"):
             etree.XMLSchema(etree.parse(str(tmp_path / "oficial.xsd")))
 

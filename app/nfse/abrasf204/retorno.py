@@ -155,7 +155,8 @@ def interpretar(operacao: Operacao, xml: bytes) -> RetornoAbrasf:
     parcial = RetornoAbrasf(
         operacao=operacao,
         sucesso=False,
-        erros=_mensagens(raiz, "ListaMensagemRetorno") + _mensagens(raiz, "ListaMensagemRetornoLote"),
+        erros=_mensagens(raiz, "ListaMensagemRetorno")
+        + _mensagens(raiz, "ListaMensagemRetornoLote"),
         alertas=_mensagens(raiz, "ListaMensagemAlertaRetorno"),
         nfses=tuple(_nfse(comp) for comp in raiz.iter(_q("CompNfse"))),
         protocolo=_texto(raiz, "Protocolo"),

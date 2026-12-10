@@ -79,4 +79,6 @@ def validar(raiz: etree._Element, *, elemento: str) -> None:
     schema = validador()
     if not schema.validate(raiz):
         erro = schema.error_log[0]
-        raise ErroLeiauteAbrasf(f"{elemento} fora do XSD ABRASF 2.04: {erro.message} (linha {erro.line})")
+        raise ErroLeiauteAbrasf(
+            f"{elemento} fora do XSD ABRASF 2.04: {erro.message} (linha {erro.line})"
+        )

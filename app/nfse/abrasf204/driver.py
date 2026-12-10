@@ -137,19 +137,27 @@ class DriverAbrasf204:
 
     def _falha_local(self, operacao: Operacao, exc: Exception) -> ResultadoDriver:
         categoria = (
-            CategoriaErro.INTERNO if isinstance(exc, ErroAssinaturaAbrasf) else CategoriaErro.VALIDACAO
+            CategoriaErro.INTERNO
+            if isinstance(exc, ErroAssinaturaAbrasf)
+            else CategoriaErro.VALIDACAO
         )
         logger.warning(
             "abrasf204_falha_local",
             extra={"operacao": operacao.value, "codigo_ibge": self._conf.codigo_ibge},
         )
-        return ResultadoDriver(sucesso=False, mensagem=self._ocultar(str(exc)), erro_categoria=categoria)
+        return ResultadoDriver(
+            sucesso=False, mensagem=self._ocultar(str(exc)), erro_categoria=categoria
+        )
 
-    def _resultado(self, retorno: RetornoAbrasf, *, enviado: bytes, recebido: bytes) -> ResultadoDriver:
+    def _resultado(
+        self, retorno: RetornoAbrasf, *, enviado: bytes, recebido: bytes
+    ) -> ResultadoDriver:
         if retorno.erros:
             mensagem = "; ".join(f"{erro.codigo}: {erro.mensagem}" for erro in retorno.erros)
         elif not retorno.sucesso and retorno.situacao_lote is not None:
-            mensagem = f"lote na situação {retorno.situacao_lote.value} ({retorno.situacao_lote.name})"
+            mensagem = (
+                f"lote na situação {retorno.situacao_lote.value} ({retorno.situacao_lote.name})"
+            )
         else:
             mensagem = None
         return ResultadoDriver(
@@ -235,11 +243,15 @@ class DriverAbrasf204:
 
     async def _lote(self, lote: Lote, *, sincrono: bool) -> ResultadoDriver:
         """Manual 7.3.3: assina cada RPS isolado, agrupa e então assina o lote."""
-        operacao = Operacao.RECEPCIONAR_LOTE_RPS_SINCRONO if sincrono else Operacao.RECEPCIONAR_LOTE_RPS
+        operacao = (
+            Operacao.RECEPCIONAR_LOTE_RPS_SINCRONO if sincrono else Operacao.RECEPCIONAR_LOTE_RPS
+        )
         try:
             if not lote.rps:
                 raise ErroLeiauteAbrasf("lote sem RPS: ListaRps exige ao menos um Rps")
-            envio = montar_lote(lote, [self._rps_pronto(rps) for rps in lote.rps], sincrono=sincrono)
+            envio = montar_lote(
+                lote, [self._rps_pronto(rps) for rps in lote.rps], sincrono=sincrono
+            )
             if self._conf.assina_lote:
                 envio = self._assinar(envio, lote.id_lote)
             validar_lote(envio)
@@ -266,7 +278,9 @@ class DriverAbrasf204:
             return self._falha_local(operacao, exc)
         return await self._executar(operacao, envio)
 
-    async def consultar_lote(self, protocolo: str, prestador: IdentificacaoPessoa) -> ResultadoDriver:
+    async def consultar_lote(
+        self, protocolo: str, prestador: IdentificacaoPessoa
+    ) -> ResultadoDriver:
         """`ConsultarLoteRps` (manual 7.2.6). Situação 1/2 = ainda não processado; consultar de novo."""
         operacao = Operacao.CONSULTAR_LOTE_RPS
         try:
@@ -284,4 +298,3 @@ class DriverAbrasf204:
         except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:
             return self._falha_local(operacao, exc)
         return await self._executar(operacao, envio)
-

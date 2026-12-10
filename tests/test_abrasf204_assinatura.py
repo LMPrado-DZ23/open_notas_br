@@ -47,7 +47,10 @@ class TestParametrosDoManual:
             "http://www.w3.org/2000/09/xmldsig#enveloped-signature",
             "http://www.w3.org/TR/2001/REC-xml-c14n-20010315",
         ]
-        assert ref.find("ds:DigestMethod", D).get("Algorithm") == "http://www.w3.org/2000/09/xmldsig#sha1"
+        assert (
+            ref.find("ds:DigestMethod", D).get("Algorithm")
+            == "http://www.w3.org/2000/09/xmldsig#sha1"
+        )
 
     def test_keyinfo_so_com_o_certificado(self, rps_assinado) -> None:
         key_info = rps_assinado.find("ds:Signature/ds:KeyInfo", D)
@@ -63,7 +66,9 @@ class TestParametrosDoManual:
         ]
         assert b"<Signature xmlns=" in etree.tostring(rps_assinado)
 
-    def test_assinatura_confere_e_rps_assinado_valida_no_xsd(self, rps_assinado, certificado) -> None:
+    def test_assinatura_confere_e_rps_assinado_valida_no_xsd(
+        self, rps_assinado, certificado
+    ) -> None:
         _, cadeia = certificado.material_para_assinatura()
         resultado = XMLVerifier().verify(
             etree.tostring(rps_assinado), x509_cert=cadeia[0], expect_config=CONFIG_SHA1

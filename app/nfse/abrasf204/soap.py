@@ -64,7 +64,9 @@ def _ns_soap(versao_soap: str) -> str:
         raise ErroSoap(f"versão de SOAP não suportada: {versao_soap!r}") from exc
 
 
-def envelopar(operacao: Operacao, *, cabecalho: bytes, dados: bytes, versao_soap: str = "1.1") -> bytes:
+def envelopar(
+    operacao: Operacao, *, cabecalho: bytes, dados: bytes, versao_soap: str = "1.1"
+) -> bytes:
     """Monta o envelope `document/literal wrapped` da operação."""
     ns_soap = _ns_soap(versao_soap)
     envelope = etree.Element(f"{{{ns_soap}}}Envelope", nsmap={"soap": ns_soap, "ws": NS_WS})

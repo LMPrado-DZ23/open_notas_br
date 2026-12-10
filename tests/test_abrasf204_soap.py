@@ -81,7 +81,9 @@ class TestDesenvelopar:
             desenvelopar(Operacao.GERAR_NFSE, bruto, versao_soap="1.2")
 
     def test_fault_sem_descricao(self) -> None:
-        bruto = f'<s:Envelope xmlns:s="{NS_SOAP11}"><s:Body><s:Fault/></s:Body></s:Envelope>'.encode()
+        bruto = (
+            f'<s:Envelope xmlns:s="{NS_SOAP11}"><s:Body><s:Fault/></s:Body></s:Envelope>'.encode()
+        )
         with pytest.raises(ErroSoap, match="Fault sem descrição"):
             desenvelopar(Operacao.GERAR_NFSE, bruto)
 

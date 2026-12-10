@@ -108,7 +108,7 @@ def comp_nfse(numero: str = "2026000001", *, rps: int = 1, cancelada: bool = Fal
     declaracao.tag = f"{{{NS_NFSE}}}DeclaracaoPrestacaoServico"
     decl = serializar(declaracao).decode().replace(f' xmlns="{NS_NFSE}"', "")
     cancelamento = (
-        "<NfseCancelamento versao=\"2.04\"><Confirmacao><Pedido><InfPedidoCancelamento>"
+        '<NfseCancelamento versao="2.04"><Confirmacao><Pedido><InfPedidoCancelamento>'
         f"<IdentificacaoNfse><Numero>{numero}</Numero><CpfCnpj><Cnpj>{CNPJ_PRESTADOR}</Cnpj></CpfCnpj>"
         f"<CodigoMunicipio>{IBGE_FICTICIO}</CodigoMunicipio></IdentificacaoNfse>"
         "<CodigoCancelamento>1</CodigoCancelamento></InfPedidoCancelamento></Pedido>"
@@ -193,7 +193,9 @@ class TransporteFalso:
         return self._resposta
 
 
-def dados_enviados(envio: dict[str, object], operacao: Operacao) -> tuple[etree._Element, etree._Element]:
+def dados_enviados(
+    envio: dict[str, object], operacao: Operacao
+) -> tuple[etree._Element, etree._Element]:
     """Extrai (cabecalho, dados) do envelope enviado, como o provedor faria."""
     envelope = etree.fromstring(envio["corpo"])
     pedido = envelope.find(f".//{{{NS_WS}}}{operacao.value}Request")

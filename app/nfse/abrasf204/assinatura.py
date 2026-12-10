@@ -51,14 +51,18 @@ class _AssinadorAbrasf204(XMLSigner):
         """O manual 2.04 fixa rsa-sha1/sha1; a recusa padrão do signxml impediria o leiaute."""
 
 
-def assinar(raiz: etree._Element, certificado: CertificadoA1, *, id_referencia: str) -> etree._Element:
+def assinar(
+    raiz: etree._Element, certificado: CertificadoA1, *, id_referencia: str
+) -> etree._Element:
     """Assina `raiz` referenciando `#id_referencia` e devolve a árvore assinada, reparseada.
 
     O reparse garante que a `Signature` exista no namespace XMLDSig da árvore em memória — sem ele a
     validação XSD seguinte não a enxerga.
     """
     chave_pem, cadeia = certificado.material_para_assinatura()
-    assinador = _AssinadorAbrasf204(signature_algorithm=METODO, digest_algorithm=DIGEST, c14n_algorithm=C14N)
+    assinador = _AssinadorAbrasf204(
+        signature_algorithm=METODO, digest_algorithm=DIGEST, c14n_algorithm=C14N
+    )
     # Sem prefixo (`<Signature xmlns="...xmldsig#">`), como nos exemplos do manual.
     assinador.namespaces = {None: NS_DSIG}  # type: ignore[dict-item]
     try:

@@ -69,7 +69,9 @@ class TestLote:
             lista_erros_lote((2, "E50")),
         )
         assert retorno.sucesso is False
-        assert retorno.erros == (Mensagem(codigo="E50", mensagem="Erro E50 no RPS 2", rps=("2", "A1", "1")),)
+        assert retorno.erros == (
+            Mensagem(codigo="E50", mensagem="Erro E50 no RPS 2", rps=("2", "A1", "1")),
+        )
 
     def test_assincrono_devolve_protocolo(self) -> None:
         retorno = _ler(
@@ -88,19 +90,25 @@ class TestLote:
 
 class TestConsultas:
     def test_por_rps_encontrada_e_cancelada(self) -> None:
-        retorno = _ler(Operacao.CONSULTAR_NFSE_POR_RPS, "ConsultarNfseRpsResposta", comp_nfse(cancelada=True))
+        retorno = _ler(
+            Operacao.CONSULTAR_NFSE_POR_RPS, "ConsultarNfseRpsResposta", comp_nfse(cancelada=True)
+        )
         assert retorno.sucesso is True
         assert retorno.nfses[0].cancelada is True
 
     def test_por_rps_nao_encontrada(self) -> None:
-        retorno = _ler(Operacao.CONSULTAR_NFSE_POR_RPS, "ConsultarNfseRpsResposta", lista_erros("E92"))
+        retorno = _ler(
+            Operacao.CONSULTAR_NFSE_POR_RPS, "ConsultarNfseRpsResposta", lista_erros("E92")
+        )
         assert retorno.sucesso is False
         assert retorno.erros[0].codigo == "E92"
 
     @pytest.mark.parametrize("situacao", ["1", "2"])
     def test_lote_ainda_nao_processado(self, situacao) -> None:
         retorno = _ler(
-            Operacao.CONSULTAR_LOTE_RPS, "ConsultarLoteRpsResposta", f"<Situacao>{situacao}</Situacao>"
+            Operacao.CONSULTAR_LOTE_RPS,
+            "ConsultarLoteRpsResposta",
+            f"<Situacao>{situacao}</Situacao>",
         )
         assert retorno.sucesso is False
         assert retorno.erros == ()

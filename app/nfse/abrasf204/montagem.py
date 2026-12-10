@@ -256,7 +256,9 @@ def validar_lote(envio: etree._Element) -> etree._Element:
     return envio
 
 
-def montar_consulta_rps(identificacao: IdentificacaoRps, prestador: IdentificacaoPessoa) -> etree._Element:
+def montar_consulta_rps(
+    identificacao: IdentificacaoRps, prestador: IdentificacaoPessoa
+) -> etree._Element:
     """`ConsultarNfseRpsEnvio` (serviço ConsultarNfsePorRps)."""
     envio = etree.Element(_q("ConsultarNfseRpsEnvio"), nsmap={None: NS_NFSE})
     _identificacao_rps(envio, "IdentificacaoRps", identificacao)

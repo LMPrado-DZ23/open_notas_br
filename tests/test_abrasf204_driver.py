@@ -78,7 +78,9 @@ def _verificar(elemento: etree._Element, certificado: CertificadoA1) -> str:
 class TestConfiguracao:
     def test_exige_https(self) -> None:
         with pytest.raises(ValueError, match="https"):
-            ConfiguracaoAbrasf204(codigo_ibge=IBGE_FICTICIO, url="http://nfse.municipio-ficticio.test")
+            ConfiguracaoAbrasf204(
+                codigo_ibge=IBGE_FICTICIO, url="http://nfse.municipio-ficticio.test"
+            )
 
     def test_versao_soap(self) -> None:
         with pytest.raises(ValueError, match="SOAP"):
@@ -108,7 +110,9 @@ class TestGerarNfse:
 
     async def test_erro_do_municipio(self, certificado) -> None:
         transporte = TransporteFalso(
-            envelope_soap(Operacao.GERAR_NFSE, resposta("GerarNfseResposta", lista_erros("E160", "E10")))
+            envelope_soap(
+                Operacao.GERAR_NFSE, resposta("GerarNfseResposta", lista_erros("E160", "E10"))
+            )
         )
         resultado = await _driver(transporte, certificado).gerar_nfse(rps_exemplo())
         assert resultado.sucesso is False
@@ -142,7 +146,9 @@ class TestGerarNfse:
 
     async def test_retorno_fora_do_leiaute(self, certificado) -> None:
         transporte = TransporteFalso(
-            envelope_soap(Operacao.GERAR_NFSE, resposta("GerarNfseResposta", "<Protocolo>1</Protocolo>"))
+            envelope_soap(
+                Operacao.GERAR_NFSE, resposta("GerarNfseResposta", "<Protocolo>1</Protocolo>")
+            )
         )
         resultado = await _driver(transporte, certificado).gerar_nfse(rps_exemplo())
         assert resultado.sucesso is False
@@ -154,7 +160,9 @@ class TestGerarNfse:
             b"http://schemas.xmlsoap.org/soap/envelope/", b"http://www.w3.org/2003/05/soap-envelope"
         )
         transporte = TransporteFalso(envelope)
-        resultado = await _driver(transporte, certificado, versao_soap="1.2").gerar_nfse(rps_exemplo())
+        resultado = await _driver(transporte, certificado, versao_soap="1.2").gerar_nfse(
+            rps_exemplo()
+        )
         assert resultado.sucesso is True
         assert transporte.envios[0]["versao_soap"] == "1.2"
 
@@ -173,17 +181,24 @@ class TestLote:
         assert resultado.sucesso is True
         assert resultado.protocolo == "P1"
         assert len(resultado.extras["retorno"].nfses) == 2
-        assert transporte.envios[0]["acao_soap"] == "http://nfse.abrasf.org.br/RecepcionarLoteRpsSincrono"
+        assert (
+            transporte.envios[0]["acao_soap"]
+            == "http://nfse.abrasf.org.br/RecepcionarLoteRpsSincrono"
+        )
 
         _, dados = dados_enviados(transporte.envios[0], Operacao.RECEPCIONAR_LOTE_RPS_SINCRONO)
         assert [etree.QName(e).localname for e in dados] == ["LoteRps", "Signature"]
         assert _verificar(dados, certificado) == "lote7"
-        ids = [_verificar(rps, certificado) for rps in dados.findall("n:LoteRps/n:ListaRps/n:Rps", N)]
+        ids = [
+            _verificar(rps, certificado) for rps in dados.findall("n:LoteRps/n:ListaRps/n:Rps", N)
+        ]
         assert ids == ["rps1", "rps2"]
 
     async def test_lote_sem_assinatura_de_lote(self, certificado) -> None:
         transporte = TransporteFalso(envelope_soap(Operacao.RECEPCIONAR_LOTE_RPS_SINCRONO, self.OK))
-        await _driver(transporte, certificado, assina_lote=False).enviar_lote_sincrono(lote_exemplo(1))
+        await _driver(transporte, certificado, assina_lote=False).enviar_lote_sincrono(
+            lote_exemplo(1)
+        )
         _, dados = dados_enviados(transporte.envios[0], Operacao.RECEPCIONAR_LOTE_RPS_SINCRONO)
         assert [etree.QName(e).localname for e in dados] == ["LoteRps"]
         assert dados.find(".//n:Rps/ds:Signature", N) is not None
@@ -229,7 +244,9 @@ class TestLote:
 class TestConsultas:
     async def test_por_rps(self) -> None:
         transporte = TransporteFalso(
-            envelope_soap(Operacao.CONSULTAR_NFSE_POR_RPS, resposta("ConsultarNfseRpsResposta", comp_nfse()))
+            envelope_soap(
+                Operacao.CONSULTAR_NFSE_POR_RPS, resposta("ConsultarNfseRpsResposta", comp_nfse())
+            )
         )
         resultado = await _driver(transporte).consultar_nfse_por_rps(
             IdentificacaoRps(numero=1, serie="A1"), prestador()
@@ -251,7 +268,8 @@ class TestConsultas:
     async def test_lote_pendente(self) -> None:
         transporte = TransporteFalso(
             envelope_soap(
-                Operacao.CONSULTAR_LOTE_RPS, resposta("ConsultarLoteRpsResposta", "<Situacao>2</Situacao>")
+                Operacao.CONSULTAR_LOTE_RPS,
+                resposta("ConsultarLoteRpsResposta", "<Situacao>2</Situacao>"),
             )
         )
         resultado = await _driver(transporte).consultar_lote("P9", prestador())
@@ -264,7 +282,10 @@ class TestConsultas:
         transporte = TransporteFalso(
             envelope_soap(
                 Operacao.CONSULTAR_LOTE_RPS,
-                resposta("ConsultarLoteRpsResposta", f"<Situacao>4</Situacao><ListaNfse>{comp_nfse()}</ListaNfse>"),
+                resposta(
+                    "ConsultarLoteRpsResposta",
+                    f"<Situacao>4</Situacao><ListaNfse>{comp_nfse()}</ListaNfse>",
+                ),
             )
         )
         resultado = await _driver(transporte).consultar_lote("P9", prestador())
@@ -289,7 +310,9 @@ class TestCancelamento:
 
     async def test_pedido_assinado(self, certificado) -> None:
         transporte = TransporteFalso(
-            envelope_soap(Operacao.CANCELAR_NFSE, resposta("CancelarNfseResposta", self.CONFIRMACAO))
+            envelope_soap(
+                Operacao.CANCELAR_NFSE, resposta("CancelarNfseResposta", self.CONFIRMACAO)
+            )
         )
         resultado = await _driver(transporte, certificado).cancelar_nfse(pedido_exemplo())
         assert resultado.sucesso is True
@@ -308,7 +331,9 @@ class TestCancelamento:
 
     async def test_cancelamento_recusado(self, certificado) -> None:
         transporte = TransporteFalso(
-            envelope_soap(Operacao.CANCELAR_NFSE, resposta("CancelarNfseResposta", lista_erros("E79")))
+            envelope_soap(
+                Operacao.CANCELAR_NFSE, resposta("CancelarNfseResposta", lista_erros("E79"))
+            )
         )
         resultado = await _driver(transporte, certificado).cancelar_nfse(pedido_exemplo())
         assert resultado.sucesso is False
@@ -334,9 +359,14 @@ class TestCredencialNuncaVaza:
 
     async def test_transporte_recebe_mas_xml_nao_leva(self, certificado) -> None:
         transporte = TransporteFalso(
-            envelope_soap(Operacao.GERAR_NFSE, resposta("GerarNfseResposta", f"<ListaNfse>{comp_nfse()}</ListaNfse>"))
+            envelope_soap(
+                Operacao.GERAR_NFSE,
+                resposta("GerarNfseResposta", f"<ListaNfse>{comp_nfse()}</ListaNfse>"),
+            )
         )
-        resultado = await self._driver_com_credencial(transporte, certificado).gerar_nfse(rps_exemplo())
+        resultado = await self._driver_com_credencial(transporte, certificado).gerar_nfse(
+            rps_exemplo()
+        )
         envio = transporte.envios[0]
         assert envio["credencial"].senha == SENHA_WS
         assert SENHA_WS.encode() not in envio["corpo"]
@@ -344,13 +374,20 @@ class TestCredencialNuncaVaza:
         assert SENHA_WS not in repr(resultado)
 
     async def test_falha_de_transporte_mascara_e_nao_loga(self, certificado, caplog) -> None:
-        erro = ErroTransporteAbrasf(f"401 para {USUARIO_WS}:{SENHA_WS}@nfse.municipio-ficticio.test")
+        erro = ErroTransporteAbrasf(
+            f"401 para {USUARIO_WS}:{SENHA_WS}@nfse.municipio-ficticio.test"
+        )
         transporte = TransporteFalso(erro)
         with caplog.at_level(logging.DEBUG):
-            resultado = await self._driver_com_credencial(transporte, certificado).gerar_nfse(rps_exemplo())
+            resultado = await self._driver_com_credencial(transporte, certificado).gerar_nfse(
+                rps_exemplo()
+            )
         assert resultado.sucesso is False
         assert resultado.erro_categoria is CategoriaErro.MUNICIPIO
-        assert resultado.mensagem == "falha de transporte: 401 para ***:***@nfse.municipio-ficticio.test"
+        assert (
+            resultado.mensagem
+            == "falha de transporte: 401 para ***:***@nfse.municipio-ficticio.test"
+        )
         registros = " ".join(f"{r.getMessage()} {r.__dict__}" for r in caplog.records)
         assert "abrasf204_transporte_falhou" in registros
         assert SENHA_WS not in registros
@@ -364,7 +401,9 @@ class TestCredencialNuncaVaza:
         )
         transporte = TransporteFalso(envelope_soap(Operacao.GERAR_NFSE, eco))
         with caplog.at_level(logging.DEBUG):
-            resultado = await self._driver_com_credencial(transporte, certificado).gerar_nfse(rps_exemplo())
+            resultado = await self._driver_com_credencial(transporte, certificado).gerar_nfse(
+                rps_exemplo()
+            )
         assert resultado.mensagem == "E999: usuario *** sem permissao"
         assert USUARIO_WS not in " ".join(f"{r.getMessage()} {r.__dict__}" for r in caplog.records)
 
@@ -373,9 +412,9 @@ class TestCredencialNuncaVaza:
             '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault>'
             f"<faultstring>senha {SENHA_WS} invalida</faultstring></s:Fault></s:Body></s:Envelope>"
         ).encode()
-        resultado = await self._driver_com_credencial(TransporteFalso(fault), certificado).gerar_nfse(
-            rps_exemplo()
-        )
+        resultado = await self._driver_com_credencial(
+            TransporteFalso(fault), certificado
+        ).gerar_nfse(rps_exemplo())
         assert resultado.mensagem == "SOAP Fault do provedor: senha *** invalida"
 
     async def test_erro_local_mascarado(self, certificado) -> None:
