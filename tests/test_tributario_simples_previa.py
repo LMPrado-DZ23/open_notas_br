@@ -1,0 +1,543 @@
+"""Prévia do Simples: valor devido, partilha por tributo, vigência e recusas com código estável.
+
+Cada caso abaixo foi calculado à mão; a conta está no docstring do teste. Convenções:
+
+- efetiva = (RBT12 x nominal / 100 - dedução) / RBT12 x 100; valor = receita do mês x efetiva / 100,
+  arredondado uma vez ao centavo (ROUND_HALF_UP);
+- parte de cada tributo = valor x percentual / 100, truncada ao centavo; o resíduo vai, um centavo por vez,
+  à maior fração descartada; empate pela ordem da coluna na tabela da lei.
+
+Pelo menos três casos por anexo: primeira faixa, faixa intermediária e limite de faixa.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from app.tributario import simples_previa
+from app.tributario.simples import (
+    ANEXOS,
+    ExcedeTeto,
+    NaoSuportado,
+    SemTabelaVigente,
+    SimplesInvalido,
+    faixas,
+)
+from app.tributario.simples_previa import (
+    REGRA_ARREDONDAMENTO,
+    FonteCorrompida,
+    calcular_previa,
+    montar_partilha,
+    montar_vigencia,
+    partilhas,
+    repartir,
+)
+
+COMPETENCIA = "2026-11"
+
+
+def _partes(previa: simples_previa.PreviaSimples) -> dict[str, str]:
+    return {parte.tributo: str(parte.valor) for parte in previa.partilha}
+
+
+def _soma(previa: simples_previa.PreviaSimples) -> Decimal:
+    return sum((parte.valor for parte in previa.partilha), Decimal("0.00"))
+
+
+def _previa(anexo: str, rbt12: str, receita: str, **extras: object) -> simples_previa.PreviaSimples:
+    return calcular_previa(
+        anexo=anexo,
+        competencia=COMPETENCIA,
+        rbt12=rbt12,
+        receita_mes=receita,
+        **extras,  # type: ignore[arg-type]
+    )
+
+
+class TestAnexoI:
+    def test_primeira_faixa(self) -> None:
+        """RBT12 120.000 (faixa 1, dedução 0): efetiva 4%. 10.000 x 4% = 400,00.
+        IRPJ 5,50% = 22,00; CSLL 3,50% = 14,00; Cofins 12,74% = 50,96; PIS 2,76% = 11,04;
+        CPP 41,50% = 166,00; ICMS 34,00% = 136,00. Soma 400,00, sem resíduo."""
+        previa = _previa("I", "120000.00", "10000.00")
+        assert previa.faixa.numero == 1
+        assert previa.aliquota_efetiva == Decimal("4.0000")
+        assert previa.valor_devido == Decimal("400.00")
+        assert _partes(previa) == {
+            "IRPJ": "22.00",
+            "CSLL": "14.00",
+            "Cofins": "50.96",
+            "PIS/Pasep": "11.04",
+            "CPP": "166.00",
+            "ICMS": "136.00",
+        }
+        assert all(parte.ajuste_residuo == 0 for parte in previa.partilha)
+
+    def test_faixa_intermediaria_com_residuo(self) -> None:
+        """RBT12 300.000 (faixa 2): (21.900 - 5.940) / 300.000 = 5,32%. 25.000 x 5,32% = 1.330,00.
+        Exatos: IRPJ 73,15; CSLL 46,55; Cofins 169,442; PIS 36,708; CPP 551,95; ICMS 452,20.
+        Truncados somam 1.329,99: resíduo de 0,01 vai ao PIS (fração 0,008 > 0,002 da Cofins)."""
+        previa = _previa("I", "300000.00", "25000.00")
+        assert previa.aliquota_efetiva == Decimal("5.3200")
+        assert previa.valor_devido == Decimal("1330.00")
+        assert _partes(previa) == {
+            "IRPJ": "73.15",
+            "CSLL": "46.55",
+            "Cofins": "169.44",
+            "PIS/Pasep": "36.71",
+            "CPP": "551.95",
+            "ICMS": "452.20",
+        }
+        ajustados = [parte.tributo for parte in previa.partilha if parte.ajuste_residuo]
+        assert ajustados == ["PIS/Pasep"]
+        assert _soma(previa) == previa.valor_devido
+
+    def test_limite_entre_faixa_1_e_2(self) -> None:
+        """180.000,00 é o teto da faixa 1 (efetiva 4%); 180.000,01 já é faixa 2:
+        (180.000,01 x 7,30% - 5.940) / 180.000,01 = 7.200,00073 / 180.000,01 = 4,0000002% → 4,0000.
+        10.000 x 4,0000002% = 400,000018 → 400,00 nos dois lados."""
+        no_teto = _previa("I", "180000.00", "10000.00")
+        depois = _previa("I", "180000.01", "10000.00")
+        assert (no_teto.faixa.numero, depois.faixa.numero) == (1, 2)
+        assert no_teto.aliquota_efetiva == depois.aliquota_efetiva == Decimal("4.0000")
+        assert no_teto.valor_devido == depois.valor_devido == Decimal("400.00")
+
+    def test_sexta_faixa_icms_sem_percentual_e_recusa(self) -> None:
+        """Faixa 6 do Anexo I: ICMS é traço na lei. Traço não vira zero: a prévia recusa."""
+        with pytest.raises(NaoSuportado) as erro:
+            _previa("I", "4000000.00", "10000.00")
+        assert erro.value.codigo == "SIMPLES_FAIXA_SEM_PERCENTUAL"
+        assert "ICMS" in str(erro.value)
+        assert erro.value.fonte_faltante is not None
+        assert "13-A" in erro.value.fonte_faltante
+
+
+class TestAnexoII:
+    def test_primeira_faixa_empate_desfeito_pela_ordem_da_lei(self) -> None:
+        """RBT12 100.000: efetiva 4,5%. 10.000 x 4,5% = 450,00.
+        Cofins 11,51% = 51,795 e PIS 2,49% = 11,205: as duas frações descartadas valem 0,005.
+        Truncados somam 449,99; o centavo vai à Cofins, que vem antes do PIS na tabela."""
+        previa = _previa("II", "100000.00", "10000.00")
+        assert previa.valor_devido == Decimal("450.00")
+        assert _partes(previa) == {
+            "IRPJ": "24.75",
+            "CSLL": "15.75",
+            "Cofins": "51.80",
+            "PIS/Pasep": "11.20",
+            "CPP": "168.75",
+            "IPI": "33.75",
+            "ICMS": "144.00",
+        }
+
+    def test_faixa_intermediaria(self) -> None:
+        """RBT12 1.000.000 (faixa 4): (112.000 - 22.500) / 1.000.000 = 8,95%. 100.000 x 8,95% = 8.950,00.
+        IRPJ 492,25; CSLL 313,25; Cofins 1.030,145; PIS 222,855; CPP 3.356,25; IPI 671,25; ICMS 2.864,00.
+        Resíduo 0,01, empate 0,005 entre Cofins e PIS: vai à Cofins."""
+        previa = _previa("II", "1000000.00", "100000.00")
+        assert previa.faixa.numero == 4
+        assert previa.aliquota_efetiva == Decimal("8.9500")
+        assert previa.valor_devido == Decimal("8950.00")
+        assert _partes(previa)["Cofins"] == "1030.15"
+        assert _partes(previa)["PIS/Pasep"] == "222.85"
+        assert _soma(previa) == Decimal("8950.00")
+
+    def test_teto_da_quinta_faixa_com_tres_centavos_de_residuo(self) -> None:
+        """RBT12 3.600.000 (teto da faixa 5): (529.200 - 85.500) / 3.600.000 = 12,325%.
+        300.000 x 12,325% = 36.975,00. Frações: PIS 0,0075; IRPJ, CSLL, CPP e IPI 0,005; Cofins 0,0025;
+        ICMS 0. Resíduo 0,03 → PIS, IRPJ e CSLL (empate de 0,005 desfeito pela ordem da coluna)."""
+        previa = _previa("II", "3600000.00", "300000.00")
+        assert previa.faixa.numero == 5
+        assert previa.aliquota_efetiva == Decimal("12.3250")
+        assert previa.valor_devido == Decimal("36975.00")
+        assert _partes(previa) == {
+            "IRPJ": "2033.63",
+            "CSLL": "1294.13",
+            "Cofins": "4255.82",
+            "PIS/Pasep": "920.68",
+            "CPP": "13865.62",
+            "IPI": "2773.12",
+            "ICMS": "11832.00",
+        }
+        ajustados = {parte.tributo for parte in previa.partilha if parte.ajuste_residuo}
+        assert ajustados == {"PIS/Pasep", "IRPJ", "CSLL"}
+
+    def test_um_centavo_depois_cai_na_sexta_faixa_e_recusa(self) -> None:
+        with pytest.raises(NaoSuportado) as erro:
+            _previa("II", "3600000.01", "300000.00")
+        assert erro.value.codigo == "SIMPLES_FAIXA_SEM_PERCENTUAL"
+
+
+class TestAnexoIII:
+    def test_primeira_faixa(self) -> None:
+        """RBT12 150.000: efetiva 6%. 20.000 x 6% = 1.200,00. IRPJ 4% = 48,00; CSLL 3,5% = 42,00;
+        Cofins 12,82% = 153,84; PIS 2,78% = 33,36; CPP 43,40% = 520,80; ISS 33,50% = 402,00.
+        ISS efetivo 6 x 33,5% = 2,01% (abaixo do teto de 5%)."""
+        previa = _previa("III", "150000.00", "20000.00")
+        assert previa.valor_devido == Decimal("1200.00")
+        assert _partes(previa) == {
+            "IRPJ": "48.00",
+            "CSLL": "42.00",
+            "Cofins": "153.84",
+            "PIS/Pasep": "33.36",
+            "CPP": "520.80",
+            "ISS": "402.00",
+        }
+
+    def test_faixa_intermediaria(self) -> None:
+        """RBT12 500.000 (faixa 3): (67.500 - 17.640) / 500.000 = 9,972%. 40.000 x 9,972% = 3.988,80.
+        Exatos: IRPJ 159,552; CSLL 139,608; Cofins 544,07232; PIS 118,06848; CPP 1.731,1392; ISS 1.296,36.
+        Truncados somam 3.988,77; resíduo 0,03 → CPP (0,0092), PIS (0,00848) e CSLL (0,008)."""
+        previa = _previa("III", "500000.00", "40000.00")
+        assert previa.aliquota_efetiva == Decimal("9.9720")
+        assert previa.valor_devido == Decimal("3988.80")
+        assert _partes(previa) == {
+            "IRPJ": "159.55",
+            "CSLL": "139.61",
+            "Cofins": "544.07",
+            "PIS/Pasep": "118.07",
+            "CPP": "1731.14",
+            "ISS": "1296.36",
+        }
+
+    def test_teto_da_segunda_faixa(self) -> None:
+        """RBT12 360.000 (teto da faixa 2): (40.320 - 9.360) / 360.000 = 8,6%. 10.000 x 8,6% = 860,00.
+        IRPJ 34,40; CSLL 30,10; Cofins 14,05% = 120,83; PIS 3,05% = 26,23; CPP 373,24; ISS 32% = 275,20."""
+        previa = _previa("III", "360000.00", "10000.00")
+        assert previa.faixa.numero == 2
+        assert previa.valor_devido == Decimal("860.00")
+        assert _partes(previa) == {
+            "IRPJ": "34.40",
+            "CSLL": "30.10",
+            "Cofins": "120.83",
+            "PIS/Pasep": "26.23",
+            "CPP": "373.24",
+            "ISS": "275.20",
+        }
+
+    def test_quinta_faixa_abaixo_do_teto_do_iss_calcula(self) -> None:
+        """RBT12 2.000.000: (420.000 - 125.640) / 2.000.000 = 14,718%; ISS 14,718 x 33,5% = 4,93053% ≤ 5%."""
+        previa = _previa("III", "2000000.00", "100000.00")
+        assert previa.aliquota_efetiva == Decimal("14.7180")
+        assert previa.valor_devido == Decimal("14718.00")
+
+    def test_quinta_faixa_acima_do_teto_do_iss_recusa(self) -> None:
+        """RBT12 2.100.000: 315.360 / 2.100.000 = 15,0171%; ISS 5,0307% > 5%. A nota (*) manda redistribuir,
+        e a tabela da redistribuição não foi extraída: recusa, nunca reparte pela tabela normal."""
+        with pytest.raises(NaoSuportado) as erro:
+            _previa("III", "2100000.00", "100000.00")
+        assert erro.value.codigo == "SIMPLES_ISS_ACIMA_DO_TETO"
+        assert "5" in str(erro.value)
+        assert erro.value.fonte_faltante is not None
+        assert "redistribuição" in erro.value.fonte_faltante
+
+
+class TestAnexoIV:
+    def test_teto_da_primeira_faixa(self) -> None:
+        """RBT12 180.000 (teto da faixa 1): efetiva 4,5%. 15.000 x 4,5% = 675,00.
+        IRPJ 18,80% = 126,90; CSLL 15,20% = 102,60; Cofins 17,67% = 119,2725; PIS 3,83% = 25,8525;
+        ISS 44,50% = 300,375. Truncados 674,99; resíduo ao ISS (fração 0,005)."""
+        previa = _previa("IV", "180000.00", "15000.00")
+        assert previa.faixa.numero == 1
+        assert _partes(previa) == {
+            "IRPJ": "126.90",
+            "CSLL": "102.60",
+            "Cofins": "119.27",
+            "PIS/Pasep": "25.85",
+            "ISS": "300.38",
+        }
+
+    def test_faixa_intermediaria(self) -> None:
+        """RBT12 1.200.000 (faixa 4): (168.000 - 39.780) / 1.200.000 = 10,685%. 100.000 → 10.685,00.
+        IRPJ 1.901,93; CSLL 2.051,52; Cofins 2.019,465; PIS 438,085; ISS 4.274,00. Empate → Cofins."""
+        previa = _previa("IV", "1200000.00", "100000.00")
+        assert previa.aliquota_efetiva == Decimal("10.6850")
+        assert _partes(previa) == {
+            "IRPJ": "1901.93",
+            "CSLL": "2051.52",
+            "Cofins": "2019.47",
+            "PIS/Pasep": "438.08",
+            "ISS": "4274.00",
+        }
+
+    def test_quinta_faixa_sem_arredondar_a_aliquota(self) -> None:
+        """RBT12 1.900.000: 234.220 / 1.900.000 = 12,32736842...% (≤ 12,5%, ISS 4,93%).
+        50.000 → 6.163,6842... → 6.163,68. Partes: IRPJ 1.158,77184; CSLL 1.183,42656; Cofins 1.114,393344;
+        PIS 241,616256; ISS 2.465,472. Resíduo 0,02 → CSLL (0,00656) e PIS (0,006256)."""
+        previa = _previa("IV", "1900000.00", "50000.00")
+        assert previa.valor_devido == Decimal("6163.68")
+        assert _partes(previa) == {
+            "IRPJ": "1158.77",
+            "CSLL": "1183.43",
+            "Cofins": "1114.39",
+            "PIS/Pasep": "241.62",
+            "ISS": "2465.47",
+        }
+
+    def test_quinta_faixa_acima_do_teto_do_iss_recusa(self) -> None:
+        """RBT12 2.500.000: 366.220 / 2.500.000 = 14,6488% > 12,5% (nota do Anexo IV): ISS 5,86%."""
+        with pytest.raises(NaoSuportado) as erro:
+            _previa("IV", "2500000.00", "100000.00")
+        assert erro.value.codigo == "SIMPLES_ISS_ACIMA_DO_TETO"
+
+
+class TestAnexoV:
+    def test_primeira_faixa(self) -> None:
+        """RBT12 120.000: efetiva 15,5%. 10.000 → 1.550,00. PIS 3,05% = 47,275 e CPP 28,85% = 447,175
+        empatam em 0,005; o centavo vai ao PIS (coluna anterior)."""
+        previa = _previa("V", "120000.00", "10000.00")
+        assert previa.valor_devido == Decimal("1550.00")
+        assert _partes(previa) == {
+            "IRPJ": "387.50",
+            "CSLL": "232.50",
+            "Cofins": "218.55",
+            "PIS/Pasep": "47.28",
+            "CPP": "447.17",
+            "ISS": "217.00",
+        }
+
+    def test_faixa_intermediaria(self) -> None:
+        """RBT12 600.000 (faixa 3): (117.000 - 9.900) / 600.000 = 17,85%. 50.000 → 8.925,00.
+        IRPJ 24% = 2.142,00; CSLL 15% = 1.338,75; Cofins 14,92% = 1.331,61; PIS 3,23% = 288,2775;
+        CPP 23,85% = 2.128,6125; ISS 19% = 1.695,75. Resíduo 0,01 → PIS (0,0075)."""
+        previa = _previa("V", "600000.00", "50000.00")
+        assert previa.aliquota_efetiva == Decimal("17.8500")
+        assert _partes(previa) == {
+            "IRPJ": "2142.00",
+            "CSLL": "1338.75",
+            "Cofins": "1331.61",
+            "PIS/Pasep": "288.28",
+            "CPP": "2128.61",
+            "ISS": "1695.75",
+        }
+
+    def test_limite_entre_faixa_2_e_3(self) -> None:
+        """360.000,00 (faixa 2): (64.800 - 4.500) / 360.000 = 16,75%. 360.000,01 (faixa 3):
+        (70.200,00195 - 9.900) / 360.000,01 = 16,75000008% → 16,7500. 1.000 x 16,75% = 167,50 nos dois."""
+        no_teto = _previa("V", "360000.00", "1000.00")
+        depois = _previa("V", "360000.01", "1000.00")
+        assert (no_teto.faixa.numero, depois.faixa.numero) == (2, 3)
+        assert no_teto.aliquota_efetiva == depois.aliquota_efetiva == Decimal("16.7500")
+        assert no_teto.valor_devido == depois.valor_devido == Decimal("167.50")
+
+
+class TestMemoria:
+    def test_memoria_traz_entradas_faixa_formula_versao_e_fontes(self) -> None:
+        previa = _previa("i", "300000,00", "25000")
+        assert previa.anexo == "I"
+        assert previa.competencia == COMPETENCIA
+        assert previa.rbt12 == Decimal("300000.00")
+        assert previa.receita_mes == Decimal("25000")
+        assert previa.versao_regra == "LC123-LC155-2018"
+        assert str(previa.vigencia_inicio) == "2018-01-01"
+        assert str(previa.vigencia_fim_exclusivo) == "2027-01-01"
+        assert previa.regra_arredondamento == REGRA_ARREDONDAMENTO
+        assert "art. 18" in previa.fontes[0].referencia
+        assert previa.aliquota_efetiva_exata == Decimal("5.32")
+        arquivos = {fonte.arquivo: fonte.sha256 for fonte in previa.fontes}
+        assert arquivos["sources/oficiais/lc123/lcp123.htm"] == (
+            "5f5869f49e5d62e7546e3f2e4165eb0af21cfb9b21785ab89cadb1f65742a21f"
+        )
+        assert set(arquivos) == {
+            "sources/oficiais/lc123/lcp123.htm",
+            "sources/oficiais/lc123/simples-anexos-I-a-V.json",
+            "sources/oficiais/lc123/simples-partilha-anexos-I-a-V.json",
+            "sources/oficiais/lc123/simples-vigencia.json",
+        }
+
+    def test_passos_mostram_a_conta_com_os_numeros(self) -> None:
+        passos = _previa("I", "300000.00", "25000.00").passos
+        texto = "\n".join(passos)
+        assert "faixa 2 do Anexo I" in texto
+        assert "(300000.00 x 7.30 / 100 - 5940.00) / 300000.00 x 100 = 5.3200%" in texto
+        assert "25000.00 x 5.3200 / 100 = 1330.000000 -> 1330.00" in texto
+        assert (
+            "PIS/Pasep = 1330.00 x 2.76 / 100 = 36.7080 -> 36.71 (recebeu 0.01 do resíduo)" in texto
+        )
+        assert "Cofins = 1330.00 x 12.74 / 100 = 169.4420 -> 169.44\n" in texto
+        assert "soma da partilha 1330.00 = valor devido 1330.00" in texto
+        assert "De 180.000,01 a 360.000,00" in texto
+
+    def test_receita_do_mes_zero_reparte_zero_sem_recusar(self) -> None:
+        """Mês sem receita é fato possível: valor 0,00 e partes 0,00, com memória."""
+        previa = _previa("I", "300000.00", "0")
+        assert previa.valor_devido == Decimal("0.00")
+        assert {parte.valor for parte in previa.partilha} == {Decimal("0.00")}
+
+
+class TestRecusas:
+    def test_anexo_inexistente(self) -> None:
+        with pytest.raises(SimplesInvalido) as erro:
+            _previa("VI", "300000.00", "1000.00")
+        assert erro.value.codigo == "SIMPLES_ANEXO_INEXISTENTE"
+
+    @pytest.mark.parametrize("competencia", ["2026-13", "2026-1", "202611", "", "2026-00"])
+    def test_competencia_mal_formada(self, competencia: str) -> None:
+        with pytest.raises(SimplesInvalido) as erro:
+            calcular_previa(anexo="I", competencia=competencia, rbt12="1", receita_mes="1")
+        assert erro.value.codigo == "SIMPLES_COMPETENCIA_INVALIDA"
+
+    def test_competencia_da_reforma_recusa(self) -> None:
+        """2027-01: LC 214/2025 art. 519 c/c art. 544, III troca os Anexos I a V. A tabela velha não serve."""
+        with pytest.raises(SemTabelaVigente) as erro:
+            calcular_previa(anexo="I", competencia="2027-01", rbt12="300000", receita_mes="1000")
+        assert erro.value.codigo == "SIMPLES_COMPETENCIA_SEM_TABELA"
+        assert "LC 214/2025" in str(erro.value)
+        assert erro.value.fonte_faltante is not None
+        assert "XVIII a XXII" in erro.value.fonte_faltante
+
+    def test_competencia_anterior_a_vigencia_recusa(self) -> None:
+        with pytest.raises(SemTabelaVigente) as erro:
+            calcular_previa(anexo="I", competencia="2017-12", rbt12="300000", receita_mes="1000")
+        assert erro.value.fonte_faltante is not None
+        assert "anterior a 2018-01" in erro.value.fonte_faltante
+
+    @pytest.mark.parametrize("competencia", ["2018-01", "2026-12"])
+    def test_bordas_da_vigencia_calculam(self, competencia: str) -> None:
+        previa = calcular_previa(
+            anexo="I", competencia=competencia, rbt12="300000", receita_mes="1000"
+        )
+        assert previa.valor_devido == Decimal("53.20")
+
+    def test_rbt12_zero_recusa(self) -> None:
+        with pytest.raises(SimplesInvalido, match="maior que zero"):
+            _previa("I", "0", "1000")
+
+    def test_receita_do_mes_negativa(self) -> None:
+        with pytest.raises(SimplesInvalido, match="negativa"):
+            _previa("I", "300000", "-1")
+
+    def test_acima_do_teto_do_simples(self) -> None:
+        with pytest.raises(ExcedeTeto) as erro:
+            _previa("III", "4800000.01", "1000")
+        assert erro.value.codigo == "SIMPLES_ACIMA_DO_TETO"
+
+    @pytest.mark.parametrize(
+        ("extras", "codigo", "trecho"),
+        [
+            ({"fator_r": Decimal("0.28")}, "SIMPLES_FATOR_R_NAO_SUPORTADO", "fator R"),
+            (
+                {"sublimite_estadual": Decimal("1800000")},
+                "SIMPLES_SUBLIMITE_NAO_SUPORTADO",
+                "sublimite",
+            ),
+            ({"substituicao_tributaria": True}, "SIMPLES_ST_NAO_SUPORTADA", "substituição"),
+            ({"monofasico": True}, "SIMPLES_MONOFASICO_NAO_SUPORTADO", "monofásica"),
+        ],
+    )
+    def test_combinacoes_sem_fonte(
+        self, extras: dict[str, object], codigo: str, trecho: str
+    ) -> None:
+        with pytest.raises(NaoSuportado) as erro:
+            _previa("III", "300000.00", "1000", **extras)
+        assert erro.value.codigo == codigo
+        assert str(erro.value).startswith("não suportado: falta fonte")
+        assert trecho in str(erro.value)
+        assert erro.value.fonte_faltante
+
+
+class TestRepartirPropriedades:
+    """Propriedades da partilha numa grade determinística (o projeto não usa hypothesis)."""
+
+    @pytest.mark.parametrize("anexo", ANEXOS)
+    def test_soma_fecha_e_nenhuma_parte_se_afasta_um_centavo(self, anexo: str) -> None:
+        for numero, linha in partilhas()[anexo].faixas.items():
+            if any(valor is None for _, valor in linha):
+                continue
+            percentuais = [(nome, valor) for nome, valor in linha if valor is not None]
+            for centavos in range(0, 200_000, 997):
+                total = Decimal(centavos) / 100
+                partes = repartir(total, percentuais)
+                assert sum((p.valor for p in partes), Decimal("0")) == total, (anexo, numero, total)
+                for parte in partes:
+                    assert abs(parte.valor - parte.valor_exato) < Decimal("0.01")
+                    assert parte.valor >= 0
+                    assert parte.ajuste_residuo in (Decimal("0.00"), Decimal("0.01"))
+
+    def test_determinismo_independe_da_chamada(self) -> None:
+        percentuais = [("A", Decimal("33.33")), ("B", Decimal("33.33")), ("C", Decimal("33.34"))]
+        primeira = repartir(Decimal("0.02"), percentuais)
+        segunda = repartir(Decimal("0.02"), percentuais)
+        assert primeira == segunda
+        # 0,02 x 33,33% = 0,006666 (duas vezes) e 0,02 x 33,34% = 0,006668: C e depois A (empate A/B).
+        assert [p.valor for p in primeira] == [Decimal("0.01"), Decimal("0.00"), Decimal("0.01")]
+
+    @pytest.mark.parametrize("anexo", ANEXOS)
+    def test_valor_devido_nunca_passa_da_nominal(self, anexo: str) -> None:
+        for faixa in faixas(anexo)[:5]:
+            for rbt12 in (max(faixa.de, Decimal("0.01")), (faixa.de + faixa.ate) / 2, faixa.ate):
+                try:
+                    previa = _previa(anexo, str(rbt12.quantize(Decimal("0.01"))), "10000.00")
+                except NaoSuportado as erro:
+                    assert erro.codigo == "SIMPLES_ISS_ACIMA_DO_TETO"
+                    continue
+                assert previa.valor_devido <= Decimal("10000.00") * faixa.aliquota_nominal / 100
+                assert _soma(previa) == previa.valor_devido
+
+
+class TestFontesConfiguraveis:
+    """A fronteira de vigência e as invariantes da tabela são dado, não código."""
+
+    @pytest.fixture
+    def limpar_cache(self) -> Iterator[None]:
+        simples_previa.vigencia.cache_clear()
+        simples_previa.fontes.cache_clear()
+        yield
+        simples_previa.vigencia.cache_clear()
+        simples_previa.fontes.cache_clear()
+
+    def test_fronteira_vem_do_arquivo(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, limpar_cache: None
+    ) -> None:
+        original = json.loads(simples_previa.ARQUIVO_VIGENCIA.read_text(encoding="utf-8"))
+        original["fim_exclusivo"] = "2026-06-01"
+        arquivo = tmp_path / "vigencia.json"
+        arquivo.write_text(json.dumps(original), encoding="utf-8")
+        monkeypatch.setattr(simples_previa, "ARQUIVO_VIGENCIA", arquivo)
+        assert _previa_em("2026-05").valor_devido == Decimal("53.20")
+        with pytest.raises(SemTabelaVigente):
+            _previa_em("2026-06")
+
+    def test_vigencia_invertida_e_fonte_corrompida(self) -> None:
+        with pytest.raises(FonteCorrompida, match="vazia ou invertida"):
+            montar_vigencia(
+                {
+                    "versao_regra": "x",
+                    "inicio": "2027-01-01",
+                    "fim_exclusivo": "2018-01-01",
+                    "inicio_fonte": {"documento": "a"},
+                    "fim_fonte": {"documento": "b"},
+                }
+            )
+
+    def test_partilha_que_nao_soma_100_e_fonte_corrompida(self) -> None:
+        bruto = json.loads(simples_previa.ARQUIVO_PARTILHA.read_text(encoding="utf-8"))
+        bruto["anexos"]["I"]["faixas"][0]["percentuais"]["ICMS"] = "33.99"
+        with pytest.raises(FonteCorrompida, match=r"somam 99\.99"):
+            montar_partilha(bruto)
+
+    def test_coluna_marcada_sem_nota_e_fonte_corrompida(self) -> None:
+        bruto = json.loads(simples_previa.ARQUIVO_PARTILHA.read_text(encoding="utf-8"))
+        del bruto["anexos"]["III"]["nota"]
+        with pytest.raises(FonteCorrompida, match=r"\(\*\)"):
+            montar_partilha(bruto)
+
+    def test_teto_do_iss_lido_da_nota(self) -> None:
+        tabela = partilhas()
+        assert (tabela["III"].tributo_com_teto, tabela["III"].teto_percentual) == (
+            "ISS",
+            Decimal("5"),
+        )
+        assert (tabela["IV"].tributo_com_teto, tabela["IV"].teto_percentual) == (
+            "ISS",
+            Decimal("5"),
+        )
+        assert tabela["V"].tributo_com_teto is None
+        assert tabela["I"].teto_percentual is None
+
+
+def _previa_em(competencia: str) -> simples_previa.PreviaSimples:
+    return calcular_previa(anexo="I", competencia=competencia, rbt12="300000", receita_mes="1000")
