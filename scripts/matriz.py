@@ -814,14 +814,15 @@ _CELULAS_NFCE = (
     _c(
         "NFC-e (65)",
         "cancelamento",
-        Implementacao.IN_PROGRESS,
-        Validacao.TESTED_LOCAL,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CERTIFICADO_A1,
-        evidencia="tests/test_nfce_cancelamento.py",
+        evidencia="tests/test_contrato_v2.py",
         nota=(
-            "intenção idempotente, retorno sintético e preparação local do XML assinado 110111, validado "
-            "no XSD oficial; fingerprint do certificado registrado. Sem transporte, transmissão ou "
-            "autorização fiscal; CSC pertence ao QR Code (MOC 7.0 §4.9)"
+            "transmitido pelo contrato v2 (POST /v2/nfce/documentos/{referencia}/eventos): evento 110111 "
+            "assinado, envEvento validado no XSD oficial, retEvento com protocolo e procEventoNFe servido "
+            "por rota (ONB-111). Contra SEFAZ simulada e dublê de transporte; sem homologação real. "
+            "A rota v1 de intenção local continua em tests/test_nfce_cancelamento.py"
         ),
     ),
     _c(

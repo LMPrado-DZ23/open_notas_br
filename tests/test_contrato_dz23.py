@@ -2,7 +2,7 @@
 
 Três checagens, todas contra a fonte de verdade (o app):
 
-1. **Toda rota citada** em `docs/integrations/dz23.md` existe no OpenAPI.
+1. **Toda rota citada** (`/v1` e `/v2`) em `docs/integrations/dz23.md` existe no OpenAPI.
 2. **Todo código de erro citado** existe no catálogo (`app/core/catalogo_erros.py`).
 3. **Todo caminho usado** pelo cliente TypeScript existe no OpenAPI, e `src/index.ts` não declara método de
    capacidade ausente (`emitirNfce`, `cartaCorrecao`, `inutilizar`, `manifestar`).
@@ -46,7 +46,7 @@ def caminhos() -> set[str]:
 
 def test_documento_cita_apenas_rotas_que_existem(caminhos: set[str]) -> None:
     texto = DOC.read_text(encoding="utf-8")
-    citadas = {_normalizar(m) for m in re.findall(r"/v1/[A-Za-z0-9_{}$/.-]+", texto)}
+    citadas = {_normalizar(m) for m in re.findall(r"/v[12]/[A-Za-z0-9_{}$/.-]+", texto)}
 
     faltando = sorted(rota for rota in citadas if rota not in caminhos)
     assert not faltando, f"dz23.md cita rota que não existe: {faltando}"
