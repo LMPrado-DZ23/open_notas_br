@@ -32,6 +32,7 @@ from app.nfe import reconciliacao
 from app.nfe.consulta import SituacaoNFe, interpretar_retorno, montar_consSitNFe, validar_pedido
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
+from app.nfe.validacao import ErroValidacaoNFe
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
@@ -94,7 +95,15 @@ def _validar_chave(chave: str, *, modelo: str | None = None, rotulo: str = "NF-e
 
 
 def _validar_resposta(chave: str, bruto: bytes) -> SituacaoNFe:
-    situacao = interpretar_retorno(bruto)
+    try:
+        situacao = interpretar_retorno(bruto)
+    except ErroValidacaoNFe as exc:
+        # Resposta fora do leiaute (raiz errada, DOCTYPE, mal formada) é falha do autorizador ou de
+        # transporte corrompido: erro mapeado e retentável, como na consulta de recibo — nunca 500.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"resposta do autorizador fora do leiaute: {exc}",
+        ) from exc
     if situacao.chave != chave:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,

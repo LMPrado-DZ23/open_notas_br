@@ -48,6 +48,16 @@ class TenantCreate(BaseModel):
     def _validar_webhook(cls, valor: str | None) -> str | None:
         if valor and not valor.startswith(("http://", "https://")):
             raise ValueError("webhook_url deve começar com http:// ou https://")
+        if valor:
+            # A mesma regra de SSRF de `POST /v1/me/webhook`: antes, a criação só olhava o esquema e
+            # gravava `http://169.254.169.254/...` como destino. A resolução de DNS fica para a
+            # entrega, que revalida (`validar_destino_resolvido`).
+            from app.webhooks.service import ErroWebhook, validar_destino
+
+            try:
+                validar_destino(valor)
+            except ErroWebhook as exc:
+                raise ValueError(str(exc)) from exc
         return valor
 
 

@@ -1096,9 +1096,15 @@ _CELULAS_MDFE = (
     _c(
         "MDF-e (58)",
         "cancelamento",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_mdfe_evento_rotas.py",
+        nota=(
+            "evento 110111 por rota, validado em evCancMDFe/eventoMDFe/retEventoMDFe/procEventoMDFe 3.00 com "
+            "retorno sintético de registro e de rejeição; a mesma rota-base registra encerramento (110112), "
+            "inclusão de condutor (110114) e de DF-e (110115); sem SEFAZ real"
+        ),
     ),
     _c(
         "MDF-e (58)",

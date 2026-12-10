@@ -136,6 +136,10 @@ para impedir que simulação seja lida como autorização.
 | `emitirMdfe(pedido)` | `POST /v1/transportes/mdfe/emitir` | transmitir o MDF-e (`MDFeTransmissaoIn`) |
 | `cancelarCte(chave, justificativa, ambiente?)` | `POST /v1/transportes/cte/{chave}/cancelar` | cancelamento do CT-e |
 | `cartaCorrecaoCte(chave, correcoes, ambiente?)` | `POST /v1/transportes/cte/{chave}/carta-correcao` | correções do CT-e |
+| `cancelarMdfe(chave, justificativa)` | `POST /v1/transportes/mdfe/{chave}/cancelar` | cancelamento do MDF-e (110111) |
+| `encerrarMdfe(chave, municipioIbge, dataEncerramento?)` | `POST /v1/transportes/mdfe/{chave}/encerrar` | encerramento do MDF-e (110112) |
+| `incluirCondutorMdfe(chave, nome, cpf)` | `POST /v1/transportes/mdfe/{chave}/condutores` | inclusão de condutor (110114) |
+| `incluirDfeMdfe(chave, pedido)` | `POST /v1/transportes/mdfe/{chave}/dfe` | inclusão de DF-e (110115) |
 | `statusTransporte(documento, uf, ambiente?)` | `GET /v1/transportes/status` | situação do serviço por UF |
 
 O corpo de `emitirCte`/`emitirMdfe`/`gerarCte`/`gerarMdfe` é o schema do OpenAPI
