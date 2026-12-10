@@ -41,10 +41,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.certificates import service as certificados
+from app.contrato_v2 import numeracao as numeracao_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2 import reconsulta
 from app.contrato_v2.modelos import MODELOS, Modelo, ModeloV2
-from app.contrato_v2.pedido import PedidoV2In, converter, hash_canonico
+from app.contrato_v2.numeracao import PedidoV2NumeradoIn
+from app.contrato_v2.pedido import converter, hash_canonico
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -54,7 +56,7 @@ from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorI
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
-from app.db.models.enums import AmbienteFiscal
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -371,7 +373,7 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
 )
 async def emitir_documento(
     modelo: ModeloV2,
-    pedido: PedidoV2In,
+    pedido: PedidoV2NumeradoIn,
     response: Response,
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=120),
     tenant: Tenant = Depends(tenant_atual),
@@ -401,7 +403,10 @@ async def emitir_documento(
         response.status_code = HTTP_200
         return _saida(existente, await _documento(db, existente), ja_existia=True)
 
+    numeracao_v2.conferir_numero_explicito(pedido)
     convertido = converter(pedido, modelo_codigo=str(cfg.codigo))
+    numero: int | None = pedido.numero
+    documento_anterior: FiscalDocument | None = None
     if pedido.substitui_referencia is not None:
         # Trava também a referência anterior: uma reconsulta dela não muda o estado no meio da checagem.
         await travar(db, tenant.id, f"v2:{modelo}:{pedido.substitui_referencia}")
@@ -415,6 +420,12 @@ async def emitir_documento(
             raise ErroDeCliente(
                 CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
                 detalhe=f"a referência anterior está em {anterior.estado}",
+            )
+        if numero is None:
+            # ONB-022: rejeição não consome o número (MOC 7.0 §5.1.6); a tentativa nova o reaproveita.
+            documento_anterior = await _documento(db, anterior)
+            numero = await numeracao_v2.numero_reaproveitavel(
+                db, anterior=anterior, documento_anterior=documento_anterior, serie=pedido.serie
             )
 
     await _verificar_cota(cota, tenant)
@@ -447,31 +458,60 @@ async def emitir_documento(
     db.add(registro)
     await db.flush()
 
+    escolhido: dict[str, int | None] = {"numero": None}
+
     def ajustar(nota: NotaFiscal) -> None:
         for item, tributos in zip(nota.itens, convertido.tributos, strict=True):
             item.tributos = tributos
         nota.dh_emissao = convertido.dh_emissao
+        if escolhido["numero"] is not None:
+            nota.numero = escolhido["numero"]
 
     def ao_persistir(documento: FiscalDocument) -> None:
         registro.fiscal_document_id = documento.id
         registro.estado = "processando"
+        if escolhido["numero"] is not None:
+            documento.numero = str(escolhido["numero"])
 
+    async def emitir_numerado() -> emissao.ResultadoEmissao:
+        # Dentro do circuito: com ele aberto nada é reservado nem ajustado (ONB-022/023).
+        if numero is not None:
+            escolhido["numero"] = await numeracao_v2.preparar(
+                db,
+                tenant_id=tenant.id,
+                tipo_documento=convertido_tipo,
+                modelo=str(cfg.codigo),
+                serie=pedido.serie,
+                tp_amb="2",
+                numero=numero,
+                explicito=pedido.numero is not None,
+                exceto=documento_anterior.id if documento_anterior is not None else None,
+            )
+            if escolhido["numero"] is not None and documento_anterior is not None:
+                # Mesmo número no mesmo mês dá a mesma chave (o cNF do gerador deriva do número): é a NF-e
+                # rejeitada "corrigida e novamente transmitida" (MOC 7.0 §5.1.6). A tentativa anterior, que
+                # o autorizador descartou, entrega a chave à nova; o XML dela continua guardado.
+                documento_anterior.chave = None
+                await db.flush()
+        return await emissao.emitir(
+            db,
+            tenant_id=tenant.id,
+            pedido=convertido.pedido,
+            certificado=certificado,
+            transporte=transporte,
+            url=url,
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+            serie=pedido.serie,
+            ajustar_nota=ajustar,
+            ao_persistir=ao_persistir,
+        )
+
+    convertido_tipo = TipoDocumento.NFCE if cfg.codigo == "65" else TipoDocumento.NFE
     try:
         resultado = await executar(
             registro_padrao,
             _circuito(pedido.ambiente, uf, "autorizacao"),
-            lambda: emissao.emitir(
-                db,
-                tenant_id=tenant.id,
-                pedido=convertido.pedido,
-                certificado=certificado,
-                transporte=transporte,
-                url=url,
-                ambiente=AmbienteFiscal.HOMOLOGACAO,
-                serie=pedido.serie,
-                ajustar_nota=ajustar,
-                ao_persistir=ao_persistir,
-            ),
+            emitir_numerado,
             erros_transitorios=(ErroTransporte,),
         )
     except CircuitoAberto as exc:

@@ -373,6 +373,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `EVENTO_NAO_PERMITIDO_NO_ESTADO` | 409 | contrato v2 (`/v2`): o estado atual do documento não admite este evento |
 | `IDEMPOTENCIA_CABECALHO_DIVERGENTE` | 422 | contrato v2 (`/v2`): o cabeçalho Idempotency-Key precisa ser igual à `referencia` do corpo |
 | `IDEMPOTENCIA_CONFLITO` | 409 | contrato v2 (`/v2`): a mesma referência já existe com corpo diferente; nada foi alterado |
+| `NUMERO_EM_USO` | 409 | contrato v2 (`/v2`): o número explícito (regularização/migração) já tem documento na série ou está numa faixa inutilizada |
 | `MODELO_SEM_MOTOR` | 501 | contrato v2 (`/v2`): este modelo ainda não é emitido pelo contrato v2 |
 | `REGRA_LEIAUTE` | 422 | contrato v2 (`/v2`): o pedido viola uma regra do leiaute que dá para conferir sem a autoridade |
 | `TENTATIVA_ANTERIOR_NAO_FINAL` | 409 | contrato v2 (`/v2`): `substitui_referencia` só vale para documento rejeitado ou com erro de envio |

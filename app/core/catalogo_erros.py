@@ -87,6 +87,7 @@ class CodigoErro(StrEnum):
     AMBIENTE_PRODUCAO_NAO_HABILITADO = "AMBIENTE_PRODUCAO_NAO_HABILITADO"
     AUTORIZADOR_TIMEOUT = "AUTORIZADOR_TIMEOUT"
     EVENTO_NAO_ENCONTRADO = "EVENTO_NAO_ENCONTRADO"
+    NUMERO_EM_USO = "NUMERO_EM_USO"
 
 
 @dataclass(frozen=True, slots=True)
@@ -397,6 +398,14 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Evento não encontrado",
         mensagem="não há pedido de evento com esta idempotência na referência deste tenant",
         proxima_acao="liste GET .../documentos/{referencia}/eventos e use a idempotência de um evento pedido",
+    ),
+    CodigoErro.NUMERO_EM_USO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Número já usado na série",
+        mensagem="o número explícito já tem documento nesta série ou está numa faixa inutilizada",
+        proxima_acao="consulte GET /v2/{modelo}/series/{serie}; para reaproveitar número rejeitado use "
+        "`substitui_referencia`",
     ),
 }
 

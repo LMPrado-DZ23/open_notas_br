@@ -8599,7 +8599,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PedidoV2In"
+                "$ref": "#/components/schemas/PedidoV2NumeradoIn"
               }
             }
           }
@@ -16070,7 +16070,7 @@
         "title": "PedidoNfeIn",
         "description": "Pedido do ERP. `modelo` existe só para recusar 65 de forma explícita."
       },
-      "PedidoV2In": {
+      "PedidoV2NumeradoIn": {
         "properties": {
           "referencia": {
             "type": "string",
@@ -16186,6 +16186,36 @@
               }
             ],
             "title": "Cenario Simulacao"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 999999999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero",
+            "description": "número escolhido pelo cliente; só com `finalidade_numero` (regularização de contingência ou migração de outro emissor). Número já usado ou inutilizado → 409 NUMERO_EM_USO"
+          },
+          "finalidade_numero": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "regularizacao",
+                  "migracao"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finalidade Numero",
+            "description": "obrigatório com `numero`; proibido sem ele"
           }
         },
         "additionalProperties": false,
@@ -16199,8 +16229,8 @@
           "itens",
           "total"
         ],
-        "title": "PedidoV2In",
-        "description": "Pedido de emissão de NF-e ou NFC-e no contrato v2."
+        "title": "PedidoV2NumeradoIn",
+        "description": "Pedido v2 com número explícito opcional (ONB-023). Emissão normal não manda número."
       },
       "PisIn": {
         "properties": {
