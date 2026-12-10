@@ -5919,6 +5919,60 @@
         }
       }
     },
+    "/v1/tributario/simples/previa": {
+      "post": {
+        "tags": [
+          "tributario"
+        ],
+        "summary": "Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes",
+        "operationId": "previa_simples_v1_tributario_simples_previa_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviaSimplesIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviaSimplesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO ou SIMPLES_SEM_TABELA_VIGENTE, com `motivo` e `fonte_faltante` no corpo"
+          }
+        }
+      }
+    },
     "/v1/tributario/calcular": {
       "post": {
         "tags": [
@@ -10653,6 +10707,77 @@
         ],
         "title": "EventoRegistradoOut"
       },
+      "FaixaSimplesOut": {
+        "properties": {
+          "numero": {
+            "type": "integer",
+            "title": "Numero"
+          },
+          "de": {
+            "type": "string",
+            "title": "De"
+          },
+          "ate": {
+            "type": "string",
+            "title": "Ate"
+          },
+          "aliquota_nominal": {
+            "type": "string",
+            "title": "Aliquota Nominal",
+            "description": "percentual: 7.30 significa 7,30%"
+          },
+          "valor_a_deduzir": {
+            "type": "string",
+            "title": "Valor A Deduzir"
+          },
+          "texto_original": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Texto Original",
+            "description": "células da tabela como estão no texto legal"
+          }
+        },
+        "type": "object",
+        "required": [
+          "numero",
+          "de",
+          "ate",
+          "aliquota_nominal",
+          "valor_a_deduzir",
+          "texto_original"
+        ],
+        "title": "FaixaSimplesOut"
+      },
+      "FonteOut": {
+        "properties": {
+          "documento": {
+            "type": "string",
+            "title": "Documento"
+          },
+          "referencia": {
+            "type": "string",
+            "title": "Referencia"
+          },
+          "arquivo": {
+            "type": "string",
+            "title": "Arquivo"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documento",
+          "referencia",
+          "arquivo",
+          "sha256"
+        ],
+        "title": "FonteOut"
+      },
       "GuiaOut": {
         "properties": {
           "provedor": {
@@ -12491,6 +12616,40 @@
         ],
         "title": "ParteIn"
       },
+      "ParteTributoOut": {
+        "properties": {
+          "tributo": {
+            "type": "string",
+            "title": "Tributo"
+          },
+          "percentual": {
+            "type": "string",
+            "title": "Percentual"
+          },
+          "valor_exato": {
+            "type": "string",
+            "title": "Valor Exato"
+          },
+          "valor": {
+            "type": "string",
+            "title": "Valor"
+          },
+          "ajuste_residuo": {
+            "type": "string",
+            "title": "Ajuste Residuo",
+            "description": "0.01 quando o tributo recebeu um centavo do resíduo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tributo",
+          "percentual",
+          "valor_exato",
+          "valor",
+          "ajuste_residuo"
+        ],
+        "title": "ParteTributoOut"
+      },
       "PassoOut": {
         "properties": {
           "titulo": {
@@ -12797,6 +12956,204 @@
         ],
         "title": "PedidoNfeIn",
         "description": "Pedido do ERP. `modelo` existe só para recusar 65 de forma explícita."
+      },
+      "PreviaSimplesIn": {
+        "properties": {
+          "anexo": {
+            "type": "string",
+            "maxLength": 5,
+            "minLength": 1,
+            "title": "Anexo",
+            "description": "anexo da LC 123 (I a V), informado pelo contribuinte"
+          },
+          "competencia": {
+            "type": "string",
+            "maxLength": 7,
+            "minLength": 7,
+            "title": "Competencia",
+            "description": "competência AAAA-MM",
+            "examples": [
+              "2026-11"
+            ]
+          },
+          "rbt12": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Rbt12",
+            "description": "receita bruta acumulada dos 12 meses anteriores, em reais"
+          },
+          "receita_mes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Receita Mes",
+            "description": "receita bruta da competência, em reais"
+          },
+          "fator_r": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fator R",
+            "description": "se informado, a prévia recusa: o fator R não tem regra extraída"
+          },
+          "sublimite_estadual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sublimite Estadual",
+            "description": "se informado, a prévia recusa: o sublimite não tem regra extraída"
+          },
+          "substituicao_tributaria": {
+            "type": "boolean",
+            "title": "Substituicao Tributaria",
+            "description": "receita com ST: a prévia recusa (segregação não extraída)",
+            "default": false
+          },
+          "monofasico": {
+            "type": "boolean",
+            "title": "Monofasico",
+            "description": "receita monofásica: a prévia recusa (segregação não extraída)",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "anexo",
+          "competencia",
+          "rbt12",
+          "receita_mes"
+        ],
+        "title": "PreviaSimplesIn"
+      },
+      "PreviaSimplesOut": {
+        "properties": {
+          "anexo": {
+            "type": "string",
+            "title": "Anexo"
+          },
+          "competencia": {
+            "type": "string",
+            "title": "Competencia"
+          },
+          "rbt12": {
+            "type": "string",
+            "title": "Rbt12"
+          },
+          "receita_mes": {
+            "type": "string",
+            "title": "Receita Mes"
+          },
+          "faixa": {
+            "$ref": "#/components/schemas/FaixaSimplesOut"
+          },
+          "aliquota_efetiva": {
+            "type": "string",
+            "title": "Aliquota Efetiva",
+            "description": "percentual exibido com 4 casas"
+          },
+          "aliquota_efetiva_exata": {
+            "type": "string",
+            "title": "Aliquota Efetiva Exata",
+            "description": "percentual sem arredondamento, usado na conta"
+          },
+          "valor_devido": {
+            "type": "string",
+            "title": "Valor Devido"
+          },
+          "partilha": {
+            "items": {
+              "$ref": "#/components/schemas/ParteTributoOut"
+            },
+            "type": "array",
+            "title": "Partilha"
+          },
+          "passos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Passos"
+          },
+          "formula": {
+            "type": "string",
+            "title": "Formula"
+          },
+          "fonte_formula": {
+            "type": "string",
+            "title": "Fonte Formula"
+          },
+          "regra_arredondamento": {
+            "type": "string",
+            "title": "Regra Arredondamento"
+          },
+          "versao_regra": {
+            "type": "string",
+            "title": "Versao Regra"
+          },
+          "vigencia_inicio": {
+            "type": "string",
+            "title": "Vigencia Inicio"
+          },
+          "vigencia_fim_exclusivo": {
+            "type": "string",
+            "title": "Vigencia Fim Exclusivo"
+          },
+          "fontes": {
+            "items": {
+              "$ref": "#/components/schemas/FonteOut"
+            },
+            "type": "array",
+            "title": "Fontes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "anexo",
+          "competencia",
+          "rbt12",
+          "receita_mes",
+          "faixa",
+          "aliquota_efetiva",
+          "aliquota_efetiva_exata",
+          "valor_devido",
+          "partilha",
+          "passos",
+          "formula",
+          "fonte_formula",
+          "regra_arredondamento",
+          "versao_regra",
+          "vigencia_inicio",
+          "vigencia_fim_exclusivo",
+          "fontes"
+        ],
+        "title": "PreviaSimplesOut"
       },
       "Procedencia": {
         "properties": {

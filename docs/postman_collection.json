@@ -4158,6 +4158,45 @@
           }
         },
         {
+          "name": "Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tributario/simples/previa",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tributario",
+                "simples",
+                "previa"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"anexo\": \"\",\n  \"competencia\": \"2026-11\",\n  \"rbt12\": 0,\n  \"receita_mes\": 0,\n  \"fator_r\": 0,\n  \"sublimite_estadual\": 0,\n  \"substituicao_tributaria\": false,\n  \"monofasico\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Pré-visualiza o documento: valores e tributos por item, com memória, antes de emitir",
           "request": {
             "method": "POST",

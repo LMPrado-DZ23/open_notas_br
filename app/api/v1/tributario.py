@@ -5,7 +5,10 @@ Duas rotas, dois propósitos:
 - `POST /v1/tributario/calcular`: aritmética com memória. Recebe **base e alíquota** e devolve valor, casas,
   modo de arredondamento e as fontes. Não recebe alíquota de tabela nossa porque não temos tabela oficial —
   e inventar alíquota é exatamente o que a regra A4 proíbe;
-- `GET /v1/tributario/codigos/{grupo}`: catálogo de CST/CSOSN por grupo, derivado do XSD oficial.
+- `GET /v1/tributario/codigos/{grupo}`: catálogo de CST/CSOSN por grupo, derivado do XSD oficial;
+- `POST /v1/tributario/simples/previa`: Simples Nacional com **tabela oficial** (LC 123, Anexos I a V, com
+  sha256 no manifesto): valor do mês, partilha por tributo, memória, versão da regra e vigência. O anexo,
+  a RBT12 e a receita vêm do chamador; combinação sem regra extraída é recusa com código, nunca zero.
 
 Nenhuma das duas toca autorizador: são cálculo e consulta de referência. Continuam exigindo credencial porque
 todo `/v1` exige, e porque o catálogo é ativo comercial.
@@ -29,6 +32,8 @@ from app.tributario.calculo import (
     calcular,
 )
 from app.tributario.codigos import CodigoInvalido, codigos, grupos
+from app.tributario.simples import ErroSimples, NaoSuportado, SemTabelaVigente
+from app.tributario.simples_previa import FONTE_FORMULA, calcular_previa
 from app.tributario.simulacao import RegraTributo, simular
 
 router = APIRouter(prefix="/tributario", tags=["tributario"])
@@ -107,6 +112,163 @@ class SimulacaoOut(BaseModel):
     total_tributos: Decimal
     total_documento: Decimal
     memoria: dict[str, str]
+
+
+class PreviaSimplesIn(BaseModel):
+    anexo: str = Field(
+        min_length=1,
+        max_length=5,
+        description="anexo da LC 123 (I a V), informado pelo contribuinte",
+    )
+    competencia: str = Field(
+        min_length=7, max_length=7, description="competência AAAA-MM", examples=["2026-11"]
+    )
+    rbt12: Decimal = Field(description="receita bruta acumulada dos 12 meses anteriores, em reais")
+    receita_mes: Decimal = Field(description="receita bruta da competência, em reais")
+    fator_r: Decimal | None = Field(
+        default=None, description="se informado, a prévia recusa: o fator R não tem regra extraída"
+    )
+    sublimite_estadual: Decimal | None = Field(
+        default=None,
+        description="se informado, a prévia recusa: o sublimite não tem regra extraída",
+    )
+    substituicao_tributaria: bool = Field(
+        default=False, description="receita com ST: a prévia recusa (segregação não extraída)"
+    )
+    monofasico: bool = Field(
+        default=False, description="receita monofásica: a prévia recusa (segregação não extraída)"
+    )
+
+
+class FaixaSimplesOut(BaseModel):
+    numero: int
+    de: Decimal
+    ate: Decimal
+    aliquota_nominal: Decimal = Field(description="percentual: 7.30 significa 7,30%")
+    valor_a_deduzir: Decimal
+    texto_original: list[str] = Field(description="células da tabela como estão no texto legal")
+
+
+class ParteTributoOut(BaseModel):
+    tributo: str
+    percentual: Decimal
+    valor_exato: Decimal
+    valor: Decimal
+    ajuste_residuo: Decimal = Field(
+        description="0.01 quando o tributo recebeu um centavo do resíduo"
+    )
+
+
+class FonteOut(BaseModel):
+    documento: str
+    referencia: str
+    arquivo: str
+    sha256: str
+
+
+class PreviaSimplesOut(BaseModel):
+    anexo: str
+    competencia: str
+    rbt12: Decimal
+    receita_mes: Decimal
+    faixa: FaixaSimplesOut
+    aliquota_efetiva: Decimal = Field(description="percentual exibido com 4 casas")
+    aliquota_efetiva_exata: Decimal = Field(
+        description="percentual sem arredondamento, usado na conta"
+    )
+    valor_devido: Decimal
+    partilha: list[ParteTributoOut]
+    passos: list[str]
+    formula: str
+    fonte_formula: str
+    regra_arredondamento: str
+    versao_regra: str
+    vigencia_inicio: str
+    vigencia_fim_exclusivo: str
+    fontes: list[FonteOut]
+
+
+@router.post(
+    "/simples/previa",
+    response_model=PreviaSimplesOut,
+    summary="Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes",
+    responses={
+        422: {
+            "description": (
+                "PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO ou SIMPLES_SEM_TABELA_VIGENTE, com `motivo` "
+                "e `fonte_faltante` no corpo"
+            )
+        }
+    },
+)
+async def previa_simples(
+    pedido: PreviaSimplesIn,
+    tenant: Tenant = Depends(tenant_atual),
+) -> PreviaSimplesOut:
+    try:
+        previa = calcular_previa(
+            anexo=pedido.anexo,
+            competencia=pedido.competencia,
+            rbt12=pedido.rbt12,
+            receita_mes=pedido.receita_mes,
+            fator_r=pedido.fator_r,
+            sublimite_estadual=pedido.sublimite_estadual,
+            substituicao_tributaria=pedido.substituicao_tributaria,
+            monofasico=pedido.monofasico,
+        )
+    except ErroSimples as exc:
+        codigo = CodigoErro.PEDIDO_INVALIDO
+        if isinstance(exc, SemTabelaVigente):
+            codigo = CodigoErro.SIMPLES_SEM_TABELA_VIGENTE
+        elif isinstance(exc, NaoSuportado):
+            codigo = CodigoErro.SIMPLES_NAO_SUPORTADO
+        raise ErroDeCliente(
+            codigo, detalhe=str(exc), motivo=exc.codigo, fonte_faltante=exc.fonte_faltante
+        ) from exc
+
+    return PreviaSimplesOut(
+        anexo=previa.anexo,
+        competencia=previa.competencia,
+        rbt12=previa.rbt12,
+        receita_mes=previa.receita_mes,
+        faixa=FaixaSimplesOut(
+            numero=previa.faixa.numero,
+            de=previa.faixa.de,
+            ate=previa.faixa.ate,
+            aliquota_nominal=previa.faixa.aliquota_nominal,
+            valor_a_deduzir=previa.faixa.valor_a_deduzir,
+            texto_original=list(previa.faixa.texto_original),
+        ),
+        aliquota_efetiva=previa.aliquota_efetiva,
+        aliquota_efetiva_exata=previa.aliquota_efetiva_exata,
+        valor_devido=previa.valor_devido,
+        partilha=[
+            ParteTributoOut(
+                tributo=parte.tributo,
+                percentual=parte.percentual,
+                valor_exato=parte.valor_exato,
+                valor=parte.valor,
+                ajuste_residuo=parte.ajuste_residuo,
+            )
+            for parte in previa.partilha
+        ],
+        passos=list(previa.passos),
+        formula=previa.formula,
+        fonte_formula=FONTE_FORMULA,
+        regra_arredondamento=previa.regra_arredondamento,
+        versao_regra=previa.versao_regra,
+        vigencia_inicio=previa.vigencia_inicio.isoformat(),
+        vigencia_fim_exclusivo=previa.vigencia_fim_exclusivo.isoformat(),
+        fontes=[
+            FonteOut(
+                documento=fonte.documento,
+                referencia=fonte.referencia,
+                arquivo=fonte.arquivo,
+                sha256=fonte.sha256,
+            )
+            for fonte in previa.fontes
+        ],
+    )
 
 
 @router.post(
