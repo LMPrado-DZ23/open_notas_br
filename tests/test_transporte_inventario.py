@@ -194,3 +194,31 @@ def test_toda_chamada_ao_autorizador_leva_a_action_do_servico() -> None:
     assert not sem_acao, f"chamada ao autorizador sem soap_action/soap_versao: {sem_acao}"
     # Piso: se o detector parar de achar as chamadas (refatoração), o teste não pode passar vazio.
     assert chamadas >= 20
+
+
+def test_nenhum_envio_direto_ao_autorizador_sem_action() -> None:
+    """Quem não passa por `ClienteSefaz.chamar` usa `enviar_ao_servico(..., soap_action=, soap_versao=)`.
+
+    `transporte.enviar(url=..., corpo=..., timeout_s=...)` direto em `app/` (fora de `app/nfe/transporte.py`)
+    sairia com a action padrão do transporte, que é vazia: reprovado. O `enviar` do transporte de NFS-e
+    (`encoding=`, sem `timeout_s=`) é outro contrato e não entra na regra.
+    """
+    diretos: list[str] = []
+    sem_acao: list[str] = []
+    for relativo, arvore in _arvores():
+        for no in ast.walk(arvore):
+            if not isinstance(no, ast.Call):
+                continue
+            palavras = _palavras(no)
+            if (
+                relativo != "nfe/transporte.py"
+                and isinstance(no.func, ast.Attribute)
+                and no.func.attr == "enviar"
+                and {"corpo", "timeout_s"} <= palavras
+            ):
+                diretos.append(f"{relativo}:{no.lineno}")
+            nome = getattr(no.func, "id", None) or getattr(no.func, "attr", None)
+            if nome == "enviar_ao_servico" and not {"soap_action", "soap_versao"} <= palavras:
+                sem_acao.append(f"{relativo}:{no.lineno}")
+    assert not diretos, f"envio direto sem action — use enviar_ao_servico: {diretos}"
+    assert not sem_acao, f"enviar_ao_servico sem soap_action/soap_versao: {sem_acao}"

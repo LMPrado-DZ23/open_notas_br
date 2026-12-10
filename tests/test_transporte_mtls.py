@@ -589,6 +589,53 @@ async def test_action_e_aplicada_por_chamada_no_mesmo_transporte(
     assert transporte._soap_action == ""
 
 
+async def test_enviar_ao_servico_leva_action_e_versao_sem_cliente_sefaz(
+    sessao_db, tenant_id, ac, servidor
+) -> None:
+    """Chamador que monta o envelope sozinho (recepção compactada) passa action e versão no transporte."""
+    from app.nfe.transporte import enviar_ao_servico
+
+    pfx, der = ac.a1(apelido="direto")
+    await certificados.registrar(
+        sessao_db, tenant_id, apelido="direto", pfx=pfx, senha=SENHA.decode()
+    )
+    await sessao_db.commit()
+    transporte = await transporte_do_tenant(sessao_db, tenant_id)
+
+    with pytest.raises(ErroTransporte, match="HTTP 500"):
+        await enviar_ao_servico(
+            transporte,
+            url=servidor.url("ws/direto"),
+            corpo=b"<soap:Envelope/>",
+            timeout_s=5,
+            soap_action=cte_transmissao.ACAO,
+            soap_versao="1.1",
+        )
+
+    (pedido,) = servidor.pedidos
+    assert pedido.acao == cte_transmissao.ACAO
+    assert pedido.cabecalhos["Content-Type"].startswith("text/xml")
+    assert pedido.certificado_cliente == der
+
+
+async def test_enviar_ao_servico_com_duble_sem_para_servico() -> None:
+    from app.nfe.transporte import enviar_ao_servico
+
+    class Duble:
+        async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            return corpo
+
+    saida = await enviar_ao_servico(
+        Duble(),
+        url="https://x.invalido",
+        corpo=b"<a/>",
+        timeout_s=1,
+        soap_action="x",
+        soap_versao="1.2",
+    )
+    assert saida == b"<a/>"
+
+
 async def test_duble_sem_para_servico_continua_valendo() -> None:
     """Dublê de teste que só tem `enviar` ignora a action: os testes existentes não precisam mudar."""
     from tests.nfe_comum import retorno_stat

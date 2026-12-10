@@ -46,6 +46,37 @@ class TransporteComServico(Protocol):
     def para_servico(self, *, soap_action: str, soap_versao: str) -> TransporteSOAP: ...
 
 
+def para_o_servico(
+    transporte: TransporteSOAP, *, soap_action: str, soap_versao: str
+) -> TransporteSOAP:
+    """O transporte ajustado à `action` e à versão SOAP do serviço; dublê sem `para_servico` volta igual.
+
+    É o ponto, no nível do transporte, que qualquer chamador usa — o `ClienteSefaz` e quem fala com
+    `enviar` direto (recepção compactada, por exemplo). Nunca altera o transporte recebido.
+    """
+    if isinstance(transporte, TransporteComServico):
+        return transporte.para_servico(soap_action=soap_action, soap_versao=soap_versao)
+    return transporte
+
+
+async def enviar_ao_servico(
+    transporte: TransporteSOAP,
+    *,
+    url: str,
+    corpo: bytes,
+    timeout_s: float,
+    soap_action: str,
+    soap_versao: str,
+) -> bytes:
+    """`enviar` com a action e a versão do serviço chamado: a forma de chamar `enviar` fora deste módulo.
+
+    Quem monta o envelope por conta própria (sem `ClienteSefaz.chamar`) usa esta função, e o inventário
+    (`tests/test_transporte_inventario.py`) reprova `transporte.enviar(...)` direto em `app/`.
+    """
+    servico = para_o_servico(transporte, soap_action=soap_action, soap_versao=soap_versao)
+    return await servico.enviar(url=url, corpo=corpo, timeout_s=timeout_s)
+
+
 @dataclass(frozen=True, slots=True)
 class RespostaSefaz:
     """Resposta já desenvelopada, com o XML cru preservado para auditoria."""
@@ -144,8 +175,10 @@ class ClienteSefaz:
         )
 
         transporte = self._transporte
-        if soap_action is not None and isinstance(transporte, TransporteComServico):
-            transporte = transporte.para_servico(soap_action=soap_action, soap_versao=soap_versao)
+        if soap_action is not None:
+            transporte = para_o_servico(
+                transporte, soap_action=soap_action, soap_versao=soap_versao
+            )
 
         try:
             bruto = await transporte.enviar(
