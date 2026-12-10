@@ -82,8 +82,9 @@ class TestTransportesRecusas:
         tenant = await tenant_que_pode_emitir(cliente, "cte-sem-documento")
         payload = cte_base()
         # `ParteIn` aceita CNPJ ou CPF ausentes; quem recusa é o gerador. A rota
-        # precisa traduzir essa recusa em 422, não deixar virar 500.
-        payload["emitente"] = {
+        # precisa traduzir essa recusa em 422, não deixar virar 500. O emitente sem
+        # CNPJ já é barrado antes (certificado x emitente); o destinatário chega ao gerador.
+        payload["destinatario"] = {
             "nome": "EMPRESA TESTE",
             "municipio_ibge": "5208707",
             "municipio": "GOIANIA",
