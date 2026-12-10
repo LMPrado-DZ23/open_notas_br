@@ -30,6 +30,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api.v1 import health
 from app.api.v1.router import router as v1_router
+from app.api.v2 import router as v2_router
 from app.certificates.cofre import ErroCertificado
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.circuit import CircuitoAberto
@@ -198,6 +199,8 @@ def criar_app() -> FastAPI:
     # Health no root (usado pelo healthcheck do container) e também sob /v1.
     app.include_router(health.router)
     app.include_router(v1_router, prefix="/v1")
+    # Contrato v2 (ONB-002): aditivo; o v1 continua funcionando para quem o usa.
+    app.include_router(v2_router, prefix="/v2")
 
     # Painel web: mesma origem da API, sem build de frontend. `html=True` serve `index.html` na raiz.
     # Fora de `/v1` de propósito: a UI não é contrato de integração e pode evoluir sem versionar a API.

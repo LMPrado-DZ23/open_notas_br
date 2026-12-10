@@ -70,6 +70,33 @@ class Destinatario:
     email: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class TributosProntos:
+    """Tributos do item **já calculados por quem chama** (contrato v2, ONB-010).
+
+    O gerador escreve estes valores como vieram: não escolhe CST, não recalcula base nem valor. A
+    conferência (totais e `v = base x alíquota`) acontece antes, em `app.contrato_v2.pedido`.
+    Percentuais em pontos percentuais (`17.0000`), valores em reais com 2 casas.
+    """
+
+    icms_orig: str
+    icms_cst: str | None
+    icms_csosn: str | None
+    icms_mod_bc: str | None
+    icms_v_bc: Decimal | None
+    icms_p_red_bc: Decimal | None
+    icms_p: Decimal | None
+    icms_v: Decimal | None
+    pis_cst: str
+    pis_v_bc: Decimal | None
+    pis_p: Decimal | None
+    pis_v: Decimal | None
+    cofins_cst: str
+    cofins_v_bc: Decimal | None
+    cofins_p: Decimal | None
+    cofins_v: Decimal | None
+
+
 @dataclass(slots=True)
 class Item:
     codigo: str
@@ -90,6 +117,8 @@ class Item:
     valor_icms: Decimal = Decimal("0")
     #: IBS/CBS do item (reforma tributária). `None` = item sem grupo de reforma, que continua válido no leiaute.
     reforma: TributoReforma | None = None
+    #: Tributos prontos do contrato v2. `None` preserva o comportamento do contrato v1.
+    tributos: TributosProntos | None = None
 
 
 @dataclass(slots=True)

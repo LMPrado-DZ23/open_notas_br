@@ -1,0 +1,92 @@
+"""Registro do contrato v2: idempotência por referência e estado com prova.
+
+O documento fiscal continua em `fiscal_documents` (XML, chave, protocolo). Esta tabela guarda o que o
+contrato v2 acrescenta e que não pertence ao documento: a `referencia` do cliente, o hash canônico do pedido
+(ONB-021), a ligação com a tentativa anterior (`substitui_referencia`), o ambiente explícito — inclusive
+`simulacao`, que não existe no leiaute — e a sequência dos avisos de webhook.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    Uuid,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base, MixinId, MixinTimestamps
+
+
+class DocumentoV2(Base, MixinId, MixinTimestamps):
+    """Uma emissão pedida pelo contrato v2. Única por `(tenant, modelo, referencia)`."""
+
+    __tablename__ = "documentos_v2"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    modelo: Mapped[str] = mapped_column(String(20), nullable=False)
+    referencia: Mapped[str] = mapped_column(String(32), nullable=False)
+    #: sha256 do pedido canônico (JSON ordenado, sem espaços). Mesmo hash = mesmo pedido.
+    hash_pedido: Mapped[str] = mapped_column(String(64), nullable=False)
+    substitui_referencia: Mapped[str | None] = mapped_column(String(32))
+    #: `simulacao`, `homologacao` ou `producao` — sempre explícito (ONB-070).
+    ambiente: Mapped[str] = mapped_column(String(12), nullable=False)
+    #: Vocabulário da ONB-030. `autorizado` só é gravado com prova completa (ONB-031).
+    estado: Mapped[str] = mapped_column(String(30), nullable=False)
+    fiscal_document_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("fiscal_documents.id", ondelete="SET NULL")
+    )
+    #: `{id, motor, arredondamento}` do cliente — guardado e devolvido, nunca interpretado (ONB-015).
+    calculo: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    #: `{cStat, xMotivo}` literais da autoridade quando o desfecho não é autorização (ONB-033).
+    rejeicao: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    sequencia_aviso: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "modelo", "referencia", name="uq_documentos_v2_tenant_modelo_referencia"
+        ),
+        Index("ix_documentos_v2_fiscal_document", "fiscal_document_id"),
+    )
+
+
+class EventoV2(Base, MixinId):
+    """Pedido de evento do contrato v2, idempotente por `(documento, idempotencia)` (ONB-040)."""
+
+    __tablename__ = "eventos_v2"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    documento_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("documentos_v2.id", ondelete="CASCADE"), nullable=False
+    )
+    tipo: Mapped[str] = mapped_column(String(30), nullable=False)
+    idempotencia: Mapped[str] = mapped_column(String(64), nullable=False)
+    hash_pedido: Mapped[str] = mapped_column(String(64), nullable=False)
+    estado: Mapped[str] = mapped_column(String(30), nullable=False)
+    nfe_evento_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("nfe_eventos.id", ondelete="SET NULL")
+    )
+    rejeicao: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()"), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "documento_id", "idempotencia", name="uq_eventos_v2_documento_idempotencia"
+        ),
+    )
