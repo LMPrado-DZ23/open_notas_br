@@ -6,6 +6,32 @@ A fonte de verdade do estado é [`docs/ESTADO.md`](ESTADO.md); este documento é
 Medição desta entrega (2026-12-02): ver a seção [Placar](#placar) — os números são os do gerador, não texto
 escrito à mão.
 
+## 0. Contrato v2 do DZ23 — entrega P0 (10/12/2026, branch `dz23/contrato-v2`)
+
+Requisitos: `open-notas-br-requisitos-dz23.md` do DZ23 (ONB-001 a ONB-224). Detalhe do contrato:
+[`docs/integrations/dz23.md`](integrations/dz23.md#contrato-v2-dz23-onb-001-a-onb-091--entrega-p0).
+Relatório completo, com o que falta e a ordem: [`docs/RELATORIO-CONTRATO-V2.md`](RELATORIO-CONTRATO-V2.md).
+
+| ONB | O que ficou pronto | Prova |
+|---|---|---|
+| 002, 003 | `/v2` aditivo: `version`, `capacidades` e as mesmas rotas para todo modelo; modelo sem motor → `501 MODELO_SEM_MOTOR` em toda rota | `tests/test_contrato_v2.py` |
+| 010–013, 015 | pedido com tributos prontos do DZ23 (centavos/ppm), conferência de totais, de `base x alíquota` (NBR 5891, empate para o par), de regras do leiaute e do XSD; nada é recalculado; `calculo` devolvido como veio | `tests/test_contrato_v2_pedido.py`, `tests/test_contrato_v2.py` |
+| 020, 021 | idempotência por `referencia`, conflito por hash canônico, `substitui_referencia` sem referência queimada | `tests/test_contrato_v2.py` |
+| 030–033 | estados da ONB-030 e `autorizado` só com prova completa (`nProt` 15 dígitos, chave com DV e modelo, `tpAmb`, `dhRecbto`) | `tests/test_contrato_v2.py`, `tests/test_contrato_v2_pedido.py` |
+| 040, 052, 111 | cancelamento (NF-e e **NFC-e**) e CC-e transmitidos, idempotentes, com `procEventoNFe` por rota; prazo de 24 h da NF-e conferido | `tests/test_contrato_v2.py` |
+| 050 | XML autorizado com `ETag` e `X-Sha256` | `tests/test_contrato_v2.py` |
+| 060 | aviso de webhook com corpo mínimo e `sequencia_aviso` crescente, HMAC do v1 | `tests/test_contrato_v2.py` |
+| 070 | `simulacao` (SEFAZ simulada em processo), `homologacao`; `producao` recusada até a habilitação do dono | `tests/test_contrato_v2.py` |
+| 072 | certificado escolhido e conferido pelo CNPJ-base (regra 213) | `tests/test_contrato_v2.py` |
+| 080 | 15 códigos novos no catálogo, `pode_ter_sido_processada` e `detalhes` no corpo do erro | `tests/test_catalogo_erros.py` |
+
+Correção de defeito antigo achada nesta entrega: o gerador escrevia `vDesc` logo depois de `vProd`, e o
+XSD 4.00 recusava **toda** NF-e com desconto no item. Agora `vDesc` vem depois de `vUnTrib`, como o schema manda.
+
+**Placar (critérios da §7 do documento de requisitos):** NF-e **8 / 10** (era 6,5) · NFC-e **6,5 / 9**
+(era 5,5) · demais modelos sem mudança. Nenhum ponto de **H** (homologado): sem credenciamento e sem
+certificado do emitente no serviço, a prova real continua `BLOCKED`.
+
 ## 1. O que o DZ23 chama agora
 
 | Rota | Para quê | Teste que prova |
@@ -48,8 +74,9 @@ Corpo `application/problem+json` com `codigo`, `detail`, `proxima_acao` e `retry
 | `CONTINGENCIA_NAO_SUPORTADA` | 501 | SVC/EPEC/offline (sem rota) |
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | mesma chave em processamento — `retryable: true` |
 
-**Sem endpoint, de propósito:** NFC-e, transmissão de NF-e/CT-e/MDF-e, contingência, procuração. Criar rota
-só para devolver erro faria o ERP acreditar que a capacidade existe.
+**Sem endpoint, de propósito:** contingência transmitida, procuração. Criar rota só para devolver erro faria o
+ERP acreditar que a capacidade existe. (NF-e e NFC-e **transmitem** pelo `/v2`; CT-e e MDF-e têm rota v1 de
+transmissão só exercitada com transporte falso — ver seção 0.)
 
 ## 3. O que depende do dono
 

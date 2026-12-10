@@ -51,7 +51,7 @@ class TestLista:
     @pytest.mark.parametrize(
         ("origem", "esperado"),
         [
-            ("SEFAZ", {"AUTORIZADOR_INACESSIVEL", "EVENTO_SEQUENCIA_EM_USO"}),
+            ("SEFAZ", {"AUTORIZADOR_INACESSIVEL", "AUTORIZADOR_TIMEOUT", "EVENTO_SEQUENCIA_EM_USO"}),
             ("MUNICIPIO", {"MUNICIPIO_NAO_ADERENTE"}),
             (
                 "INTERNO",
@@ -60,6 +60,8 @@ class TestLista:
                     "TRANSMISSAO_NAO_DISPONIVEL",
                     "CONTINGENCIA_NAO_SUPORTADA",
                     "LIMITADOR_INDISPONIVEL",
+                    "MODELO_SEM_MOTOR",
+                    "CAPACIDADE_INDISPONIVEL",
                 },
             ),
         ],

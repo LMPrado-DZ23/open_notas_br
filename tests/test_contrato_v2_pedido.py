@@ -1,0 +1,319 @@
+"""Conferências do pedido v2 e da prova (ONB-011 a ONB-015 e ONB-031), sem banco e sem rede.
+
+Cada recusa leva o código do catálogo e a lista `detalhes` com o item, a tag, o esperado e o recebido.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+from app.contrato_v2 import prova as provas
+from app.contrato_v2.pedido import PedidoV2In, arredonda_par, converter, hash_canonico
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.nfe.base import digito_verificador
+
+from tests.contrato_v2_comum import item, pedido, pedido_nfce
+
+
+def _recusa(corpo: dict, modelo: str = "55") -> ErroDeCliente:
+    with pytest.raises(ErroDeCliente) as exc:
+        converter(PedidoV2In.model_validate(corpo), modelo_codigo=modelo)
+    return exc.value
+
+
+def _com_item(**campos) -> dict:
+    return pedido(itens=[item(**campos)])
+
+
+# ------------------------------------------------------------------ arredondamento e hash
+
+
+@pytest.mark.parametrize(
+    ("valor", "esperado"),
+    [("2.5", 2), ("3.5", 4), ("2.4999", 2), ("2.5001", 3), ("-2.5", -2)],
+)
+def test_arredonda_par_segue_nbr5891(valor, esperado):
+    assert arredonda_par(Decimal(valor)) == esperado
+
+
+def test_hash_canonico_ignora_ordem_das_chaves():
+    assert hash_canonico({"a": 1, "b": 2}) == hash_canonico({"b": 2, "a": 1})
+    assert hash_canonico({"a": 1}) != hash_canonico({"a": 2})
+
+
+# ------------------------------------------------------------------ esquema e unidades (ONB-011/012)
+
+
+def test_campo_desconhecido_e_recusado_nunca_ignorado():
+    with pytest.raises(ValueError):
+        PedidoV2In.model_validate({**pedido(), "vFrete_cents": 100})
+
+
+def test_ppm_fora_da_faixa_e_recusado():
+    corpo = _com_item()
+    corpo["itens"][0]["ICMS"]["pICMS_ppm"] = 1_000_001
+    with pytest.raises(ValueError):
+        PedidoV2In.model_validate(corpo)
+
+
+def test_conversao_de_unidades_sem_float():
+    convertido = converter(PedidoV2In.model_validate(pedido()), modelo_codigo="55")
+    tributos = convertido.tributos[0]
+    assert tributos.icms_p == Decimal("17.0000") and tributos.icms_v == Decimal("17.00")
+    assert tributos.pis_p == Decimal("1.6500") and tributos.cofins_v == Decimal("7.60")
+    assert convertido.pedido.itens[0].valor_unitario == Decimal("50")
+
+
+# ------------------------------------------------------------------ produto
+
+
+def test_valor_unitario_exatamente_um():
+    erro = _recusa(_com_item(vUnCom_cents=None))
+    assert erro.codigo == CodigoErro.PEDIDO_INVALIDO
+    assert erro.extras["detalhes"][0]["campo"] == "vUnCom"
+
+
+def test_quantidade_zero_e_recusada():
+    erro = _recusa(_com_item(qCom_dec="0", vProd_cents=0))
+    assert erro.codigo == CodigoErro.PEDIDO_INVALIDO
+
+
+def test_vprod_diferente_de_quantidade_vezes_unitario():
+    erro = _recusa(_com_item(vProd_cents=10001))
+    assert erro.codigo == CodigoErro.REGRA_LEIAUTE
+    assert erro.extras["detalhes"][0] == {
+        "item": 1,
+        "tag": "vProd",
+        "regra": "vProd = qCom x vUnCom (MOC 7.0, Anexo I)",
+        "esperado": 10000,
+        "recebido": 10001,
+    }
+
+
+def test_desconto_maior_que_o_produto():
+    corpo = _com_item(vDesc_cents=10001)
+    corpo["total"]["vNF_cents"] = (
+        0  # o esquema não aceita total negativo; o desconto é o que se testa
+    )
+    erro = _recusa(corpo)
+    assert erro.codigo == CodigoErro.REGRA_LEIAUTE
+    assert erro.extras["detalhes"][0]["tag"] == "vDesc"
+
+
+# ------------------------------------------------------------------ ICMS
+
+
+def test_icms_exige_exatamente_cst_ou_csosn():
+    erro = _recusa(_com_item(ICMS={"orig": "0", "CST": "00", "CSOSN": "102"}))
+    assert erro.codigo == CodigoErro.PEDIDO_INVALIDO
+
+
+def test_crt_3_nao_informa_csosn():
+    erro = _recusa(_com_item(ICMS={"orig": "0", "CSOSN": "102"}))
+    assert erro.codigo == CodigoErro.REGRA_LEIAUTE
+    assert erro.extras["detalhes"][0]["esperado"] == "CST"
+
+
+def test_crt_1_nao_informa_cst():
+    corpo = pedido()
+    corpo["emitente"]["crt"] = "1"
+    erro = _recusa(corpo)
+    assert erro.codigo == CodigoErro.REGRA_LEIAUTE
+    assert erro.extras["detalhes"][0]["esperado"] == "CSOSN"
+
+
+def test_csosn_fora_da_entrega_e_capacidade_indisponivel():
+    corpo = _com_item(ICMS={"orig": "0", "CSOSN": "500"})
+    corpo["emitente"]["crt"] = "1"
+    erro = _recusa(corpo)
+    assert erro.codigo == CodigoErro.CAPACIDADE_INDISPONIVEL
+
+
+def test_csosn_102_nao_tem_base_nem_aliquota():
+    corpo = _com_item(ICMS={"orig": "0", "CSOSN": "102", "vBC_cents": 1})
+    corpo["emitente"]["crt"] = "1"
+    erro = _recusa(corpo)
+    assert erro.codigo == CodigoErro.REGRA_LEIAUTE
+
+
+def test_cst_de_st_ainda_nao_montado():
+    erro = _recusa(_com_item(ICMS={"orig": "0", "CST": "10"}))
+    assert erro.codigo == CodigoErro.CAPACIDADE_INDISPONIVEL
+    assert erro.extras["detalhes"][0]["recebido"] == "10"
+
+
+def test_cst_40_nao_tem_valores():
+    erro = _recusa(_com_item(ICMS={"orig": "0", "CST": "40", "vICMS_cents": 1}))
+    assert erro.codigo == CodigoErro.REGRA_LEIAUTE
+
+
+def test_cst_00_exige_grupo_completo_e_nao_tem_reducao():
+    erro = _recusa(_com_item(ICMS={"orig": "0", "CST": "00", "pRedBC_ppm": 1, "vBC_cents": 10000}))
+    regras = [d["regra"] for d in erro.extras["detalhes"]]
+    assert any("não tem pRedBC_ppm" in r for r in regras)
+    assert any("exige modBC, pICMS_ppm, vICMS_cents" in r for r in regras)
+
+
+def test_cst_20_exige_reducao():
+    erro = _recusa(
+        _com_item(
+            ICMS={
+                "orig": "0",
+                "CST": "20",
+                "modBC": "3",
+                "vBC_cents": 10000,
+                "pICMS_ppm": 170000,
+                "vICMS_cents": 1700,
+            }
+        )
+    )
+    assert "pRedBC_ppm" in erro.extras["detalhes"][0]["regra"]
+
+
+def test_valor_do_icms_diferente_de_base_vezes_aliquota():
+    """ONB-013 (3): o serviço não corrige — recusa e diz o esperado."""
+    corpo = _com_item()
+    corpo["itens"][0]["ICMS"]["vICMS_cents"] = 1701
+    corpo["total"]["vICMS_cents"] = 1701
+    erro = _recusa(corpo)
+    assert erro.codigo == CodigoErro.TRIBUTO_INCONSISTENTE
+    assert erro.extras["detalhes"][0] == {
+        "item": 1,
+        "tag": "vICMS",
+        "esperado": 1700,
+        "recebido": 1701,
+        "regra": "nbr5891-half-even-v1",
+    }
+
+
+def test_empate_de_arredondamento_vai_para_o_par():
+    # 25 centavos x 2% = 0,5 centavo → 0 (par). Arredondar para cima (1) é recusado.
+    corpo = _com_item(
+        qCom_dec="1",
+        vUnCom_cents=25,
+        vProd_cents=25,
+        ICMS={
+            "orig": "0",
+            "CST": "00",
+            "modBC": "3",
+            "vBC_cents": 25,
+            "pICMS_ppm": 20000,
+            "vICMS_cents": 1,
+        },
+        PIS={"CST": "07"},
+        COFINS={"CST": "07"},
+    )
+    corpo["total"].update(
+        vBC_cents=25, vICMS_cents=1, vProd_cents=25, vNF_cents=25, vPIS_cents=0, vCOFINS_cents=0
+    )
+    erro = _recusa(corpo)
+    assert erro.codigo == CodigoErro.TRIBUTO_INCONSISTENTE
+    assert erro.extras["detalhes"][0]["esperado"] == 0
+
+
+# ------------------------------------------------------------------ PIS e COFINS
+
+
+def test_pis_nt_nao_tem_valores():
+    erro = _recusa(_com_item(PIS={"CST": "06", "vPIS_cents": 1}))
+    assert erro.codigo == CodigoErro.REGRA_LEIAUTE
+
+
+def test_pis_por_quantidade_ainda_nao_montado():
+    erro = _recusa(_com_item(PIS={"CST": "03"}))
+    assert erro.codigo == CodigoErro.CAPACIDADE_INDISPONIVEL
+
+
+def test_cofins_aliq_exige_grupo():
+    erro = _recusa(_com_item(COFINS={"CST": "01"}))
+    assert erro.codigo == CodigoErro.REGRA_LEIAUTE
+
+
+# ------------------------------------------------------------------ totais (ONB-013 item 2)
+
+
+def test_total_diferente_da_soma_traz_a_diferenca():
+    corpo = pedido()
+    corpo["total"]["vPIS_cents"] = 160
+    erro = _recusa(corpo)
+    assert erro.codigo == CodigoErro.TOTAL_DIVERGENTE
+    assert erro.extras["detalhes"] == [
+        {"tag": "vPIS", "esperado": 165, "recebido": 160, "diferenca_cents": -5}
+    ]
+
+
+def test_recusa_prioriza_pedido_invalido_sobre_divergencia_de_total():
+    corpo = _com_item(vUnCom_cents=None)
+    corpo["total"]["vNF_cents"] = 1
+    assert _recusa(corpo).codigo == CodigoErro.PEDIDO_INVALIDO
+
+
+# ------------------------------------------------------------------ dados por modelo
+
+
+def test_nfce_exige_bloco_nfce():
+    assert _recusa(pedido(), modelo="65").codigo == CodigoErro.PEDIDO_INVALIDO
+
+
+def test_nfe_recusa_bloco_nfce():
+    assert _recusa(pedido_nfce()).codigo == CodigoErro.PEDIDO_INVALIDO
+
+
+def test_cenario_de_simulacao_fora_da_simulacao():
+    erro = _recusa(pedido(ambiente="homologacao", cenario_simulacao="rejeitar"))
+    assert erro.extras["detalhes"][0]["campo"] == "cenario_simulacao"
+
+
+# ------------------------------------------------------------------ prova (ONB-031)
+
+
+def _chave(modelo: str = "55") -> str:
+    base = "52261211222333000181" + modelo + "001000000001100000001"
+    return base + digito_verificador(base)
+
+
+def test_chave_valida_confere_tamanho_dv_e_modelo():
+    chave = _chave("55")
+    assert provas.chave_valida(chave, "55")
+    assert not provas.chave_valida(chave, "65")
+    assert not provas.chave_valida(chave[:-1] + str((int(chave[-1]) + 1) % 10), "55")
+    assert not provas.chave_valida("123", "55")
+    assert not provas.chave_valida(None, "55")
+
+
+def test_prova_vazia_sem_xml_e_sem_protocolo():
+    assert provas.extrair_prova(None) == provas.prova_vazia()
+    sem_prot = '<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe/></nfeProc>'
+    assert provas.extrair_prova(sem_prot) == provas.prova_vazia()
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        (None, None),
+        ("ontem", None),
+        ("2026-12-10T10:00:00", None),
+        ("2026-12-10T10:00:00-03:00", True),
+    ],
+)
+def test_instante_exige_fuso(texto, esperado):
+    resultado = provas.instante(texto)
+    assert (resultado is not None) is bool(esperado)
+
+
+@pytest.mark.parametrize(
+    ("cstat", "autorizada", "prova_ok", "estado"),
+    [
+        ("100", True, True, "autorizado"),
+        ("100", True, False, "situacao_incerta"),
+        ("105", False, False, "processando"),
+        ("302", False, False, "denegado"),
+        ("539", False, False, "situacao_incerta"),
+        ("225", False, False, "rejeitado"),
+    ],
+)
+def test_estado_do_desfecho(cstat, autorizada, prova_ok, estado):
+    assert (
+        provas.estado_do_desfecho(cstat=cstat, autorizada=autorizada, prova_ok=prova_ok) == estado
+    )
