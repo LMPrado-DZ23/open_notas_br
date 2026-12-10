@@ -7738,6 +7738,298 @@
         }
       }
     },
+    "/v1/transportes/mdfe/{chave}/cancelar": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Cancela um MDF-e autorizado (evento 110111)",
+        "operationId": "cancelar_mdfe_v1_transportes_mdfe__chave__cancelar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+              "description": "chave de acesso do MDF-e (44 posições)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso do MDF-e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelamentoMDFeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoMDFeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transportes/mdfe/{chave}/encerrar": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Encerra um MDF-e autorizado (evento 110112)",
+        "operationId": "encerrar_mdfe_v1_transportes_mdfe__chave__encerrar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+              "description": "chave de acesso do MDF-e (44 posições)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso do MDF-e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EncerramentoMDFeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoMDFeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transportes/mdfe/{chave}/condutores": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Inclui condutor em um MDF-e autorizado (evento 110114)",
+        "operationId": "incluir_condutor_mdfe_v1_transportes_mdfe__chave__condutores_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+              "description": "chave de acesso do MDF-e (44 posições)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso do MDF-e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CondutorMDFeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoMDFeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transportes/mdfe/{chave}/dfe": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Inclui DF-e em um MDF-e com carregamento posterior (evento 110115)",
+        "operationId": "incluir_dfe_mdfe_v1_transportes_mdfe__chave__dfe_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+              "description": "chave de acesso do MDF-e (44 posições)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso do MDF-e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InclusaoDFeMDFeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoMDFeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/transportes/cte/emitir": {
       "post": {
         "tags": [
@@ -8761,6 +9053,22 @@
         ],
         "title": "CalculoOut"
       },
+      "CancelamentoMDFeIn": {
+        "properties": {
+          "justificativa": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 15,
+            "title": "Justificativa",
+            "description": "motivo do cancelamento, de 15 a 255 caracteres"
+          }
+        },
+        "type": "object",
+        "required": [
+          "justificativa"
+        ],
+        "title": "CancelamentoMDFeIn"
+      },
       "CancelamentoNfceIn": {
         "properties": {
           "justificativa": {
@@ -9153,6 +9461,28 @@
           "codigos"
         ],
         "title": "CodigosOut"
+      },
+      "CondutorMDFeIn": {
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Nome"
+          },
+          "cpf": {
+            "type": "string",
+            "pattern": "^[0-9]{11}$",
+            "title": "Cpf",
+            "description": "CPF com 11 dígitos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nome",
+          "cpf"
+        ],
+        "title": "CondutorMDFeIn"
       },
       "ConsultaIn": {
         "properties": {
@@ -9703,6 +10033,34 @@
         ],
         "title": "DestinatarioIn"
       },
+      "DocumentoDFeIn": {
+        "properties": {
+          "municipio_descarga_ibge": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Municipio Descarga Ibge"
+          },
+          "municipio_descarga": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Municipio Descarga"
+          },
+          "chave_nfe": {
+            "type": "string",
+            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+            "title": "Chave Nfe",
+            "description": "chave de acesso da NF-e (44 posições)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "municipio_descarga_ibge",
+          "municipio_descarga",
+          "chave_nfe"
+        ],
+        "title": "DocumentoDFeIn"
+      },
       "DocumentoEmitidoOut": {
         "properties": {
           "chave": {
@@ -10071,6 +10429,34 @@
         "title": "EmissaoOut",
         "description": "Resultado de uma emissão."
       },
+      "EncerramentoMDFeIn": {
+        "properties": {
+          "municipio_ibge": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Municipio Ibge",
+            "description": "código IBGE do município onde o manifesto foi encerrado; 9999999 para exterior. A UF do evento sai dos dois primeiros dígitos"
+          },
+          "data_encerramento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Encerramento",
+            "description": "data do encerramento; omitida, vale o dia corrente em Brasília"
+          }
+        },
+        "type": "object",
+        "required": [
+          "municipio_ibge"
+        ],
+        "title": "EncerramentoMDFeIn"
+      },
       "EnderecoOut": {
         "properties": {
           "cep": {
@@ -10344,6 +10730,74 @@
         ],
         "title": "EventoIn",
         "description": "Registro de evento do catálogo do leiaute."
+      },
+      "EventoMDFeOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "aceito": {
+            "type": "boolean",
+            "title": "Aceito",
+            "description": "true para 135, 134 e 136 (registrado) e para 631 quando ele responde ao pedido: evento único (cancelar, encerrar) ou repetição de tentativa pendente de mesmo conteúdo"
+          },
+          "duplicado": {
+            "type": "boolean",
+            "title": "Duplicado",
+            "description": "true quando o evento já existia: 631 do autorizador ou evento único já aceito aqui",
+            "default": false
+          },
+          "comprovado": {
+            "type": "boolean",
+            "title": "Comprovado",
+            "description": "true quando há protocolo de registro e procEventoMDFe gravados; aceite por 631 (duplicidade) diz que o evento existe no autorizador, mas vem sem protocolo e sem prova",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "tipo_evento",
+          "sequencia",
+          "cstat",
+          "aceito"
+        ],
+        "title": "EventoMDFeOut"
       },
       "EventoParceiroOut": {
         "properties": {
@@ -10962,6 +11416,36 @@
         ],
         "title": "IdentidadeOut",
         "description": "Quem o motor reconhece. `origem` diz se veio de token ou de credencial de serviço."
+      },
+      "InclusaoDFeMDFeIn": {
+        "properties": {
+          "municipio_carregamento_ibge": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Municipio Carregamento Ibge"
+          },
+          "municipio_carregamento": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Municipio Carregamento"
+          },
+          "documentos": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoDFeIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Documentos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "municipio_carregamento_ibge",
+          "municipio_carregamento",
+          "documentos"
+        ],
+        "title": "InclusaoDFeMDFeIn"
       },
       "InutilizacaoIn": {
         "properties": {

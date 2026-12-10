@@ -89,6 +89,22 @@ ROTAS_COM_METODO = {
         "carta_correcao_cte",
         "/v1/transportes/cte/{chave}/carta-correcao",
     ),
+    "/v1/transportes/mdfe/{chave}/cancelar": (
+        "cancelar_mdfe",
+        "/v1/transportes/mdfe/{chave}/cancelar",
+    ),
+    "/v1/transportes/mdfe/{chave}/encerrar": (
+        "encerrar_mdfe",
+        "/v1/transportes/mdfe/{chave}/encerrar",
+    ),
+    "/v1/transportes/mdfe/{chave}/condutores": (
+        "incluir_condutor_mdfe",
+        "/v1/transportes/mdfe/{chave}/condutores",
+    ),
+    "/v1/transportes/mdfe/{chave}/dfe": (
+        "incluir_dfe_mdfe",
+        "/v1/transportes/mdfe/{chave}/dfe",
+    ),
     "/v1/transportes/status": ("status_transporte", "/v1/transportes/status"),
 }
 

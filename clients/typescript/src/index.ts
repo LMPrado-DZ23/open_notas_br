@@ -249,6 +249,7 @@ export type CodigoErro =
   | "COTA_EXCEDIDA"
   | "DOCUMENTO_NAO_ENCONTRADO"
   | "ESCOPO_INSUFICIENTE"
+  | "EVENTO_SEQUENCIA_EM_USO"
   | "IDEMPOTENCIA_EM_ANDAMENTO"
   | "LIMITADOR_INDISPONIVEL"
   | "MUNICIPIO_NAO_ADERENTE"
@@ -513,7 +514,7 @@ export interface DocumentoTransporte {
   em_processamento?: boolean;
 }
 
-/** `EventoOut` — desfecho de evento de CT-e. */
+/** `EventoOut`/`EventoMDFeOut` — desfecho de evento de CT-e ou de MDF-e. */
 export interface EventoTransporte {
   chave: string;
   tipo_evento: string;
@@ -523,6 +524,8 @@ export interface EventoTransporte {
   protocolo?: string | null;
   aceito: boolean;
   duplicado?: boolean;
+  /** Só MDF-e: há protocolo e `procEventoMDFe` gravados. Aceite por 631 vem com `false`. */
+  comprovado?: boolean;
 }
 
 export interface Opcoes {
@@ -996,6 +999,64 @@ export class ClienteNotas {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ correcoes, ambiente }),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/mdfe/{chave}/cancelar` — evento 110111 (cancelamento do MDF-e). */
+  cancelarMdfe(chave: string, justificativa: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/mdfe/${encodeURIComponent(chave)}/cancelar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ justificativa }),
+      },
+    );
+  }
+
+  /**
+   * `POST /v1/transportes/mdfe/{chave}/encerrar` — evento 110112 (encerramento do MDF-e).
+   * `dataEncerramento` é `AAAA-MM-DD`; omitida, a API usa o dia corrente em Brasília.
+   */
+  encerrarMdfe(
+    chave: string,
+    municipioIbge: string,
+    dataEncerramento?: string,
+  ): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/mdfe/${encodeURIComponent(chave)}/encerrar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          municipio_ibge: municipioIbge,
+          ...(dataEncerramento ? { data_encerramento: dataEncerramento } : {}),
+        }),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/mdfe/{chave}/condutores` — evento 110114 (inclusão de condutor). */
+  incluirCondutorMdfe(chave: string, nome: string, cpf: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/mdfe/${encodeURIComponent(chave)}/condutores`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nome, cpf }),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/mdfe/{chave}/dfe` — evento 110115 (`InclusaoDFeMDFeIn`). */
+  incluirDfeMdfe(chave: string, pedido: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/mdfe/${encodeURIComponent(chave)}/dfe`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pedido),
       },
     );
   }

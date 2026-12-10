@@ -1,0 +1,104 @@
+"""Path traversal: nenhuma rota monta caminho de arquivo a partir de entrada (E9, classe 4).
+
+Inventário do código (feito antes de escrever este teste): os caminhos de arquivo do `app/` são todos
+constantes do pacote (`data/*.json`, `app/tax/data/*`, schemas XSD com nome fixo em `validar_xml`) ou
+diretório temporário próprio (`cofre._diretorio_privado`). O único ponto que serve arquivo do disco por
+caminho vindo da requisição é o `StaticFiles` do painel, que confina ao diretório.
+
+Como isso pode mudar sem ninguém perceber, a prova é pela superfície, não pela leitura do código:
+toda rota `/v1` com parâmetro de caminho (enumerada do app vivo) recebe payloads de traversal, e o painel
+também. Nenhuma pode responder 2xx nem 5xx, e nenhuma resposta pode trazer conteúdo de arquivo do
+servidor.
+"""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from tests.nfe_comum import tenant_com_escopo
+
+PAYLOADS = [
+    "..%2F..%2F..%2F..%2Fpyproject.toml",
+    "%2e%2e%2f%2e%2e%2f%2e%2e%2fpyproject.toml",
+    "..%5C..%5C..%5Cpyproject.toml",
+    "....%2F%2F....%2F%2Fpyproject.toml",
+    "%252e%252e%252fpyproject.toml",
+    "..",
+]
+
+#: Trechos que só aparecem se um arquivo do repositório/servidor vazar na resposta.
+MARCAS_DE_ARQUIVO = ("[project]", "[tool.ruff]", "root:x:0:0", "[extensions]", "BEGIN PRIVATE KEY")
+
+
+#: Rota que aceita valor livre de propósito e responde dado **constante**: UF fora do cadastro recebe o
+#: roteiro genérico de "demais UFs" (`data/credenciamento_ufs.json`). A entrada só é ecoada, em
+#: maiúsculas, no campo `uf`; não participa de caminho de arquivo. Prova-se que a resposta é a mesma da
+#: UF inexistente comum.
+ECO_DE_DADO_CONSTANTE = {
+    ("GET", "/v1/cadastro/credenciamento/{uf}"): "/v1/cadastro/credenciamento/ZZ"
+}
+
+
+def _rotas_com_parametro() -> list[tuple[str, str]]:
+    from app.main import criar_app
+
+    rotas: list[tuple[str, str]] = []
+    for caminho, operacoes in criar_app().openapi()["paths"].items():
+        if caminho.startswith("/v1") and "{" in caminho:
+            rotas.extend((metodo.upper(), caminho) for metodo in operacoes)
+    return sorted(rotas)
+
+
+ROTAS = _rotas_com_parametro()
+
+
+def test_inventario_nao_esta_vazio() -> None:
+    """Sem isto, uma mudança na enumeração deixaria o teste abaixo sem nenhum caso."""
+    assert len(ROTAS) >= 40, ROTAS
+
+
+@pytest.mark.parametrize(("metodo", "molde"), ROTAS)
+async def test_parametro_de_caminho_nao_vira_caminho_de_arquivo(
+    cliente, sessao_db, metodo: str, molde: str
+) -> None:
+    tenant = await tenant_com_escopo(cliente)
+    referencia = ECO_DE_DADO_CONSTANTE.get((metodo, molde))
+    for payload in PAYLOADS:
+        caminho = re.sub(r"\{[^}]+\}", payload, molde)
+        resposta = await cliente.request(
+            metodo, caminho, params={"uf": "GO"}, json={}, headers=tenant["cabecalho"]
+        )
+
+        for marca in MARCAS_DE_ARQUIVO:
+            assert marca not in resposta.text, (metodo, caminho)
+        if referencia is not None and resposta.status_code == 200:
+            comum = await cliente.get(referencia, headers=tenant["cabecalho"])
+            assert {**resposta.json(), "uf": "ZZ"} == comum.json(), caminho
+            continue
+        assert 400 <= resposta.status_code < 500, (
+            metodo,
+            caminho,
+            resposta.status_code,
+            resposta.text,
+        )
+
+
+@pytest.mark.parametrize(
+    "caminho",
+    [
+        "/painel/%2e%2e/%2e%2e/pyproject.toml",
+        "/painel/..%2F..%2Fpyproject.toml",
+        "/painel/%2e%2e/main.py",
+        "/painel/..%5C..%5Cpyproject.toml",
+        "/painel/%252e%252e/main.py",
+    ],
+)
+async def test_painel_nao_sai_do_proprio_diretorio(cliente, caminho: str) -> None:
+    resposta = await cliente.get(caminho)
+
+    assert resposta.status_code == 404, (caminho, resposta.status_code)
+    assert "def criar_app" not in resposta.text
+    for marca in MARCAS_DE_ARQUIVO:
+        assert marca not in resposta.text

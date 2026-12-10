@@ -68,6 +68,8 @@ class CodigoErro(StrEnum):
     SIMPLES_NAO_SUPORTADO = "SIMPLES_NAO_SUPORTADO"
     #: Prévia do Simples para competência sem tabela carregada (antes de 2018-01 ou a partir da LC 214/2025).
     SIMPLES_SEM_TABELA_VIGENTE = "SIMPLES_SEM_TABELA_VIGENTE"
+    #: O autorizador acusou duplicidade numa sequência de evento que este sistema não tem como provar que é sua.
+    EVENTO_SEQUENCIA_EM_USO = "EVENTO_SEQUENCIA_EM_USO"
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,6 +190,19 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "pelo identificador devolvido"
         ),
         retryable=True,
+    ),
+    CodigoErro.EVENTO_SEQUENCIA_EM_USO: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=409,
+        titulo="Sequência de evento já usada no autorizador",
+        mensagem=(
+            "o autorizador acusou duplicidade na sequência do evento, e este sistema não consegue provar "
+            "que o evento registrado lá é o deste pedido"
+        ),
+        proxima_acao=(
+            "o evento NÃO foi registrado por este pedido; consulte o documento no autorizador e, se o evento "
+            "ainda for necessário, repita o pedido: ele sairá na sequência seguinte"
+        ),
     ),
     CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO: Definicao(
         origem=OrigemErro.VALIDACAO,

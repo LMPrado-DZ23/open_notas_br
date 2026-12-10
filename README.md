@@ -353,6 +353,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `TRANSMISSAO_NAO_DISPONIVEL` | 501 | pedido de transmissão (não há rota) |
 | `REPRESENTACAO_BLOQUEADA` | 409 | procuração / certificado de terceiro (ADR 0005) |
 | `CONTINGENCIA_NAO_SUPORTADA` | 501 | SVC/EPEC/offline (não há rota) |
+| `EVENTO_SEQUENCIA_EM_USO` | 409 | evento de MDF-e: o autorizador acusou duplicidade numa sequência que este sistema não consegue provar que é do pedido; nada foi registrado por ele |
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | mesma chave em processamento — `retryable: true` |
 | `AUTORIZADOR_INACESSIVEL` | 504 | timeout/queda no envio — `retryable: true`, repetir a mesma chave |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | chave de outro tenant ou inexistente |

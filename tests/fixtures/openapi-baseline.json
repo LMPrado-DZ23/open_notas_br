@@ -637,6 +637,22 @@
     ],
     "resposta": "#/components/schemas/CancelamentoNfceOut"
   },
+  "GET /v1/nfce/{chave}/recibo": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsultaReciboNfceOut"
+  },
   "GET /v1/nfce/{chave}/regularizacao": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -1092,6 +1108,37 @@
     ],
     "resposta": "#/components/schemas/PaginaTenants"
   },
+  "GET /v1/transportes/consulta": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        true
+      ],
+      [
+        "chave",
+        "query",
+        true
+      ],
+      [
+        "documento",
+        "query",
+        true
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/TransporteConsultaOut"
+  },
   "GET /v1/transportes/status": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -1295,6 +1342,22 @@
     ],
     "resposta": "#/components/schemas/EventoRegistradoOut"
   },
+  "POST /v1/emissoes/{invoice_id}/reconciliar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "invoice_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EmissaoDetalheOut"
+  },
   "POST /v1/fretes/cotacao": {
     "corpo_obrigatorio": [
       "cep_destino",
@@ -1455,6 +1518,22 @@
     ],
     "resposta": "#/components/schemas/CancelamentoNfceOut"
   },
+  "POST /v1/nfce/{chave}/cancelamento/preparar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/CancelamentoNfceOut"
+  },
   "POST /v1/nfce/{chave}/cancelamento/simular": {
     "corpo_obrigatorio": [
       "cstat"
@@ -1472,6 +1551,42 @@
       ]
     ],
     "resposta": "#/components/schemas/CancelamentoNfceOut"
+  },
+  "POST /v1/nfce/{chave}/recibo": {
+    "corpo_obrigatorio": [
+      "recibo"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsultaReciboNfceOut"
+  },
+  "POST /v1/nfce/{chave}/recibo/simular": {
+    "corpo_obrigatorio": [
+      "cstat"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsultaReciboNfceOut"
   },
   "POST /v1/nfce/{chave}/reconciliar": {
     "corpo_obrigatorio": [],
@@ -1904,6 +2019,81 @@
       ]
     ],
     "resposta": "#/components/schemas/DocumentoEmitidoOut"
+  },
+  "POST /v1/transportes/mdfe/{chave}/cancelar": {
+    "corpo_obrigatorio": [
+      "justificativa"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoMDFeOut"
+  },
+  "POST /v1/transportes/mdfe/{chave}/condutores": {
+    "corpo_obrigatorio": [
+      "cpf",
+      "nome"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoMDFeOut"
+  },
+  "POST /v1/transportes/mdfe/{chave}/dfe": {
+    "corpo_obrigatorio": [
+      "documentos",
+      "municipio_carregamento",
+      "municipio_carregamento_ibge"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoMDFeOut"
+  },
+  "POST /v1/transportes/mdfe/{chave}/encerrar": {
+    "corpo_obrigatorio": [
+      "municipio_ibge"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoMDFeOut"
   },
   "POST /v1/tributario/calcular": {
     "corpo_obrigatorio": [
