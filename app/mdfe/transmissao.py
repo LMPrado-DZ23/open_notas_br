@@ -30,5 +30,6 @@ async def enviar(sefaz: ClienteSefaz, *, url: str, mdfe_assinado: bytes) -> Resp
         xml_fiscal=mdfe_assinado,
         ns_servico=NS_SERVICO,
         soap_versao=SOAP_VERSAO,
+        soap_action=ACAO,
         elemento_dados=ELEMENTO_DADOS,
     )

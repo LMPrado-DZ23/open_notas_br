@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.idempotencia import travar
 from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.nfe import acoes
 from app.nfe.evento import (
     TP_CANCELAMENTO,
     TP_CARTA_CORRECAO,
@@ -179,6 +180,8 @@ async def registrar(
         xml_fiscal=envelope,
         ns_servico=ns_servico,
         elemento_dados="envEvento",
+        soap_action=acoes.ACAO_RECEPCAO_EVENTO,
+        soap_versao=acoes.SOAP_VERSAO,
     )
     resultado = interpretar_retorno(resposta.elemento)
 

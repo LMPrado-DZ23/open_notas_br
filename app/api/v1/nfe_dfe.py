@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import tenant_atual
+from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
@@ -25,7 +25,8 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe.dfe_repositorio import controle_do_tenant, documentos_do_tenant
 from app.nfe.dfe_servico import ConsultaDFeInvalida, PedidoDFe, consultar
-from app.nfe.transporte import ErroTransporte, TransporteHTTP, TransporteSOAP
+from app.nfe.transporte import ErroTransporte, TransporteSOAP
+from app.nfe.transporte_tenant import transporte_do_tenant
 
 router = APIRouter(prefix="/nfe/dfe", tags=["nfe"])
 
@@ -62,9 +63,15 @@ class ControleOut(BaseModel):
     )
 
 
-def obter_transporte() -> TransporteSOAP:
-    """Transporte HTTP real (mTLS). Testes sobrescrevem esta dependência."""
-    return TransporteHTTP()
+async def obter_transporte(
+    tenant: Tenant = Depends(tenant_autenticado),
+    db: AsyncSession = Depends(get_session),
+) -> TransporteSOAP:
+    """Transporte HTTP real com o A1 do tenant (mTLS), montado pelo ponto único do cofre.
+
+    Testes sobrescrevem esta dependência. Sem certificado ativo, `CERTIFICADO_AUSENTE` antes de conectar.
+    """
+    return await transporte_do_tenant(db, tenant.id, operacao="consulta_dfe")
 
 
 class ConsultaIn(BaseModel):

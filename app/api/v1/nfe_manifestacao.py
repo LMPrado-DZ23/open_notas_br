@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import tenant_atual
+from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.ufs import sigla_de
@@ -31,7 +31,8 @@ from app.nfe.manifestacao_servico import (
     manifestacoes_da_chave,
     manifestar,
 )
-from app.nfe.transporte import ErroTransporte, TransporteHTTP, TransporteSOAP
+from app.nfe.transporte import ErroTransporte, TransporteSOAP
+from app.nfe.transporte_tenant import transporte_do_tenant
 from app.rbac.deps import Sujeito, exigir_permissao, sujeito_atual
 from app.rbac.permissoes import Permissao
 
@@ -41,9 +42,16 @@ MODELO_NFE = "55"
 TipoManifestacao = Literal["210200", "210210", "210220", "210240"]
 
 
-def obter_transporte() -> TransporteSOAP:
-    """Transporte HTTP real (mTLS). Testes sobrescrevem esta dependência."""
-    return TransporteHTTP()
+async def obter_transporte(
+    tenant: Tenant = Depends(tenant_autenticado),
+    db: AsyncSession = Depends(get_session),
+) -> TransporteSOAP:
+    """Transporte HTTP real com o A1 do tenant (mTLS), montado pelo ponto único do cofre.
+
+    O tenant é o que a rota já autenticou (token ou API key). Testes sobrescrevem esta dependência.
+    Sem certificado ativo, `CERTIFICADO_AUSENTE` antes de conectar.
+    """
+    return await transporte_do_tenant(db, tenant.id, operacao="manifestacao")
 
 
 class ManifestacaoIn(BaseModel):

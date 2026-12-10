@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import tenant_atual
+from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -41,10 +41,12 @@ from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
+from app.nfe import acoes
 from app.nfe import servico as emissao
 from app.nfe.pedido import PedidoNfeIn
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
-from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteHTTP, TransporteSOAP
+from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
+from app.nfe.transporte_tenant import transporte_do_tenant
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
@@ -75,9 +77,23 @@ def obter_cota() -> EmissaoCota:
     return COTA_PADRAO
 
 
-def obter_transporte() -> TransporteSOAP:
-    """Transporte HTTP real (mTLS). Testes sobrescrevem esta dependência com um dublê."""
-    return TransporteHTTP()
+async def obter_transporte(
+    tenant: Tenant = Depends(tenant_autenticado),
+    db: AsyncSession = Depends(get_session),
+) -> TransporteSOAP:
+    """Transporte HTTP real com o certificado A1 **do tenant** (mTLS).
+
+    É a dependência das rotas de NF-e, NFC-e, CT-e e MDF-e que falam com o autorizador. Antes devolvia
+    `TransporteHTTP()` sem certificado de cliente: nenhuma chamada real autenticaria. Agora abre o A1 ativo
+    pelo cofre (uso registrado como `transmissao`) e falha com erro estável — `CERTIFICADO_AUSENTE` ou
+    `CERTIFICADO_VENCIDO` — antes de qualquer conexão. A `action` SOAP é aplicada por chamada.
+
+    O tenant é o que a rota já autenticou (`tenant_autenticado`): API key ou token, sem header próprio.
+
+    O nome e a forma de dependência são contrato: outras frentes importam `obter_transporte` e os testes o
+    substituem por `app.dependency_overrides`.
+    """
+    return await transporte_do_tenant(db, tenant.id)
 
 
 def _exigir_escopo_de_transmissao(tenant: Tenant) -> None:
@@ -396,7 +412,12 @@ async def status_nfe(
             registro_padrao,
             chave_circuito,
             lambda: com_retentativa(
-                lambda: ClienteSefaz(transporte).chamar(url=url, xml_fiscal=consulta)
+                lambda: ClienteSefaz(transporte).chamar(
+                    url=url,
+                    xml_fiscal=consulta,
+                    soap_action=acoes.ACAO_STATUS,
+                    soap_versao=acoes.SOAP_VERSAO,
+                )
             ),
             erros_transitorios=(ErroTransporte, RetentativasEsgotadas),
         )

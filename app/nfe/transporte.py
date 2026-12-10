@@ -9,8 +9,9 @@ devolve respostas reais do leiaute; em produção, o transporte HTTP real entra 
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 from lxml import etree
 
@@ -29,6 +30,20 @@ class TransporteSOAP(Protocol):
     """Contrato mínimo de transporte. Implementado por HTTP real e por dublê de teste."""
 
     async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes: ...
+
+
+@runtime_checkable
+class TransporteComServico(Protocol):
+    """Transporte que sabe aplicar a `action` e a versão SOAP **do serviço chamado**.
+
+    A action não é do transporte, é da chamada: uma mesma requisição de API pode falar com mais de um
+    serviço (autorização e depois consulta de recibo, por exemplo) usando o mesmo certificado. Por isso o
+    `ClienteSefaz` pede, a cada chamada, uma cópia ajustada ao serviço — sem reabrir o certificado.
+
+    O dublê de teste que só implementa `enviar` continua valendo: para ele a action não existe.
+    """
+
+    def para_servico(self, *, soap_action: str, soap_versao: str) -> TransporteSOAP: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,7 +123,14 @@ class ClienteSefaz:
         soap_versao: str = "1.2",
         elemento_dados: str | None = None,
         elemento_servico: str | None = None,
+        soap_action: str | None = None,
     ) -> RespostaSefaz:
+        """Envelopa, envia e desenvelopa.
+
+        `soap_action` é a `action` do WSDL do serviço chamado. Ela e `soap_versao` seguem juntas para o
+        transporte: o envelope e o cabeçalho HTTP precisam falar a mesma versão (1.1 → `SOAPAction`;
+        1.2 → `action` no `Content-Type`). Sem a action o `.asmx` da SEFAZ responde 500 ao XML certo.
+        """
         if not url.startswith("https://"):
             # R3: serviço fiscal em http é dado e credencial em texto claro.
             raise ValueError("URL de webservice precisa ser https")
@@ -121,8 +143,12 @@ class ClienteSefaz:
             elemento_servico=elemento_servico,
         )
 
+        transporte = self._transporte
+        if soap_action is not None and isinstance(transporte, TransporteComServico):
+            transporte = transporte.para_servico(soap_action=soap_action, soap_versao=soap_versao)
+
         try:
-            bruto = await self._transporte.enviar(
+            bruto = await transporte.enviar(
                 url=url, corpo=envelope, timeout_s=timeout_s or self._timeout
             )
         except (TimeoutError, OSError, ConnectionError) as exc:
@@ -181,6 +207,17 @@ class TransporteHTTP:
         # `text/xml` com a action no header `SOAPAction`. Endpoints `.asmx` do SVRS exigem 1.1.
         self._soap_versao = soap_versao
 
+    def para_servico(self, *, soap_action: str, soap_versao: str) -> TransporteHTTP:
+        """Cópia com a action e a versão SOAP do serviço; certificado e cliente são os mesmos.
+
+        Não altera o original: o mesmo transporte do tenant atende chamadas a serviços diferentes na
+        mesma requisição, e mutar a action no lugar faria a segunda chamada herdar a da primeira.
+        """
+        copia = copy.copy(self)
+        copia._soap_action = soap_action
+        copia._soap_versao = soap_versao
+        return copia
+
     async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
         import httpx
 
@@ -201,16 +238,24 @@ class TransporteHTTP:
                 "Accept": "application/soap+xml",
             }
 
-        if self._cliente is not None:
-            resposta = await self._cliente.post(url, content=corpo, headers=cabecalhos)
-        else:
-            # Com `ssl_context` pronto, o próprio contexto já carrega o certificado de cliente
-            # (mTLS) e as raízes de confiança: `verify` recebe o contexto, não o default.
-            verificar = self._ssl_context if self._ssl_context is not None else True
-            async with httpx.AsyncClient(
-                timeout=timeout_s, cert=self._cert, verify=verificar
-            ) as cliente:
-                resposta = await cliente.post(url, content=corpo, headers=cabecalhos)
+        try:
+            if self._cliente is not None:
+                resposta = await self._cliente.post(url, content=corpo, headers=cabecalhos)
+            else:
+                # Com `ssl_context` pronto, o próprio contexto já carrega o certificado de cliente
+                # (mTLS) e as raízes de confiança: `verify` recebe o contexto, não o default.
+                verificar = self._ssl_context if self._ssl_context is not None else True
+                async with httpx.AsyncClient(
+                    timeout=timeout_s, cert=self._cert, verify=verificar
+                ) as cliente:
+                    resposta = await cliente.post(url, content=corpo, headers=cabecalhos)
+        except httpx.TransportError as exc:
+            # Timeout, conexão recusada e falha de handshake TLS do `httpx` **não** são `OSError`: sem esta
+            # tradução escapavam do `ClienteSefaz` e a rota respondia 500 em vez de `AUTORIZADOR_INACESSIVEL`.
+            # Só o tipo vai na mensagem: o texto da exceção não acrescenta nada ao cliente da API.
+            raise ErroTransporte(
+                f"falha de conexão com o autorizador ({type(exc).__name__})"
+            ) from exc
 
         if resposta.status_code >= 500:
             # 5xx é transitório: o serviço pode voltar. 4xx de gateway também, mas 4xx de

@@ -54,5 +54,6 @@ async def consultar_status(
         xml_fiscal=montar_cons_stat_serv_cte(cuf=cuf, ambiente=ambiente),
         ns_servico=NS_SERVICO,
         soap_versao=SOAP_VERSAO,
+        soap_action=ACAO,
         elemento_dados=ELEMENTO_DADOS,
     )
