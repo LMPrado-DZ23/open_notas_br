@@ -28,6 +28,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
 from app.danfe.base import TipoRepresentacao
+from app.danfe.comum import avisos_sem_valor_fiscal, desenhar_avisos
 from notasbr.chave import ChaveAcesso, chave_valida
 from notasbr.xml_util import local, parse_seguro, texto
 
@@ -44,6 +45,7 @@ class DadosNfe:
 
     chave: str = ""
     protocolo: str = ""
+    ambiente: str = ""
     emitente_nome: str = ""
     emitente_cnpj: str = ""
     emitente_uf: str = ""
@@ -126,6 +128,7 @@ def extrair_nfe(xml: bytes | str) -> DadosNfe:
     dados_nfe = DadosNfe(
         chave=chave,
         protocolo=_procurar(raiz, "protNFe/infProt/nProt") or "",
+        ambiente=_procurar(raiz, "NFe/infNFe/ide/tpAmb") or "",
         emitente_nome=_procurar(raiz, "NFe/infNFe/emit/xNome") or "",
         emitente_cnpj=_formatar_documento(
             _procurar(raiz, "NFe/infNFe/emit/CNPJ") or _procurar(raiz, "NFe/infNFe/emit/CPF") or ""
@@ -203,6 +206,17 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
         "Documento auxiliar da NF-e — o XML autorizado prevalece sobre este impresso",
     )
     y -= 6 * mm
+    # Homologação ou documento sem protocolo: marca de "sem valor fiscal" sob o título.
+    y = desenhar_avisos(
+        pdf,
+        avisos_sem_valor_fiscal("nfe", dados.ambiente, dados.protocolo),
+        x_inicio=MARGEM,
+        x_fim=LARGURA - MARGEM,
+        y=y,
+        tamanho_maximo=10,
+        entrelinha=5 * mm,
+    )
+    y -= 2 * mm
 
     # Chave de acesso
     pdf.setFont("Helvetica-Bold", 7)

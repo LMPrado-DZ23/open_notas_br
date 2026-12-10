@@ -33,6 +33,14 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
+from app.danfe.comum import (
+    ZONA_AVISO_PAISAGEM,
+    avisos_sem_valor_fiscal,
+    chave_em_blocos,
+    data_hora_completa,
+    desenhar_avisos,
+    protocolo_com_data,
+)
 from notasbr.xml_util import local, parse_seguro, texto
 
 ESCURO = colors.HexColor("#111111")
@@ -56,6 +64,7 @@ class ItemNfe:
 class DadosDanfeA4:
     chave: str = ""
     protocolo: str = ""
+    data_autorizacao: str = ""
     numero: str = ""
     serie: str = ""
     modelo: str = ""
@@ -198,8 +207,15 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
     destinatario_endereco, destinatario_municipio_uf, destinatario_cep = _endereco(
         raiz, "NFe/infNFe/dest/enderDest"
     )
-    transportador_endereco, transportador_municipio_uf, _ = _endereco(
-        raiz, "NFe/infNFe/transp/transporta/enderTransporta"
+    # No leiaute 4.00 a transportadora traz `xEnder`, `xMun` e `UF` direto em `transporta`
+    # (X03-X10); não existe grupo `enderTransporta`.
+    transportador_endereco = _procurar(raiz, "NFe/infNFe/transp/transporta/xEnder")
+    transportador_municipio = _procurar(raiz, "NFe/infNFe/transp/transporta/xMun")
+    transportador_uf = _procurar(raiz, "NFe/infNFe/transp/transporta/UF")
+    transportador_municipio_uf = (
+        f"{transportador_municipio}/{transportador_uf}"
+        if transportador_municipio or transportador_uf
+        else ""
     )
 
     modalidade = _procurar(raiz, "NFe/infNFe/transp/modFrete")
@@ -207,6 +223,7 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
     nota = DadosDanfeA4(
         chave=chave,
         protocolo=_procurar(raiz, "protNFe/infProt/nProt"),
+        data_autorizacao=data_hora_completa(_procurar(raiz, "protNFe/infProt/dhRecbto")),
         numero=_procurar(raiz, "NFe/infNFe/ide/nNF"),
         serie=_procurar(raiz, "NFe/infNFe/ide/serie"),
         modelo=_procurar(raiz, "NFe/infNFe/ide/mod"),
@@ -308,7 +325,13 @@ class _Desenho:
         self.margem = 8 * mm
         self.y = self.altura - self.margem
 
-    def bloco(self, titulo: str, linhas: list[tuple[str, str]], altura: float) -> None:
+    def bloco(
+        self,
+        titulo: str,
+        linhas: list[tuple[str, str]],
+        altura: float,
+        recuo_valor: float = 30,
+    ) -> None:
         util = self.largura - 2 * self.margem
         self.pdf.setFillColor(CINZA)
         self.pdf.rect(self.margem, self.y - 4.4 * mm, util, 4.8 * mm, fill=1, stroke=0)
@@ -326,7 +349,7 @@ class _Desenho:
             self.pdf.drawString(self.margem + 1.5 * mm, self.y, rotulo)
             self.pdf.setFont("Helvetica-Bold", 7.2)
             self.pdf.setFillColor(ESCURO)
-            self.pdf.drawString(self.margem + 30 * mm, self.y, valor[:150])
+            self.pdf.drawString(self.margem + recuo_valor * mm, self.y, valor[:150])
             self.y -= 3.6 * mm
         self.pdf.setStrokeColor(LINHA)
         self.pdf.rect(self.margem, topo - altura * mm + 2 * mm, util, altura * mm, fill=0, stroke=1)
@@ -403,6 +426,15 @@ def gerar_danfe_a4(dados: DadosDanfeA4) -> bytes:
         desenho.y - 4 * mm,
         f"Operação {dados.operacao}   Emissão {dados.emissao}",
     )
+    # Homologação ou documento sem protocolo: marca de "sem valor fiscal" no cabeçalho.
+    desenhar_avisos(
+        pdf,
+        avisos_sem_valor_fiscal("nfe", dados.ambiente, dados.protocolo),
+        x_inicio=ZONA_AVISO_PAISAGEM[0],
+        x_fim=ZONA_AVISO_PAISAGEM[1],
+        y=desenho.y,
+        tamanho_maximo=8,
+    )
     desenho.y -= 9 * mm
 
     # Chave + protocolo
@@ -411,13 +443,17 @@ def gerar_danfe_a4(dados: DadosDanfeA4) -> bytes:
     pdf.drawString(desenho.margem, desenho.y, "CHAVE DE ACESSO")
     pdf.setFont("Helvetica-Bold", 7)
     pdf.setFillColor(ESCURO)
-    pdf.drawString(desenho.margem + 26 * mm, desenho.y, dados.chave or "—")
+    pdf.drawString(desenho.margem + 26 * mm, desenho.y, chave_em_blocos(dados.chave) or "—")
     pdf.setFont("Helvetica", 6.2)
     pdf.setFillColor(colors.HexColor("#555555"))
     pdf.drawString(desenho.margem + 150 * mm, desenho.y, "PROTOCOLO")
     pdf.setFont("Helvetica-Bold", 7)
     pdf.setFillColor(ESCURO)
-    pdf.drawString(desenho.margem + 170 * mm, desenho.y, dados.protocolo or "—")
+    pdf.drawString(
+        desenho.margem + 170 * mm,
+        desenho.y,
+        protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "—",
+    )
     desenho.y -= 4 * mm
     if dados.chave:
         barra = code128.Code128(dados.chave, barHeight=8 * mm, barWidth=0.42)
@@ -432,8 +468,9 @@ def gerar_danfe_a4(dados: DadosDanfeA4) -> bytes:
             ("INSCRIÇÃO ESTADUAL", dados.emitente_ie),
             ("ENDEREÇO", dados.emitente_endereco),
             ("MUNICÍPIO/UF", f"{dados.emitente_municipio_uf}  CEP {dados.emitente_cep}".strip()),
+            ("TELEFONE", dados.emitente_telefone),
         ],
-        26,
+        30,
     )
     desenho.bloco(
         "DESTINATÁRIO / REMETENTE",
@@ -506,6 +543,7 @@ def gerar_danfe_a4(dados: DadosDanfeA4) -> bytes:
             "DADOS ADICIONAIS",
             [("INFORMAÇÕES COMPLEMENTARES", dados.informacoes_adicionais)],
             12,
+            recuo_valor=42,
         )
 
     pdf.setFont("Helvetica", 5.8)

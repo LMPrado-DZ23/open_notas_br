@@ -24,6 +24,13 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
+from app.danfe.comum import (
+    avisos_sem_valor_fiscal,
+    chave_em_blocos,
+    data_hora_completa,
+    desenhar_avisos,
+    protocolo_com_data,
+)
 from notasbr.xml_util import local, parse_seguro, texto
 
 LARGURA_BOBINA = 80 * mm
@@ -48,6 +55,7 @@ class DadosCupom:
     chave: str = ""
     emissao: str = ""
     protocolo: str = ""
+    data_autorizacao: str = ""
     ambiente: str = ""
     emitente_nome: str = ""
     emitente_documento: str = ""
@@ -165,6 +173,7 @@ def extrair_cupom(xml: bytes | str) -> DadosCupom:
         chave=chave,
         emissao=_data(_procurar(raiz, "NFe/infNFe/ide/dhEmi")),
         protocolo=_procurar(raiz, "protNFe/infProt/nProt"),
+        data_autorizacao=data_hora_completa(_procurar(raiz, "protNFe/infProt/dhRecbto")),
         ambiente=_procurar(raiz, "NFe/infNFe/ide/tpAmb"),
         emitente_nome=_procurar(raiz, "NFe/infNFe/emit/xNome"),
         emitente_documento=_documento(
@@ -223,7 +232,8 @@ def _qr_para_imagem(conteudo: str) -> ImageReader | None:
 def gerar_cupom(dados: DadosCupom) -> bytes:
     """Gera o cupom em PDF, largura de bobina de 80 mm."""
     largura = LARGURA_BOBINA
-    linhas_estimadas = 40 + 4 * len(dados.itens)
+    avisos = avisos_sem_valor_fiscal("nfce", dados.ambiente, dados.protocolo)
+    linhas_estimadas = 40 + 4 * len(dados.itens) + 3 * len(avisos)
     altura = max(120 * mm, linhas_estimadas * 3.6 * mm)
 
     buffer = BytesIO()
@@ -269,6 +279,16 @@ def gerar_cupom(dados: DadosCupom) -> bytes:
     centralizado(f"CNPJ {dados.emitente_documento}", 6)
     if dados.emitente_endereco:
         centralizado(dados.emitente_endereco, 5.6)
+    # Homologação ou documento sem protocolo: marca de "sem valor fiscal" logo abaixo do cabeçalho.
+    y = desenhar_avisos(
+        pdf,
+        avisos,
+        x_inicio=MARGEM,
+        x_fim=largura - MARGEM,
+        y=y - 1 * mm,
+        tamanho_maximo=8,
+        entrelinha=3.5 * mm,
+    )
     separador()
 
     for item in dados.itens:
@@ -318,11 +338,13 @@ def gerar_cupom(dados: DadosCupom) -> bytes:
     y -= 1 * mm
 
     centralizado("CHAVE DE ACESSO", 5.6)
-    # Chave em blocos de 4 para leitura por digitação.
-    for inicio in range(0, len(dados.chave), 24):
-        centralizado(dados.chave[inicio : inicio + 24], 5.8)
+    # Onze blocos de quatro dígitos, uma linha só (manual 6.0, 3.1.4).
+    centralizado(chave_em_blocos(dados.chave), 5.6)
     if dados.protocolo:
-        par("Protocolo", dados.protocolo)
+        linha(
+            "Protocolo de autorização: "
+            + protocolo_com_data(dados.protocolo, dados.data_autorizacao)
+        )
     y -= 1 * mm
 
     if dados.informacoes_adicionais:

@@ -15,10 +15,11 @@ legível e estável.
 Regra do produto: **todo campo sai do XML**. O que não estiver no XML imprime
 vazio e é listado no rodapé.
 
-[A VALIDAR] O tomador do serviço (`toma`) é opcional no CT-e e muda de
-interpretação com `indIEToma` e `toma3`/`toma4`. Quando o grupo não existe,
-imprimimos "não informado" em vez de deduzir pelo destinatário — deduzir erra em
-CT-e de redespacho.
+Tomador do serviço: `toma4` traz os dados do próprio grupo; `toma3` aponta uma das pessoas do CT-e
+(`toma` 0 remetente, 1 expedidor, 2 recebedor, 3 destinatário) e o manual manda pegar os campos da
+pessoa referenciada. Os dois grupos ficam dentro de `ide`. Quando nenhum dos dois define o tomador,
+imprimimos "não informado" em vez de deduzir pelo destinatário — deduzir erra em CT-e de
+redespacho.
 """
 
 from __future__ import annotations
@@ -34,6 +35,14 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
+from app.danfe.comum import (
+    ZONA_AVISO_PAISAGEM,
+    avisos_sem_valor_fiscal,
+    chave_em_blocos,
+    data_hora_completa,
+    desenhar_avisos,
+    protocolo_com_data,
+)
 from notasbr.xml_util import local, parse_seguro, texto
 
 ESCURO = colors.HexColor("#111111")
@@ -45,6 +54,7 @@ LINHA = colors.HexColor("#888888")
 class DadosDacte:
     chave: str = ""
     protocolo: str = ""
+    data_autorizacao: str = ""
     numero: str = ""
     serie: str = ""
     modelo: str = ""
@@ -61,6 +71,7 @@ class DadosDacte:
     emitente_endereco: str = ""
     emitente_municipio_uf: str = ""
     emitente_cep: str = ""
+    emitente_telefone: str = ""
 
     remetente_nome: str = ""
     remetente_documento: str = ""
@@ -157,6 +168,23 @@ def _endereco(raiz, prefixo: str) -> tuple[str, str]:
     return ", ".join(partes), f"{municipio}/{uf}" if municipio or uf else ""
 
 
+#: `ide/toma3/toma` indica quem é o tomador entre as pessoas do próprio CT-e. O manual (Anexo II,
+#: cap. 3) manda, nesse caso, "pegar estes campos da pessoa referenciada".
+PESSOA_DO_TOMADOR = {"0": "rem", "1": "exped", "2": "receb", "3": "dest"}
+
+
+def _grupo_do_tomador(raiz) -> str:
+    """Caminho do grupo que traz os dados do tomador, ou vazio quando o XML não o define.
+
+    `toma4` (tomador que não é nenhuma das pessoas do CT-e) e `toma3` ficam dentro de `ide`, não
+    direto em `infCte`. Código de `toma3` desconhecido não é adivinhado.
+    """
+    if _procurar(raiz, "CTe/infCte/ide/toma4/xNome", "CTe/infCte/ide/toma4/CNPJ"):
+        return "CTe/infCte/ide/toma4"
+    pessoa = PESSOA_DO_TOMADOR.get(_procurar(raiz, "CTe/infCte/ide/toma3/toma"))
+    return f"CTe/infCte/{pessoa}" if pessoa else ""
+
+
 def extrair_dacte(xml: bytes | str) -> DadosDacte:
     """Extrai os campos do DACTE do XML autorizado do CT-e."""
     dados = xml.encode("utf-8") if isinstance(xml, str) else xml
@@ -174,9 +202,11 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
     destinatario_endereco, destinatario_municipio_uf = _endereco(raiz, "CTe/infCte/dest/enderDest")
 
     modal = _procurar(raiz, "CTe/infCte/ide/modal")
+    tomador = _grupo_do_tomador(raiz)
     dados_dacte = DadosDacte(
         chave=chave,
         protocolo=_procurar(raiz, "protCTe/infProt/nProt"),
+        data_autorizacao=data_hora_completa(_procurar(raiz, "protCTe/infProt/dhRecbto")),
         numero=_procurar(raiz, "CTe/infCte/ide/nCT"),
         serie=_procurar(raiz, "CTe/infCte/ide/serie"),
         modelo=_procurar(raiz, "CTe/infCte/ide/mod"),
@@ -194,6 +224,7 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
         emitente_endereco=emitente_endereco,
         emitente_municipio_uf=emitente_municipio_uf,
         emitente_cep=_procurar(raiz, "CTe/infCte/emit/enderEmit/CEP"),
+        emitente_telefone=_procurar(raiz, "CTe/infCte/emit/enderEmit/fone"),
         remetente_nome=_procurar(raiz, "CTe/infCte/rem/xNome"),
         remetente_documento=_documento(
             _procurar(raiz, "CTe/infCte/rem/CNPJ") or _procurar(raiz, "CTe/infCte/rem/CPF")
@@ -206,9 +237,9 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
         ),
         destinatario_endereco=destinatario_endereco,
         destinatario_municipio_uf=destinatario_municipio_uf,
-        tomador_nome=_procurar(raiz, "CTe/infCte/toma4/xNome", "CTe/infCte/toma3/xNome"),
+        tomador_nome=_procurar(raiz, f"{tomador}/xNome") if tomador else "",
         tomador_documento=_documento(
-            _procurar(raiz, "CTe/infCte/toma4/CNPJ", "CTe/infCte/toma4/CPF")
+            _procurar(raiz, f"{tomador}/CNPJ", f"{tomador}/CPF") if tomador else ""
         ),
         origem=_procurar(raiz, "CTe/infCte/ide/xMunIni") or _procurar(raiz, "CTe/infCte/ide/UFIni"),
         destino=_procurar(raiz, "CTe/infCte/ide/xMunFim")
@@ -278,6 +309,15 @@ def gerar_dacte(dados: DadosDacte) -> bytes:
     )
     pdf.setFont("Helvetica", 7)
     pdf.drawRightString(largura - margem, y - 4 * mm, f"Modal {dados.modal}   {dados.emissao}")
+    # Homologação ou documento sem protocolo: marca de "sem valor fiscal" no cabeçalho.
+    desenhar_avisos(
+        pdf,
+        avisos_sem_valor_fiscal("cte", dados.ambiente, dados.protocolo),
+        x_inicio=ZONA_AVISO_PAISAGEM[0],
+        x_fim=ZONA_AVISO_PAISAGEM[1],
+        y=y,
+        tamanho_maximo=8,
+    )
     y -= 9 * mm
 
     pdf.setFont("Helvetica", 6.2)
@@ -285,13 +325,17 @@ def gerar_dacte(dados: DadosDacte) -> bytes:
     pdf.drawString(margem, y, "CHAVE DE ACESSO")
     pdf.setFont("Helvetica-Bold", 7)
     pdf.setFillColor(ESCURO)
-    pdf.drawString(margem + 26 * mm, y, dados.chave or "—")
+    pdf.drawString(margem + 26 * mm, y, chave_em_blocos(dados.chave) or "—")
     pdf.setFont("Helvetica", 6.2)
     pdf.setFillColor(colors.HexColor("#555555"))
     pdf.drawString(margem + 150 * mm, y, "PROTOCOLO")
     pdf.setFont("Helvetica-Bold", 7)
     pdf.setFillColor(ESCURO)
-    pdf.drawString(margem + 170 * mm, y, dados.protocolo or "—")
+    pdf.drawString(
+        margem + 170 * mm,
+        y,
+        protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "—",
+    )
     y -= 4 * mm
     if dados.chave:
         barra = code128.Code128(dados.chave, barHeight=7 * mm, barWidth=0.4)
@@ -331,8 +375,9 @@ def gerar_dacte(dados: DadosDacte) -> bytes:
             ("INSCRIÇÃO ESTADUAL", dados.emitente_ie),
             ("ENDEREÇO", dados.emitente_endereco),
             ("MUNICÍPIO/UF", f"{dados.emitente_municipio_uf}  CEP {dados.emitente_cep}".strip()),
+            ("TELEFONE", dados.emitente_telefone),
         ],
-        26,
+        30,
     )
     bloco(
         "REMETENTE / DESTINATÁRIO / TOMADOR",

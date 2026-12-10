@@ -33,6 +33,14 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
+from app.danfe.comum import (
+    ZONA_AVISO_PAISAGEM,
+    avisos_sem_valor_fiscal,
+    chave_em_blocos,
+    data_hora_completa,
+    desenhar_avisos,
+    protocolo_com_data,
+)
 from notasbr.xml_util import local, parse_seguro, texto
 
 ESCURO = colors.HexColor("#111111")
@@ -44,6 +52,7 @@ LINHA = colors.HexColor("#888888")
 class DadosDamdfe:
     chave: str = ""
     protocolo: str = ""
+    data_autorizacao: str = ""
     numero: str = ""
     serie: str = ""
     modelo: str = ""
@@ -88,6 +97,8 @@ MODAIS = {
 }
 
 UNIDADES_CARGA = {"01": "KG", "02": "TON"}
+
+VEICULO = "MDFe/infMDFe/infModal/rodo/veicTracao"
 
 
 def _procurar(raiz, *caminhos: str) -> str:
@@ -155,6 +166,7 @@ def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
     dados_mdfe = DadosDamdfe(
         chave=chave,
         protocolo=_procurar(raiz, "protMDFe/infProt/nProt"),
+        data_autorizacao=data_hora_completa(_procurar(raiz, "protMDFe/infProt/dhRecbto")),
         numero=_procurar(raiz, "MDFe/infMDFe/ide/nMDF"),
         serie=_procurar(raiz, "MDFe/infMDFe/ide/serie"),
         modelo=_procurar(raiz, "MDFe/infMDFe/ide/mod"),
@@ -188,10 +200,12 @@ def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
         ),
         uf_inicio=_procurar(raiz, "MDFe/infMDFe/ide/UFIni"),
         uf_fim=_procurar(raiz, "MDFe/infMDFe/ide/UFFim"),
-        placa=_procurar(raiz, "MDFe/infMDFe/infModal/rodo/placa"),
-        tara=_procurar(raiz, "MDFe/infMDFe/infModal/rodo/tara"),
-        capacidade_kg=_procurar(raiz, "MDFe/infMDFe/infModal/rodo/capKG"),
-        capacidade_m3=_procurar(raiz, "MDFe/infMDFe/infModal/rodo/capM3"),
+        # No leiaute 3.00b o veículo de tração fica em `rodo/veicTracao`; o caminho antigo, direto
+        # em `rodo`, é mantido porque o construtor de teste legado e emissores antigos o usam.
+        placa=_procurar(raiz, f"{VEICULO}/placa", "MDFe/infMDFe/infModal/rodo/placa"),
+        tara=_procurar(raiz, f"{VEICULO}/tara", "MDFe/infMDFe/infModal/rodo/tara"),
+        capacidade_kg=_procurar(raiz, f"{VEICULO}/capKG", "MDFe/infMDFe/infModal/rodo/capKG"),
+        capacidade_m3=_procurar(raiz, f"{VEICULO}/capM3", "MDFe/infMDFe/infModal/rodo/capM3"),
         quantidade_cte=_procurar(raiz, "MDFe/infMDFe/tot/qCTe"),
         quantidade_nfe=_procurar(raiz, "MDFe/infMDFe/tot/qNFe"),
         valor_carga=_moeda(_procurar(raiz, "MDFe/infMDFe/tot/vCarga")),
@@ -260,6 +274,15 @@ def gerar_damdfe(dados: DadosDamdfe) -> bytes:
     )
     pdf.setFont("Helvetica", 7)
     pdf.drawRightString(largura - margem, y - 4 * mm, f"{dados.modal}   {dados.emissao}")
+    # Homologação ou documento sem protocolo: marca de "sem valor fiscal" no cabeçalho.
+    desenhar_avisos(
+        pdf,
+        avisos_sem_valor_fiscal("mdfe", dados.ambiente, dados.protocolo),
+        x_inicio=ZONA_AVISO_PAISAGEM[0],
+        x_fim=ZONA_AVISO_PAISAGEM[1],
+        y=y,
+        tamanho_maximo=8,
+    )
     y -= 9 * mm
 
     pdf.setFont("Helvetica", 6.2)
@@ -267,13 +290,17 @@ def gerar_damdfe(dados: DadosDamdfe) -> bytes:
     pdf.drawString(margem, y, "CHAVE DE ACESSO")
     pdf.setFont("Helvetica-Bold", 7)
     pdf.setFillColor(ESCURO)
-    pdf.drawString(margem + 26 * mm, y, dados.chave or "—")
+    pdf.drawString(margem + 26 * mm, y, chave_em_blocos(dados.chave) or "—")
     pdf.setFont("Helvetica", 6.2)
     pdf.setFillColor(colors.HexColor("#555555"))
     pdf.drawString(margem + 150 * mm, y, "PROTOCOLO")
     pdf.setFont("Helvetica-Bold", 7)
     pdf.setFillColor(ESCURO)
-    pdf.drawString(margem + 170 * mm, y, dados.protocolo or "—")
+    pdf.drawString(
+        margem + 170 * mm,
+        y,
+        protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "—",
+    )
     y -= 4 * mm
     if dados.chave:
         barra = code128.Code128(dados.chave, barHeight=7 * mm, barWidth=0.4)
