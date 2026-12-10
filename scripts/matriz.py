@@ -1407,7 +1407,7 @@ def contagem(por: str) -> dict[str, int]:
 
 
 def progresso_inventario() -> tuple[int, int, int]:
-    """Progresso provisório das linhas cadastradas, sem afirmar cobertura universal."""
+    """Conta (concluídas, aplicáveis, N/A com fonte) nas células cadastradas."""
     inaplicaveis = sum(
         1
         for celula in CELULAS
@@ -1434,14 +1434,16 @@ def escopos_pendentes() -> int:
     )
 
 
-def progresso_escopo() -> tuple[int, int, int] | None:
-    """Devolve o progresso universal só quando todas as células têm escopo enumerado.
+def progresso_escopo() -> tuple[int, int, int]:
+    """Percentual da missão V7 (§2): células concluídas sobre células aplicáveis cadastradas.
 
-    `None` significa que ainda não há denominador universal confiável. As linhas cadastradas podem
-    ser acompanhadas por `progresso_inventario()`, sempre identificadas como provisórias.
+    O denominador é a grade cadastrada (documento x capacidade, mais os domínios universais), sem as
+    `NOT_APPLICABLE` com fonte. Ele mede capacidade funcional provada contra o leiaute, que é o critério
+    do "100%" da missão (`IMPLEMENTED` + `TESTED_INTEGRATION` ou melhor). O recorte por UF, município,
+    ambiente e identidade não multiplica o denominador: ele é prova de homologação, registrada célula a
+    célula quando houver protocolo, e `escopos_pendentes()` diz quantas células ainda não o enumeram.
+    Esperar esse recorte para publicar o percentual deixava a matriz sem número nenhum (PR #159).
     """
-    if escopos_pendentes():
-        return None
     return progresso_inventario()
 
 

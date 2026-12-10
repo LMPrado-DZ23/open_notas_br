@@ -120,15 +120,13 @@ def _legenda() -> list[str]:
 
 def render() -> str:
     total = len(CELULAS)
-    inventario_concluidas, inventario_aplicaveis, inaplicaveis = matriz.progresso_inventario()
     escopo = matriz.progresso_escopo()
     pendentes_mapeamento = matriz.escopos_pendentes()
     progresso_universal = (
-        f"**Cobertura universal V7: {escopo[0]}/{escopo[1]} células concluídas** "
-        f"({escopo[0] / escopo[1]:.2%}); {escopo[2]} N/A oficiais."
-        if escopo is not None
-        else "**Cobertura universal V7: NÃO CALCULÁVEL** — "
-        f"{pendentes_mapeamento}/{total} células ainda não têm escopo completamente enumerado."
+        f"**Cobertura funcional V7: {escopo[0]}/{escopo[1]} células concluídas** "
+        f"({escopo[0] / escopo[1]:.2%}); {escopo[2]} N/A oficiais fora do denominador. "
+        f"Recorte por UF, município, ambiente e identidade ainda não enumerado em "
+        f"{pendentes_mapeamento}/{total} células: esse recorte é prova de homologação e não multiplica o denominador."
     )
     linhas = [
         "# Matriz universal de capacidades — documento x capacidade x escopo fiscal/operacional",
@@ -137,12 +135,9 @@ def render() -> str:
         "> O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código",
         "> ou se um caminho de teste/evidência citado não existir.",
         "",
-        f"**{total} células cadastradas (inventário ainda incompleto)** — {len(DOCUMENTOS)} documentos com grade-base "
+        f"**{total} células cadastradas** — {len(DOCUMENTOS)} documentos com grade-base "
         f"de {len(CAPACIDADES)} capacidades, mais células explícitas por escopo.",
         progresso_universal,
-        f"**Inventário provisório:** {inventario_concluidas}/{inventario_aplicaveis} linhas aplicáveis com "
-        f"implementação e integração ({inventario_concluidas / inventario_aplicaveis:.2%}); "
-        f"{inaplicaveis} linhas `NOT_APPLICABLE` com fonte oficial. Este percentual não é a conclusão do motor.",
         "Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. "
         "Células N/A só saem do denominador quando têm fonte registrada.",
         "Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, "

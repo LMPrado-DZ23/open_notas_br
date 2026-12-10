@@ -37,7 +37,9 @@ def test_celulas_universais_tem_chave_e_nao_declaram_mapeamento_completo() -> No
     assert all(
         c.mapeamento_escopo is matriz.MapeamentoEscopo.PENDENTE for c in matriz.CELULAS_UNIVERSAIS
     )
-    assert matriz.progresso_escopo() is None
+    # O recorte pendente é informação; não apaga o percentual (aceite do E1: numerador/denominador).
+    assert matriz.progresso_escopo() == matriz.progresso_inventario()
+    assert matriz.escopos_pendentes() == len(matriz.CELULAS)
 
 
 def test_mapeamento_tributario_completo_exige_uf_operacao_vigencia_e_fonte() -> None:
@@ -293,7 +295,7 @@ def test_matriz_rejeita_estado_sem_evidencia_nas_novas_celulas(
     assert any("NOT_STARTED/NONE/NONE" in erro for erro in matriz.validar())
 
 
-def test_progresso_inventario_e_progresso_universal_sao_distintos(
+def test_progresso_publica_numerador_e_denominador_mesmo_com_recorte_pendente(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
@@ -322,11 +324,11 @@ def test_progresso_inventario_e_progresso_universal_sao_distintos(
         ),
     )
     assert matriz.progresso_inventario() == (1, 3, 1)
-    assert matriz.progresso_escopo() is None
+    assert matriz.progresso_escopo() == (1, 3, 1)
     assert matriz.escopos_pendentes() == 4
 
 
-def test_progresso_universal_so_conta_celulas_com_mapeamento_completo(
+def test_progresso_tira_na_com_fonte_do_denominador(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
@@ -376,7 +378,7 @@ def test_progresso_nao_conta_mapeamento_completo_sem_validacao_semantica(
     monkeypatch.setattr(matriz, "CELULAS", (invalida,))
 
     assert matriz.escopos_pendentes() == 1
-    assert matriz.progresso_escopo() is None
+    assert matriz.progresso_escopo() == (0, 1, 0)
 
 
 def test_progresso_v7_recusa_denominador_vazio(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -400,8 +402,12 @@ def test_progresso_v7_recusa_denominador_vazio(monkeypatch: pytest.MonkeyPatch) 
 def test_geradores_publicam_mesmo_percentual_v7_e_conferem_drift() -> None:
     concluidas, aplicaveis, na = matriz.progresso_inventario()
     conteudo_matriz = gerar_matriz.render()
-    assert "Cobertura universal V7: NÃO CALCULÁVEL" in conteudo_matriz
-    assert f"Inventário provisório:** {concluidas}/{aplicaveis}" in conteudo_matriz
+    percentual = f"{concluidas / aplicaveis:.2%}"
+    assert (
+        f"Cobertura funcional V7: {concluidas}/{aplicaveis} células concluídas** ({percentual})"
+        in conteudo_matriz
+    )
+    assert "NÃO CALCULÁVEL" not in conteudo_matriz
     assert f"{matriz.escopos_pendentes()}/{len(matriz.CELULAS)} células" in conteudo_matriz
     assert "não significam cobertura de todas as UFs" in conteudo_matriz
     assert (
@@ -418,12 +424,12 @@ def test_geradores_publicam_mesmo_percentual_v7_e_conferem_drift() -> None:
         "escopo_v7_concluidas": concluidas,
         "escopo_v7_aplicaveis": aplicaveis,
         "escopo_v7_na": na,
-        "escopo_v7_percentual": "NÃO CALCULÁVEL",
+        "escopo_v7_percentual": percentual,
         "escopo_v7_mapeamento_pendente": matriz.escopos_pendentes(),
     }
     painel = gerar_painel.montar(estrutura, testes=None)
     assert gerar_painel.conferir(painel, estrutura) is None
-    assert gerar_painel.conferir(painel.replace("NÃO CALCULÁVEL", "16.06%"), estrutura) is not None
+    assert gerar_painel.conferir(painel.replace(percentual, "99.99%"), estrutura) is not None
 
     medicoes: dict[str, str | int] = {
         "sha": "a8d5f96",
@@ -436,18 +442,19 @@ def test_geradores_publicam_mesmo_percentual_v7_e_conferem_drift() -> None:
         "escopo_v7_concluidas": concluidas,
         "escopo_v7_aplicaveis": aplicaveis,
         "escopo_v7_na": na,
-        "escopo_v7_percentual": "NÃO CALCULÁVEL",
+        "escopo_v7_percentual": percentual,
         "escopo_v7_mapeamento_pendente": matriz.escopos_pendentes(),
     }
     estado = gerar_estado.montar(medicoes, testes=1)
-    assert "NÃO CALCULÁVEL" in estado
-    assert "inventário provisório" in estado
+    assert f"| Escopo fiscal universal V7 | {percentual};" in estado
+    assert f"concluídas/aplicáveis {concluidas}/{aplicaveis}" in estado
 
 
 def test_gerar_painel_sem_reexecutar_suite_escreve_valores_da_matriz(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
     concluidas, aplicaveis, na = matriz.progresso_inventario()
+    percentual = f"{concluidas / aplicaveis:.2%}"
     estrutura: dict[str, int | str] = {
         "rotas": 1,
         "tabelas": 1,
@@ -458,7 +465,7 @@ def test_gerar_painel_sem_reexecutar_suite_escreve_valores_da_matriz(
         "escopo_v7_concluidas": concluidas,
         "escopo_v7_aplicaveis": aplicaveis,
         "escopo_v7_na": na,
-        "escopo_v7_percentual": "NÃO CALCULÁVEL",
+        "escopo_v7_percentual": percentual,
         "escopo_v7_mapeamento_pendente": matriz.escopos_pendentes(),
     }
     destino = tmp_path / "painel.md"
@@ -467,4 +474,4 @@ def test_gerar_painel_sem_reexecutar_suite_escreve_valores_da_matriz(
     monkeypatch.setattr(gerar_painel, "PAINEL", destino)
 
     assert gerar_painel.main(["--no-tests"]) == 0
-    assert "NÃO CALCULÁVEL" in destino.read_text(encoding="utf-8")
+    assert f"| Cobertura fiscal universal V7 | {percentual};" in destino.read_text(encoding="utf-8")

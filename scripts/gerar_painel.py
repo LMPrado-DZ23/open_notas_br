@@ -118,9 +118,7 @@ def medir_estrutura() -> dict[str, int | str]:
         "escopo_v7_concluidas": inventario_concluidas,
         "escopo_v7_aplicaveis": inventario_aplicaveis,
         "escopo_v7_na": inaplicaveis,
-        "escopo_v7_percentual": (
-            f"{escopo[0] / escopo[1]:.2%}" if escopo is not None else "NÃO CALCULÁVEL"
-        ),
+        "escopo_v7_percentual": f"{escopo[0] / escopo[1]:.2%}",
         "escopo_v7_mapeamento_pendente": pendentes_mapeamento,
     }
 
@@ -144,7 +142,7 @@ def montar(estrutura: dict[str, int | str], testes: int | None) -> str:
 | Tabelas ORM | {estrutura["tabelas"]} |
 | Migrations | {estrutura["migrations"]} (head `{estrutura["head"]}`) |
 {testes_linha}| Municípios no seed | {estrutura["municipios"]} (IBGE, {estrutura["ufs"]} UFs) |
-| Cobertura fiscal universal V7 | {estrutura["escopo_v7_percentual"]}; {estrutura["escopo_v7_mapeamento_pendente"]} células sem escopo enumerado; inventário provisório {estrutura["escopo_v7_concluidas"]}/{estrutura["escopo_v7_aplicaveis"]}, {estrutura["escopo_v7_na"]} N/A oficiais |
+| Cobertura fiscal universal V7 | {estrutura["escopo_v7_percentual"]}; {estrutura["escopo_v7_mapeamento_pendente"]} células sem recorte por UF/município/ambiente; concluídas/aplicáveis {estrutura["escopo_v7_concluidas"]}/{estrutura["escopo_v7_aplicaveis"]}, {estrutura["escopo_v7_na"]} N/A oficiais |
 | Postgres de teste | porta 55434, db `notasbr` |
 
 ## Onde está o resto (e por que não está aqui)
@@ -196,8 +194,8 @@ def conferir(conteudo: str, estrutura: dict[str, int | str]) -> str | None:
             return f"UFs: painel diz {achado.group('ufs')}, medido {estrutura['ufs']}"
     esperado = (
         f"| Cobertura fiscal universal V7 | {estrutura['escopo_v7_percentual']}; "
-        f"{estrutura['escopo_v7_mapeamento_pendente']} células sem escopo enumerado; "
-        f"inventário provisório {estrutura['escopo_v7_concluidas']}/"
+        f"{estrutura['escopo_v7_mapeamento_pendente']} células sem recorte por UF/município/ambiente; "
+        f"concluídas/aplicáveis {estrutura['escopo_v7_concluidas']}/"
         f"{estrutura['escopo_v7_aplicaveis']}, {estrutura['escopo_v7_na']} N/A oficiais |"
     )
     if esperado not in conteudo.splitlines():

@@ -4,9 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**204 células cadastradas (inventário ainda incompleto)** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura universal V7: NÃO CALCULÁVEL** — 204/204 células ainda não têm escopo completamente enumerado.
-**Inventário provisório:** 31/193 linhas aplicáveis com implementação e integração (16.06%); 11 linhas `NOT_APPLICABLE` com fonte oficial. Este percentual não é a conclusão do motor.
+**204 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 31/193 células concluídas** (16.06%); 11 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.

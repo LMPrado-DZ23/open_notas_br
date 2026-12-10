@@ -146,9 +146,7 @@ def medir_estrutura() -> dict[str, str | int]:
         "escopo_v7_concluidas": inventario_concluidas,
         "escopo_v7_aplicaveis": inventario_aplicaveis,
         "escopo_v7_na": inaplicaveis,
-        "escopo_v7_percentual": (
-            f"{escopo[0] / escopo[1]:.2%}" if escopo is not None else "NÃO CALCULÁVEL"
-        ),
+        "escopo_v7_percentual": f"{escopo[0] / escopo[1]:.2%}",
         "escopo_v7_mapeamento_pendente": pendentes_mapeamento,
     }
 
@@ -211,7 +209,7 @@ go-live de `docs/ROADMAP.md` e os próximos passos de `docs/RELATORIO-FINAL.md` 
 | Rotas na API | {medicoes["rotas"]} |
 | Tabelas ORM | {medicoes["tabelas"]} |
 | Migrations | {medicoes["migrations"]} (head `{medicoes["head"]}`) |
-| Escopo fiscal universal V7 | {medicoes["escopo_v7_percentual"]}; {medicoes["escopo_v7_mapeamento_pendente"]} células sem escopo enumerado; inventário provisório {medicoes["escopo_v7_concluidas"]}/{medicoes["escopo_v7_aplicaveis"]}, {medicoes["escopo_v7_na"]} N/A oficiais |
+| Escopo fiscal universal V7 | {medicoes["escopo_v7_percentual"]}; {medicoes["escopo_v7_mapeamento_pendente"]} células sem recorte por UF/município/ambiente; concluídas/aplicáveis {medicoes["escopo_v7_concluidas"]}/{medicoes["escopo_v7_aplicaveis"]}, {medicoes["escopo_v7_na"]} N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
