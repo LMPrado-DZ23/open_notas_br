@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from app.api.v1 import transportes_consulta as rota
+from app.certificates import service as certificados
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz, TransporteHTTP
 from app.transportes import reconciliacao
@@ -139,7 +140,7 @@ async def test_dependency_de_transporte_exige_certificado(monkeypatch) -> None:
     async def sem_certificado(_sessao, _tenant):
         return None
 
-    monkeypatch.setattr(rota.certificados, "ativo", sem_certificado)
+    monkeypatch.setattr(certificados, "ativo", sem_certificado)
     with pytest.raises(ErroDeCliente) as erro:
         await rota.obter_transporte_consulta(TENANT, SessaoFalsa(), SimpleNamespace(), "cte", "2")
     assert erro.value.codigo == CodigoErro.CERTIFICADO_AUSENTE
@@ -156,8 +157,8 @@ async def test_dependency_monta_transporte_com_certificado_injetado(monkeypatch)
     async def abrir_certificado(*_args, **_kwargs):
         return CertificadoFalso()
 
-    monkeypatch.setattr(rota.certificados, "ativo", certificado_ativo)
-    monkeypatch.setattr(rota.certificados, "abrir_para_uso", abrir_certificado)
+    monkeypatch.setattr(certificados, "ativo", certificado_ativo)
+    monkeypatch.setattr(certificados, "abrir_para_uso", abrir_certificado)
 
     transporte = await rota.obter_transporte_consulta(
         TENANT, SessaoFalsa(), SimpleNamespace(), "mdfe", "2"
