@@ -1166,8 +1166,65 @@ _CELULAS_MDFE = (
     ),
 )
 
+#: Estado comprovado do CT-e OS por capacidade; o que não está aqui continua `NOT_STARTED`.
+_ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] = {
+    "geração": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.NONE,
+        "tests/test_cteos_gerador.py",
+        "tpServ 6, 7 e 8 no modal rodoviário; sem complementar, substituição, GTV-e e IBS/CBS",
+    ),
+    "validação XSD": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.NONE,
+        "tests/test_cteos_schemas.py",
+        "cteOS_v4.00.xsd e cteModalRodoviarioOS_v4.00.xsd (o modal é validado à parte)",
+    ),
+    "assinatura": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.NONE,
+        "tests/test_cteos_gerador.py",
+        "",
+    ),
+    "transmissão": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_cteos_transmissao.py",
+        "CTeRecepcaoOSV4 com área de dados em GZip + Base64 (MOC 4.00 §3.4.1), transporte falso; "
+        "endpoints por UF de catálogo de terceiro (ACBr); namespace do WSDL não confirmado em fonte oficial",
+    ),
+    "autorização síncrona": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_cteos_autorizacao.py",
+        "retCTeOS sintético autorizado e rejeitado; cteOSProc validado em procCTeOS_v4.00.xsd; sem SEFAZ real",
+    ),
+    "armazenamento": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.NONE,
+        "tests/test_cteos_rotas.py",
+        "",
+    ),
+    "numeração": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        "tests/test_cteos_rotas.py",
+        "reserva por tenant, série e modelo 67, separada do CT-e 57; sem duplicidade sob 5 requisições simultâneas",
+    ),
+}
+
 _CELULAS_CTE_OS = tuple(
-    _c("CT-e OS (67)", capacidade, Implementacao.NOT_STARTED) for capacidade in CAPACIDADES
+    _c("CT-e OS (67)", capacidade, *_ESTADO_CTE_OS[capacidade])
+    if capacidade in _ESTADO_CTE_OS
+    else _c("CT-e OS (67)", capacidade, Implementacao.NOT_STARTED)
+    for capacidade in CAPACIDADES
 )
 
 _REGIMES_TRIBUTARIOS = ("Simples Nacional", "MEI", "Lucro Presumido", "Lucro Real")
