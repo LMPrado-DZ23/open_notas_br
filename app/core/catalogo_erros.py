@@ -65,6 +65,22 @@ class CodigoErro(StrEnum):
     AUTORIZADOR_INACESSIVEL = "AUTORIZADOR_INACESSIVEL"
     #: O autorizador acusou duplicidade numa sequência de evento que este sistema não tem como provar que é sua.
     EVENTO_SEQUENCIA_EM_USO = "EVENTO_SEQUENCIA_EM_USO"
+    #: Contrato v2 (ONB-080).
+    IDEMPOTENCIA_CONFLITO = "IDEMPOTENCIA_CONFLITO"
+    IDEMPOTENCIA_CABECALHO_DIVERGENTE = "IDEMPOTENCIA_CABECALHO_DIVERGENTE"
+    TENTATIVA_ANTERIOR_NAO_FINAL = "TENTATIVA_ANTERIOR_NAO_FINAL"
+    TOTAL_DIVERGENTE = "TOTAL_DIVERGENTE"
+    TRIBUTO_INCONSISTENTE = "TRIBUTO_INCONSISTENTE"
+    REGRA_LEIAUTE = "REGRA_LEIAUTE"
+    MODELO_SEM_MOTOR = "MODELO_SEM_MOTOR"
+    CAPACIDADE_INDISPONIVEL = "CAPACIDADE_INDISPONIVEL"
+    EVENTO_INEXISTENTE_NO_MODELO = "EVENTO_INEXISTENTE_NO_MODELO"
+    EVENTO_FORA_DO_PRAZO = "EVENTO_FORA_DO_PRAZO"
+    EVENTO_NAO_PERMITIDO_NO_ESTADO = "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+    DOCUMENTO_SEM_XML_AUTORIZADO = "DOCUMENTO_SEM_XML_AUTORIZADO"
+    CERTIFICADO_CNPJ_BASE_DIVERGENTE = "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
+    AMBIENTE_PRODUCAO_NAO_HABILITADO = "AMBIENTE_PRODUCAO_NAO_HABILITADO"
+    AUTORIZADOR_TIMEOUT = "AUTORIZADOR_TIMEOUT"
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,6 +258,112 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Limitador de emissão indisponível",
         mensagem="não foi possível contar a cota de emissão; a política é falhar fechada",
         proxima_acao="repita em alguns segundos; se persistir, é incidente de infraestrutura, não cota",
+    ),
+    CodigoErro.IDEMPOTENCIA_CONFLITO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Referência já usada com outro pedido",
+        mensagem="a mesma referência já existe com corpo diferente; nada foi alterado",
+        proxima_acao="gere uma referência nova para um pedido diferente; para a tentativa nova de pedido rejeitado, envie `substitui_referencia`",
+    ),
+    CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Idempotency-Key diferente da referência",
+        mensagem="o cabeçalho Idempotency-Key precisa ser igual à `referencia` do corpo",
+        proxima_acao="envie o mesmo valor nos dois lugares",
+    ),
+    CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Tentativa anterior não terminou sem nota",
+        mensagem="`substitui_referencia` só vale para documento rejeitado ou com erro de envio",
+        proxima_acao="reconsulte a referência anterior; se ela estiver autorizada, não há o que substituir",
+    ),
+    CodigoErro.TOTAL_DIVERGENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Total diferente da soma dos itens",
+        mensagem="um total do pedido não é a soma exata dos itens",
+        proxima_acao="corrija o total citado em `detalhes` (diferença em centavos) e envie de novo",
+    ),
+    CodigoErro.TRIBUTO_INCONSISTENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Valor do tributo diferente de base vezes alíquota",
+        mensagem="um valor de tributo não é base x alíquota arredondado pela ABNT NBR 5891 (empate para o par)",
+        proxima_acao="confira o item e a tag citados em `detalhes`; o serviço não recalcula",
+    ),
+    CodigoErro.REGRA_LEIAUTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Regra do leiaute violada",
+        mensagem="o pedido viola uma regra do leiaute que dá para conferir sem a autoridade",
+        proxima_acao="corrija o campo citado em `detalhes`",
+    ),
+    CodigoErro.MODELO_SEM_MOTOR: Definicao(
+        origem=OrigemErro.INTERNO,
+        status=501,
+        titulo="Modelo sem motor no contrato v2",
+        mensagem="este modelo ainda não é emitido pelo contrato v2",
+        proxima_acao="consulte GET /v2/capacidades; não insista nesta rota até o modelo aparecer com `motor_v2: true`",
+    ),
+    CodigoErro.CAPACIDADE_INDISPONIVEL: Definicao(
+        origem=OrigemErro.INTERNO,
+        status=409,
+        titulo="Capacidade ainda não implementada",
+        mensagem="o modelo tem esta capacidade na fonte oficial, mas o serviço ainda não a faz",
+        proxima_acao="consulte GET /v2/capacidades; não insista",
+    ),
+    CodigoErro.EVENTO_INEXISTENTE_NO_MODELO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Evento inexistente no modelo",
+        mensagem="a fonte oficial não define este evento para o modelo",
+        proxima_acao="confira o tipo de evento em GET /v2/capacidades",
+    ),
+    CodigoErro.EVENTO_FORA_DO_PRAZO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Evento fora do prazo",
+        mensagem="o prazo da fonte oficial para este evento venceu",
+        proxima_acao="siga o procedimento da UF para documento fora do prazo; o serviço não transmite evento vencido",
+    ),
+    CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Evento não permitido no estado do documento",
+        mensagem="o estado atual do documento não admite este evento",
+        proxima_acao="consulte o documento; só documento autorizado com prova recebe cancelamento",
+    ),
+    CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Documento sem XML autorizado",
+        mensagem="o documento não tem XML com prova da autoridade",
+        proxima_acao="reconsulte o documento; XML e PDF só existem com prova",
+    ),
+    CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="CNPJ-base do certificado diferente do emitente",
+        mensagem="as 8 primeiras posições do CNPJ do certificado diferem das do emitente (MOC 7.0, Anexo I, regra 213)",
+        proxima_acao="ative o certificado do CNPJ emitente em POST /v1/me/certificados",
+    ),
+    CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=403,
+        titulo="Produção não habilitada",
+        mensagem="o tenant não tem produção habilitada para este modelo",
+        proxima_acao="use `simulacao` ou `homologacao`; produção depende de habilitação do dono",
+    ),
+    CodigoErro.AUTORIZADOR_TIMEOUT: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=504,
+        titulo="Autorizador sem resposta depois do envio",
+        mensagem="o pedido saiu e o autorizador não respondeu: o documento pode ter sido processado",
+        proxima_acao="não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida",
+        retryable=True,
     ),
 }
 
