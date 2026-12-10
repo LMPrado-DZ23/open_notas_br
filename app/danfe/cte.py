@@ -27,11 +27,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
-from io import BytesIO
 
 from reportlab.graphics.barcode import code128
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
@@ -42,24 +40,24 @@ from app.danfe.comum import (
     data_hora_completa,
     desenhar_avisos,
     protocolo_com_data,
+    qr_para_imagem,
 )
+from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
 from notasbr.xml_util import local, parse_seguro, texto
-
-ESCURO = colors.HexColor("#111111")
-CINZA = colors.HexColor("#e6e6e6")
-LINHA = colors.HexColor("#888888")
 
 
 @dataclass(slots=True)
 class DadosDacte:
     chave: str = ""
     protocolo: str = ""
+    status: str = ""
     data_autorizacao: str = ""
     numero: str = ""
     serie: str = ""
     modelo: str = ""
     emissao: str = ""
     modal: str = ""
+    tipo_cte: str = ""
     tipo_servico: str = ""
     natureza: str = ""
     ambiente: str = ""
@@ -83,6 +81,14 @@ class DadosDacte:
     destinatario_endereco: str = ""
     destinatario_municipio_uf: str = ""
 
+    expedidor_nome: str = ""
+    expedidor_documento: str = ""
+    expedidor_endereco: str = ""
+
+    recebedor_nome: str = ""
+    recebedor_documento: str = ""
+    recebedor_endereco: str = ""
+
     tomador_nome: str = ""
     tomador_documento: str = ""
 
@@ -93,8 +99,11 @@ class DadosDacte:
     base_icms: str = ""
     aliquota_icms: str = ""
     valor_icms: str = ""
+    cst_icms: str = ""
+    reducao_bc_icms: str = ""
     valor_carga: str = ""
     produto_predominante: str = ""
+    qr_code: str = ""
     chaves_nfe: list[str] = field(default_factory=list)
     componentes: list[tuple[str, str]] = field(default_factory=list)
     ausentes: list[str] = field(default_factory=list)
@@ -168,6 +177,26 @@ def _endereco(raiz, prefixo: str) -> tuple[str, str]:
     return ", ".join(partes), f"{municipio}/{uf}" if municipio or uf else ""
 
 
+TIPOS_CTE = {
+    "0": "0-Normal",
+    "1": "1-Complemento de Valores",
+    "2": "2-Anulação de Valores",
+    "3": "3-Substituto",
+}
+
+TIPOS_SERVICO = {
+    "0": "0-Normal",
+    "1": "1-Subcontratação",
+    "2": "2-Redespacho",
+    "3": "3-Redespacho Intermediário",
+    "4": "4-Serviço Vinculado a Multimodal",
+}
+
+
+def _campo_icms(grupo, *nomes: str) -> str:
+    return _procurar(grupo, *nomes) if grupo is not None else ""
+
+
 #: `ide/toma3/toma` indica quem é o tomador entre as pessoas do próprio CT-e. O manual (Anexo II,
 #: cap. 3) manda, nesse caso, "pegar estes campos da pessoa referenciada".
 PESSOA_DO_TOMADOR = {"0": "rem", "1": "exped", "2": "receb", "3": "dest"}
@@ -203,16 +232,28 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
 
     modal = _procurar(raiz, "CTe/infCte/ide/modal")
     tomador = _grupo_do_tomador(raiz)
+    # O grupo do ICMS varia com a tributação (ICMS00, ICMS20, ICMS45, ICMS60, ICMS90,
+    # ICMSOutraUF, ICMSSN); o capítulo 3 do Anexo II mapeia CST, base, alíquota, valor e % de
+    # redução para as variantes de cada um.
+    icms = next((g for e in raiz.iter() if local(e.tag) == "ICMS" for g in e), None)
+    expedidor_endereco, _ = _endereco(raiz, "CTe/infCte/exped/enderExped")
+    recebedor_endereco, _ = _endereco(raiz, "CTe/infCte/receb/enderReceb")
     dados_dacte = DadosDacte(
         chave=chave,
         protocolo=_procurar(raiz, "protCTe/infProt/nProt"),
+        status=_procurar(raiz, "protCTe/infProt/cStat"),
         data_autorizacao=data_hora_completa(_procurar(raiz, "protCTe/infProt/dhRecbto")),
         numero=_procurar(raiz, "CTe/infCte/ide/nCT"),
         serie=_procurar(raiz, "CTe/infCte/ide/serie"),
         modelo=_procurar(raiz, "CTe/infCte/ide/mod"),
         emissao=_data(_procurar(raiz, "CTe/infCte/ide/dhEmi")),
         modal=MODAIS.get(modal, modal),
-        tipo_servico=_procurar(raiz, "CTe/infCte/ide/tpServ"),
+        tipo_cte=TIPOS_CTE.get(
+            _procurar(raiz, "CTe/infCte/ide/tpCTe"), _procurar(raiz, "CTe/infCte/ide/tpCTe")
+        ),
+        tipo_servico=TIPOS_SERVICO.get(
+            _procurar(raiz, "CTe/infCte/ide/tpServ"), _procurar(raiz, "CTe/infCte/ide/tpServ")
+        ),
         natureza=_procurar(raiz, "CTe/infCte/ide/natOp"),
         ambiente=_procurar(raiz, "CTe/infCte/ide/tpAmb"),
         cfop=_procurar(raiz, "CTe/infCte/ide/CFOP"),
@@ -237,6 +278,16 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
         ),
         destinatario_endereco=destinatario_endereco,
         destinatario_municipio_uf=destinatario_municipio_uf,
+        expedidor_nome=_procurar(raiz, "CTe/infCte/exped/xNome"),
+        expedidor_documento=_documento(
+            _procurar(raiz, "CTe/infCte/exped/CNPJ") or _procurar(raiz, "CTe/infCte/exped/CPF")
+        ),
+        expedidor_endereco=expedidor_endereco,
+        recebedor_nome=_procurar(raiz, "CTe/infCte/receb/xNome"),
+        recebedor_documento=_documento(
+            _procurar(raiz, "CTe/infCte/receb/CNPJ") or _procurar(raiz, "CTe/infCte/receb/CPF")
+        ),
+        recebedor_endereco=recebedor_endereco,
         tomador_nome=_procurar(raiz, f"{tomador}/xNome") if tomador else "",
         tomador_documento=_documento(
             _procurar(raiz, f"{tomador}/CNPJ", f"{tomador}/CPF") if tomador else ""
@@ -246,9 +297,12 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
         or _procurar(raiz, "CTe/infCte/ide/UFFim"),
         valor_servico=_moeda(_procurar(raiz, "CTe/infCte/vPrest/vTPrest")),
         valor_receber=_moeda(_procurar(raiz, "CTe/infCte/vPrest/vRec")),
-        base_icms=_moeda(_procurar(raiz, "CTe/infCte/imp/ICMS/ICMS00/vBC")),
-        aliquota_icms=_procurar(raiz, "CTe/infCte/imp/ICMS/ICMS00/pICMS"),
-        valor_icms=_moeda(_procurar(raiz, "CTe/infCte/imp/ICMS/ICMS00/vICMS")),
+        cst_icms=_campo_icms(icms, "CST"),
+        base_icms=_moeda(_campo_icms(icms, "vBC", "vBCSTRet", "vBCOutraUF")),
+        aliquota_icms=_campo_icms(icms, "pICMS", "pICMSSTRet", "pICMSOutraUF"),
+        valor_icms=_moeda(_campo_icms(icms, "vICMS", "vICMSSTRet", "vICMSOutraUF")),
+        reducao_bc_icms=_campo_icms(icms, "pRedBC", "pRedBCOutraUF"),
+        qr_code=_procurar(raiz, "CTe/infCTeSupl/qrCodCTe", "infCTeSupl/qrCodCTe"),
         valor_carga=_moeda(_procurar(raiz, "CTe/infCte/infCTeNorm/infCarga/vCarga")),
         produto_predominante=_procurar(raiz, "CTe/infCte/infCTeNorm/infCarga/proPred"),
     )
@@ -282,17 +336,10 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
     return dados_dacte
 
 
-def gerar_dacte(dados: DadosDacte) -> bytes:
-    """Gera o DACTE em PDF (A4 paisagem)."""
-    buffer = BytesIO()
-    pdf = canvas.Canvas(buffer, pagesize=landscape(A4))
-    pdf.setTitle(f"DACTE {dados.chave}")
-
-    largura, altura = landscape(A4)
-    margem = 8 * mm
-    util = largura - 2 * margem
-    y = altura - margem
-
+def _cabecalho(f: Folhas, dados: DadosDacte) -> float:
+    """Cabeçalho repetido em cada folha (Anexo II, item 2.12)."""
+    pdf, margem = f.pdf, f.margem
+    y = f.altura - margem
     pdf.setFont("Helvetica-Bold", 12)
     pdf.setFillColor(ESCURO)
     pdf.drawString(margem, y, "DACTE")
@@ -305,29 +352,31 @@ def gerar_dacte(dados: DadosDacte) -> bytes:
     )
     pdf.setFont("Helvetica-Bold", 8)
     pdf.drawRightString(
-        largura - margem, y, f"CT-e {dados.numero}  Série {dados.serie}  Modelo {dados.modelo}"
+        f.largura - margem, y, f"CT-e {dados.numero}  Série {dados.serie}  Modelo {dados.modelo}"
     )
     pdf.setFont("Helvetica", 7)
-    pdf.drawRightString(largura - margem, y - 4 * mm, f"Modal {dados.modal}   {dados.emissao}")
-    # Homologação ou documento sem protocolo: marca de "sem valor fiscal" no cabeçalho.
+    pdf.drawRightString(f.largura - margem, y - 4 * mm, f"Modal {dados.modal}   {dados.emissao}")
+    pdf.setFont("Helvetica-Bold", 7)
+    pdf.drawRightString(f.largura - margem, y - 8 * mm, f"FOLHA {f.folha:02d}/{f.total:02d}")
+    # Homologação, documento sem protocolo ou com uso não autorizado: marca de "sem valor fiscal".
     desenhar_avisos(
         pdf,
-        avisos_sem_valor_fiscal("cte", dados.ambiente, dados.protocolo),
+        avisos_sem_valor_fiscal("cte", dados.ambiente, dados.protocolo, status=dados.status),
         x_inicio=ZONA_AVISO_PAISAGEM[0],
         x_fim=ZONA_AVISO_PAISAGEM[1],
         y=y,
         tamanho_maximo=8,
     )
-    y -= 9 * mm
+    y -= 10 * mm
 
     pdf.setFont("Helvetica", 6.2)
-    pdf.setFillColor(colors.HexColor("#555555"))
+    pdf.setFillColor(ROTULO)
     pdf.drawString(margem, y, "CHAVE DE ACESSO")
     pdf.setFont("Helvetica-Bold", 7)
     pdf.setFillColor(ESCURO)
     pdf.drawString(margem + 26 * mm, y, chave_em_blocos(dados.chave) or "—")
     pdf.setFont("Helvetica", 6.2)
-    pdf.setFillColor(colors.HexColor("#555555"))
+    pdf.setFillColor(ROTULO)
     pdf.drawString(margem + 150 * mm, y, "PROTOCOLO")
     pdf.setFont("Helvetica-Bold", 7)
     pdf.setFillColor(ESCURO)
@@ -341,33 +390,41 @@ def gerar_dacte(dados: DadosDacte) -> bytes:
         barra = code128.Code128(dados.chave, barHeight=7 * mm, barWidth=0.4)
         barra.drawOn(pdf, margem, y - 7 * mm)
         y -= 9 * mm
-
-    def bloco(titulo: str, linhas: list[tuple[str, str]], altura_bloco: float) -> None:
-        nonlocal y
-        pdf.setFillColor(CINZA)
-        pdf.rect(margem, y - 4.2 * mm, util, 4.6 * mm, fill=1, stroke=0)
-        pdf.setFillColor(ESCURO)
+    if f.folha > 1:
+        # Folhas adicionais repetem emitente, inscrição, CNPJ e natureza da operação.
         pdf.setFont("Helvetica-Bold", 7)
-        pdf.drawString(margem + 1.5 * mm, y - 3.1 * mm, titulo)
-        y -= 6 * mm
-        topo = y + 2 * mm
-        for rotulo, valor in linhas:
-            if not valor:
-                continue
-            pdf.setFont("Helvetica", 6)
-            pdf.setFillColor(colors.HexColor("#555555"))
-            pdf.drawString(margem + 1.5 * mm, y, rotulo)
-            pdf.setFont("Helvetica-Bold", 7.2)
-            pdf.setFillColor(ESCURO)
-            pdf.drawString(margem + 32 * mm, y, valor[:170])
-            y -= 3.5 * mm
-        pdf.setStrokeColor(LINHA)
-        pdf.rect(
-            margem, topo - altura_bloco * mm + 2 * mm, util, altura_bloco * mm, fill=0, stroke=1
-        )
-        y -= 3 * mm
+        pdf.setFillColor(ESCURO)
+        identificacao = [
+            f"EMITENTE {dados.emitente_nome}",
+            f"CNPJ/CPF {dados.emitente_documento}" if dados.emitente_documento else "",
+            f"IE {dados.emitente_ie}" if dados.emitente_ie else "",
+            f"NATUREZA DA OPERAÇÃO {dados.natureza}" if dados.natureza else "",
+        ]
+        pdf.drawString(margem, y, "   ".join(filter(None, identificacao))[:210])
+        y -= 5 * mm
+    return y
 
-    bloco(
+
+def _rodape(f: Folhas, dados: DadosDacte) -> None:
+    pdf = f.pdf
+    pdf.setFont("Helvetica", 5.8)
+    pdf.setFillColor(colors.HexColor("#666666"))
+    pdf.drawString(
+        f.margem,
+        5 * mm,
+        "Gerado localmente por open_notas_br. Leiaute [A VALIDAR] contra o MOC do CT-e; "
+        "o XML autorizado prevalece.",
+    )
+    if dados.ausentes:
+        pdf.drawString(
+            f.margem,
+            2.5 * mm,
+            f"Campos não encontrados no XML: {', '.join(dados.ausentes)}",
+        )
+
+
+def _quadros(f: Folhas, dados: DadosDacte) -> None:
+    f.bloco(
         "EMITENTE (TRANSPORTADORA)",
         [
             ("NOME/RAZÃO SOCIAL", dados.emitente_nome),
@@ -377,14 +434,23 @@ def gerar_dacte(dados: DadosDacte) -> bytes:
             ("MUNICÍPIO/UF", f"{dados.emitente_municipio_uf}  CEP {dados.emitente_cep}".strip()),
             ("TELEFONE", dados.emitente_telefone),
         ],
-        30,
     )
-    bloco(
-        "REMETENTE / DESTINATÁRIO / TOMADOR",
+    f.bloco(
+        "TIPO DO CT-e E DO SERVIÇO",
+        [("TIPO DO CT-e", dados.tipo_cte), ("TIPO DO SERVIÇO", dados.tipo_servico)],
+    )
+    f.bloco(
+        "REMETENTE / EXPEDIDOR / RECEBEDOR / DESTINATÁRIO / TOMADOR",
         [
             ("REMETENTE", dados.remetente_nome),
             ("CNPJ/CPF", dados.remetente_documento),
             ("ENDEREÇO", dados.remetente_endereco),
+            ("EXPEDIDOR", dados.expedidor_nome),
+            ("CNPJ/CPF", dados.expedidor_documento),
+            ("ENDEREÇO", dados.expedidor_endereco),
+            ("RECEBEDOR", dados.recebedor_nome),
+            ("CNPJ/CPF", dados.recebedor_documento),
+            ("ENDEREÇO", dados.recebedor_endereco),
             ("DESTINATÁRIO", dados.destinatario_nome),
             ("CNPJ/CPF", dados.destinatario_documento),
             (
@@ -395,10 +461,10 @@ def gerar_dacte(dados: DadosDacte) -> bytes:
                 "TOMADOR DO SERVIÇO",
                 dados.tomador_nome or "não informado no CT-e (o grupo toma é opcional)",
             ),
+            ("CNPJ/CPF", dados.tomador_documento),
         ],
-        32,
     )
-    bloco(
+    f.bloco(
         "CARGA E DOCUMENTO ORIGINÁRIO",
         [
             ("VALOR DA CARGA", dados.valor_carga),
@@ -410,9 +476,8 @@ def gerar_dacte(dados: DadosDacte) -> bytes:
                 ", ".join(dados.chaves_nfe) or "nenhuma chave informada no XML",
             ),
         ],
-        26,
     )
-    bloco(
+    f.bloco(
         "PRESTAÇÃO DO SERVIÇO",
         [
             ("VALOR DO SERVIÇO", dados.valor_servico),
@@ -424,33 +489,41 @@ def gerar_dacte(dados: DadosDacte) -> bytes:
                 "; ".join(f"{nome}: {valor}" for nome, valor in dados.componentes),
             ),
         ],
-        26,
     )
-    bloco(
+    f.bloco(
         "ICMS",
         [
+            ("CLASSIFICAÇÃO TRIBUTÁRIA (CST)", dados.cst_icms),
             ("BASE DE CÁLCULO", dados.base_icms),
             ("ALÍQUOTA", dados.aliquota_icms),
             ("VALOR DO ICMS", dados.valor_icms),
+            ("% RED. BC. CALC.", dados.reducao_bc_icms),
         ],
-        16,
+        recuo=48,
     )
-
-    pdf.setFont("Helvetica", 5.8)
-    pdf.setFillColor(colors.HexColor("#666666"))
-    pdf.drawString(
-        margem,
-        5 * mm,
-        "Gerado localmente por open_notas_br. Leiaute [A VALIDAR] contra o MOC do CT-e; "
-        "o XML autorizado prevalece.",
-    )
-    if dados.ausentes:
-        pdf.drawString(
-            margem,
-            2.5 * mm,
-            f"Campos não encontrados no XML: {', '.join(dados.ausentes)}",
+    # QR Code gerado do conteúdo exato de `infCTeSupl/qrCodCTe` (item 2.19.1, campo 3).
+    qr = qr_para_imagem(dados.qr_code)
+    if qr is not None:
+        f.imagem("QR CODE DE CONSULTA", qr)
+    else:
+        f.bloco(
+            "QR CODE DE CONSULTA",
+            [("QR CODE", "não presente no XML autorizado (infCTeSupl/qrCodCTe)")],
         )
 
-    pdf.showPage()
-    pdf.save()
-    return buffer.getvalue()
+
+def gerar_dacte(dados: DadosDacte) -> bytes:
+    """Gera o DACTE em PDF (A4 paisagem), com quantas folhas forem necessárias."""
+
+    def desenhar(pdf: canvas.Canvas, total: int) -> int:
+        pdf.setTitle(f"DACTE {dados.chave}")
+        folhas = Folhas(
+            pdf,
+            total=total,
+            cabecalho=lambda f: _cabecalho(f, dados),
+            rodape=lambda f: _rodape(f, dados),
+        )
+        _quadros(folhas, dados)
+        return folhas.fechar()
+
+    return duas_passadas(desenhar)

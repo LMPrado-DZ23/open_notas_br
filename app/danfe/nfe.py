@@ -45,6 +45,7 @@ class DadosNfe:
 
     chave: str = ""
     protocolo: str = ""
+    status: str = ""
     ambiente: str = ""
     emitente_nome: str = ""
     emitente_cnpj: str = ""
@@ -128,6 +129,7 @@ def extrair_nfe(xml: bytes | str) -> DadosNfe:
     dados_nfe = DadosNfe(
         chave=chave,
         protocolo=_procurar(raiz, "protNFe/infProt/nProt") or "",
+        status=_procurar(raiz, "protNFe/infProt/cStat") or "",
         ambiente=_procurar(raiz, "NFe/infNFe/ide/tpAmb") or "",
         emitente_nome=_procurar(raiz, "NFe/infNFe/emit/xNome") or "",
         emitente_cnpj=_formatar_documento(
@@ -209,7 +211,7 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
     # Homologação ou documento sem protocolo: marca de "sem valor fiscal" sob o título.
     y = desenhar_avisos(
         pdf,
-        avisos_sem_valor_fiscal("nfe", dados.ambiente, dados.protocolo),
+        avisos_sem_valor_fiscal("nfe", dados.ambiente, dados.protocolo, status=dados.status),
         x_inicio=MARGEM,
         x_fim=LARGURA - MARGEM,
         y=y,

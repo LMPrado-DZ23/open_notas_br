@@ -22,9 +22,12 @@ impresso não se passa por produção.
 from __future__ import annotations
 
 import re
+from io import BytesIO
 
+import segno
 from reportlab.lib import colors
 from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 
@@ -44,6 +47,7 @@ TEXTO_AMBIENTE_DESCONHECIDO = (
     f"SEM VALOR FISCAL {TRAVESSAO} AMBIENTE (tpAmb) NÃO IDENTIFICADO NO XML"
 )
 TEXTO_SEM_PROTOCOLO = "DOCUMENTO SEM PROTOCOLO DE AUTORIZAÇÃO DE USO"
+TEXTO_INVALIDO = f"DOCUMENTO INVÁLIDO {TRAVESSAO} SEM VALOR FISCAL"
 
 VERMELHO = colors.HexColor("#b00020")
 
@@ -52,20 +56,53 @@ VERMELHO = colors.HexColor("#b00020")
 ZONA_AVISO_PAISAGEM = (138 * mm, 232 * mm)
 
 
-def avisos_sem_valor_fiscal(documento: str, ambiente: str, protocolo: str) -> list[str]:
+#: `cStat` de uso autorizado: 100 (autorizado) e 150 (autorizado fora de prazo).
+STATUS_AUTORIZADO = frozenset({"100", "150"})
+
+#: Contingência off-line da NFC-e (`tpEmis` 9): texto em duas linhas, DANFE NFC-e 6.0, item 3.1.8.
+TIPO_EMISSAO_CONTINGENCIA_OFFLINE = "9"
+TEXTO_CONTINGENCIA = ("EMITIDA EM CONTINGÊNCIA", "Pendente de autorização")
+
+
+def em_contingencia_offline(documento: str, tipo_emissao: str, protocolo: str) -> bool:
+    """NFC-e emitida em contingência off-line e ainda sem protocolo de autorização."""
+    return (
+        documento == "nfce" and tipo_emissao == TIPO_EMISSAO_CONTINGENCIA_OFFLINE and not protocolo
+    )
+
+
+def avisos_sem_valor_fiscal(
+    documento: str,
+    ambiente: str,
+    protocolo: str,
+    *,
+    tipo_emissao: str = "",
+    status: str = "",
+) -> list[str]:
     """Linhas de aviso que o impresso precisa trazer; lista vazia só para produção autorizada.
 
     `documento` é `nfe`, `nfce`, `cte` ou `mdfe`; `ambiente` é o `tpAmb` do XML; `protocolo` é o
-    `nProt` do protocolo de autorização (vazio quando o XML não o traz).
+    `nProt` do protocolo de autorização (vazio quando o XML não o traz); `status` é o `cStat` desse
+    protocolo; `tipo_emissao` é o `tpEmis`.
+
+    * NFC-e em contingência off-line, sem protocolo: texto da contingência no lugar da marca
+      genérica de "sem protocolo" (a nota ainda vai ser transmitida).
+    * Protocolo com `cStat` diferente de autorizado (denegado, por exemplo): "DOCUMENTO INVÁLIDO,
+      travessão, SEM VALOR FISCAL", expressão que o manual da NFC-e usa para nota cancelada ou
+      denegada (mensagens 240 e 241 da consulta pública).
     """
     avisos: list[str] = []
     if ambiente == HOMOLOGACAO:
         avisos.append(TEXTO_HOMOLOGACAO[documento])
     elif ambiente != PRODUCAO:
         avisos.append(TEXTO_AMBIENTE_DESCONHECIDO)
-    if not protocolo:
+    if em_contingencia_offline(documento, tipo_emissao, protocolo):
+        avisos.extend(TEXTO_CONTINGENCIA)
+    elif not protocolo:
         prefixo = "" if avisos else f"SEM VALOR FISCAL {TRAVESSAO} "
         avisos.append(prefixo + TEXTO_SEM_PROTOCOLO)
+    elif status not in STATUS_AUTORIZADO:
+        avisos.append(f"{TEXTO_INVALIDO} (cStat {status or 'ausente'})")
     return avisos
 
 
@@ -93,6 +130,20 @@ def desenhar_avisos(
         y -= entrelinha
     pdf.setFillColor(colors.black)
     return y
+
+
+def qr_para_imagem(conteudo: str) -> ImageReader | None:
+    """QR Code em PNG na memória, a partir do **conteúdo exato** do campo do XML autorizado.
+
+    Nenhuma URL é montada aqui: o QR Code é o que o emissor gravou em `qrCode`, `qrCodCTe` ou
+    `qrCodMDFe`. Sem conteúdo, devolve `None`.
+    """
+    if not conteudo:
+        return None
+    buffer = BytesIO()
+    segno.make(conteudo, error="m").save(buffer, kind="png", scale=3, border=1)
+    buffer.seek(0)
+    return ImageReader(buffer)
 
 
 def chave_em_blocos(chave: str) -> str:
