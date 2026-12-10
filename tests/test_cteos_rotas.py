@@ -143,6 +143,32 @@ class TestGeracao:
         assert seguinte.status_code == 200, seguinte.text
         assert _chave_do_xml(seguinte.content).numero_int == 1
 
+    async def test_emitente_diferente_do_certificado_recusa_sem_consumir_numero(
+        self, cliente, ambiente_emissao
+    ) -> None:
+        """O A1 do tenant não pode assinar CT-e OS de outro CNPJ (mesma guarda do fluxo de emissão)."""
+        from app.db.models.invoice import FiscalDocument
+        from app.db.session import obter_sessionmaker
+
+        outro = {**pedido()["emitente"], "cnpj": "11444777000161"}
+        recusada = await cliente.post(
+            "/v1/transportes/cte-os",
+            json=_sem_identidade(emitente=outro),
+            headers=ambiente_emissao["cabecalho"],
+        )
+        assert recusada.status_code == 422, recusada.text
+        assert recusada.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert "certificado ativo não pertence ao CNPJ do emitente" in recusada.json()["detail"]
+
+        async with obter_sessionmaker()() as sessao:
+            assert await sessao.scalar(select(FiscalDocument.id)) is None
+
+        seguinte = await cliente.post(
+            "/v1/transportes/cte-os", json=_sem_identidade(), headers=ambiente_emissao["cabecalho"]
+        )
+        assert seguinte.status_code == 200, seguinte.text
+        assert _chave_do_xml(seguinte.content).numero_int == 1
+
     async def test_numeracao_concorrente_sem_duplicidade(self, cliente, ambiente_emissao) -> None:
         respostas = await asyncio.gather(
             *(
