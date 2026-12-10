@@ -102,15 +102,16 @@ class TestTransportesRecusas:
         """XML que o XSD oficial recusa sai como 422 (erro do cliente), não 500."""
         tenant = await tenant_que_pode_emitir(cliente, "cte-uf-invalida")
         payload = cte_base()
-        payload["emitente"]["uf"] = "XX"
-        payload["destinatario"]["uf"] = "XX"
+        # A borda aceita até 120 caracteres em `produto`; o XSD limita `proPred` a 60. Com UF inválida, como
+        # antes, a recusa agora vem do QR Code (UF sem URL na fonte oficial), não do schema.
+        payload["produto"] = "P" * 61
 
         resposta = await cliente.post(
             "/v1/transportes/cte", json=payload, headers=cabecalho(tenant)
         )
 
         assert resposta.status_code == 422, resposta.text
-        assert "CT-e" in resposta.json()["detail"]
+        assert "leiaute do CT-e" in resposta.json()["detail"]
 
     async def test_mdfe_recusado_pelo_schema_e_422(self, cliente) -> None:
         tenant = await tenant_que_pode_emitir(cliente, "mdfe-uf-invalida")
