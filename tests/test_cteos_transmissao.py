@@ -10,6 +10,7 @@ import base64
 import gzip
 
 import pytest
+from app.core import recepcao_compactada
 from app.cteos import transmissao as tx
 from app.cteos.autorizacao import interpretar_retorno
 from app.nfe.soap import NS_SOAP12
@@ -46,10 +47,12 @@ class TestParametrosDoMOC:
         assert tx.SOAP_VERSAO == "1.2"
 
     def test_compactacao_gzip_base64_e_reversivel(self) -> None:
-        assert gzip.decompress(base64.b64decode(tx.compactar(ASSINADO))) == ASSINADO
+        assert (
+            gzip.decompress(base64.b64decode(recepcao_compactada.compactar(ASSINADO))) == ASSINADO
+        )
 
     def test_compactacao_e_reprodutivel(self) -> None:
-        assert tx.compactar(ASSINADO) == tx.compactar(ASSINADO)
+        assert recepcao_compactada.compactar(ASSINADO) == recepcao_compactada.compactar(ASSINADO)
 
 
 class TestEnvio:

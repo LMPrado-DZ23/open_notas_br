@@ -54,7 +54,7 @@ from app.mdfe import autorizacao as mdfe_autorizacao
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
 from app.mdfe.transmissao import enviar as enviar_mdfe
-from app.nfe.transporte import ClienteSefaz, ErroTransporte, RespostaSefaz, TransporteSOAP
+from app.nfe.transporte import ErroTransporte, RespostaSefaz, TransporteSOAP
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
 
@@ -367,9 +367,7 @@ async def emitir_cte(
         ambiente=_ambiente(pedido.ambiente),
         assinar=gerar_cte,
         para_dominio=pedido.para_dominio(),
-        transmitir=lambda assinado, url: enviar_cte(
-            ClienteSefaz(transporte), url=url, cte_assinado=assinado
-        ),
+        transmitir=lambda assinado, url: enviar_cte(transporte, url=url, cte_assinado=assinado),
         interpretar=cte_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.procnfe(assinado),
         validar_proc=cte_autorizacao.validar_proc,
@@ -400,9 +398,7 @@ async def emitir_mdfe(
         ambiente=_ambiente(pedido.ambiente),
         assinar=gerar_mdfe,
         para_dominio=pedido.para_dominio(),
-        transmitir=lambda assinado, url: enviar_mdfe(
-            ClienteSefaz(transporte), url=url, mdfe_assinado=assinado
-        ),
+        transmitir=lambda assinado, url: enviar_mdfe(transporte, url=url, mdfe_assinado=assinado),
         interpretar=mdfe_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.proc(assinado),
         validar_proc=mdfe_autorizacao.validar_proc,
