@@ -618,6 +618,104 @@ async def test_reconsulta_com_protocolo_de_outro_ambiente_fica_incerta(
     assert resposta.json()["estado"] == "situacao_incerta"
 
 
+def _consulta_nao_consta(corpo_enviado: bytes) -> bytes:
+    chave = etree.fromstring(corpo_enviado).findtext(f".//{{{NS}}}chNFe")
+    return (
+        b'<?xml version="1.0" encoding="utf-8"?>'
+        b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+        + (
+            f'<retConsSitNFe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
+            "<cStat>217</cStat><xMotivo>NF-e nao consta na base de dados da SEFAZ</xMotivo>"
+            f"<cUF>52</cUF><dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto><chNFe>{chave}</chNFe>"
+            "</retConsSitNFe>"
+        ).encode()
+        + b"</soap:Body></soap:Envelope>"
+    )
+
+
+async def _consulta_cadastrada(sessao_db) -> None:
+    sessao_db.add(
+        WebserviceSefaz(
+            uf="GO",
+            ambiente="2",
+            servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+            url="https://homologacao.sefaz.invalida/nfe/consulta",
+            versao_soap="1.2",
+            versao_layout="4.00",
+            fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+        )
+    )
+    await sessao_db.commit()
+
+
+async def test_reconsulta_durante_a_emissao_nao_libera_a_referencia(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """Corrida real: a reconsulta chega enquanto a emissão original ainda espera a SEFAZ.
+
+    A emissão grava `processando` e faz commit antes da rede; a consulta responde 217 porque o lote ainda
+    não chegou. Esse 217 não prova nada: o estado fica `processando`, a substituição é recusada e, quando
+    a emissão volta, o documento é autorizado. Sem a correção, a referência virava `erro_envio` e uma
+    segunda nota podia ser emitida para a mesma venda.
+    """
+    await _consulta_cadastrada(sessao_db)
+    cab = tenant_pronto["cabecalho"]
+    corpo = pedido(ambiente="homologacao")
+    rota = f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar"
+    no_meio: dict[str, object] = {}
+
+    async def sefaz(*, url, corpo: bytes, timeout_s):
+        if b"consSitNFe" in corpo:
+            return _consulta_nao_consta(corpo)
+        reconsulta = await cliente.post(rota, headers=cab)
+        no_meio["reconsulta"] = reconsulta.json()
+        substituta = pedido(ambiente="homologacao", substitui_referencia=corpo_pedido["referencia"])
+        no_meio["substituta"] = await _emitir(cliente, tenant_pronto, substituta)
+        return _resposta_homologacao(corpo)
+
+    corpo_pedido = corpo
+    transporte_falso["impl"] = sefaz
+    resposta = await _emitir(cliente, tenant_pronto, corpo)
+
+    assert no_meio["reconsulta"]["estado"] == "processando"
+    assert no_meio["reconsulta"]["rejeicao"] is None
+    substituta = no_meio["substituta"]
+    assert substituta.status_code == 409
+    assert substituta.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
+    assert resposta.status_code == 201 and resposta.json()["estado"] == "autorizado"
+
+
+async def test_reconsulta_217_de_emissao_abandonada_libera_a_referencia(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """`processando` parado além do teto: a emissão morreu sem gravar desfecho e o 217 vale."""
+    await _consulta_cadastrada(sessao_db)
+    transporte_falso["resposta"] = retorno_nfe(
+        "<cStat>103</cStat><xMotivo>Lote recebido</xMotivo><infRec><nRec>521</nRec></infRec>"
+    )
+    corpo, doc = await _emitido(cliente, tenant_pronto, ambiente="homologacao")
+    assert doc["estado"] == "processando"
+
+    async def nao_consta(*, url, corpo: bytes, timeout_s):
+        return _consulta_nao_consta(corpo)
+
+    transporte_falso["impl"] = nao_consta
+    cab = tenant_pronto["cabecalho"]
+    rota = f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar"
+    recente = (await cliente.post(rota, headers=cab)).json()
+    assert recente["estado"] == "processando" and recente["rejeicao"] is None
+
+    await sessao_db.execute(
+        update(DocumentoV2)
+        .where(DocumentoV2.referencia == corpo["referencia"])
+        .values(updated_at=datetime.now(UTC) - timedelta(minutes=11))
+    )
+    await sessao_db.commit()
+    antiga = (await cliente.post(rota, headers=cab)).json()
+    assert antiga["estado"] == "erro_envio"
+    assert antiga["rejeicao"]["cStat"] == "217"
+
+
 # ------------------------------------------------------------------ eventos (ONB-040/041/052)
 
 
@@ -713,6 +811,69 @@ async def test_evento_sem_texto_obrigatorio(cliente, tenant_pronto):
     corpo, _ = await _emitido(cliente, tenant_pronto)
     resposta, _ = await _evento(cliente, tenant_pronto, corpo["referencia"], dados={})
     assert resposta.status_code == 422 and resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+
+
+@pytest.mark.parametrize(
+    ("tipo", "dados", "limites"),
+    [
+        ("cancelamento", {"justificativa": "abc"}, "15 a 255"),
+        ("cancelamento", {"justificativa": "x" * 256}, "15 a 255"),
+        ("cancelamento", {"justificativa": "   curta demais    "}, "15 a 255"),
+        ("carta_correcao", {"correcao": "abc"}, "15 a 1000"),
+        ("carta_correcao", {"correcao": "x" * 1001}, "15 a 1000"),
+    ],
+)
+async def test_texto_do_evento_fora_do_leiaute_e_422_sem_gravar_nada(
+    cliente, tenant_pronto, tipo, dados, limites
+):
+    """Texto inválido é recusado antes de gravar o registro de idempotência: nada fica incerto."""
+    corpo, _ = await _emitido(cliente, tenant_pronto)
+    ref = corpo["referencia"]
+    resposta, pedido_evento = await _evento(cliente, tenant_pronto, ref, tipo=tipo, dados=dados)
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+    assert limites in resposta.json()["detail"]
+    # A mesma idempotência, agora com texto válido, segue o caminho normal (nada ficou preso).
+    campo = next(iter(dados))
+    valido = {campo: "Texto valido com mais de quinze caracteres"}
+    repetido, _ = await _evento(
+        cliente,
+        tenant_pronto,
+        ref,
+        tipo=tipo,
+        idempotencia=pedido_evento["idempotencia"],
+        dados=valido,
+    )
+    assert repetido.status_code == 201, repetido.text
+    assert repetido.json()["estado"] == "registrado"
+    lista = await cliente.get(
+        f"/v2/nfe/documentos/{ref}/eventos", headers=tenant_pronto["cabecalho"]
+    )
+    assert [e["estado"] for e in lista.json()] == ["registrado"]
+
+
+async def test_evento_recusado_na_validacao_local_nao_fica_incerto(
+    cliente, tenant_pronto, monkeypatch
+):
+    """Defesa em profundidade: se a montagem do evento falhar na validação local, nada saiu."""
+    from app.nfe import evento_servico
+    from app.nfe.validacao import ErroValidacaoNFe
+
+    corpo, _ = await _emitido(cliente, tenant_pronto)
+    original = evento_servico.registrar
+
+    async def recusa(*args, **kwargs):
+        raise ErroValidacaoNFe("CNPJ do autor do evento inválido")
+
+    monkeypatch.setattr(evento_servico, "registrar", recusa)
+    resposta, pedido_evento = await _evento(cliente, tenant_pronto, corpo["referencia"])
+    assert resposta.status_code == 422 and resposta.json()["codigo"] == "REGRA_LEIAUTE"
+
+    monkeypatch.setattr(evento_servico, "registrar", original)
+    repetido, _ = await _evento(
+        cliente, tenant_pronto, corpo["referencia"], idempotencia=pedido_evento["idempotencia"]
+    )
+    assert repetido.status_code == 201 and repetido.json()["estado"] == "registrado"
 
 
 async def test_cancelamento_fora_do_prazo(cliente, tenant_pronto, sessao_db):

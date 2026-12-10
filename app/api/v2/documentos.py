@@ -25,7 +25,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Response
@@ -54,6 +54,7 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
+from app.nfe import evento as eventos_nfe
 from app.nfe import evento_servico
 from app.nfe import servico as emissao
 from app.nfe.base import NotaFiscal
@@ -76,6 +77,11 @@ SUBSTITUIVEIS = frozenset({"rejeitado", "erro_envio"})
 COM_XML = frozenset({"autorizado", "cancelado"})
 #: Estados que ainda pedem veredito da autoridade (ONB-021, linha `situacao_incerta`).
 A_RECONSULTAR = frozenset({"processando", "situacao_incerta"})
+#: Por quanto tempo um documento em `processando` ainda pode ter a emissão original em andamento. A
+#: emissão grava `processando` e faz commit antes de ir à rede; enquanto ela não termina, um 217 ("não
+#: consta") da consulta não prova que nada vai chegar à autoridade. O teto cobre com folga o envio (30 s
+#: por tentativa, com as novas tentativas do `executar`); passado dele, a emissão morreu sem gravar desfecho.
+EMISSAO_ATIVA_MAXIMA = timedelta(minutes=10)
 NS_EVENTO = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4"
 
 
@@ -392,6 +398,8 @@ async def emitir_documento(
 
     convertido = converter(pedido, modelo_codigo=str(cfg.codigo))
     if pedido.substitui_referencia is not None:
+        # Trava também a referência anterior: uma reconsulta dela não muda o estado no meio da checagem.
+        await travar(db, tenant.id, f"v2:{modelo}:{pedido.substitui_referencia}")
         anterior = await _registro(db, tenant, modelo, pedido.substitui_referencia)
         if anterior is None:
             raise ErroDeCliente(
@@ -539,6 +547,17 @@ async def consultar_documento(
     return _saida(registro, await _documento(db, registro))
 
 
+def _emissao_pode_estar_ativa(registro: DocumentoV2) -> bool:
+    """`processando` recente: a emissão original pode ainda estar enviando o lote.
+
+    `situacao_incerta` só é gravado pela própria emissão depois que o envio falhou, então ali ela já
+    terminou. `processando` é gravado antes da rede e só muda quando a emissão grava o desfecho.
+    """
+    if registro.estado != "processando":
+        return False
+    return datetime.now(UTC) - registro.updated_at < EMISSAO_ATIVA_MAXIMA
+
+
 @router.post(
     "/{modelo}/documentos/{referencia}/reconsultar",
     response_model=DocumentoV2Out,
@@ -552,6 +571,9 @@ async def reconsultar_documento(
     transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
 ) -> DocumentoV2Out:
     cfg = _modelo_com_motor(modelo)
+    # Mesma trava da emissão e da substituição: a troca para `erro_envio` e a checagem de
+    # `substitui_referencia` não se cruzam.
+    await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
     registro = await _registro_obrigatorio(db, tenant, modelo, referencia)
     documento = await _documento(db, registro)
     if (
@@ -601,8 +623,10 @@ async def reconsultar_documento(
             else "situacao_incerta"
         )
         registro.rejeicao = None
-    elif resultado.cstat == "217":
-        # "Não consta": nada chegou à autoridade. A tentativa terminou sem nota e pode ser substituída.
+    elif resultado.cstat == "217" and not _emissao_pode_estar_ativa(registro):
+        # "Não consta" depois que a emissão original terminou: nada chegou à autoridade. A tentativa
+        # terminou sem nota e pode ser substituída. Com a emissão ainda em andamento o 217 não prova nada
+        # (o lote pode estar a caminho), e o estado fica como está.
         registro.estado = "erro_envio"
         registro.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
     if registro.estado != anterior:
@@ -684,10 +708,37 @@ async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool)
 
 
 def _texto_do_evento(tipo: str, dados: dict[str, str]) -> str:
-    campo = "justificativa" if tipo == "cancelamento" else "correcao"
+    """Texto do evento conferido com os limites do leiaute antes de gravar qualquer registro."""
+    if tipo == "cancelamento":
+        campo, minimo, maximo, regra = (
+            "justificativa",
+            eventos_nfe.MIN_JUSTIFICATIVA,
+            eventos_nfe.MAX_JUSTIFICATIVA,
+            "xJust, MOC §4.9.1",
+        )
+    else:
+        campo, minimo, maximo, regra = (
+            "correcao",
+            eventos_nfe.MIN_CORRECAO,
+            eventos_nfe.MAX_CORRECAO,
+            "xCorrecao, MOC §4.10.1",
+        )
     texto = dados.get(campo)
     if not texto:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=f"`dados.{campo}` é obrigatório")
+    tamanho = len(texto.strip())
+    if not minimo <= tamanho <= maximo:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"`dados.{campo}` precisa ter {minimo} a {maximo} caracteres; recebido {tamanho}",
+            detalhes=[
+                {
+                    "campo": f"dados.{campo}",
+                    "regra": f"{minimo} a {maximo} caracteres ({regra})",
+                    "recebido": tamanho,
+                }
+            ],
+        )
     return texto
 
 
@@ -809,6 +860,16 @@ async def pedir_evento(
         await _avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
         await db.commit()
         return await _saida_evento(db, evento, ja_existia=False)
+    except ErroValidacaoNFe as exc:
+        # O evento montado não passou na validação local: nada saiu. O registro some, como no circuito
+        # aberto, para a mesma `idempotencia` não ficar presa num estado incerto que nunca se resolve.
+        await db.delete(evento)
+        await db.commit()
+        raise ErroDeCliente(
+            CodigoErro.REGRA_LEIAUTE,
+            detalhe=str(exc),
+            detalhes=[{"regra": "leiaute do evento", "recebido": str(exc)[:500]}],
+        ) from exc
     except CircuitoAberto as exc:
         # Nada saiu: o pedido de evento some e a mesma `idempotencia` pode ser repetida depois.
         await db.delete(evento)
