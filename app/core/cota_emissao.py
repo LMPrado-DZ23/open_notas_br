@@ -17,7 +17,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.core.ratelimit import ArmazenamentoContagem, ArmazenamentoMemoria, Limitador
+from app.core.ratelimit import (
+    ArmazenamentoContagem,
+    ArmazenamentoMemoria,
+    ArmazenamentoRedis,
+    Limitador,
+)
 
 #: Padrão: 120 emissões por minuto por tenant. Justificativa acima; ajustável por ambiente.
 LIMITE_EMISSAO_POR_MINUTO = 120
@@ -73,8 +78,10 @@ class EmissaoCota:
         raise CotaDeEmissaoExcedida(max(1, resultado.retry_after_s))
 
 
-#: Instância do processo. Redis entra por `padrao(armazenamento=...)` quando a F13 ligar o storage distribuído.
-COTA_PADRAO = EmissaoCota.padrao()
+#: Instância do processo, com contagem **no Redis**: a cota vale para o conjunto de réplicas da API, não por
+#: processo (em memória, N réplicas multiplicavam o limite documentado por N). Redis fora do ar não libera a
+#: emissão: o `Limitador` com `falha_fechada=True` recusa com 503 `LIMITADOR_INDISPONIVEL`.
+COTA_PADRAO = EmissaoCota.padrao(armazenamento=ArmazenamentoRedis())
 
 
 __all__ = [

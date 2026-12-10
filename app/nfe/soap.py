@@ -30,6 +30,25 @@ class ErroSOAP(Exception):
     """Envelope malformado ou resposta sem corpo reconhecível."""
 
 
+def _ler_resposta(resposta: bytes) -> etree._Element:
+    """Lê a resposta do autorizador sem DTD, sem entidade e sem rede (ADR-005).
+
+    O intérprete de cada serviço recusa `DOCTYPE` quando recebe bytes, mas o caminho de produção entrega a
+    ele o **elemento** já desmontado daqui. Se o envelope fosse lido com o parser padrão do lxml, a
+    entidade interna seria expandida antes de qualquer checagem — e um autorizador hostil (ou um
+    intermediário) poderia fabricar `cStat`, protocolo ou motivo pelo DTD. A recusa fica na porta.
+    """
+    if b"<!DOCTYPE" in resposta.upper():
+        raise ErroSOAP("resposta com DOCTYPE: recusada (ADR-005)")
+    parser = etree.XMLParser(
+        resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False
+    )
+    try:
+        return etree.fromstring(resposta, parser)
+    except etree.XMLSyntaxError as exc:
+        raise ErroSOAP(f"resposta não é XML: {exc}") from exc
+
+
 def envelopar(
     xml_fiscal: bytes,
     *,
@@ -86,10 +105,7 @@ def desenvelopar(resposta: bytes) -> etree._Element:
     A validação contra o schema do serviço é responsabilidade de quem chamou, porque o
     schema depende de qual operação foi feita.
     """
-    try:
-        raiz = etree.fromstring(resposta)
-    except etree.XMLSyntaxError as exc:
-        raise ErroSOAP(f"resposta não é XML: {exc}") from exc
+    raiz = _ler_resposta(resposta)
 
     # A resposta pode vir em SOAP 1.2 (GO, endpoints `.svc`) ou 1.1 (SVRS/SEFAZ-SP, `.asmx`).
     # Procurar só em 1.2 fazia a resposta do SVRS falhar com "não é XML".
@@ -122,8 +138,9 @@ def extrair_falha(resposta: bytes) -> dict[str, str] | None:
     Fault", e **não** "deu certo" — quem chama precisa olhar o conteúdo do Body.
     """
     try:
-        raiz = etree.fromstring(resposta)
-    except etree.XMLSyntaxError:
+        raiz = _ler_resposta(resposta)
+    except ErroSOAP:
+        # Não é Fault legível — inclusive quando traz DOCTYPE: o `desenvelopar` recusa em seguida.
         return None
 
     # SOAP 1.2 (autorizadores estaduais) e SOAP 1.1 (SVRS/SP em `.asmx`). Procurar só no

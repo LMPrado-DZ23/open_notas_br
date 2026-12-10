@@ -1,0 +1,344 @@
+"""Cenário de ataque entre tenants, compartilhado pelos testes de segurança (E9).
+
+O tenant A tem recursos reais de cada tipo que uma rota `/v1` identifica (emissão, certificado,
+apuração, lote, laudo, credencial municipal, NF-e, NFC-e e as filas dela, CT-e). O tenant B tem chave de
+escopo completo, certificado ativo e endpoints SEFAZ configurados — para que uma recusa venha do vínculo
+do recurso, e não de pré-condição faltando. Nenhuma chamada sai para a rede: toda dependência
+`obter_transporte*` das rotas vira dublê.
+
+`CASOS` é o registro rota -> como atacar; o inventário em `test_seguranca_bola.py` garante que toda
+rota com identificador está nele (ou classificada como pública/plataforma).
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+import pytest
+from app.db.models.enums import (
+    AmbienteFiscal,
+    StatusCancelamentoNfce,
+    StatusConsultaReciboNfce,
+    StatusRegularizacao,
+    TipoDocumento,
+)
+from app.db.models.invoice import FiscalDocument
+from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
+from app.db.models.nfce_cancelamento import NfceCancelamento
+from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
+from app.db.models.nfce_regularizacao import NfceRegularizacao
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+
+from notasbr.chave import montar_chave
+from tests.nfe_comum import retorno_nfe, tenant_com_escopo
+from tests.test_apuracao import COMPETENCIA, preparar
+from tests.test_fase2_certificado import SENHA, gerar_pfx
+from tests.test_lotes import csv_de
+
+CNPJ = "11222333000181"
+
+
+def _chave(modelo: str, numero: int) -> str:
+    return montar_chave(
+        c_uf="52",
+        aamm="2612",
+        cnpj=CNPJ,
+        modelo=modelo,
+        serie="1",
+        numero=str(numero),
+        tp_emis="1",
+        c_nf=f"{numero:08d}",
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Caso:
+    """Ataque de B contra o recurso `recurso` de A.
+
+    `espera_404`: a rota resolve o recurso no banco do tenant; recurso alheio e inexistente dão 404.
+    Quando falso, a rota não busca recurso local pelo identificador (consulta ao autorizador,
+    manifestação do destinatário, recibo do lote): o que se exige é a equivalência e o banco de A
+    intocado.
+    """
+
+    recurso: str
+    espera_404: bool = True
+    json: dict[str, Any] | None = None
+    params: dict[str, str] = field(default_factory=dict)
+    #: Nome do parâmetro de query que leva o identificador (rotas sem parâmetro de caminho).
+    na_query: str | None = None
+
+
+_JUSTIFICATIVA = "Cliente desistiu da compra antes da entrega"
+_SIMULADO = {"cstat": "135", "motivo": "retorno sintetico"}
+
+CASOS: dict[str, Caso] = {
+    # NFS-e (emissões)
+    "GET /v1/emissoes/{invoice_id}": Caso("invoice"),
+    "POST /v1/emissoes/{invoice_id}/reconciliar": Caso("invoice"),
+    "GET /v1/emissoes/{invoice_id}/danfse": Caso("invoice"),
+    "GET /v1/emissoes/{invoice_id}/representacao": Caso("invoice"),
+    "POST /v1/emissoes/{invoice_id}/cancelamento": Caso(
+        "invoice", json={"c_motivo": "1", "x_motivo": "Cliente desistiu do servico contratado"}
+    ),
+    "POST /v1/emissoes/{invoice_id}/eventos": Caso(
+        "invoice", json={"codigo": "202201", "campos": {}}
+    ),
+    # Certificados
+    "POST /v1/me/certificados/{certificado_id}/ativar": Caso("certificado"),
+    "DELETE /v1/me/certificados/{certificado_id}": Caso("certificado"),
+    "GET /v1/me/certificados/{certificado_id}/usos": Caso("certificado"),
+    # Credencial municipal: o identificador é o município, a credencial é do tenant.
+    "DELETE /v1/credenciais-municipais/{codigo_ibge}": Caso("credencial"),
+    # Apuração, lote, laudo
+    "GET /v1/apuracoes/{apuracao_id}": Caso("apuracao"),
+    "POST /v1/apuracoes/{apuracao_id}/guia": Caso("apuracao"),
+    "GET /v1/lotes/{lote_id}": Caso("lote"),
+    "GET /v1/tax/audit/{registro_id}": Caso("laudo"),
+    "GET /v1/tax/audit/{registro_id}/integridade": Caso("laudo"),
+    "GET /v1/tax/audit": Caso("trace", espera_404=False, na_query="trace_id"),
+    # NF-e
+    "GET /v1/nfe/{chave}/situacao": Caso("nfe", espera_404=False, params={"uf": "GO"}),
+    "POST /v1/nfe/{chave}/reconciliar": Caso("nfe", params={"uf": "GO"}),
+    "GET /v1/nfe/{chave}/danfe": Caso("nfe"),
+    "POST /v1/nfe/{chave}/manifestar": Caso("nfe", espera_404=False, json={"tipo": "210210"}),
+    "GET /v1/nfe/{chave}/manifestacoes": Caso("nfe", espera_404=False),
+    "POST /v1/nfe/{chave}/eventos-rtc": Caso(
+        "nfe", espera_404=False, json={"tipo": "112110", "ind_quitacao": "1"}
+    ),
+    "GET /v1/nfe/{chave}/eventos-rtc": Caso("nfe", espera_404=False),
+    "POST /v1/nfe/{chave}/cancelar": Caso("nfe", json={"justificativa": _JUSTIFICATIVA}),
+    "POST /v1/nfe/{chave}/carta-correcao": Caso(
+        "nfe", json={"correcao": "Corrigir o endereco de entrega para Rua B, 200"}
+    ),
+    "POST /v1/nfe/recibos/{recibo}": Caso("recibo", espera_404=False, params={"uf": "GO"}),
+    # NFC-e
+    "POST /v1/nfce/{chave}/regularizacao": Caso("nfce", params={"uf": "GO"}),
+    "GET /v1/nfce/{chave}/regularizacao": Caso("nfce"),
+    "POST /v1/nfce/{chave}/regularizacao/simular": Caso("nfce", json=_SIMULADO),
+    "POST /v1/nfce/{chave}/cancelamento": Caso("nfce", json={"justificativa": _JUSTIFICATIVA}),
+    "GET /v1/nfce/{chave}/cancelamento": Caso("nfce"),
+    "POST /v1/nfce/{chave}/cancelamento/preparar": Caso("nfce"),
+    "POST /v1/nfce/{chave}/cancelamento/simular": Caso("nfce", json=_SIMULADO),
+    "POST /v1/nfce/{chave}/recibo": Caso("nfce", json={"recibo": "521234567890123"}),
+    "GET /v1/nfce/{chave}/recibo": Caso("nfce"),
+    "POST /v1/nfce/{chave}/recibo/simular": Caso("nfce", json=_SIMULADO),
+    "GET /v1/nfce/{chave}/situacao": Caso("nfce", espera_404=False, params={"uf": "GO"}),
+    "POST /v1/nfce/{chave}/reconciliar": Caso("nfce", params={"uf": "GO"}),
+    # CT-e
+    "POST /v1/transportes/cte/{chave}/cancelar": Caso(
+        "cte", json={"justificativa": _JUSTIFICATIVA}
+    ),
+    "POST /v1/transportes/cte/{chave}/carta-correcao": Caso(
+        "cte",
+        json={"correcoes": [{"grupo": "ide", "campo": "natOp", "valor": "PRESTACAO DE SERVICO"}]},
+    ),
+    "GET /v1/transportes/consulta": Caso(
+        "cte",
+        espera_404=False,
+        na_query="chave",
+        params={"documento": "cte", "uf": "GO", "ambiente": "2"},
+    ),
+}
+
+
+class _Duble:
+    """Transporte SOAP sem rede: toda chamada recebe a mesma resposta, para A e para B."""
+
+    async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        return retorno_nfe("<cStat>999</cStat><xMotivo>sonda</xMotivo>")
+
+
+def _sobrescrever_transportes(app) -> None:
+    """Toda dependência `obter_transporte*` das rotas v1 vira dublê: nenhum teste sai para a rede."""
+    import importlib
+    import pkgutil
+
+    import app.api.v1 as pacote
+
+    for info in pkgutil.iter_modules(pacote.__path__):
+        modulo = importlib.import_module(f"app.api.v1.{info.name}")
+        for nome in dir(modulo):
+            if nome.startswith("obter_transporte"):
+                app.dependency_overrides[getattr(modulo, nome)] = lambda: _Duble()
+
+
+def _documento(tenant_id: uuid.UUID, tipo: TipoDocumento, chave: str) -> FiscalDocument:
+    return FiscalDocument(
+        tenant_id=tenant_id,
+        tipo_documento=tipo,
+        ambiente=AmbienteFiscal.HOMOLOGACAO,
+        chave=chave,
+        numero="1",
+        serie="1",
+        recibo="521234567890123",
+        codigo_status="100",
+        protocolo="135260000000001",
+        xml_assinado="<NFe/>",
+        xml_autorizado="<nfeProc/>",
+    )
+
+
+@pytest.fixture
+async def cenario(cliente, app_teste, sessao_db):
+    from app.core.resiliencia import registro_padrao
+
+    # Circuito por UF é estado de processo: sem zerar, a falha de um teste abre o circuito e o
+    # seguinte nem chega ao autorizador.
+    registro_padrao.resetar()
+    _sobrescrever_transportes(app_teste)
+    for modelo in ("55", "65", "57", "58"):
+        for servico in ServicoSefaz:
+            sessao_db.add(
+                WebserviceSefaz(
+                    uf="GO",
+                    ambiente="2",
+                    modelo=modelo,
+                    servico=servico,
+                    url="https://homologacao.sefaz.invalida/ws",
+                    versao_soap="1.2",
+                    versao_layout="4.00",
+                    fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+                )
+            )
+    sessao_db.add(
+        MunicipioNFSe(
+            codigo_ibge="5200258",
+            nome="Aguas Lindas de Goias",
+            uf="GO",
+            provedor=ProvedorNFSe.NACIONAL_REST,
+            fonte_url="https://servicodados.ibge.gov.br/api/v1/localidades/municipios",
+        )
+    )
+    await sessao_db.commit()
+
+    a = await tenant_com_escopo(cliente)
+    b = await tenant_com_escopo(cliente)
+    cab_a, cab_b = a["cabecalho"], b["cabecalho"]
+    await preparar(cliente, {"api_key": cab_a["X-API-Key"]})
+    for cab in (cab_b,):
+        enviado = await cliente.post(
+            "/v1/me/certificados",
+            files={"arquivo": ("c.pfx", gerar_pfx(), "application/x-pkcs12")},
+            data={"senha": SENHA.decode(), "apelido": "a1"},
+            headers=cab,
+        )
+        assert enviado.status_code == 201, enviado.text
+
+    emitida = await cliente.post(
+        "/v1/emissoes",
+        json={
+            "idempotency_key": "bola-0001",
+            "valor": "10.00",
+            "descricao": "Servico de teste",
+            "competencia": COMPETENCIA,
+        },
+        headers=cab_a,
+    )
+    assert emitida.status_code == 201, emitida.text
+    invoice_id = emitida.json()["invoice_id"]
+
+    certificados = await cliente.get("/v1/me/certificados", headers=cab_a)
+    certificado_id = certificados.json()[0]["id"]
+
+    apuracao = await cliente.post(
+        "/v1/apuracoes", json={"competencia": COMPETENCIA, "provedor": "man"}, headers=cab_a
+    )
+    assert apuracao.status_code == 200, apuracao.text
+
+    lote = await cliente.post(
+        "/v1/lotes",
+        files={"arquivo": ("l.csv", csv_de("bola-lote-001,10.00,Servico,,,"), "text/csv")},
+        headers=cab_a,
+    )
+    assert lote.status_code == 200, lote.text
+
+    laudos = await cliente.get("/v1/tax/audit", params={"trace_id": invoice_id}, headers=cab_a)
+    assert laudos.status_code == 200, laudos.text
+    assert laudos.json()["itens"], "a emissão de A precisa ter laudo para o ataque valer"
+
+    credencial = await cliente.post(
+        "/v1/credenciais-municipais",
+        json={"codigo_ibge": "5200258", "inscricao_municipal": "12345", "usuario_ws": "u"},
+        headers=cab_a,
+    )
+    assert credencial.status_code == 201, credencial.text
+
+    tenant_a = uuid.UUID(a["tenant"]["id"])
+    chave_nfe, chave_nfce, chave_cte = _chave("55", 1), _chave("65", 2), _chave("57", 3)
+    nfce = _documento(tenant_a, TipoDocumento.NFCE, chave_nfce)
+    sessao_db.add_all(
+        [
+            _documento(tenant_a, TipoDocumento.NFE, chave_nfe),
+            nfce,
+            _documento(tenant_a, TipoDocumento.CTE, chave_cte),
+        ]
+    )
+    await sessao_db.flush()
+    sessao_db.add_all(
+        [
+            NfceRegularizacao(
+                tenant_id=tenant_a,
+                fiscal_document_id=nfce.id,
+                chave=chave_nfce,
+                uf="GO",
+                ambiente=AmbienteFiscal.HOMOLOGACAO,
+                status=StatusRegularizacao.PENDENTE,
+            ),
+            NfceCancelamento(
+                tenant_id=tenant_a,
+                fiscal_document_id=nfce.id,
+                chave=chave_nfce,
+                justificativa=_JUSTIFICATIVA,
+                solicitado_por="a",
+                origem="api_key",
+                ambiente=AmbienteFiscal.HOMOLOGACAO,
+                status=StatusCancelamentoNfce.PENDENTE,
+            ),
+            NfceConsultaRecibo(
+                tenant_id=tenant_a,
+                fiscal_document_id=nfce.id,
+                chave=chave_nfce,
+                recibo="521234567890123",
+                status=StatusConsultaReciboNfce.PENDENTE,
+            ),
+        ]
+    )
+    await sessao_db.commit()
+
+    yield {
+        "tenant_a": tenant_a,
+        "cab_a": cab_a,
+        "cab_b": cab_b,
+        #: recurso -> (identificador de A, identificador que não existe em lugar nenhum)
+        "ids": {
+            "invoice": (invoice_id, str(uuid.uuid4())),
+            "certificado": (certificado_id, str(uuid.uuid4())),
+            "credencial": ("5200258", "3550308"),
+            "apuracao": (apuracao.json()["id"], str(uuid.uuid4())),
+            "lote": (lote.json()["id"], str(uuid.uuid4())),
+            "laudo": (laudos.json()["itens"][0]["id"], str(uuid.uuid4())),
+            "trace": (invoice_id, str(uuid.uuid4())),
+            "nfe": (chave_nfe, _chave("55", 91)),
+            "nfce": (chave_nfce, _chave("65", 92)),
+            "cte": (chave_cte, _chave("57", 93)),
+            "recibo": ("521234567890123", "529999999999999"),
+        },
+    }
+    registro_padrao.resetar()
+
+
+async def _chamar(cliente, rota: str, caso: Caso, ident: str, cabecalho: dict[str, str]):
+    metodo, molde = rota.split(" ", 1)
+    params = dict(caso.params)
+    if caso.na_query:
+        params[caso.na_query] = ident
+        caminho = molde
+    else:
+        caminho = re.sub(r"\{[^}]+\}", ident, molde)
+    return await cliente.request(
+        metodo, caminho, json=caso.json, params=params or None, headers=cabecalho
+    )
