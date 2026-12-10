@@ -710,8 +710,9 @@ _CELULAS_NFE = (
         "NF-e (55)",
         "representação (PDF)",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_representacoes_rota.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia="tests/test_golden_representacoes.py",
+        nota="golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas e contingência FS/EPEC",
     ),
     _c(
         "NF-e (55)",
@@ -872,9 +873,9 @@ _CELULAS_NFCE = (
         "NFC-e (65)",
         "representação (PDF)",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_representacoes_rota.py",
-        nota="cupom/DANFE NFC-e gerado a partir do XML",
+        Validacao.TESTED_INTEGRATION,
+        evidencia="tests/test_golden_representacoes.py",
+        nota="golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9); fora: segunda via em contingência e conferência de fonte (o manual não fixa)",
     ),
     _c(
         "NFC-e (65)",
@@ -1009,8 +1010,9 @@ _CELULAS_CTE = (
         "CT-e (57)",
         "representação (PDF)",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_representacoes_rota.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia="tests/test_golden_representacoes.py",
+        nota="golden do DACTE conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; fora: quadros dos modais não rodoviários",
     ),
     _c(
         "CT-e (57)",
@@ -1144,8 +1146,9 @@ _CELULAS_MDFE = (
         "MDF-e (58)",
         "representação (PDF)",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_representacoes_rota.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia="tests/test_golden_representacoes.py",
+        nota="golden do DAMDFE conferido contra o anexo II do MOC 3.00b: chave, protocolo com data, RNTRC, veículo e condutores, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infMDFeSupl/qrCodMDFe; fora: modais aéreo, aquaviário e ferroviário",
     ),
     _c(
         "MDF-e (58)",
@@ -1166,8 +1169,67 @@ _CELULAS_MDFE = (
     ),
 )
 
+#: Estado comprovado do CT-e OS por capacidade; o que não está aqui continua `NOT_STARTED`.
+_ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] = {
+    "geração": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.NONE,
+        "tests/test_cteos_gerador.py",
+        "tpServ 6, 7 e 8 no modal rodoviário; infCTeSupl/qrCodCTe (H128) com URL da página oficial da SVRS; "
+        "sem complementar, substituição, GTV-e e IBS/CBS",
+    ),
+    "validação XSD": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.NONE,
+        "tests/test_cteos_schemas.py",
+        "cteOS_v4.00.xsd e cteModalRodoviarioOS_v4.00.xsd (o modal é validado à parte)",
+    ),
+    "assinatura": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.NONE,
+        "tests/test_cteos_gerador.py",
+        "",
+    ),
+    "transmissão": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_cteos_transmissao.py",
+        "CTeRecepcaoOSV4 com área de dados em GZip + Base64 (MOC 4.00 §3.4.1), transporte falso; "
+        "endpoints da página oficial da SVRS em MG, MS, MT, PR, SP e RS e do catálogo de terceiro (ACBr) "
+        "nas demais UFs; namespace do WSDL não lido (exige certificado de cliente)",
+    ),
+    "autorização síncrona": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_cteos_autorizacao.py",
+        "retCTeOS sintético autorizado e rejeitado; cteOSProc validado em procCTeOS_v4.00.xsd; sem SEFAZ real",
+    ),
+    "armazenamento": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.NONE,
+        "tests/test_cteos_rotas.py",
+        "",
+    ),
+    "numeração": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        "tests/test_cteos_rotas.py",
+        "reserva por tenant, série e modelo 67, separada do CT-e 57; sem duplicidade sob 5 requisições simultâneas",
+    ),
+}
+
 _CELULAS_CTE_OS = tuple(
-    _c("CT-e OS (67)", capacidade, Implementacao.NOT_STARTED) for capacidade in CAPACIDADES
+    _c("CT-e OS (67)", capacidade, *_ESTADO_CTE_OS[capacidade])
+    if capacidade in _ESTADO_CTE_OS
+    else _c("CT-e OS (67)", capacidade, Implementacao.NOT_STARTED)
+    for capacidade in CAPACIDADES
 )
 
 _REGIMES_TRIBUTARIOS = ("Simples Nacional", "MEI", "Lucro Presumido", "Lucro Real")

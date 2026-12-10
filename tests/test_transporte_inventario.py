@@ -201,8 +201,7 @@ def test_toda_chamada_ao_autorizador_leva_a_action_do_servico() -> None:
                     sem_acao.append(f"{relativo}:{no.lineno}")
     assert not sem_acao, f"chamada ao autorizador sem soap_action/soap_versao: {sem_acao}"
     # Piso: se o detector parar de achar as chamadas (refatoração), o teste não pode passar vazio.
-    # Hoje são 21; a recepção compactada (CT-e/MDF-e) sai do `chamar` para `enviar_ao_servico`, daí a folga.
-    assert chamadas >= 15
+    assert chamadas >= 19
 
 
 def test_nenhum_envio_direto_ao_autorizador_sem_action() -> None:
@@ -231,3 +230,26 @@ def test_nenhum_envio_direto_ao_autorizador_sem_action() -> None:
                 sem_acao.append(f"{relativo}:{no.lineno}")
     assert not diretos, f"envio direto sem action — use enviar_ao_servico: {diretos}"
     assert not sem_acao, f"enviar_ao_servico sem soap_action/soap_versao: {sem_acao}"
+
+
+def test_as_tres_recepcoes_compactadas_levam_a_action_do_servico() -> None:
+    """CT-e 57, CT-e OS 67 e MDF-e 58 não passam pelo `chamar`: vão por `recepcao_compactada.enviar`, que envia
+    por `enviar_ao_servico`. Cada chamada precisa informar a action e a versão do módulo do serviço."""
+    chamadores: dict[str, set[str]] = {}
+    for relativo, arvore in _arvores():
+        for no in ast.walk(arvore):
+            if (
+                isinstance(no, ast.Call)
+                and isinstance(no.func, ast.Attribute)
+                and no.func.attr == "enviar"
+                and isinstance(no.func.value, ast.Name)
+                and no.func.value.id == "recepcao_compactada"
+            ):
+                chamadores[relativo] = _palavras(no)
+    assert set(chamadores) == {
+        "cte/transmissao.py",
+        "cteos/transmissao.py",
+        "mdfe/transmissao.py",
+    }
+    for relativo, palavras in chamadores.items():
+        assert {"soap_action", "soap_versao"} <= palavras, relativo

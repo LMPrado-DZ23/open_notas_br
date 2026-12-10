@@ -1,0 +1,220 @@
+{
+  "fonte": {
+    "url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
+    "arquivo": "sources/oficiais/svrs-cte-2026-12-10/cte-servicos.html",
+    "sha256": "7165752d90bcdbb23ab17a569386f77e5eb2c7fadd985d5b13ed3d309edace7a",
+    "data_acesso": "2026-12-10"
+  },
+  "regra_servico": "o último segmento do caminho da URL (sem .asmx) identifica o serviço; divergência com o rótulo da linha vai para 'anomalias' e vale a URL",
+  "autorizadores": {
+    "MG": {
+      "nome": "SEFAZ Minas Gerais",
+      "ufs": [
+        "MG"
+      ],
+      "ambientes": {
+        "1": {
+          "qrcode": "https://portalcte.fazenda.mg.gov.br/portalcte/sistema/qrcode.xhtml",
+          "servicos": {
+            "CTeConsultaV4": "https://cte.fazenda.mg.gov.br/cte/services/CTeConsultaV4",
+            "CTeRecepcaoEventoV4": "https://cte.fazenda.mg.gov.br/cte/services/CTeRecepcaoEventoV4",
+            "CTeRecepcaoGTVeV4": "https://cte.fazenda.mg.gov.br/cte/services/CTeRecepcaoGTVeV4",
+            "CTeRecepcaoOSV4": "https://cte.fazenda.mg.gov.br/cte/services/CTeRecepcaoOSV4",
+            "CTeRecepcaoSimpV4": "https://cte.fazenda.mg.gov.br/cte/services/CTeRecepcaoSimpV4",
+            "CTeRecepcaoSincV4": "https://cte.fazenda.mg.gov.br/cte/services/CTeRecepcaoSincV4",
+            "CTeStatusServicoV4": "https://cte.fazenda.mg.gov.br/cte/services/CTeStatusServicoV4"
+          }
+        },
+        "2": {
+          "qrcode": "https://portalcte.fazenda.mg.gov.br/portalcte/sistema/qrcode.xhtml",
+          "servicos": {
+            "CTeConsultaV4": "https://hcte.fazenda.mg.gov.br/cte/services/CTeConsultaV4",
+            "CTeRecepcaoEventoV4": "https://hcte.fazenda.mg.gov.br/cte/services/CTeRecepcaoEventoV4",
+            "CTeRecepcaoGTVeV4": "https://hcte.fazenda.mg.gov.br/cte/services/CTeRecepcaoGTVeV4",
+            "CTeRecepcaoOSV4": "https://hcte.fazenda.mg.gov.br/cte/services/CTeRecepcaoOSV4",
+            "CTeRecepcaoSimpV4": "https://hcte.fazenda.mg.gov.br/cte/services/CTeRecepcaoSimpV4",
+            "CTeRecepcaoSincV4": "https://hcte.fazenda.mg.gov.br/cte/services/CTeRecepcaoSincV4",
+            "CTeStatusServicoV4": "https://hcte.fazenda.mg.gov.br/cte/services/CTeStatusServicoV4"
+          }
+        }
+      }
+    },
+    "MS": {
+      "nome": "SEFAZ Mato Grosso do Sul",
+      "ufs": [
+        "MS"
+      ],
+      "ambientes": {
+        "1": {
+          "qrcode": "http://www.dfe.ms.gov.br/cte/qrcode",
+          "servicos": {
+            "CTeConsultaV4": "https://producao.cte.ms.gov.br/ws/CTeConsultaV4",
+            "CTeRecepcaoEventoV4": "https://producao.cte.ms.gov.br/ws/CTeRecepcaoEventoV4",
+            "CTeRecepcaoGTVeV4": "https://producao.cte.ms.gov.br/ws/CTeRecepcaoGTVeV4",
+            "CTeRecepcaoOSV4": "https://producao.cte.ms.gov.br/ws/CTeRecepcaoOSV4",
+            "CTeRecepcaoSimpV4": "https://producao.cte.ms.gov.br/ws/CTeRecepcaoSimpV4",
+            "CTeRecepcaoSincV4": "https://producao.cte.ms.gov.br/ws/CTeRecepcaoSincV4",
+            "CTeStatusServicoV4": "https://producao.cte.ms.gov.br/ws/CTeStatusServicoV4"
+          }
+        },
+        "2": {
+          "qrcode": "http://www.dfe.ms.gov.br/cte/qrcode",
+          "servicos": {
+            "CTeConsultaV4": "https://homologacao.cte.ms.gov.br/ws/CTeConsultaV4",
+            "CTeRecepcaoEventoV4": "https://homologacao.cte.ms.gov.br/ws/CTeRecepcaoEventoV4",
+            "CTeRecepcaoGTVeV4": "https://homologacao.cte.ms.gov.br/ws/CTeRecepcaoGTVeV4",
+            "CTeRecepcaoOSV4": "https://homologacao.cte.ms.gov.br/ws/CTeRecepcaoOSV4",
+            "CTeRecepcaoSimpV4": "https://homologacao.cte.ms.gov.br/ws/CTeRecepcaoSimpV4",
+            "CTeRecepcaoSincV4": "https://homologacao.cte.ms.gov.br/ws/CTeRecepcaoSincV4",
+            "CTeStatusServicoV4": "https://homologacao.cte.ms.gov.br/ws/CTeStatusServicoV4"
+          }
+        }
+      }
+    },
+    "MT": {
+      "nome": "SEFAZ Mato Grosso",
+      "ufs": [
+        "MT"
+      ],
+      "ambientes": {
+        "1": {
+          "qrcode": "https://www.sefaz.mt.gov.br/cte/qrcode",
+          "servicos": {
+            "CTeConsultaV4": "https://cte.sefaz.mt.gov.br/ctews2/services/CTeConsultaV4",
+            "CTeRecepcaoEventoV4": "https://cte.sefaz.mt.gov.br/ctews2/services/CTeRecepcaoEventoV4",
+            "CTeRecepcaoGTVeV4": "https://cte.sefaz.mt.gov.br/ctews2/services/CTeRecepcaoGTVeV4",
+            "CTeRecepcaoOSV4": "https://cte.sefaz.mt.gov.br/ctews/services/CTeRecepcaoOSV4",
+            "CTeRecepcaoSimpV4": "https://cte.sefaz.mt.gov.br/cte-ws/services/CTeRecepcaoSimpV4",
+            "CTeRecepcaoSincV4": "https://cte.sefaz.mt.gov.br/ctews2/services/CTeRecepcaoSincV4",
+            "CTeStatusServicoV4": "https://cte.sefaz.mt.gov.br/ctews2/services/CTeStatusServicoV4"
+          }
+        },
+        "2": {
+          "qrcode": "https://homologacao.sefaz.mt.gov.br/cte/qrcode",
+          "servicos": {
+            "CTeConsultaV4": "https://homologacao.sefaz.mt.gov.br/ctews2/services/CTeConsultaV4",
+            "CTeRecepcaoEventoV4": "https://homologacao.sefaz.mt.gov.br/ctews2/services/CTeRecepcaoEventoV4",
+            "CTeRecepcaoGTVeV4": "https://homologacao.sefaz.mt.gov.br/ctews2/services/CTeRecepcaoGTVeV4",
+            "CTeRecepcaoOSV4": "https://homologacao.sefaz.mt.gov.br/ctews/services/CTeRecepcaoOSV4",
+            "CTeRecepcaoSimpV4": "https://homologacao.sefaz.mt.gov.br/cte-ws/services/CTeRecepcaoSimpV4",
+            "CTeRecepcaoSincV4": "https://homologacao.sefaz.mt.gov.br/ctews2/services/CTeRecepcaoSincV4",
+            "CTeStatusServicoV4": "https://homologacao.sefaz.mt.gov.br/ctews2/services/CTeStatusServicoV4"
+          }
+        }
+      }
+    },
+    "PR": {
+      "nome": "SEFAZ Paraná",
+      "ufs": [
+        "PR"
+      ],
+      "ambientes": {
+        "1": {
+          "qrcode": "http://www.fazenda.pr.gov.br/cte/qrcode",
+          "servicos": {
+            "CTeConsultaV4": "https://cte.fazenda.pr.gov.br/cte4/CTeConsultaV4",
+            "CTeRecepcaoEventoV4": "https://cte.fazenda.pr.gov.br/cte4/CTeRecepcaoEventoV4",
+            "CTeRecepcaoGTVeV4": "https://cte.fazenda.pr.gov.br/cte4/CTeRecepcaoGTVeV4",
+            "CTeRecepcaoOSV4": "https://cte.fazenda.pr.gov.br/cte4/CTeRecepcaoOSV4",
+            "CTeRecepcaoSimpV4": "https://cte.fazenda.pr.gov.br/cte4/CTeRecepcaoSimpV4",
+            "CTeRecepcaoSincV4": "https://cte.fazenda.pr.gov.br/cte4/CTeRecepcaoSincV4",
+            "CTeStatusServicoV4": "https://cte.fazenda.pr.gov.br/cte4/CTeStatusServicoV4"
+          }
+        },
+        "2": {
+          "qrcode": "http://www.fazenda.pr.gov.br/cte/qrcode",
+          "servicos": {
+            "CTeConsultaV4": "https://homologacao.cte.fazenda.pr.gov.br/cte4/CTeConsultaV4",
+            "CTeRecepcaoEventoV4": "https://homologacao.cte.fazenda.pr.gov.br/cte4/CTeRecepcaoEventoV4",
+            "CTeRecepcaoGTVeV4": "https://homologacao.cte.fazenda.pr.gov.br/cte4/CTeRecepcaoGTVeV4",
+            "CTeRecepcaoOSV4": "https://homologacao.cte.fazenda.pr.gov.br/cte4/CTeRecepcaoOSV4",
+            "CTeRecepcaoSimpV4": "https://homologacao.cte.fazenda.pr.gov.br/cte4/CTeRecepcaoSimpV4",
+            "CTeRecepcaoSincV4": "https://homologacao.cte.fazenda.pr.gov.br/cte4/CTeRecepcaoSincV4",
+            "CTeStatusServicoV4": "https://homologacao.cte.fazenda.pr.gov.br/cte4/CTeStatusServicoV4"
+          }
+        }
+      }
+    },
+    "SVRS": {
+      "nome": "SEFAZ Rio Grande do Sul / SEFAZ Virtual Rio Grande do Sul",
+      "ufs": [
+        "RS"
+      ],
+      "ambientes": {
+        "1": {
+          "qrcode": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode",
+          "servicos": {
+            "CTeConsultaV4": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+            "CTeRecepcaoEventoV4": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx",
+            "CTeRecepcaoGTVeV4": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoGTVeV4/CTeRecepcaoGTVeV4.asmx",
+            "CTeRecepcaoOSV4": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoOSV4/CTeRecepcaoOSV4.asmx",
+            "CTeRecepcaoSimpV4": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+            "CTeRecepcaoSincV4": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
+            "CTeStatusServicoV4": "https://cte.svrs.rs.gov.br/ws/CTeStatusServicoV4/CTeStatusServicoV4.asmx"
+          }
+        },
+        "2": {
+          "qrcode": "https://dfe-portal.svrs.rs.gov.br/cte/qrCode",
+          "servicos": {
+            "CTeConsultaV4": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+            "CTeRecepcaoEventoV4": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx",
+            "CTeRecepcaoGTVeV4": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoGTVeV4/CTeRecepcaoGTVeV4.asmx",
+            "CTeRecepcaoOSV4": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoOSV4/CTeRecepcaoOSV4.asmx",
+            "CTeRecepcaoSimpV4": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+            "CTeRecepcaoSincV4": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
+            "CTeStatusServicoV4": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeStatusServicoV4/CTeStatusServicoV4.asmx"
+          }
+        }
+      }
+    },
+    "SVSP": {
+      "nome": "SEFAZ São Paulo / SEFAZ Virtual SP",
+      "ufs": [
+        "SP"
+      ],
+      "ambientes": {
+        "1": {
+          "qrcode": "https://nfe.fazenda.sp.gov.br/CTeConsulta/qrCode",
+          "servicos": {
+            "CTeConsultaV4": "https://nfe.fazenda.sp.gov.br/CTeWS/WS/CTeConsultaV4.asmx",
+            "CTeRecepcaoEventoV4": "https://nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoEventoV4.asmx",
+            "CTeRecepcaoGTVeV4": "https://nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoGTVeV4.asmx",
+            "CTeRecepcaoOSV4": "https://nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoOSV4.asmx",
+            "CTeRecepcaoSimpV4": "https://nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSimpV4.asmx",
+            "CTeRecepcaoSincV4": "https://nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSincV4.asmx",
+            "CTeStatusServicoV4": "https://nfe.fazenda.sp.gov.br/CTeWS/WS/CTeStatusServicoV4.asmx"
+          }
+        },
+        "2": {
+          "qrcode": "https://homologacao.nfe.fazenda.sp.gov.br/CTeConsulta/qrCode",
+          "servicos": {
+            "CTeConsultaV4": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeConsultaV4.asmx",
+            "CTeRecepcaoEventoV4": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoEventoV4.asmx",
+            "CTeRecepcaoGTVeV4": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoGTVeV4.asmx",
+            "CTeRecepcaoOSV4": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoOSV4.asmx",
+            "CTeRecepcaoSimpV4": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSimpV4.asmx",
+            "CTeRecepcaoSincV4": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSincV4.asmx",
+            "CTeStatusServicoV4": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeStatusServicoV4.asmx"
+          }
+        }
+      }
+    }
+  },
+  "uf_autorizador": {
+    "MG": "MG",
+    "MS": "MS",
+    "MT": "MT",
+    "PR": "PR",
+    "RS": "SVRS",
+    "SP": "SVSP"
+  },
+  "anomalias": [
+    {
+      "autorizador": "MG",
+      "ambiente": "1",
+      "rotulo": "CTeStatusServicoV4",
+      "url": "https://cte.fazenda.mg.gov.br/cte/services/CTeConsultaV4",
+      "servico_pela_url": "CTeConsultaV4"
+    }
+  ]
+}

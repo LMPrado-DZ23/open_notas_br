@@ -36,6 +36,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
+from app.danfe.comum import avisos_sem_valor_fiscal, desenhar_avisos
 from notasbr.xml_util import local, parse_seguro, texto
 
 LARGURA, ALTURA = A4
@@ -67,6 +68,9 @@ class DadosEtiqueta:
     numero_nota: str = ""
     serie: str = ""
     chave: str = ""
+    ambiente: str = ""
+    protocolo: str = ""
+    status: str = ""
     coleta: str = ""
     emitente_nome: str = ""
     emitente_endereco: str = ""
@@ -155,6 +159,9 @@ def extrair_etiquetas(xml: bytes | str, *, quantidade_volumes: int | None = None
         numero_nota=_procurar(raiz, "NFe/infNFe/ide/nNF"),
         serie=_procurar(raiz, "NFe/infNFe/ide/serie"),
         chave=chave,
+        ambiente=_procurar(raiz, "NFe/infNFe/ide/tpAmb"),
+        protocolo=_procurar(raiz, "protNFe/infProt/nProt"),
+        status=_procurar(raiz, "protNFe/infProt/cStat"),
         coleta=_formatar_data_hora(
             _procurar(raiz, "NFe/infNFe/ide/dhSaidaEnt") or _procurar(raiz, "NFe/infNFe/ide/dhEmi")
         ),
@@ -253,6 +260,17 @@ def _desenhar_etiqueta(
     if volume.especie:
         pdf.setFont("Helvetica", 9)
         pdf.drawRightString(LARGURA - MARGEM - 4 * mm, y, volume.especie)
+    # Homologação, nota sem protocolo ou com uso não autorizado: a etiqueta acompanha a carga e não
+    # pode parecer de nota válida.
+    desenhar_avisos(
+        pdf,
+        avisos_sem_valor_fiscal("nfe", dados.ambiente, dados.protocolo, status=dados.status),
+        x_inicio=MARGEM + 58 * mm,
+        x_fim=LARGURA - MARGEM - 45 * mm,
+        y=y,
+        tamanho_maximo=8,
+        entrelinha=3.6 * mm,
+    )
     y -= 5 * mm
 
     # Faixa de campos

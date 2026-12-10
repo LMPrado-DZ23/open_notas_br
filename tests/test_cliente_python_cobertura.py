@@ -81,6 +81,8 @@ ROTAS_COM_METODO = {
     "/v1/transportes/mdfe": ("gerar_mdfe", "/v1/transportes/mdfe"),
     "/v1/transportes/cte/emitir": ("emitir_cte", "/v1/transportes/cte/emitir"),
     "/v1/transportes/mdfe/emitir": ("emitir_mdfe", "/v1/transportes/mdfe/emitir"),
+    "/v1/transportes/cte-os": ("gerar_cteos", "/v1/transportes/cte-os"),
+    "/v1/transportes/cte-os/emitir": ("emitir_cteos", "/v1/transportes/cte-os/emitir"),
     "/v1/transportes/cte/{chave}/cancelar": (
         "cancelar_cte",
         "/v1/transportes/cte/{chave}/cancelar",

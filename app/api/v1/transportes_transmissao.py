@@ -20,7 +20,6 @@ Sem retentativa automática: reenviar às cegas pode duplicar documento fiscal. 
 
 from __future__ import annotations
 
-import re
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -33,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
+from app.api.v1.transportes import exigir_certificado_do_emitente
 from app.certificates import service as certificados
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -54,7 +54,7 @@ from app.mdfe import autorizacao as mdfe_autorizacao
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
 from app.mdfe.transmissao import enviar as enviar_mdfe
-from app.nfe.transporte import ClienteSefaz, ErroTransporte, RespostaSefaz, TransporteSOAP
+from app.nfe.transporte import ErroTransporte, RespostaSefaz, TransporteSOAP
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
 
@@ -203,18 +203,8 @@ async def _fluxo(
     certificado = await certificados.abrir_para_uso(db, registro_cert, operacao="assinatura")
 
     # Assinar com certificado de outro CNPJ produz XML recusado pela SEFAZ depois de queimar
-    # número. NF-e já compara titular e emitente; CT-e/MDF-e precisam da mesma guarda.
-    cnpj_certificado = re.sub(r"\D", "", getattr(certificado, "cnpj", None) or "")
-    cnpj_do_emitente = re.sub(r"\D", "", cnpj_emitente or "")
-    if cnpj_certificado != cnpj_do_emitente:
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO,
-            detalhe=(
-                "o certificado ativo não pertence ao CNPJ do emitente: "
-                f"certificado {cnpj_certificado or 'sem CNPJ'}, emitente {cnpj_do_emitente or 'vazio'}"
-            ),
-            proxima_acao="envie o certificado do CNPJ emitente em POST /v1/me/certificados",
-        )
+    # número. Mesma guarda das rotas de geração (57, 58 e 67).
+    exigir_certificado_do_emitente(certificado, cnpj_emitente)
 
     try:
         assinado = assinar(para_dominio, certificado)
@@ -377,9 +367,7 @@ async def emitir_cte(
         ambiente=_ambiente(pedido.ambiente),
         assinar=gerar_cte,
         para_dominio=pedido.para_dominio(),
-        transmitir=lambda assinado, url: enviar_cte(
-            ClienteSefaz(transporte), url=url, cte_assinado=assinado
-        ),
+        transmitir=lambda assinado, url: enviar_cte(transporte, url=url, cte_assinado=assinado),
         interpretar=cte_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.procnfe(assinado),
         validar_proc=cte_autorizacao.validar_proc,
@@ -410,9 +398,7 @@ async def emitir_mdfe(
         ambiente=_ambiente(pedido.ambiente),
         assinar=gerar_mdfe,
         para_dominio=pedido.para_dominio(),
-        transmitir=lambda assinado, url: enviar_mdfe(
-            ClienteSefaz(transporte), url=url, mdfe_assinado=assinado
-        ),
+        transmitir=lambda assinado, url: enviar_mdfe(transporte, url=url, mdfe_assinado=assinado),
         interpretar=mdfe_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.proc(assinado),
         validar_proc=mdfe_autorizacao.validar_proc,

@@ -35,6 +35,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.resiliencia import registro_padrao
 from app.cte import evento as cte_evento
 from app.cte import transmissao as cte_transmissao
+from app.cteos import transmissao as cteos_transmissao
 from app.db.models.certificado_uso import CertificadoUso
 from app.db.models.tenant import TenantCertificate
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -45,6 +46,7 @@ from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteHTTP
 from app.nfe.transporte_tenant import TransporteDoTenant, transporte_do_tenant
 from sqlalchemy import select, update
 
+from tests.cteos_comum import pedido as pedido_cteos
 from tests.mtls_local import CNPJ, SENHA, AcDeTeste, confiar_na_ac, iniciar
 from tests.nfe_comum import tenant_com_escopo
 from tests.test_mdfe_transmissao import payload as payload_mdfe
@@ -92,6 +94,7 @@ _LINHAS = [
     ("57", "GO", ServicoSefaz.CTE_RECEPCAO_SINC),
     ("57", "GO", ServicoSefaz.CTE_RECEPCAO_EVENTO),
     ("58", "GO", ServicoSefaz.MDFE_RECEPCAO_SINC),
+    ("67", "GO", ServicoSefaz.CTE_RECEPCAO_OS),
     ("58", "GO", ServicoSefaz.MDFE_RECEPCAO_EVENTO),
 ]
 
@@ -272,6 +275,13 @@ FAMILIAS = [
             f"/v1/transportes/cte/{CHAVE_CTE}/cancelar",
             lambda: {"justificativa": "erro de digitacao no valor da prestacao de servico"},
         ),
+    ),
+    Familia(
+        "cteos_emissao",
+        ServicoSefaz.CTE_RECEPCAO_OS,
+        cteos_transmissao.ACAO,
+        _nada,
+        _post("/v1/transportes/cte-os/emitir", pedido_cteos),
     ),
     Familia(
         "mdfe_emissao",

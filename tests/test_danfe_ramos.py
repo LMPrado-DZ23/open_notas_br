@@ -232,12 +232,15 @@ class TestDanfeA4Ramos:
         xml = com_campo(nfe(), "NFe/infNFe/emit/CNPJ", "123")
         assert extrair_danfe_a4(xml).emitente_documento == "123"
 
-    def test_muitos_itens_avisam_continuacao(self) -> None:
-        # O DANFE A4 imprime 14 itens por folha; o excedente não pode sumir calado.
+    def test_muitos_itens_continuam_em_nova_folha(self) -> None:
+        # Nenhum item pode sumir calado: o que não cabe continua na folha seguinte (MOC 7.0
+        # Anexo II, item 3.5), e cada folha informa "FOLHA n/N".
         dados = extrair_danfe_a4(_clonar_itens(nfe(), 15))
         assert len(dados.itens) == 15
         corpo = texto_do_pdf(gerar_danfe_a4(dados))
-        assert "mais 1 item(ns)" in corpo
+        assert "FOLHA 01/" in corpo
+        assert "FOLHA 02/" in corpo
+        assert "mais 1 item(ns)" not in corpo
 
     def test_dados_adicionais_entram_no_danfe(self) -> None:
         xml = _anexar(nfe(), "NFe/infNFe", "infAdic")

@@ -4,17 +4,32 @@ import pytest
 from scripts import gerar_estado, gerar_matriz, gerar_painel, matriz
 
 
+def _inicial_cte_os() -> matriz.Celula:
+    """Uma célula do CT-e OS que ainda está no estado inicial (sem evidência)."""
+    return next(
+        c for c in matriz._CELULAS_CTE_OS if c.implementacao is matriz.Implementacao.NOT_STARTED
+    )
+
+
+def _demais_cte_os() -> tuple[matriz.Celula, ...]:
+    escolhida = _inicial_cte_os()
+    return tuple(c for c in matriz._CELULAS_CTE_OS if c is not escolhida)
+
+
 def test_matriz_v7_inclui_documentos_e_dominios_universais_sem_inferir_estado() -> None:
     assert matriz.validar() == []
     assert "CT-e OS (67)" in matriz.DOCUMENTOS
     assert len([c for c in matriz.CELULAS if c.documento == "CT-e OS (67)"]) == len(
         matriz.CAPACIDADES
     )
-    assert all(
-        (c.implementacao, c.validacao, c.dependencia)
-        == (matriz.Implementacao.NOT_STARTED, matriz.Validacao.NONE, matriz.Dependencia.NONE)
-        for c in (*matriz._CELULAS_CTE_OS, *matriz.CELULAS_UNIVERSAIS)
-    )
+    # Célula nova só sai do estado inicial com evidência que existe; sem evidência, fica como nasceu.
+    for c in (*matriz._CELULAS_CTE_OS, *matriz.CELULAS_UNIVERSAIS):
+        inicial = (c.implementacao, c.validacao, c.dependencia) == (
+            matriz.Implementacao.NOT_STARTED,
+            matriz.Validacao.NONE,
+            matriz.Dependencia.NONE,
+        )
+        assert inicial or matriz._evidencia_existe(c), f"{c.documento} x {c.capacidade}"
 
 
 def test_matriz_v7_tem_taxa_por_regime_e_tributo_com_chave_estruturada() -> None:
@@ -290,8 +305,8 @@ def test_matriz_rejeita_categoria_e_capacidade_desconhecidas(
 def test_matriz_rejeita_estado_sem_evidencia_nas_novas_celulas(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    alterada = replace(matriz._CELULAS_CTE_OS[0], implementacao=matriz.Implementacao.IMPLEMENTED)
-    monkeypatch.setattr(matriz, "_CELULAS_CTE_OS", (alterada, *matriz._CELULAS_CTE_OS[1:]))
+    alterada = replace(_inicial_cte_os(), implementacao=matriz.Implementacao.IMPLEMENTED)
+    monkeypatch.setattr(matriz, "_CELULAS_CTE_OS", (alterada, *_demais_cte_os()))
     assert any("NOT_STARTED/NONE/NONE" in erro for erro in matriz.validar())
 
 
@@ -479,23 +494,23 @@ def test_gerar_painel_sem_reexecutar_suite_escreve_valores_da_matriz(
 
 def test_celula_nova_avanca_com_evidencia_existente(monkeypatch: pytest.MonkeyPatch) -> None:
     avancada = replace(
-        matriz._CELULAS_CTE_OS[0],
+        _inicial_cte_os(),
         implementacao=matriz.Implementacao.IMPLEMENTED,
         validacao=matriz.Validacao.TESTED_INTEGRATION,
         dependencia=matriz.Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_matriz_universal.py",
     )
-    monkeypatch.setattr(matriz, "_CELULAS_CTE_OS", (avancada, *matriz._CELULAS_CTE_OS[1:]))
+    monkeypatch.setattr(matriz, "_CELULAS_CTE_OS", (avancada, *_demais_cte_os()))
     assert not any("NOT_STARTED/NONE/NONE" in erro for erro in matriz.validar())
 
 
 def test_celula_nova_vira_na_so_com_fonte(monkeypatch: pytest.MonkeyPatch) -> None:
     com_fonte = replace(
-        matriz._CELULAS_CTE_OS[0],
+        _inicial_cte_os(),
         implementacao=matriz.Implementacao.NOT_APPLICABLE,
         fonte="docs/MASTER_MISSION_V7.md",
     )
-    monkeypatch.setattr(matriz, "_CELULAS_CTE_OS", (com_fonte, *matriz._CELULAS_CTE_OS[1:]))
+    monkeypatch.setattr(matriz, "_CELULAS_CTE_OS", (com_fonte, *_demais_cte_os()))
     assert not any("NOT_STARTED/NONE/NONE" in erro for erro in matriz.validar())
 
 
@@ -503,9 +518,9 @@ def test_celula_nova_com_evidencia_inexistente_continua_recusada(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fantasma = replace(
-        matriz._CELULAS_CTE_OS[0],
+        _inicial_cte_os(),
         implementacao=matriz.Implementacao.IMPLEMENTED,
         evidencia="docs/arquivo-que-nao-existe.md",
     )
-    monkeypatch.setattr(matriz, "_CELULAS_CTE_OS", (fantasma, *matriz._CELULAS_CTE_OS[1:]))
+    monkeypatch.setattr(matriz, "_CELULAS_CTE_OS", (fantasma, *_demais_cte_os()))
     assert any("NOT_STARTED/NONE/NONE" in erro for erro in matriz.validar())

@@ -92,6 +92,8 @@ class TipoDocumento(enum.StrEnum):
     NFCE = "nfce"
     CTE = "cte"
     MDFE = "mdfe"
+    #: CT-e OS (modelo 67). Tipo próprio para as rotas do CT-e 57 não lerem um modelo 67 como se fosse 57.
+    CTE_OS = "cteos"
 
 
 class AmbienteFiscal(enum.StrEnum):
