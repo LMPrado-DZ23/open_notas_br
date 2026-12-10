@@ -65,6 +65,21 @@ def xml_cte() -> bytes:
 # ---------------------------------------------------------------------------
 # Fixtures da aplicação
 # ---------------------------------------------------------------------------
+@pytest.fixture(autouse=True)
+def dns_sem_rede(monkeypatch):
+    """Nenhum teste consulta DNS de verdade ao validar destino de webhook.
+
+    O padrão é "nome não resolve" (lista vazia), o caminho neutro da validação; o teste de SSRF
+    troca por um resolvedor que aponta o nome para onde o ataque precisa.
+    """
+    from app.webhooks import service
+
+    async def _nao_resolve(host: str) -> list[str]:
+        return []
+
+    monkeypatch.setattr(service, "resolver_nome", _nao_resolve)
+
+
 @pytest.fixture(scope="session")
 def banco_teste() -> str:
     """Banco de teste criado e migrado. Pula a suíte se não houver PostgreSQL."""

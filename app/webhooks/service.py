@@ -14,8 +14,12 @@ Regras que o código garante:
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import logging
+import re
+import socket
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
@@ -48,40 +52,112 @@ class ErroWebhook(Exception):
 _HOSTS_INTERNOS = frozenset({"localhost", "localhost.localdomain"})
 _SUFIXOS_INTERNOS = (".local", ".internal", ".localhost", ".home.arpa")
 
+#: Uma parte de endereço IPv4 na forma que o `inet_aton` aceita: hexadecimal, octal ou decimal.
+_PARTE_IPV4 = re.compile(r"0[xX][0-9a-fA-F]*|0[0-7]*|[1-9][0-9]*")
 
-def validar_destino(url: str) -> str:
-    """Recusa destino interno: SSRF por URL de webhook é o servidor postando onde o cliente mandar.
+Endereco = ipaddress.IPv4Address | ipaddress.IPv6Address
 
-    Bloqueia esquema não-HTTP, host interno por nome e endereço IP literal privado, loopback,
-    link-local (inclui `169.254.169.254`, o metadata de nuvem), reservado, multicast ou
-    não especificado. Nome DNS que resolve para IP privado ainda passa: resolver aqui não protege
-    contra rebinding — a defesa definitiva é resolver e fixar o IP na conexão, que o `httpx`
-    não expõe de forma limpa. Risco residual declarado no `SECURITY.md`.
+
+def _ipv4_legado(host: str) -> ipaddress.IPv4Address | None:
+    """Lê `host` como o resolvedor do sistema leria um IPv4 "numérico".
+
+    `ipaddress` só aceita a forma pontuada canônica, mas o `getaddrinfo` (usado pelo cliente HTTP)
+    aceita `127.1`, `0x7f.0.0.1`, `0177.0.0.1` e `2130706433` — todos `127.0.0.1`. Sem esta leitura,
+    esses hosts passavam como "nome DNS" e a conexão ia para o loopback.
     """
+    partes = host.split(".")
+    if not 1 <= len(partes) <= 4 or not all(_PARTE_IPV4.fullmatch(p) for p in partes):
+        return None
+    numeros = [
+        int(p[2:] or "0", 16) if p[:2].lower() == "0x" else int(p, 8 if p.startswith("0") else 10)
+        for p in partes
+    ]
+    *iniciais, ultimo = numeros
+    livres = 5 - len(numeros)  # bytes que a última parte preenche
+    if any(n > 0xFF for n in iniciais) or ultimo >= 256**livres:
+        return None
+    valor = 0
+    for numero in iniciais:
+        valor = (valor << 8) | numero
+    return ipaddress.IPv4Address((valor << (8 * livres)) | ultimo)
+
+
+def _endereco_literal(host: str) -> Endereco | None:
+    try:
+        return ipaddress.ip_address(host)
+    except ValueError:
+        return _ipv4_legado(host)
+
+
+def _recusar_se_interno(endereco: Endereco, *, origem: str) -> None:
+    """Só endereço **global** é destino de webhook.
+
+    `is_global` cobre o que `is_private` não cobre — por exemplo `100.64.0.0/10` (CGNAT), onde
+    provedores de nuvem põem serviço de metadata (`100.100.100.200`). IPv6 com IPv4 embutido
+    (`::ffff:127.0.0.1`) é julgado pelo IPv4 de dentro.
+    """
+    if isinstance(endereco, ipaddress.IPv6Address) and endereco.ipv4_mapped is not None:
+        endereco = endereco.ipv4_mapped
+    if not endereco.is_global or endereco.is_multicast:
+        raise ErroWebhook(
+            f"destino de webhook não pode apontar para endereço interno ({endereco}{origem})"
+        )
+
+
+def _host(url: str) -> tuple[str, Endereco | None]:
     partes = urlsplit(url)
     if partes.scheme not in {"http", "https"}:
         raise ErroWebhook("URL de webhook deve começar com http:// ou https://")
     if not partes.hostname:
         raise ErroWebhook("URL de webhook sem host")
 
-    host = partes.hostname.strip("[]").lower()
+    host = partes.hostname.strip("[]").lower().rstrip(".")
     if host in _HOSTS_INTERNOS or host.endswith(_SUFIXOS_INTERNOS):
         raise ErroWebhook("destino de webhook não pode apontar para host interno")
+    endereco = _endereco_literal(host)
+    if endereco is not None:
+        _recusar_se_interno(endereco, origem="")
+    return host, endereco
 
+
+def validar_destino(url: str) -> str:
+    """Recusa destino interno escrito na própria URL — sem consultar DNS.
+
+    Bloqueia esquema não-HTTP, host interno por nome e endereço IP literal (inclusive nas formas
+    numéricas que o resolvedor do sistema aceita) que não seja global: privado, loopback,
+    link-local (`169.254.169.254`, o metadata de nuvem), CGNAT, reservado, multicast ou não
+    especificado. Serve onde não dá para esperar rede (validação de schema); quem vai **usar** a
+    URL chama `validar_destino_resolvido`, que também olha para onde o nome aponta.
+    """
+    _host(url)
+    return url
+
+
+async def _resolver_dns(host: str) -> list[str]:
+    """Endereços para onde `host` aponta. Nome que não resolve devolve lista vazia."""
     try:
-        endereco = ipaddress.ip_address(host)
-    except ValueError:
-        return url
+        infos = await asyncio.get_running_loop().getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except (socket.gaierror, UnicodeError):
+        return []
+    return [str(info[4][0]) for info in infos]
 
-    if (
-        endereco.is_private
-        or endereco.is_loopback
-        or endereco.is_link_local
-        or endereco.is_reserved
-        or endereco.is_multicast
-        or endereco.is_unspecified
-    ):
-        raise ErroWebhook(f"destino de webhook não pode apontar para endereço interno ({endereco})")
+
+#: Resolução de nome usada na validação. Os testes trocam por um dublê: nenhum teste consulta DNS real.
+resolver_nome: Callable[[str], Awaitable[list[str]]] = _resolver_dns
+
+
+async def validar_destino_resolvido(url: str) -> str:
+    """`validar_destino` + recusa nome DNS que resolve para endereço interno.
+
+    Fecha o desvio "nome público que aponta para `127.0.0.1`" (ex.: serviços de DNS curinga),
+    na configuração e de novo a cada entrega. Nome que não resolve passa aqui — a conexão falha
+    sozinha. Risco residual declarado (DNS rebinding): o nome pode trocar de endereço entre esta
+    checagem e a conexão do `httpx`, que não expõe forma limpa de fixar o IP validado.
+    """
+    host, endereco = _host(url)
+    if endereco is None:
+        for resolvido in await resolver_nome(host):
+            _recusar_se_interno(ipaddress.ip_address(resolvido), origem=f", resolvido de {host}")
     return url
 
 
@@ -129,7 +205,7 @@ async def configurar_endpoint(
     """
     if not url.startswith(("https://", "http://")):
         raise ErroWebhook("URL de webhook deve começar com http:// ou https://")
-    url = validar_destino(url)
+    url = await validar_destino_resolvido(url)
 
     cofre = _cofre()
     tenant.webhook_url = url
@@ -242,7 +318,7 @@ async def entregar(
 
     # Revalida na entrega: linha antiga (gravada antes desta regra) não pode virar SSRF por replay.
     try:
-        validar_destino(entrega.url_destino)
+        await validar_destino_resolvido(entrega.url_destino)
     except ErroWebhook as exc:
         entrega.status = StatusWebhook.FALHOU
         entrega.ultimo_erro = str(exc)[:500]
