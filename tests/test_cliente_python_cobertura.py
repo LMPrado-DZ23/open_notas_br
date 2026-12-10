@@ -108,6 +108,10 @@ ROTAS_COM_METODO = {
         "/v1/transportes/mdfe/{chave}/dfe",
     ),
     "/v1/transportes/status": ("status_transporte", "/v1/transportes/status"),
+    "/v1/transportes/mdfe/nao-encerrados": (
+        "nao_encerrados_mdfe",
+        "/v1/transportes/mdfe/nao-encerrados",
+    ),
 }
 
 

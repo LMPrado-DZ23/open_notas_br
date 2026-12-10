@@ -646,6 +646,17 @@ class TestNfceETransportes:
         assert "/v1/transportes/consulta" in transporte.ultima["url"]
         assert "documento=cte" in transporte.ultima["url"]
 
+    def test_nao_encerrados_mdfe(self) -> None:
+        transporte = TransporteFalso(corpo={"situacao": "nenhum"})
+        cliente = _cliente(transporte)
+        assert cliente.nao_encerrados_mdfe("GO")["situacao"] == "nenhum"
+        assert transporte.ultima["metodo"] == "GET"
+        assert transporte.ultima["url"].endswith(
+            "/v1/transportes/mdfe/nao-encerrados?uf=GO&ambiente=2"
+        )
+        cliente.nao_encerrados_mdfe("GO", ambiente="1", cnpj="11222333000262")
+        assert transporte.ultima["url"].endswith("uf=GO&ambiente=1&cnpj=11222333000262")
+
     def test_status_transporte(self) -> None:
         transporte = TransporteFalso(corpo={"cstat": "100"})
         _cliente(transporte).status_transporte("cte", "SP")

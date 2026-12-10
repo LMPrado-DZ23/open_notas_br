@@ -1112,6 +1112,27 @@ export class ClienteNotas {
     );
   }
 
+  /**
+   * `GET /v1/transportes/mdfe/nao-encerrados?uf=&ambiente=&cnpj=` — MDF-e do emitente ainda não
+   * encerrados no autorizador (`MDFeConsNaoEnc`). `cnpj` omitido vale o do certificado ativo.
+   */
+  naoEncerradosMdfe(
+    uf: string,
+    ambiente: "1" | "2" = "2",
+    cnpj?: string,
+  ): Promise<{
+    cnpj: string;
+    ambiente: string;
+    cstat: string;
+    motivo: string | null;
+    uf_atendimento: string | null;
+    situacao: "localizados" | "nenhum" | "rejeitado";
+    nao_encerrados: Array<{ chave: string; protocolo: string }>;
+  }> {
+    const parametros = new URLSearchParams({ uf, ambiente, ...(cnpj ? { cnpj } : {}) });
+    return this.pedir(`/v1/transportes/mdfe/nao-encerrados?${parametros.toString()}`);
+  }
+
   /** `GET /v1/transportes/status?documento=&uf=&ambiente=` — situação do serviço por UF. */
   statusTransporte(
     documento: "cte" | "mdfe",

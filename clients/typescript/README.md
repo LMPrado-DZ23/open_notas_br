@@ -143,6 +143,7 @@ para impedir que simulação seja lida como autorização.
 | `incluirCondutorMdfe(chave, nome, cpf)` | `POST /v1/transportes/mdfe/{chave}/condutores` | inclusão de condutor (110114) |
 | `incluirDfeMdfe(chave, pedido)` | `POST /v1/transportes/mdfe/{chave}/dfe` | inclusão de DF-e (110115) |
 | `statusTransporte(documento, uf, ambiente?)` | `GET /v1/transportes/status` | situação do serviço por UF |
+| `naoEncerradosMdfe(uf, ambiente?, cnpj?)` | `GET /v1/transportes/mdfe/nao-encerrados` | MDF-e do emitente ainda não encerrados (`MDFeConsNaoEnc`) |
 
 O corpo de `emitirCte`/`emitirMdfe`/`gerarCte`/`gerarMdfe` é o schema do OpenAPI
 (`CTeTransmissaoIn`, `MDFeTransmissaoIn`, `CTeIn`, `MDFeIn`). Ele fica como objeto, sem duplicar aqui

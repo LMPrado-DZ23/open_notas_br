@@ -694,6 +694,18 @@ class Cliente:
         """`POST /v1/transportes/mdfe/{chave}/dfe` — evento 110115 (`InclusaoDFeMDFeIn`)."""
         return self._json(self._pedir("POST", f"/v1/transportes/mdfe/{chave}/dfe", corpo=pedido))
 
+    def nao_encerrados_mdfe(
+        self, uf: str, ambiente: str = "2", cnpj: str | None = None
+    ) -> dict[str, Any]:
+        """`GET /v1/transportes/mdfe/nao-encerrados` — MDF-e do emitente ainda não encerrados.
+
+        Consulta o autorizador (`MDFeConsNaoEnc`); `cnpj` omitido vale o do certificado ativo.
+        """
+        caminho = f"/v1/transportes/mdfe/nao-encerrados?uf={uf}&ambiente={ambiente}"
+        if cnpj:
+            caminho += f"&cnpj={cnpj}"
+        return self._json(self._pedir("GET", caminho))
+
     def status_transporte(self, documento: str, uf: str, ambiente: str = "2") -> dict[str, Any]:
         """`GET /v1/transportes/status` — situação do serviço de CT-e/MDF-e por UF."""
         return self._json(

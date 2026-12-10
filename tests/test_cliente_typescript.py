@@ -168,6 +168,10 @@ ROTAS_COM_METODO = {
         "/v1/transportes/mdfe/${encodeURIComponent(chave)}/dfe",
     ),
     "/v1/transportes/status": ("statusTransporte", "/v1/transportes/status"),
+    "/v1/transportes/mdfe/nao-encerrados": (
+        "naoEncerradosMdfe",
+        "/v1/transportes/mdfe/nao-encerrados",
+    ),
     "/v1/transportes/consulta": (
         "consultarTransporte",
         "/v1/transportes/consulta",

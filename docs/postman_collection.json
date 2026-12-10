@@ -4209,6 +4209,36 @@
           }
         },
         {
+          "name": "Consulta os MDF-e não encerrados do emitente no autorizador (MDFeConsNaoEnc)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/transportes/mdfe/nao-encerrados",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "transportes",
+                "mdfe",
+                "nao-encerrados"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Cancela um MDF-e autorizado (evento 110111)",
           "request": {
             "method": "POST",
