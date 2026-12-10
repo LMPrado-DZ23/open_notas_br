@@ -475,3 +475,37 @@ def test_gerar_painel_sem_reexecutar_suite_escreve_valores_da_matriz(
 
     assert gerar_painel.main(["--no-tests"]) == 0
     assert f"| Cobertura fiscal universal V7 | {percentual};" in destino.read_text(encoding="utf-8")
+
+
+def test_celula_nova_avanca_com_evidencia_existente(monkeypatch: pytest.MonkeyPatch) -> None:
+    avancada = replace(
+        matriz._CELULAS_CTE_OS[0],
+        implementacao=matriz.Implementacao.IMPLEMENTED,
+        validacao=matriz.Validacao.TESTED_INTEGRATION,
+        dependencia=matriz.Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_matriz_universal.py",
+    )
+    monkeypatch.setattr(matriz, "_CELULAS_CTE_OS", (avancada, *matriz._CELULAS_CTE_OS[1:]))
+    assert not any("NOT_STARTED/NONE/NONE" in erro for erro in matriz.validar())
+
+
+def test_celula_nova_vira_na_so_com_fonte(monkeypatch: pytest.MonkeyPatch) -> None:
+    com_fonte = replace(
+        matriz._CELULAS_CTE_OS[0],
+        implementacao=matriz.Implementacao.NOT_APPLICABLE,
+        fonte="docs/MASTER_MISSION_V7.md",
+    )
+    monkeypatch.setattr(matriz, "_CELULAS_CTE_OS", (com_fonte, *matriz._CELULAS_CTE_OS[1:]))
+    assert not any("NOT_STARTED/NONE/NONE" in erro for erro in matriz.validar())
+
+
+def test_celula_nova_com_evidencia_inexistente_continua_recusada(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fantasma = replace(
+        matriz._CELULAS_CTE_OS[0],
+        implementacao=matriz.Implementacao.IMPLEMENTED,
+        evidencia="docs/arquivo-que-nao-existe.md",
+    )
+    monkeypatch.setattr(matriz, "_CELULAS_CTE_OS", (fantasma, *matriz._CELULAS_CTE_OS[1:]))
+    assert any("NOT_STARTED/NONE/NONE" in erro for erro in matriz.validar())

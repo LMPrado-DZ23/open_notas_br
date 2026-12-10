@@ -1307,6 +1307,12 @@ ANTES_DEPOIS: tuple[tuple[str, str, str], ...] = (
 )
 
 
+def _evidencia_existe(celula: Celula) -> bool:
+    """A evidência citada aponta para arquivo que existe no repositório."""
+    caminho = celula.evidencia.split("::")[0].split("#")[0].strip()
+    return bool(caminho) and (RAIZ / caminho).is_file()
+
+
 def validar() -> list[str]:
     """Invariantes da matriz. Devolve a lista de erros (vazia = íntegra)."""
     erros: list[str] = []
@@ -1379,11 +1385,17 @@ def validar() -> list[str]:
         chave = (celula.documento, celula.capacidade, celula.escopo)
         if chave not in vistas:
             erros.append(f"célula universal E1 ausente: {chave[0]} x {chave[1]} x {chave[2]}")
-        if (
-            celula.implementacao is not Implementacao.NOT_STARTED
-            or celula.validacao is not Validacao.NONE
-            or celula.dependencia is not Dependencia.NONE
-        ):
+        inicial = (
+            celula.implementacao is Implementacao.NOT_STARTED
+            and celula.validacao is Validacao.NONE
+            and celula.dependencia is Dependencia.NONE
+        )
+        # A célula sai do estado inicial quando o trabalho chega: com evidência que existe no
+        # repositório, ou como N/A com fonte. Sem isso a regra congelaria o escopo novo para sempre.
+        sustentada = _evidencia_existe(celula) or (
+            celula.implementacao is Implementacao.NOT_APPLICABLE and bool(celula.fonte)
+        )
+        if not inicial and not sustentada:
             erros.append(
                 f"célula E1 sem evidência deve iniciar NOT_STARTED/NONE/NONE: "
                 f"{celula.documento} x {celula.capacidade} x {celula.escopo}"
