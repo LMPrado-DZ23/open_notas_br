@@ -1,4 +1,4 @@
-"""BOLA/IDOR: toda rota `/v1` que recebe identificador de recurso tem caso de "outro tenant" (E9).
+"""BOLA/IDOR: toda rota `/v1` e `/v2` que recebe identificador de recurso tem caso de "outro tenant" (E9).
 
 Duas travas, de naturezas diferentes:
 
@@ -65,10 +65,15 @@ ROTAS_ADMIN: dict[str, str] = {
 
 #: Parâmetros de query que carregam identificador de recurso (além dos de caminho).
 _QUERY_DE_RECURSO = frozenset({"chave", "trace_id"})
+#: Parâmetro de caminho que **não** identifica recurso: `{modelo}` do `/v2` é um catálogo fixo (enum), igual
+#: para todo tenant. Rota `/v2` só com `{modelo}` não tem o que isolar; as demais (`{referencia}`, `{tipo}`,
+#: `{sequencia}`, `{serie}`...) têm.
+_CAMINHO_DE_CATALOGO = frozenset({"modelo"})
+_VERSOES = ("/v1", "/v2")
 
 
 def _rotas_com_identificador() -> set[str]:
-    """Rotas `/v1` do app **vivo** (não do `openapi.json` em disco) que recebem identificador.
+    """Rotas `/v1` e `/v2` do app **vivo** (não do `openapi.json` em disco) que recebem identificador.
 
     O esquema é gerado na hora a partir do roteador: rota nova aparece aqui sem ninguém lembrar de
     regenerar arquivo. `include_in_schema=False` esconderia a rota — e por isso
@@ -78,11 +83,13 @@ def _rotas_com_identificador() -> set[str]:
 
     encontradas: set[str] = set()
     for caminho, operacoes in criar_app().openapi()["paths"].items():
-        if not caminho.startswith("/v1"):
+        if not caminho.startswith(_VERSOES):
             continue
         for metodo, operacao in operacoes.items():
             parametros = operacao.get("parameters") or []
-            no_caminho = any(p["in"] == "path" for p in parametros)
+            no_caminho = any(
+                p["in"] == "path" and p["name"] not in _CAMINHO_DE_CATALOGO for p in parametros
+            )
             na_query = any(
                 p["in"] == "query" and p["name"] in _QUERY_DE_RECURSO for p in parametros
             )
@@ -105,8 +112,16 @@ class TestInventario:
         orfas = sorted(classificadas - _rotas_com_identificador())
         assert not orfas, "classificação sem rota (removida ou renomeada?): " + ", ".join(orfas)
 
+    def test_inventario_enxerga_as_rotas_v2(self) -> None:
+        """O filtro de coleta pegava só `/v1`: rota `/v2` com referência ficava fora da varredura."""
+        rotas = _rotas_com_identificador()
+        assert "GET /v2/{modelo}/documentos/{referencia}" in rotas
+        assert "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml" in rotas
+        # `{modelo}` sozinho é catálogo, não recurso: a emissão não entra no inventário.
+        assert "POST /v2/{modelo}/documentos" not in rotas
+
     def test_nenhuma_rota_v1_fora_do_esquema(self) -> None:
-        """`include_in_schema=False` em rota `/v1` tiraria a rota do inventário acima."""
+        """`include_in_schema=False` em rota `/v1` ou `/v2` tiraria a rota do inventário acima."""
         import pathlib
 
         raiz = pathlib.Path(__file__).resolve().parent.parent / "app" / "api"
@@ -212,6 +227,9 @@ class TestAtaque:
             ("nfce", lambda i: f"/v1/nfce/{i}/regularizacao"),
             ("nfce", lambda i: f"/v1/nfce/{i}/cancelamento"),
             ("nfce", lambda i: f"/v1/nfce/{i}/recibo"),
+            ("referencia_v2", lambda i: f"/v2/nfe/documentos/{i}"),
+            ("referencia_v2", lambda i: f"/v2/nfe/documentos/{i}/eventos"),
+            ("referencia_v2", lambda i: f"/v2/nfe/documentos/{i}/eventos/cancelamento/1/xml"),
         ]
         for recurso, montar in caminhos:
             resposta = await cliente.get(montar(ids[recurso][0]), headers=cab)
