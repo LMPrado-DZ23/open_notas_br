@@ -166,9 +166,7 @@ class TestTextosOficiais:
 
 class TestIdentificador:
     def test_dois_digitos_ate_99(self) -> None:
-        assert identificador(tipo=TIPO_CANCELAMENTO, chave=CHAVE, n_seq=1) == (
-            f"ID110111{CHAVE}01"
-        )
+        assert identificador(tipo=TIPO_CANCELAMENTO, chave=CHAVE, n_seq=1) == (f"ID110111{CHAVE}01")
         assert identificador(tipo=TIPO_INCLUSAO_DFE, chave=CHAVE, n_seq=99).endswith("99")
         assert len(identificador(tipo=TIPO_INCLUSAO_DFE, chave=CHAVE, n_seq=99)) == 54
 
@@ -570,11 +568,11 @@ class TestRetorno:
     @pytest.mark.parametrize("cstat", sorted(CSTAT_REGISTRADO))
     def test_todo_cstat_de_registro_do_moc_e_aceite(self, cstat: str) -> None:
         """MOC 5.1.7: 135 vincula, 136 registra sem vínculo e 134 registra com alerta de situação."""
-        assert CSTAT_REGISTRADO == {"134", "135", "136"}
+        assert {"134", "135", "136"} == CSTAT_REGISTRADO
         assert interpretar_retorno(ret_evento(cstat)).registrado is True
 
     def test_631_e_duplicidade(self) -> None:
-        assert CSTAT_DUPLICADO == {"631"}
+        assert {"631"} == CSTAT_DUPLICADO
         resultado = interpretar_retorno(
             ret_evento("631", motivo="Rejeicao: Duplicidade de evento", protocolo=None)
         )

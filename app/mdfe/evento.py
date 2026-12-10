@@ -164,7 +164,7 @@ def _validar(xml: bytes) -> None:
         raise ErroEventoMDFe(f"tipo de evento sem schema neste motor: {tipo!r}")
     detalhe = raiz.find(f"{{{NS_MDFE}}}infEvento/{{{NS_MDFE}}}detEvento")
     # O schema genérico já garantiu `detEvento` com exatamente um filho.
-    especifico = etree.fromstring(etree.tostring(detalhe[0]), parser)  # type: ignore[index]
+    especifico = etree.fromstring(etree.tostring(detalhe[0]), parser)
     schema = _schema(arquivo)
     if not schema.validate(especifico):
         raise ErroEventoMDFe(

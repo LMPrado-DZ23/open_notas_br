@@ -1,0 +1,1046 @@
+"""Rotas de evento do MDF-e: cancelamento, encerramento, inclusão de condutor e de DF-e.
+
+O que se prova, além do caminho feliz de cada evento:
+
+- **`135` registra** (e, no cancelamento, marca `cancelado_em`), grava o evento assinado e o
+  `procEventoMDFe` válido no schema; **`631`** (duplicidade no autorizador) também conta como aceite;
+- **rejeição não muda o documento** e **não consome a sequência**: o MOC fixa `nSeqEvento = 1` para
+  cancelamento e encerramento (itens 6.1.1 e 6.2.1), então a nova tentativa tem de sair com a mesma sequência;
+- **evento único já aceito é devolvido sem nova chamada** ao autorizador;
+- **chave de outro tenant é 404**, chave torta é 422, sem credencial é 401;
+- **timeout, SOAP Fault, circuito aberto e resposta ilegível são 504** e não gravam aceite;
+- **sem endpoint de `MDFeRecepcaoEvento` é 501**, com o que falta dito na mensagem;
+- **o ambiente é o do documento gravado**, não um campo do pedido.
+
+Nada aqui fala com a SEFAZ: o transporte é o dublê de `transporte_falso`.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from app.core.schemas import raiz_schemas
+from app.db.models.auditoria import AuditoriaEvento
+from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from lxml import etree
+from sqlalchemy import select
+
+from tests.test_mdfe_evento import ret_evento
+from tests.test_mdfe_transmissao import payload, ret_mdfe
+from tests.test_transporte_schemas import CHAVE_DOC, CHAVE_MDFE
+
+NS = "http://www.portalfiscal.inf.br/mdfe"
+NS_SERVICO = "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeRecepcaoEvento"
+CHAVE = CHAVE_MDFE
+PROTOCOLO_MDFE = "135260000000077"
+JUSTIFICATIVA = "erro de digitacao no valor da carga"
+URL_EVENTO = "https://mdfe-homologacao.svrs.rs.gov.br/ws/mdferecepcaoevento/MDFeRecepcaoEvento.asmx"
+FONTE = "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrMDFe/ACBrMDFeServicos.ini"
+BASE = f"/v1/transportes/mdfe/{CHAVE}"
+DIR = raiz_schemas() / "mdfe-3.00"
+
+CONDUTOR = {"nome": "JOAO DA SILVA", "cpf": "12345678909"}
+ENCERRAMENTO = {"municipio_ibge": "5208707", "data_encerramento": "2026-12-03"}
+INCLUSAO_DFE = {
+    "municipio_carregamento_ibge": "5208707",
+    "municipio_carregamento": "GOIANIA",
+    "documentos": [
+        {
+            "municipio_descarga_ibge": "5208707",
+            "municipio_descarga": "GOIANIA",
+            "chave_nfe": CHAVE_DOC,
+        },
+        {
+            "municipio_descarga_ibge": "5201108",
+            "municipio_descarga": "ANAPOLIS",
+            "chave_nfe": "52" + "2" * 42,
+        },
+    ],
+}
+
+
+def envelope(retorno: bytes) -> bytes:
+    return (
+        b'<?xml version="1.0" encoding="UTF-8"?>'
+        b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+        + retorno
+        + b"</soap:Body></soap:Envelope>"
+    )
+
+
+def resposta(cstat: str = "135", **extra) -> bytes:
+    return envelope(ret_evento(cstat, **extra))
+
+
+def schema(arquivo: str) -> etree.XMLSchema:
+    return etree.XMLSchema(etree.parse(str(DIR / arquivo)))
+
+
+def _endpoint(servico: ServicoSefaz, url: str, *, ambiente: str = "2") -> WebserviceSefaz:
+    return WebserviceSefaz(
+        modelo="58",
+        uf="GO",
+        ambiente=ambiente,
+        servico=servico,
+        url=url,
+        versao_layout="3.00",
+        versao_soap="1.2",
+        fonte_url=FONTE,
+        autorizador="SVRS",
+    )
+
+
+@pytest.fixture
+async def endpoint_emissao(sessao_db) -> None:
+    sessao_db.add(
+        _endpoint(
+            ServicoSefaz.MDFE_RECEPCAO_SINC,
+            "https://mdfe-homologacao.svrs.rs.gov.br/ws/MDFeRecepcaoSinc/MDFeRecepcaoSinc.asmx",
+        )
+    )
+    await sessao_db.commit()
+
+
+@pytest.fixture
+async def endpoint_evento(sessao_db) -> None:
+    sessao_db.add(_endpoint(ServicoSefaz.MDFE_RECEPCAO_EVENTO, URL_EVENTO))
+    await sessao_db.commit()
+
+
+async def _emitir(cliente, cabecalho, transporte_falso) -> None:
+    """Emite pelo caminho que **persiste** o MDF-e com protocolo: é ele que os eventos referenciam."""
+    transporte_falso["resposta"] = ret_mdfe()
+    emitido = await cliente.post("/v1/transportes/mdfe/emitir", json=payload(), headers=cabecalho)
+    assert emitido.status_code == 200, emitido.text
+    assert emitido.json()["protocolo"] == PROTOCOLO_MDFE
+
+
+@pytest.fixture
+async def documento_mdfe(
+    cliente, tenant_pronto, transporte_falso, endpoint_emissao, endpoint_evento
+) -> None:
+    await _emitir(cliente, tenant_pronto["cabecalho"], transporte_falso)
+
+
+@pytest.fixture
+def capturar(transporte_falso):
+    """Devolve a resposta combinada e guarda cada envelope enviado, para conferir o que saiu."""
+    enviados: list[dict] = []
+    estado = {"resposta": resposta()}
+
+    async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        enviados.append({"url": url, "corpo": corpo})
+        return estado["resposta"]
+
+    transporte_falso["impl"] = impl
+    return estado, enviados
+
+
+def evento_enviado(corpo: bytes) -> etree._Element:
+    """O `eventoMDFe` de dentro do envelope, como documento próprio."""
+    dados = etree.fromstring(corpo).find(f".//{{{NS_SERVICO}}}mdfeDadosMsg")
+    assert dados is not None, "wrapper mdfeDadosMsg ausente ou em namespace errado"
+    return etree.fromstring(etree.tostring(dados[0]))
+
+
+def detalhe(evento: etree._Element) -> etree._Element:
+    return etree.fromstring(etree.tostring(evento.find(f".//{{{NS}}}detEvento")[0]))  # type: ignore[index]
+
+
+async def _documento(sessao_db) -> FiscalDocument:
+    sessao_db.expire_all()
+    return (
+        await sessao_db.execute(select(FiscalDocument).where(FiscalDocument.chave == CHAVE))
+    ).scalar_one()
+
+
+async def _eventos(sessao_db) -> list[NfeEvento]:
+    sessao_db.expire_all()
+    return list(
+        (
+            await sessao_db.execute(
+                select(NfeEvento).order_by(NfeEvento.tipo_evento, NfeEvento.sequencia)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def _tenant_do_cabecalho(sessao_db, dados: dict) -> Tenant:
+    return (
+        await sessao_db.execute(select(Tenant).where(Tenant.slug == dados["tenant"]["slug"]))
+    ).scalar_one()
+
+
+def _documento_manual(tenant_id, **extra) -> FiscalDocument:
+    dados = {
+        "tenant_id": tenant_id,
+        "tipo_documento": "mdfe",
+        "ambiente": "homologacao",
+        "chave": CHAVE,
+        "protocolo": PROTOCOLO_MDFE,
+        "codigo_status": "100",
+        "xml_assinado": (
+            f'<MDFe xmlns="{NS}"><infMDFe><emit><CNPJ>11222333000181</CNPJ></emit></infMDFe></MDFe>'
+        ),
+    }
+    dados.update(extra)
+    return FiscalDocument(**dados)
+
+
+class TestCancelamento:
+    async def test_135_marca_cancelado_e_grava_a_prova(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        _estado, enviados = capturar
+
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert retorno.status_code == 200, retorno.text
+        assert retorno.json() == {
+            "chave": CHAVE,
+            "tipo_evento": "110111",
+            "sequencia": 1,
+            "cstat": "135",
+            "motivo": "Evento registrado e vinculado a MDF-e",
+            "protocolo": "935260000000123",
+            "aceito": True,
+            "duplicado": False,
+        }
+
+        # O que saiu: uma chamada, para a URL da tabela, com evento válido nos dois schemas.
+        assert [item["url"] for item in enviados] == [URL_EVENTO]
+        evento = evento_enviado(enviados[0]["corpo"])
+        assert schema("eventoMDFe_v3.00.xsd").validate(evento)
+        assert schema("evCancMDFe_v3.00.xsd").validate(detalhe(evento))
+        assert evento.findtext(f".//{{{NS}}}nProt") == PROTOCOLO_MDFE
+        assert evento.findtext(f".//{{{NS}}}CNPJ") == "11222333000181"
+        assert evento.findtext(f".//{{{NS}}}tpAmb") == "2"
+        assert evento.find(f"{{{NS}}}infEvento").get("Id") == f"ID110111{CHAVE}01"  # type: ignore[union-attr]
+
+        documento = await _documento(sessao_db)
+        assert documento.cancelado_em is not None
+        assert documento.cancelado_em.tzinfo is not None
+
+        eventos = await _eventos(sessao_db)
+        assert len(eventos) == 1
+        assert eventos[0].tipo_evento == "110111"
+        assert eventos[0].sequencia == 1
+        assert eventos[0].cstat == "135"
+        assert eventos[0].protocolo_evento == "935260000000123"
+        assert "<Signature" in (eventos[0].xml_evento or "")
+        proc = etree.fromstring((eventos[0].proc_evento or "").encode("utf-8"))
+        assert schema("procEventoMDFe_v3.00.xsd").validate(proc)
+
+        auditoria = (
+            (
+                await sessao_db.execute(
+                    select(AuditoriaEvento).where(AuditoriaEvento.acao == "mdfe.evento")
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(auditoria) == 1
+        assert auditoria[0].recurso_id == CHAVE
+        assert auditoria[0].resultado == "135"
+
+    async def test_631_do_autorizador_conta_como_aceite(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
+    ) -> None:
+        transporte_falso["resposta"] = resposta(
+            "631", motivo="Rejeicao: Duplicidade de evento", protocolo=None
+        )
+
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert retorno.status_code == 200, retorno.text
+        assert retorno.json()["duplicado"] is True
+        assert retorno.json()["aceito"] is True
+        assert (await _documento(sessao_db)).cancelado_em is not None
+        eventos = await _eventos(sessao_db)
+        # Duplicidade não devolve o par evento/protocolo: não há `proc` a montar.
+        assert eventos[0].proc_evento is None
+
+    async def test_rejeicao_nao_cancela_e_guarda_o_motivo(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
+    ) -> None:
+        transporte_falso["resposta"] = resposta(
+            "220", motivo="Rejeicao: MDF-e autorizado ha mais de 24 horas", protocolo=None
+        )
+
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert retorno.status_code == 200, retorno.text
+        corpo = retorno.json()
+        assert corpo["aceito"] is False
+        assert corpo["cstat"] == "220"
+        assert "24 horas" in corpo["motivo"]
+        assert (await _documento(sessao_db)).cancelado_em is None
+        eventos = await _eventos(sessao_db)
+        assert [(e.sequencia, e.cstat) for e in eventos] == [(1, "220")]
+
+    async def test_nova_tentativa_depois_de_rejeicao_reusa_a_sequencia_1(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        """MOC 6.1.1 (K01): cancelamento com `nSeqEvento` maior que 1 é rejeição 636."""
+        estado, enviados = capturar
+        estado["resposta"] = resposta("220", motivo="Rejeicao: prazo", protocolo=None)
+        primeira = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+        estado["resposta"] = resposta()
+        segunda = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert primeira.json()["sequencia"] == 1
+        assert segunda.json()["sequencia"] == 1
+        assert segunda.json()["aceito"] is True
+        sequencias = [
+            evento_enviado(item["corpo"]).findtext(f".//{{{NS}}}nSeqEvento") for item in enviados
+        ]
+        assert sequencias == ["1", "1"]
+        eventos = await _eventos(sessao_db)
+        assert [(e.sequencia, e.cstat) for e in eventos] == [(1, "135")]
+        assert eventos[0].proc_evento is not None
+
+    async def test_repetir_cancelamento_aceito_nao_chama_o_autorizador(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        _estado, enviados = capturar
+        primeira = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+        segunda = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert primeira.status_code == 200, primeira.text
+        assert segunda.status_code == 200, segunda.text
+        assert len(enviados) == 1
+        assert segunda.json() == {**primeira.json(), "duplicado": True}
+        assert len(await _eventos(sessao_db)) == 1
+
+    async def test_timeout_e_504_e_nao_cancela(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
+    ) -> None:
+        from app.nfe.transporte import ErroTransporte
+
+        async def cai(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            raise ErroTransporte("timeout")
+
+        transporte_falso["impl"] = cai
+
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert retorno.status_code == 504, retorno.text
+        assert retorno.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert (await _documento(sessao_db)).cancelado_em is None
+        assert await _eventos(sessao_db) == []
+
+        # A nova tentativa sai com a mesma sequência: se o primeiro envio tiver chegado, o autorizador
+        # responde 631 e o motor trata como aceite, em vez de queimar a sequência 2.
+        transporte_falso["impl"] = None
+        transporte_falso["resposta"] = resposta(
+            "631", motivo="Rejeicao: Duplicidade", protocolo=None
+        )
+        de_novo = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert de_novo.json()["sequencia"] == 1
+        assert de_novo.json()["aceito"] is True
+
+    async def test_soap_fault_e_504(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
+    ) -> None:
+        transporte_falso["resposta"] = (
+            b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+            b"<soap:Fault><soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
+            b'<soap:Reason><soap:Text xml:lang="pt">falha interna</soap:Text></soap:Reason>'
+            b"</soap:Fault></soap:Body></soap:Envelope>"
+        )
+
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert retorno.status_code == 504, retorno.text
+        assert "SOAP Fault" in retorno.json()["detail"]
+        assert await _eventos(sessao_db) == []
+
+    async def test_circuito_aberto_e_504(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, monkeypatch
+    ) -> None:
+        from app.core.circuit import CircuitoAberto
+        from app.mdfe import evento_servico
+
+        async def abre(*_args, **_kwargs):
+            raise CircuitoAberto(30.0)
+
+        monkeypatch.setattr(evento_servico, "executar", abre)
+
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert retorno.status_code == 504, retorno.text
+        assert "circuito aberto" in retorno.json()["detail"]
+
+    async def test_resposta_ilegivel_e_504_e_nao_grava(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
+    ) -> None:
+        transporte_falso["resposta"] = envelope(f'<retConsSitMDFe xmlns="{NS}"/>'.encode())
+
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert retorno.status_code == 504, retorno.text
+        assert "retEventoMDFe" in retorno.json()["detail"]
+        assert (await _documento(sessao_db)).cancelado_em is None
+        assert await _eventos(sessao_db) == []
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            {"chave": "52" + "9" * 42},
+            {"tipo": "110112"},
+            {"sequencia": 2},
+            {"com_vinculo": False},
+        ],
+    )
+    async def test_registro_que_nao_corresponde_ao_evento_enviado_nao_e_aceite(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, extra
+    ) -> None:
+        """`135` de outra chave, outro tipo ou outra sequência não prova o registro **deste** evento."""
+        transporte_falso["resposta"] = resposta("135", **extra)
+
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert retorno.status_code == 504, retorno.text
+        assert "não corresponde" in retorno.json()["detail"]
+        assert (await _documento(sessao_db)).cancelado_em is None
+        assert await _eventos(sessao_db) == []
+
+
+class TestEncerramento:
+    async def test_135_grava_evento_e_nao_marca_cancelamento(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        estado, enviados = capturar
+        estado["resposta"] = resposta(tipo="110112")
+
+        retorno = await cliente.post(
+            f"{BASE}/encerrar", json=ENCERRAMENTO, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 200, retorno.text
+        assert retorno.json()["tipo_evento"] == "110112"
+        assert retorno.json()["aceito"] is True
+        assert retorno.json()["sequencia"] == 1
+
+        evento = evento_enviado(enviados[0]["corpo"])
+        assert schema("eventoMDFe_v3.00.xsd").validate(evento)
+        dados = detalhe(evento)
+        assert schema("evEncMDFe_v3.00.xsd").validate(dados)
+        assert dados.findtext(f"{{{NS}}}nProt") == PROTOCOLO_MDFE
+        assert dados.findtext(f"{{{NS}}}dtEnc") == "2026-12-03"
+        # A UF sai do próprio código do município (MOC 6.2.1, K03): não há como divergirem.
+        assert dados.findtext(f"{{{NS}}}cUF") == "52"
+        assert dados.findtext(f"{{{NS}}}cMun") == "5208707"
+
+        assert (await _documento(sessao_db)).cancelado_em is None
+        eventos = await _eventos(sessao_db)
+        assert [(e.tipo_evento, e.sequencia, e.cstat) for e in eventos] == [("110112", 1, "135")]
+
+    async def test_sem_data_usa_o_dia_de_brasilia(
+        self, cliente, tenant_pronto, documento_mdfe, capturar
+    ) -> None:
+        estado, enviados = capturar
+        estado["resposta"] = resposta(tipo="110112")
+        antes = datetime.now(timezone(timedelta(hours=-3))).date()
+
+        retorno = await cliente.post(
+            f"{BASE}/encerrar",
+            json={"municipio_ibge": "5208707"},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        depois = datetime.now(timezone(timedelta(hours=-3))).date()
+        assert retorno.status_code == 200, retorno.text
+        data = detalhe(evento_enviado(enviados[0]["corpo"])).findtext(f"{{{NS}}}dtEnc")
+        assert data in {antes.isoformat(), depois.isoformat()}
+
+    async def test_encerramento_no_exterior_usa_uf_99(
+        self, cliente, tenant_pronto, documento_mdfe, capturar
+    ) -> None:
+        """MOC 6.2.1 (K04): exterior é `cUF` 99 com município 9999999."""
+        estado, enviados = capturar
+        estado["resposta"] = resposta(tipo="110112")
+
+        retorno = await cliente.post(
+            f"{BASE}/encerrar",
+            json={"municipio_ibge": "9999999", "data_encerramento": "2026-12-03"},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert retorno.status_code == 200, retorno.text
+        dados = detalhe(evento_enviado(enviados[0]["corpo"]))
+        assert dados.findtext(f"{{{NS}}}cUF") == "99"
+        assert schema("evEncMDFe_v3.00.xsd").validate(dados)
+
+    async def test_rejeicao_guarda_o_motivo(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
+    ) -> None:
+        transporte_falso["resposta"] = resposta(
+            "609",
+            tipo="110112",
+            motivo="Rejeicao: MDF-e ja esta encerrado na base de dados da SEFAZ",
+            protocolo=None,
+        )
+
+        retorno = await cliente.post(
+            f"{BASE}/encerrar", json=ENCERRAMENTO, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 200, retorno.text
+        assert retorno.json()["aceito"] is False
+        assert retorno.json()["cstat"] == "609"
+        eventos = await _eventos(sessao_db)
+        assert [(e.tipo_evento, e.cstat) for e in eventos] == [("110112", "609")]
+
+    async def test_repetir_encerramento_aceito_nao_chama_o_autorizador(
+        self, cliente, tenant_pronto, documento_mdfe, capturar
+    ) -> None:
+        estado, enviados = capturar
+        estado["resposta"] = resposta(tipo="110112")
+        await cliente.post(
+            f"{BASE}/encerrar", json=ENCERRAMENTO, headers=tenant_pronto["cabecalho"]
+        )
+        segunda = await cliente.post(
+            f"{BASE}/encerrar", json=ENCERRAMENTO, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert segunda.status_code == 200, segunda.text
+        assert segunda.json()["duplicado"] is True
+        assert len(enviados) == 1
+
+    async def test_uf_do_municipio_fora_da_tabela_e_422(
+        self, cliente, tenant_pronto, documento_mdfe, capturar
+    ) -> None:
+        """Passa no formato do corpo (7 dígitos) e é recusado pelo XSD do evento, antes da rede."""
+        _estado, enviados = capturar
+        retorno = await cliente.post(
+            f"{BASE}/encerrar",
+            json={"municipio_ibge": "0012345"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert retorno.status_code == 422, retorno.text
+        assert retorno.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert enviados == []
+
+    @pytest.mark.parametrize(
+        "corpo",
+        [
+            {},
+            {"municipio_ibge": "52087"},
+            {"municipio_ibge": "5208707", "data_encerramento": "03/12/2026"},
+        ],
+    )
+    async def test_corpo_invalido_e_422(
+        self, cliente, tenant_pronto, documento_mdfe, corpo: dict
+    ) -> None:
+        retorno = await cliente.post(
+            f"{BASE}/encerrar", json=corpo, headers=tenant_pronto["cabecalho"]
+        )
+        assert retorno.status_code == 422, retorno.text
+
+
+class TestInclusaoDeCondutor:
+    async def test_135_registra_e_a_sequencia_incrementa(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        estado, enviados = capturar
+        estado["resposta"] = resposta(tipo="110114", sequencia=1)
+        primeira = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+        estado["resposta"] = resposta(tipo="110114", sequencia=2)
+        segunda = await cliente.post(
+            f"{BASE}/condutores",
+            json={"nome": "MARIA DE SOUZA", "cpf": "98765432100"},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert primeira.status_code == 200, primeira.text
+        assert segunda.status_code == 200, segunda.text
+        assert primeira.json()["tipo_evento"] == "110114"
+        assert (primeira.json()["sequencia"], segunda.json()["sequencia"]) == (1, 2)
+
+        evento = evento_enviado(enviados[0]["corpo"])
+        assert schema("eventoMDFe_v3.00.xsd").validate(evento)
+        dados = detalhe(evento)
+        assert schema("evIncCondutorMDFe_v3.00.xsd").validate(dados)
+        assert dados.findtext(f".//{{{NS}}}xNome") == "JOAO DA SILVA"
+        assert dados.findtext(f".//{{{NS}}}CPF") == "12345678909"
+        assert evento_enviado(enviados[1]["corpo"]).findtext(f".//{{{NS}}}nSeqEvento") == "2"
+
+        eventos = await _eventos(sessao_db)
+        assert [(e.tipo_evento, e.sequencia, e.cstat) for e in eventos] == [
+            ("110114", 1, "135"),
+            ("110114", 2, "135"),
+        ]
+        assert (await _documento(sessao_db)).cancelado_em is None
+
+    async def test_rejeicao_nao_consome_a_sequencia(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = resposta(
+            "645", tipo="110114", motivo="Rejeicao: CPF do condutor invalido", protocolo=None
+        )
+        recusada = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+        estado["resposta"] = resposta(tipo="110114", sequencia=1)
+        aceita = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert recusada.json()["aceito"] is False
+        assert recusada.json()["cstat"] == "645"
+        assert (recusada.json()["sequencia"], aceita.json()["sequencia"]) == (1, 1)
+        assert aceita.json()["aceito"] is True
+        eventos = await _eventos(sessao_db)
+        assert [(e.sequencia, e.cstat) for e in eventos] == [(1, "135")]
+
+    async def test_sequencia_esgotada_e_422(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        """`nSeqEvento` tem 3 dígitos no schema: depois de 999 não há sequência válida a enviar."""
+        _estado, enviados = capturar
+        documento = await _documento(sessao_db)
+        sessao_db.add(
+            NfeEvento(
+                tenant_id=documento.tenant_id,
+                fiscal_document_id=documento.id,
+                tipo_evento="110114",
+                sequencia=999,
+                cstat="135",
+            )
+        )
+        await sessao_db.commit()
+
+        retorno = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 422, retorno.text
+        assert "sequência" in retorno.json()["detail"]
+        assert enviados == []
+
+    @pytest.mark.parametrize(
+        "corpo",
+        [
+            {"nome": "J", "cpf": "12345678909"},
+            {"nome": "JOAO DA SILVA", "cpf": "123"},
+            {"nome": "JOAO DA SILVA", "cpf": "1234567890A"},
+            {"nome": "JOAO DA SILVA"},
+        ],
+    )
+    async def test_corpo_invalido_e_422(
+        self, cliente, tenant_pronto, documento_mdfe, corpo: dict
+    ) -> None:
+        retorno = await cliente.post(
+            f"{BASE}/condutores", json=corpo, headers=tenant_pronto["cabecalho"]
+        )
+        assert retorno.status_code == 422, retorno.text
+
+
+class TestInclusaoDeDFe:
+    async def test_135_registra_com_os_documentos(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        estado, enviados = capturar
+        estado["resposta"] = resposta(tipo="110115")
+
+        retorno = await cliente.post(
+            f"{BASE}/dfe", json=INCLUSAO_DFE, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 200, retorno.text
+        assert retorno.json()["tipo_evento"] == "110115"
+        assert retorno.json()["aceito"] is True
+
+        evento = evento_enviado(enviados[0]["corpo"])
+        assert schema("eventoMDFe_v3.00.xsd").validate(evento)
+        dados = detalhe(evento)
+        assert schema("evInclusaoDFeMDFe_v3.00.xsd").validate(dados)
+        assert dados.findtext(f"{{{NS}}}nProt") == PROTOCOLO_MDFE
+        assert dados.findtext(f"{{{NS}}}cMunCarrega") == "5208707"
+        chaves = [item.findtext(f"{{{NS}}}chNFe") for item in dados.findall(f"{{{NS}}}infDoc")]
+        assert chaves == [CHAVE_DOC, "52" + "2" * 42]
+
+        eventos = await _eventos(sessao_db)
+        assert [(e.tipo_evento, e.sequencia, e.cstat) for e in eventos] == [("110115", 1, "135")]
+
+    async def test_rejeicao_guarda_o_motivo(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
+    ) -> None:
+        transporte_falso["resposta"] = resposta(
+            "708",
+            tipo="110115",
+            motivo="Rejeicao: MDF-e deve possuir indicacao de carregamento posterior",
+            protocolo=None,
+        )
+
+        retorno = await cliente.post(
+            f"{BASE}/dfe", json=INCLUSAO_DFE, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 200, retorno.text
+        assert retorno.json()["aceito"] is False
+        assert retorno.json()["cstat"] == "708"
+        eventos = await _eventos(sessao_db)
+        assert [(e.tipo_evento, e.cstat) for e in eventos] == [("110115", "708")]
+
+    @pytest.mark.parametrize(
+        "mudanca",
+        [
+            {"documentos": []},
+            {"municipio_carregamento_ibge": "52"},
+            {"municipio_carregamento": "G"},
+            {
+                "documentos": [
+                    {
+                        "municipio_descarga_ibge": "5208707",
+                        "municipio_descarga": "GOIANIA",
+                        "chave_nfe": "123",
+                    }
+                ]
+            },
+        ],
+    )
+    async def test_corpo_invalido_e_422(
+        self, cliente, tenant_pronto, documento_mdfe, mudanca: dict
+    ) -> None:
+        retorno = await cliente.post(
+            f"{BASE}/dfe", json={**INCLUSAO_DFE, **mudanca}, headers=tenant_pronto["cabecalho"]
+        )
+        assert retorno.status_code == 422, retorno.text
+
+
+ROTAS = [
+    ("cancelar", {"justificativa": JUSTIFICATIVA}),
+    ("encerrar", ENCERRAMENTO),
+    ("condutores", CONDUTOR),
+    ("dfe", INCLUSAO_DFE),
+]
+
+
+class TestRecusasComuns:
+    """O que vale para as quatro rotas: posse, formato da chave e credencial."""
+
+    @pytest.mark.parametrize(("rota", "corpo"), ROTAS)
+    async def test_chave_de_outro_tenant_e_404(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, rota: str, corpo: dict
+    ) -> None:
+        from tests.nfe_comum import tenant_com_escopo
+
+        _estado, enviados = capturar
+        outro = await tenant_com_escopo(cliente)
+        retorno = await cliente.post(f"{BASE}/{rota}", json=corpo, headers=outro["cabecalho"])
+
+        assert retorno.status_code == 404, retorno.text
+        assert retorno.json()["codigo"] == "DOCUMENTO_NAO_ENCONTRADO"
+        assert enviados == []
+
+    @pytest.mark.parametrize(("rota", "corpo"), ROTAS)
+    async def test_chave_inexistente_e_404(
+        self, cliente, tenant_pronto, endpoint_evento, rota: str, corpo: dict
+    ) -> None:
+        retorno = await cliente.post(
+            f"/v1/transportes/mdfe/{'52' + '9' * 42}/{rota}",
+            json=corpo,
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert retorno.status_code == 404, retorno.text
+
+    @pytest.mark.parametrize(("rota", "corpo"), ROTAS)
+    @pytest.mark.parametrize("chave", ["123", "A" * 44, CHAVE + "0"])
+    async def test_chave_fora_do_formato_e_422(
+        self, cliente, tenant_pronto, rota: str, corpo: dict, chave: str
+    ) -> None:
+        retorno = await cliente.post(
+            f"/v1/transportes/mdfe/{chave}/{rota}", json=corpo, headers=tenant_pronto["cabecalho"]
+        )
+        assert retorno.status_code == 422, retorno.text
+
+    @pytest.mark.parametrize(("rota", "corpo"), ROTAS)
+    async def test_sem_credencial_e_401(self, cliente, rota: str, corpo: dict) -> None:
+        retorno = await cliente.post(f"{BASE}/{rota}", json=corpo)
+        assert retorno.status_code == 401, retorno.text
+
+    @pytest.mark.parametrize(("rota", "corpo"), ROTAS)
+    async def test_chave_legada_sem_escopo_nao_registra_evento(
+        self, cliente, sessao_db, rota: str, corpo: dict
+    ) -> None:
+        """Registrar evento não é leitura: exige escopo declarado, como a emissão."""
+        criado = await cliente.post(
+            "/v1/tenants", json={"slug": "mdfe-evento-legado", "nome": "Sem escopo"}
+        )
+        assert criado.status_code in (200, 201), criado.text
+
+        retorno = await cliente.post(
+            f"{BASE}/{rota}", json=corpo, headers={"X-API-Key": criado.json()["api_key"]}
+        )
+        assert retorno.status_code == 403, retorno.text
+        assert retorno.json()["codigo"] == "ESCOPO_INSUFICIENTE"
+
+    async def test_documento_de_outro_tipo_com_a_mesma_chave_e_404(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento
+    ) -> None:
+        """A busca filtra por `tipo_documento`: um CT-e gravado não recebe evento de MDF-e."""
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        sessao_db.add(_documento_manual(tenant.id, tipo_documento="cte"))
+        await sessao_db.commit()
+
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert retorno.status_code == 404, retorno.text
+
+    async def test_justificativa_curta_e_422(self, cliente, tenant_pronto, documento_mdfe) -> None:
+        retorno = await cliente.post(
+            f"{BASE}/cancelar", json={"justificativa": "curta"}, headers=tenant_pronto["cabecalho"]
+        )
+        assert retorno.status_code == 422, retorno.text
+
+
+class TestGuardasDoServico:
+    """As recusas que o serviço aplica antes de chamar o autorizador."""
+
+    async def _cancelar(self, cliente, cabecalho):
+        return await cliente.post(
+            f"{BASE}/cancelar", json={"justificativa": JUSTIFICATIVA}, headers=cabecalho
+        )
+
+    async def test_documento_sem_protocolo_nao_recebe_evento(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento, capturar
+    ) -> None:
+        _estado, enviados = capturar
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        sessao_db.add(_documento_manual(tenant.id, protocolo=None, codigo_status="SEM_CONF"))
+        await sessao_db.commit()
+
+        retorno = await self._cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert retorno.status_code == 422, retorno.text
+        assert "protocolo" in retorno.json()["detail"]
+        assert enviados == []
+
+    async def test_protocolo_gravado_fora_do_leiaute_vira_422(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento, capturar
+    ) -> None:
+        """Dado que explode no construtor é erro de pedido, não 500 — e não chega à rede."""
+        _estado, enviados = capturar
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        sessao_db.add(_documento_manual(tenant.id, protocolo="123"))
+        await sessao_db.commit()
+
+        retorno = await self._cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert retorno.status_code == 422, retorno.text
+        assert "protocolo" in retorno.json()["detail"]
+        assert enviados == []
+
+    async def test_documento_sem_xml_assinado_nao_identifica_o_emitente(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento
+    ) -> None:
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        sessao_db.add(_documento_manual(tenant.id, xml_assinado=None))
+        await sessao_db.commit()
+
+        retorno = await self._cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert retorno.status_code == 422, retorno.text
+        assert "XML assinado" in retorno.json()["detail"]
+
+    async def test_mdfe_sem_cnpj_no_xml(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento
+    ) -> None:
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        sessao_db.add(_documento_manual(tenant.id, xml_assinado=f'<MDFe xmlns="{NS}"/>'))
+        await sessao_db.commit()
+
+        retorno = await self._cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert retorno.status_code == 422, retorno.text
+        assert "CNPJ" in retorno.json()["detail"]
+
+    async def test_tenant_sem_certificado_nao_registra_evento(
+        self, cliente, sessao_db, transporte_falso, endpoint_evento
+    ) -> None:
+        from tests.nfe_comum import tenant_com_escopo
+
+        sem_certificado = await tenant_com_escopo(cliente)
+        tenant = await _tenant_do_cabecalho(sessao_db, sem_certificado)
+        sessao_db.add(_documento_manual(tenant.id))
+        await sessao_db.commit()
+
+        retorno = await self._cancelar(cliente, sem_certificado["cabecalho"])
+
+        assert retorno.status_code == 422, retorno.text
+        assert retorno.json()["codigo"] == "CERTIFICADO_AUSENTE"
+
+    async def test_certificado_de_outra_empresa_nao_assina_o_evento(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento, capturar
+    ) -> None:
+        """MOC 6.1: o evento é assinado com certificado do CNPJ **base** do emissor do MDF-e."""
+        _estado, enviados = capturar
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        sessao_db.add(
+            _documento_manual(
+                tenant.id,
+                xml_assinado=(
+                    f'<MDFe xmlns="{NS}"><infMDFe><emit><CNPJ>99888777000100</CNPJ></emit>'
+                    "</infMDFe></MDFe>"
+                ),
+            )
+        )
+        await sessao_db.commit()
+
+        retorno = await self._cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert retorno.status_code == 422, retorno.text
+        assert "certificado" in retorno.json()["detail"]
+        assert enviados == []
+
+    async def test_filial_do_mesmo_cnpj_base_assina(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento, capturar
+    ) -> None:
+        """Mesma raiz de CNPJ, outro estabelecimento: o MOC fala em CNPJ base, não em CNPJ completo."""
+        _estado, enviados = capturar
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        sessao_db.add(
+            _documento_manual(
+                tenant.id,
+                xml_assinado=(
+                    f'<MDFe xmlns="{NS}"><infMDFe><emit><CNPJ>11222333000262</CNPJ></emit>'
+                    "</infMDFe></MDFe>"
+                ),
+            )
+        )
+        await sessao_db.commit()
+
+        retorno = await self._cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert retorno.status_code == 200, retorno.text
+        assert evento_enviado(enviados[0]["corpo"]).findtext(f".//{{{NS}}}CNPJ") == "11222333000262"
+
+
+class TestEndpointEAmbiente:
+    async def test_sem_endpoint_de_evento_e_501(
+        self, cliente, tenant_pronto, transporte_falso, endpoint_emissao
+    ) -> None:
+        """Emitir tem endpoint, evento não: a recusa diz o que falta e não tenta a rede."""
+        await _emitir(cliente, tenant_pronto["cabecalho"], transporte_falso)
+        enviados: list[bytes] = []
+
+        async def registra(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            enviados.append(corpo)
+            return resposta()
+
+        transporte_falso["impl"] = registra
+
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert retorno.status_code == 501, retorno.text
+        assert retorno.json()["codigo"] == "TRANSMISSAO_NAO_DISPONIVEL"
+        assert "sem endpoint de evento de MDF-e para GO" in retorno.json()["detail"]
+        assert enviados == []
+
+    async def test_documento_de_producao_nao_usa_endpoint_de_homologacao(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento, capturar
+    ) -> None:
+        _estado, enviados = capturar
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        sessao_db.add(_documento_manual(tenant.id, ambiente="producao"))
+        await sessao_db.commit()
+
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert retorno.status_code == 501, retorno.text
+        assert "producao" in retorno.json()["detail"]
+        assert enviados == []
+
+    async def test_ambiente_do_evento_e_o_do_documento(
+        self, cliente, tenant_pronto, sessao_db, capturar
+    ) -> None:
+        """Com endpoint de produção na tabela, o evento sai com `tpAmb` 1 e para a URL de produção."""
+        _estado, enviados = capturar
+        url = "https://mdfe.svrs.rs.gov.br/ws/mdferecepcaoevento/MDFeRecepcaoEvento.asmx"
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        sessao_db.add(_endpoint(ServicoSefaz.MDFE_RECEPCAO_EVENTO, url, ambiente="1"))
+        sessao_db.add(_documento_manual(tenant.id, ambiente="producao"))
+        await sessao_db.commit()
+
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert retorno.status_code == 200, retorno.text
+        assert [item["url"] for item in enviados] == [url]
+        assert evento_enviado(enviados[0]["corpo"]).findtext(f".//{{{NS}}}tpAmb") == "1"

@@ -1,0 +1,231 @@
+"""Eventos de MDF-e por rota: cancelamento, encerramento, inclusão de condutor e inclusão de DF-e.
+
+Quatro rotas pequenas sobre o serviço `app.mdfe.evento_servico`. O que a rota **não** aceita, de propósito:
+
+- `protocolo` no corpo: vem do documento gravado. Aceitar do cliente deixaria alguém "cancelar" com número
+  inventado;
+- `cnpj` no corpo: sai do XML assinado do MDF-e. O evento tem de ser de quem emitiu;
+- `ambiente` no corpo: é o do documento gravado. Evento de MDF-e de homologação não vai para produção;
+- `sequencia` no corpo: é calculada a partir dos eventos já aceitos (o MOC fixa 1 para cancelar e encerrar);
+- `chave` fora do caminho: a chave é o recurso, e é o que a consulta de posse usa.
+
+Os limites de cada campo são os do XSD do evento (`ev*MDFe_v3.00.xsd`), repetidos aqui para o erro aparecer
+como 422 com o campo apontado, antes de qualquer assinatura.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from datetime import date, datetime, timedelta, timezone
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Path
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import tenant_atual
+from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
+from app.db.models.tenant import Tenant
+from app.db.session import get_session
+from app.mdfe import evento as construtor
+from app.mdfe.evento_servico import registrar
+from app.nfe.transporte import TransporteSOAP
+
+router = APIRouter(prefix="/transportes", tags=["transporte"])
+
+#: Formato de `TChMDFe` no schema: 44 posições, com o trecho do CNPJ podendo ser alfanumérico.
+ChaveMDFe = Annotated[
+    str,
+    Path(
+        pattern=f"^{construtor.PADRAO_CHAVE}$", description="chave de acesso do MDF-e (44 posições)"
+    ),
+]
+
+MUNICIPIO = f"^{construtor.PADRAO_MUNICIPIO}$"
+#: Código que o leiaute reserva para município no exterior, e a UF que o acompanha (MOC 6.2.1, regra K04).
+MUNICIPIO_EXTERIOR = "9999999"
+UF_EXTERIOR = "99"
+
+
+class CancelamentoMDFeIn(BaseModel):
+    justificativa: str = Field(
+        min_length=construtor.JUSTIFICATIVA_MIN,
+        max_length=construtor.JUSTIFICATIVA_MAX,
+        description="motivo do cancelamento, de 15 a 255 caracteres",
+    )
+
+
+class EncerramentoMDFeIn(BaseModel):
+    municipio_ibge: str = Field(
+        pattern=MUNICIPIO,
+        description=(
+            "código IBGE do município onde o manifesto foi encerrado; 9999999 para exterior. "
+            "A UF do evento sai dos dois primeiros dígitos"
+        ),
+    )
+    data_encerramento: date | None = Field(
+        default=None, description="data do encerramento; omitida, vale o dia corrente em Brasília"
+    )
+
+
+class CondutorMDFeIn(BaseModel):
+    nome: str = Field(min_length=construtor.NOME_MIN, max_length=construtor.NOME_MAX)
+    cpf: str = Field(pattern=f"^{construtor.PADRAO_CPF}$", description="CPF com 11 dígitos")
+
+
+class DocumentoDFeIn(BaseModel):
+    municipio_descarga_ibge: str = Field(pattern=MUNICIPIO)
+    municipio_descarga: str = Field(min_length=construtor.NOME_MIN, max_length=construtor.NOME_MAX)
+    chave_nfe: str = Field(
+        pattern=f"^{construtor.PADRAO_CHAVE}$", description="chave de acesso da NF-e (44 posições)"
+    )
+
+
+class InclusaoDFeMDFeIn(BaseModel):
+    municipio_carregamento_ibge: str = Field(pattern=MUNICIPIO)
+    municipio_carregamento: str = Field(
+        min_length=construtor.NOME_MIN, max_length=construtor.NOME_MAX
+    )
+    documentos: list[DocumentoDFeIn] = Field(min_length=1)
+
+
+class EventoMDFeOut(BaseModel):
+    chave: str
+    tipo_evento: str
+    sequencia: int
+    cstat: str
+    motivo: str | None = None
+    protocolo: str | None = None
+    aceito: bool = Field(
+        description="true para 135, 134 e 136 (registrado) e para 631 (já estava registrado)"
+    )
+    duplicado: bool = Field(
+        default=False,
+        description="true quando o evento já existia: 631 do autorizador ou evento único já aceito aqui",
+    )
+
+
+def _hoje_em_brasilia() -> date:
+    return datetime.now(timezone(timedelta(hours=-3))).date()
+
+
+def _uf_do_municipio(municipio_ibge: str) -> str:
+    """UF do encerramento: os dois primeiros dígitos do município (MOC 6.2.1, K03), ou 99 no exterior (K04)."""
+    return UF_EXTERIOR if municipio_ibge == MUNICIPIO_EXTERIOR else municipio_ibge[:2]
+
+
+async def _registrar(
+    *,
+    chave: str,
+    pedido: construtor.Pedido,
+    tenant: Tenant,
+    db: AsyncSession,
+    transporte: TransporteSOAP,
+) -> EventoMDFeOut:
+    _exigir_escopo_de_transmissao(tenant)
+    resultado = await registrar(
+        db, tenant=tenant, transporte=transporte, chave=chave, pedido=pedido
+    )
+    return EventoMDFeOut(**asdict(resultado))
+
+
+@router.post(
+    "/mdfe/{chave}/cancelar",
+    response_model=EventoMDFeOut,
+    summary="Cancela um MDF-e autorizado (evento 110111)",
+)
+async def cancelar_mdfe(
+    chave: ChaveMDFe,
+    pedido: CancelamentoMDFeIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoMDFeOut:
+    return await _registrar(
+        chave=chave,
+        pedido=construtor.Cancelamento(justificativa=pedido.justificativa),
+        tenant=tenant,
+        db=db,
+        transporte=transporte,
+    )
+
+
+@router.post(
+    "/mdfe/{chave}/encerrar",
+    response_model=EventoMDFeOut,
+    summary="Encerra um MDF-e autorizado (evento 110112)",
+)
+async def encerrar_mdfe(
+    chave: ChaveMDFe,
+    pedido: EncerramentoMDFeIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoMDFeOut:
+    return await _registrar(
+        chave=chave,
+        pedido=construtor.Encerramento(
+            data=pedido.data_encerramento or _hoje_em_brasilia(),
+            c_uf=_uf_do_municipio(pedido.municipio_ibge),
+            c_mun=pedido.municipio_ibge,
+        ),
+        tenant=tenant,
+        db=db,
+        transporte=transporte,
+    )
+
+
+@router.post(
+    "/mdfe/{chave}/condutores",
+    response_model=EventoMDFeOut,
+    summary="Inclui condutor em um MDF-e autorizado (evento 110114)",
+)
+async def incluir_condutor_mdfe(
+    chave: ChaveMDFe,
+    pedido: CondutorMDFeIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoMDFeOut:
+    return await _registrar(
+        chave=chave,
+        pedido=construtor.InclusaoCondutor(nome=pedido.nome, cpf=pedido.cpf),
+        tenant=tenant,
+        db=db,
+        transporte=transporte,
+    )
+
+
+@router.post(
+    "/mdfe/{chave}/dfe",
+    response_model=EventoMDFeOut,
+    summary="Inclui DF-e em um MDF-e com carregamento posterior (evento 110115)",
+)
+async def incluir_dfe_mdfe(
+    chave: ChaveMDFe,
+    pedido: InclusaoDFeMDFeIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoMDFeOut:
+    return await _registrar(
+        chave=chave,
+        pedido=construtor.InclusaoDFe(
+            c_mun_carrega=pedido.municipio_carregamento_ibge,
+            x_mun_carrega=pedido.municipio_carregamento,
+            documentos=tuple(
+                construtor.DocumentoIncluido(
+                    c_mun_descarga=item.municipio_descarga_ibge,
+                    x_mun_descarga=item.municipio_descarga,
+                    chave_nfe=item.chave_nfe,
+                )
+                for item in pedido.documentos
+            ),
+        ),
+        tenant=tenant,
+        db=db,
+        transporte=transporte,
+    )
+
+
+__all__ = ["router"]
