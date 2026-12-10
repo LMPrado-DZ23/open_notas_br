@@ -17,12 +17,12 @@ from __future__ import annotations
 import re
 import uuid
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import tenant_atual, tenant_autenticado
+from app.api.deps import METODOS_DE_LEITURA, tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -78,6 +78,7 @@ def obter_cota() -> EmissaoCota:
 
 
 async def obter_transporte(
+    request: Request,
     tenant: Tenant = Depends(tenant_autenticado),
     db: AsyncSession = Depends(get_session),
 ) -> TransporteSOAP:
@@ -93,6 +94,11 @@ async def obter_transporte(
     O nome e a forma de dependência são contrato: outras frentes importam `obter_transporte` e os testes o
     substituem por `app.dependency_overrides`.
     """
+    if request.method.upper() not in METODOS_DE_LEITURA:
+        # Escrita é transmissão: a chave legada (sem escopo declarado) é barrada **antes** de abrir o
+        # certificado — 403 de escopo tem precedência sobre 422 de certificado, e a chave privada não é
+        # decifrada para uma requisição que não pode transmitir. Leitura (status, situação) não exige.
+        _exigir_escopo_de_transmissao(tenant)
     return await transporte_do_tenant(db, tenant.id)
 
 

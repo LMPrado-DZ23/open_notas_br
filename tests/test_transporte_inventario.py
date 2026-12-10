@@ -17,6 +17,7 @@ import ast
 import inspect
 import typing
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from app.api.deps import tenant_atual, tenant_autenticado
@@ -113,7 +114,6 @@ def test_rota_autentica_antes_de_pedir_o_transporte() -> None:
 
 
 def test_tenant_autenticado_falha_fechado_sem_autenticacao() -> None:
-    from types import SimpleNamespace
 
     with pytest.raises(RuntimeError, match="antes da autenticação"):
         tenant_autenticado(SimpleNamespace(state=SimpleNamespace()))  # type: ignore[arg-type]
@@ -135,6 +135,7 @@ async def test_toda_dependencia_de_transporte_exige_certificado(sessao_db) -> No
         "db": sessao_db,
         "sessao": sessao_db,
         "conf": get_settings(),
+        "request": SimpleNamespace(method="GET"),
         "documento": "cte",
         "ambiente": "2",
     }
