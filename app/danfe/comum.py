@@ -115,6 +115,7 @@ def desenhar_avisos(
     y: float,
     tamanho_maximo: float = 9,
     entrelinha: float = 4 * mm,
+    fonte: str = "Helvetica-Bold",
 ) -> float:
     """Desenha os avisos centralizados, em negrito e vermelho; devolve o novo `y`.
 
@@ -123,9 +124,9 @@ def desenhar_avisos(
     """
     pdf.setFillColor(VERMELHO)
     for aviso in avisos:
-        largura_a_um_ponto = stringWidth(aviso, "Helvetica-Bold", 1)
+        largura_a_um_ponto = stringWidth(aviso, fonte, 1)
         tamanho = min(tamanho_maximo, (x_fim - x_inicio) / largura_a_um_ponto)
-        pdf.setFont("Helvetica-Bold", tamanho)
+        pdf.setFont(fonte, tamanho)
         pdf.drawCentredString((x_inicio + x_fim) / 2, y, aviso)
         y -= entrelinha
     pdf.setFillColor(colors.black)

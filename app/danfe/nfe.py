@@ -1,5 +1,8 @@
 """DANFE Simplificado — modelo etiqueta, a partir do XML autorizado da NF-e.
 
+Fontes (MOC 7.0 Anexo II, itens 3.7 e 3.11.3): Times (equivalente à Times New Roman), no mínimo
+6 pt, títulos dos campos em negrito e caixa alta.
+
 Layout pedido nas imagens de referência: título, chave em código de barras com o
 número em texto, protocolo, emitente com CNPJ/UF/IE, série/número/emissão,
 operação 0-ENTRADA ou 1-SAÍDA, destinatário e valor total.
@@ -197,11 +200,11 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
     y = ALTURA - MARGEM
 
     # Título
-    pdf.setFont("Helvetica-Bold", 12)
+    pdf.setFont("Times-Bold", 12)
     pdf.setFillColor(ESCURO)
     pdf.drawCentredString(LARGURA / 2, y, "DANFE SIMPLIFICADO - ETIQUETA")
     y -= 5 * mm
-    pdf.setFont("Helvetica", 6)
+    pdf.setFont("Times-Roman", 6)
     pdf.drawCentredString(
         LARGURA / 2,
         y,
@@ -217,11 +220,12 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
         y=y,
         tamanho_maximo=10,
         entrelinha=5 * mm,
+        fonte="Times-Bold",
     )
     y -= 2 * mm
 
     # Chave de acesso
-    pdf.setFont("Helvetica-Bold", 7)
+    pdf.setFont("Times-Bold", 7)
     pdf.drawString(MARGEM, y, "CHAVE DE ACESSO")
     y -= 4 * mm
     if dados.chave:
@@ -229,14 +233,14 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
         pdf.rect(MARGEM, y - 13 * mm, largura_util, 15 * mm, fill=0, stroke=1)
         codigo = code128.Code128(dados.chave, barHeight=10 * mm, barWidth=0.42)
         codigo.drawOn(pdf, MARGEM + 3 * mm, y - 11.5 * mm)
-        pdf.setFont("Helvetica", 7)
+        pdf.setFont("Times-Roman", 7)
         pdf.drawCentredString(LARGURA / 2, y - 14 * mm, _chave_formatada(dados.chave))
     y -= 18 * mm
 
     # Protocolo
-    pdf.setFont("Helvetica-Bold", 7)
+    pdf.setFont("Times-Bold", 7)
     pdf.drawString(MARGEM, y, "PROTOCOLO DE AUTORIZAÇÃO DE USO")
-    pdf.setFont("Helvetica", 8)
+    pdf.setFont("Times-Roman", 8)
     pdf.drawString(MARGEM + 62 * mm, y, dados.protocolo or "—")
     y -= 5 * mm
 
@@ -245,18 +249,20 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
         pdf.setFillColor(CINZA)
         pdf.rect(MARGEM, y - 4.6 * mm, largura_util, 5 * mm, fill=1, stroke=0)
         pdf.setFillColor(ESCURO)
-        pdf.setFont("Helvetica-Bold", 7.5)
+        pdf.setFont("Times-Bold", 7.5)
         pdf.drawString(MARGEM + 1.5 * mm, y - 3.4 * mm, titulo)
         y -= 6 * mm
-        pdf.setFont("Helvetica", 7.5)
+        pdf.setFont("Times-Roman", 7.5)
         inicio = y + 3 * mm
         for rotulo, valor in linhas:
             if not valor:
                 continue
-            pdf.setFont("Helvetica", 6.5)
+            pdf.setFont(
+                "Times-Bold", 6.5
+            )  # item 3.11.3: títulos dos campos em negrito e caixa alta
             pdf.setFillColor(colors.HexColor("#555555"))
             pdf.drawString(MARGEM + 1.5 * mm, y, rotulo)
-            pdf.setFont("Helvetica-Bold", 7.5)
+            pdf.setFont("Times-Bold", 7.5)
             pdf.setFillColor(ESCURO)
             pdf.drawString(MARGEM + 34 * mm, y, valor[:100])
             y -= 4 * mm
@@ -301,13 +307,13 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
     pdf.setFillColor(CINZA)
     pdf.rect(MARGEM, y - 7 * mm, largura_util, 9 * mm, fill=1, stroke=0)
     pdf.setFillColor(ESCURO)
-    pdf.setFont("Helvetica-Bold", 8)
+    pdf.setFont("Times-Bold", 8)
     pdf.drawString(MARGEM + 1.5 * mm, y - 4 * mm, "VALOR TOTAL DA NOTA FISCAL")
-    pdf.setFont("Helvetica-Bold", 11)
+    pdf.setFont("Times-Bold", 11)
     pdf.drawRightString(LARGURA - MARGEM - 2 * mm, y - 4.5 * mm, f"R$ {dados.valor_total}")
     y -= 12 * mm
 
-    pdf.setFont("Helvetica", 5.8)
+    pdf.setFont("Times-Roman", 6)
     pdf.setFillColor(colors.HexColor("#666666"))
     pdf.drawString(
         MARGEM,

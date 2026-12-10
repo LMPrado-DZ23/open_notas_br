@@ -68,6 +68,7 @@ from app.danfe import gerar
 from PIL import Image
 from pypdf import PdfReader
 from reportlab.lib.units import mm
+from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from tests.construir import com_campo, sem_campo
 from tests.golden_documentos import (
@@ -187,30 +188,80 @@ def mesma_imagem(a: Image.Image, b: Image.Image) -> bool:
     return a.size == b.size and a.tobytes() == b.tobytes()
 
 
+@dataclass(frozen=True)
+class Trecho:
+    """Um texto desenhado no PDF, com posição, fonte e corpo lidos do próprio PDF."""
+
+    pagina: int
+    texto: str
+    x: float
+    y: float
+    fonte: str
+    corpo: float
+
+    @property
+    def largura(self) -> float:
+        return stringWidth(self.texto, self.fonte, self.corpo)
+
+
+def trechos_do(pdf: bytes) -> list[Trecho]:
+    achados: list[Trecho] = []
+    for numero, pagina in enumerate(PdfReader(BytesIO(pdf)).pages, start=1):
+
+        def visitar(texto, cm, tm, fonte, corpo, numero=numero):
+            if texto.strip():
+                achados.append(
+                    Trecho(
+                        pagina=numero,
+                        texto=texto.strip(),
+                        x=tm[4] * cm[0] + tm[5] * cm[2] + cm[4],
+                        y=tm[4] * cm[1] + tm[5] * cm[3] + cm[5],
+                        fonte=str(fonte["/BaseFont"]).lstrip("/"),
+                        corpo=float(corpo),
+                    )
+                )
+
+        pagina.extract_text(visitor_text=visitar)
+    return achados
+
+
 def texto_fora_da_area(pdf: bytes, *, area_util: bool = True) -> list[str]:
     """Trechos desenhados fora da área visível da página (ou da área útil, no A4 paisagem).
 
-    Área útil: margem de 8 mm à direita e acima de 12 mm do pé da folha; abaixo disso só as linhas
-    do rodapé ("Gerado localmente..." e "Campos não encontrados...").
+    Área útil: o trecho inteiro, medido com a métrica da fonte, cabe até 8 mm da borda direita e
+    fica acima de 12 mm do pé da folha; abaixo disso só as linhas do rodapé ("Gerado
+    localmente..." e "Campos não encontrados...").
     """
     fora: list[str] = []
-    for pagina in PdfReader(BytesIO(pdf)).pages:
-        largura, altura = float(pagina.mediabox.width), float(pagina.mediabox.height)
-
-        def visitar(texto, cm, tm, _fonte, _tamanho, fora=fora, largura=largura, altura=altura):
-            trecho = texto.strip()
-            if not trecho:
-                return
-            x = tm[4] * cm[0] + tm[5] * cm[2] + cm[4]
-            y = tm[4] * cm[1] + tm[5] * cm[3] + cm[5]
-            limite_x = largura - (8 * mm if area_util else 0)
-            rodape = trecho.startswith(("Gerado localmente", "Campos não encontrados"))
-            piso = 0 if (rodape or not area_util) else 12 * mm
-            if not (0 <= x <= limite_x and piso <= y <= altura):
-                fora.append(trecho)
-
-        pagina.extract_text(visitor_text=visitar)
+    paginas = PdfReader(BytesIO(pdf)).pages
+    for trecho in trechos_do(pdf):
+        largura = float(paginas[trecho.pagina - 1].mediabox.width)
+        altura = float(paginas[trecho.pagina - 1].mediabox.height)
+        limite_x = largura - (8 * mm if area_util else 0)
+        rodape = trecho.texto.startswith(("Gerado localmente", "Campos não encontrados"))
+        piso = 0 if (rodape or not area_util) else 12 * mm
+        dentro_x = 0 <= trecho.x and trecho.x + trecho.largura <= limite_x + 0.5
+        if not (dentro_x and piso <= trecho.y <= altura):
+            fora.append(trecho.texto)
     return fora
+
+
+def sobreposicoes(pdf: bytes) -> list[tuple[str, str]]:
+    """Pares de trechos cujas caixas (largura pela métrica da fonte, altura pelo corpo) se cruzam."""
+    achados: list[tuple[str, str]] = []
+    por_pagina: dict[int, list[Trecho]] = {}
+    for trecho in trechos_do(pdf):
+        por_pagina.setdefault(trecho.pagina, []).append(trecho)
+    for trechos in por_pagina.values():
+        for i, a in enumerate(trechos):
+            for b in trechos[i + 1 :]:
+                dx = min(a.x + a.largura, b.x + b.largura) - max(a.x, b.x)
+                y0a, y1a = a.y - 0.22 * a.corpo, a.y + 0.78 * a.corpo
+                y0b, y1b = b.y - 0.22 * b.corpo, b.y + 0.78 * b.corpo
+                dy = min(y1a, y1b) - max(y0a, y0b)
+                if dx > 0.5 and dy > 0.3 * min(a.corpo, b.corpo):
+                    achados.append((a.texto, b.texto))
+    return achados
 
 
 # ----------------------------------------------------------------------
@@ -410,6 +461,125 @@ def test_campo_exigido_pelo_leiaute(nome: str, trecho: str, fonte: str) -> None:
 
 
 # ----------------------------------------------------------------------
+# fontes e corpos mínimos
+# ----------------------------------------------------------------------
+# MOC 7.0 Anexo II, item 3.7: "Todos os caracteres deverão estar impressos na fonte Times New Roman
+# ou na fonte Courier New". Os nomes abaixo são as fontes-base do PDF equivalentes (não exigem
+# arquivo de fonte embutido). Os anexos do DANFE NFC-e 6.0 (itens 3.1.1 a 3.1.8), do DACTE (itens
+# 2.13 a 2.16) e do DAMDFE (item 2.6) não fixam fonte nem corpo: esses documentos ficam como
+# estavam (Helvetica) e só a ausência de fonte embutida é conferida.
+FONTES_DO_DANFE = {
+    "Times-Roman",
+    "Times-Bold",
+    "Times-Italic",
+    "Times-BoldItalic",
+    "Courier",
+    "Courier-Bold",
+    "Courier-Oblique",
+    "Courier-BoldOblique",
+}
+
+
+def _danfe_a4() -> bytes:
+    return gerar("nfe", nfe_danfe(), formato="danfe")
+
+
+def _danfe_simplificado() -> bytes:
+    from tests.construir import nfe
+
+    return gerar("nfe", nfe(), formato="danfe_simplificado")
+
+
+@pytest.mark.parametrize("gerador", [_danfe_a4, _danfe_simplificado])
+def test_danfe_so_usa_as_fontes_do_manual(gerador: Callable[[], bytes]) -> None:
+    usadas = {t.fonte for t in trechos_do(gerador())}
+    assert usadas, "o teste precisa enxergar as fontes"
+    assert usadas <= FONTES_DO_DANFE, f"fontes fora do item 3.7: {usadas - FONTES_DO_DANFE}"
+
+
+def test_danfe_a4_respeita_os_corpos_minimos_do_item_3_7() -> None:
+    trechos = trechos_do(_danfe_a4())
+    assert min(t.corpo for t in trechos) >= 6, (
+        "nenhum caractere abaixo de 6 pt (itens 3.7.1 a 3.7.9)"
+    )
+
+    def corpo_de(prefixo: str, *, negrito: bool) -> float:
+        achados = [t for t in trechos if t.texto.startswith(prefixo)]
+        assert achados, prefixo
+        assert all(t.fonte.endswith("Bold") == negrito for t in achados), prefixo
+        return min(t.corpo for t in achados)
+
+    assert corpo_de("DANFE", negrito=True) >= 12  # 3.7.4: descrição "DANFE", 12 pt em negrito
+    for prefixo in ("NF-e 123", "Operação", "FOLHA"):  # 3.7.4: série, número, operação e folha
+        assert corpo_de(prefixo, negrito=True) >= 10
+    assert corpo_de("DOCUMENTO AUXILIAR", negrito=True) >= 8  # 3.7.4
+    assert corpo_de("3525 0111", negrito=True) >= 8  # 3.7.5: chave de acesso em negrito
+    emitente = [t for t in trechos if t.texto == "Empresa Exemplo LTDA"]
+    assert emitente and all(t.fonte.endswith("Bold") and t.corpo >= 12 for t in emitente)  # 3.7.6
+    cliente = [t for t in trechos if t.texto == "Cliente Exemplo SA"]
+    assert cliente and all(t.corpo >= 10 for t in cliente)  # 3.7.9: demais campos, 10 pt
+    produto = [t for t in trechos if t.texto == "Produto 1"]
+    assert produto and all(t.corpo >= 6 for t in produto)  # 3.7.7: quadro de produtos
+
+
+def test_danfe_simplificado_respeita_o_minimo_de_6_pt() -> None:
+    assert min(t.corpo for t in trechos_do(_danfe_simplificado())) >= 6  # 3.11.3
+
+
+@pytest.mark.parametrize("caso", CASOS, ids=ID_CASOS)
+def test_nenhum_documento_embute_arquivo_de_fonte(caso: Caso) -> None:
+    pdf = gerar(caso.documento, caso.construir(), formato=caso.formato)
+    assert b"/FontFile" not in pdf
+    assert {t.fonte for t in trechos_do(pdf)} <= {
+        "Helvetica",
+        "Helvetica-Bold",
+        "Helvetica-Oblique",
+        *FONTES_DO_DANFE,
+    }
+
+
+# ----------------------------------------------------------------------
+# sobreposição de texto (com a métrica da fonte de cada documento)
+# ----------------------------------------------------------------------
+@pytest.mark.parametrize("caso", CASOS, ids=ID_CASOS)
+@pytest.mark.parametrize("variante", ["producao", "homologacao_sem_protocolo", "nao_autorizado"])
+def test_nenhum_texto_se_sobrepoe(caso: Caso, variante: str) -> None:
+    if variante == "producao":
+        xml = caso.construir()
+    elif variante == "homologacao_sem_protocolo":
+        xml = caso.construir(tp_amb="2", com_protocolo=False)
+    else:
+        xml = com_campo(caso.construir(), caso.caminho_status, "110")
+    assert sobreposicoes(gerar(caso.documento, xml, formato=caso.formato)) == []
+
+
+def test_detector_de_sobreposicao_enxerga_texto_sobreposto() -> None:
+    from reportlab.pdfgen import canvas
+
+    buffer = BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=(200, 100))
+    pdf.setFont("Times-Roman", 10)
+    pdf.drawString(10, 50, "primeiro texto")
+    pdf.drawString(30, 51, "segundo texto")
+    pdf.drawString(10, 20, "linha separada")
+    pdf.showPage()
+    pdf.save()
+    assert sobreposicoes(buffer.getvalue()) == [("primeiro texto", "segundo texto")]
+
+
+@pytest.mark.parametrize("itens", [1, 7, 30, 120])
+def test_danfe_paginado_nao_tem_texto_sobreposto(itens: int) -> None:
+    assert sobreposicoes(gerar("nfe", nfe_danfe(itens=itens), formato="danfe")) == []
+
+
+@pytest.mark.parametrize("quantidade", [1, 4, 20, 200])
+def test_listas_de_chaves_nao_tem_texto_sobreposto(quantidade: int) -> None:
+    assert sobreposicoes(gerar("cte", cte_dacte(chaves_nfe=quantidade), formato="dacte")) == []
+    xml = mdfe_damdfe(chaves_cte=quantidade, chaves_nfe=quantidade)
+    assert sobreposicoes(gerar("mdfe", xml, formato="damdfe")) == []
+
+
+# ----------------------------------------------------------------------
 # QR Code: sempre o do campo do XML autorizado
 # ----------------------------------------------------------------------
 @pytest.mark.parametrize(
@@ -484,9 +654,10 @@ def test_danfe_com_120_itens_usa_varias_folhas_e_cada_uma_repete_o_emitente() ->
     ]
     assert len(paginas) >= 4
     for pagina in paginas[1:]:
-        assert "EMITENTE Empresa Exemplo LTDA" in pagina
-        assert "NATUREZA DA OPERAÇÃO Venda de mercadoria" in pagina
-        assert "IE ST 444444444444" in pagina
+        assert (
+            "Empresa Exemplo LTDA CNPJ/CPF 11.222.333/0001-81 IE 111111111111 IE ST 444444444444 "
+            "NATUREZA DA OPERAÇÃO Venda de mercadoria"
+        ) in pagina
 
 
 def test_descricao_longa_quebra_linha_em_vez_de_cortar() -> None:

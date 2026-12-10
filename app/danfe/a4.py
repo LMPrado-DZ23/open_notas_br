@@ -424,6 +424,12 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
     return nota
 
 
+#: MOC 7.0 Anexo II, item 3.7: "Todos os caracteres deverão estar impressos na fonte Times New
+#: Roman ou na fonte Courier New". `Times-Roman` e `Times-Bold` são as fontes-base do PDF (não
+#: precisam de arquivo de fonte) equivalentes à Times New Roman.
+NORMAL = "Times-Roman"
+NEGRITO = "Times-Bold"
+
 TEXTO_AUTENTICIDADE = (
     "Consulta de autenticidade no portal nacional da NF-e www.nfe.fazenda.gov.br/portal "
     "ou no site da Sefaz Autorizadora"
@@ -449,32 +455,26 @@ ALTURA_ITEM = 3.4 * mm
 
 
 def _cabecalho(f: Folhas, dados: DadosDanfeA4) -> float:
-    """Cabeçalho repetido em cada folha: item 3.5 do Anexo II."""
+    """Cabeçalho repetido em cada folha (item 3.5) com os corpos mínimos do item 3.7.4."""
     pdf, margem = f.pdf, f.margem
     y = f.altura - margem
-    pdf.setFont("Helvetica-Bold", 12)
+    direita = f.largura - margem
+    pdf.setFont(NEGRITO, 12)  # "DANFE": negrito, no mínimo 12 pt
     pdf.setFillColor(ESCURO)
     pdf.drawString(margem, y, "DANFE")
-    pdf.setFont("Helvetica", 6.6)
-    pdf.drawString(
-        margem,
-        y - 4 * mm,
-        "Documento Auxiliar da Nota Fiscal Eletrônica — o XML autorizado prevalece sobre este impresso",
-    )
-    pdf.setFont("Helvetica-Bold", 8)
+    pdf.setFont(NEGRITO, 8)  # identificação do documento: no mínimo 8 pt
+    pdf.drawString(margem, y - 4.5 * mm, "DOCUMENTO AUXILIAR DA NOTA FISCAL ELETRÔNICA")
+    pdf.setFont(NORMAL, 8)
+    pdf.drawString(margem, y - 8.5 * mm, "O XML autorizado prevalece sobre este impresso")
+    # Número, série, operação e folha: negrito, no mínimo 10 pt.
+    pdf.setFont(NEGRITO, 10)
     pdf.drawRightString(
-        f.largura - margem,
-        y,
-        f"NF-e {dados.numero}  Série {dados.serie}  Modelo {dados.modelo}",
+        direita, y, f"NF-e {dados.numero}  Série {dados.serie}  Modelo {dados.modelo}"
     )
-    pdf.setFont("Helvetica", 7)
-    pdf.drawRightString(
-        f.largura - margem,
-        y - 4 * mm,
-        f"Operação {dados.operacao}   Emissão {dados.emissao}",
-    )
-    pdf.setFont("Helvetica-Bold", 7)
-    pdf.drawRightString(f.largura - margem, y - 8 * mm, f"FOLHA {f.folha:02d}/{f.total:02d}")
+    pdf.drawRightString(direita, y - 4.5 * mm, f"Operação {dados.operacao}")
+    pdf.drawRightString(direita, y - 9 * mm, f"FOLHA {f.folha:02d}/{f.total:02d}")
+    pdf.setFont(NORMAL, 8)
+    pdf.drawRightString(direita, y - 13 * mm, f"Emissão {dados.emissao}")
     # Homologação, documento sem protocolo ou com uso não autorizado: marca de "sem valor fiscal".
     desenhar_avisos(
         pdf,
@@ -488,24 +488,25 @@ def _cabecalho(f: Folhas, dados: DadosDanfeA4) -> float:
         x_inicio=ZONA_AVISO_PAISAGEM[0],
         x_fim=ZONA_AVISO_PAISAGEM[1],
         y=y,
-        tamanho_maximo=8,
+        tamanho_maximo=10,
+        fonte=NEGRITO,
     )
-    y -= 10 * mm
+    y -= 17 * mm
 
-    pdf.setFont("Helvetica", 6.2)
+    pdf.setFont(NORMAL, 6)
     pdf.setFillColor(ROTULO)
     pdf.drawString(margem, y, "CHAVE DE ACESSO")
-    pdf.setFont("Helvetica-Bold", 7)
+    pdf.setFont(NEGRITO, 10)  # chave: negrito (item 3.7.5)
     pdf.setFillColor(ESCURO)
-    pdf.drawString(margem + 26 * mm, y, chave_em_blocos(dados.chave) or "—")
-    pdf.setFont("Helvetica", 6.2)
+    pdf.drawString(margem + 22 * mm, y, chave_em_blocos(dados.chave) or "—")
+    pdf.setFont(NORMAL, 6)
     pdf.setFillColor(ROTULO)
-    pdf.drawString(margem + 150 * mm, y, "PROTOCOLO")
-    pdf.setFont("Helvetica-Bold", 7)
+    pdf.drawString(margem + 150 * mm, y, "PROTOCOLO DE AUTORIZAÇÃO DE USO")
+    pdf.setFont(NEGRITO, 10)
     pdf.setFillColor(ESCURO)
     pdf.drawString(
-        margem + 170 * mm,
-        y,
+        margem + 150 * mm,
+        y - 4 * mm,
         protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "—",
     )
     y -= 4 * mm
@@ -513,30 +514,33 @@ def _cabecalho(f: Folhas, dados: DadosDanfeA4) -> float:
         barra = code128.Code128(dados.chave, barHeight=8 * mm, barWidth=0.42)
         barra.drawOn(pdf, margem, y - 8 * mm)
         y -= 10 * mm
-    pdf.setFont("Helvetica", 6)
-    pdf.setFillColor(ROTULO)
-    pdf.drawString(margem, y - 1 * mm, TEXTO_AUTENTICIDADE)
-    y -= 4.5 * mm
+    pdf.setFont(NORMAL, 10)
+    pdf.setFillColor(ESCURO)
+    pdf.drawString(margem, y - 1.5 * mm, TEXTO_AUTENTICIDADE)
+    y -= 6 * mm
 
     if f.folha > 1:
         # Folhas adicionais repetem emitente, natureza da operação e inscrições (item 3.5).
-        pdf.setFont("Helvetica-Bold", 7)
-        pdf.setFillColor(ESCURO)
+        pdf.setFont(NEGRITO, 12)
+        pdf.drawString(margem, y, dados.emitente_nome)
+        y -= 5 * mm
+        pdf.setFont(NEGRITO, 10)
         identificacao = [
-            f"EMITENTE {dados.emitente_nome}",
             f"CNPJ/CPF {dados.emitente_documento}" if dados.emitente_documento else "",
             f"IE {dados.emitente_ie}" if dados.emitente_ie else "",
             f"IE ST {dados.emitente_ie_st}" if dados.emitente_ie_st else "",
             f"NATUREZA DA OPERAÇÃO {dados.natureza}" if dados.natureza else "",
         ]
-        pdf.drawString(margem, y, "   ".join(filter(None, identificacao))[:210])
-        y -= 5 * mm
+        for parte in simpleSplit("   ".join(filter(None, identificacao)), NEGRITO, 10, f.util):
+            pdf.drawString(margem, y, parte)
+            y -= 4.5 * mm
+        y -= 1 * mm
     return y
 
 
 def _rodape(f: Folhas, dados: DadosDanfeA4) -> None:
     pdf = f.pdf
-    pdf.setFont("Helvetica", 5.8)
+    pdf.setFont(NORMAL, 6)
     pdf.setFillColor(colors.HexColor("#666666"))
     pdf.drawString(
         f.margem,
@@ -571,7 +575,7 @@ def _cabecalho_tabela(f: Folhas) -> None:
     f.pdf.setFillColor(CINZA)
     f.pdf.rect(f.margem, f.y - 4.4 * mm, f.util, 4.8 * mm, fill=1, stroke=0)
     f.pdf.setFillColor(ESCURO)
-    f.pdf.setFont("Helvetica-Bold", 6.5)
+    f.pdf.setFont(NEGRITO, 6.5)
     x = f.margem + 1.5 * mm
     for rotulo, largura, _ in COLUNAS:
         f.pdf.drawString(x, f.y - 3.2 * mm, rotulo)
@@ -583,14 +587,14 @@ def _tabela_itens(f: Folhas, itens: list[ItemNfe]) -> None:
     """Quadro de produtos: quebra o texto das células e continua em nova folha, com o cabeçalho."""
     f.garantir(6 * mm + 2 * ALTURA_ITEM)
     _cabecalho_tabela(f)
-    f.pdf.setFont("Helvetica", 6.8)
+    f.pdf.setFont(NORMAL, 6.8)
     for item in itens:
         celulas = []
         for _, largura, campo in COLUNAS:
-            partes = simpleSplit(str(getattr(item, campo)), "Helvetica", 6.8, (largura - 1.5) * mm)
+            partes = simpleSplit(str(getattr(item, campo)), NORMAL, 6.8, (largura - 1.5) * mm)
             if campo == "descricao":
                 partes += simpleSplit(
-                    item.informacoes_adicionais, "Helvetica", 6.8, (largura - 1.5) * mm
+                    item.informacoes_adicionais, NORMAL, 6.8, (largura - 1.5) * mm
                 )
             celulas.append(partes or [""])
         altura = max(len(partes) for partes in celulas) * ALTURA_ITEM + 1 * mm
@@ -598,7 +602,7 @@ def _tabela_itens(f: Folhas, itens: list[ItemNfe]) -> None:
             f.nova_folha()
             _cabecalho_tabela(f)
         f.pdf.setFillColor(ESCURO)
-        f.pdf.setFont("Helvetica", 6.8)
+        f.pdf.setFont(NORMAL, 6.8)
         x = f.margem + 1.5 * mm
         for (_, largura, _campo), partes in zip(COLUNAS, celulas, strict=True):
             for linha, parte in enumerate(partes):
@@ -624,6 +628,7 @@ def _quadros(f: Folhas, dados: DadosDanfeA4) -> None:
             ("MUNICÍPIO/UF", f"{dados.emitente_municipio_uf}  CEP {dados.emitente_cep}".strip()),
             ("TELEFONE", dados.emitente_telefone),
         ],
+        tamanho_valor=12,  # item 3.7.6: razão social, no mínimo 12 pt; demais dados, 8 pt
     )
     f.bloco(
         "DESTINATÁRIO / REMETENTE",
@@ -711,6 +716,9 @@ def gerar_danfe_a4(dados: DadosDanfeA4) -> bytes:
             total=total,
             cabecalho=lambda f: _cabecalho(f, dados),
             rodape=lambda f: _rodape(f, dados),
+            fonte=NORMAL,
+            fonte_negrito=NEGRITO,
+            tamanho_valor=10,  # item 3.7.9: demais campos, no mínimo 10 pt
         )
         _quadros(folhas, dados)
         return folhas.fechar()

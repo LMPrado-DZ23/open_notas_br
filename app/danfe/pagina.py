@@ -26,9 +26,9 @@ CINZA = colors.HexColor("#e6e6e6")
 LINHA = colors.HexColor("#888888")
 ROTULO = colors.HexColor("#555555")
 
-ALTURA_LINHA = 3.6 * mm
-FONTE_VALOR = ("Helvetica-Bold", 7.2)
-FONTE_ROTULO = ("Helvetica", 6)
+TAMANHO_ROTULO = 6
+#: Altura de uma linha de texto: meio milímetro por ponto de corpo (7,2 pt dão os 3,6 mm de sempre).
+ENTRELINHA_POR_PONTO = 0.5 * mm
 
 
 class Folhas:
@@ -43,8 +43,14 @@ class Folhas:
         rodape: Callable[[Folhas], None],
         margem: float = 8 * mm,
         limite_inferior: float = 12 * mm,
+        fonte: str = "Helvetica",
+        fonte_negrito: str = "Helvetica-Bold",
+        tamanho_valor: float = 7.2,
     ) -> None:
         self.pdf = pdf
+        self.fonte = fonte
+        self.fonte_negrito = fonte_negrito
+        self.tamanho_valor = tamanho_valor
         self.largura, self.altura = landscape(A4)
         self.margem = margem
         self.util = self.largura - 2 * margem
@@ -77,7 +83,7 @@ class Folhas:
         self.pdf.setFillColor(CINZA)
         self.pdf.rect(self.margem, self.y - 4.4 * mm, self.util, 4.8 * mm, fill=1, stroke=0)
         self.pdf.setFillColor(ESCURO)
-        self.pdf.setFont("Helvetica-Bold", 7)
+        self.pdf.setFont(self.fonte_negrito, 7)
         self.pdf.drawString(self.margem + 1.5 * mm, self.y - 3.2 * mm, titulo)
         self.y -= 6 * mm
 
@@ -86,38 +92,51 @@ class Folhas:
         base = self.y + 1.2 * mm
         self.pdf.rect(self.margem, base, self.util, topo - base, fill=0, stroke=1)
 
-    def bloco(self, titulo: str, linhas: list[tuple[str, str]], recuo: float = 30) -> None:
+    def bloco(
+        self,
+        titulo: str,
+        linhas: list[tuple[str, str]],
+        recuo: float = 30,
+        tamanho_valor: float | None = None,
+    ) -> None:
         """Quadro com título e pares rótulo/valor; o valor longo quebra de linha, e o quadro que não
         cabe na folha continua na seguinte com o título repetido."""
+        tamanho = tamanho_valor or self.tamanho_valor
+        altura_linha = tamanho * ENTRELINHA_POR_PONTO
         # O valor começa depois do maior rótulo: rótulo comprido não pode encostar no valor.
-        recuo = max([recuo, *(stringWidth(rotulo, *FONTE_ROTULO) / mm + 4 for rotulo, _ in linhas)])
+        recuo = max(
+            [
+                recuo,
+                *(stringWidth(rotulo, self.fonte, TAMANHO_ROTULO) / mm + 4 for rotulo, _ in linhas),
+            ]
+        )
         largura_valor = self.util - (recuo + 3) * mm
         preparadas = [
-            (rotulo, simpleSplit(valor, *FONTE_VALOR, largura_valor))
+            (rotulo, simpleSplit(valor, self.fonte_negrito, tamanho, largura_valor))
             for rotulo, valor in linhas
             if valor
         ]
-        self.garantir(6 * mm + 2 * ALTURA_LINHA)
+        self.garantir(6 * mm + 2 * altura_linha)
         self._barra_titulo(titulo)
         topo = self.y + 2 * mm
         for rotulo, partes in preparadas:
             for indice, parte in enumerate(partes):
-                if self.y - ALTURA_LINHA < self.limite_inferior:
-                    self.y -= ALTURA_LINHA
+                if self.y - altura_linha < self.limite_inferior:
+                    self.y -= altura_linha
                     self._caixa(topo)
                     self.nova_folha()
                     self._barra_titulo(f"{titulo} (continuação)")
                     topo = self.y + 2 * mm
                 if indice == 0:
-                    self.pdf.setFont(*FONTE_ROTULO)
+                    self.pdf.setFont(self.fonte, TAMANHO_ROTULO)
                     self.pdf.setFillColor(ROTULO)
                     self.pdf.drawString(self.margem + 1.5 * mm, self.y, rotulo)
-                self.pdf.setFont(*FONTE_VALOR)
+                self.pdf.setFont(self.fonte_negrito, tamanho)
                 self.pdf.setFillColor(ESCURO)
                 self.pdf.drawString(self.margem + recuo * mm, self.y, parte)
-                self.y -= ALTURA_LINHA
+                self.y -= altura_linha
         # Quadro sem nenhum campo preenchido ainda ocupa uma linha, para a caixa não colapsar.
-        self.y = min(self.y, topo - 2 * mm - ALTURA_LINHA)
+        self.y = min(self.y, topo - 2 * mm - altura_linha)
         self._caixa(topo)
         self.y -= 3 * mm
 
