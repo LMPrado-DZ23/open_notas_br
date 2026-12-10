@@ -9,7 +9,7 @@ módulos, por isso as actions ficam reunidas aqui, uma por serviço.
 
 | Serviço | Fonte |
 |---|---|
-| status | WSDL oficial do SVRS versionado em `tests/fixtures/wsdl/NfeStatusServico4_svrs_homolog.wsdl` |
+| status | WSDL oficial do SVRS (`NfeStatusServico4.asmx?wsdl`, homologação), versionado no repositório |
 | demais | `data/fontes/ACBrNFeServicos.ini`, seção `[SOAP_V4]` (padrão nacional) |
 | distribuição DF-e | fica em `app/nfe/dfe_servico.py` (`SOAP_ACTION`), corroborada por NFePHP e Zeus DFe.NET |
 

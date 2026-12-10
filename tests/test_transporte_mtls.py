@@ -320,6 +320,59 @@ async def test_rota_apresenta_certificado_do_tenant_e_action_do_servico(
     _conferir_resposta_de_falha_do_autorizador(resposta)
 
 
+def _dependencia(nome: str):
+    from app.api.v1 import nfe_dfe, nfe_eventos_rtc, nfe_manifestacao
+
+    return {
+        "emissao": nfe_emissao.obter_transporte,
+        "dfe": nfe_dfe.obter_transporte,
+        "rtc": nfe_eventos_rtc.obter_transporte,
+        "manifestacao": nfe_manifestacao.obter_transporte,
+    }[nome]
+
+
+@pytest.mark.parametrize(
+    ("dependencia", "caminho", "corpo"),
+    [
+        ("emissao", "/v1/nfe/emitir", lambda: dict(PEDIDO)),
+        (
+            "emissao",
+            "/v1/nfce/emitir",
+            lambda: {
+                **PEDIDO,
+                "modelo": "65",
+                "url_qrcode": "https://nfce.example.invalid/qrcode",
+                "url_consulta": "https://nfce.example.invalid/consulta",
+            },
+        ),
+        ("emissao", "/v1/transportes/cte/emitir", lambda: cte(data_emissao="2026-11-26T12:00:00")),
+        ("dfe", "/v1/nfe/dfe/consultar", lambda: {"ult_nsu": "0"}),
+        ("rtc", f"/v1/nfe/{CHAVE_NFE}/eventos-rtc", lambda: {"tipo": "112110"}),
+        ("manifestacao", f"/v1/nfe/{CHAVE_NFE}/manifestar", lambda: {"tipo": "210210"}),
+    ],
+    ids=["nfe", "nfce", "cte", "dfe", "rtc", "manifestacao"],
+)
+async def test_rota_ainda_recusa_sem_certificado_com_transporte_substituido(
+    dependencia, caminho, corpo, cliente, app_teste, servidor, endpoints
+) -> None:
+    """Defesa em profundidade: com a dependência substituída (dublê, ou A1 desativado entre a abertura do
+    transporte e a assinatura), a própria rota continua recusando com `CERTIFICADO_AUSENTE`."""
+    dados = await tenant_com_escopo(cliente)
+    app_teste.dependency_overrides[_dependencia(dependencia)] = lambda: _Duble(b"")
+    try:
+        resposta = await cliente.post(
+            caminho,
+            json=corpo(),
+            headers={**dados["cabecalho"], "Idempotency-Key": f"defesa-{uuid.uuid4().hex[:12]}"},
+        )
+    finally:
+        app_teste.dependency_overrides.pop(_dependencia(dependencia), None)
+
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
+    assert servidor.conexoes == 0
+
+
 # --------------------------------------------------------------------------------------------------
 # (c): sem certificado ativo → erro estável e nenhuma conexão
 # --------------------------------------------------------------------------------------------------
