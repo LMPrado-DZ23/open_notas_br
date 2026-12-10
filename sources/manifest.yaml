@@ -3523,6 +3523,28 @@ fontes:
       MG, MS, MT, PR, SP (SVSP) e RS (SVRS). As outras 21 UFs continuam com a atribuição do catálogo de terceiro.
       No bloco "SEFAZ Minas Gerais (MG) - Produção" uma linha rotulada CTeStatusServicoV4 aponta para
       `.../CTeConsultaV4` (anomalia registrada pelo extrator).
+  - id: F-SVRS-MDFE-SERVICOS
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal SVRS do MDF-e — Serviços (Relação de Serviços Web e URL de QR Code do autorizador nacional)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/mdfe/Servicos"
+    arquivo: sources/oficiais/svrs-mdfe-2026-12-10/mdfe-servicos.html
+    bytes: 33972
+    sha256: ece7858f39dab381144bfc44bab90e91b8a5c59a444fd9060ff2a0aa3c17d771
+    data_acesso: "2026-12-10"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Página indicada pelo MOC MDF-e 3.00b §4 (c) (URLs dos Web Services), §9.2.1 (endereço de consulta do QR Code)
+      e pela regra F115 do Anexo I. Fonte das URLs de MDFeRecepcaoSinc, MDFeRecepcaoEvento, MDFeConsulta,
+      MDFeStatusServico, MDFeConsNaoEnc e MDFeDistribuicaoDFe e da URL de QR Code do autorizador (SVRS), nos dois
+      ambientes. Extração por `scripts/extrair_servicos_svrs.py` (documento mdfe) para `data/mdfe_servicos_svrs.json`
+      e `data/endpoints_mdfe_oficial.json`.
+    limitacao: >
+      A página só nomeia o autorizador ("SEFAZ Virtual Rio Grande do Sul (SVRS)"), sem UF. A ligação das 27 UFs à
+      SVRS vem do MOC MDF-e 3.00b §3.9 e é gravada separada no JSON extraído. A URL de QR Code publicada
+      (`https://dfe-portal.svrs.rs.gov.br/mdfe/qrCode`) difere em esquema e caixa do exemplo do MOC §9.2.1
+      (`http://.../mdfe/QRCode`); a regra F115 manda não considerar a caixa, e vale a página.
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"
