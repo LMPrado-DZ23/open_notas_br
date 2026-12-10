@@ -979,6 +979,37 @@
           }
         },
         {
+          "name": "Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/documentos/{referencia}/pdf",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "documentos",
+                "{referencia}",
+                "pdf"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
           "request": {
             "method": "POST",
