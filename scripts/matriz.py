@@ -1173,7 +1173,8 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         Validacao.TESTED_LOCAL,
         Dependencia.NONE,
         "tests/test_cteos_gerador.py",
-        "tpServ 6, 7 e 8 no modal rodoviário; sem complementar, substituição, GTV-e e IBS/CBS",
+        "tpServ 6, 7 e 8 no modal rodoviário; infCTeSupl/qrCodCTe (H128) com URL da página oficial da SVRS; "
+        "sem complementar, substituição, GTV-e e IBS/CBS",
     ),
     "validação XSD": (
         Implementacao.IMPLEMENTED,
@@ -1195,7 +1196,8 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         Dependencia.CREDENCIAMENTO,
         "tests/test_cteos_transmissao.py",
         "CTeRecepcaoOSV4 com área de dados em GZip + Base64 (MOC 4.00 §3.4.1), transporte falso; "
-        "endpoints por UF de catálogo de terceiro (ACBr); namespace do WSDL não confirmado em fonte oficial",
+        "endpoints da página oficial da SVRS em MG, MS, MT, PR, SP e RS e do catálogo de terceiro (ACBr) "
+        "nas demais UFs; namespace do WSDL não lido (exige certificado de cliente)",
     ),
     "autorização síncrona": (
         Implementacao.IMPLEMENTED,
