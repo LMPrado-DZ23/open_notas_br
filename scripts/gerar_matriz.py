@@ -40,9 +40,13 @@ LEGENDA = {
         "CERTIFICADO_A1": "certificado A1",
         "CREDENCIAMENTO": "credenciamento na SEFAZ da UF",
         "CSC": "CSC/`idToken` da NFC-e",
+        "CSRT": "CSRT por UF",
         "CONTRATO_MUNICIPAL": "contrato/credencial municipal",
+        "CREDENCIAL_MUNICIPAL": "credencial municipal",
+        "CONTRATO_EXTERNO": "contrato com serviço externo",
         "FONTE_OFICIAL_INDISPONIVEL": "fonte oficial não localizada (pesquisa registrada)",
         "AUTORIZACAO_DO_DONO": "autorização escrita do dono (A6)",
+        "OUTRA_DEPENDENCIA": "outra dependência registrada",
     },
 }
 
@@ -66,8 +70,8 @@ def _tabela_documento(documento: str) -> list[str]:
     linhas = [
         f"### {documento}",
         "",
-        "| Capacidade | Implementação | Validação | Dependência | Evidência | Nota |",
-        "|---|---|---|---|---|---|",
+        "| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for celula in (c for c in CELULAS if c.documento == documento):
         evidencia = ""
@@ -76,8 +80,14 @@ def _tabela_documento(documento: str) -> list[str]:
             rotulo = celula.evidencia
             evidencia = f"[`{rotulo}`](../{alvo})" if (RAIZ / alvo).exists() else f"`{rotulo}`"
         nota = celula.nota or celula.fonte
+        escopo = "; ".join(
+            f"{nome}={valor}" for nome, valor in vars(celula.escopo).items() if valor
+        )
+        if not escopo:
+            escopo = "agregado sem discriminação de escopo"
         linhas.append(
-            f"| {celula.capacidade} | `{celula.implementacao}` | `{celula.validacao}` | "
+            f"| {celula.capacidade} | {escopo} | `{celula.mapeamento_escopo}` | "
+            f"`{celula.implementacao}` | `{celula.validacao}` | "
             f"`{celula.dependencia}` | {evidencia} | {nota} |"
         )
     linhas.append("")
@@ -110,23 +120,41 @@ def _legenda() -> list[str]:
 
 def render() -> str:
     total = len(CELULAS)
+    escopo = matriz.progresso_escopo()
+    pendentes_mapeamento = matriz.escopos_pendentes()
+    progresso_universal = (
+        f"**Cobertura funcional V7: {escopo[0]}/{escopo[1]} células concluídas** "
+        f"({escopo[0] / escopo[1]:.2%}); {escopo[2]} N/A oficiais fora do denominador. "
+        f"Recorte por UF, município, ambiente e identidade ainda não enumerado em "
+        f"{pendentes_mapeamento}/{total} células: esse recorte é prova de homologação e não multiplica o denominador."
+    )
     linhas = [
-        "# Matriz de capacidades — documento x capacidade x ambiente x dependência",
+        "# Matriz universal de capacidades — documento x capacidade x escopo fiscal/operacional",
         "",
         "> **Gerado por `python -m scripts.gerar_matriz`. Não edite à mão.**",
         "> O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código",
         "> ou se um caminho de teste/evidência citado não existir.",
         "",
-        f"**{total} células** — {len(DOCUMENTOS)} documentos x {len(CAPACIDADES)} capacidades.",
-        "O ambiente não é uma coluna separada porque o **nível de validação já o determina**: "
-        "`TESTED_LOCAL` é local/mock, `TESTED_INTEGRATION` é transporte falso com respostas reais, "
-        "`HOMOLOGATED` é protocolo real em homologação/produção restrita e `PRODUCTION_VALIDATED` é produção.",
+        f"**{total} células cadastradas** — {len(DOCUMENTOS)} documentos com grade-base "
+        f"de {len(CAPACIDADES)} capacidades, mais células explícitas por escopo.",
+        progresso_universal,
+        "Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. "
+        "Células N/A só saem do denominador quando têm fonte registrada.",
+        "Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, "
+        "municípios, identidades, ambientes, versões ou consumidores.",
+        "O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, "
+        "ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.",
+        "`MapeamentoEscopo.COMPLETO` exige fonte rastreável e eixos específicos: documento (identidade, UF, "
+        "ambiente, versão e operação); NFS-e municipal (também município IBGE e padrão); tributos (identidade, regime, tributo, "
+        "operação e vigência); recebidas/tomadas (documento e direção); multiconsumidor (consumidor e relação). "
+        "Backend exige requisito §10 conhecido; §10.10 discrimina UF e tipo documental. Códigos municipais são "
+        "conferidos contra o catálogo IBGE. Agregados em texto livre (ex.: `todos os ambientes`) permanecem pendentes.",
         "",
         *_tabela_resumo(),
         "## 2. Células",
         "",
     ]
-    for documento in DOCUMENTOS:
+    for documento in (*DOCUMENTOS, *matriz.DOMINIOS_UNIVERSAIS):
         linhas.extend(_tabela_documento(documento))
     linhas.extend(_tabela_antes_depois())
     linhas.extend(_legenda())

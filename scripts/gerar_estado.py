@@ -121,10 +121,17 @@ def medir_estrutura() -> dict[str, str | int]:
     from app.db.base import Base
     from app.main import criar_app
 
+    from scripts import matriz as matriz_capacidades
+
     rotas = len(criar_app().openapi()["paths"])
     migrations = sorted(p.name for p in (RAIZ / "alembic" / "versions").glob("*.py"))
     if not rotas or not migrations:
         raise ErroDeMedicao("rotas ou migrations não medidas")
+    inventario_concluidas, inventario_aplicaveis, inaplicaveis = (
+        matriz_capacidades.progresso_inventario()
+    )
+    escopo = matriz_capacidades.progresso_escopo()
+    pendentes_mapeamento = matriz_capacidades.escopos_pendentes()
     sha = _rodar(["git", "rev-parse", "HEAD"]).strip()
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise ErroDeMedicao(f"SHA não medido: {sha!r}")
@@ -136,6 +143,11 @@ def medir_estrutura() -> dict[str, str | int]:
         "tabelas": len(Base.metadata.tables),
         "migrations": len(migrations),
         "head": migrations[-1].split("_")[0],
+        "escopo_v7_concluidas": inventario_concluidas,
+        "escopo_v7_aplicaveis": inventario_aplicaveis,
+        "escopo_v7_na": inaplicaveis,
+        "escopo_v7_percentual": f"{escopo[0] / escopo[1]:.2%}",
+        "escopo_v7_mapeamento_pendente": pendentes_mapeamento,
     }
 
 
@@ -145,7 +157,7 @@ def _resumo_por_documento() -> list[str]:
     A contagem é derivada de `scripts/matriz.py`; esta página não classifica nada por conta própria.
     """
     linhas: list[str] = []
-    for documento in matriz_capacidades.DOCUMENTOS:
+    for documento in (*matriz_capacidades.DOCUMENTOS, *matriz_capacidades.DOMINIOS_UNIVERSAIS):
         celulas = [c for c in matriz_capacidades.CELULAS if c.documento == documento]
         implementadas = sum(1 for c in celulas if str(c.implementacao) == "IMPLEMENTED")
         andamento = sum(
@@ -197,6 +209,7 @@ go-live de `docs/ROADMAP.md` e os próximos passos de `docs/RELATORIO-FINAL.md` 
 | Rotas na API | {medicoes["rotas"]} |
 | Tabelas ORM | {medicoes["tabelas"]} |
 | Migrations | {medicoes["migrations"]} (head `{medicoes["head"]}`) |
+| Escopo fiscal universal V7 | {medicoes["escopo_v7_percentual"]}; {medicoes["escopo_v7_mapeamento_pendente"]} células sem recorte por UF/município/ambiente; concluídas/aplicáveis {medicoes["escopo_v7_concluidas"]}/{medicoes["escopo_v7_aplicaveis"]}, {medicoes["escopo_v7_na"]} N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -213,14 +226,14 @@ não existirem duas verdades.
 |---|---|
 | Implementação | `NOT_STARTED`, `IMPLEMENTATION_PENDING`, `IN_PROGRESS`, `IMPLEMENTED`, `NOT_APPLICABLE` |
 | Validação | `NONE`, `TESTED_LOCAL`, `TESTED_INTEGRATION`, `HOMOLOGATED`, `PRODUCTION_VALIDATED` |
-| Dependência | `NONE`, `CERTIFICADO_A1`, `CREDENCIAMENTO`, `CSC`, `CONTRATO_MUNICIPAL`, `FONTE_OFICIAL_INDISPONIVEL`, `AUTORIZACAO_DO_DONO` |
+| Dependência | `NONE`, `CERTIFICADO_A1`, `CREDENCIAMENTO`, `CSC`, `CSRT`, `CREDENCIAL_MUNICIPAL`, `CONTRATO_MUNICIPAL`, `CONTRATO_EXTERNO`, `FONTE_OFICIAL_INDISPONIVEL`, `AUTORIZACAO_DO_DONO`, `OUTRA_DEPENDENCIA` |
 
 Regra que a matriz faz valer: **falta de código é `NOT_STARTED` com dependência `NONE`**, nunca bloqueio
 externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que dispense a capacidade.
 
 ## Resumo por documento
 
-| Documento | Células | Implementadas | Em andamento | Não iniciadas | Homologadas |
+| Documento/domínio | Células | Implementadas | Em andamento | Não iniciadas | Homologadas |
 |---|---|---|---|---|---|
 {chr(10).join(resumo)}
 
