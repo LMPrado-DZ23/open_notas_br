@@ -189,6 +189,8 @@ CASOS.update(
             "referencia_v2", fixos=_NFE_V2, json=_EVENTO_V2
         ),
         "GET /v2/{modelo}/documentos/{referencia}/eventos": Caso("referencia_v2", fixos=_NFE_V2),
+        # A série é do tenant: B vê a própria numeração (vazia) para a série de A e para uma inexistente.
+        "GET /v2/{modelo}/series/{serie}": Caso("serie_v2", espera_404=False, fixos=_NFE_V2),
         "POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar": Caso(
             "referencia_v2", fixos={**_NFE_V2, "idempotencia": "evento-de-a-0001"}
         ),
@@ -424,6 +426,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "mdfe": (chave_mdfe, _chave("58", 94)),
             "recibo": ("521234567890123", "529999999999999"),
             "referencia_v2": (referencia_a, uuid.uuid4().hex),
+            "serie_v2": ("41", "998"),
         },
     }
     registro_padrao.resetar()

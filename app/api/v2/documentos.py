@@ -337,6 +337,14 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                 "ambientes": ["simulacao", "homologacao"] if cfg.motor_v2 else [],
                 "producao_habilitada": False,
                 "leiaute": LEIAUTE_NFE if cfg.motor_v2 else None,
+                # ONB-042/043: serviços do modelo no v2. Contingência: as modalidades e o que o motor faz
+                # em cada uma estão em GET /v2/{modelo}/contingencia; nenhuma é transmitida ainda.
+                "servicos": {
+                    "inutilizacao": cfg.motor_v2,
+                    "series": cfg.motor_v2,
+                    "status_servico": cfg.motor_v2,
+                    "contingencia_transmitida": False,
+                },
                 "eventos": [
                     {
                         "tipo": evento.tipo,

@@ -744,6 +744,35 @@
           }
         },
         {
+          "name": "Modalidades de contingência do modelo e o que o motor faz em cada uma",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/contingencia",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "contingencia"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Emite o documento: valida, monta, assina, valida no XSD e transmite",
           "request": {
             "method": "POST",
@@ -1006,6 +1035,103 @@
                 "documentos",
                 "{referencia}",
                 "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Inutiliza uma faixa de numeração, idempotente por referência, com prova",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/inutilizacoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "inutilizacoes"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"referencia\": \"\",\n  \"ambiente\": \"\",\n  \"uf\": \"\",\n  \"serie\": 0,\n  \"numero_inicial\": 0,\n  \"numero_final\": 0,\n  \"justificativa\": \"\",\n  \"ano\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Próximo número, último autorizado e lacunas conhecidas da série",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/series/{serie}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "series",
+                "{serie}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Status do autorizador da UF (consStatServ); nunca emite",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/status-servico",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "status-servico"
               ]
             },
             "description": ""

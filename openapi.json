@@ -9152,6 +9152,309 @@
           }
         }
       }
+    },
+    "/v2/{modelo}/inutilizacoes": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Inutiliza uma faixa de numeração, idempotente por referência, com prova",
+        "operationId": "inutilizar_faixa_v2__modelo__inutilizacoes_post",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InutilizacaoV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InutilizacaoV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo resultado, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: repita a mesma referência"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/series/{serie}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Próximo número, último autorizado e lacunas conhecidas da série",
+        "operationId": "serie_do_modelo_v2__modelo__series__serie__get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "serie",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 999,
+              "minimum": 0,
+              "title": "Serie"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SerieOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/status-servico": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Status do autorizador da UF (consStatServ); nunca emite",
+        "operationId": "status_servico_v2__modelo__status_servico_get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 2,
+              "title": "Uf"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "simulacao",
+                "homologacao",
+                "producao"
+              ],
+              "type": "string",
+              "default": "homologacao",
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusServicoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/contingencia": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Modalidades de contingência do modelo e o que o motor faz em cada uma",
+        "operationId": "contingencia_do_modelo_v2__modelo__contingencia_get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 2,
+              "title": "Uf"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContingenciaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11174,6 +11477,44 @@
         ],
         "title": "ConsultaReciboNfceSimuladaIn"
       },
+      "ContingenciaOut": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "autorizador_contingencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autorizador Contingencia"
+          },
+          "modalidades": {
+            "items": {
+              "$ref": "#/components/schemas/ModalidadeOut"
+            },
+            "type": "array",
+            "title": "Modalidades"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "uf",
+          "autorizador_contingencia",
+          "modalidades"
+        ],
+        "title": "ContingenciaOut"
+      },
       "ControleOut": {
         "properties": {
           "ultimo_nsu": {
@@ -13093,6 +13434,24 @@
         ],
         "title": "EventoV2Out"
       },
+      "FaixaOut": {
+        "properties": {
+          "inicio": {
+            "type": "integer",
+            "title": "Inicio"
+          },
+          "fim": {
+            "type": "integer",
+            "title": "Fim"
+          }
+        },
+        "type": "object",
+        "required": [
+          "inicio",
+          "fim"
+        ],
+        "title": "FaixaOut"
+      },
       "FaixaSimplesOut": {
         "properties": {
           "numero": {
@@ -13955,6 +14314,146 @@
           "homologada"
         ],
         "title": "InutilizacaoOut"
+      },
+      "InutilizacaoV2In": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "32 caracteres [A-Za-z0-9]; chave de idempotência"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "uf": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Uf",
+            "description": "UF do emitente (autorizador)"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie"
+          },
+          "numero_inicial": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Numero Inicial"
+          },
+          "numero_final": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Numero Final"
+          },
+          "justificativa": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 15,
+            "title": "Justificativa"
+          },
+          "ano": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ano",
+            "description": "ano da numeração (AA); padrão: o ano corrente"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "referencia",
+          "ambiente",
+          "uf",
+          "serie",
+          "numero_inicial",
+          "numero_final",
+          "justificativa"
+        ],
+        "title": "InutilizacaoV2In"
+      },
+      "InutilizacaoV2Out": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "referencia": {
+            "type": "string",
+            "title": "Referencia"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado",
+            "description": "homologada, rejeitada ou situacao_incerta"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "default": false
+          },
+          "serie": {
+            "type": "integer",
+            "title": "Serie"
+          },
+          "numero_inicial": {
+            "type": "integer",
+            "title": "Numero Inicial"
+          },
+          "numero_final": {
+            "type": "integer",
+            "title": "Numero Final"
+          },
+          "prova": {
+            "$ref": "#/components/schemas/ProvaInutilizacaoOut"
+          },
+          "rejeicao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejeicao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "referencia",
+          "ambiente",
+          "estado",
+          "serie",
+          "numero_inicial",
+          "numero_final",
+          "prova"
+        ],
+        "title": "InutilizacaoV2Out"
       },
       "ItemCarrinho": {
         "properties": {
@@ -15229,6 +15728,46 @@
         },
         "type": "object",
         "title": "ModalRodoviarioOSIn"
+      },
+      "ModalidadeOut": {
+        "properties": {
+          "tpEmis": {
+            "type": "string",
+            "title": "Tpemis"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "capacidade": {
+            "type": "string",
+            "title": "Capacidade"
+          },
+          "transmite": {
+            "type": "boolean",
+            "title": "Transmite",
+            "description": "o motor transmite e regulariza esta modalidade"
+          },
+          "no_motor": {
+            "type": "string",
+            "title": "No Motor",
+            "description": "o que já existe localmente (v1)"
+          },
+          "motivo": {
+            "type": "string",
+            "title": "Motivo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tpEmis",
+          "descricao",
+          "capacidade",
+          "transmite",
+          "no_motor",
+          "motivo"
+        ],
+        "title": "ModalidadeOut"
       },
       "ModeloV2": {
         "type": "string",
@@ -16592,6 +17131,56 @@
         "type": "object",
         "title": "ProvaEventoOut"
       },
+      "ProvaInutilizacaoOut": {
+        "properties": {
+          "cStat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "xMotivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmotivo"
+          },
+          "nProt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nprot"
+          },
+          "dhRecbto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhrecbto"
+          }
+        },
+        "type": "object",
+        "title": "ProvaInutilizacaoOut"
+      },
       "ProvaOut": {
         "properties": {
           "cStat": {
@@ -17261,6 +17850,77 @@
         ],
         "title": "SaudeOut"
       },
+      "SerieOut": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "serie": {
+            "type": "integer",
+            "title": "Serie"
+          },
+          "proximo_numero": {
+            "type": "integer",
+            "title": "Proximo Numero",
+            "description": "o número que a próxima emissão normal vai reservar"
+          },
+          "ultimo_autorizado": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Autorizado"
+          },
+          "denegados": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Denegados",
+            "description": "consumidos no autorizador (uso denegado)"
+          },
+          "em_aberto": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Em Aberto",
+            "description": "sem veredito ainda: reconsulte antes de decidir"
+          },
+          "inutilizadas": {
+            "items": {
+              "$ref": "#/components/schemas/FaixaOut"
+            },
+            "type": "array",
+            "title": "Inutilizadas"
+          },
+          "lacunas": {
+            "items": {
+              "$ref": "#/components/schemas/FaixaOut"
+            },
+            "type": "array",
+            "title": "Lacunas",
+            "description": "números reservados que o autorizador não guardou (rejeitados) e que não foram inutilizados: reaproveite com `substitui_referencia` ou inutilize"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "serie",
+          "proximo_numero",
+          "ultimo_autorizado",
+          "denegados",
+          "em_aberto",
+          "inutilizadas",
+          "lacunas"
+        ],
+        "title": "SerieOut"
+      },
       "SituacaoOut": {
         "properties": {
           "chave": {
@@ -17428,6 +18088,79 @@
         ],
         "title": "StatusRegularizacao",
         "description": "Estado operacional da fila local de NFC-e offline.\n\nEstes valores não são autorização fiscal. A autorização continua sendo\nprovada somente por protocolo no `FiscalDocument`."
+      },
+      "StatusServicoOut": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "autoridade": {
+            "type": "string",
+            "enum": [
+              "sefaz",
+              "simulador"
+            ],
+            "title": "Autoridade"
+          },
+          "cStat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "xMotivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmotivo"
+          },
+          "dhRecbto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhrecbto"
+          },
+          "circuito": {
+            "type": "string",
+            "title": "Circuito"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "uf",
+          "ambiente",
+          "autoridade",
+          "cStat",
+          "xMotivo",
+          "dhRecbto",
+          "circuito"
+        ],
+        "title": "StatusServicoOut"
       },
       "StatusTenant": {
         "type": "string",

@@ -36,3 +36,4 @@
 - **0024** — `procuracoes` (ADR-016, representação por procuração). Reservada e aplicada em 2026-12-04.
 - **0025** — `tenant_fiscal_configs.cnpj_prestador` (ADR-016: quem responde ≠ quem assina). 2026-12-04.
 - **0035** — `webservices_sefaz`: CHECK `ck_webservices_sefaz_modelo` aceita `67` (endpoints do CT-e OS). Branch `claude/cte-os-67` (PR #166), 2026-12-10.
+- **0036** — `inutilizacoes_v2` (contrato v2, ONB-042: inutilização idempotente por referência, ligada a `nfe_inutilizacoes`). Branch `worktree-agent-a0a666d3ff71112e9`, 2026-12-10. Se outra frente ocupar a 0036 no merge, renumerar esta e ajustar `down_revision`.

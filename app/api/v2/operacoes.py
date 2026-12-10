@@ -1,0 +1,612 @@
+"""Serviços do modelo no contrato v2: inutilização, série, status do autorizador e contingência (ONB-042/043).
+
+Tudo aqui **reaproveita** o motor do v1 — nada é reescrito:
+
+- `POST /v2/{modelo}/inutilizacoes` chama `app.nfe.inutilizacao_servico.inutilizar` (o mesmo do
+  `POST /v1/nfe/inutilizacao`) e acrescenta a idempotência por `referencia` e o bloco `prova`. A rota existe
+  enquanto o autorizador aceitar o serviço (MOC 7.0 §5.3; a NT 2023.002 prevê eliminá-lo, data a confirmar).
+  Repetir a mesma referência depois de um timeout é seguro: o autorizador responde 256 ("já inutilizado"), que
+  o serviço do v1 já trata como o mesmo fato registrado;
+- `GET /v2/{modelo}/series/{serie}` lê o contador de `app/nfe/numeracao.py` e os documentos e inutilizações da
+  série: próximo número, último autorizado, denegados (número consumido no autorizador, MOC 7.0 §5.1.6) e as
+  **lacunas** — números reservados que o autorizador não guardou (rejeitados) nem foram inutilizados;
+- `GET /v2/{modelo}/status-servico` monta o `consStatServ` do v1 (`app.nfe.lote.montar_consStatServ`) no
+  endpoint do modelo e da UF;
+- `GET /v2/{modelo}/contingencia` expõe o que `app.nfe.contingencia` já sabe: as modalidades da fonte para o
+  modelo, o autorizador de contingência da UF e se o motor transmite cada uma. Nenhuma modalidade nova.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Path, Query, Response
+from lxml import etree
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import Integer, cast, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import tenant_atual
+from app.api.v1 import nfe_emissao
+from app.api.v2.documentos import (
+    _circuito,
+    _exigir_ambiente,
+    _modelo_com_motor,
+    _url,
+)
+from app.certificates import service as certificados
+from app.contrato_v2 import prova as provas
+from app.contrato_v2.modelos import ModeloV2
+from app.contrato_v2.pedido import REFERENCIA, hash_canonico
+from app.contrato_v2.simulador import SefazSimulada
+from app.core import auditoria
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.circuit import CircuitoAberto
+from app.core.config import Settings, get_settings
+from app.core.fiscal import FUSO_BRASILIA
+from app.core.idempotencia import travar
+from app.core.resiliencia import executar, registro_padrao
+from app.core.ufs import UfDesconhecida, codigo_de
+from app.db.models.contrato_v2 import InutilizacaoV2
+from app.db.models.enums import TipoDocumento
+from app.db.models.invoice import FiscalDocument, NfeInutilizacao
+from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz
+from app.db.session import get_session
+from app.nfe import contingencia, numeracao
+from app.nfe.inutilizacao import MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA, montar_inutilizacao
+from app.nfe.inutilizacao_servico import FaixaJaInutilizada, InutilizacaoRecusada, inutilizar
+from app.nfe.lote import montar_consStatServ
+from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
+from app.nfe.validacao import ErroValidacaoNFe
+
+router = APIRouter(tags=["contrato-v2"])
+
+NS = "http://www.portalfiscal.inf.br/nfe"
+NS_INUTILIZACAO = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeInutilizacao4"
+#: Inutilização com o fato registrado no autorizador: 102 homologada, 256 já inutilizada.
+CSTAT_INUTILIZADA = ("102", "256")
+#: Uso denegado: o autorizador guarda a NF-e e o número está consumido (MOC 7.0 §5.1.6).
+CSTAT_DENEGADA = frozenset(provas.CSTAT_DENEGADA)
+#: Sem veredito ainda (envio sem confirmação, lote em processamento, duplicidade): o número pode existir lá.
+STATUS_EM_ABERTO = frozenset({"SEM_CONF", "103", "105", *provas.CSTAT_INCERTA})
+
+
+def _tipo(modelo: str) -> TipoDocumento:
+    return TipoDocumento.NFCE if modelo == "65" else TipoDocumento.NFE
+
+
+def _transporte(ambiente: str, real: TransporteSOAP) -> TransporteSOAP:
+    return SefazSimulada() if ambiente == "simulacao" else real
+
+
+# ---------------------------------------------------------------------------- inutilização
+
+
+class InutilizacaoV2In(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    referencia: str = Field(
+        pattern=REFERENCIA, description="32 caracteres [A-Za-z0-9]; chave de idempotência"
+    )
+    ambiente: Literal["simulacao", "homologacao", "producao"]
+    uf: str = Field(min_length=2, max_length=2, description="UF do emitente (autorizador)")
+    serie: int = Field(ge=0, le=999)
+    numero_inicial: int = Field(ge=1, le=999_999_999)
+    numero_final: int = Field(ge=1, le=999_999_999)
+    justificativa: str = Field(min_length=MIN_JUSTIFICATIVA, max_length=MAX_JUSTIFICATIVA)
+    ano: str | None = Field(
+        default=None,
+        pattern=r"^\d{2}$",
+        description="ano da numeração (AA); padrão: o ano corrente",
+    )
+
+
+class ProvaInutilizacaoOut(BaseModel):
+    cStat: str | None = None
+    xMotivo: str | None = None
+    nProt: str | None = None
+    dhRecbto: str | None = None
+
+
+class InutilizacaoV2Out(BaseModel):
+    modelo: str
+    referencia: str
+    ambiente: str
+    estado: str = Field(description="homologada, rejeitada ou situacao_incerta")
+    ja_existia: bool = False
+    serie: int
+    numero_inicial: int
+    numero_final: int
+    prova: ProvaInutilizacaoOut
+    rejeicao: dict[str, Any] | None = None
+
+
+def _prova_inutilizacao(linha: NfeInutilizacao | None) -> ProvaInutilizacaoOut:
+    if linha is None:
+        return ProvaInutilizacaoOut()
+    dh = None
+    if linha.proc_inutilizacao:
+        raiz = etree.fromstring(linha.proc_inutilizacao.encode("utf-8"), provas.PARSER_SEGURO)
+        dh = (raiz.findtext(f".//{{{NS}}}dhRecbto") or "").strip() or None
+    return ProvaInutilizacaoOut(
+        cStat=linha.cstat, xMotivo=linha.motivo, nProt=linha.protocolo, dhRecbto=dh
+    )
+
+
+async def _saida_inutilizacao(
+    db: AsyncSession, registro: InutilizacaoV2, pedido: InutilizacaoV2In, *, ja_existia: bool
+) -> InutilizacaoV2Out:
+    linha = (
+        await db.get(NfeInutilizacao, registro.nfe_inutilizacao_id)
+        if registro.nfe_inutilizacao_id
+        else None
+    )
+    return InutilizacaoV2Out(
+        modelo=registro.modelo,
+        referencia=registro.referencia,
+        ambiente=registro.ambiente,
+        estado=registro.estado,
+        ja_existia=ja_existia,
+        serie=pedido.serie,
+        numero_inicial=pedido.numero_inicial,
+        numero_final=pedido.numero_final,
+        prova=_prova_inutilizacao(linha),
+        rejeicao=registro.rejeicao,
+    )
+
+
+def _estado_da_linha(linha: NfeInutilizacao) -> str:
+    """Homologada só com prova: cStat 102/256 e protocolo de 15 dígitos."""
+    prova = _prova_inutilizacao(linha)
+    completa = (
+        prova.cStat in CSTAT_INUTILIZADA
+        and len(prova.nProt or "") == 15
+        and (prova.nProt or "").isdigit()
+    )
+    return "homologada" if completa else "situacao_incerta"
+
+
+async def _relido(db: AsyncSession, registro_id: Any) -> InutilizacaoV2:
+    registro = await db.get(InutilizacaoV2, registro_id)
+    assert registro is not None  # gravado e commitado antes do envio
+    return registro
+
+
+@router.post(
+    "/{modelo}/inutilizacoes",
+    response_model=InutilizacaoV2Out,
+    status_code=201,
+    summary="Inutiliza uma faixa de numeração, idempotente por referência, com prova",
+    responses={
+        200: {"description": "Mesma referência e mesmo corpo: o mesmo resultado, sem retransmitir"},
+        409: {"description": "Referência com outro corpo"},
+        504: {"description": "Autorizador sem resposta: repita a mesma referência"},
+    },
+)
+async def inutilizar_faixa(
+    modelo: ModeloV2,
+    pedido: InutilizacaoV2In,
+    response: Response,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
+) -> InutilizacaoV2Out:
+    cfg = _modelo_com_motor(modelo)
+    _exigir_ambiente(pedido.ambiente, settings)
+    nfe_emissao._exigir_escopo_de_transmissao(tenant)
+    if pedido.numero_final < pedido.numero_inicial:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="numero_final menor que numero_inicial",
+            detalhes=[{"campo": "numero_final", "esperado": f">= {pedido.numero_inicial}"}],
+        )
+    try:
+        cuf = codigo_de(pedido.uf)
+    except UfDesconhecida as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+
+    hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
+    await travar(db, tenant.id, f"v2inut:{modelo}:{pedido.referencia}")
+    existente = await db.scalar(
+        select(InutilizacaoV2).where(
+            InutilizacaoV2.tenant_id == tenant.id,
+            InutilizacaoV2.modelo == str(modelo),
+            InutilizacaoV2.referencia == pedido.referencia,
+        )
+    )
+    if existente is not None:
+        if existente.hash_pedido != hash_pedido:
+            raise ErroDeCliente(
+                CodigoErro.IDEMPOTENCIA_CONFLITO,
+                hash_guardado=existente.hash_pedido,
+                hash_recebido=hash_pedido,
+            )
+        if existente.estado != "situacao_incerta":
+            response.status_code = 200
+            return await _saida_inutilizacao(db, existente, pedido, ja_existia=True)
+        # Sem resposta da vez anterior: repetir é seguro (256 = o mesmo fato já registrado).
+
+    registro_cert = await certificados.ativo(db, tenant.id)
+    if registro_cert is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="nenhum certificado A1 ativo: a inutilização é assinada pelo emitente",
+        )
+    certificado = await certificados.abrir_para_uso(db, registro_cert, operacao="assinatura")
+    url = await _url(
+        db,
+        ambiente=pedido.ambiente,
+        modelo=str(cfg.codigo),
+        uf=pedido.uf,
+        servico=ServicoSefaz.NFE_INUTILIZACAO,
+    )
+    cnpj = getattr(certificado, "cnpj", None) or ""
+    ano = pedido.ano or datetime.now(UTC).astimezone(FUSO_BRASILIA).strftime("%y")
+    try:
+        # Limites do leiaute conferidos antes de gravar qualquer coisa: o que falhar aqui é erro do pedido.
+        montar_inutilizacao(
+            cuf=cuf,
+            ano=ano,
+            cnpj=cnpj,
+            modelo=str(cfg.codigo),
+            serie=pedido.serie,
+            numero_inicial=pedido.numero_inicial,
+            numero_final=pedido.numero_final,
+            justificativa=pedido.justificativa,
+        )
+    except ErroValidacaoNFe as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    registro = existente or InutilizacaoV2(
+        tenant_id=tenant.id,
+        modelo=str(modelo),
+        referencia=pedido.referencia,
+        hash_pedido=hash_pedido,
+        ambiente=pedido.ambiente,
+        estado="situacao_incerta",
+    )
+    db.add(registro)
+    # Gravado como incerto antes do envio: um timeout deixa a referência reconhecível para a repetição.
+    await db.commit()
+    registro_id = registro.id
+    tenant_id, ator = tenant.id, tenant.api_key_prefix
+
+    try:
+        resultado = await executar(
+            registro_padrao,
+            _circuito(pedido.ambiente, pedido.uf.upper(), "inutilizacao"),
+            lambda: inutilizar(
+                db,
+                tenant_id=tenant_id,
+                cnpj=cnpj,
+                cuf=cuf,
+                ano=ano,
+                modelo=str(cfg.codigo),
+                serie=pedido.serie,
+                numero_inicial=pedido.numero_inicial,
+                numero_final=pedido.numero_final,
+                justificativa=pedido.justificativa,
+                url=url,
+                ns_servico=NS_INUTILIZACAO,
+                certificado=certificado,
+                transporte=_transporte(pedido.ambiente, transporte_real),
+                tp_amb="2",
+            ),
+            erros_transitorios=(ErroTransporte,),
+        )
+    except CircuitoAberto as exc:
+        # Nada saiu: a referência some e pode ser repetida.
+        await db.delete(await _relido(db, registro_id))
+        await db.commit()
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
+            referencia=pedido.referencia,
+        ) from exc
+    except (ErroTransporte, ErroValidacaoNFe) as exc:
+        # Sem resposta, ou resposta que não se lê: o pedido saiu. Fica incerto; repetir é seguro (256).
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_TIMEOUT,
+            detalhe=str(exc) or "o autorizador não respondeu à inutilização",
+            pode_ter_sido_processada=True,
+            referencia=pedido.referencia,
+        ) from exc
+    except InutilizacaoRecusada as exc:
+        # O serviço do v1 desfaz a transação na recusa; o registro (já gravado) é relido.
+        registro = await _relido(db, registro_id)
+        registro.estado = "rejeitada"
+        registro.rejeicao = {"cStat": exc.cstat, "xMotivo": exc.motivo}
+        linha = None
+    except FaixaJaInutilizada as exc:
+        # A faixa já tem inutilização gravada (pelo v1 ou por outra referência): é o mesmo fato.
+        registro = await _relido(db, registro_id)
+        linha = exc.registro
+        registro.nfe_inutilizacao_id = linha.id
+        registro.estado = _estado_da_linha(linha)
+    else:
+        registro = await _relido(db, registro_id)
+        linha = await db.scalar(
+            select(NfeInutilizacao).where(
+                NfeInutilizacao.tenant_id == tenant_id,
+                NfeInutilizacao.modelo == str(cfg.codigo),
+                NfeInutilizacao.serie == resultado.serie,
+                NfeInutilizacao.ano == resultado.ano,
+                NfeInutilizacao.numero_inicial == resultado.numero_inicial,
+                NfeInutilizacao.numero_final == resultado.numero_final,
+            )
+        )
+        assert linha is not None  # gravada pelo serviço antes de devolver
+        registro.nfe_inutilizacao_id = linha.id
+        registro.estado = _estado_da_linha(linha)
+    await auditoria.registrar(
+        db,
+        acao=f"v2.{modelo}.inutilizar",
+        recurso_tipo="inutilizacao_v2",
+        ator=ator,
+        tenant_id=tenant_id,
+        recurso_id=f"{pedido.serie}-{pedido.numero_inicial}-{pedido.numero_final}",
+        resultado=registro.estado,
+        detalhe={
+            "serie": str(pedido.serie),
+            "numero": str(pedido.numero_inicial),
+            "cstat": linha.cstat if linha else (registro.rejeicao or {}).get("cStat"),
+            "idempotency_key": pedido.referencia,
+        },
+    )
+    await db.commit()
+    return await _saida_inutilizacao(db, registro, pedido, ja_existia=False)
+
+
+# ---------------------------------------------------------------------------- série
+
+
+class FaixaOut(BaseModel):
+    inicio: int
+    fim: int
+
+
+class SerieOut(BaseModel):
+    modelo: str
+    serie: int
+    proximo_numero: int = Field(description="o número que a próxima emissão normal vai reservar")
+    ultimo_autorizado: int | None
+    denegados: list[int] = Field(description="consumidos no autorizador (uso denegado)")
+    em_aberto: list[int] = Field(description="sem veredito ainda: reconsulte antes de decidir")
+    inutilizadas: list[FaixaOut]
+    lacunas: list[FaixaOut] = Field(
+        description=(
+            "números reservados que o autorizador não guardou (rejeitados) e que não foram inutilizados: "
+            "reaproveite com `substitui_referencia` ou inutilize"
+        )
+    )
+
+
+def _faixas(numeros: list[int]) -> list[tuple[int, int]]:
+    faixas: list[tuple[int, int]] = []
+    for numero in sorted(set(numeros)):
+        if faixas and numero == faixas[-1][1] + 1:
+            faixas[-1] = (faixas[-1][0], numero)
+        else:
+            faixas.append((numero, numero))
+    return faixas
+
+
+def _lacunas(ate: int, ocupadas: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Faixas de 1..`ate` fora das ocupadas, sem enumerar número a número."""
+    lacunas: list[tuple[int, int]] = []
+    seguinte = 1
+    for inicio, fim in sorted(ocupadas):
+        if inicio > seguinte:
+            lacunas.append((seguinte, min(inicio - 1, ate)))
+        seguinte = max(seguinte, fim + 1)
+    if seguinte <= ate:
+        lacunas.append((seguinte, ate))
+    return [(inicio, fim) for inicio, fim in lacunas if inicio <= fim]
+
+
+@router.get(
+    "/{modelo}/series/{serie}",
+    response_model=SerieOut,
+    summary="Próximo número, último autorizado e lacunas conhecidas da série",
+)
+async def serie_do_modelo(
+    modelo: ModeloV2,
+    serie: int = Path(ge=0, le=999),
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> SerieOut:
+    cfg = _modelo_com_motor(modelo)
+    codigo = str(cfg.codigo)
+    proximo = await numeracao.proximo(db, tenant.id, serie=serie, modelo=int(codigo))
+    linhas = (
+        await db.execute(
+            select(
+                FiscalDocument.numero, FiscalDocument.protocolo, FiscalDocument.codigo_status
+            ).where(
+                FiscalDocument.tenant_id == tenant.id,
+                FiscalDocument.tipo_documento == _tipo(codigo),
+                FiscalDocument.serie == str(serie),
+                FiscalDocument.numero.is_not(None),
+            )
+        )
+    ).all()
+    autorizados = [int(n or 0) for n, protocolo, _ in linhas if protocolo]
+    denegados = [int(n or 0) for n, protocolo, s in linhas if not protocolo and s in CSTAT_DENEGADA]
+    em_aberto = [
+        int(n or 0)
+        for n, protocolo, s in linhas
+        if not protocolo and (s is None or s in STATUS_EM_ABERTO)
+    ]
+    inutilizadas = [
+        (int(inicio), int(fim))
+        for inicio, fim in (
+            await db.execute(
+                select(NfeInutilizacao.numero_inicial, NfeInutilizacao.numero_final).where(
+                    NfeInutilizacao.tenant_id == tenant.id,
+                    NfeInutilizacao.modelo == codigo,
+                    cast(NfeInutilizacao.serie, Integer) == serie,
+                    NfeInutilizacao.cstat.in_(CSTAT_INUTILIZADA),
+                )
+            )
+        ).all()
+    ]
+    ocupadas = _faixas([*autorizados, *denegados, *em_aberto]) + inutilizadas
+    return SerieOut(
+        modelo=str(modelo),
+        serie=serie,
+        proximo_numero=proximo,
+        ultimo_autorizado=max(autorizados, default=None),
+        denegados=sorted(denegados),
+        em_aberto=sorted(em_aberto),
+        inutilizadas=[FaixaOut(inicio=i, fim=f) for i, f in sorted(inutilizadas)],
+        lacunas=[FaixaOut(inicio=i, fim=f) for i, f in _lacunas(proximo - 1, ocupadas)],
+    )
+
+
+# ---------------------------------------------------------------------------- status do serviço
+
+
+class StatusServicoOut(BaseModel):
+    modelo: str
+    uf: str
+    ambiente: str
+    autoridade: Literal["sefaz", "simulador"]
+    cStat: str | None
+    xMotivo: str | None
+    dhRecbto: str | None
+    circuito: str
+
+
+@router.get(
+    "/{modelo}/status-servico",
+    response_model=StatusServicoOut,
+    summary="Status do autorizador da UF (consStatServ); nunca emite",
+)
+async def status_servico(
+    modelo: ModeloV2,
+    uf: str = Query(min_length=2, max_length=2),
+    ambiente: Literal["simulacao", "homologacao", "producao"] = "homologacao",
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
+) -> StatusServicoOut:
+    cfg = _modelo_com_motor(modelo)
+    _exigir_ambiente(ambiente, settings)
+    try:
+        codigo_de(uf)
+    except UfDesconhecida as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    url = await _url(
+        db, ambiente=ambiente, modelo=str(cfg.codigo), uf=uf, servico=ServicoSefaz.NFE_STATUS
+    )
+    circuito = _circuito(ambiente, uf.upper(), "status")
+    consulta = montar_consStatServ(uf=uf.upper(), ambiente="2")
+    transporte = _transporte(ambiente, transporte_real)
+    try:
+        resposta = await executar(
+            registro_padrao,
+            circuito,
+            lambda: ClienteSefaz(transporte).chamar(url=url, xml_fiscal=consulta),
+            erros_transitorios=(ErroTransporte,),
+        )
+    except (CircuitoAberto, ErroTransporte) as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"status de {uf.upper()} indisponível: {exc}",
+            pode_ter_sido_processada=False,
+        ) from exc
+    return StatusServicoOut(
+        modelo=str(modelo),
+        uf=uf.upper(),
+        ambiente=ambiente,
+        autoridade="simulador" if ambiente == "simulacao" else "sefaz",
+        cStat=resposta.texto("cStat"),
+        xMotivo=resposta.texto("xMotivo"),
+        dhRecbto=resposta.texto("dhRecbto"),
+        circuito=str(registro_padrao.obter(circuito).estado),
+    )
+
+
+# ---------------------------------------------------------------------------- contingência
+
+
+#: Modalidades da fonte por modelo (ONB-043: MOC 7.0 Anexos III e IV; NT 2014.001) e o que o motor tem.
+_MODALIDADES: dict[str, tuple[tuple[contingencia.ModoEmissao, str, str], ...]] = {
+    "55": (
+        (contingencia.ModoEmissao.CONTINGENCIA_SVC_AN, "contingencia.svc_an", "nenhum"),
+        (contingencia.ModoEmissao.CONTINGENCIA_SVC_RS, "contingencia.svc_rs", "nenhum"),
+        (
+            contingencia.ModoEmissao.CONTINGENCIA_DPEC,
+            "contingencia.epec",
+            "EPEC 110140 montado, assinado e validado no XSD (app/nfe/epec.py), sem transmissão",
+        ),
+    ),
+    "65": (
+        (
+            contingencia.ModoEmissao.CONTINGENCIA_OFFLINE,
+            "contingencia.offline",
+            "NFC-e tpEmis 9 gerada e assinada localmente com QR Code (POST /v1/nfce/gerar) e fila de "
+            "regularização (POST /v1/nfce/{chave}/regularizacao), sem transmissão da regularização",
+        ),
+    ),
+}
+
+
+class ModalidadeOut(BaseModel):
+    tpEmis: str
+    descricao: str
+    capacidade: str
+    transmite: bool = Field(description="o motor transmite e regulariza esta modalidade")
+    no_motor: str = Field(description="o que já existe localmente (v1)")
+    motivo: str
+
+
+class ContingenciaOut(BaseModel):
+    modelo: str
+    uf: str
+    autorizador_contingencia: str | None
+    modalidades: list[ModalidadeOut]
+
+
+@router.get(
+    "/{modelo}/contingencia",
+    response_model=ContingenciaOut,
+    summary="Modalidades de contingência do modelo e o que o motor faz em cada uma",
+)
+async def contingencia_do_modelo(
+    modelo: ModeloV2,
+    uf: str = Query(min_length=2, max_length=2),
+    tenant: Tenant = Depends(tenant_atual),
+) -> ContingenciaOut:
+    cfg = _modelo_com_motor(modelo)
+    codigo = str(cfg.codigo)
+    try:
+        autorizador: str | None = contingencia.autorizador_de_contingencia(uf)
+    except contingencia.ContingenciaIndisponivel:
+        autorizador = None
+    modalidades = []
+    for modo, capacidade, no_motor in _MODALIDADES[codigo]:
+        classificado = contingencia.classificar(modo.value)
+        modalidades.append(
+            ModalidadeOut(
+                tpEmis=modo.value,
+                descricao=classificado.descricao,
+                capacidade=capacidade,
+                transmite=classificado.disponivel,
+                no_motor=no_motor,
+                motivo=classificado.motivo,
+            )
+        )
+    return ContingenciaOut(
+        modelo=str(modelo),
+        uf=uf.upper(),
+        autorizador_contingencia=autorizador if codigo == "55" else None,
+        modalidades=modalidades,
+    )
+
+
+__all__ = ["router"]

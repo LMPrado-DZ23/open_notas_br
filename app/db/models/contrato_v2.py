@@ -62,6 +62,39 @@ class DocumentoV2(Base, MixinId, MixinTimestamps):
     )
 
 
+class InutilizacaoV2(Base, MixinId, MixinTimestamps):
+    """Pedido de inutilização do contrato v2, idempotente por `(tenant, modelo, referencia)` (ONB-042).
+
+    O protocolo e o XML ficam em `nfe_inutilizacoes` (a mesma tabela do v1); aqui fica o que o contrato v2
+    acrescenta: a referência do cliente, o hash do pedido e o estado com prova.
+    """
+
+    __tablename__ = "inutilizacoes_v2"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    modelo: Mapped[str] = mapped_column(String(20), nullable=False)
+    referencia: Mapped[str] = mapped_column(String(32), nullable=False)
+    hash_pedido: Mapped[str] = mapped_column(String(64), nullable=False)
+    ambiente: Mapped[str] = mapped_column(String(12), nullable=False)
+    #: `homologada` (cStat 102/256 com protocolo), `rejeitada` ou `situacao_incerta` (sem resposta).
+    estado: Mapped[str] = mapped_column(String(30), nullable=False)
+    nfe_inutilizacao_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("nfe_inutilizacoes.id", ondelete="SET NULL")
+    )
+    rejeicao: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "modelo",
+            "referencia",
+            name="uq_inutilizacoes_v2_tenant_modelo_referencia",
+        ),
+    )
+
+
 class EventoV2(Base, MixinId):
     """Pedido de evento do contrato v2, idempotente por `(documento, idempotencia)` (ONB-040)."""
 
