@@ -60,6 +60,7 @@ ROTAS_PUBLICAS: dict[str, str] = {
 ROTAS_ADMIN: dict[str, str] = {
     "POST /v1/admin/dlq/{item_id}/replay": "replay de DLQ com tenant_id explícito (ADR 0001)",
     "POST /v1/admin/tenants/{tenant_id}/revogar-chave": "revogação de chave pelo operador",
+    "PUT /v1/admin/tenants/{tenant_id}/producao": "produção do v2 habilitada pelo operador (ONB-070)",
 }
 
 

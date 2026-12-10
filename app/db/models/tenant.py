@@ -58,6 +58,8 @@ class Tenant(Base, MixinId, MixinTimestamps):
     api_key_rotacionada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Quando a chave atual deixa de valer por tempo (`NULL` = sem prazo).
     api_key_expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Modelos do contrato v2 com produção habilitada pelo operador (ONB-070/074). `None` = nenhum.
+    producao_modelos: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
     #: Escopos da chave (`leitura`, `emissao`). `None` = sem restrição: compatibilidade com chaves
     #: emitidas antes deste campo existir — ausência de escopo não pode virar ausência de acesso.
     api_key_escopos: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))

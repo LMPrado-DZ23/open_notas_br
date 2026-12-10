@@ -168,14 +168,38 @@ def _modelo_com_motor(modelo: ModeloV2) -> Modelo:
     return cfg
 
 
-def _exigir_ambiente(ambiente: str, settings: Settings) -> None:
+def _exigir_ambiente(ambiente: str, settings: Settings, tenant: Tenant, modelo: ModeloV2) -> None:
     if ambiente == "producao":
-        # Produção depende de habilitação por modelo, ato do dono (ONB-070). Ainda não há essa habilitação.
-        raise ErroDeCliente(CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO)
+        _exigir_producao(tenant, modelo)
     if ambiente == "simulacao" and (
         settings.is_production or not settings.simulacao_fiscal_habilitada
     ):
         raise ErroDeCliente(CodigoErro.SIMULACAO_FISCAL_DESABILITADA)
+
+
+def _exigir_producao(tenant: Tenant, modelo: ModeloV2) -> None:
+    """Produção exige as duas chaves (ONB-070/074): a habilitação do modelo pelo operador **e** o escopo
+    `producao` na chave de API — uma chave de homologação nunca emite em produção.
+
+    Com as duas, a resposta ainda é `409 CAPACIDADE_INDISPONIVEL`: o v2 só transmite produção depois da
+    homologação real com protocolo (ONB-106), que depende de credenciamento na SEFAZ.
+    """
+    if str(modelo) not in (tenant.producao_modelos or []):
+        raise ErroDeCliente(
+            CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO,
+            detalhe=f"produção do modelo {modelo} não está habilitada para este tenant",
+        )
+    if "producao" not in (tenant.api_key_escopos or []):
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe="ambiente=producao exige o escopo `producao` na chave de API",
+            escopo_exigido="producao",
+        )
+    raise ErroDeCliente(
+        CodigoErro.CAPACIDADE_INDISPONIVEL,
+        detalhe="transmissão em produção pelo /v2 só depois da homologação real (ONB-106)",
+        capacidade="producao",
+    )
 
 
 async def _url(
@@ -336,7 +360,7 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                 "motor_v2": cfg.motor_v2,
                 "motor_v1": cfg.motor_v1,
                 "ambientes": ["simulacao", "homologacao"] if cfg.motor_v2 else [],
-                "producao_habilitada": False,
+                "producao_habilitada": str(cfg.slug) in (tenant.producao_modelos or []),
                 "leiaute": LEIAUTE_NFE if cfg.motor_v2 else None,
                 # ONB-042/043: serviços do modelo no v2. Contingência: as modalidades e o que o motor faz
                 # em cada uma estão em GET /v2/{modelo}/contingencia; nenhuma é transmitida ainda.
@@ -394,7 +418,7 @@ async def emitir_documento(
     cfg = _modelo_com_motor(modelo)
     if idempotency_key != pedido.referencia:
         raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
-    _exigir_ambiente(pedido.ambiente, settings)
+    _exigir_ambiente(pedido.ambiente, settings, tenant, modelo)
     nfe_emissao._exigir_escopo_de_transmissao(tenant)
 
     dados = pedido.model_dump(mode="json")

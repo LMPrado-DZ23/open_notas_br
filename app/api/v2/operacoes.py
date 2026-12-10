@@ -195,7 +195,7 @@ async def inutilizar_faixa(
     transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
 ) -> InutilizacaoV2Out:
     cfg = _modelo_com_motor(modelo)
-    _exigir_ambiente(pedido.ambiente, settings)
+    _exigir_ambiente(pedido.ambiente, settings, tenant, modelo)
     nfe_emissao._exigir_escopo_de_transmissao(tenant)
     if pedido.numero_final < pedido.numero_inicial:
         raise ErroDeCliente(
@@ -495,7 +495,7 @@ async def status_servico(
     transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
 ) -> StatusServicoOut:
     cfg = _modelo_com_motor(modelo)
-    _exigir_ambiente(ambiente, settings)
+    _exigir_ambiente(ambiente, settings, tenant, modelo)
     try:
         codigo_de(uf)
     except UfDesconhecida as exc:

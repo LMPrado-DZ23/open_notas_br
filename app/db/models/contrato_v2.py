@@ -17,6 +17,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     UniqueConstraint,
     Uuid,
@@ -93,6 +94,34 @@ class InutilizacaoV2(Base, MixinId, MixinTimestamps):
             name="uq_inutilizacoes_v2_tenant_modelo_referencia",
         ),
     )
+
+
+class CredencialNfce(Base, MixinId, MixinTimestamps):
+    """CSC e `idToken` da NFC-e por `(tenant, uf, ambiente)` (ONB-073).
+
+    O CSC fica **selado** (AES-256-GCM pelo cofre do serviço, AAD = tenant + UF + ambiente): um blob copiado
+    para outro tenant ou outra UF não abre. A API só devolve metadados (existe, `idToken`, datas).
+    """
+
+    __tablename__ = "credenciais_nfce"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    uf: Mapped[str] = mapped_column(String(2), nullable=False)
+    #: `tpAmb`: 1 produção, 2 homologação.
+    ambiente: Mapped[str] = mapped_column(String(1), nullable=False)
+    id_token: Mapped[str] = mapped_column(String(6), nullable=False)
+    csc_selado: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "uf", "ambiente", name="uq_credenciais_nfce_tenant_uf_ambiente"
+        ),
+    )
+
+    def __repr__(self) -> str:  # pragma: no cover - depuração; nunca o CSC
+        return f"<CredencialNfce {self.tenant_id}/{self.uf}/{self.ambiente}>"
 
 
 class EventoV2(Base, MixinId):

@@ -51,6 +51,46 @@
           }
         },
         {
+          "name": "Habilita (ou desliga) a produção do contrato v2 por modelo para um tenant (operador)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/tenants/{tenant_id}/producao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "tenants",
+                "{tenant_id}",
+                "producao"
+              ]
+            },
+            "description": "Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo\n`producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"modelos\": [\n    \"\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Revoga a API key de um tenant (operação de plataforma)",
           "request": {
             "method": "POST",
@@ -710,6 +750,75 @@
               "path": [
                 "v2",
                 "capacidades"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfce/credenciais/csc",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfce",
+                "credenciais",
+                "csc"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uf\": \"\",\n  \"ambiente\": \"\",\n  \"id_token\": \"\",\n  \"csc\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "CSC configurados da NFC-e: só metadados (existe, idToken, datas)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfce/credenciais/csc",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfce",
+                "credenciais",
+                "csc"
               ]
             },
             "description": ""

@@ -1916,6 +1916,54 @@
     ],
     "resposta": ""
   },
+  "POST /v1/transportes/cte-os": {
+    "corpo_obrigatorio": [
+      "cfop",
+      "data_emissao",
+      "descricao_servico",
+      "emitente",
+      "icms",
+      "ind_ie_tomador",
+      "natureza_operacao",
+      "serie",
+      "tipo_servico",
+      "valor_receber",
+      "valor_total"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/transportes/cte-os/emitir": {
+    "corpo_obrigatorio": [
+      "cfop",
+      "chave",
+      "data_emissao",
+      "descricao_servico",
+      "emitente",
+      "icms",
+      "ind_ie_tomador",
+      "natureza_operacao",
+      "numero",
+      "serie",
+      "tipo_servico",
+      "valor_receber",
+      "valor_total"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/DocumentoEmitidoOut"
+  },
   "POST /v1/transportes/cte/emitir": {
     "corpo_obrigatorio": [
       "chave",
@@ -2139,6 +2187,24 @@
       ]
     ],
     "resposta": "#/components/schemas/app__api__v1__tributario__SimulacaoOut"
+  },
+  "PUT /v1/admin/tenants/{tenant_id}/producao": {
+    "corpo_obrigatorio": [
+      "modelos"
+    ],
+    "parametros": [
+      [
+        "X-Admin-Key",
+        "header",
+        false
+      ],
+      [
+        "tenant_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "object"
   },
   "PUT /v1/me/config-fiscal": {
     "corpo_obrigatorio": [

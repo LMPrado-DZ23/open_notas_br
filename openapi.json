@@ -1069,6 +1069,78 @@
         }
       }
     },
+    "/v1/admin/tenants/{tenant_id}/producao": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Habilita (ou desliga) a produção do contrato v2 por modelo para um tenant (operador)",
+        "description": "Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo\n`producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106).",
+        "operationId": "habilitar_producao_v1_admin_tenants__tenant_id__producao_put",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProducaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Habilitar Producao V1 Admin Tenants  Tenant Id  Producao Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/fretes/oauth/iniciar": {
       "get": {
         "tags": [
@@ -9609,6 +9681,120 @@
           }
         }
       }
+    },
+    "/v2/nfce/credenciais/csc": {
+      "put": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta",
+        "operationId": "gravar_csc_v2_nfce_credenciais_csc_put",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CscIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CscOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "CSC configurados da NFC-e: só metadados (existe, idToken, datas)",
+        "operationId": "listar_csc_v2_nfce_credenciais_csc_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CscOut"
+                  },
+                  "title": "Response Listar Csc V2 Nfce Credenciais Csc Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11890,6 +12076,85 @@
         ],
         "title": "CredencialIn",
         "description": "Dados de entrada. Segredo só entra, nunca sai."
+      },
+      "CscIn": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Uf"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "id_token": {
+            "type": "string",
+            "title": "Id Token",
+            "description": "idCSC: 1 a 6 dígitos, sem zero à esquerda"
+          },
+          "csc": {
+            "type": "string",
+            "format": "password",
+            "title": "Csc",
+            "description": "16 a 36 caracteres alfanuméricos; nunca é devolvido",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "uf",
+          "ambiente",
+          "id_token",
+          "csc"
+        ],
+        "title": "CscIn"
+      },
+      "CscOut": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "configurado": {
+            "type": "boolean",
+            "title": "Configurado"
+          },
+          "id_token": {
+            "type": "string",
+            "title": "Id Token"
+          },
+          "criado_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Criado Em"
+          },
+          "atualizado_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Atualizado Em"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uf",
+          "ambiente",
+          "configurado",
+          "id_token",
+          "criado_em",
+          "atualizado_em"
+        ],
+        "title": "CscOut"
       },
       "DescargaIn": {
         "properties": {
@@ -17247,6 +17512,28 @@
         "title": "Procedencia",
         "description": "De onde o dado veio — sem isso, a resposta é alegação."
       },
+      "ProducaoIn": {
+        "properties": {
+          "modelos": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "nfe",
+                "nfce"
+              ]
+            },
+            "type": "array",
+            "maxItems": 2,
+            "title": "Modelos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelos"
+        ],
+        "title": "ProducaoIn",
+        "description": "Modelos do contrato v2 com produção habilitada (ONB-070). Lista vazia desliga a produção."
+      },
       "ProvaEventoOut": {
         "properties": {
           "cStat": {
@@ -17808,7 +18095,10 @@
                   "type": "string",
                   "enum": [
                     "leitura",
-                    "emissao"
+                    "emissao",
+                    "eventos",
+                    "recebidos",
+                    "producao"
                   ]
                 },
                 "type": "array"
@@ -17822,7 +18112,7 @@
         },
         "type": "object",
         "title": "RotacionarChaveIn",
-        "description": "Parâmetros opcionais da rotação. Sem corpo, o comportamento antigo é preservado.\n\n`escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). Omitir = sem restrição — é o que\nmantém compatibilidade com quem já usa a chave para tudo."
+        "description": "Parâmetros opcionais da rotação. Sem corpo, o comportamento antigo é preservado.\n\n`escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). Omitir = sem restrição — é o que\nmantém compatibilidade com quem já usa a chave para tudo. ONB-074 acrescenta três: `eventos` (pede\neventos do `/v2` sem poder emitir), `recebidos` (manifestação e distribuição de DF-e sem poder emitir) e\n`producao` (exigido, junto com a produção habilitada do tenant, para `ambiente=producao`)."
       },
       "RoteiroOut": {
         "properties": {
