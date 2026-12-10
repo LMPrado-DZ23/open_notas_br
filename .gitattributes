@@ -18,3 +18,6 @@ src/notasbr/schemas/**/*.md -text
 
 # Página oficial do Portal SVRS do CT-e (Serviços): o sha256 em sources/manifest.yaml é dos bytes baixados (CRLF).
 sources/oficiais/svrs-cte-2026-12-10/*.html -text
+# Gerados por scripts/extrair_servicos_cte_svrs.py; o --check compara bytes.
+data/cte_servicos_svrs.json -text
+data/endpoints_cte_oficial.json -text

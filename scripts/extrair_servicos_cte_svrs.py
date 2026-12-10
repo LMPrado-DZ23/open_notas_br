@@ -261,7 +261,7 @@ def linhas_catalogo(dado: dict[str, Any]) -> list[dict[str, str]]:
                             "autorizador": sigla,
                         }
                     )
-    return sorted(linhas, key=lambda l: (l["uf"], l["modelo"], l["ambiente"], l["servico"]))
+    return sorted(linhas, key=lambda e: (e["uf"], e["modelo"], e["ambiente"], e["servico"]))
 
 
 def ler_origem() -> bytes:
