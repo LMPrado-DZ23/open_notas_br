@@ -16,6 +16,7 @@ SEFAZ por regra de negócio, e é assim que deve ser.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -68,33 +69,37 @@ class Destinatario:
     cep: str
     ie: str | None = None
     email: str | None = None
+    #: `indIEDest` informado pelo chamador; `None` mantém a regra antiga (1 com IE, 9 sem IE).
+    ind_ie_dest: str | None = None
+    #: Destinatário estrangeiro (`idEstrangeiro`, operação com o exterior); `documento` fica vazio.
+    id_estrangeiro: str | None = None
+    codigo_pais: str | None = None
+    pais: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
-class TributosProntos:
-    """Tributos do item **já calculados por quem chama** (contrato v2, ONB-010).
+class ConteudoPronto:
+    """Conteúdo fiscal **já calculado por quem chama** (contrato v2, ONB-010/ONB-100), em árvore de tags.
 
-    O gerador escreve estes valores como vieram: não escolhe CST, não recalcula base nem valor. A
-    conferência (totais e `v = base x alíquota`) acontece antes, em `app.contrato_v2.pedido`.
-    Percentuais em pontos percentuais (`17.0000`), valores em reais com 2 casas.
+    Cada mapeamento usa os nomes das tags do leiaute 4.00 e valores já convertidos para o XML: dinheiro e
+    percentual em `Decimal` (o montador escolhe as casas que o tipo do XSD aceita, sem arredondar), códigos
+    em texto. O gerador escreve como veio, na ordem do XSD (`app.nfe.leiaute`); quem confere totais, regras
+    do MOC e aritmética é `app.contrato_v2`, antes.
     """
 
-    icms_orig: str
-    icms_cst: str | None
-    icms_csosn: str | None
-    icms_mod_bc: str | None
-    icms_v_bc: Decimal | None
-    icms_p_red_bc: Decimal | None
-    icms_p: Decimal | None
-    icms_v: Decimal | None
-    pis_cst: str
-    pis_v_bc: Decimal | None
-    pis_p: Decimal | None
-    pis_v: Decimal | None
-    cofins_cst: str
-    cofins_v_bc: Decimal | None
-    cofins_p: Decimal | None
-    cofins_v: Decimal | None
+    #: Campos do `ide` decididos pelo chamador (`tpNF`, `idDest`, `finNFe`, `indFinal`, `indPres`,
+    #: `indIntermed`) e a lista `NFref`.
+    ide: Mapping[str, object]
+    #: `None` só no modelo 65 (consumidor não identificado, MOC 7.0 Anexo I, regra E01-20 só para o 55).
+    destinatario: Destinatario | None
+    #: Um mapeamento por item: `prod`, `imposto` e, quando houver, `impostoDevol` e `infAdProd`.
+    det: tuple[Mapping[str, object], ...]
+    #: Grupo `total` já somado pelo motor (`app.nfe.totais`).
+    total: Mapping[str, object]
+    transp: Mapping[str, object]
+    #: `None` = pagamento padrão do gerador (compatibilidade com o pedido que não informa `pag`).
+    pag: Mapping[str, object] | None = None
+    infIntermed: Mapping[str, object] | None = None
 
 
 @dataclass(slots=True)
@@ -117,8 +122,6 @@ class Item:
     valor_icms: Decimal = Decimal("0")
     #: IBS/CBS do item (reforma tributária). `None` = item sem grupo de reforma, que continua válido no leiaute.
     reforma: TributoReforma | None = None
-    #: Tributos prontos do contrato v2. `None` preserva o comportamento do contrato v1.
-    tributos: TributosProntos | None = None
 
 
 @dataclass(slots=True)
@@ -128,7 +131,8 @@ class NotaFiscal:
     numero: int
     serie: int
     emitente: Emitente
-    destinatario: Destinatario
+    #: `None` só na NFC-e de consumidor não identificado (contrato v2).
+    destinatario: Destinatario | None
     itens: list[Item]
     #: 55 = NF-e; 65 = NFC-e. O contrato de pedido da NF-e continua recusando
     #: 65 até que a rota NFC-e forneça os campos próprios do consumidor.
@@ -165,6 +169,8 @@ class NotaFiscal:
     #: dígitos. Desligado por padrão porque muda o comportamento de notas que já passavam — ligar é
     #: decisão do integrador, e o teste cobre os dois modos.
     validar_ncm: bool = False
+    #: Conteúdo fiscal pronto do contrato v2. `None` preserva o comportamento do contrato v1.
+    conteudo: ConteudoPronto | None = None
 
     def validar(self) -> None:
         if self.modelo not in {"55", "65"}:
@@ -187,19 +193,13 @@ class NotaFiscal:
             raise ErroDeNFe("a nota precisa de ao menos um item")
         if not re.fullmatch(r"\d{14}", self.emitente.cnpj):
             raise ErroDeNFe("CNPJ do emitente deve ter 14 dígitos")
-        if not re.fullmatch(r"\d{11}|\d{14}", self.destinatario.documento):
-            raise ErroDeNFe("destinatário deve ser CPF (11) ou CNPJ (14)")
-        # Formato não basta: CPF/CNPJ com DV errado é rejeição na SEFAZ. A validação já existe na
-        # biblioteca (`notasbr.cadastros`) e não era usada aqui — 11 dígitos passavam como CPF válido.
-        if len(self.destinatario.documento) == 11:
-            if not cpf_valido(self.destinatario.documento):
-                raise ErroDeNFe(
-                    f"CPF do destinatário com dígito verificador inválido: {self.destinatario.documento}"
-                )
-        elif not cnpj_valido(self.destinatario.documento):
-            raise ErroDeNFe(
-                f"CNPJ do destinatário com dígito verificador inválido: {self.destinatario.documento}"
-            )
+        if self.destinatario is None:
+            # MOC 7.0, Anexo I, E01-20 (719): a NF-e exige destinatário; a NFC-e aceita consumidor não
+            # identificado.
+            if self.modelo != "65":
+                raise ErroDeNFe("NF-e sem a identificação do destinatário (MOC 7.0, regra 719)")
+        else:
+            self._validar_destinatario(self.destinatario)
         if self.ambiente not in ("1", "2"):
             raise ErroDeNFe("ambiente deve ser '1' (produção) ou '2' (homologação)")
         if not self.emitente.crt:
@@ -220,6 +220,24 @@ class NotaFiscal:
                     )
             if not re.fullmatch(r"\d{4}", item.cfop):
                 raise ErroDeNFe(f"item {indice}: CFOP deve ter 4 dígitos")
+
+    @staticmethod
+    def _validar_destinatario(destinatario: Destinatario) -> None:
+        if destinatario.id_estrangeiro is not None:
+            return  # formato conferido pelo XSD (`idEstrangeiro`)
+        if not re.fullmatch(r"\d{11}|\d{14}", destinatario.documento):
+            raise ErroDeNFe("destinatário deve ser CPF (11) ou CNPJ (14)")
+        # Formato não basta: CPF/CNPJ com DV errado é rejeição na SEFAZ. A validação já existe na
+        # biblioteca (`notasbr.cadastros`) e não era usada aqui — 11 dígitos passavam como CPF válido.
+        if len(destinatario.documento) == 11:
+            if not cpf_valido(destinatario.documento):
+                raise ErroDeNFe(
+                    f"CPF do destinatário com dígito verificador inválido: {destinatario.documento}"
+                )
+        elif not cnpj_valido(destinatario.documento):
+            raise ErroDeNFe(
+                f"CNPJ do destinatário com dígito verificador inválido: {destinatario.documento}"
+            )
 
 
 def _chave_de_acesso(nota: NotaFiscal, cnf: str) -> str:

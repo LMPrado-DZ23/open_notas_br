@@ -1,0 +1,962 @@
+"""Regras de validação do MOC conferíveis sem a autoridade (ONB-013, itens 3 e 4), sobre a árvore pronta.
+
+Cada recusa cita a regra: `MOC 7.0, Anexo I, <campo-seq> (<código>)` — ou a NT que a criou/alterou. Só entram
+regras que dependem apenas do próprio documento. Ficam de fora (e estão relatadas na entrega) as que pedem
+tabela externa que o repositório não versiona (Tabela CFOP com `indRetor`/`indRemes`/`indDevol`, tabela de
+benefício fiscal por UF, alíquotas de FCP por UF, tabela de indicadores de CST do IBS/CBS) e as que dependem
+do banco da SEFAZ (NF-e referenciada existente, duplicidade).
+
+Aritmética (`TRIBUTO_INCONSISTENTE`): onde o leiaute define valor = base x alíquota, `v ==
+arredonda_par(base x alíquota)` em centavos (ABNT NBR 5891, `nbr5891-half-even-v1`, ONB-013 item 3). Grupos sem
+essa fórmula (ICMS-ST com MVA, desonerado, crédito do Simples, IBS/CBS com redução e diferimento) não são
+conferidos aritmeticamente, só pelo XSD.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from decimal import ROUND_HALF_EVEN, Decimal
+
+from app.core.catalogo_erros import CodigoErro
+from app.nfe.base import digito_verificador
+from app.nfe.totais import caminho, grupo_unico
+from notasbr.cadastros import cnpj_valido, cpf_valido
+
+Arvore = Mapping[str, object]
+MOC = "MOC 7.0, Anexo I"
+#: Regra N12-40/N12-50 e grupo N12a: CFOP aceitos na NFC-e por situação tributária.
+CFOP_NFCE_TRIBUTADA = frozenset({"5101", "5102", "5103", "5104", "5115"})
+CFOP_NFCE_ST = frozenset({"5405", "5656", "5667"})
+#: B25b-40 (321): CFOP dispensados de documento referenciado na devolução.
+CFOP_DEVOLUCAO_SEM_REFERENCIA = frozenset({"1201", "1202", "1410", "1411", "5921", "6921"})
+#: I08-110 a I08-140: CFOP de importação dispensados de DI (525) e de IPI/II (597, 599).
+CFOP_IMPORTACAO_SEM_DI = frozenset({"3201", "3202", "3503", "3553"})
+CFOP_IMPORTACAO_SEM_IPI_II = frozenset({"3201", "3202", "3211", "3503", "3553"})
+#: NT 2023.004 v1.20 (963): meios de pagamento que aceitam o grupo `card`.
+TPAG_COM_CARTAO = frozenset({"03", "04", "10", "11", "12", "13", "15", "17", "18"})
+#: NT 2023.004 v1.20 (391): meios que exigem `card` na NFC-e.
+TPAG_EXIGE_CARTAO = frozenset({"03", "04", "17"})
+#: O09-10 (388): faixa de `cEnq` por CST do IPI não tributado.
+FAIXA_CENQ = {
+    "02": (301, 399),
+    "52": (301, 399),
+    "04": (1, 99),
+    "54": (1, 99),
+    "05": (101, 199),
+    "55": (101, 199),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Contexto:
+    modelo: str
+    crt: str
+    uf_emitente: str
+    cnpj_emitente: str
+    ide: Mapping[str, str]
+    #: `None` = sem destinatário (NFC-e de consumidor não identificado).
+    destinatario: Arvore | None
+    det: Sequence[Arvore]
+    nfref: Sequence[Arvore]
+    transp: Arvore
+    pag: Arvore | None
+    inf_intermed: bool
+    #: `vNF` já somado pelo motor (`app.nfe.totais`).
+    v_nf: Decimal
+
+
+Registrar = Callable[..., None]
+
+
+def _regra(
+    registrar: Registrar,
+    regra: str,
+    *,
+    tag: str,
+    recebido: object,
+    item: int | None = None,
+    esperado: object = "ausente",
+) -> None:
+    detalhe: dict[str, object] = {
+        "tag": tag,
+        "regra": regra,
+        "esperado": esperado,
+        "recebido": recebido,
+    }
+    if item is not None:
+        detalhe = {"item": item, **detalhe}
+    registrar(CodigoErro.REGRA_LEIAUTE, **detalhe)
+
+
+def _dec(valor: object) -> Decimal:
+    """Valor numérico da árvore (ausente ou texto conta como zero nas comparações)."""
+    return valor if isinstance(valor, Decimal) else Decimal(0)
+
+
+def _texto(valor: object) -> str:
+    return "" if valor is None else str(valor)
+
+
+def _icms(det: Arvore) -> tuple[str | None, Arvore | None]:
+    grupo = caminho(det, "imposto", "ICMS")
+    if not isinstance(grupo, Mapping) or not grupo:
+        return None, None
+    nome = next(iter(grupo))
+    return nome, grupo_unico(caminho(det, "imposto"), "ICMS")
+
+
+def _cfop(det: Arvore) -> str:
+    return _texto(caminho(det, "prod", "CFOP"))
+
+
+def _chave_valida(chave: str) -> bool:
+    return digito_verificador(chave[:43]) == chave[43]
+
+
+def _documento_valido(documento: str) -> bool:
+    return cpf_valido(documento) if len(documento) == 11 else cnpj_valido(documento)
+
+
+# ----------------------------------------------------------------------------------- NFC-e (modelo 65)
+
+#: Grupos do item proibidos na NFC-e (tag no `imposto`, regra).
+PROIBIDOS_NFCE = (
+    ("ICMSUFDest", "NA01-20 (807): NFC-e com grupo de ICMS para a UF de destino"),
+    ("IPI", "O01-10 (742): NFC-e com grupo do IPI"),
+    ("II", "P01 (743): NFC-e com grupo do II"),
+    ("PISST", "R01 (746): NFC-e com grupo do PIS-ST"),
+    ("COFINSST", "T01 (749): NFC-e com grupo da COFINS-ST"),
+)
+TRANSP_PROIBIDO_NFCE = (
+    ("retTransp", "755: NFC-e com dados de Retenção do ICMS no Transporte"),
+    ("veicTransp", "756: NFC-e com dados do veículo de Transporte"),
+    ("reboque", "757: NFC-e com dados de Reboque do veículo de Transporte"),
+    ("vagao", "758: NFC-e com dados do Vagão de Transporte"),
+    ("balsa", "759: NFC-e com dados da Balsa de Transporte"),
+)
+IDE_NFCE = (
+    ("tpNF", lambda v: v != "0", "B11 (706): NFC-e para operação de entrada (tpNF=0)"),
+    (
+        "idDest",
+        lambda v: v == "1",
+        "B11a (707): NFC-e para operação interestadual ou com o exterior",
+    ),
+    ("finNFe", lambda v: v == "1", "B25 (715): NFC-e com finalidade diferente de normal"),
+    (
+        "indFinal",
+        lambda v: v != "0",
+        "B25a (716): NFC-e em operação não destinada a consumidor final",
+    ),
+    ("indPres", lambda v: v in {"1", "4"}, "B25b (717): NFC-e em operação não presencial"),
+)
+
+
+def _nfce_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
+    for tag, texto in PROIBIDOS_NFCE:
+        if caminho(det, "imposto", tag) is not None:
+            _regra(registrar, f"{MOC}, {texto}", item=n, tag=tag, recebido="informado")
+    if caminho(det, "impostoDevol") is not None:
+        _regra(
+            registrar,
+            f"{MOC}, UA01-20 (390): NFC-e com grupo de devolução de tributos",
+            item=n,
+            tag="impostoDevol",
+            recebido="informado",
+        )
+    nome, icms = _icms(det)
+    if nome is None:
+        return
+    if nome in {"ICMSPart", "ICMSST"}:
+        texto = (
+            "741: NFC-e com Partilha de ICMS"
+            if nome == "ICMSPart"
+            else "740: NFC-e com Repasse de ICMS-ST"
+        )
+        _regra(registrar, f"{MOC}, {texto}", item=n, tag=f"ICMS/{nome}", recebido="informado")
+        return
+    cst = _texto(caminho(icms, "CST"))
+    csosn = _texto(caminho(icms, "CSOSN"))
+    tem_st = caminho(icms, "modBCST") is not None
+    cfop = _cfop(det)
+    if cst:
+        if cst not in {"00", "20", "40", "41", "60", "90"}:
+            _regra(
+                registrar,
+                f"{MOC}, N12-30 (766): NFC-e com CST diferente de 00, 20, 40, 41, 60 (90 a critério da UF)",
+                item=n,
+                tag="ICMS/CST",
+                recebido=cst,
+                esperado=["00", "20", "40", "41", "60", "90"],
+            )
+            return
+        if cst == "90" and tem_st:
+            _regra(
+                registrar,
+                f"{MOC}, N12-34 (381): NFC-e com CST=90 informando ICMS-ST",
+                item=n,
+                tag="ICMS/modBCST",
+                recebido="informado",
+            )
+        permitido = CFOP_NFCE_ST if cst == "60" else CFOP_NFCE_TRIBUTADA
+    else:
+        if csosn not in {"102", "103", "300", "400", "500", "900"}:
+            _regra(
+                registrar,
+                f"{MOC}, N12a-20: NFC-e com CSOSN diferente de 102, 103, 300, 400, 500 (900 a critério da UF)",
+                item=n,
+                tag="ICMS/CSOSN",
+                recebido=csosn,
+                esperado=["102", "103", "300", "400", "500", "900"],
+            )
+            return
+        if csosn == "900" and tem_st:
+            _regra(
+                registrar,
+                f"{MOC}, N12a-50 (386): NFC-e com CSOSN=900 informando ICMS-ST",
+                item=n,
+                tag="ICMS/modBCST",
+                recebido="informado",
+            )
+        permitido = CFOP_NFCE_ST if csosn == "500" else CFOP_NFCE_TRIBUTADA
+    if cfop not in permitido:
+        _regra(
+            registrar,
+            f"{MOC}, N12-40/N12-50 (382): CFOP não permitido para o CST/CSOSN na NFC-e",
+            item=n,
+            tag="CFOP",
+            recebido=cfop,
+            esperado=sorted(permitido),
+        )
+
+
+def _nfce(ctx: Contexto, registrar: Registrar) -> None:
+    for tag, aceito, texto in IDE_NFCE:
+        valor = ctx.ide[tag]
+        if not aceito(valor):
+            _regra(registrar, f"{MOC}, {texto}", tag=tag, recebido=valor)
+    if ctx.nfref:
+        _regra(
+            registrar,
+            f"{MOC}, BA01-10 (708): NFC-e não pode referenciar documento fiscal",
+            tag="NFref",
+            recebido=len(ctx.nfref),
+        )
+    entrega = ctx.ide["indPres"] == "4"
+    if entrega and ctx.destinatario is None:
+        _regra(
+            registrar,
+            f"{MOC}, E02-20 (787): NFC-e de entrega a domicílio sem destinatário",
+            tag="dest",
+            recebido=None,
+            esperado="informado",
+        )
+    elif entrega and caminho(ctx.destinatario, "enderDest") is None:
+        _regra(
+            registrar,
+            f"{MOC}, E05 (788): NFC-e de entrega a domicílio sem endereço do destinatário",
+            tag="dest/enderDest",
+            recebido=None,
+            esperado="informado",
+        )
+    if ctx.destinatario is not None and caminho(ctx.destinatario, "indIEDest") != "9":
+        _regra(
+            registrar,
+            f"{MOC}, E16a-10 (789): NFC-e para destinatário contribuinte de ICMS",
+            tag="dest/indIEDest",
+            recebido=caminho(ctx.destinatario, "indIEDest"),
+            esperado="9",
+        )
+    if ctx.transp.get("modFrete") != "9" and not entrega:
+        _regra(
+            registrar,
+            f"{MOC}, X02-10 (753): NFC-e com frete e não é entrega a domicílio",
+            tag="transp/modFrete",
+            recebido=ctx.transp.get("modFrete"),
+            esperado="9",
+        )
+    if "transporta" in ctx.transp and not entrega:
+        _regra(
+            registrar,
+            f"{MOC}, X03-10 (754): NFC-e com dados do transportador e não é entrega a domicílio",
+            tag="transp/transporta",
+            recebido="informado",
+        )
+    if entrega and "transporta" not in ctx.transp:
+        _regra(
+            registrar,
+            f"{MOC}, X03-20 (786): NFC-e de entrega a domicílio sem dados do transportador",
+            tag="transp/transporta",
+            recebido=None,
+            esperado="informado",
+        )
+    for tag, texto in TRANSP_PROIBIDO_NFCE:
+        if tag in ctx.transp:
+            _regra(registrar, f"{MOC}, X ({texto})", tag=f"transp/{tag}", recebido="informado")
+    for indice, det_pag in enumerate(_det_pag(ctx), start=1):
+        t_pag = _texto(det_pag.get("tPag"))
+        proibido = {
+            "14": "857: Duplicata Mercantil",
+            "90": "899: Sem Pagamento",
+            "99": "436: 99-Outros",
+        }
+        if t_pag in proibido:
+            _regra(
+                registrar,
+                f"{MOC}, YA02 ({proibido[t_pag]} como meio de pagamento na NFC-e)",
+                tag=f"pag/detPag[{indice}]/tPag",
+                recebido=t_pag,
+            )
+        if t_pag in TPAG_EXIGE_CARTAO and "card" not in det_pag:
+            _regra(
+                registrar,
+                "NT 2023.004 v1.20, YA (391): pagamento por cartão ou PIX sem o grupo card",
+                tag=f"pag/detPag[{indice}]/card",
+                recebido=None,
+                esperado="informado",
+            )
+    for n, det in enumerate(ctx.det, start=1):
+        _nfce_item(ctx, n, det, registrar)
+
+
+# ----------------------------------------------------------------------------------- NF-e (modelo 55)
+
+
+def _nfe_documento(ctx: Contexto, registrar: Registrar) -> None:
+    ide = ctx.ide
+    dest = ctx.destinatario
+    if dest is None:
+        _regra(
+            registrar,
+            f"{MOC}, E01-20 (719): NF-e sem a identificação do destinatário",
+            tag="dest",
+            recebido=None,
+            esperado="informado",
+        )
+    else:
+        if caminho(dest, "xNome") is None:
+            _regra(
+                registrar,
+                f"{MOC}, E04 (724): NF-e sem o nome do destinatário",
+                tag="dest/xNome",
+                recebido=None,
+                esperado="informado",
+            )
+        if caminho(dest, "enderDest") is None:
+            _regra(
+                registrar,
+                f"{MOC}, E05 (726): NF-e sem endereço do destinatário",
+                tag="dest/enderDest",
+                recebido=None,
+                esperado="informado",
+            )
+        _uf_x_id_dest(ctx, dest, registrar)
+        estrangeiro = "idEstrangeiro" in dest
+        if ide["idDest"] == "3" and not estrangeiro:
+            _regra(
+                registrar,
+                f"{MOC}, E03a (720): operação com exterior deve informar idEstrangeiro",
+                tag="dest/idEstrangeiro",
+                recebido=None,
+                esperado="informado",
+            )
+        if ide["idDest"] != "3" and estrangeiro and ide["indFinal"] != "1":
+            _regra(
+                registrar,
+                f"{MOC}, E03a (721): idEstrangeiro fora de operação com exterior ou consumidor final",
+                tag="dest/idEstrangeiro",
+                recebido="informado",
+            )
+    if ide["indPres"] == "4":
+        _regra(
+            registrar,
+            f"{MOC}, B25b (794): NF-e com indicativo de NFC-e com entrega a domicílio",
+            tag="indPres",
+            recebido="4",
+        )
+    if ide["indPres"] == "5" and not any("refNFe" in r or "refNF" in r for r in ctx.nfref):
+        _regra(
+            registrar,
+            f"{MOC}, B25b (864): operação presencial fora do estabelecimento sem NF referenciada",
+            tag="NFref",
+            recebido=None,
+            esperado="refNFe ou refNF",
+        )
+    if ide["idDest"] == "2" and ("veicTransp" in ctx.transp or "reboque" in ctx.transp):
+        _regra(
+            registrar,
+            f"{MOC}, X03-20 (868): operação interestadual com grupos veículo/reboque",
+            tag="transp/veicTransp",
+            recebido="informado",
+        )
+    _finalidade(ctx, registrar)
+
+
+def _uf_x_id_dest(ctx: Contexto, dest: Arvore, registrar: Registrar) -> None:
+    """E12/E14 (772, 773) para NF-e de saída, sem os grupos de entrega e retirada (não montados)."""
+    uf_dest = caminho(dest, "enderDest", "UF")
+    if ctx.ide["tpNF"] != "1" or uf_dest is None:
+        return
+    mesma_uf = uf_dest == ctx.uf_emitente
+    documento = caminho(dest, "CNPJ") or caminho(dest, "CPF")
+    if ctx.ide["idDest"] == "2" and mesma_uf and documento != ctx.cnpj_emitente:
+        _regra(
+            registrar,
+            f"{MOC}, E12 (772): operação interestadual e UF de destino igual à UF do emitente",
+            tag="idDest",
+            recebido="2",
+        )
+    if ctx.ide["idDest"] == "1" and not mesma_uf and ctx.ide["indFinal"] == "0":
+        _regra(
+            registrar,
+            f"{MOC}, E12 (773): operação interna e UF de destino difere da UF do emitente",
+            tag="idDest",
+            recebido="1",
+        )
+
+
+def _finalidade(ctx: Contexto, registrar: Registrar) -> None:
+    fin = ctx.ide["finNFe"]
+    refs = ctx.nfref
+    if fin == "2":
+        if len(refs) != 1:
+            texto = (
+                "254: NF-e complementar não possui NF referenciada"
+                if not refs
+                else ("255: NF-e complementar possui mais de uma NF referenciada")
+            )
+            _regra(registrar, f"{MOC}, B25 ({texto})", tag="NFref", recebido=len(refs), esperado=1)
+        for ref in refs:
+            chave = _texto(ref.get("refNFe"))
+            if chave and chave[6:20] != ctx.cnpj_emitente:
+                _regra(
+                    registrar,
+                    f"{MOC}, B25 (269): emitente da NF complementar difere do emitente da NF referenciada",
+                    tag="NFref/refNFe",
+                    recebido=chave[6:20],
+                    esperado=ctx.cnpj_emitente,
+                )
+    if (
+        fin == "4"
+        and not refs
+        and not any(_cfop(d) in CFOP_DEVOLUCAO_SEM_REFERENCIA for d in ctx.det)
+    ):
+        _regra(
+            registrar,
+            f"{MOC}, B25 (321): NF-e de devolução de mercadoria não possui documento referenciado",
+            tag="NFref",
+            recebido=None,
+            esperado="informado",
+        )
+    if fin in {"3", "4"} and ctx.pag is None:
+        # Sem `pag`, o gerador escreveria o pagamento padrão (tPag=01), que a 871 proíbe aqui.
+        _regra(
+            registrar,
+            f"{MOC}, YA02 (871): NF-e de ajuste ou devolução deve informar pag com tPag=90",
+            tag="pag",
+            recebido=None,
+            esperado="detPag com tPag=90",
+        )
+    for indice, det_pag in enumerate(_det_pag(ctx), start=1):
+        if fin in {"3", "4"} and det_pag.get("tPag") != "90":
+            _regra(
+                registrar,
+                f"{MOC}, YA02 (871): NF-e de ajuste ou devolução deve usar tPag=90 (Sem Pagamento)",
+                tag=f"pag/detPag[{indice}]/tPag",
+                recebido=det_pag.get("tPag"),
+                esperado="90",
+            )
+
+
+def _nfe_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
+    imposto = caminho(det, "imposto")
+    for tag, regra in (
+        ("PIS", "Q01 (745): NF-e sem grupo do PIS"),
+        ("COFINS", "S01 (748): NF-e sem grupo da COFINS"),
+    ):
+        if caminho(imposto, tag) is None:
+            _regra(
+                registrar, f"{MOC}, {regra}", item=n, tag=tag, recebido=None, esperado="informado"
+            )
+    if caminho(det, "impostoDevol") is not None and ctx.ide["finNFe"] != "4":
+        _regra(
+            registrar,
+            f"{MOC}, UA01-10 (354): grupo de devolução de tributos em NF-e que não é de devolução",
+            item=n,
+            tag="impostoDevol",
+            recebido=ctx.ide["finNFe"],
+            esperado="finNFe=4",
+        )
+    _cfop_x_operacao(ctx, n, det, registrar)
+    _difal(ctx, n, det, registrar)
+    ipi_nt = caminho(imposto, "IPI", "IPINT", "CST")
+    if ipi_nt in FAIXA_CENQ:
+        inicio, fim = FAIXA_CENQ[_texto(ipi_nt)]
+        c_enq = _texto(caminho(imposto, "IPI", "cEnq"))
+        if not (c_enq.isdigit() and inicio <= int(c_enq) <= fim):
+            _regra(
+                registrar,
+                f"{MOC}, O09-10 (388): CST do IPI incompatível com o código de enquadramento",
+                item=n,
+                tag="IPI/cEnq",
+                recebido=c_enq,
+                esperado=f"{inicio:03d} a {fim:03d}",
+            )
+
+
+def _cfop_x_operacao(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
+    cfop = _cfop(det)
+    ide = ctx.ide
+    checagens = (
+        (
+            ide["tpNF"] == "1" and cfop[0] in "123",
+            "I08-20 (518): CFOP de entrada para NF-e de saída",
+        ),
+        (
+            ide["tpNF"] == "0" and cfop[0] in "567",
+            "I08-30 (519): CFOP de saída para NF-e de entrada",
+        ),
+        (
+            cfop[0] in "37" and ide["idDest"] != "3",
+            "I08-30 (731): CFOP de operação com exterior e idDest diferente de 3",
+        ),
+        (
+            cfop[0] in "26" and ide["idDest"] != "2",
+            "I08-40 (732): CFOP de operação interestadual e idDest diferente de 2",
+        ),
+        (
+            cfop[0] in "15" and ide["idDest"] != "1",
+            "I08-60 (733): CFOP de operação interna e idDest diferente de 1",
+        ),
+    )
+    for falhou, texto in checagens:
+        if falhou:
+            _regra(registrar, f"{MOC}, {texto}", item=n, tag="CFOP", recebido=cfop)
+    if cfop.startswith("3"):
+        imposto = caminho(det, "imposto")
+        exigidos = (
+            (
+                caminho(det, "prod", "DI") is None and cfop not in CFOP_IMPORTACAO_SEM_DI,
+                "DI",
+                "I08-110 (525): CFOP de importação sem DI",
+            ),
+            (
+                caminho(imposto, "IPI") is None and cfop not in CFOP_IMPORTACAO_SEM_IPI_II,
+                "IPI",
+                "I08-120 (597): CFOP de importação sem IPI",
+            ),
+            (
+                caminho(imposto, "II") is None and cfop not in CFOP_IMPORTACAO_SEM_IPI_II,
+                "II",
+                "I08-130 (599): CFOP de importação sem II",
+            ),
+        )
+        for falta, tag, texto in exigidos:
+            if falta:
+                _regra(
+                    registrar,
+                    f"{MOC}, {texto}",
+                    item=n,
+                    tag=tag,
+                    recebido=None,
+                    esperado="informado",
+                )
+
+
+def _difal(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
+    uf_dest = caminho(det, "imposto", "ICMSUFDest")
+    operacao_difal = (
+        ctx.ide["idDest"] == "2"
+        and ctx.ide["indFinal"] == "1"
+        and caminho(ctx.destinatario, "indIEDest") == "9"
+    )
+    _, icms = _icms(det)
+    if operacao_difal and caminho(icms, "vFCP") is not None:
+        _regra(
+            registrar,
+            f"{MOC}, N17c (876): FCP de operação interestadual a não contribuinte fora do vFCPUFDest",
+            item=n,
+            tag="ICMS/vFCP",
+            recebido="informado",
+        )
+    if uf_dest is None:
+        return
+    if not operacao_difal or caminho(det, "imposto", "ISSQN") is not None:
+        _regra(
+            registrar,
+            f"{MOC}, NA01 (695): grupo ICMSUFDest informado fora de operação interestadual a "
+            "consumidor final não contribuinte",
+            item=n,
+            tag="ICMSUFDest",
+            recebido="informado",
+        )
+    origem = _texto(caminho(icms, "orig"))
+    importado = origem in {"1", "2", "3", "8"}
+    inter = caminho(uf_dest, "pICMSInter")
+    if (inter == Decimal("4") and not importado) or (inter != Decimal("4") and importado):
+        _regra(
+            registrar,
+            f"{MOC}, NA (697): alíquota interestadual incompatível com a origem da mercadoria",
+            item=n,
+            tag="ICMSUFDest/pICMSInter",
+            recebido=_texto(inter),
+            esperado="4% só para orig 1, 2, 3 ou 8",
+        )
+
+
+def _nfe(ctx: Contexto, registrar: Registrar) -> None:
+    _nfe_documento(ctx, registrar)
+    for n, det in enumerate(ctx.det, start=1):
+        _nfe_item(ctx, n, det, registrar)
+
+
+# ----------------------------------------------------------------------------------- comuns
+
+
+def _comuns(ctx: Contexto, registrar: Registrar) -> None:
+    ide = ctx.ide
+    if (
+        caminho(ctx.destinatario, "idEstrangeiro") is not None
+        and caminho(ctx.destinatario, "IE") is not None
+    ):
+        _regra(
+            registrar,
+            f"{MOC}, E03a (925): destinatário estrangeiro com IE",
+            tag="dest/IE",
+            recebido="informado",
+        )
+    intermediada = ide["indPres"] in {"2", "3", "4", "9"}
+    if intermediada and "indIntermed" not in ide:
+        _regra(
+            registrar,
+            f"{MOC}, B25c (434): sem indicativo do intermediador (indIntermed)",
+            tag="indIntermed",
+            recebido=None,
+            esperado="informado",
+        )
+    if not intermediada and "indIntermed" in ide:
+        _regra(
+            registrar,
+            f"{MOC}, B25c (435): indIntermed proibido para este indPres",
+            tag="indIntermed",
+            recebido=ide["indIntermed"],
+        )
+    if ide.get("indIntermed") == "1" and not ctx.inf_intermed:
+        _regra(
+            registrar,
+            f"{MOC}, YB01-10 (438): operação em site de terceiros sem infIntermed",
+            tag="infIntermed",
+            recebido=None,
+            esperado="informado",
+        )
+    vistos: set[str] = set()
+    for indice, ref in enumerate(ctx.nfref, start=1):
+        for tag in ("refNFe", "refNFeSig", "refCTe"):
+            chave = _texto(ref.get(tag))
+            if chave and not _chave_valida(chave):
+                _regra(
+                    registrar,
+                    f"{MOC}, BA02-10 (547): chave de acesso referenciada com DV inválido",
+                    tag=f"NFref[{indice}]/{tag}",
+                    recebido=chave,
+                )
+            if chave and chave in vistos:
+                _regra(
+                    registrar,
+                    f"{MOC}, BA (680): chave de acesso referenciada em duplicidade",
+                    tag=f"NFref[{indice}]/{tag}",
+                    recebido=chave,
+                )
+            vistos.add(chave)
+    transporta = caminho(ctx.transp, "transporta")
+    documento = _texto(caminho(transporta, "CNPJ") or caminho(transporta, "CPF"))
+    if documento and not _documento_valido(documento):
+        _regra(
+            registrar,
+            f"{MOC}, X04/X05 (542/543): CNPJ/CPF do transportador inválido",
+            tag="transp/transporta",
+            recebido=documento,
+        )
+    if caminho(transporta, "IE") is not None and caminho(transporta, "UF") is None:
+        _regra(
+            registrar,
+            f"{MOC}, X07 (559): IE do transportador sem a UF",
+            tag="transp/transporta/UF",
+            recebido=None,
+            esperado="informado",
+        )
+    for n, det in enumerate(ctx.det, start=1):
+        _icms_regras(ctx, n, det, registrar)
+        for indice, di in enumerate(_lista(caminho(det, "prod", "DI")), start=1):
+            if caminho(di, "tpIntermedio") in {"2", "3"} and not (
+                caminho(di, "CNPJ") or caminho(di, "CPF")
+            ):
+                _regra(
+                    registrar,
+                    "NT 2023.004 v1.20, I23d-10 (331): importação por conta e ordem ou "
+                    "encomenda sem CNPJ/CPF do adquirente",
+                    item=n,
+                    tag=f"DI[{indice}]/CNPJ",
+                    recebido=None,
+                    esperado="informado",
+                )
+    _pagamento(ctx, registrar)
+
+
+def _lista(valor: object) -> list[Arvore]:
+    return [v for v in valor if isinstance(v, Mapping)] if isinstance(valor, list) else []
+
+
+def _icms_regras(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
+    _, icms = _icms(det)
+    if icms is None:
+        return
+    if "motDesICMS" in icms and not _dec(caminho(icms, "vICMSDeson")) > 0:
+        _regra(
+            registrar,
+            f"{MOC}, N28 (627): com motDesICMS o vICMSDeson deve ser maior que zero",
+            item=n,
+            tag="ICMS/vICMSDeson",
+            recebido=_texto(caminho(icms, "vICMSDeson")),
+            esperado="> 0",
+        )
+    if caminho(icms, "pFCP") == 0:
+        _regra(
+            registrar,
+            f"{MOC}, N18-10 (880): percentual de FCP igual a zero",
+            item=n,
+            tag="ICMS/pFCP",
+            recebido="0",
+        )
+    if ctx.modelo == "55" and caminho(icms, "pFCPST") == 0:
+        _regra(
+            registrar,
+            f"{MOC}, N23b (881): percentual de FCP ST igual a zero",
+            item=n,
+            tag="ICMS/pFCPST",
+            recebido="0",
+        )
+    if ctx.modelo == "55" and "modBCST" in icms:
+        mva = caminho(icms, "pMVAST") is not None
+        if (icms["modBCST"] == "4") != mva:
+            texto = (
+                "932: modBCST=4 (MVA) exige pMVAST"
+                if not mva
+                else "933: pMVAST só com modBCST=4 (MVA)"
+            )
+            _regra(
+                registrar,
+                f"{MOC}, N18 ({texto})",
+                item=n,
+                tag="ICMS/pMVAST",
+                recebido="informado" if mva else None,
+                esperado="informado" if not mva else "ausente",
+            )
+
+
+# ----------------------------------------------------------------------------------- pagamento
+
+
+def _det_pag(ctx: Contexto) -> list[Arvore]:
+    return _lista(caminho(ctx.pag, "detPag"))
+
+
+def _pagamento(ctx: Contexto, registrar: Registrar) -> None:
+    if ctx.pag is None:
+        return
+    pagamentos = _det_pag(ctx)
+    total = sum((_dec(p.get("vPag")) for p in pagamentos), Decimal(0))
+    sem_pagamento = all(p.get("tPag") == "90" for p in pagamentos)
+    troco = caminho(ctx.pag, "vTroco")
+    for indice, pag in enumerate(pagamentos, start=1):
+        onde = f"pag/detPag[{indice}]"
+        if pag.get("tPag") == "90" and pag.get("vPag") != 0:
+            _regra(
+                registrar,
+                f"{MOC}, YA03 (904): tPag=90 (sem pagamento) com vPag diferente de zero",
+                tag=f"{onde}/vPag",
+                recebido=_texto(pag.get("vPag")),
+                esperado="0",
+            )
+        cartao = caminho(pag, "card")
+        if cartao is not None and pag.get("tPag") not in TPAG_COM_CARTAO:
+            _regra(
+                registrar,
+                "NT 2023.004 v1.20, YA (963): tipo de pagamento não aceita o grupo de cartões",
+                tag=f"{onde}/card",
+                recebido=pag.get("tPag"),
+                esperado=sorted(TPAG_COM_CARTAO),
+            )
+        if caminho(cartao, "tpIntegra") == "1" and not (
+            caminho(cartao, "CNPJ") and caminho(cartao, "cAut")
+        ):
+            _regra(
+                registrar,
+                f"{MOC}, YA04a (392): cartão integrado exige CNPJ da credenciadora e cAut",
+                tag=f"{onde}/card",
+                recebido=None,
+                esperado="CNPJ e cAut",
+            )
+        for campo, regra in (("CNPJ", "437"), ("CNPJReceb", "796")):
+            documento = _texto(caminho(cartao, campo))
+            if documento and not cnpj_valido(documento):
+                _regra(
+                    registrar,
+                    f"{MOC}, YA ({regra}): CNPJ do grupo de cartões inválido",
+                    tag=f"{onde}/card/{campo}",
+                    recebido=documento,
+                )
+        cnpj_pag = _texto(pag.get("CNPJPag"))
+        if cnpj_pag and not cnpj_valido(cnpj_pag):
+            _regra(
+                registrar,
+                "NT 2023.004 v1.20, YA (961): CNPJ transacional do pagamento inválido",
+                tag=f"{onde}/CNPJPag",
+                recebido=cnpj_pag,
+            )
+    dispensado = ctx.ide["finNFe"] in {"3", "4"} or sem_pagamento
+    if not dispensado and total < ctx.v_nf:
+        _regra(
+            registrar,
+            f"{MOC}, YA03-10 (865): total dos pagamentos menor que o total da nota",
+            tag="pag/detPag/vPag",
+            recebido=_texto(total),
+            esperado=f">= {ctx.v_nf}",
+        )
+    if total > ctx.v_nf and troco is None:
+        _regra(
+            registrar,
+            f"{MOC}, YA03-20 (866): pagamentos maiores que o total da nota sem vTroco",
+            tag="pag/vTroco",
+            recebido=None,
+            esperado=_texto(total - ctx.v_nf),
+        )
+    if isinstance(troco, Decimal) and troco != total - ctx.v_nf:
+        _regra(
+            registrar,
+            f"{MOC}, YA09-10 (869): valor do troco difere de vPag - vNF",
+            tag="pag/vTroco",
+            recebido=_texto(troco),
+            esperado=_texto(total - ctx.v_nf),
+        )
+
+
+# ----------------------------------------------------------------------------------- aritmética
+
+
+def _centavos(valor: object) -> int:
+    assert isinstance(valor, Decimal)
+    return int(valor * 100)
+
+
+def _par(valor: Decimal) -> int:
+    return int(valor.quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
+
+
+def _conta(
+    registrar: Registrar,
+    n: int,
+    tag: str,
+    grupo: object,
+    valor: str,
+    fatores: Iterable[str],
+    escala: int,
+) -> None:
+    """Confere `grupo[valor] == arredonda_par(produto dos fatores x escala)` em centavos, se tudo existe."""
+    v = caminho(grupo, valor)
+    termos = [caminho(grupo, f) for f in fatores]
+    if not isinstance(v, Decimal) or not all(isinstance(t, Decimal) for t in termos):
+        return
+    produto = Decimal(escala)
+    for termo in termos:
+        assert isinstance(termo, Decimal)
+        produto *= termo
+    esperado = _par(produto)
+    if esperado != _centavos(v):
+        registrar(
+            CodigoErro.TRIBUTO_INCONSISTENTE,
+            item=n,
+            tag=f"{tag}/{valor}",
+            esperado=esperado,
+            recebido=_centavos(v),
+            regra="nbr5891-half-even-v1",
+        )
+
+
+PERCENTUAL = 1  # base (R$) x percentual (%) = centavos
+QUANTIDADE = 100  # quantidade x valor unitário (R$) x 100 = centavos
+
+
+def _aritmetica_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
+    imposto = caminho(det, "imposto")
+    nome, icms = _icms(det)
+    normal = ctx.ide["finNFe"] == "1"
+    cst = _texto(caminho(icms, "CST"))
+    if icms is not None and normal and cst in {"00", "10", "20", "70"} and nome != "ICMSPart":
+        _conta(registrar, n, "ICMS", icms, "vICMS", ("vBC", "pICMS"), PERCENTUAL)  # N17c-10 (528)
+    if icms is not None and normal:
+        base_fcp = "vBC" if cst == "00" else "vBCFCP"  # N17c (860)
+        _conta(registrar, n, "ICMS", icms, "vFCP", (base_fcp, "pFCP"), PERCENTUAL)
+    if cst == "51":  # N16a (351), N16c (352)
+        _conta(registrar, n, "ICMS", icms, "vICMSOp", ("vBC", "pICMS"), PERCENTUAL)
+        _conta(registrar, n, "ICMS", icms, "vICMSDif", ("vICMSOp", "pDif"), PERCENTUAL)
+        partes = [caminho(icms, t) for t in ("vICMSOp", "vICMSDif", "vICMS")]
+        op, dif, v = (_dec(x) for x in partes)
+        if all(isinstance(x, Decimal) for x in partes) and v != op - dif:
+            registrar(
+                CodigoErro.TRIBUTO_INCONSISTENTE,
+                item=n,
+                tag="ICMS/vICMS",
+                esperado=_centavos(op - dif),
+                recebido=_centavos(v),
+                regra=f"{MOC}, N17 (353): vICMS = vICMSOp - vICMSDif",
+            )
+    _conta(
+        registrar,
+        n,
+        "ICMSUFDest",
+        caminho(imposto, "ICMSUFDest"),
+        "vFCPUFDest",
+        ("vBCFCPUFDest", "pFCPUFDest"),
+        PERCENTUAL,
+    )  # NA13 (793)
+    for tributo in ("PIS", "COFINS"):
+        grupos = (grupo_unico(imposto, tributo), caminho(imposto, f"{tributo}ST"))
+        for grupo in grupos:
+            _conta(registrar, n, tributo, grupo, f"v{tributo}", ("vBC", f"p{tributo}"), PERCENTUAL)
+            _conta(
+                registrar, n, tributo, grupo, f"v{tributo}", ("qBCProd", "vAliqProd"), QUANTIDADE
+            )
+    ipi = caminho(imposto, "IPI", "IPITrib")
+    _conta(registrar, n, "IPI", ipi, "vIPI", ("vBC", "pIPI"), PERCENTUAL)
+    _conta(registrar, n, "IPI", ipi, "vIPI", ("qUnid", "vUnid"), QUANTIDADE)
+    _conta(registrar, n, "ISSQN", caminho(imposto, "ISSQN"), "vISSQN", ("vBC", "vAliq"), PERCENTUAL)
+
+
+def _crt(ctx: Contexto, registrar: Registrar) -> None:
+    for n, det in enumerate(ctx.det, start=1):
+        _, icms = _icms(det)
+        if icms is None:
+            continue
+        tem_cst = "CST" in icms
+        if (ctx.crt == "1" and tem_cst) or (ctx.crt == "3" and not tem_cst):
+            _regra(
+                registrar,
+                f"{MOC}, N12 (590/591): CRT 1 informa CSOSN; CRT 3 informa CST",
+                item=n,
+                tag="ICMS",
+                recebido="CST" if tem_cst else "CSOSN",
+                esperado="CSOSN" if ctx.crt == "1" else "CST",
+            )
+
+
+def conferir(ctx: Contexto, registrar: Registrar) -> None:
+    """Aplica todas as regras; cada divergência vai para `registrar(codigo, **detalhe)`."""
+    _crt(ctx, registrar)
+    (_nfce if ctx.modelo == "65" else _nfe)(ctx, registrar)
+    _comuns(ctx, registrar)
+    for n, det in enumerate(ctx.det, start=1):
+        _aritmetica_item(ctx, n, det, registrar)
+
+
+__all__ = ["Contexto", "conferir"]
