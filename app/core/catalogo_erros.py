@@ -88,6 +88,7 @@ class CodigoErro(StrEnum):
     AUTORIZADOR_TIMEOUT = "AUTORIZADOR_TIMEOUT"
     EVENTO_NAO_ENCONTRADO = "EVENTO_NAO_ENCONTRADO"
     NUMERO_EM_USO = "NUMERO_EM_USO"
+    ENTREGA_NAO_ENCONTRADA = "ENTREGA_NAO_ENCONTRADA"
 
 
 @dataclass(frozen=True, slots=True)
@@ -406,6 +407,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o número explícito já tem documento nesta série ou está numa faixa inutilizada",
         proxima_acao="consulte GET /v2/{modelo}/series/{serie}; para reaproveitar número rejeitado use "
         "`substitui_referencia`",
+    ),
+    CodigoErro.ENTREGA_NAO_ENCONTRADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=404,
+        titulo="Entrega de webhook não encontrada",
+        mensagem="não há entrega de webhook com este identificador para este tenant",
+        proxima_acao="liste GET /v1/me/webhook/entregas e use o id de uma entrega deste tenant",
     ),
 }
 

@@ -744,6 +744,37 @@
           }
         },
         {
+          "name": "Recoloca na fila uma entrega de webhook que falhou (mesma entrega, sem duplicar aviso)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/webhooks/entregas/{entrega_id}/reprocessar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "webhooks",
+                "entregas",
+                "{entrega_id}",
+                "reprocessar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Modalidades de contingência do modelo e o que o motor faz em cada uma",
           "request": {
             "method": "GET",

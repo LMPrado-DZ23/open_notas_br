@@ -9545,6 +9545,70 @@
           }
         }
       }
+    },
+    "/v2/webhooks/entregas/{entrega_id}/reprocessar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Recoloca na fila uma entrega de webhook que falhou (mesma entrega, sem duplicar aviso)",
+        "operationId": "reprocessar_entrega_v2_webhooks_entregas__entrega_id__reprocessar_post",
+        "parameters": [
+          {
+            "name": "entrega_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entrega Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntregaV2Out"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Entrega inexistente para este tenant"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -12869,6 +12933,40 @@
           "tentativas"
         ],
         "title": "EntregaOut"
+      },
+      "EntregaV2Out": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "tentativas": {
+            "type": "integer",
+            "title": "Tentativas"
+          },
+          "reprocessada": {
+            "type": "boolean",
+            "title": "Reprocessada"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tipo_evento",
+          "status",
+          "tentativas",
+          "reprocessada"
+        ],
+        "title": "EntregaV2Out"
       },
       "ErroOut": {
         "properties": {

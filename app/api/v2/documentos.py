@@ -69,6 +69,7 @@ from app.nfe.reconciliacao import reconciliar
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 from app.versao import APP_VERSION
+from app.webhooks import avisos
 from app.webhooks import service as webhooks
 
 router = APIRouter(tags=["contrato-v2"])
@@ -515,10 +516,23 @@ async def emitir_documento(
         )
 
     convertido_tipo = TipoDocumento.NFCE if cfg.codigo == "65" else TipoDocumento.NFE
+    chave_circuito = _circuito(pedido.ambiente, uf, "autorizacao")
+    # ONB-060: o circuito que abre ou fecha durante esta chamada vira aviso `servico.degradado`.
+    circuito_antes = str(registro_padrao.obter(chave_circuito).estado)
+
+    async def avisar_circuito() -> None:
+        await avisos.avisar_circuito(
+            db,
+            tenant,
+            chave_circuito=chave_circuito,
+            antes=circuito_antes,
+            depois=str(registro_padrao.obter(chave_circuito).estado),
+        )
+
     try:
         resultado = await executar(
             registro_padrao,
-            _circuito(pedido.ambiente, uf, "autorizacao"),
+            chave_circuito,
             emitir_numerado,
             erros_transitorios=(ErroTransporte,),
         )
@@ -543,6 +557,7 @@ async def emitir_documento(
     except ErroTransporte as exc:
         registro.estado = "situacao_incerta"
         await _avisar(db, tenant, registro)
+        await avisar_circuito()
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
@@ -577,6 +592,7 @@ async def emitir_documento(
         },
     )
     await _avisar(db, tenant, registro)
+    await avisar_circuito()
     await db.commit()
     return _saida(registro, await _documento(db, registro))
 

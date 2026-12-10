@@ -24,6 +24,7 @@ from app.db.models.enums import (
     StatusCancelamentoNfce,
     StatusConsultaReciboNfce,
     StatusRegularizacao,
+    StatusWebhook,
     TipoDocumento,
 )
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -31,6 +32,7 @@ from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
 from app.db.models.nfce_regularizacao import NfceRegularizacao
+from app.db.models.ops import WebhookDelivery
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
 from notasbr.chave import montar_chave
@@ -192,6 +194,7 @@ CASOS.update(
         "GET /v2/{modelo}/documentos/{referencia}/eventos": Caso("referencia_v2", fixos=_NFE_V2),
         # A série é do tenant: B vê a própria numeração (vazia) para a série de A e para uma inexistente.
         "GET /v2/{modelo}/series/{serie}": Caso("serie_v2", espera_404=False, fixos=_NFE_V2),
+        "POST /v2/webhooks/entregas/{entrega_id}/reprocessar": Caso("entrega_v2"),
         "POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar": Caso(
             "referencia_v2", fixos={**_NFE_V2, "idempotencia": "evento-de-a-0001"}
         ),
@@ -393,7 +396,15 @@ async def cenario(cliente, app_teste, sessao_db):
             "<cStat>135</cStat><nProt>135260000000002</nProt></infEvento></retEvento>"
         ),
     )
-    sessao_db.add_all([documento_v2, nfe_evento])
+    entrega_a = WebhookDelivery(
+        tenant_id=tenant_a,
+        tipo_evento="documento.estado_alterado",
+        url_destino="https://erp.example.com/webhook",
+        payload={"referencia": referencia_a},
+        status=StatusWebhook.FALHOU,
+        tentativas=8,
+    )
+    sessao_db.add_all([documento_v2, nfe_evento, entrega_a])
     await sessao_db.flush()
     sessao_db.add(
         EventoV2(
@@ -428,6 +439,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "recibo": ("521234567890123", "529999999999999"),
             "referencia_v2": (referencia_a, uuid.uuid4().hex),
             "serie_v2": ("41", "998"),
+            "entrega_v2": (str(entrega_a.id), str(uuid.uuid4())),
         },
     }
     registro_padrao.resetar()
