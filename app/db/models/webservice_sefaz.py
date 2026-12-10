@@ -31,8 +31,8 @@ class ServicoSefaz(enum.StrEnum):
     CTE_RECEPCAO_EVENTO = "CTeRecepcaoEvento"
     CTE_STATUS = "CTeStatusServico"
     CTE_CONSULTA_PROTOCOLO = "CTeConsultaV4"
-    #: Recepção do CT-e OS (modelo 67), MOC 4.00 item 4.3. Sem linha cadastrada: o CHECK de `modelo` desta
-    #: tabela ainda não aceita "67" (ver `app/api/v1/transportes_cteos.py`).
+    #: Recepção do CT-e OS (modelo 67), MOC 4.00 item 4.3 (`CTeRecepcaoOSV4`). Linhas com `modelo='67'`
+    #: (CHECK ampliado na migration 0035).
     CTE_RECEPCAO_OS = "CTeRecepcaoOS"
     MDFE_RECEPCAO_SINC = "MDFeRecepcaoSinc"
     MDFE_RECEPCAO_EVENTO = "MDFeRecepcaoEvento"
@@ -73,7 +73,7 @@ class WebserviceSefaz(Base, MixinTimestamps):
     #: Autorizador que responde de fato (ex.: "SVRS", "SP", "MG"). Útil na operação.
     autorizador: Mapped[str | None] = mapped_column(String(32))
 
-    #: Modelo do documento: "55" (NF-e) ou "65" (NFC-e). Entra na chave porque o mesmo
+    #: Modelo do documento: "55" (NF-e), "65" (NFC-e), "57" (CT-e), "58" (MDF-e) ou "67" (CT-e OS). Entra na chave porque o mesmo
     #: serviço (`NFeAutorizacao`) tem hosts **diferentes** em algumas UFs: em SP, NF-e usa
     #: `nfe.fazenda.sp.gov.br` e NFC-e usa `nfce.fazenda.sp.gov.br`. Sem esta coluna,
     #: cadastrar NFC-e sobrescreveria o endpoint de NF-e e a nota iria para o host errado.
@@ -84,7 +84,7 @@ class WebserviceSefaz(Base, MixinTimestamps):
             "uf", "modelo", "ambiente", "servico", name="uq_webservices_sefaz_endpoint"
         ),
         CheckConstraint("ambiente IN ('1','2')", name="ck_webservices_sefaz_ambiente"),
-        CheckConstraint("modelo IN ('55','65','57','58')", name="ck_webservices_sefaz_modelo"),
+        CheckConstraint("modelo IN ('55','65','57','58','67')", name="ck_webservices_sefaz_modelo"),
         CheckConstraint("url LIKE 'https://%'", name="ck_webservices_sefaz_url_https"),
         CheckConstraint("fonte_url LIKE 'https://%'", name="ck_webservices_sefaz_fonte_https"),
     )

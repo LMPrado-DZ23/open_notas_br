@@ -104,3 +104,48 @@ def _rodar(coro):
     import asyncio
 
     return asyncio.run(coro)
+
+
+async def _insere_endpoint_67() -> bool:
+    """Tenta gravar uma linha de modelo 67; devolve se o CHECK aceitou. Não deixa a linha para trás."""
+    conexao = await asyncpg.connect(_url_banco_dedicado().replace("+asyncpg", ""))
+    try:
+        transacao = conexao.transaction()
+        await transacao.start()
+        try:
+            await conexao.execute(
+                "insert into webservices_sefaz (uf, ambiente, servico, url, versao_soap, fonte_url, "
+                "modelo) values ('GO', '2', 'CTeRecepcaoOS', 'https://exemplo.invalido/os', '1.2', "
+                "'https://exemplo.invalido/fonte', '67')"
+            )
+        except asyncpg.CheckViolationError:
+            return False
+        finally:
+            await transacao.rollback()
+        return True
+    finally:
+        await conexao.close()
+
+
+def test_migration_0035_e_reversivel() -> None:
+    """0035 amplia o CHECK de modelo para 67; o downgrade volta a recusar 67."""
+    preparar = subprocess.run(
+        [sys.executable, "-m", "scripts.preparar_banco_migracoes"],
+        cwd=RAIZ,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert preparar.returncode == 0, preparar.stderr
+
+    subida = _alembic("upgrade", "head")
+    assert subida.returncode == 0, subida.stderr
+    assert _rodar(_insere_endpoint_67()) is True, "após a 0035 o modelo 67 tem de ser aceito"
+
+    descida = _alembic("downgrade", "0034")
+    assert descida.returncode == 0, descida.stderr
+    assert _rodar(_insere_endpoint_67()) is False, "downgrade da 0035 deixou o 67 aceito"
+
+    subida_de_novo = _alembic("upgrade", "head")
+    assert subida_de_novo.returncode == 0, subida_de_novo.stderr
+    assert _rodar(_insere_endpoint_67()) is True, "segundo upgrade não restaurou o CHECK ampliado"

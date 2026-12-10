@@ -48,6 +48,15 @@ MAPA_CTE = {
     "ctestatusservico_3.00": "CTeStatusServico",
     "ctestatusservico_4.00": "CTeStatusServico",
 }
+#: CT-e OS (modelo 67): mesmo INI e mesmos blocos por UF do CT-e. A recepção é própria (`CTeRecepcaoOSV4`,
+#: MOC CT-e 4.00 §4.3); status e evento são os mesmos serviços do CT-e, repetidos com `modelo='67'` porque a
+#: tabela separa endpoint por modelo. Só a versão 4.00: o leiaute implementado é o 4.00.
+MAPA_CTE_OS = {
+    "cterecepcaoos_4.00": "CTeRecepcaoOS",
+    "recepcaoevento_4.00": "CTeRecepcaoEvento",
+    "cterecepcaoevento_4.00": "CTeRecepcaoEvento",
+    "ctestatusservico_4.00": "CTeStatusServico",
+}
 MAPA_MDFE = {
     "mdferecepcaosinc_3.00": "MDFeRecepcaoSinc",
     "mdferecepcaoevento_3.00": "MDFeRecepcaoEvento",
@@ -119,6 +128,7 @@ def main() -> int:
         (INI, "NFe", "55", MAPA, FONTE),
         (INI, "NFCe", "65", MAPA, FONTE),
         (Path("data/fontes/ACBrCTeServicos.ini"), "CTe", "57", MAPA_CTE, FONTE_CTE),
+        (Path("data/fontes/ACBrCTeServicos.ini"), "CTe", "67", MAPA_CTE_OS, FONTE_CTE),
         (Path("data/fontes/ACBrMDFeServicos.ini"), "MDFe", "58", MAPA_MDFE, FONTE_MDFE),
     )
 

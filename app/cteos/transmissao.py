@@ -11,10 +11,13 @@
 A compactação e o envelope são os de `app.core.recepcao_compactada`, os mesmos da recepção do CT-e 57 e do
 MDF-e.
 
-**Não verificado contra o WSDL.** O namespace do serviço segue o padrão `.../cte/wsdl/<NomeServiço>` que o MOC
-usa no exemplo do item 3.4.1 e que os demais serviços CT-e 4.00 deste projeto mediram no WSDL; o do
-`CTeRecepcaoOSV4` em si não foi medido (nenhuma chamada a autorizador real foi feita). Nenhuma URL aqui: o
-endpoint vem da tabela `webservices_sefaz`.
+**Namespace: o nome é da fonte, o namespace ainda não foi lido no WSDL.** O MOC CT-e 4.00 §4.3 dá "Nome
+Serviço: CTeRecepcaoOSV4" e "Método: cteRecepcaoOS"; o catálogo de endpoints confirma o mesmo nome no caminho
+(`.../CTeRecepcaoOSV4/CTeRecepcaoOSV4.asmx` no SVRS). O MOC não publica o `targetNamespace` do WSDL: o valor
+`http://www.portalfiscal.inf.br/cte/wsdl/CTeRecepcaoOSV4` segue a forma do exemplo do §3.4.1
+(`.../cte/wsdl/<NomeServiço>`) e a dos outros serviços CT-e 4.00 deste projeto, medidos no WSDL. O WSDL do
+SVRS só responde com certificado de cliente, e nenhum certificado real é usado aqui. Nenhuma URL neste módulo:
+o endpoint vem da tabela `webservices_sefaz`.
 """
 
 from __future__ import annotations

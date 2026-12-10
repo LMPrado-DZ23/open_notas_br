@@ -6,9 +6,10 @@
   (`transportes_transmissao._fluxo`): escopo, trava por chave (idempotência), certificado do emitente,
   geração validada no XSD, endpoint da tabela oficial, circuito por UF, protocolo e `cteOSProc` validado.
 
-**Endpoint.** A URL do `CTeRecepcaoOSV4` vem da tabela `webservices_sefaz` com `modelo='67'`. Hoje a tabela não
-pode ter essa linha: o CHECK `ck_webservices_sefaz_modelo` só aceita 55, 65, 57 e 58, e ampliá-lo é migration.
-Sem linha, a emissão recusa com `TRANSMISSAO_NAO_DISPONIVEL` (501) antes de qualquer chamada externa — o mesmo
+**Endpoint.** A URL do `CTeRecepcaoOSV4` vem da tabela `webservices_sefaz` com `modelo='67'` (CHECK ampliado
+na migration 0035), carregada do catálogo versionado `data/endpoints_nfe_acbr.json` pelo mesmo mecanismo dos
+endpoints de CT-e 57 (`scripts/converter_acbr_nfe.py` + `app.catalogo`), com a procedência em `fonte_url`.
+UF/ambiente sem linha recusa com `TRANSMISSAO_NAO_DISPONIVEL` (501) antes de qualquer chamada externa — o mesmo
 erro estável de quando falta endpoint para o CT-e 57.
 
 O tenant vem da API key. Não há `tenant_id` no corpo.
