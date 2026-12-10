@@ -1,0 +1,158 @@
+"""Reconsulta no autorizador para o contrato v2: situação da NF-e/NFC-e **com os eventos registrados**.
+
+A consulta de situação (`consSitNFe` → `retConsSitNFe`, MOC 7.0 §5.4 e `leiauteConsSitNFe_v4.00.xsd`) devolve,
+além do `protNFe`, um `procEventoNFe` por evento registrado na NF-e (até `maxOccurs="unbounded"`). É a única
+fonte que prova, depois de um timeout, se um cancelamento ou uma carta de correção chegou ao autorizador — e
+é a mesma consulta que pode trazer de volta os campos de um protocolo que veio incompleto na autorização.
+
+Este módulo só **lê**: monta o pedido, valida pedido e retorno nos XSD oficiais, separa os eventos e diz se
+cada um tem prova (ONB-031: `cStat` 135/136/155, `nProt` de 15 dígitos e `dhRegEvento` com fuso). Quem decide
+o que gravar é a rota, sob a trava da referência.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from lxml import etree
+
+from app.contrato_v2.prova import PARSER_SEGURO, instante
+from app.nfe.consulta import (
+    CSTAT_AUTORIZADA,
+    interpretar_retorno,
+    montar_consSitNFe,
+    validar_pedido,
+    validar_retorno,
+)
+from app.nfe.nfeproc_verificacao import NfeProcInvalido, verificar_nfeproc
+from app.nfe.reconciliacao import montar_procnfe
+from app.nfe.transporte import ClienteSefaz, TransporteSOAP
+
+NS = "http://www.portalfiscal.inf.br/nfe"
+#: Evento registrado (135), registrado sem vínculo (136) e registrado fora do prazo (155): MOC 7.0, tabela de
+#: códigos de retorno do Web Service NFeRecepcaoEvento.
+CSTAT_EVENTO_REGISTRADO = frozenset({"135", "136", "155"})
+
+
+class RespostaDeOutraChave(ValueError):
+    """O autorizador respondeu sobre outra chave: nada da resposta pode ser gravado."""
+
+
+@dataclass(frozen=True, slots=True)
+class EventoConsultado:
+    """Um `procEventoNFe` da consulta: o evento como o autorizador o guardou e o retorno com o protocolo."""
+
+    tp_evento: str
+    sequencia: int
+    cstat: str
+    motivo: str | None
+    protocolo: str | None
+    dh_registro: str | None
+    xml_evento: str
+    xml_retorno: str
+
+    @property
+    def com_prova(self) -> bool:
+        return (
+            self.cstat in CSTAT_EVENTO_REGISTRADO
+            and bool(re.fullmatch(r"\d{15}", self.protocolo or ""))
+            and instante(self.dh_registro) is not None
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class SituacaoConsultada:
+    chave: str
+    cstat: str
+    motivo: str | None
+    protocolo: str | None
+    #: `protNFe` como veio. Presente = o autorizador conhece a NF-e e listou os eventos dela.
+    protocolo_xml: bytes | None
+    eventos: tuple[EventoConsultado, ...]
+
+    @property
+    def documento_conhecido(self) -> bool:
+        return self.protocolo_xml is not None
+
+
+def _texto(elemento: etree._Element, caminho: str) -> str | None:
+    return (elemento.findtext(caminho) or "").strip() or None
+
+
+def _eventos(raiz: etree._Element, chave: str) -> tuple[EventoConsultado, ...]:
+    lidos: list[EventoConsultado] = []
+    for proc in raiz.iter(f"{{{NS}}}procEventoNFe"):
+        inf_evento = proc.find(f"{{{NS}}}evento/{{{NS}}}infEvento")
+        inf_retorno = proc.find(f"{{{NS}}}retEvento/{{{NS}}}infEvento")
+        # `TProcEvento` exige `evento/infEvento` e `retEvento/infEvento`; o retorno já passou no XSD.
+        assert inf_evento is not None and inf_retorno is not None
+        evento, retorno = inf_evento.getparent(), inf_retorno.getparent()
+        if _texto(inf_evento, f"{{{NS}}}chNFe") != chave:
+            continue
+        lidos.append(
+            EventoConsultado(
+                tp_evento=_texto(inf_evento, f"{{{NS}}}tpEvento") or "",
+                sequencia=int(_texto(inf_evento, f"{{{NS}}}nSeqEvento") or "0"),
+                cstat=_texto(inf_retorno, f"{{{NS}}}cStat") or "",
+                motivo=_texto(inf_retorno, f"{{{NS}}}xMotivo"),
+                protocolo=_texto(inf_retorno, f"{{{NS}}}nProt"),
+                dh_registro=_texto(inf_retorno, f"{{{NS}}}dhRegEvento"),
+                xml_evento=etree.tostring(evento, encoding="unicode"),
+                xml_retorno=etree.tostring(retorno, encoding="unicode"),
+            )
+        )
+    return tuple(lidos)
+
+
+async def consultar(
+    transporte: TransporteSOAP, *, url: str, chave: str, tp_amb: str
+) -> SituacaoConsultada:
+    """Pergunta a situação da chave ao autorizador. Nunca reenvia nada."""
+    pedido = montar_consSitNFe(chave=chave, ambiente=tp_amb)
+    validar_pedido(pedido)
+    resposta = await ClienteSefaz(transporte).chamar(url=url, xml_fiscal=pedido)
+    validar_retorno(resposta.xml_fiscal)
+    situacao = interpretar_retorno(resposta.xml_fiscal)
+    if situacao.chave != chave:
+        raise RespostaDeOutraChave(
+            f"a consulta respondeu sobre {situacao.chave or 'nenhuma chave'}"
+        )
+    raiz = etree.fromstring(resposta.xml_fiscal, PARSER_SEGURO)
+    return SituacaoConsultada(
+        chave=chave,
+        cstat=situacao.cstat,
+        motivo=situacao.motivo,
+        protocolo=situacao.protocolo,
+        protocolo_xml=situacao.protocolo_xml,
+        eventos=_eventos(raiz, chave),
+    )
+
+
+def nfeproc_da_consulta(
+    xml_assinado: str, situacao: SituacaoConsultada, *, tp_amb: str
+) -> str | None:
+    """`nfeProc` montado com o `protNFe` da consulta, só se a autorização for verificada (XSD, chave, assinatura).
+
+    `None` quando a consulta não traz autorização ou o artefato não confere: nunca se inventa prova.
+    """
+    if situacao.cstat not in CSTAT_AUTORIZADA or situacao.protocolo_xml is None:
+        return None
+    try:
+        candidato = montar_procnfe(xml_assinado.encode("utf-8"), situacao.protocolo_xml)
+        verificado = verificar_nfeproc(
+            candidato, chave_esperada=situacao.chave, tp_amb_esperado=tp_amb
+        )
+    except NfeProcInvalido:
+        return None
+    return verificado.xml_original.decode("utf-8")
+
+
+__all__ = [
+    "CSTAT_EVENTO_REGISTRADO",
+    "EventoConsultado",
+    "RespostaDeOutraChave",
+    "SituacaoConsultada",
+    "consultar",
+    "nfeproc_da_consulta",
+]

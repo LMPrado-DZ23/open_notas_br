@@ -8987,6 +8987,87 @@
         }
       }
     },
+    "/v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
+        "description": "ONB-040: evento em `situacao_incerta` é resolvido pela consulta de situação da NF-e.\n\n- o autorizador lista o evento com prova → `registrado` (e o documento `cancelado`, se for cancelamento),\n  com o `procEventoNFe` gravado como veio;\n- o autorizador conhece a NF-e, não lista o evento e a transmissão original já terminou →\n  `nao_registrado`: a mesma `idempotencia` pode ser pedida de novo;\n- qualquer outra resposta (evento sem prova, NF-e desconhecida, transmissão ainda em andamento) → fica\n  `situacao_incerta`. Nunca `registrado` sem prova.",
+        "operationId": "reconsultar_evento_v2__modelo__documentos__referencia__eventos__idempotencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "idempotencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Idempotencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoV2Out"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Referência ou evento inexistente para este tenant"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
       "get": {
         "tags": [
@@ -12966,7 +13047,8 @@
             "enum": [
               "registrado",
               "rejeitado",
-              "situacao_incerta"
+              "situacao_incerta",
+              "nao_registrado"
             ],
             "title": "Estado"
           },

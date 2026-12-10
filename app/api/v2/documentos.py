@@ -11,10 +11,14 @@ O que cada rota garante:
   gravado **antes** do envio, ligado ao documento fiscal, para um timeout virar `situacao_incerta`
   reconsultável — nunca "autorizado" sem prova.
 - **consultar** — estado e prova sem ir à autoridade.
-- **reconsultar** — pergunta à autoridade e grava o veredito; nunca reenvia.
+- **reconsultar** — pergunta à autoridade e grava o veredito; nunca reenvia. Com protocolo já gravado mas
+  prova incompleta, a reconsulta completa a prova se a resposta trouxer os campos que faltavam; prova
+  completa nunca é sobrescrita.
 - **xml** — `nfeProc` com o protocolo, `ETag` e `X-Sha256`; só existe com prova.
 - **eventos** — cancelamento e carta de correção transmitidos, idempotentes por `idempotencia`, com o XML
-  do evento (`procEventoNFe`) servido por rota.
+  do evento (`procEventoNFe`) servido por rota. Evento em `situacao_incerta` é reconsultado pela consulta de
+  situação (que lista os eventos registrados): com prova vira `registrado`; sem registro no autorizador vira
+  `nao_registrado` e a mesma `idempotencia` pode ser transmitida de novo (ONB-040).
 
 Toda mudança de estado gera aviso de webhook `documento.estado_alterado` com corpo mínimo e
 `sequencia_aviso` crescente (ONB-060): o cliente nunca muda estado pelo corpo do aviso, sempre reconsulta.
@@ -38,6 +42,7 @@ from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.certificates import service as certificados
 from app.contrato_v2 import prova as provas
+from app.contrato_v2 import reconsulta
 from app.contrato_v2.modelos import MODELOS, Modelo, ModeloV2
 from app.contrato_v2.pedido import PedidoV2In, converter, hash_canonico
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
@@ -137,7 +142,7 @@ class ProvaEventoOut(BaseModel):
 class EventoV2Out(BaseModel):
     tipo: str
     idempotencia: str
-    estado: Literal["registrado", "rejeitado", "situacao_incerta"]
+    estado: Literal["registrado", "rejeitado", "situacao_incerta", "nao_registrado"]
     ja_existia: bool = False
     sequencia: int | None = None
     prova_evento: ProvaEventoOut
@@ -576,25 +581,15 @@ async def reconsultar_documento(
     await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
     registro = await _registro_obrigatorio(db, tenant, modelo, referencia)
     documento = await _documento(db, registro)
-    if (
-        registro.estado not in A_RECONSULTAR
-        or documento is None
-        or not documento.chave
-        or documento.protocolo
-    ):
-        # Estado final, nada saiu do serviço, ou já há protocolo gravado (prova incompleta, que a consulta
-        # de situação não completa): não há o que perguntar à autoridade sem arriscar sobrescrever prova.
+    if registro.estado not in A_RECONSULTAR or documento is None or not documento.chave:
+        # Estado final, ou nada saiu do serviço: não há o que perguntar à autoridade.
         return _saida(registro, documento)
+    if documento.protocolo:
+        return await _completar_prova(
+            db, tenant, cfg, registro, documento, transporte_real, referencia=referencia
+        )
 
-    xml = etree.fromstring((documento.xml_assinado or "").encode("utf-8"))
-    uf = xml.findtext(f".//{{{NS}}}enderEmit/{{{NS}}}UF") or ""
-    url = await _url(
-        db,
-        ambiente=registro.ambiente,
-        modelo=str(cfg.codigo),
-        uf=uf,
-        servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
-    )
+    url = await _url_consulta(db, cfg, registro, documento)
     transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
     try:
         resultado = await reconciliar(
@@ -640,6 +635,101 @@ async def reconsultar_documento(
         recurso_id=documento.chave,
         resultado=registro.estado,
         detalhe={"chave": documento.chave, "cstat": resultado.cstat, "idempotency_key": referencia},
+    )
+    await db.commit()
+    return _saida(registro, documento)
+
+
+async def _url_consulta(
+    db: AsyncSession, cfg: Modelo, registro: DocumentoV2, documento: FiscalDocument
+) -> str:
+    xml = etree.fromstring((documento.xml_assinado or "").encode("utf-8"))
+    uf = xml.findtext(f".//{{{NS}}}enderEmit/{{{NS}}}UF") or ""
+    return await _url(
+        db,
+        ambiente=registro.ambiente,
+        modelo=str(cfg.codigo),
+        uf=uf,
+        servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+    )
+
+
+async def _consultar_situacao(
+    db: AsyncSession,
+    cfg: Modelo,
+    registro: DocumentoV2,
+    documento: FiscalDocument,
+    transporte_real: TransporteSOAP,
+    *,
+    referencia: str,
+) -> reconsulta.SituacaoConsultada:
+    url = await _url_consulta(db, cfg, registro, documento)
+    transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
+    try:
+        return await reconsulta.consultar(
+            transporte, url=url, chave=documento.chave or "", tp_amb="2"
+        )
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"consulta sem resposta: {exc}",
+            pode_ter_sido_processada=True,
+            referencia=referencia,
+        ) from exc
+    except (ErroValidacaoNFe, reconsulta.RespostaDeOutraChave) as exc:
+        # Resposta fora do leiaute ou sobre outra chave: nada dela é gravado, e o estado fica como está.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"consulta com resposta inválida: {str(exc)[:300]}",
+            pode_ter_sido_processada=True,
+            referencia=referencia,
+        ) from exc
+
+
+async def _completar_prova(
+    db: AsyncSession,
+    tenant: Tenant,
+    cfg: Modelo,
+    registro: DocumentoV2,
+    documento: FiscalDocument,
+    transporte_real: TransporteSOAP,
+    *,
+    referencia: str,
+) -> DocumentoV2Out:
+    """Protocolo gravado com prova incompleta: a consulta pode trazer os campos que faltaram (ONB-031).
+
+    Prova já completa nunca é trocada: o estado passa a `autorizado` sem ir à autoridade. A resposta da
+    consulta só substitui o `nfeProc` gravado se o novo artefato for verificado (XSD, chave, assinatura) e a
+    prova dele for completa; qualquer outra resposta deixa tudo como está.
+    """
+    anterior = registro.estado
+    if provas.prova_completa(
+        provas.extrair_prova(documento.xml_autorizado), modelo=str(cfg.codigo), tp_amb="2"
+    ):
+        registro.estado = "autorizado"
+    else:
+        situacao = await _consultar_situacao(
+            db, cfg, registro, documento, transporte_real, referencia=referencia
+        )
+        nfeproc = reconsulta.nfeproc_da_consulta(documento.xml_assinado or "", situacao, tp_amb="2")
+        if nfeproc is not None and provas.prova_completa(
+            provas.extrair_prova(nfeproc), modelo=str(cfg.codigo), tp_amb="2"
+        ):
+            documento.xml_autorizado = nfeproc
+            documento.protocolo = situacao.protocolo
+            registro.estado = "autorizado"
+            registro.rejeicao = None
+    if registro.estado != anterior:
+        await _avisar(db, tenant, registro)
+    await auditoria.registrar(
+        db,
+        acao=f"v2.{registro.modelo}.reconsultar.prova",
+        recurso_tipo="documento_v2",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        recurso_id=documento.chave,
+        resultado=registro.estado,
+        detalhe={"chave": documento.chave, "idempotency_key": referencia},
     )
     await db.commit()
     return _saida(registro, documento)
@@ -785,8 +875,10 @@ async def pedir_evento(
                 hash_guardado=existente.hash_pedido,
                 hash_recebido=hash_pedido,
             )
-        response.status_code = HTTP_200
-        return await _saida_evento(db, existente, ja_existia=True)
+        if existente.estado != "nao_registrado":
+            response.status_code = HTTP_200
+            return await _saida_evento(db, existente, ja_existia=True)
+        # O autorizador confirmou que não tem este evento: a mesma `idempotencia` transmite de novo.
 
     if registro.estado != "autorizado":
         raise ErroDeCliente(
@@ -821,15 +913,21 @@ async def pedir_evento(
     )
     certificado = await _certificado_do_emitente(db, tenant, cnpj)
     transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
-    evento = EventoV2(
-        tenant_id=tenant.id,
-        documento_id=registro.id,
-        tipo=pedido.tipo,
-        idempotencia=pedido.idempotencia,
-        hash_pedido=hash_pedido,
-        estado="situacao_incerta",
-    )
-    db.add(evento)
+    if existente is None:
+        evento = EventoV2(
+            tenant_id=tenant.id,
+            documento_id=registro.id,
+            tipo=pedido.tipo,
+            idempotencia=pedido.idempotencia,
+            hash_pedido=hash_pedido,
+            estado="situacao_incerta",
+        )
+        db.add(evento)
+    else:
+        evento = existente
+        evento.estado = "situacao_incerta"
+        # A janela de "transmissão ainda em andamento" da reconsulta conta a partir desta tentativa.
+        evento.created_at = datetime.now(UTC)
     await db.flush()
     # `registrar` faz commit próprio; o evento v2 já fica gravado como incerto antes do envio.
     await db.commit()
@@ -920,6 +1018,122 @@ async def pedir_evento(
             "sequencia": resultado.sequencia,
             "cstat": resultado.cstat,
             "idempotency_key": pedido.idempotencia,
+        },
+    )
+    await db.commit()
+    return await _saida_evento(db, evento, ja_existia=False)
+
+
+#: Por quanto tempo um evento recém-gravado como incerto ainda pode ter a transmissão original em andamento:
+#: o pedido grava `situacao_incerta` e faz commit antes da rede. Mesmo teto da emissão.
+EVENTO_ATIVO_MAXIMO = EMISSAO_ATIVA_MAXIMA
+
+
+@router.post(
+    "/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar",
+    response_model=EventoV2Out,
+    summary="Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
+    responses={404: {"description": "Referência ou evento inexistente para este tenant"}},
+)
+async def reconsultar_evento(
+    modelo: ModeloV2,
+    referencia: str,
+    idempotencia: str,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
+) -> EventoV2Out:
+    """ONB-040: evento em `situacao_incerta` é resolvido pela consulta de situação da NF-e.
+
+    - o autorizador lista o evento com prova → `registrado` (e o documento `cancelado`, se for cancelamento),
+      com o `procEventoNFe` gravado como veio;
+    - o autorizador conhece a NF-e, não lista o evento e a transmissão original já terminou →
+      `nao_registrado`: a mesma `idempotencia` pode ser pedida de novo;
+    - qualquer outra resposta (evento sem prova, NF-e desconhecida, transmissão ainda em andamento) → fica
+      `situacao_incerta`. Nunca `registrado` sem prova.
+    """
+    cfg = _modelo_com_motor(modelo)
+    registro = await _registro_obrigatorio(db, tenant, modelo, referencia)
+    await travar(db, tenant.id, f"v2ev:{registro.id}:{idempotencia}")
+    evento = await db.scalar(
+        select(EventoV2).where(
+            EventoV2.documento_id == registro.id, EventoV2.idempotencia == idempotencia
+        )
+    )
+    if evento is None:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_ENCONTRADO,
+            detalhe=f"não há evento com idempotência {idempotencia} na referência {referencia}",
+        )
+    if evento.estado != "situacao_incerta":
+        return await _saida_evento(db, evento, ja_existia=True)
+
+    definicao = cfg.evento(evento.tipo)
+    documento = await _documento(db, registro)
+    # Evento só é gravado para documento autorizado, com tipo do catálogo do modelo.
+    assert definicao is not None and documento is not None and documento.chave
+    situacao = await _consultar_situacao(
+        db, cfg, registro, documento, transporte_real, referencia=referencia
+    )
+    conhecidas = set(
+        (
+            await db.scalars(
+                select(NfeEvento.sequencia).where(
+                    NfeEvento.fiscal_document_id == documento.id,
+                    NfeEvento.tipo_evento == definicao.codigo,
+                )
+            )
+        ).all()
+    )
+    candidato = min(
+        (
+            item
+            for item in situacao.eventos
+            if item.tp_evento == definicao.codigo and item.sequencia not in conhecidas
+        ),
+        key=lambda item: item.sequencia,
+        default=None,
+    )
+    if candidato is not None and candidato.com_prova:
+        gravado = NfeEvento(
+            tenant_id=tenant.id,
+            fiscal_document_id=documento.id,
+            tipo_evento=candidato.tp_evento,
+            sequencia=candidato.sequencia,
+            cstat=candidato.cstat,
+            motivo=candidato.motivo,
+            protocolo_evento=candidato.protocolo,
+            xml_evento=candidato.xml_evento,
+            proc_evento=candidato.xml_retorno,
+        )
+        db.add(gravado)
+        await db.flush()
+        evento.nfe_evento_id = gravado.id
+        evento.estado = "registrado"
+        await _avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
+        if evento.tipo == "cancelamento":
+            documento.codigo_status = "CANCELADA"
+            registro.estado = "cancelado"
+            await _avisar(db, tenant, registro)
+    elif (
+        candidato is None
+        and situacao.documento_conhecido
+        and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
+    ):
+        evento.estado = "nao_registrado"
+    await auditoria.registrar(
+        db,
+        acao=f"v2.{modelo}.evento.reconsultar",
+        recurso_tipo="evento_v2",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        recurso_id=documento.chave,
+        resultado=evento.estado,
+        detalhe={
+            "chave": documento.chave,
+            "tipo_evento": str(definicao.codigo),
+            "cstat": situacao.cstat,
+            "idempotency_key": idempotencia,
         },
     )
     await db.commit()

@@ -189,6 +189,9 @@ CASOS.update(
             "referencia_v2", fixos=_NFE_V2, json=_EVENTO_V2
         ),
         "GET /v2/{modelo}/documentos/{referencia}/eventos": Caso("referencia_v2", fixos=_NFE_V2),
+        "POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar": Caso(
+            "referencia_v2", fixos={**_NFE_V2, "idempotencia": "evento-de-a-0001"}
+        ),
         "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
             "referencia_v2", fixos={**_NFE_V2, "tipo": "cancelamento", "sequencia": "1"}
         ),

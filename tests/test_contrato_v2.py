@@ -493,13 +493,9 @@ async def test_homologacao_autoriza_pela_sefaz_com_prova(cliente, tenant_pronto,
 async def test_protocolo_sem_tpamb_nao_vira_autorizado(cliente, tenant_pronto, transporte_falso):
     """ONB-031: `protNFe` com 100 mas sem `tpAmb`/`dhRecbto` não é prova completa."""
     transporte_falso["impl"] = autorizar_enviado
-    corpo, doc = await _emitido(cliente, tenant_pronto, ambiente="homologacao")
+    _, doc = await _emitido(cliente, tenant_pronto, ambiente="homologacao")
     assert doc["estado"] == "situacao_incerta"
-    # Já há protocolo gravado: reconsultar não sobrescreve a prova.
-    reconsulta = await cliente.post(
-        f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar", headers=tenant_pronto["cabecalho"]
-    )
-    assert reconsulta.json()["estado"] == "situacao_incerta"
+    # A reconsulta que completa (ou não) essa prova está em `test_contrato_v2_reconsulta.py`.
 
 
 async def test_homologacao_sem_endpoint_e_501(cliente, tenant_pronto):

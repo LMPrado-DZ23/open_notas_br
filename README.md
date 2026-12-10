@@ -369,6 +369,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | contrato v2 (`/v2`): o documento não tem XML com prova da autoridade |
 | `EVENTO_FORA_DO_PRAZO` | 409 | contrato v2 (`/v2`): o prazo da fonte oficial para este evento venceu |
 | `EVENTO_INEXISTENTE_NO_MODELO` | 422 | contrato v2 (`/v2`): a fonte oficial não define este evento para o modelo |
+| `EVENTO_NAO_ENCONTRADO` | 404 | contrato v2 (`/v2`): não há pedido de evento com esta idempotência na referência deste tenant |
 | `EVENTO_NAO_PERMITIDO_NO_ESTADO` | 409 | contrato v2 (`/v2`): o estado atual do documento não admite este evento |
 | `IDEMPOTENCIA_CABECALHO_DIVERGENTE` | 422 | contrato v2 (`/v2`): o cabeçalho Idempotency-Key precisa ser igual à `referencia` do corpo |
 | `IDEMPOTENCIA_CONFLITO` | 409 | contrato v2 (`/v2`): a mesma referência já existe com corpo diferente; nada foi alterado |

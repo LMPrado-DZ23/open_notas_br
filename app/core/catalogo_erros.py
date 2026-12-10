@@ -86,6 +86,7 @@ class CodigoErro(StrEnum):
     CERTIFICADO_CNPJ_BASE_DIVERGENTE = "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
     AMBIENTE_PRODUCAO_NAO_HABILITADO = "AMBIENTE_PRODUCAO_NAO_HABILITADO"
     AUTORIZADOR_TIMEOUT = "AUTORIZADOR_TIMEOUT"
+    EVENTO_NAO_ENCONTRADO = "EVENTO_NAO_ENCONTRADO"
 
 
 @dataclass(frozen=True, slots=True)
@@ -389,6 +390,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o pedido saiu e o autorizador não respondeu: o documento pode ter sido processado",
         proxima_acao="não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida",
         retryable=True,
+    ),
+    CodigoErro.EVENTO_NAO_ENCONTRADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=404,
+        titulo="Evento não encontrado",
+        mensagem="não há pedido de evento com esta idempotência na referência deste tenant",
+        proxima_acao="liste GET .../documentos/{referencia}/eventos e use a idempotência de um evento pedido",
     ),
 }
 

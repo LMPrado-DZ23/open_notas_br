@@ -883,6 +883,39 @@
           }
         },
         {
+          "name": "Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "documentos",
+                "{referencia}",
+                "eventos",
+                "{idempotencia}",
+                "reconsultar"
+              ]
+            },
+            "description": "ONB-040: evento em `situacao_incerta` é resolvido pela consulta de situação da NF-e.\n\n- o autorizador lista o evento com prova → `registrado` (e o documento `cancelado`, se for cancelamento),\n  com o `procEventoNFe` gravado como veio;\n- o autorizador conhece a NF-e, não lista o evento e a transmissão original já terminou →\n  `nao_registrado`: a mesma `idempotencia` pode ser pedida de novo;\n- qualquer outra resposta (evento sem prova, NF-e desconhecida, transmissão ainda em andamento) → fica\n  `situacao_incerta`. Nunca `registrado` sem prova."
+          }
+        },
+        {
           "name": "XML do evento com o protocolo (procEventoNFe)",
           "request": {
             "method": "GET",
