@@ -1,0 +1,60 @@
+=== página 1 ===
+DACTE
+Documento Auxiliar do Conhecimento de Transporte Eletrônico — o XML autorizado prevalece sobre este impresso
+CT-e 456 Série 1 Modelo 57
+Modal 01-Rodoviário 20/01/2025 09:00
+FOLHA 01/02
+CHAVE DE ACESSO 3525 0111 2223 3300 0181 5700 1000 0004 5611 2345 6787 PROTOCOLO 135250000000002 20/01/2025 09:05:00
+EMITENTE (TRANSPORTADORA)
+NOME/RAZÃO SOCIAL Transportadora Exemplo LTDA
+CNPJ/CPF 11.222.333/0001-81
+INSCRIÇÃO ESTADUAL 111111111111
+ENDEREÇO Rua Exemplo, 100, Centro
+MUNICÍPIO/UF Sao Paulo/SP CEP 01001000
+TELEFONE 1155556666
+TIPO DO CT-e E DO SERVIÇO
+TIPO DO CT-e 0-Normal
+TIPO DO SERVIÇO 0-Normal
+REMETENTE / EXPEDIDOR / RECEBEDOR / DESTINATÁRIO / TOMADOR
+REMETENTE Remetente Exemplo
+CNPJ/CPF 11.222.333/0001-81
+ENDEREÇO Rua Exemplo, 100, Centro
+EXPEDIDOR Expedidor Exemplo
+CNPJ/CPF 11.222.333/0001-81
+ENDEREÇO Rua Terminal, 7
+RECEBEDOR Recebedor Exemplo
+CNPJ/CPF 11.222.333/0001-81
+ENDEREÇO Rua Terminal, 7
+DESTINATÁRIO Destinatario Exemplo
+CNPJ/CPF 11.222.333/0001-81
+ENDEREÇO Rua Exemplo, 100, Centro Rio de Janeiro/RJ
+TOMADOR DO SERVIÇO Destinatario Exemplo
+CNPJ/CPF 11.222.333/0001-81
+CARGA E DOCUMENTO ORIGINÁRIO
+VALOR DA CARGA 10.000,00
+PRODUTO PREDOMINANTE Mercadoria
+ORIGEM Sao Paulo
+DESTINO Rio de Janeiro
+CHAVES DAS NF-e 35250111222333000181550010000009991876543218
+PRESTAÇÃO DO SERVIÇO
+VALOR DO SERVIÇO 1.500,00
+VALOR A RECEBER 1.500,00
+NATUREZA DA OPERAÇÃO Prestacao de servico de transporte
+CFOP 5353
+COMPONENTES DO VALOR Frete peso: 1.500,00
+Gerado localmente por open_notas_br. Leiaute [A VALIDAR] contra o MOC do CT-e; o XML autorizado prevalece.
+=== página 2 ===
+DACTE
+Documento Auxiliar do Conhecimento de Transporte Eletrônico — o XML autorizado prevalece sobre este impresso
+CT-e 456 Série 1 Modelo 57
+Modal 01-Rodoviário 20/01/2025 09:00
+FOLHA 02/02
+CHAVE DE ACESSO 3525 0111 2223 3300 0181 5700 1000 0004 5611 2345 6787 PROTOCOLO 135250000000002 20/01/2025 09:05:00
+EMITENTE Transportadora Exemplo LTDA CNPJ/CPF 11.222.333/0001-81 IE 111111111111 NATUREZA DA OPERAÇÃO Prestacao de servico de transporte
+ICMS
+CLASSIFICAÇÃO TRIBUTÁRIA (CST) 00
+BASE DE CÁLCULO 1.500,00
+ALÍQUOTA 12.00
+VALOR DO ICMS 180,00
+QR CODE DE CONSULTA
+Gerado localmente por open_notas_br. Leiaute [A VALIDAR] contra o MOC do CT-e; o XML autorizado prevalece.

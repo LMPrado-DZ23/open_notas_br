@@ -1,0 +1,25 @@
+=== página 1 ===
+DANFE NFC-e
+Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica
+Empresa Exemplo LTDA
+CNPJ 11.222.333/0001-81
+Rua Exemplo
+Produto 1
+10.0000 UN x 3,89 38,90
+Produto 2
+10.0000 UN x 3,89 38,90
+Qtde. total de itens 2
+VALOR PRODUTOS 77,80
+TOTAL R$ 77,80
+PAGAMENTO (Dinheiro) 77,80
+Consulte pela Chave de Acesso em
+https://www.exemplo.fazenda.gov.br/nfce/consulta
+CHAVE DE ACESSO
+3525 0111 2223 3300 0181 6500 1000 0001 2311 2345 6785
+CONSUMIDOR CPF: 111.444.777-35
+NFC-e número 123
+Série 1
+Emissão 15/01/2025 10:30
+Protocolo de autorização: 135250000000001 15/01/2025 10:31:00
+Tributos aproximados conforme Lei 12.741/2012: vide XML autorizado
+open_notas_br — o XML autorizado prevalece sobre este cupom

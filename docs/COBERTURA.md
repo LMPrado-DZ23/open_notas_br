@@ -45,8 +45,8 @@ Não é teste unitário: é o caminho completo (tenant → config → certificad
 | Implementação | `IMPLEMENTATION_PENDING` | 1 |
 | Implementação | `NOT_STARTED` | 118 |
 | Validação | `HOMOLOGATED` | 6 |
-| Validação | `TESTED_INTEGRATION` | 30 |
-| Validação | `TESTED_LOCAL` | 38 |
+| Validação | `TESTED_INTEGRATION` | 34 |
+| Validação | `TESTED_LOCAL` | 34 |
 | Validação | `NONE` | 130 |
 
 Fonte: [`docs/MATRIZ-CAPACIDADES.md`](MATRIZ-CAPACIDADES.md) (gerada por `scripts/gerar_matriz.py`).

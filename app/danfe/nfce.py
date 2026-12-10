@@ -21,9 +21,18 @@ from io import BytesIO
 
 from reportlab.lib import colors
 from reportlab.lib.units import mm
-from reportlab.lib.utils import ImageReader
+from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
 
+from app.danfe.comum import (
+    avisos_sem_valor_fiscal,
+    chave_em_blocos,
+    data_hora_completa,
+    desenhar_avisos,
+    em_contingencia_offline,
+    protocolo_com_data,
+    qr_para_imagem,
+)
 from notasbr.xml_util import local, parse_seguro, texto
 
 LARGURA_BOBINA = 80 * mm
@@ -48,18 +57,29 @@ class DadosCupom:
     chave: str = ""
     emissao: str = ""
     protocolo: str = ""
+    status: str = ""
+    data_autorizacao: str = ""
     ambiente: str = ""
+    tipo_emissao: str = ""
     emitente_nome: str = ""
     emitente_documento: str = ""
     emitente_endereco: str = ""
     consumidor_documento: str = ""
+    consumidor_identificacao: str = ""
+    consumidor_nome: str = ""
+    consumidor_endereco: str = ""
     itens: list[ItemCupom] = field(default_factory=list)
     valor_produtos: str = ""
+    valor_acrescimos: str = ""
     valor_desconto: str = ""
     valor_total: str = ""
     forma_pagamento: str = ""
     valor_pago: str = ""
+    pagamentos: list[tuple[str, str]] = field(default_factory=list)
+    troco: str = ""
     qr_code: str = ""
+    url_consulta: str = ""
+    informacoes_fisco: str = ""
     informacoes_adicionais: str = ""
     ausentes: list[str] = field(default_factory=list)
 
@@ -146,6 +166,50 @@ def _procurar_qr_code(raiz) -> str:
     return ""
 
 
+def _identificacao_do_consumidor(raiz) -> str:
+    """Texto da divisão VI do DANFE NFC-e (manual 6.0, item 3.1.6), em caixa alta."""
+    cnpj = _procurar(raiz, "NFe/infNFe/dest/CNPJ")
+    cpf = _procurar(raiz, "NFe/infNFe/dest/CPF")
+    estrangeiro = _procurar(raiz, "NFe/infNFe/dest/idEstrangeiro")
+    if cnpj:
+        return f"CONSUMIDOR CNPJ: {_documento(cnpj)}"
+    if cpf:
+        return f"CONSUMIDOR CPF: {_documento(cpf)}"
+    if estrangeiro:
+        return f"CONSUMIDOR Id. Estrangeiro: {estrangeiro}"
+    return "CONSUMIDOR NÃO IDENTIFICADO"
+
+
+def _acrescimos(raiz) -> str:
+    """Frete, seguro e outras despesas somados (manual 6.0, item 3.1.3); vazio quando não há."""
+    total = Decimal(0)
+    for campo in ("vFrete", "vSeg", "vOutro"):
+        try:
+            total += Decimal(_procurar(raiz, f"NFe/infNFe/total/ICMSTot/{campo}") or "0")
+        except InvalidOperation:
+            continue
+    return _moeda(str(total)) if total > 0 else ""
+
+
+def _pagamentos(raiz) -> list[tuple[str, str]]:
+    """Todas as formas de pagamento (`detPag`), cada uma com o seu valor pago."""
+    formas = []
+    for elemento in raiz.iter():
+        if local(elemento.tag) != "detPag":
+            continue
+        tpag = _procurar(elemento, "tPag")
+        formas.append((FORMAS_PAGAMENTO.get(tpag, tpag), _moeda(_procurar(elemento, "vPag"))))
+    return formas
+
+
+def _endereco_do_consumidor(raiz) -> str:
+    partes = [
+        _procurar(raiz, f"NFe/infNFe/dest/enderDest/{campo}")
+        for campo in ("xLgr", "nro", "xBairro", "xMun", "UF")
+    ]
+    return ", ".join(filter(None, partes))
+
+
 def extrair_cupom(xml: bytes | str) -> DadosCupom:
     """Extrai os campos do cupom a partir do XML autorizado da NFC-e."""
     dados = xml.encode("utf-8") if isinstance(xml, str) else xml
@@ -165,7 +229,10 @@ def extrair_cupom(xml: bytes | str) -> DadosCupom:
         chave=chave,
         emissao=_data(_procurar(raiz, "NFe/infNFe/ide/dhEmi")),
         protocolo=_procurar(raiz, "protNFe/infProt/nProt"),
+        status=_procurar(raiz, "protNFe/infProt/cStat"),
+        data_autorizacao=data_hora_completa(_procurar(raiz, "protNFe/infProt/dhRecbto")),
         ambiente=_procurar(raiz, "NFe/infNFe/ide/tpAmb"),
+        tipo_emissao=_procurar(raiz, "NFe/infNFe/ide/tpEmis"),
         emitente_nome=_procurar(raiz, "NFe/infNFe/emit/xNome"),
         emitente_documento=_documento(
             _procurar(raiz, "NFe/infNFe/emit/CNPJ") or _procurar(raiz, "NFe/infNFe/emit/CPF")
@@ -174,12 +241,20 @@ def extrair_cupom(xml: bytes | str) -> DadosCupom:
         consumidor_documento=_documento(
             _procurar(raiz, "NFe/infNFe/dest/CNPJ") or _procurar(raiz, "NFe/infNFe/dest/CPF")
         ),
+        consumidor_identificacao=_identificacao_do_consumidor(raiz),
+        consumidor_nome=_procurar(raiz, "NFe/infNFe/dest/xNome"),
+        consumidor_endereco=_endereco_do_consumidor(raiz),
         valor_produtos=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vProd")),
+        valor_acrescimos=_acrescimos(raiz),
         valor_desconto=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vDesc")),
         valor_total=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vNF")),
         forma_pagamento=FORMAS_PAGAMENTO.get(tpag, tpag),
         valor_pago=_moeda(_procurar(raiz, "NFe/infNFe/pag/detPag/vPag")),
+        pagamentos=_pagamentos(raiz),
+        troco=_moeda(_procurar(raiz, "NFe/infNFe/pag/vTroco")),
         qr_code=_procurar_qr_code(raiz),
+        url_consulta=_procurar(raiz, "NFe/infNFeSupl/urlChave", "infNFeSupl/urlChave"),
+        informacoes_fisco=_procurar(raiz, "NFe/infNFe/infAdic/infAdFisco"),
         informacoes_adicionais=_procurar(raiz, "NFe/infNFe/infAdic/infCpl"),
     )
 
@@ -206,28 +281,16 @@ def extrair_cupom(xml: bytes | str) -> DadosCupom:
     return cupom
 
 
-def _qr_para_imagem(conteudo: str) -> ImageReader | None:
-    """QR Code em PNG na memória, ou None se não houver conteúdo."""
-    if not conteudo:
-        return None
-    try:
-        import segno
-    except ImportError:  # pragma: no cover - dependência declarada no pyproject
-        return None
-    buffer = BytesIO()
-    segno.make(conteudo, error="m").save(buffer, kind="png", scale=3, border=1)
-    buffer.seek(0)
-    return ImageReader(buffer)
-
-
-def gerar_cupom(dados: DadosCupom) -> bytes:
-    """Gera o cupom em PDF, largura de bobina de 80 mm."""
+def _desenhar_cupom(pdf: canvas.Canvas, dados: DadosCupom, altura: float) -> float:
+    """Desenha o cupom de cima para baixo e devolve o `y` final (para medir a altura exata)."""
     largura = LARGURA_BOBINA
-    linhas_estimadas = 40 + 4 * len(dados.itens)
-    altura = max(120 * mm, linhas_estimadas * 3.6 * mm)
-
-    buffer = BytesIO()
-    pdf = canvas.Canvas(buffer, pagesize=(largura, altura))
+    avisos = avisos_sem_valor_fiscal(
+        "nfce",
+        dados.ambiente,
+        dados.protocolo,
+        tipo_emissao=dados.tipo_emissao,
+        status=dados.status,
+    )
     pdf.setTitle(f"NFC-e {dados.numero}")
     y = altura - MARGEM
 
@@ -239,11 +302,13 @@ def gerar_cupom(dados: DadosCupom) -> bytes:
         y -= tamanho * 0.55 * mm
 
     def linha(texto_: str, tamanho: float = 6.6) -> None:
+        """Linha à esquerda; o texto que não cabe na bobina quebra, nunca é cortado."""
         nonlocal y
         pdf.setFont("Helvetica", tamanho)
         pdf.setFillColor(ESCURO)
-        pdf.drawString(MARGEM, y, texto_[:92])
-        y -= tamanho * 0.55 * mm
+        for parte in simpleSplit(texto_, "Helvetica", tamanho, largura - 2 * MARGEM) or [""]:
+            pdf.drawString(MARGEM, y, parte)
+            y -= tamanho * 0.55 * mm
 
     def par(esquerda: str, direita: str, tamanho: float = 6.6) -> None:
         nonlocal y
@@ -261,6 +326,18 @@ def gerar_cupom(dados: DadosCupom) -> bytes:
         pdf.setDash()
         y -= 3 * mm
 
+    def avisar(linhas: list[str]) -> None:
+        nonlocal y
+        y = desenhar_avisos(
+            pdf,
+            linhas,
+            x_inicio=MARGEM,
+            x_fim=largura - MARGEM,
+            y=y - 1 * mm,
+            tamanho_maximo=8,
+            entrelinha=3.5 * mm,
+        )
+
     centralizado("DANFE NFC-e", 9, negrito=True)
     centralizado("Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica", 5.6)
     y -= 2 * mm
@@ -269,6 +346,9 @@ def gerar_cupom(dados: DadosCupom) -> bytes:
     centralizado(f"CNPJ {dados.emitente_documento}", 6)
     if dados.emitente_endereco:
         centralizado(dados.emitente_endereco, 5.6)
+    # Homologação, documento sem protocolo, contingência ou uso não autorizado: logo abaixo do
+    # cabeçalho (divisão I).
+    avisar(avisos)
     separador()
 
     for item in dados.itens:
@@ -280,20 +360,37 @@ def gerar_cupom(dados: DadosCupom) -> bytes:
         )
     separador()
 
+    par("Qtde. total de itens", str(len(dados.itens)))
     par("VALOR PRODUTOS", dados.valor_produtos or "—")
+    if dados.valor_acrescimos:
+        par("ACRÉSCIMOS (frete, seguro, outras desp.)", dados.valor_acrescimos)
     if dados.valor_desconto and dados.valor_desconto not in ("0,00", ""):
         par("DESCONTO", dados.valor_desconto)
+    if dados.valor_acrescimos or dados.valor_desconto not in ("0,00", ""):
+        par("VALOR A PAGAR R$", dados.valor_total)
     pdf.setFont("Helvetica-Bold", 9)
     pdf.setFillColor(ESCURO)
     pdf.drawString(MARGEM, y, "TOTAL")
     pdf.drawRightString(largura - MARGEM, y, f"R$ {dados.valor_total}")
     y -= 6 * mm
 
-    if dados.forma_pagamento:
-        par(f"PAGAMENTO ({dados.forma_pagamento})", dados.valor_pago or dados.valor_total)
+    for forma, valor in dados.pagamentos or [(dados.forma_pagamento, dados.valor_pago)]:
+        if forma:
+            par(f"PAGAMENTO ({forma})", valor or dados.valor_total)
+    if dados.troco:
+        par("TROCO", dados.troco)
     separador()
 
-    qr = _qr_para_imagem(dados.qr_code)
+    # Divisão IV: consulta pela chave de acesso; a URL é a do XML (`infNFeSupl/urlChave`).
+    centralizado("Consulte pela Chave de Acesso em", 5.6)
+    linha(dados.url_consulta or "endereço de consulta não informado no XML autorizado", 5.6)
+    centralizado("CHAVE DE ACESSO", 5.6)
+    # Onze blocos de quatro dígitos, uma linha só (manual 6.0, 3.1.4).
+    centralizado(chave_em_blocos(dados.chave), 5.6)
+    separador()
+
+    # Divisão V: QR Code, gerado do conteúdo exato de `infNFeSupl/qrCode`.
+    qr = qr_para_imagem(dados.qr_code)
     if qr is not None:
         tamanho_qr = 26 * mm
         pdf.drawImage(
@@ -307,23 +404,35 @@ def gerar_cupom(dados: DadosCupom) -> bytes:
         y -= tamanho_qr + 3 * mm
     else:
         centralizado("QR Code não presente no XML autorizado", 6, negrito=True)
-        centralizado("consulte pelo endereço da SEFAZ e pela chave abaixo", 5.6)
+        centralizado("consulte pelo endereço da SEFAZ e pela chave acima", 5.6)
         y -= 1 * mm
 
+    # Divisão VI: consumidor (item 3.1.6); nome e endereço entram quando o XML os traz.
+    linha(dados.consumidor_identificacao, 6.6)
+    if dados.consumidor_nome:
+        linha(dados.consumidor_nome, 6.2)
+    if dados.consumidor_endereco:
+        linha(dados.consumidor_endereco, 6.2)
+    y -= 1 * mm
+
+    # Divisão VII: identificação e protocolo de autorização (item 3.1.7).
     par("NFC-e número", dados.numero or "—")
     par("Série", dados.serie or "—")
     par("Emissão", dados.emissao or "—")
-    if dados.consumidor_documento:
-        par("Consumidor", dados.consumidor_documento)
+    if em_contingencia_offline("nfce", dados.tipo_emissao, dados.protocolo):
+        # Em contingência a mensagem se repete abaixo da identificação e o protocolo some.
+        avisar(avisos[-2:])
+    if dados.protocolo:
+        linha(
+            "Protocolo de autorização: "
+            + protocolo_com_data(dados.protocolo, dados.data_autorizacao)
+        )
     y -= 1 * mm
 
-    centralizado("CHAVE DE ACESSO", 5.6)
-    # Chave em blocos de 4 para leitura por digitação.
-    for inicio in range(0, len(dados.chave), 24):
-        centralizado(dados.chave[inicio : inicio + 24], 5.8)
-    if dados.protocolo:
-        par("Protocolo", dados.protocolo)
-    y -= 1 * mm
+    # Divisão VIII: área de mensagem fiscal (`infAdFisco`).
+    if dados.informacoes_fisco:
+        separador()
+        linha(dados.informacoes_fisco, 5.6)
 
     if dados.informacoes_adicionais:
         separador()
@@ -334,7 +443,23 @@ def gerar_cupom(dados: DadosCupom) -> bytes:
     centralizado("open_notas_br — o XML autorizado prevalece sobre este cupom", 5)
     if dados.ausentes:
         centralizado(f"Campos ausentes no XML: {', '.join(dados.ausentes)}", 4.6)
+    return y
 
+
+def gerar_cupom(dados: DadosCupom) -> bytes:
+    """Gera o cupom em PDF, largura de bobina de 80 mm e altura exata do conteúdo.
+
+    A altura só se conhece depois de desenhar: a primeira passada, numa folha altíssima, mede; a
+    segunda desenha na altura medida.
+    """
+    folha_de_medida = 5000 * mm
+    y_final = _desenhar_cupom(
+        canvas.Canvas(BytesIO(), pagesize=(LARGURA_BOBINA, folha_de_medida)), dados, folha_de_medida
+    )
+    altura = max(120 * mm, folha_de_medida - y_final + MARGEM)
+    buffer = BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=(LARGURA_BOBINA, altura))
+    _desenhar_cupom(pdf, dados, altura)
     pdf.showPage()
     pdf.save()
     return buffer.getvalue()
