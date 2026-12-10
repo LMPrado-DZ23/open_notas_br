@@ -136,6 +136,28 @@ CASOS: dict[str, Caso] = {
         "cte",
         json={"correcoes": [{"grupo": "ide", "campo": "natOp", "valor": "PRESTACAO DE SERVICO"}]},
     ),
+    # MDF-e: eventos de escrita também precisam provar que outro tenant não alcança a chave.
+    "POST /v1/transportes/mdfe/{chave}/cancelar": Caso(
+        "mdfe", json={"justificativa": _JUSTIFICATIVA}
+    ),
+    "POST /v1/transportes/mdfe/{chave}/encerrar": Caso("mdfe", json={"municipio_ibge": "5200258"}),
+    "POST /v1/transportes/mdfe/{chave}/condutores": Caso(
+        "mdfe", json={"nome": "Motorista de Teste", "cpf": "12345678901"}
+    ),
+    "POST /v1/transportes/mdfe/{chave}/dfe": Caso(
+        "mdfe",
+        json={
+            "municipio_carregamento_ibge": "5200258",
+            "municipio_carregamento": "Aguas Lindas de Goias",
+            "documentos": [
+                {
+                    "municipio_descarga_ibge": "5200258",
+                    "municipio_descarga": "Aguas Lindas de Goias",
+                    "chave_nfe": _chave("55", 81),
+                }
+            ],
+        },
+    ),
     "GET /v1/transportes/consulta": Caso(
         "cte",
         espera_404=False,
@@ -268,13 +290,24 @@ async def cenario(cliente, app_teste, sessao_db):
     assert credencial.status_code == 201, credencial.text
 
     tenant_a = uuid.UUID(a["tenant"]["id"])
-    chave_nfe, chave_nfce, chave_cte = _chave("55", 1), _chave("65", 2), _chave("57", 3)
+    chave_nfe, chave_nfce, chave_cte, chave_mdfe = (
+        _chave("55", 1),
+        _chave("65", 2),
+        _chave("57", 3),
+        _chave("58", 4),
+    )
     nfce = _documento(tenant_a, TipoDocumento.NFCE, chave_nfce)
+    mdfe = _documento(tenant_a, TipoDocumento.MDFE, chave_mdfe)
+    mdfe.xml_assinado = (
+        '<MDFe xmlns="http://www.portalfiscal.inf.br/mdfe"><infMDFe><emit>'
+        f"<CNPJ>{CNPJ}</CNPJ></emit></infMDFe></MDFe>"
+    )
     sessao_db.add_all(
         [
             _documento(tenant_a, TipoDocumento.NFE, chave_nfe),
             nfce,
             _documento(tenant_a, TipoDocumento.CTE, chave_cte),
+            mdfe,
         ]
     )
     await sessao_db.flush()
@@ -325,6 +358,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "nfe": (chave_nfe, _chave("55", 91)),
             "nfce": (chave_nfce, _chave("65", 92)),
             "cte": (chave_cte, _chave("57", 93)),
+            "mdfe": (chave_mdfe, _chave("58", 94)),
             "recibo": ("521234567890123", "529999999999999"),
         },
     }
