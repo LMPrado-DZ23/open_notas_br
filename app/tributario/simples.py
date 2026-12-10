@@ -6,24 +6,31 @@ A fórmula é a do **art. 18 §1º-A da LC 123**:
 
     aliquota efetiva = (RBT12 x aliquota nominal - valor a deduzir) / RBT12
 
-Onde `RBT12` é a receita bruta acumulada dos 12 meses anteriores. O que este módulo **não** faz:
+`RBT12` e `valor a deduzir` estão em **reais**; a alíquota nominal da tabela está em **percentual** (`7.30`
+significa 7,30%). Por isso a conta usa `aliquota nominal / 100` antes de subtrair reais de reais. A versão
+anterior deste módulo multiplicava a RBT12 pelo percentual cru e subtraía a dedução em reais: no Anexo I,
+faixa 2, RBT12 300.000, devolvia 7,2802% em vez de **5,32%**.
+
+O que este módulo **não** faz:
 
 - não escolhe o anexo (I a V) no lugar do contribuinte: anexo depende da atividade, e atividade é fato, não
   dedução. Quem chama informa;
-- não valida se a empresa pode optar pelo Simples (isso depende de débitos, atividade e parcelas do objeto
-  social — regra da LC 123 arts. 16-17, não implementada);
-- não aplica a partilha por tributo (percentuais não extraídos, de propósito: sem eles não há repartição).
+- não valida se a empresa pode optar pelo Simples (LC 123 arts. 16-17, não implementado);
+- não reparte o valor por tributo nem confere vigência: isso é `app.tributario.simples_previa`.
 
-Além do teto do anexo (R$ 4.800.000,00), a LC 123 manda tratar o excesso com as regras dos §§1º-A a 1º-B do
-art. 18 — fora do Simples quando passa de 20%. Este módulo devolve `ExcedeTeto` em vez de calcular: a regra do
-excesso não foi implementada ainda, e inventá-la seria pior.
+Acima do teto do anexo (R$ 4.800.000,00) devolve `ExcedeTeto` em vez de calcular: o tratamento do excesso
+não foi implementado, e inventá-lo seria pior.
+
+Erros têm `codigo` estável (o que o cliente compara) e, quando a recusa é por falta de regra, `fonte_faltante`.
 """
 
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 from typing import Final
@@ -32,15 +39,46 @@ RAIZ = Path(__file__).resolve().parent.parent.parent
 ARQUIVO: Final = RAIZ / "sources" / "oficiais" / "lc123" / "simples-anexos-I-a-V.json"
 CENTAVO: Final = Decimal("0.01")
 PERCENTUAL: Final = Decimal("100")
+#: Casas da alíquota efetiva **exibida** (percentual). O valor devido não usa a exibida: usa a fração exata.
+CASAS_EXIBICAO: Final = Decimal("0.0001")
+#: Limite técnico de magnitude para valores em reais (não é regra fiscal; ver `dinheiro_de`).
+LIMITE_TECNICO: Final = Decimal("1E+15")
 ANEXOS: Final = ("I", "II", "III", "IV", "V")
 
 
-class SimplesInvalido(ValueError):
+class ErroSimples(ValueError):
+    """Base dos erros do Simples: mensagem legível, `codigo` estável e, se houver, a fonte que falta."""
+
+    codigo_padrao = "SIMPLES_ENTRADA_INVALIDA"
+
+    def __init__(
+        self, mensagem: str, *, codigo: str | None = None, fonte_faltante: str | None = None
+    ) -> None:
+        super().__init__(mensagem)
+        self.codigo = codigo or self.codigo_padrao
+        self.fonte_faltante = fonte_faltante
+
+
+class SimplesInvalido(ErroSimples):
     """Entrada fora do que a lei define: anexo inexistente, receita negativa, texto no lugar de número."""
 
 
-class ExcedeTeto(SimplesInvalido):
+class NaoSuportado(ErroSimples):
+    """A combinação existe na lei, mas a regra não tem fonte extraída e testada: recusa, nunca zero."""
+
+    codigo_padrao = "SIMPLES_NAO_SUPORTADO"
+
+
+class ExcedeTeto(NaoSuportado):
     """RBT12 acima do teto do anexo: o tratamento do excesso (art. 18 §§1º-A a 1º-B) não está implementado."""
+
+    codigo_padrao = "SIMPLES_ACIMA_DO_TETO"
+
+
+class SemTabelaVigente(ErroSimples):
+    """Competência fora da janela de vigência das tabelas carregadas."""
+
+    codigo_padrao = "SIMPLES_COMPETENCIA_SEM_TABELA"
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +88,7 @@ class Faixa:
     ate: Decimal
     aliquota_nominal: Decimal
     valor_a_deduzir: Decimal
+    texto_original: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +102,7 @@ class ResultadoSimples:
     valor_a_deduzir: Decimal
     aliquota_efetiva: Decimal
     fonte: str = "LC 123/2006, art. 18 §1º-A e Anexos I a V"
-    formula: str = "(RBT12 x aliquota nominal - valor a deduzir) / RBT12"
+    formula: str = "(RBT12 x aliquota nominal / 100 - valor a deduzir) / RBT12 x 100"
 
 
 @lru_cache(maxsize=1)
@@ -78,6 +117,7 @@ def _anexos() -> dict[str, tuple[Faixa, ...]]:
                 ate=Decimal(item["receita_bruta_12m_ate"]),
                 aliquota_nominal=Decimal(item["aliquota_nominal_percentual"]),
                 valor_a_deduzir=Decimal(item["valor_a_deduzir"]),
+                texto_original=tuple(item["texto_original"]),
             )
             for item in dados["faixas"]
         )
@@ -93,10 +133,14 @@ def faixas(anexo: str) -> tuple[Faixa, ...]:
     try:
         return _anexos()[anexo.upper()]
     except KeyError:
-        raise SimplesInvalido(f"anexo inexistente: {anexo!r} (temos {list(ANEXOS)})") from None
+        raise SimplesInvalido(
+            f"anexo inexistente: {anexo!r} (temos {list(ANEXOS)})",
+            codigo="SIMPLES_ANEXO_INEXISTENTE",
+        ) from None
 
 
-def _decimal(valor: Decimal | str | int, *, rotulo: str) -> Decimal:
+def decimal_de(valor: Decimal | str | int, *, rotulo: str) -> Decimal:
+    """Converte a entrada em `Decimal` finito. Float é recusado: dinheiro não passa por binário."""
     if isinstance(valor, bool):
         raise SimplesInvalido(f"{rotulo} não aceita booleano")
     if isinstance(valor, Decimal):
@@ -104,7 +148,7 @@ def _decimal(valor: Decimal | str | int, *, rotulo: str) -> Decimal:
     elif isinstance(valor, int | str):
         try:
             convertido = Decimal(str(valor).replace(",", "."))
-        except Exception as exc:
+        except InvalidOperation as exc:
             raise SimplesInvalido(f"{rotulo} não é número: {valor!r}") from exc
     else:
         raise SimplesInvalido(f"{rotulo} precisa ser Decimal, int ou str")
@@ -113,9 +157,25 @@ def _decimal(valor: Decimal | str | int, *, rotulo: str) -> Decimal:
     return convertido
 
 
+def dinheiro_de(valor: Decimal | str | int, *, rotulo: str) -> Decimal:
+    """Valor em reais: `Decimal` finito, abaixo do limite técnico e sem fração de centavo.
+
+    O limite não é regra fiscal: acima dele as contas em `Decimal` (28 dígitos) deixariam de ser exatas e
+    `quantize` estouraria `InvalidOperation` (o pedido virava 500). Recusar é melhor que arredondar calado.
+    """
+    convertido = decimal_de(valor, rotulo=rotulo)
+    if abs(convertido) >= LIMITE_TECNICO:
+        raise SimplesInvalido(
+            f"{rotulo} fora do limite técnico (menor que {LIMITE_TECNICO:,.0f} em módulo): {valor!r}"
+        )
+    if convertido != convertido.quantize(CENTAVO):
+        raise SimplesInvalido(f"{rotulo} tem fração de centavo: {valor!r}")
+    return convertido
+
+
 def faixa_de(anexo: str, rbt12: Decimal | str | int) -> Faixa:
     """Faixa em que a receita cai. Teto do anexo gera `ExcedeTeto` (tratamento do excesso não implementado)."""
-    receita = _decimal(rbt12, rotulo="RBT12")
+    receita = dinheiro_de(rbt12, rotulo="RBT12")
     if receita < 0:
         raise SimplesInvalido(f"RBT12 não pode ser negativa: {receita}")
     tabela = faixas(anexo)
@@ -124,22 +184,56 @@ def faixa_de(anexo: str, rbt12: Decimal | str | int) -> Faixa:
             return faixa
     ultima = tabela[-1]
     raise ExcedeTeto(
-        f"RBT12 {receita} acima do teto do anexo {anexo.upper()} ({ultima.ate}); o tratamento do excesso "
-        "do art. 18 §§1º-A a 1º-B da LC 123 não está implementado"
+        f"não suportado: RBT12 {receita} acima do teto do anexo {anexo.upper()} ({ultima.ate}); o "
+        "tratamento do excesso do art. 18 §§1º-A a 1º-B da LC 123 não está implementado",
+        fonte_faltante="LC 123/2006, art. 18 §§1º-A a 1º-B (excesso de receita): regra não extraída",
     )
+
+
+def aliquota_efetiva_fracao(faixa: Faixa, rbt12: Decimal) -> Fraction:
+    """A fórmula como **fração exata**, em percentual: `(RBT12 x nominal - 100 x dedução) / RBT12`.
+
+    Numerador e denominador ficam inteiros até o fim. Dividir antes, em `Decimal` de 28 dígitos, truncava a
+    taxa e derrubava o meio centavo: Anexo I, RBT12 203.730, mês 101.865 dava 4.466,14 em vez de 4.466,15.
+    """
+    if rbt12 == 0:
+        # Sem receita não há denominador: alíquota efetiva indefinida, e devolver 0 esconderia a divisão.
+        raise SimplesInvalido("RBT12 zero: a alíquota efetiva é indefinida (divisão por zero)")
+    receita = Fraction(rbt12)
+    return (
+        receita * Fraction(faixa.aliquota_nominal) - 100 * Fraction(faixa.valor_a_deduzir)
+    ) / receita
+
+
+def decimal_da_fracao(valor: Fraction) -> Decimal:
+    """Representação `Decimal` da fração, **só para exibir** (28 dígitos); nenhuma conta usa este valor."""
+    return Decimal(valor.numerator) / Decimal(valor.denominator)
+
+
+def arredondar(valor: Fraction, casas: int) -> Decimal:
+    """`ROUND_HALF_UP` direto sobre a fração exata, sem passar por divisão de 28 dígitos.
+
+    Só recebe valor não negativo (receita e alíquota efetiva validadas antes), por isso `floor(x + 1/2)`.
+    """
+    escala = 10**casas
+    return Decimal(math.floor(valor * escala + Fraction(1, 2))).scaleb(-casas)
+
+
+def arredondar_centavo(valor: Fraction) -> Decimal:
+    """O único arredondamento do dinheiro: ao centavo, metade para cima."""
+    return arredondar(valor, 2)
+
+
+def efetiva_exibida(valor: Fraction) -> Decimal:
+    """Alíquota efetiva com 4 casas, metade para cima: só exibição."""
+    return arredondar(valor, 4)
 
 
 def aliquota_efetiva(anexo: str, rbt12: Decimal | str | int) -> ResultadoSimples:
-    """Aplica a fórmula do art. 18 §1º-A e devolve a memória (percentual com 4 casas, como a lei usa)."""
-    receita = _decimal(rbt12, rotulo="RBT12")
+    """Aplica a fórmula do art. 18 §1º-A e devolve a memória (percentual exibido com 4 casas)."""
+    receita = dinheiro_de(rbt12, rotulo="RBT12")
     faixa = faixa_de(anexo, receita)
-    if receita == 0:
-        # Sem receita não há denominador: alíquota efetiva indefinida, e devolver 0 esconderia a divisão.
-        raise SimplesInvalido("RBT12 zero: a alíquota efetiva é indefinida (divisão por zero)")
-
-    efetiva = ((receita * faixa.aliquota_nominal - faixa.valor_a_deduzir) / receita).quantize(
-        Decimal("0.0001"), rounding=ROUND_HALF_UP
-    )
+    efetiva = efetiva_exibida(aliquota_efetiva_fracao(faixa, receita))
     return ResultadoSimples(
         anexo=anexo.upper(),
         rbt12=receita,
@@ -150,29 +244,45 @@ def aliquota_efetiva(anexo: str, rbt12: Decimal | str | int) -> ResultadoSimples
     )
 
 
+def valor_devido_exato(faixa: Faixa, rbt12: Decimal, receita_mes: Decimal) -> Decimal:
+    """`receita do mes x aliquota efetiva / 100` em fração exata; um único arredondamento, no centavo."""
+    return arredondar_centavo(Fraction(receita_mes) * aliquota_efetiva_fracao(faixa, rbt12) / 100)
+
+
 def valor_devido(
     anexo: str, rbt12: Decimal | str | int, receita_mes: Decimal | str | int
 ) -> Decimal:
-    """Tributo do mês: `receita do mes x aliquota efetiva`, em reais com 2 casas."""
-    mensal = _decimal(receita_mes, rotulo="receita do mês")
+    """Tributo do mês em reais com 2 casas (ROUND_HALF_UP), sem arredondar a alíquota antes."""
+    mensal = dinheiro_de(receita_mes, rotulo="receita do mês")
     if mensal < 0:
         raise SimplesInvalido(f"receita do mês não pode ser negativa: {mensal}")
-    resultado = aliquota_efetiva(anexo, rbt12)
-    return (mensal * resultado.aliquota_efetiva / PERCENTUAL).quantize(
-        CENTAVO, rounding=ROUND_HALF_UP
-    )
+    receita = dinheiro_de(rbt12, rotulo="RBT12")
+    return valor_devido_exato(faixa_de(anexo, receita), receita, mensal)
 
 
 __all__ = [
     "ANEXOS",
+    "CASAS_EXIBICAO",
     "CENTAVO",
+    "LIMITE_TECNICO",
+    "ErroSimples",
     "ExcedeTeto",
     "Faixa",
+    "NaoSuportado",
     "ResultadoSimples",
+    "SemTabelaVigente",
     "SimplesInvalido",
     "aliquota_efetiva",
+    "aliquota_efetiva_fracao",
     "anexos",
+    "arredondar",
+    "arredondar_centavo",
+    "decimal_da_fracao",
+    "decimal_de",
+    "dinheiro_de",
+    "efetiva_exibida",
     "faixa_de",
     "faixas",
     "valor_devido",
+    "valor_devido_exato",
 ]

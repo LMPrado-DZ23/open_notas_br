@@ -360,6 +360,8 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `CANCELAMENTO_NFCE_CONFLITO` | 409 | já existe cancelamento NFC-e para a chave com justificativa diferente |
 | `COTA_EXCEDIDA` | 429 | cota de emissão do tenant excedida — `retryable: true`, respeitar `Retry-After` |
 | `LIMITADOR_INDISPONIVEL` | 503 | não foi possível contar a cota; política *fail-closed* — `retryable: true` |
+| `SIMPLES_NAO_SUPORTADO` | 422 | prévia do Simples sem regra extraída (teto, faixa sem percentual, ISS > 5%, fator R, sublimite, ST, monofásico); `motivo` e `fonte_faltante` no corpo |
+| `SIMPLES_SEM_TABELA_VIGENTE` | 422 | prévia do Simples para competência fora de [2018-01, 2027-01) |
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | contrato v2 (`/v2`): o tenant não tem produção habilitada para este modelo |
 | `AUTORIZADOR_TIMEOUT` | 504 | contrato v2 (`/v2`): o pedido saiu e o autorizador não respondeu: o documento pode ter sido processado |
 | `CAPACIDADE_INDISPONIVEL` | 409 | contrato v2 (`/v2`): o modelo tem esta capacidade na fonte oficial, mas o serviço ainda não a faz |

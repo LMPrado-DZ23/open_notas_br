@@ -490,7 +490,41 @@ fontes:
     conteudo: "5 anexos x 6 faixas: limite, aliquota nominal e valor a deduzir, com o texto original de cada celula"
     limitacao: >
       Derivado da LC 123 (hash acima). A 6a faixa NAO e continua nos cinco anexos, e o texto legal e assim -
-      nao e erro de extracao. A tabela de partilha (percentual por tributo) nao foi extraida.
+      nao e erro de extracao. A partilha esta em F-SIMPLES-PARTILHA-JSON.
+
+  - id: F-SIMPLES-PARTILHA-JSON
+    requisito: [REQ-11]
+    titulo: "Partilha dos Anexos I a V do Simples (percentual por tributo e faixa), extraida do texto legal"
+    arquivo: sources/oficiais/lc123/simples-partilha-anexos-I-a-V.json
+    bytes: 12216
+    sha256: e6c1ace0c43d85aed7c1f558a3d7132b374b323e617e9573c44af38ca7ae2e3c
+    data_acesso: "2026-12-04"
+    status_coleta: coletado
+    conteudo: >
+      5 anexos x 6 faixas: percentual de reparticao por tributo (IRPJ, CSLL, Cofins, PIS/Pasep, CPP, ICMS,
+      IPI, ISS), com o texto original de cada celula e a nota (*) do teto de 5% do ISS nos Anexos III e IV.
+      Extrator: sources/oficiais/lc123/extrai_partilha.py (aborta se a soma da faixa nao fechar 100,00).
+    limitacao: >
+      Derivado da LC 123 (F-LC123-2006, sha256 5f5869f4...). Celula com traco e null, nao zero (ICMS na
+      6a faixa do Anexo I e II; ISS na 6a faixa dos Anexos III, IV e V). A tabela de redistribuicao do ISS
+      acima de 5% (continuacao da nota (*) dos Anexos III e IV) NAO foi extraida: o motor recusa esse caso.
+
+  - id: F-SIMPLES-VIGENCIA-JSON
+    requisito: [REQ-11]
+    titulo: "Janela de vigencia por competencia das tabelas do Simples (inicio e fronteira da LC 214/2025)"
+    arquivo: sources/oficiais/lc123/simples-vigencia.json
+    bytes: 1459
+    sha256: 57648f3e34a1f904b81e8c005a27c9089589f047b546f37c0846a5738f56aeb3
+    data_acesso: "2026-12-10"
+    status_coleta: coletado
+    conteudo: >
+      Dado, nao codigo: inicio 2018-01-01 (cabecalho "Vigencia: 01/01/2018" dos Anexos na LC 123) e fim
+      exclusivo 2027-01-01 (LC 214/2025 art. 519 c/c art. 544, III: Anexos I a V passam a ter a redacao dos
+      Anexos XVIII a XXII). Mudar a fronteira e mudar este arquivo e o hash acima.
+    limitacao: >
+      Os Anexos XVIII a XXII da LC 214/2025 nao foram extraidos; competencia a partir de 2027-01 e recusada.
+      O arquivo da LC 214 no repositorio sofreu normalizacao de fim de linha (text=auto): o hash do manifesto
+      (2ed29dee...) e o do download, nao o dos bytes atuais do checkout.
   - id: F-INS-nfe-pl-010h-v1-03
     requisito: [REQ-2]
     titulo: "PL 010h v1.03 - NT 2026.006 v1.00, NT 2026.008 v1.01, NT 2026.005"

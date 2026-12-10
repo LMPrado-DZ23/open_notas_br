@@ -1,0 +1,21 @@
+{
+ "versao_regra": "LC123-LC155-2018",
+ "descricao": "Janela de competências em que os Anexos I a V deste diretório (alíquota, valor a deduzir e partilha) valem. Fora dela o cálculo recusa.",
+ "inicio": "2018-01-01",
+ "inicio_fonte": {
+  "documento": "LC 123/2006, cabeçalho de cada Anexo I a V (texto compilado do Planalto)",
+  "texto": "(Redação dada pela Lei Complementar nº 155, de 2016) ... (Vigência: 01/01/2018)",
+  "arquivo": "sources/oficiais/lc123/lcp123.htm",
+  "manifesto_id": "F-LC123-2006",
+  "sha256": "5f5869f49e5d62e7546e3f2e4165eb0af21cfb9b21785ab89cadb1f65742a21f"
+ },
+ "fim_exclusivo": "2027-01-01",
+ "fim_fonte": {
+  "documento": "LC 214/2025, art. 519 c/c art. 544, III (redação da LC 227/2026)",
+  "texto": "Art. 519. Os Anexos I a V da Lei Complementar nº 123 ... passam a vigorar com a redação dos Anexos XVIII a XXII desta Lei Complementar. / Art. 544 ... III - a partir de 1º de janeiro de 2027, em relação aos arts. ... 519 a 534 ...",
+  "arquivo": "sources/oficiais/insumos-2026-12-03/legislacao/lcp214-2025-IBS-CBS-IS.htm",
+  "manifesto_id": "F-INS-legislacao-lcp214-2025-ibs-cbs-is",
+  "sha256": "2ed29deeaa05a36d98b7f94990d57d3b333c8cd601f1b982ca25ca870e4147c4"
+ },
+ "aviso": "A partir de 2027-01 os Anexos XVIII a XXII da LC 214/2025 substituem estas tabelas e trazem IBS/CBS na partilha. Eles não foram extraídos: competência a partir de fim_exclusivo é recusada, nunca calculada com a tabela antiga."
+}
