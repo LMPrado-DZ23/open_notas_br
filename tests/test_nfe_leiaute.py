@@ -244,3 +244,9 @@ def test_atributo_conhecido_e_elemento_simples():
 def test_escolher_grupo_pelo_codigo_e_pelas_tags(codigo, tags, grupo):
     nome, _ = leiaute.escolher_grupo("det/imposto/ICMS", "CST", codigo, tags)
     assert nome == grupo
+
+
+def test_montar_sem_conferir_escreve_o_valor_fora_do_tipo_como_veio():
+    pai = etree.Element("raiz")
+    dest = leiaute.montar(pai, leiaute.elemento("dest"), {"CPF": "123", "xNome": "X"}, ns=NS)
+    assert dest.findtext(f"{NS}CPF") == "123"  # o XSD oficial recusa depois, não o montador

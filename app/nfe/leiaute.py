@@ -408,14 +408,17 @@ def _escrever(
             montar(pai, particula, ocorrencia, ns=ns)
             continue
         texto = formatar(ocorrencia, particula.simples or TEXTO_LIVRE)
-        assert texto is not None  # garantido por conferir()
-        etree.SubElement(pai, f"{ns}{particula.nome}").text = texto
+        # Sem `conferir()` antes (caminho do contrato v1), o valor fora do tipo vai como veio: quem recusa é
+        # a validação no XSD oficial, como antes deste montador existir.
+        etree.SubElement(pai, f"{ns}{particula.nome}").text = (
+            texto if texto is not None else str(ocorrencia)
+        )
 
 
 def montar(
     pai: etree._Element, alvo: Elemento, dados: Mapping[str, object], *, ns: str
 ) -> etree._Element:
-    """Escreve `alvo` sob `pai` com os filhos na ordem do XSD. Pressupõe `conferir()` sem divergência."""
+    """Escreve `alvo` sob `pai` com os filhos na ordem do XSD (rode `conferir()` antes para recusar cedo)."""
     no = etree.SubElement(pai, f"{ns}{alvo.nome}")
     for chave, valor in dados.items():
         if chave.startswith("@"):
