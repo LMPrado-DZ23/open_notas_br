@@ -32,7 +32,8 @@ from app.nfe.manifestacao import (
     montar_env_evento,
     montar_evento,
 )
-from app.nfe.transporte import ClienteSefaz, TransporteSOAP
+from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
+from app.nfe.validacao import ErroValidacaoNFe
 
 NS_EVENTO = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4"
 
@@ -110,7 +111,12 @@ async def manifestar(
         ns_servico=NS_EVENTO,
         elemento_dados="envEvento",
     )
-    retorno = interpretar_retorno(resposta.elemento)
+    try:
+        retorno = interpretar_retorno(resposta.elemento)
+    except ErroValidacaoNFe as exc:
+        # O autorizador respondeu fora do leiaute (raiz errada): como Body ausente no `ClienteSefaz`,
+        # é resposta inesperada — falha de transporte retentável, não erro interno. Nada foi gravado.
+        raise ErroTransporte(f"retorno fora do leiaute: {exc}") from exc
     desfecho = next((item for item in retorno.eventos if item.get("tipo_evento") == tipo), None)
     cstat = (desfecho or {}).get("cstat") or retorno.cstat_lote
     motivo = (desfecho or {}).get("motivo") or retorno.motivo_lote
