@@ -78,7 +78,7 @@ class EnderecoIn(BaseModel):
         )
 
 
-class EmitenteIn(BaseModel):
+class EmitenteOSIn(BaseModel):
     #: CNPJ numérico: a chave de acesso deste projeto é composta só de dígitos.
     cnpj: str = Field(pattern=r"^\d{14}$")
     ie: str = Field(pattern=r"^\d{2,14}$")
@@ -321,7 +321,7 @@ class CTeOSIn(BaseModel):
     #: 1 contribuinte ICMS, 2 contribuinte isento de inscrição, 9 não contribuinte.
     ind_ie_tomador: Literal["1", "2", "9"]
     formato_impressao: Literal["1", "2"] = "1"
-    emitente: EmitenteIn
+    emitente: EmitenteOSIn
     tomador: TomadorIn | None = None
     inicio: LocalIn | None = None
     fim: LocalIn | None = None
@@ -394,7 +394,7 @@ __all__ = [
     "CTeOSIn",
     "ComponenteIn",
     "DocumentoReferenciadoIn",
-    "EmitenteIn",
+    "EmitenteOSIn",
     "EnderecoIn",
     "FretamentoIn",
     "LocalIn",
