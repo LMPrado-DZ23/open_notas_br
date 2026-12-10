@@ -98,6 +98,9 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
     total_icms = Decimal("0")
     tributos_reforma: list[reforma.TributoReforma] = []
     total_desconto = Decimal("0")
+    total_bc_icms = Decimal("0")
+    total_pis = Decimal("0")
+    total_cofins = Decimal("0")
     for numero, item in enumerate(nota.itens, start=1):
         det = _sub(inf, "det", None)
         det.set("nItem", str(numero))
@@ -126,6 +129,15 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
         _ = tributos_reforma
 
         imposto = _sub(det, "imposto", None)
+        if item.tributos is not None:
+            # Contrato v2: grupos prontos, escritos como vieram (ONB-010). Base do ICMS entra no total.
+            _tributos_prontos(imposto, item.tributos)
+            total_bc_icms += item.tributos.icms_v_bc or Decimal("0")
+            # `valor_icms` do item v2 é zero (o valor vive em `tributos`): somar só o pronto.
+            total_icms += item.tributos.icms_v or Decimal("0")
+            total_pis += item.tributos.pis_v or Decimal("0")
+            total_cofins += item.tributos.cofins_v or Decimal("0")
+            continue
         icms = _sub(imposto, "ICMS", None)
         grupo = (
             f"ICMS{item.icms_situacao}"
@@ -156,7 +168,7 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
 
     total = _sub(inf, "total", None)
     icms_tot = _sub(total, "ICMSTot", None)
-    _sub(icms_tot, "vBC", _t(Decimal("0")))
+    _sub(icms_tot, "vBC", _t(total_bc_icms))
     _sub(icms_tot, "vICMS", _t(total_icms))
     _sub(icms_tot, "vICMSDeson", _t(Decimal("0")))
     _sub(icms_tot, "vFCP", _t(Decimal("0")))
@@ -171,8 +183,8 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
     _sub(icms_tot, "vII", _t(Decimal("0")))
     _sub(icms_tot, "vIPI", _t(Decimal("0")))
     _sub(icms_tot, "vIPIDevol", _t(Decimal("0")))
-    _sub(icms_tot, "vPIS", _t(Decimal("0")))
-    _sub(icms_tot, "vCOFINS", _t(Decimal("0")))
+    _sub(icms_tot, "vPIS", _t(total_pis))
+    _sub(icms_tot, "vCOFINS", _t(total_cofins))
     _sub(icms_tot, "vOutro", _t(nota.outras_despesas))
     # `vNF = vProd - vDesc + vFrete + vSeg + vOutro` (leiaute 4.00). Fechar diferente aqui faria a
     # SEFAZ rejeitar por total divergente — e o erro só apareceria depois do envio.
@@ -223,6 +235,82 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
         _sub(supl, "urlChave", nota.url_consulta)
 
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
+
+
+#: CST de PIS/COFINS por grupo do leiaute 4.00 (MOC 7.0, Anexo I: PISAliq, PISNT, PISOutr).
+CST_PIS_ALIQ = frozenset({"01", "02"})
+CST_PIS_NT = frozenset({"04", "05", "06", "07", "08", "09"})
+CST_PIS_OUTR = frozenset(
+    {
+        "49",
+        "50",
+        "51",
+        "52",
+        "53",
+        "54",
+        "55",
+        "56",
+        "60",
+        "61",
+        "62",
+        "63",
+        "64",
+        "65",
+        "66",
+        "67",
+        "70",
+        "71",
+        "72",
+        "73",
+        "74",
+        "75",
+        "98",
+        "99",
+    }
+)
+#: CST do ICMS que a P0 do contrato v2 monta; CSOSN idem. O resto é recusado antes, no pedido.
+CST_ICMS_SUPORTADOS = frozenset({"00", "20", "40", "41", "50"})
+CSOSN_SUPORTADOS = frozenset({"102", "103", "300", "400"})
+
+
+def _contribuicao(imposto: etree._Element, nome: str, cst: str, v_bc, p, v) -> None:
+    """PIS ou COFINS: o grupo sai do CST; nenhum valor é calculado aqui."""
+    raiz = _sub(imposto, nome, None)
+    if cst in CST_PIS_NT:
+        _sub(_sub(raiz, f"{nome}NT", None), "CST", cst)
+        return
+    grupo = _sub(raiz, f"{nome}Aliq" if cst in CST_PIS_ALIQ else f"{nome}Outr", None)
+    _sub(grupo, "CST", cst)
+    _sub(grupo, "vBC", _t(v_bc))
+    _sub(grupo, f"p{nome}", _t(p, 4))
+    _sub(grupo, f"v{nome}", _t(v))
+
+
+def _tributos_prontos(imposto: etree._Element, trib) -> None:
+    """ICMS, PIS e COFINS do contrato v2, na ordem do XSD (`ICMS`, `PIS`, `COFINS`)."""
+    icms = _sub(imposto, "ICMS", None)
+    if trib.icms_csosn is not None:
+        grupo = _sub(icms, "ICMSSN102", None)
+        _sub(grupo, "orig", trib.icms_orig)
+        _sub(grupo, "CSOSN", trib.icms_csosn)
+    elif trib.icms_cst in {"40", "41", "50"}:
+        grupo = _sub(icms, "ICMS40", None)
+        _sub(grupo, "orig", trib.icms_orig)
+        _sub(grupo, "CST", trib.icms_cst)
+    else:
+        grupo = _sub(icms, f"ICMS{trib.icms_cst}", None)
+        _sub(grupo, "orig", trib.icms_orig)
+        _sub(grupo, "CST", trib.icms_cst)
+        _sub(grupo, "modBC", trib.icms_mod_bc)
+        if trib.icms_cst == "20":
+            _sub(grupo, "pRedBC", _t(trib.icms_p_red_bc, 4))
+        _sub(grupo, "vBC", _t(trib.icms_v_bc))
+        _sub(grupo, "pICMS", _t(trib.icms_p, 4))
+        _sub(grupo, "vICMS", _t(trib.icms_v))
+    _contribuicao(imposto, "PIS", trib.pis_cst, trib.pis_v_bc, trib.pis_p, trib.pis_v)
+    _contribuicao(
+        imposto, "COFINS", trib.cofins_cst, trib.cofins_v_bc, trib.cofins_p, trib.cofins_v
+    )
 
 
 def _codigo(uf: str) -> str:

@@ -123,6 +123,7 @@ async def registrar(
     certificado,
     transporte: TransporteSOAP,
     quando: datetime | None = None,
+    tipo_documento: str = "nfe",
 ) -> ResultadoRegistro:
     """Registra o evento no autorizador e persiste a prova."""
     if tipo not in {TP_CANCELAMENTO, TP_CARTA_CORRECAO}:
@@ -133,7 +134,7 @@ async def registrar(
             select(FiscalDocument).where(
                 FiscalDocument.tenant_id == tenant_id,
                 FiscalDocument.chave == chave,
-                FiscalDocument.tipo_documento == "nfe",
+                FiscalDocument.tipo_documento == tipo_documento,
             )
         )
     ).scalar_one_or_none()

@@ -5919,6 +5919,60 @@
         }
       }
     },
+    "/v1/tributario/simples/previa": {
+      "post": {
+        "tags": [
+          "tributario"
+        ],
+        "summary": "Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes",
+        "operationId": "previa_simples_v1_tributario_simples_previa_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviaSimplesIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviaSimplesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO ou SIMPLES_SEM_TABELA_VIGENTE, com `motivo` e `fonte_faltante` no corpo"
+          }
+        }
+      }
+    },
     "/v1/tributario/calcular": {
       "post": {
         "tags": [
@@ -5951,7 +6005,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CalculoIn"
+                "$ref": "#/components/schemas/app__api__v1__tributario__CalculoIn"
               }
             }
           }
@@ -8306,6 +8360,606 @@
           }
         }
       }
+    },
+    "/v2/version": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Versão da API e do contrato",
+        "operationId": "versao_v2_v2_version_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Versao V2 V2 Version Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/capacidades": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "O que cada modelo faz no contrato v2",
+        "operationId": "capacidades_v2_capacidades_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Capacidades V2 Capacidades Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/documentos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Emite o documento: valida, monta, assina, valida no XSD e transmite",
+        "operationId": "emitir_documento_v2__modelo__documentos_post",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo, ou tentativa anterior não final"
+          },
+          "422": {
+            "description": "Pedido inválido, total ou tributo divergente"
+          },
+          "501": {
+            "description": "Modelo sem motor no contrato v2"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/documentos/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Estado do documento com prova, sem ir à autoridade",
+        "operationId": "consultar_documento_v2__modelo__documentos__referencia__get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/documentos/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "operationId": "reconsultar_documento_v2__modelo__documentos__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/documentos/{referencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML autorizado com o protocolo (nfeProc)",
+        "operationId": "xml_documento_v2__modelo__documentos__referencia__xml_get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem prova"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/documentos/{referencia}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Pede um evento (cancelamento, carta de correção) com prova",
+        "operationId": "pedir_evento_v2__modelo__documentos__referencia__eventos_post",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Linha do tempo de eventos com prova",
+        "operationId": "listar_eventos_v2__modelo__documentos__referencia__eventos_get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoV2Out"
+                  },
+                  "title": "Response Listar Eventos V2  Modelo  Documentos  Referencia  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do evento com o protocolo (procEventoNFe)",
+        "operationId": "xml_evento_v2__modelo__documentos__referencia__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8909,47 +9563,6 @@
         ],
         "title": "CTeTransmissaoIn"
       },
-      "CalculoIn": {
-        "properties": {
-          "tributo": {
-            "$ref": "#/components/schemas/Tributo"
-          },
-          "base": {
-            "anyOf": [
-              {
-                "type": "number",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Base",
-            "description": "base de cálculo, em reais"
-          },
-          "aliquota": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 100.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Aliquota",
-            "description": "alíquota em PERCENTUAL: 18 significa 18%"
-          }
-        },
-        "type": "object",
-        "required": [
-          "tributo",
-          "base",
-          "aliquota"
-        ],
-        "title": "CalculoIn"
-      },
       "CalculoOut": {
         "properties": {
           "tributo": {
@@ -9407,6 +10020,60 @@
           "codigos"
         ],
         "title": "CodigosOut"
+      },
+      "CofinsIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^\\d{2}$",
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbc Cents"
+          },
+          "pCOFINS_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pcofins Ppm"
+          },
+          "vCOFINS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vcofins Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST"
+        ],
+        "title": "CofinsIn"
       },
       "CondutorMDFeIn": {
         "properties": {
@@ -10099,6 +10766,129 @@
           "xml"
         ],
         "title": "DocumentoRecebidoOut"
+      },
+      "DocumentoV2Out": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "referencia": {
+            "type": "string",
+            "title": "Referencia"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado",
+            "description": "vocabulário da ONB-030"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "default": false
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "autoridade": {
+            "type": "string",
+            "enum": [
+              "sefaz",
+              "simulador"
+            ],
+            "title": "Autoridade"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "serie": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serie"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "prova": {
+            "$ref": "#/components/schemas/ProvaOut"
+          },
+          "rejeicao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejeicao",
+            "description": "cStat e xMotivo literais da autoridade"
+          },
+          "leiaute": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Leiaute"
+          },
+          "calculo": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Calculo"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia"
+          },
+          "sequencia_aviso": {
+            "type": "integer",
+            "title": "Sequencia Aviso"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "referencia",
+          "estado",
+          "ambiente",
+          "autoridade",
+          "prova",
+          "leiaute",
+          "calculo",
+          "sequencia_aviso"
+        ],
+        "title": "DocumentoV2Out"
       },
       "EmissaoDetalheOut": {
         "properties": {
@@ -11107,6 +11897,167 @@
         ],
         "title": "EventoRegistradoOut"
       },
+      "EventoV2In": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Tipo"
+          },
+          "idempotencia": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Idempotencia"
+          },
+          "dados": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Dados"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo",
+          "idempotencia"
+        ],
+        "title": "EventoV2In"
+      },
+      "EventoV2Out": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "title": "Tipo"
+          },
+          "idempotencia": {
+            "type": "string",
+            "title": "Idempotencia"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "registrado",
+              "rejeitado",
+              "situacao_incerta"
+            ],
+            "title": "Estado"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "default": false
+          },
+          "sequencia": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequencia"
+          },
+          "prova_evento": {
+            "$ref": "#/components/schemas/ProvaEventoOut"
+          },
+          "rejeicao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejeicao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tipo",
+          "idempotencia",
+          "estado",
+          "prova_evento"
+        ],
+        "title": "EventoV2Out"
+      },
+      "FaixaSimplesOut": {
+        "properties": {
+          "numero": {
+            "type": "integer",
+            "title": "Numero"
+          },
+          "de": {
+            "type": "string",
+            "title": "De"
+          },
+          "ate": {
+            "type": "string",
+            "title": "Ate"
+          },
+          "aliquota_nominal": {
+            "type": "string",
+            "title": "Aliquota Nominal",
+            "description": "percentual: 7.30 significa 7,30%"
+          },
+          "valor_a_deduzir": {
+            "type": "string",
+            "title": "Valor A Deduzir"
+          },
+          "texto_original": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Texto Original",
+            "description": "células da tabela como estão no texto legal"
+          }
+        },
+        "type": "object",
+        "required": [
+          "numero",
+          "de",
+          "ate",
+          "aliquota_nominal",
+          "valor_a_deduzir",
+          "texto_original"
+        ],
+        "title": "FaixaSimplesOut"
+      },
+      "FonteOut": {
+        "properties": {
+          "documento": {
+            "type": "string",
+            "title": "Documento"
+          },
+          "referencia": {
+            "type": "string",
+            "title": "Referencia"
+          },
+          "arquivo": {
+            "type": "string",
+            "title": "Arquivo"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documento",
+          "referencia",
+          "arquivo",
+          "sha256"
+        ],
+        "title": "FonteOut"
+      },
       "GuiaOut": {
         "properties": {
           "provedor": {
@@ -11218,6 +12169,109 @@
           "eventos"
         ],
         "title": "HistoricoRtcOut"
+      },
+      "IcmsIn": {
+        "properties": {
+          "orig": {
+            "type": "string",
+            "pattern": "^[0-8]$",
+            "title": "Orig"
+          },
+          "CST": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cst"
+          },
+          "CSOSN": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csosn"
+          },
+          "modBC": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-3]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modbc"
+          },
+          "vBC_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbc Cents"
+          },
+          "pRedBC_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Predbc Ppm"
+          },
+          "pICMS_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picms Ppm"
+          },
+          "vICMS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicms Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "orig"
+        ],
+        "title": "IcmsIn"
       },
       "IdentidadeOut": {
         "properties": {
@@ -11886,6 +12940,105 @@
         ],
         "title": "ItemSimuladoOut"
       },
+      "ItemV2In": {
+        "properties": {
+          "cProd": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Cprod"
+          },
+          "xProd": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Xprod"
+          },
+          "NCM": {
+            "type": "string",
+            "pattern": "^\\d{8}$",
+            "title": "Ncm"
+          },
+          "CFOP": {
+            "type": "string",
+            "pattern": "^\\d{4}$",
+            "title": "Cfop"
+          },
+          "uCom": {
+            "type": "string",
+            "maxLength": 6,
+            "minLength": 1,
+            "title": "Ucom"
+          },
+          "qCom_dec": {
+            "type": "string",
+            "pattern": "^\\d{1,11}(\\.\\d{1,4})?$",
+            "title": "Qcom Dec"
+          },
+          "vUnCom_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vuncom Cents"
+          },
+          "vUnCom_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,11}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vuncom Dec"
+          },
+          "vProd_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vprod Cents"
+          },
+          "vDesc_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vdesc Cents",
+            "default": 0
+          },
+          "ICMS": {
+            "$ref": "#/components/schemas/IcmsIn"
+          },
+          "PIS": {
+            "$ref": "#/components/schemas/PisIn"
+          },
+          "COFINS": {
+            "$ref": "#/components/schemas/CofinsIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cProd",
+          "xProd",
+          "NCM",
+          "CFOP",
+          "uCom",
+          "qCom_dec",
+          "vProd_cents",
+          "ICMS",
+          "PIS",
+          "COFINS"
+        ],
+        "title": "ItemV2In"
+      },
       "ListaCestOut": {
         "properties": {
           "total": {
@@ -12521,6 +13674,27 @@
         ],
         "title": "ManifestacaoRegistradaOut"
       },
+      "ModeloV2": {
+        "type": "string",
+        "enum": [
+          "nfe",
+          "nfce",
+          "nfse-nacional",
+          "nfse-municipal",
+          "cte",
+          "cteos",
+          "cte-simplificado",
+          "mdfe",
+          "dce",
+          "nfcom",
+          "nfgas",
+          "nf3e",
+          "nfag",
+          "bpe",
+          "gtve"
+        ],
+        "title": "ModeloV2"
+      },
       "MunicipioCarregamentoIn": {
         "properties": {
           "codigo_ibge": {
@@ -12592,6 +13766,30 @@
           "inicio_vigencia"
         ],
         "title": "MunicipioOut"
+      },
+      "NfceV2In": {
+        "properties": {
+          "url_qrcode": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Url Qrcode"
+          },
+          "url_consulta": {
+            "type": "string",
+            "maxLength": 85,
+            "minLength": 21,
+            "title": "Url Consulta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "url_qrcode",
+          "url_consulta"
+        ],
+        "title": "NfceV2In",
+        "description": "Dados próprios da NFC-e: URLs públicas da UF para o QR Code v3 e a consulta pela chave."
       },
       "NfeEmitidaOut": {
         "properties": {
@@ -12975,6 +14173,40 @@
         ],
         "title": "ParteIn"
       },
+      "ParteTributoOut": {
+        "properties": {
+          "tributo": {
+            "type": "string",
+            "title": "Tributo"
+          },
+          "percentual": {
+            "type": "string",
+            "title": "Percentual"
+          },
+          "valor_exato": {
+            "type": "string",
+            "title": "Valor Exato"
+          },
+          "valor": {
+            "type": "string",
+            "title": "Valor"
+          },
+          "ajuste_residuo": {
+            "type": "string",
+            "title": "Ajuste Residuo",
+            "description": "0.01 quando o tributo recebeu um centavo do resíduo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tributo",
+          "percentual",
+          "valor_exato",
+          "valor",
+          "ajuste_residuo"
+        ],
+        "title": "ParteTributoOut"
+      },
       "PassoOut": {
         "properties": {
           "titulo": {
@@ -13282,6 +14514,390 @@
         "title": "PedidoNfeIn",
         "description": "Pedido do ERP. `modelo` existe só para recusar 65 de forma explícita."
       },
+      "PedidoV2In": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia",
+            "description": "referência da tentativa anterior que terminou SEM nota (rejeitada ou erro de envio); liga as duas tentativas no histórico. Não é substituição fiscal de documento (não gera NFref)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso"
+          },
+          "natOp": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Natop",
+            "default": "VENDA DE MERCADORIA"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/app__nfe__pedido__EmitenteIn"
+          },
+          "destinatario": {
+            "$ref": "#/components/schemas/DestinatarioIn"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemV2In"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Itens"
+          },
+          "total": {
+            "$ref": "#/components/schemas/TotalV2In"
+          },
+          "infCpl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infcpl"
+          },
+          "nfce": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NfceV2In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cenario_simulacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "autorizar",
+                  "rejeitar",
+                  "denegar",
+                  "sem_resposta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenario Simulacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "referencia",
+          "ambiente",
+          "calculo",
+          "emitente",
+          "destinatario",
+          "itens",
+          "total"
+        ],
+        "title": "PedidoV2In",
+        "description": "Pedido de emissão de NF-e ou NFC-e no contrato v2."
+      },
+      "PisIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^\\d{2}$",
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbc Cents"
+          },
+          "pPIS_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ppis Ppm"
+          },
+          "vPIS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vpis Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST"
+        ],
+        "title": "PisIn"
+      },
+      "PreviaSimplesIn": {
+        "properties": {
+          "anexo": {
+            "type": "string",
+            "maxLength": 5,
+            "minLength": 1,
+            "title": "Anexo",
+            "description": "anexo da LC 123 (I a V), informado pelo contribuinte"
+          },
+          "competencia": {
+            "type": "string",
+            "maxLength": 7,
+            "minLength": 7,
+            "title": "Competencia",
+            "description": "competência AAAA-MM",
+            "examples": [
+              "2026-11"
+            ]
+          },
+          "rbt12": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Rbt12",
+            "description": "receita bruta acumulada dos 12 meses anteriores, em reais"
+          },
+          "receita_mes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Receita Mes",
+            "description": "receita bruta da competência, em reais"
+          },
+          "fator_r": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fator R",
+            "description": "se informado, a prévia recusa: o fator R não tem regra extraída"
+          },
+          "sublimite_estadual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sublimite Estadual",
+            "description": "se informado, a prévia recusa: o sublimite não tem regra extraída"
+          },
+          "substituicao_tributaria": {
+            "type": "boolean",
+            "title": "Substituicao Tributaria",
+            "description": "receita com ST: a prévia recusa (segregação não extraída)",
+            "default": false
+          },
+          "monofasico": {
+            "type": "boolean",
+            "title": "Monofasico",
+            "description": "receita monofásica: a prévia recusa (segregação não extraída)",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "anexo",
+          "competencia",
+          "rbt12",
+          "receita_mes"
+        ],
+        "title": "PreviaSimplesIn"
+      },
+      "PreviaSimplesOut": {
+        "properties": {
+          "anexo": {
+            "type": "string",
+            "title": "Anexo"
+          },
+          "competencia": {
+            "type": "string",
+            "title": "Competencia"
+          },
+          "rbt12": {
+            "type": "string",
+            "title": "Rbt12"
+          },
+          "receita_mes": {
+            "type": "string",
+            "title": "Receita Mes"
+          },
+          "faixa": {
+            "$ref": "#/components/schemas/FaixaSimplesOut"
+          },
+          "aliquota_efetiva": {
+            "type": "string",
+            "title": "Aliquota Efetiva",
+            "description": "percentual exibido com 4 casas"
+          },
+          "aliquota_efetiva_exata": {
+            "type": "string",
+            "title": "Aliquota Efetiva Exata",
+            "description": "percentual sem arredondamento, usado na conta"
+          },
+          "valor_devido": {
+            "type": "string",
+            "title": "Valor Devido"
+          },
+          "partilha": {
+            "items": {
+              "$ref": "#/components/schemas/ParteTributoOut"
+            },
+            "type": "array",
+            "title": "Partilha"
+          },
+          "passos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Passos"
+          },
+          "formula": {
+            "type": "string",
+            "title": "Formula"
+          },
+          "fonte_formula": {
+            "type": "string",
+            "title": "Fonte Formula"
+          },
+          "regra_arredondamento": {
+            "type": "string",
+            "title": "Regra Arredondamento"
+          },
+          "versao_regra": {
+            "type": "string",
+            "title": "Versao Regra"
+          },
+          "vigencia_inicio": {
+            "type": "string",
+            "title": "Vigencia Inicio"
+          },
+          "vigencia_fim_exclusivo": {
+            "type": "string",
+            "title": "Vigencia Fim Exclusivo"
+          },
+          "fontes": {
+            "items": {
+              "$ref": "#/components/schemas/FonteOut"
+            },
+            "type": "array",
+            "title": "Fontes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "anexo",
+          "competencia",
+          "rbt12",
+          "receita_mes",
+          "faixa",
+          "aliquota_efetiva",
+          "aliquota_efetiva_exata",
+          "valor_devido",
+          "partilha",
+          "passos",
+          "formula",
+          "fonte_formula",
+          "regra_arredondamento",
+          "versao_regra",
+          "vigencia_inicio",
+          "vigencia_fim_exclusivo",
+          "fontes"
+        ],
+        "title": "PreviaSimplesOut"
+      },
       "Procedencia": {
         "properties": {
           "fonte": {
@@ -13317,6 +14933,162 @@
         ],
         "title": "Procedencia",
         "description": "De onde o dado veio — sem isso, a resposta é alegação."
+      },
+      "ProvaEventoOut": {
+        "properties": {
+          "cStat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "xMotivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmotivo"
+          },
+          "nProt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nprot"
+          },
+          "tpEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpevento"
+          },
+          "nSeqEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nseqevento"
+          },
+          "dhRegEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhregevento"
+          }
+        },
+        "type": "object",
+        "title": "ProvaEventoOut"
+      },
+      "ProvaOut": {
+        "properties": {
+          "cStat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "xMotivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmotivo"
+          },
+          "nProt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nprot"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "tpAmb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpamb"
+          },
+          "dhRecbto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhrecbto"
+          },
+          "digVal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digval"
+          }
+        },
+        "type": "object",
+        "title": "ProvaOut",
+        "description": "Prova da autoridade (ONB-032). Campo ausente = `null`, nunca string vazia."
       },
       "ProvedorFiscal": {
         "type": "string",
@@ -14642,6 +16414,64 @@
         "title": "TenantOut",
         "description": "Visão pública do tenant. Nunca inclui hash nem segredo."
       },
+      "TotalV2In": {
+        "properties": {
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "vICMS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicms Cents"
+          },
+          "vProd_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vprod Cents"
+          },
+          "vDesc_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vdesc Cents"
+          },
+          "vPIS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vpis Cents"
+          },
+          "vCOFINS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcofins Cents"
+          },
+          "vNF_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vnf Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vBC_cents",
+          "vICMS_cents",
+          "vProd_cents",
+          "vDesc_cents",
+          "vPIS_cents",
+          "vCOFINS_cents",
+          "vNF_cents"
+        ],
+        "title": "TotalV2In"
+      },
       "TransporteConsultaOut": {
         "properties": {
           "documento": {
@@ -15321,6 +17151,47 @@
         ],
         "title": "EventoOut"
       },
+      "app__api__v1__tributario__CalculoIn": {
+        "properties": {
+          "tributo": {
+            "$ref": "#/components/schemas/Tributo"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base",
+            "description": "base de cálculo, em reais"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota",
+            "description": "alíquota em PERCENTUAL: 18 significa 18%"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tributo",
+          "base",
+          "aliquota"
+        ],
+        "title": "CalculoIn"
+      },
       "app__api__v1__tributario__SimulacaoIn": {
         "properties": {
           "itens": {
@@ -15387,6 +17258,37 @@
           "memoria"
         ],
         "title": "SimulacaoOut"
+      },
+      "app__contrato_v2__pedido__CalculoIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "motor": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Motor"
+          },
+          "arredondamento": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Arredondamento"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "motor",
+          "arredondamento"
+        ],
+        "title": "CalculoIn",
+        "description": "Rastreio do cálculo feito pelo cliente (ONB-015): guardado e devolvido, nunca interpretado."
       },
       "app__mdfe__schemas__EmitenteIn": {
         "properties": {

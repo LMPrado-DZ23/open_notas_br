@@ -17,6 +17,7 @@ não são autorização (A5). O `procNFe` persistido é o XML de distribuição 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -101,8 +102,15 @@ async def emitir(
     ambiente: AmbienteFiscal = AmbienteFiscal.HOMOLOGACAO,
     serie: int = 1,
     ns_servico: str | None = None,
+    ajustar_nota: Callable[[NotaFiscal], None] | None = None,
+    ao_persistir: Callable[[FiscalDocument], None] | None = None,
 ) -> ResultadoEmissao:
-    """Uma NF-e/NFC-e, do pedido ao protocolo, com transporte injetável."""
+    """Uma NF-e/NFC-e, do pedido ao protocolo, com transporte injetável.
+
+    `ajustar_nota` recebe a nota já montada e antes do XML (o contrato v2 põe ali os tributos prontos e o
+    `dhEmi`). `ao_persistir` recebe o documento com `id` antes do commit que antecede o envio: é o que
+    permite ao chamador ligar o seu registro ao documento mesmo que o envio estoure no meio.
+    """
     if isinstance(pedido, PedidoNfceIn) and pedido.tipo_emissao == "9":
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
@@ -116,6 +124,8 @@ async def emitir(
     nota: NotaFiscal = montar_nota(pedido, numero=numero, serie=serie, permitir_nfce=eh_nfce)
     # `tpAmb` do XML: 1=produção, 2=homologação. O enum da API usa palavra; o leiaute usa dígito.
     nota.ambiente = "1" if ambiente == AmbienteFiscal.PRODUCAO else "2"
+    if ajustar_nota is not None:
+        ajustar_nota(nota)
     assinada = assinar_nfe(gerar_nfe(nota), certificado)
     validar_xsd(assinada)
 
@@ -133,6 +143,9 @@ async def emitir(
         emitido_em=datetime.now(UTC),
     )
     sessao.add(documento)
+    if ao_persistir is not None:
+        await sessao.flush()
+        ao_persistir(documento)
     # Commit ANTES de enviar: se o timeout acontecer no meio do envio, o registro já existe e a
     # reconciliação consegue consultar a situação. Sem isso, o rollback apagaria a intenção de emitir.
     await sessao.commit()
