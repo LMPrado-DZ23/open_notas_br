@@ -7,8 +7,10 @@
   geração validada no XSD, endpoint da tabela oficial, circuito por UF, protocolo e `cteOSProc` validado.
 
 **Endpoint.** A URL do `CTeRecepcaoOSV4` vem da tabela `webservices_sefaz` com `modelo='67'` (CHECK ampliado
-na migration 0035), carregada do catálogo versionado `data/endpoints_nfe_acbr.json` pelo mesmo mecanismo dos
-endpoints de CT-e 57 (`scripts/converter_acbr_nfe.py` + `app.catalogo`), com a procedência em `fonte_url`.
+na migration 0035), importada por `app.catalogo` do catálogo versionado: `data/endpoints_cte_oficial.json` para
+as UFs que a página oficial da SVRS identifica (https://dfe-portal.svrs.rs.gov.br/cte/Servicos, extraída por
+`scripts/extrair_servicos_cte_svrs.py`) e `data/endpoints_nfe_acbr.json` (terceiro, ACBr) para as demais, com a
+procedência em `fonte_url`.
 UF/ambiente sem linha recusa com `TRANSMISSAO_NAO_DISPONIVEL` (501) antes de qualquer chamada externa — o mesmo
 erro estável de quando falta endpoint para o CT-e 57.
 

@@ -28,6 +28,9 @@ from app.catalogo import UFS, validar_lote
 INI = Path("data/fontes/ACBrNFeServicos.ini")
 FONTE = "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini"
 SAIDA = Path("data/endpoints_nfe_acbr.json")
+#: Linhas de CT-e/CT-e OS da página oficial da SVRS (`scripts.extrair_servicos_cte_svrs`).
+OFICIAL_CTE = Path("data/endpoints_cte_oficial.json")
+MODELOS_CTE = frozenset({"57", "67"})
 
 #: Chave no INI (minúscula) -> serviço do nosso enum.
 FONTE_CTE = "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini"
@@ -47,6 +50,8 @@ MAPA_CTE = {
     "recepcaoevento_4.00": "CTeRecepcaoEvento",
     "ctestatusservico_3.00": "CTeStatusServico",
     "ctestatusservico_4.00": "CTeStatusServico",
+    # Consulta por chave (`CTeConsultaV4`): só a 4.00, a do leiaute implementado.
+    "cteconsultaprotocolo_4.00": "CTeConsultaV4",
 }
 #: CT-e OS (modelo 67): mesmo INI e mesmos blocos por UF do CT-e. A recepção é própria (`CTeRecepcaoOSV4`,
 #: MOC CT-e 4.00 §4.3); status e evento são os mesmos serviços do CT-e, repetidos com `modelo='67'` porque a
@@ -56,6 +61,7 @@ MAPA_CTE_OS = {
     "recepcaoevento_4.00": "CTeRecepcaoEvento",
     "cterecepcaoevento_4.00": "CTeRecepcaoEvento",
     "ctestatusservico_4.00": "CTeStatusServico",
+    "cteconsultaprotocolo_4.00": "CTeConsultaV4",
 }
 MAPA_MDFE = {
     "mdferecepcaosinc_3.00": "MDFeRecepcaoSinc",
@@ -92,6 +98,13 @@ def ler_secoes(caminho: Path | None = None) -> dict[str, dict[str, str]]:
     return secoes
 
 
+def ufs_com_cte_oficial() -> frozenset[str]:
+    """UFs cujos endpoints de CT-e vêm da página oficial (prevalece sobre o ACBr)."""
+    if not OFICIAL_CTE.is_file():
+        return frozenset()
+    return frozenset(linha["uf"] for linha in json.loads(OFICIAL_CTE.read_text(encoding="utf-8")))
+
+
 def resolver(secoes: dict[str, dict[str, str]], inicial: str) -> tuple[str, dict[str, str]]:
     """Segue a cadeia `Usar=` até um bloco com chaves de serviço."""
     atual = inicial
@@ -113,11 +126,8 @@ def limpar(url: str) -> str:
     return url.split("?")[0].strip()
 
 
-def main() -> int:
-    if not INI.is_file():
-        print(f"arquivo ausente: {INI} (baixe de {FONTE})")
-        return 2
-
+def linhas_acbr() -> tuple[list[dict], Counter]:
+    """Linhas do catálogo lidas dos INI do ACBr (todas as UFs), deduplicadas por versão."""
     linhas: list[dict] = []
     usados: Counter = Counter()
 
@@ -173,6 +183,30 @@ def main() -> int:
     if len(unicas) != len(linhas):
         print(f"deduplicado: {len(linhas)} -> {len(unicas)} (versões 3.00/4.00 do mesmo serviço)")
     linhas = list(unicas.values())
+
+    return linhas, usados
+
+
+def main() -> int:
+    if not INI.is_file():
+        print(f"arquivo ausente: {INI} (baixe de {FONTE})")
+        return 2
+
+    linhas, usados = linhas_acbr()
+
+    # CT-e (57) e CT-e OS (67): onde a página oficial da SVRS identifica a UF, vale a página oficial
+    # (`data/endpoints_cte_oficial.json`, gerado por `scripts.extrair_servicos_cte_svrs`). As linhas do ACBr
+    # dessas UFs saem daqui para não haver duas procedências para o mesmo endpoint.
+    ufs_oficiais = ufs_com_cte_oficial()
+    antes = len(linhas)
+    linhas = [
+        linha
+        for linha in linhas
+        if not (linha["modelo"] in MODELOS_CTE and linha["uf"] in ufs_oficiais)
+    ]
+    print(
+        f"CT-e pela fonte oficial em {sorted(ufs_oficiais)}: {antes - len(linhas)} linha(s) do ACBr removida(s)"
+    )
 
     validas, erros = validar_lote(linhas)
     for erro in erros[:5]:

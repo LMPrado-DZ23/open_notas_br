@@ -21,14 +21,19 @@ from scripts.converter_acbr_nfe import FONTE_CTE
 
 RAIZ = Path(__file__).resolve().parent.parent
 ARQUIVO = RAIZ / "data" / "endpoints_nfe_acbr.json"
+#: UFs que a página oficial da SVRS identifica vêm deste arquivo; as demais, do catálogo de terceiro.
+ARQUIVO_OFICIAL = RAIZ / "data" / "endpoints_cte_oficial.json"
+FONTE_OFICIAL = "https://dfe-portal.svrs.rs.gov.br/cte/Servicos"
+
+
+def _todas() -> list[dict]:
+    return json.loads(ARQUIVO.read_text(encoding="utf-8")) + json.loads(
+        ARQUIVO_OFICIAL.read_text(encoding="utf-8")
+    )
 
 
 def linhas_67() -> list[dict]:
-    return [
-        linha
-        for linha in json.loads(ARQUIVO.read_text(encoding="utf-8"))
-        if linha["modelo"] == "67"
-    ]
+    return [linha for linha in _todas() if linha["modelo"] == "67"]
 
 
 class TestCatalogo:
@@ -58,7 +63,7 @@ class TestCatalogo:
         linhas = linhas_67()
         assert linhas, "nenhuma linha de modelo 67 no catálogo"
         for linha in linhas:
-            assert linha["fonte_url"] == FONTE_CTE
+            assert linha["fonte_url"] in {FONTE_CTE, FONTE_OFICIAL}
             assert linha["url"].startswith("https://")
             assert "?" not in linha["url"], "URL de WSDL não é endpoint"
         for linha in linhas:
@@ -68,10 +73,14 @@ class TestCatalogo:
         assert erros == []
 
     def test_status_e_evento_do_67_sao_os_mesmos_hosts_do_57(self) -> None:
-        todas = json.loads(ARQUIVO.read_text(encoding="utf-8"))
+        todas = _todas()
         por_chave = {(e["uf"], e["modelo"], e["ambiente"], e["servico"]): e["url"] for e in todas}
         compartilhados = [e for e in linhas_67() if e["servico"] != "CTeRecepcaoOS"]
-        assert {e["servico"] for e in compartilhados} == {"CTeStatusServico", "CTeRecepcaoEvento"}
+        assert {e["servico"] for e in compartilhados} == {
+            "CTeStatusServico",
+            "CTeRecepcaoEvento",
+            "CTeConsultaV4",
+        }
         for linha in compartilhados:
             chave_57 = (linha["uf"], "57", linha["ambiente"], linha["servico"])
             assert por_chave[chave_57] == linha["url"]
