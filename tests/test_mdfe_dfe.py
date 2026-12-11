@@ -438,6 +438,28 @@ class TestRetomada:
         await _consultar(sessao_db, tenant_id, seguinte)
         assert seguinte.ultimo_pedido().findtext(f".//{{{NS_MDFE}}}ultNSU") == f"{4:015d}"
 
+    async def test_lote_inteiro_vai_num_flush_so(self, sessao_db, tenant_id, monkeypatch) -> None:
+        await _consultar(sessao_db, tenant_id, _Duble(ret_dist("138", ult=1, maximo=9, nsus=(1,))))
+        await sessao_db.commit()
+        flushes: list[int] = []
+        original = sessao_db.flush
+
+        async def contar(*args, **kwargs):
+            flushes.append(1)
+            return await original(*args, **kwargs)
+
+        monkeypatch.setattr(sessao_db, "flush", contar)
+        lote = _Duble(ret_dist("138", ult=6, maximo=9, nsus=(2, 3, 4, 5, 6)))
+        resumo = await _consultar(sessao_db, tenant_id, lote)
+        assert resumo.gravados == 5
+        assert len(flushes) == 1, "um flush para o lote inteiro (documentos + controle)"
+
+    def test_resumo_nao_carrega_campo_sem_leitor(self) -> None:
+        import dataclasses
+
+        campos = {campo.name for campo in dataclasses.fields(servico.ResumoDistribuicao)}
+        assert "nsus_gravados" not in campos
+
     async def test_falha_de_transporte_nao_cria_controle(self, sessao_db, tenant_id) -> None:
         class Caido:
             async def enviar(self, **_kwargs):

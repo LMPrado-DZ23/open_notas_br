@@ -30,7 +30,7 @@ tempo consumiriam a mesma janela e disputariam a mesma linha.
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
@@ -74,7 +74,6 @@ class ResumoDistribuicao:
     lacunas: tuple[str, ...]
     proxima_consulta_em: datetime | None
     motivo_espera: str | None
-    nsus_gravados: tuple[str, ...] = field(default=())
 
     @property
     def deve_continuar(self) -> bool:
@@ -152,7 +151,8 @@ async def _gravar_documentos(
     tenant_id: uuid.UUID,
     cnpj: str,
     ambiente: str,
-) -> tuple[int, int, tuple[str, ...]]:
+) -> tuple[int, int]:
+    """Põe na sessão os documentos novos do lote; o `flush` único é o de `consultar`, junto do controle."""
     existentes = set(
         (
             await sessao.execute(
@@ -170,7 +170,7 @@ async def _gravar_documentos(
         .scalars()
         .all()
     )
-    gravados: list[str] = []
+    gravados = 0
     for documento in resultado.documentos:
         if documento.nsu in existentes:
             continue
@@ -186,9 +186,8 @@ async def _gravar_documentos(
                 xml=documento.xml.decode("utf-8", errors="replace"),
             )
         )
-        gravados.append(documento.nsu)
-        await sessao.flush()
-    return len(gravados), len(resultado.documentos) - len(gravados), tuple(gravados)
+        gravados += 1
+    return gravados, len(resultado.documentos) - gravados
 
 
 async def consultar(
@@ -229,13 +228,12 @@ async def consultar(
     estado.ultimo_cstat = resultado.cstat
 
     gravados = repetidos = 0
-    nsus: tuple[str, ...] = ()
     if resultado.cstat == dfe.CSTAT_CONSUMO_INDEVIDO:
         estado.proxima_consulta_em = agora + ESPERA_CONSUMO_INDEVIDO
         estado.motivo_espera = CONSUMO_INDEVIDO
     elif resultado.cstat in (dfe.CSTAT_COM_DOCUMENTO, dfe.CSTAT_SEM_DOCUMENTO):
         novas = _conferir_lote(resultado, pedido=pedido, por_nsu=por_nsu)
-        gravados, repetidos, nsus = await _gravar_documentos(
+        gravados, repetidos = await _gravar_documentos(
             sessao, resultado, tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente
         )
         lacunas = set(estado.lacunas) | set(novas)
@@ -251,6 +249,7 @@ async def consultar(
                 estado.proxima_consulta_em = None
                 estado.motivo_espera = None
         estado.lacunas = sorted(lacunas)
+    # Um `flush` só para o lote inteiro (documentos + controle): ou entra tudo, ou nada (regra 2).
     await sessao.flush()
     return ResumoDistribuicao(
         cstat=resultado.cstat,
@@ -262,7 +261,6 @@ async def consultar(
         lacunas=tuple(estado.lacunas),
         proxima_consulta_em=estado.proxima_consulta_em,
         motivo_espera=estado.motivo_espera,
-        nsus_gravados=nsus,
     )
 
 
