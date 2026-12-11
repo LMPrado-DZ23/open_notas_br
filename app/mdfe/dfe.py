@@ -32,6 +32,7 @@ from functools import lru_cache
 
 from lxml import etree
 
+from app.core import servicos_soap
 from app.core.schemas import raiz_schemas
 from app.nfe.dfe import DocumentoDFe, descomprimir_doc_zip
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
@@ -39,15 +40,10 @@ from app.nfe.validacao import ErroValidacaoNFe
 
 NS = "http://www.portalfiscal.inf.br/mdfe"
 VERSAO = "1.00"
-#: NT MDF-e 2015.002 v1.03 §2.1.2 (namespace do `mdfeDadosMsg`: `.../mdfe/wsdl/MDFeDistribuicaoDFe`) e §3
-#: ("Método: mdfeDistDFeInteresse"); a `action` é `<namespace>/<método>`, a forma dos demais serviços do MDF-e.
-NS_SERVICO = "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeDistribuicaoDFe"
-OPERACAO = "mdfeDistDFeInteresse"
-ACAO = f"{NS_SERVICO}/{OPERACAO}"
-#: NT §2.1.2: "A chamada do Web Service distDFeInt é realizada com o envio de uma mensagem XML através do campo
-#: mdfeDadosMsg", "no padrão SOAP versão 1.2".
-ELEMENTO_DADOS = "mdfeDadosMsg"
-SOAP_VERSAO = "1.2"
+#: Envelope, action e retorno do serviço: entrada do registro único (`app.core.servicos_soap`) — namespace,
+#: `mdfeDadosMsg` direto no `Body` e SOAP 1.2 da NT §2.1.2/§2.1.7, método da NT §3, sem `mdfeCabecMsg` (MOC 3.00b
+#: §3.4.1); a action `<namespace>/<método>` é "não confirmado" (WSDL não lido).
+SERVICO = servicos_soap.MDFE_DISTRIBUICAO_DFE
 CSTAT_SEM_DOCUMENTO = "137"
 CSTAT_COM_DOCUMENTO = "138"
 CSTAT_CONSUMO_INDEVIDO = "678"
@@ -122,10 +118,7 @@ async def consultar(sefaz: ClienteSefaz, *, url: str, xml_pedido: bytes) -> Resp
     return await sefaz.chamar(
         url=url,
         xml_fiscal=xml_pedido,
-        ns_servico=NS_SERVICO,
-        soap_versao=SOAP_VERSAO,
-        soap_action=ACAO,
-        elemento_dados=ELEMENTO_DADOS,
+        servico=SERVICO,
     )
 
 
@@ -196,12 +189,11 @@ def chave_do_xml(xml: bytes) -> str | None:
 
 
 __all__ = [
-    "ACAO",
     "CSTAT_COM_DOCUMENTO",
     "CSTAT_CONSUMO_INDEVIDO",
     "CSTAT_SEM_DOCUMENTO",
     "LOTE_MAXIMO",
-    "NS_SERVICO",
+    "SERVICO",
     "ErroDistribuicao",
     "ResultadoDistMDFe",
     "chave_do_xml",

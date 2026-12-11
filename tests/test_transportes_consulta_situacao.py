@@ -50,14 +50,16 @@ class TestPedidos:
         cliente.chamar.return_value = resposta
         url = f"https://consulta.invalid/{documento}"
         assert await consultar(cliente, url=url, chave=CHAVE, ambiente="1") is resposta
-        cliente.chamar.assert_awaited_once_with(
-            url=url,
-            xml_fiscal=montar(chave=CHAVE, ambiente="1"),
-            ns_servico=f"http://www.portalfiscal.inf.br/{documento}/wsdl/{servico}",
-            soap_versao="1.2",
-            soap_action=f"http://www.portalfiscal.inf.br/{documento}/wsdl/{servico}/{acao}",
-            elemento_dados=f"{documento}DadosMsg",
-        )
+        cliente.chamar.assert_awaited_once()
+        argumentos = cliente.chamar.await_args.kwargs
+        assert argumentos.keys() == {"url", "xml_fiscal", "servico"}
+        assert argumentos["url"] == url
+        assert argumentos["xml_fiscal"] == montar(chave=CHAVE, ambiente="1")
+        entrada = argumentos["servico"]
+        assert entrada.ns_servico == f"http://www.portalfiscal.inf.br/{documento}/wsdl/{servico}"
+        assert entrada.soap_versao == "1.2"
+        assert entrada.acao == f"http://www.portalfiscal.inf.br/{documento}/wsdl/{servico}/{acao}"
+        assert entrada.elemento_dados == f"{documento}DadosMsg"
 
     def test_cte_valida_no_xsd(self) -> None:
         xml = montar_cons_sit_cte(chave=CHAVE)

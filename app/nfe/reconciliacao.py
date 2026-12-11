@@ -21,9 +21,10 @@ from lxml import etree
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models.enums import AmbienteFiscal, TipoDocumento
+from app.core import servicos_soap
+from app.core.ambiente import tp_amb
+from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument
-from app.nfe import acoes
 from app.nfe.consulta import (
     CSTAT_NAO_CONSTA,
     SituacaoNFe,
@@ -76,11 +77,7 @@ def _parsear_xml_proc(xml: bytes, *, contexto: str) -> etree._Element:
 
 def _tp_ambiente_documento(documento: FiscalDocument) -> str:
     """Converte o ambiente persistido do documento para o código usado pelo leiaute NF-e."""
-    ambiente = AmbienteFiscal(documento.ambiente)
-    return {
-        AmbienteFiscal.HOMOLOGACAO: "2",
-        AmbienteFiscal.PRODUCAO: "1",
-    }[ambiente]
+    return tp_amb(documento.ambiente)
 
 
 def _verificar_procnfe(documento: FiscalDocument, protocolo_xml: bytes) -> NfeProcVerificado:
@@ -141,8 +138,7 @@ async def reconciliar(
     resposta = await ClienteSefaz(transporte).chamar(
         url=url,
         xml_fiscal=pedido,
-        soap_action=acoes.ACAO_CONSULTA_PROTOCOLO,
-        soap_versao=acoes.SOAP_VERSAO,
+        servico=servicos_soap.NFE_CONSULTA_PROTOCOLO,
     )
     validar_retorno(resposta.xml_fiscal)
     situacao: SituacaoNFe = interpretar_retorno(resposta.xml_fiscal)

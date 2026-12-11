@@ -22,9 +22,9 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import servicos_soap
 from app.core.idempotencia import travar
 from app.db.models.invoice import NfeInutilizacao
-from app.nfe import acoes
 from app.nfe.inutilizacao import (
     CSTAT_HOMOLOGADA,
     Inutilizacao,
@@ -110,7 +110,6 @@ async def inutilizar(
     numero_final: str | int,
     justificativa: str,
     url: str,
-    ns_servico: str | None,
     certificado,
     transporte: TransporteSOAP,
     tp_amb: str = "2",
@@ -159,10 +158,7 @@ async def inutilizar(
     resposta: RespostaSefaz = await cliente.chamar(
         url=url,
         xml_fiscal=assinado,
-        ns_servico=ns_servico,
-        elemento_dados="inutNFe",
-        soap_action=acoes.ACAO_INUTILIZACAO,
-        soap_versao=acoes.SOAP_VERSAO,
+        servico=servicos_soap.NFE_INUTILIZACAO,
     )
     resultado = interpretar_retorno(resposta.elemento)
 

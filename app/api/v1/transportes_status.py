@@ -103,8 +103,8 @@ async def consultar_status_transporte(
         # `ssl_context()` já carrega o certificado de cliente e as raízes de confiança.
         # Não usar os PEM privados do cofre: a superfície pública existe para isto.
         ssl_context=certificado.ssl_context(),
-        soap_action=modulo.ACAO,
-        soap_versao=modulo.SOAP_VERSAO,
+        soap_action=modulo.SERVICO.acao,
+        soap_versao=modulo.SERVICO.soap_versao,
     )
     sefaz = ClienteSefaz(transporte, timeout_s=30.0)
 

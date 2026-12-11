@@ -65,6 +65,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
 from app.core import auditoria
+from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
@@ -124,7 +125,7 @@ async def _url_evento(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) ->
         select(WebserviceSefaz.url).where(
             WebserviceSefaz.modelo == MODELO_MDFE,
             WebserviceSefaz.uf == uf,
-            WebserviceSefaz.ambiente == ("1" if ambiente == AmbienteFiscal.PRODUCAO else "2"),
+            WebserviceSefaz.ambiente == tp_amb(ambiente),
             WebserviceSefaz.servico == ServicoSefaz.MDFE_RECEPCAO_EVENTO,
         )
     )
@@ -298,12 +299,9 @@ async def registrar(
     cnpj = _cnpj_do_documento(documento)
     _exigir_certificado_do_emitente(certificado, cnpj)
 
-    ambiente = (
-        AmbienteFiscal.PRODUCAO
-        if documento.ambiente == AmbienteFiscal.PRODUCAO
-        else AmbienteFiscal.HOMOLOGACAO
-    )
-    tp_amb = "1" if ambiente == AmbienteFiscal.PRODUCAO else "2"
+    # Fonte única do mapeamento: valor fora do domínio é erro, nunca homologação por omissão.
+    ambiente = AmbienteFiscal(documento.ambiente)
+    tp_amb_evento = tp_amb(ambiente)
 
     def montar(n_seq: int) -> bytes:
         try:
@@ -313,7 +311,7 @@ async def registrar(
                 cnpj=cnpj,
                 protocolo=documento.protocolo or "",
                 n_seq=n_seq,
-                ambiente=tp_amb,
+                ambiente=tp_amb_evento,
             )
         except ErroEventoMDFe as exc:
             raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
@@ -413,7 +411,7 @@ async def registrar(
             detalhe=f"resposta do autorizador ilegível ({exc}); o desfecho do evento é desconhecido",
         ) from exc
     if resultado.aceito and not _confere_com_o_enviado(
-        resultado, ambiente=tp_amb, chave=chave, tipo=tipo, sequencia=sequencia
+        resultado, ambiente=tp_amb_evento, chave=chave, tipo=tipo, sequencia=sequencia
     ):
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,

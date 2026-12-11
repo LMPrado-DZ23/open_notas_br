@@ -15,49 +15,21 @@ dizem, e só isso:
   §4.3 a §4.6 (consulta, não encerrados, status, eventos) dizem "XML sem compactação".
 - Nos dois manuais, o grupo **B-0** (§4.1.4) manda o autorizador descompactar a área de dados e rejeitar
   com **cStat 244** ("Falha na descompactação da área de dados") quando não conseguir.
+- O formato do envelope é o do exemplo do §3.4.1 dos dois manuais: o documento compactado é o **texto** do
+  elemento de dados (`<cteDadosMsg xmlns="...">string</cteDadosMsg>`, `<mdfeDadosMsg ...>`).
 
-Por isso consulta, status e evento continuam no `ClienteSefaz.chamar` (XML puro embutido): **não** use
-este módulo para eles. A GTV-e (64) não tem recepção implementada no projeto.
-
-Só o **corpo** da mensagem muda aqui. URL, transporte HTTP e certificado de cliente continuam com quem monta o
-`TransporteSOAP`. A `action` e a versão SOAP são **de cada serviço** e vêm do módulo dele (`ACAO`/`SOAP_VERSAO`
-em `app/cte/transmissao.py`, `app/cteos/transmissao.py`, `app/mdfe/transmissao.py`): o envio passa por
-`enviar_ao_servico`, que as aplica no transporte sem mutá-lo.
+O que é compactado, e em qual envelope, é **dado do registro** (`app.core.servicos_soap`, `compactado=True` nas
+três recepções); o envelope sai de `app.nfe.soap.envelopar` e o envio do `ClienteSefaz.chamar`, como todos os
+outros serviços. Este módulo só acrescenta as recusas da recepção antes da rede: entrada do registro que não é de
+recepção compactada e documento sem assinatura. A GTV-e (64) não tem recepção implementada no projeto.
 """
 
 from __future__ import annotations
 
-import base64
-import gzip
+from app.core.servicos_soap import ServicoSoap
+from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 
-from lxml import etree
-
-from app.nfe.soap import NS_SOAP12, ErroSOAP, desenvelopar, extrair_falha
-from app.nfe.transporte import (
-    ErroSefazDefinitivo,
-    ErroTransporte,
-    RespostaSefaz,
-    TransporteSOAP,
-    enviar_ao_servico,
-)
-
-SOAP_VERSAO = "1.2"
 TIMEOUT_PADRAO_S = 30.0
-
-
-def compactar(xml: bytes) -> str:
-    """GZip + Base64. `mtime=0` deixa o resultado reprodutível (mesmo XML, mesma mensagem)."""
-    return base64.b64encode(gzip.compress(xml, mtime=0)).decode("ascii")
-
-
-def envelopar(xml_assinado: bytes, *, ns_servico: str, elemento_dados: str) -> bytes:
-    """Envelope SOAP 1.2 com o documento compactado como **texto** do wrapper do serviço."""
-    envelope = etree.Element(f"{{{NS_SOAP12}}}Envelope", nsmap={"soap12": NS_SOAP12})
-    corpo = etree.SubElement(envelope, f"{{{NS_SOAP12}}}Body")
-    dados = etree.SubElement(corpo, f"{{{ns_servico}}}{elemento_dados}", nsmap={None: ns_servico})
-    dados.text = compactar(xml_assinado)
-    serializado: bytes = etree.tostring(envelope)
-    return b'<?xml version="1.0" encoding="UTF-8"?>' + serializado
 
 
 async def enviar(
@@ -65,45 +37,20 @@ async def enviar(
     *,
     url: str,
     xml_assinado: bytes,
-    ns_servico: str,
-    elemento_dados: str,
+    servico: ServicoSoap,
     rotulo: str,
-    soap_action: str,
-    soap_versao: str,
     timeout_s: float = TIMEOUT_PADRAO_S,
 ) -> RespostaSefaz:
     """Envia o documento assinado compactado e devolve o retorno desenvelopado."""
-    if not url.startswith("https://"):
-        # Serviço fiscal em http é documento e credencial em texto claro.
-        raise ValueError("URL de webservice precisa ser https")
+    if not servico.compactado:
+        # Consulta, status e evento vão em XML puro (§3.4.1 dos dois MOC): mandar compactado seria 244.
+        raise ValueError(f"{servico.nome} não é recepção compactada")
     if b"<Signature" not in xml_assinado:
         # O autorizador recusa documento sem assinatura; falhar aqui dá erro claro antes da rede.
         raise ValueError(f"{rotulo} precisa estar assinado antes do envio")
-
-    corpo = envelopar(xml_assinado, ns_servico=ns_servico, elemento_dados=elemento_dados)
-    try:
-        bruto = await enviar_ao_servico(
-            transporte,
-            url=url,
-            corpo=corpo,
-            timeout_s=timeout_s,
-            soap_action=soap_action,
-            soap_versao=soap_versao,
-        )
-    except (TimeoutError, OSError, ConnectionError) as exc:
-        raise ErroTransporte(str(exc)) from exc
-
-    falha = extrair_falha(bruto)
-    if falha is not None:
-        raise ErroSefazDefinitivo(
-            f"SOAP Fault {falha.get('code', '')}: {falha.get('reason', '')}".strip()
-        )
-    try:
-        elemento = desenvelopar(bruto)
-    except ErroSOAP as exc:
-        # Body ausente ou HTML de gateway: para o cliente é falha de transporte, e é transitória.
-        raise ErroTransporte(f"resposta inesperada: {exc}") from exc
-    return RespostaSefaz(xml=bruto, elemento=elemento)
+    return await ClienteSefaz(transporte, timeout_s=timeout_s).chamar(
+        url=url, xml_fiscal=xml_assinado, servico=servico
+    )
 
 
-__all__ = ["SOAP_VERSAO", "TIMEOUT_PADRAO_S", "compactar", "envelopar", "enviar"]
+__all__ = ["TIMEOUT_PADRAO_S", "enviar"]

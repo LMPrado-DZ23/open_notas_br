@@ -32,9 +32,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
-from app.api.v1.transportes import exigir_certificado_do_emitente, tp_amb
+from app.api.v1.transportes import exigir_certificado_do_emitente
 from app.certificates import service as certificados
 from app.core import auditoria
+from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
@@ -401,7 +402,7 @@ async def emitir_mdfe(
         ambiente=ambiente,
         assinar=gerar_mdfe,
         # O mesmo ambiente escolhe o endpoint, é gravado no documento e vai no `tpAmb` (ide e QR Code).
-        para_dominio=pedido.para_dominio(ambiente=_tp_amb(ambiente)),
+        para_dominio=pedido.para_dominio(ambiente=tp_amb(ambiente)),
         transmitir=lambda assinado, url: enviar_mdfe(transporte, url=url, mdfe_assinado=assinado),
         interpretar=mdfe_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.proc(assinado),
@@ -410,12 +411,8 @@ async def emitir_mdfe(
 
 
 def _ambiente(nome: str) -> AmbienteFiscal:
-    return AmbienteFiscal.PRODUCAO if nome == "producao" else AmbienteFiscal.HOMOLOGACAO
-
-
-def _tp_amb(ambiente: AmbienteFiscal) -> str:
-    """`tpAmb` do leiaute: 1 produção, 2 homologação."""
-    return "1" if ambiente == AmbienteFiscal.PRODUCAO else "2"
+    """Nome do ambiente → enum; fora do domínio é `ValueError`, nunca homologação por omissão."""
+    return AmbienteFiscal(nome)
 
 
 __all__ = [

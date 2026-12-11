@@ -4,10 +4,7 @@ from __future__ import annotations
 
 import pytest
 from app.mdfe.consulta import (
-    ACAO,
-    ELEMENTO_DADOS,
-    NS_SERVICO,
-    SOAP_VERSAO,
+    SERVICO,
     montar_cons_stat_serv_mdfe,
 )
 from lxml import etree
@@ -37,10 +34,10 @@ class TestMontagem:
 
 class TestParametrosDoServico:
     def test_soap_e_12(self) -> None:
-        assert SOAP_VERSAO == "1.2"
+        assert SERVICO.soap_versao == "1.2"
 
     def test_wrapper_e_mdfe_dados_msg(self) -> None:
-        assert ELEMENTO_DADOS == "mdfeDadosMsg"
+        assert SERVICO.elemento_dados == "mdfeDadosMsg"
 
     def test_acao_e_do_servico_de_status(self) -> None:
-        assert f"{NS_SERVICO}/mdfeStatusServicoMDF" == ACAO
+        assert f"{SERVICO.ns_servico}/mdfeStatusServicoMDF" == SERVICO.acao

@@ -33,14 +33,13 @@ from typing import Any
 
 from lxml import etree
 
+from app.core import servicos_soap
 from app.core.schemas import raiz_schemas
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
 
 NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
-NS_SERVICO = "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeRecepcaoEvento"
-ACAO = f"{NS_SERVICO}/mdfeRecepcaoEvento"
-ELEMENTO_DADOS = "mdfeDadosMsg"
-SOAP_VERSAO = "1.2"
+#: Envelope, action e retorno do serviço: entrada do registro único (`app.core.servicos_soap`).
+SERVICO = servicos_soap.MDFE_RECEPCAO_EVENTO
 VERSAO = "3.00"
 
 TIPO_CANCELAMENTO = "110111"
@@ -468,32 +467,26 @@ async def enviar_evento(sefaz: ClienteSefaz, *, url: str, evento_assinado: bytes
     return await sefaz.chamar(
         url=url,
         xml_fiscal=evento_assinado,
-        ns_servico=NS_SERVICO,
-        soap_versao=SOAP_VERSAO,
-        soap_action=ACAO,
-        elemento_dados=ELEMENTO_DADOS,
+        servico=SERVICO,
     )
 
 
 __all__ = [
-    "ACAO",
     "DESC_CANCELAMENTO",
     "DESC_ENCERRAMENTO",
     "DESC_INCLUSAO_CONDUTOR",
     "DESC_INCLUSAO_DFE",
-    "ELEMENTO_DADOS",
     "JUSTIFICATIVA_MAX",
     "JUSTIFICATIVA_MIN",
     "NOME_MAX",
     "NOME_MIN",
     "NS_MDFE",
-    "NS_SERVICO",
     "PADRAO_CHAVE",
     "PADRAO_CPF",
     "PADRAO_MUNICIPIO",
     "SCHEMA_DO_TIPO",
     "SEQUENCIA_MAX",
-    "SOAP_VERSAO",
+    "SERVICO",
     "TIPO_CANCELAMENTO",
     "TIPO_DO_PEDIDO",
     "TIPO_ENCERRAMENTO",

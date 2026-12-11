@@ -19,7 +19,10 @@ def soap(corpo: str) -> bytes:
     ).encode()
 
 
-def retorno(cstat: str, prot: str | None = None, recibo: str | None = None) -> bytes:
+def retorno(
+    cstat: str, prot: str | None = None, recibo: str | None = None, raiz: str = "retEnviNFe"
+) -> bytes:
+    """`raiz`: `retEnviNFe` no envio do lote; `retConsReciNFe` na consulta do recibo (o retorno é conferido)."""
     extra = ""
     if recibo:
         extra += f"<nRecibo>{recibo}</nRecibo>"
@@ -30,8 +33,8 @@ def retorno(cstat: str, prot: str | None = None, recibo: str | None = None) -> b
             f"</infProt></protNFe>"
         )
     return soap(
-        f"<retEnviNFe xmlns='{NS}' versao='4.00'><cStat>{cstat}</cStat>"
-        f"<xMotivo>motivo</xMotivo>{extra}</retEnviNFe>"
+        f"<{raiz} xmlns='{NS}' versao='4.00'><cStat>{cstat}</cStat>"
+        f"<xMotivo>motivo</xMotivo>{extra}</{raiz}>"
     )
 
 
@@ -80,7 +83,9 @@ class TestAssincrono:
         assert resultado.precisa_consultar_recibo is True
 
     async def test_autorizar_consulta_o_recibo(self) -> None:
-        transporte = TransporteSequencia([retorno("103", recibo="521"), retorno("104", prot="100")])
+        transporte = TransporteSequencia(
+            [retorno("103", recibo="521"), retorno("104", prot="100", raiz="retConsReciNFe")]
+        )
         resultado = await autorizar(
             ClienteSefaz(transporte),
             url_envio=URL_ENVIO,
@@ -104,7 +109,9 @@ class TestAssincrono:
 
     async def test_recibo_ainda_processando_nao_insiste(self) -> None:
         # Consulta devolve 103 de novo: para, não fica em laço gastando cota.
-        transporte = TransporteSequencia([retorno("103", recibo="521"), retorno("103")])
+        transporte = TransporteSequencia(
+            [retorno("103", recibo="521"), retorno("103", raiz="retConsReciNFe")]
+        )
         resultado = await autorizar(
             ClienteSefaz(transporte),
             url_envio=URL_ENVIO,
@@ -137,7 +144,7 @@ class TestFault:
 
 class TestConsultaIsolada:
     async def test_consulta_devolve_protocolo(self) -> None:
-        transporte = TransporteSequencia([retorno("104", prot="100")])
+        transporte = TransporteSequencia([retorno("104", prot="100", raiz="retConsReciNFe")])
         resultado = await consultar_recibo(
             ClienteSefaz(transporte), url=URL_RECIBO, xml_consulta=b"<x/>"
         )

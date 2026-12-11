@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
 from app.certificates import service as certificados
+from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.cte import ErroCTe
@@ -44,20 +45,6 @@ router = APIRouter(prefix="/transportes", tags=["transporte"])
 MEDIA_XML = "application/xml"
 #: `tpAmb` do MDF-e gerado aqui: a rota grava o documento como `AmbienteFiscal.HOMOLOGACAO`.
 TP_AMB_HOMOLOGACAO = "2"
-
-
-def tp_amb(ambiente: AmbienteFiscal) -> str:
-    """`tpAmb` do leiaute para o ambiente escolhido: "1" produção, "2" homologação.
-
-    Fonte única do código: o mesmo `AmbienteFiscal` escolhe o endpoint, vai para o banco e vira o `tpAmb`
-    do documento e do QR Code. Um literal em cada ponta é como produção sai declarando homologação.
-    """
-    if ambiente == AmbienteFiscal.PRODUCAO:
-        return "1"
-    if ambiente == AmbienteFiscal.HOMOLOGACAO:
-        return "2"
-    # Exaustivo de propósito: um ambiente novo (ou um valor errado) não pode virar homologação em silêncio.
-    raise ValueError(f"ambiente fiscal desconhecido para tpAmb: {ambiente!r}")
 
 
 async def _identidade_documento(payload, *, tenant: Tenant, sessao: AsyncSession, modelo: int):
