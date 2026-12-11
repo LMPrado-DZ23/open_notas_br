@@ -342,11 +342,18 @@ def _ret_v2_autorizado(corpo_enviado: bytes) -> bytes:
     assert inf is not None
     chave = inf.attrib["Id"][3:]
     digest = raiz.findtext(".//{http://www.w3.org/2000/09/xmldsig#}DigestValue")
+    # A autorização é "de uma hora atrás", não uma data fixa: o evento posterior tem prazo contado
+    # do `dhRecbto`, e uma data fixa faz o teste vencer sozinho no dia seguinte.
+    from datetime import datetime, timedelta, timezone
+
+    recebido = (datetime.now(timezone(timedelta(hours=-3))) - timedelta(hours=1)).isoformat(
+        timespec="seconds"
+    )
     return retorno_nfe(
         "<tpAmb>2</tpAmb><verAplic>SVRS</verAplic><cStat>104</cStat><xMotivo>Lote processado</xMotivo>"
-        "<cUF>52</cUF><dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto>"
+        f"<cUF>52</cUF><dhRecbto>{recebido}</dhRecbto>"
         '<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
-        f"<chNFe>{chave}</chNFe><dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto>"
+        f"<chNFe>{chave}</chNFe><dhRecbto>{recebido}</dhRecbto>"
         f"<nProt>152260000000001</nProt><digVal>{digest}</digVal><cStat>100</cStat>"
         "<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>"
     )
