@@ -61,6 +61,8 @@ ICMS_MONOFASICO = (
 )
 DIFAL = ("vFCPUFDest", "vICMSUFDest", "vICMSUFRemet")
 #: Campos do item que vão para o `ISSQNtot` com o mesmo nome (W22b a W22f).
+#: Campos do `ISSQNtot` que não são soma dos itens: vêm do pedido como vieram.
+METADADOS_ISSQN = frozenset({"dCompet", "cRegTrib"})
 ISSQN_HOMONIMOS = ("vDeducao", "vOutro", "vDescIncond", "vDescCond", "vISSRet")
 
 
@@ -81,8 +83,12 @@ def caminho(arvore: object, *tags: str) -> object | None:
     return atual
 
 
-def _decimal(valor: object | None) -> Decimal | None:
-    return valor if isinstance(valor, Decimal) else None
+def _decimal(valor: object | None, onde: str = "") -> Decimal | None:
+    """Ausência é `None`; número é `Decimal`. Qualquer outro tipo é defeito de quem montou a árvore e
+    **nunca** vira zero: a soma pararia de enxergar o valor que o XML do item mostra."""
+    if valor is None or isinstance(valor, Decimal):
+        return valor
+    raise TypeError(f"valor não numérico na soma do total {onde}: {valor!r}".replace("  ", " "))
 
 
 def _ou_zero(valor: object | None) -> Decimal:
@@ -105,7 +111,9 @@ def _em(*tags: str, base: Leitor | None = None) -> Leitor:
     """Leitor de `det` → valor em `tags` (a partir de `base(det)` quando informado)."""
 
     def ler(det: Arvore) -> object | None:
-        return caminho(base(det) if base is not None else det, *tags)
+        valor = caminho(base(det) if base is not None else det, *tags)
+        _decimal(valor, "/".join(tags))
+        return valor
 
     return ler
 
@@ -142,6 +150,13 @@ def _deson_deduzido(det: Arvore) -> object | None:
     return caminho(icms, "vICMSDeson") if caminho(icms, "indDeduzDeson") == "1" else None
 
 
+def _sujeito_icms_ibs_is(det: Arvore) -> bool:
+    """W07-10 (NT 2025.002): item sujeito ao ICMS ou IBS/CBS/IS — e não ao ISSQN, que vai para vServ."""
+    imposto = caminho(det, "imposto")
+    tributos = ("ICMS", "IBSCBS", "IS")
+    return not _tem_issqn(det) and any(caminho(imposto, t) is not None for t in tributos)
+
+
 def _icms_tot(det: Sequence[Arvore], v_serv: Decimal) -> dict[str, object]:
     com_icms = [d for d in det if _icms(d) is not None]
     total: dict[str, object] = {
@@ -154,7 +169,7 @@ def _icms_tot(det: Sequence[Arvore], v_serv: Decimal) -> dict[str, object]:
         if _algum(det, _em(tag, base=_icms)):
             total[tag] = _soma(det, _em(tag, base=_icms))
     total["vProd"] = _soma(
-        (d for d in det if caminho(d, "prod", "indTot") == "1" and not _tem_issqn(d)),
+        (d for d in det if caminho(d, "prod", "indTot") == "1" and _sujeito_icms_ibs_is(d)),
         lambda d: caminho(d, "prod", "vProd"),
     )
     for tag in ("vFrete", "vSeg", "vDesc", "vOutro"):
@@ -200,6 +215,12 @@ def _issqn_tot(det: Sequence[Arvore], dados: Arvore) -> dict[str, object]:
     }
     for tag in ISSQN_HOMONIMOS:
         somas[tag] = _soma(servicos, _em("imposto", "ISSQN", tag))
+    soma_informada = set(dados) - METADADOS_ISSQN
+    if soma_informada:
+        # Quem chama só passa o que não é soma; uma soma vinda de fora esconderia a dos itens.
+        raise ValueError(
+            f"ISSQNtot só aceita {sorted(METADADOS_ISSQN)} de fora: {sorted(soma_informada)}"
+        )
     total: dict[str, object] = {tag: valor for tag, valor in somas.items() if valor != 0}
     total.update(dados)
     return total
