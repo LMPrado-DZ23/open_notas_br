@@ -61,9 +61,31 @@ def dados(**extra) -> DadosMDFe:
         "peso": Decimal("10.00"),
         "data_emissao": datetime(2026, 11, 26, 12, 0),
         "descargas": (Descarga("5208707", "GOIANIA", ("52" + "1" * 42,)),),
+        "ambiente": "2",
     }
     base.update(extra)
     return DadosMDFe(**base)
+
+
+class TestAmbiente:
+    """`tpAmb` vem do pedido, não de constante: produção declara 1 no `ide` e no QR Code."""
+
+    @pytest.mark.parametrize("ambiente", ["1", "2"])
+    def test_ide_e_qrcode_levam_o_ambiente_pedido(self, certificado, ambiente) -> None:
+        raiz = etree.fromstring(gerar_assinado(dados(ambiente=ambiente), certificado))
+        assert raiz.findtext(f"{{{NS}}}infMDFe/{{{NS}}}ide/{{{NS}}}tpAmb") == ambiente
+        qr = raiz.findtext(f"{{{NS}}}infMDFeSupl/{{{NS}}}qrCodMDFe")
+        assert qr.endswith(f"&tpAmb={ambiente}")
+
+    @pytest.mark.parametrize("ambiente", ["", "3", "producao", None])
+    def test_ambiente_invalido_e_erro_estavel_antes_de_assinar(self, monkeypatch, ambiente) -> None:
+        from app.mdfe import gerador
+
+        assinaturas: list[object] = []
+        monkeypatch.setattr("app.nfe.assinatura.assinar_nfe", lambda *a: assinaturas.append(a))
+        with pytest.raises(ValueError, match="ambiente do MDF-e"):
+            gerador.gerar_assinado(dados(ambiente=ambiente), object())
+        assert assinaturas == []
 
 
 class TestGeracao:

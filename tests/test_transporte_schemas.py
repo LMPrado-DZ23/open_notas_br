@@ -147,7 +147,8 @@ class TestMDFeIn:
         return dados
 
     def test_converte_para_dominio(self) -> None:
-        dados = MDFeIn(**self.base()).para_dominio()
+        dados = MDFeIn(**self.base()).para_dominio(ambiente="2")
+        assert dados.ambiente == "2"
         assert dados.emitente.cnpj == "11222333000181"
         assert dados.descargas[0].chaves_nfe == (CHAVE_DOC,)
 
@@ -157,7 +158,7 @@ class TestMDFeIn:
     def test_numero_e_chave_podem_ser_omitidos_para_numeracao_do_motor(self) -> None:
         modelo = MDFeIn(**self.base(numero=None, chave=None))
         with pytest.raises(ValueError, match="preenchidos"):
-            modelo.para_dominio()
+            modelo.para_dominio(ambiente="2")
 
     def test_sem_descarga_recusa(self) -> None:
         with pytest.raises(ValidationError):
@@ -204,6 +205,6 @@ class TestRoundTripComGerador:
         bruto = TestMDFeIn().base(
             valor_carga=Decimal("1000.00"), data_emissao=datetime(2026, 11, 26, 12, 0)
         )
-        dados = MDFeIn(**bruto).para_dominio()
+        dados = MDFeIn(**bruto).para_dominio(ambiente="2")
         xml = gerar_assinado(dados, cert)
         assert b"Signature" in xml

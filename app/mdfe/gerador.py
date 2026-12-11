@@ -9,6 +9,13 @@ de assinar.
 
 `infMDFeSupl/qrCodMDFe` (regra F114, rejeição 480; MOC 3.00b §9.2.1 e §9.4) entra depois de `infMDFe` e antes
 da assinatura, com a URL da página oficial da SVRS e o mesmo `tpAmb` do `ide`.
+
+O ambiente (`tpAmb`, 1 produção / 2 homologação) é **entrada explícita** (`DadosMDFe.ambiente`), dada por quem
+também escolhe o endpoint e grava o documento — nunca constante deste módulo: uma emissão de produção que
+declarasse homologação seria rejeitada pelo autorizador (regra de ambiente do MOC) depois de queimar número.
+Valor fora de "1"/"2" é recusado antes de montar e de assinar. A chave de acesso não carrega o ambiente (cUF,
+AAMM, CNPJ, modelo, série, número, tpEmis, cMDF e DV — MOC 3.00b, chave de acesso), então não há o que conferir
+nela; o `ide` e o QR Code saem do mesmo valor.
 """
 
 from __future__ import annotations
@@ -26,8 +33,7 @@ from notasbr.erros import ChaveInvalida
 
 NS = "http://www.portalfiscal.inf.br/mdfe"
 VERSAO = "3.00"
-#: Ambiente que este gerador declara no `ide` (homologação) e repete no QR Code.
-TP_AMB = "2"
+AMBIENTES = ("1", "2")
 
 
 def _sub(pai, tag, texto=None):
@@ -78,9 +84,15 @@ class DadosMDFe:
     peso: Decimal
     data_emissao: datetime
     descargas: tuple[Descarga, ...]
+    #: `tpAmb`: "1" produção, "2" homologação. Vai no `ide` e no QR Code.
+    ambiente: str
 
 
 def gerar(dados: DadosMDFe) -> etree._Element:
+    if dados.ambiente not in AMBIENTES:
+        raise ValueError(
+            f"ambiente do MDF-e precisa ser '1' (produção) ou '2' (homologação): {dados.ambiente!r}"
+        )
     if len(dados.chave) != 44 or not dados.chave.isdigit():
         raise ValueError("chave precisa ter 44 dígitos")
     try:
@@ -107,7 +119,7 @@ def gerar(dados: DadosMDFe) -> etree._Element:
 
     ide = _sub(inf, "ide")
     _sub(ide, "cUF", dados.emitente.municipio_ibge[:2])
-    _sub(ide, "tpAmb", TP_AMB)
+    _sub(ide, "tpAmb", dados.ambiente)
     _sub(ide, "tpEmit", "1")
     _sub(ide, "mod", "58")
     _sub(ide, "serie", dados.serie)
@@ -158,9 +170,9 @@ def gerar(dados: DadosMDFe) -> etree._Element:
     _sub(tot, "qCarga", f"{dados.peso:.4f}")
 
     # Regra F114 (rejeição 480): `infMDFeSupl` depois de `infMDFe`, antes da assinatura (MOC §9.2.1 e §9.4).
-    # `tpAmb` deste gerador é sempre homologação ("2"), o mesmo valor que vai no `ide`.
+    # O mesmo `tpAmb` do `ide`.
     supl = _sub(raiz, "infMDFeSupl")
-    _sub(supl, "qrCodMDFe", qrcode.montar(chave=dados.chave, ambiente=TP_AMB))
+    _sub(supl, "qrCodMDFe", qrcode.montar(chave=dados.chave, ambiente=dados.ambiente))
 
     return raiz
 
