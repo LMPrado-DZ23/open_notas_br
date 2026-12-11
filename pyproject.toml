@@ -40,7 +40,7 @@ app = [
   "fastapi==0.165.1",
   # FastAPI 0.165 usa a assinatura posicionada de opentelemetry-api.get_logger;
   # 1.46.0 mudou a API para keyword-only e quebra toda rota ASGI.
-  "opentelemetry-api>=1.45.2,<1.46",
+  "opentelemetry-api>=1.45.2,<1.47",
   "uvicorn[standard]>=0.30",
   "python-multipart>=0.0.9",
   "sqlalchemy[asyncio]>=2.0.30",
