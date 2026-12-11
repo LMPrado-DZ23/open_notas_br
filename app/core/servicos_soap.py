@@ -118,8 +118,12 @@ class ServicoSoap:
 
 # ------------------------------------------------------------------------------------------------ fontes
 _ACBR_NFE = "data/fontes/ACBrNFeServicos.ini"
-_WSDL_STATUS_SVRS = "tests/fixtures/wsdl/NfeStatusServico4_svrs_homolog.wsdl"
-_EVIDENCIA_GO = "tests/fixtures/evidencias/sefaz_go_status_homolog_2026-11-26.xml"
+#: WSDL oficial do status no SVRS (homologação). A cópia versionada fica nos fixtures de teste, que o lê de forma
+#: programática; código de runtime não cita caminho de teste.
+_WSDL_STATUS_SVRS = (
+    "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx?wsdl (obtido com mTLS em "
+    "2026-11-26, cópia versionada nos fixtures de teste)"
+)
 _SEM_WSDL = (
     "o WSDL exige certificado de cliente (mTLS) e não foi versionado; sondagem sem certificado em 2026-12-10: "
     "HTTP 403 nos .asmx do SVRS/SP/BA e aperto de mão recusado nos demais"
@@ -319,14 +323,12 @@ NFE_STATUS = ServicoSoap(
     fonte_servico=Fonte(
         Procedencia.OFICIAL,
         "WSDL oficial do SVRS (homologação), targetNamespace, soap12:operation soapAction e parte de entrada "
-        "tns:nfeDadosMsg; o MOC 7.0 §5.5 chama o método de 'nfeStatusServico'",
-        arquivo=_WSDL_STATUS_SVRS,
+        f"tns:nfeDadosMsg — {_WSDL_STATUS_SVRS}; o MOC 7.0 §5.5 chama o método de 'nfeStatusServico'",
     ),
     fonte_retorno=Fonte(
         Procedencia.OFICIAL,
-        "WSDL oficial do SVRS: parte de saída tns:nfeResultMsg; confirmado pela resposta real da SEFAZ-GO "
-        f"({_EVIDENCIA_GO})",
-        arquivo=_WSDL_STATUS_SVRS,
+        f"WSDL oficial do SVRS: parte de saída tns:nfeResultMsg — {_WSDL_STATUS_SVRS}; confirmado pela "
+        "resposta real da SEFAZ-GO ao status em homologação, 2026-11-26 (evidência versionada nos fixtures)",
     ),
     fonte_retorno_fiscal=_xsd(
         "src/notasbr/schemas/nfe-4.00/retConsStatServ_v4.00.xsd", "retConsStatServ"

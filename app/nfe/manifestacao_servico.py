@@ -33,8 +33,7 @@ from app.nfe.manifestacao import (
     montar_env_evento,
     montar_evento,
 )
-from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
-from app.nfe.validacao import ErroValidacaoNFe
+from app.nfe.transporte import ClienteSefaz, TransporteSOAP
 
 
 class ManifestacaoRecusada(Exception):
@@ -109,12 +108,9 @@ async def manifestar(
         xml_fiscal=assinado,
         servico=servicos_soap.NFE_RECEPCAO_EVENTO,
     )
-    try:
-        retorno = interpretar_retorno(resposta.elemento)
-    except ErroValidacaoNFe as exc:
-        # O autorizador respondeu fora do leiaute (raiz errada): como Body ausente no `ClienteSefaz`,
-        # é resposta inesperada — falha de transporte retentável, não erro interno. Nada foi gravado.
-        raise ErroTransporte(f"retorno fora do leiaute: {exc}") from exc
+    # Raiz errada não chega aqui: o `ClienteSefaz` só entrega o `retEnvEvento` do serviço e recusa o resto como
+    # `ErroTransporte` (resposta inesperada, retentável) antes de qualquer gravação.
+    retorno = interpretar_retorno(resposta.elemento)
     desfecho = next((item for item in retorno.eventos if item.get("tipo_evento") == tipo), None)
     cstat = (desfecho or {}).get("cstat") or retorno.cstat_lote
     motivo = (desfecho or {}).get("motivo") or retorno.motivo_lote

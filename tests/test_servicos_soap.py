@@ -24,6 +24,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 NS_WSDL = "http://schemas.xmlsoap.org/wsdl/"
 NS_WSDL_SOAP12 = "http://schemas.xmlsoap.org/wsdl/soap12/"
 NS_XS = "http://www.w3.org/2001/XMLSchema"
+WSDL_STATUS = RAIZ / "tests/fixtures/wsdl/NfeStatusServico4_svrs_homolog.wsdl"
 IDS = [servico.nome for servico in SERVICOS]
 _PREFIXO = {NS_NFE: "nfe", NS_CTE: "cte", NS_MDFE: "mdfe"}
 
@@ -96,8 +97,10 @@ def _resolver(no: etree._Element, qname: str) -> str:
 def test_status_de_nfe_confere_com_o_wsdl_oficial_versionado() -> None:
     """Namespace, action, versão SOAP, elemento de dados e elemento de retorno extraídos do WSDL, não escritos."""
     servico = servicos_soap.NFE_STATUS
-    assert servico.fonte_servico.arquivo == servico.fonte_retorno.arquivo
-    wsdl = etree.parse(str(RAIZ / str(servico.fonte_servico.arquivo))).getroot()
+    # A cópia versionada do WSDL citado na fonte (o registro de runtime não cita caminho de teste).
+    assert "NfeStatusServico4.asmx?wsdl" in servico.fonte_servico.referencia
+    assert "NfeStatusServico4.asmx?wsdl" in servico.fonte_retorno.referencia
+    wsdl = etree.parse(str(WSDL_STATUS)).getroot()
     tns = wsdl.get("targetNamespace")
     assert tns == servico.ns_servico
 

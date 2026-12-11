@@ -39,9 +39,7 @@ def _ns_fiscal(servico: ServicoSoap) -> str:
 
 def test_resposta_real_da_sefaz_go_desenvelopa_pelo_registro() -> None:
     evidencia = RAIZ / "tests/fixtures/evidencias/sefaz_go_status_homolog_2026-11-26.xml"
-    assert str(evidencia.relative_to(RAIZ)).replace("\\", "/") in (
-        servicos_soap.NFE_STATUS.fonte_retorno.referencia
-    )
+    assert "SEFAZ-GO" in servicos_soap.NFE_STATUS.fonte_retorno.referencia
     fiscal = desenvelopar(evidencia.read_bytes(), servicos_soap.NFE_STATUS)
     assert fiscal.tag == servicos_soap.NFE_STATUS.retorno_fiscal
     assert fiscal.findtext(f"{{{NS_NFE}}}cStat") == "107"

@@ -70,12 +70,6 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "docs/auditoria_inicial.md": (
         "app/core/servicos_soap.py: `Fonte.arquivo` da procedência de uma entrada do registro; só os testes abrem"
     ),
-    "tests/fixtures/evidencias/sefaz_go_status_homolog_2026-11-26.xml": (
-        "app/core/servicos_soap.py: `Fonte.arquivo` da procedência de uma entrada do registro; só os testes abrem"
-    ),
-    "tests/fixtures/wsdl/NfeStatusServico4_svrs_homolog.wsdl": (
-        "app/core/servicos_soap.py: `Fonte.arquivo` da procedência de uma entrada do registro; só os testes abrem"
-    ),
 }
 
 PASTAS_DE_DADOS = ("data", "sources", "docs", "tests", "examples", "ops", "clients")

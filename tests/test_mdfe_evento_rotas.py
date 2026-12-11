@@ -429,6 +429,27 @@ class TestCancelamento:
     async def test_resposta_ilegivel_e_504_e_nao_grava(
         self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
     ) -> None:
+        # Raiz certa, conteúdo ilegível (sem `cStat`): passa pelo envelope e o intérprete recusa.
+        transporte_falso["resposta"] = envelope(
+            f'<retEventoMDFe xmlns="{NS}" versao="3.00"/>'.encode()
+        )
+
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert retorno.status_code == 504, retorno.text
+        assert "retEventoMDFe" in retorno.json()["detail"]
+        assert (await _documento(sessao_db)).cancelado_em is None
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, None)]
+
+    async def test_retorno_de_outro_servico_e_504_e_nao_grava(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
+    ) -> None:
+        # Raiz de outro serviço: barrada no `desenvelopar` (registro de serviços) — resposta inesperada do
+        # autorizador, desfecho desconhecido, nunca sucesso.
         transporte_falso["resposta"] = envelope(f'<retConsSitMDFe xmlns="{NS}"/>'.encode())
 
         retorno = await cliente.post(
@@ -438,8 +459,6 @@ class TestCancelamento:
         )
 
         assert retorno.status_code == 504, retorno.text
-        # O retorno fora do formato do serviço é barrado no `desenvelopar` (registro de serviços): para a rota é
-        # resposta inesperada do autorizador — desfecho desconhecido, nunca sucesso.
         assert "desfecho desconhecido" in retorno.json()["detail"]
         assert (await _documento(sessao_db)).cancelado_em is None
         assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, None)]
