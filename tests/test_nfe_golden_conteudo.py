@@ -133,6 +133,73 @@ def test_golden_da_nfce_sem_destinatario_com_troco():
     assert raiz.find(f"{NS}infNFeSupl/{NS}qrCode") is not None
 
 
+#: Total do XML final -> XPath (relativo a cada `det`) dos valores do item que o compõem. Escrito a partir do
+#: MOC (grupo W) e da NT 2025.002, sem passar pelo código do motor: é uma prova independente do caminho do
+#: pedido, feita só sobre o XML que sai.
+SOMAS_ICMSTOT = {
+    "vBC": "n:imposto/n:ICMS/*/n:vBC",
+    "vICMS": "n:imposto/n:ICMS/*/n:vICMS",
+    "vICMSDeson": "n:imposto/n:ICMS/*/n:vICMSDeson",
+    "vFCP": "n:imposto/n:ICMS/*/n:vFCP",
+    "vBCST": "n:imposto/n:ICMS/*/n:vBCST",
+    "vST": "n:imposto/n:ICMS/*/n:vICMSST",
+    "vFCPST": "n:imposto/n:ICMS/*/n:vFCPST",
+    "vFCPSTRet": "n:imposto/n:ICMS/*/n:vFCPSTRet",
+    "vFCPUFDest": "n:imposto/n:ICMSUFDest/n:vFCPUFDest",
+    "vICMSUFDest": "n:imposto/n:ICMSUFDest/n:vICMSUFDest",
+    "vICMSUFRemet": "n:imposto/n:ICMSUFDest/n:vICMSUFRemet",
+    "vProd": "n:prod[n:indTot='1' and not(../n:imposto/n:ISSQN)]/n:vProd",
+    "vFrete": "n:prod/n:vFrete",
+    "vSeg": "n:prod/n:vSeg",
+    "vDesc": "n:prod/n:vDesc",
+    "vOutro": "n:prod/n:vOutro",
+    "vII": "n:imposto/n:II/n:vII",
+    "vIPI": "n:imposto/n:IPI/n:IPITrib/n:vIPI",
+    "vIPIDevol": "n:impostoDevol/n:IPI/n:vIPIDevol",
+    "vPIS": "n:imposto[n:ICMS]/n:PIS/*/n:vPIS",
+    "vCOFINS": "n:imposto[n:ICMS]/n:COFINS/*/n:vCOFINS",
+    "vTotTrib": "n:imposto/n:vTotTrib",
+}
+SOMAS_IBSCBSTOT = {
+    "vBCIBSCBS": "n:imposto/n:IBSCBS/n:gIBSCBS/n:vBC",
+    "gIBS/gIBSUF/vIBSUF": "n:imposto/n:IBSCBS/n:gIBSCBS/n:gIBSUF/n:vIBSUF",
+    "gIBS/gIBSMun/vIBSMun": "n:imposto/n:IBSCBS/n:gIBSCBS/n:gIBSMun/n:vIBSMun",
+    "gIBS/vIBS": "n:imposto/n:IBSCBS/n:gIBSCBS/n:vIBS",
+    "gCBS/vCBS": "n:imposto/n:IBSCBS/n:gIBSCBS/n:gCBS/n:vCBS",
+}
+XNS = {"n": "http://www.portalfiscal.inf.br/nfe"}
+
+
+def _ocorrencias(raiz: etree._Element, xpath: str) -> list:
+    return [v for det in raiz.iterfind(f".//{NS}det") for v in det.xpath(xpath, namespaces=XNS)]
+
+
+def _somar(raiz: etree._Element, xpath: str) -> D:
+    return sum((D(v.text or "0") for v in _ocorrencias(raiz, xpath)), D("0.00"))
+
+
+@pytest.mark.parametrize("nome", sorted(c.CENARIOS))
+def test_totais_do_xml_final_batem_com_a_soma_dos_itens_do_xml_final(nome):
+    raiz = etree.fromstring((PASTA / f"{nome}.xml").read_bytes())
+    icms_tot = raiz.find(f".//{NS}ICMSTot")
+    assert icms_tot is not None
+    for tag, xpath in SOMAS_ICMSTOT.items():
+        total = icms_tot.findtext(f"{NS}{tag}")
+        if (
+            total is None
+        ):  # total opcional ausente: nenhum item tem o campo (ausência não vira zero)
+            assert not _ocorrencias(raiz, xpath), tag
+            continue
+        assert D(total) == _somar(raiz, xpath), tag
+    ibscbs = raiz.find(f".//{NS}IBSCBSTot")
+    for caminho, xpath in SOMAS_IBSCBSTOT.items():
+        if ibscbs is None:
+            assert not _ocorrencias(raiz, xpath), caminho
+            continue
+        texto = ibscbs.findtext("/".join(f"{NS}{p}" for p in caminho.split("/")))
+        assert D(texto or "nan") == _somar(raiz, xpath), caminho
+
+
 def test_golden_da_importacao_tem_di_e_estrangeiro():
     raiz = etree.fromstring((PASTA / "importacao.xml").read_bytes())
     assert raiz.findtext(f".//{NS}dest/{NS}idEstrangeiro") == "EXP12345"

@@ -99,6 +99,36 @@ class Divergencia:
 
 
 TEXTO_LIVRE = TipoSimples("xs:string", None, (), None, None)
+SEM_UNIDADE = "campo numérico do leiaute exige valor com sufixo de unidade (_cents, _ppm ou _dec)"
+
+
+def numerico(tipo: TipoSimples) -> bool:
+    """Tipo decimal do leiaute (`TDec_1302`, `TDec1302RTC`, ...): o valor tem de chegar como número.
+
+    Texto num campo assim escaparia da totalização (que só soma números) e iria para o XML do mesmo jeito.
+    """
+    return tipo.nome.startswith("TDec")
+
+
+def sem_unidade(alvo: Elemento, dados: Mapping[str, object], *, onde: str = "") -> list[str]:
+    """Caminhos das folhas numéricas do XSD em `dados` cujo valor não é número (só isso é conferido)."""
+    achados: list[str] = []
+    filhos_por_nome = {f.nome: f for f in filhos(alvo.conteudo)}
+    for chave, valor in dados.items():
+        filho = filhos_por_nome.get(chave)
+        if filho is None:
+            continue
+        caminho = f"{onde}/{chave}" if onde else chave
+        for ocorrencia in _lista(valor):
+            if isinstance(ocorrencia, Mapping):
+                achados += sem_unidade(filho, ocorrencia, onde=caminho)
+            elif (
+                filho.simples is not None
+                and numerico(filho.simples)
+                and not isinstance(ocorrencia, Decimal)
+            ):
+                achados.append(caminho)
+    return achados
 
 
 def _minimo(no: etree._Element) -> int:
@@ -317,6 +347,9 @@ def _conferir_elemento(alvo: Elemento, valor: object, onde: str, erros: list[Div
             erros.extend(conferir(alvo, ocorrencia, onde=caminho))
             continue
         tipo = alvo.simples or TEXTO_LIVRE
+        if numerico(tipo) and not isinstance(ocorrencia, Decimal | Mapping):
+            erros.append(Divergencia(caminho, "unidade", SEM_UNIDADE))
+            continue
         if isinstance(ocorrencia, Mapping) or formatar(ocorrencia, tipo) is None:
             erros.append(
                 Divergencia(

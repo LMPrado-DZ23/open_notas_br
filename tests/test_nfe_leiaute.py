@@ -221,6 +221,22 @@ def test_montar_na_ordem_do_xsd_com_atributo():
 # ------------------------------------------------------------------ escolha de grupo pelo código
 
 
+def test_folha_numerica_com_texto_e_sem_unidade():
+    divergencias = leiaute.conferir(
+        leiaute.elemento("det/imposto/ICMS/ICMS00"), _icms00(vBC="100.00")
+    )
+    assert [(d.caminho, d.problema) for d in divergencias] == [("vBC", "unidade")]
+    achados = leiaute.sem_unidade(
+        leiaute.elemento("total"),
+        {
+            "ICMSTot": {"vBC": "1.00", "vICMS": Decimal("0.00")},
+            "naoexiste": "1",
+            "IBSCBSTot": {"gIBS": [{"vIBS": "2"}]},
+        },
+    )
+    assert achados == ["ICMSTot/vBC", "IBSCBSTot/gIBS/vIBS"]
+
+
 def test_atributo_conhecido_e_elemento_simples():
     assert leiaute.conferir(leiaute.elemento("det"), {"@nItem": "1", "prod": {}})[0].caminho == (
         "prod/cProd"
