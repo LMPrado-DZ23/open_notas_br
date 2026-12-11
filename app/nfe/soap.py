@@ -27,8 +27,11 @@ from lxml import etree
 from app.core.servicos_soap import ServicoSoap
 
 NS_SOAP12 = "http://www.w3.org/2003/05/soap-envelope"
-#: SOAP 1.1 — os `.asmx` publicam os dois bindings; nenhum serviço do registro usa 1.1 hoje, mas a resposta de um
-#: servidor 1.1 continua legível (`desenvelopar` e `extrair_falha` procuram nos dois).
+#: SOAP 1.1 — exigido pelos `.asmx` de NF-e/NFC-e do SVRS. Medido em 2026-11 com o código do projeto
+#: (`docs/auditoria_inicial.md`, "RESOLVIDO: o 215 era SOAP 1.1 e prefixo de namespace"): com 1.2 o SVRS responde 215
+#: "Falha no schema XML"; com 1.1 aceita e devolve o retorno fiscal (107 no status, ES/SC/TO). No registro isso é a
+#: variação "SVRS" das entradas de NF-e (`app.core.servicos_soap`). A resposta de um servidor 1.1 é lida pelos dois
+#: lados (`desenvelopar` e `extrair_falha` procuram nos dois).
 NS_SOAP11 = "http://schemas.xmlsoap.org/soap/envelope/"
 
 
@@ -101,7 +104,12 @@ def envelopar(xml_fiscal: bytes, servico: ServicoSoap) -> bytes:
 
 
 def _descer(elemento: etree._Element, caminho: tuple[str, ...], ns: str) -> etree._Element | None:
-    """Segue `caminho` (nomes locais no namespace do serviço) e devolve o primeiro filho do último, se houver."""
+    """Segue `caminho` (nomes locais no namespace do serviço) e devolve o primeiro filho **elemento** do último.
+
+    `iterchildren(tag=etree.Element)` é o filtro documentado do lxml para "só elementos" (o mesmo que aceita
+    `etree.Comment` e `etree.ProcessingInstruction`): comentário ou instrução de processamento antes do filho não
+    viram o "primeiro filho".
+    """
     atual: etree._Element | None = elemento
     for nome in caminho:
         if atual is None or atual.tag != f"{{{ns}}}{nome}":

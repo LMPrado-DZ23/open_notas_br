@@ -201,13 +201,19 @@ def test_variacao_da_bahia_vem_do_acbr() -> None:
         _CHAVES_ACBR[servico]: variacao.acao
         for servico in SERVICOS
         for variacao in servico.variacoes
+        if variacao.acao is not None
     }
     assert registradas == divergentes
     for servico in SERVICOS:
         for variacao in servico.variacoes:
+            if variacao.acao is None:
+                # A outra variação é a de versão SOAP do SVRS (medição), conferida em test_contraprova_envelope.
+                assert (variacao.autorizador, variacao.soap_versao) == ("SVRS", "1.1")
+                continue
             assert variacao.autorizador == "BA"
             assert variacao.hosts == hosts
             assert "SOAP_V4_BA" in variacao.fonte.referencia
+            assert _CHAVES_ACBR[servico] in variacao.fonte.referencia
 
 
 def test_secoes_de_sp_do_acbr_nao_sao_usadas_por_nenhuma_uf() -> None:

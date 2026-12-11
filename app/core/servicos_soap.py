@@ -20,10 +20,20 @@ dados ou action (o inventário `tests/test_transporte_inventario.py` reprova).
 Webservices"); MDF-e 3.00b o descontinuou (MOC MDF-e 3.00b §3.4.1). A fonte de cada um está em `fonte_envelope`.
 
 **Variação por autorizador**: entra como dado (`Variacao`), escolhida pelo host da URL — é o servidor que define
-a action que aceita. Hoje só a Bahia (NF-e modelo 55) tem variação de fonte: `[SOAP_V4_BA]` do ACBr, referida
-por `SoapAction=SOAP_V4_BA` nas seções `[NFe_BA_P]` e `[NFe_BA_H]`. As seções `[SOAP_V4_SP]`/`[WSDL_V4_SP]` do
-mesmo arquivo **não** são usadas por nenhuma seção de UF (nem a de SP) e por isso não entram aqui; um teste acusa
-se isso mudar.
+o que aceita. Duas, cada uma com a sua fonte:
+
+- **SVRS (NF-e e NFC-e): SOAP 1.1.** Medido em 2026-11 no status de NF-e (`docs/auditoria_inicial.md`, "RESOLVIDO:
+  o 215 era SOAP 1.1 e prefixo de namespace"): o SVRS respondeu 215 ao envelope 1.2 e 107 ao 1.1 (ES, SC, TO); a
+  SEFAZ-GO exige 1.2. O WSDL do status declara os dois bindings. Nos demais serviços de NF-e do SVRS (mesmos `.asmx`)
+  a versão é inferida dessa medição — "não confirmado". CT-e e MDF-e no SVRS foram medidos em 1.2 (1.1 → HTTP 500)
+  e não têm esta variação;
+- **Bahia (NF-e modelo 55): action.** `[NFe_BA_P]`/`[NFe_BA_H]` do ACBr trazem `SoapAction=SOAP_V4_BA` e nenhuma
+  chave de WSDL: a seção `[SOAP_V4_BA]` dá uma action por serviço (só a consulta de protocolo e o evento diferem da
+  `[SOAP_V4]`), e o namespace do corpo segue o padrão `[WSDL_V4]` (não existe `[WSDL_V4_BA]`). As URLs 4.00 da BA
+  usam os mesmos nomes de serviço do padrão (`NFeConsultaProtocolo4`, `NFeRecepcaoEvento4`). Terceiro.
+
+As seções `[SOAP_V4_SP]`/`[WSDL_V4_SP]` do ACBr **não** são usadas por nenhuma seção de UF (nem a de SP) e por isso
+não entram aqui; um teste acusa se isso mudar.
 """
 
 from __future__ import annotations
@@ -59,12 +69,17 @@ class Fonte:
 
 @dataclass(frozen=True, slots=True)
 class Variacao:
-    """Action própria de um autorizador, escolhida pelo host da URL chamada."""
+    """O que um autorizador muda no serviço (action e/ou versão SOAP), escolhido pelo host da URL chamada.
+
+    `fonte` passa a ser a fonte do grupo que a variação troca: `fonte_servico` para a action, `fonte_envelope` para a
+    versão SOAP. Campo `None` = o autorizador segue a entrada.
+    """
 
     autorizador: str
     hosts: frozenset[str]
-    acao: str
     fonte: Fonte
+    acao: str | None = None
+    soap_versao: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,18 +127,26 @@ class ServicoSoap:
         host = (urlsplit(url).hostname or "").lower()
         for variacao in self.variacoes:
             if host in variacao.hosts:
-                return replace(self, acao=variacao.acao, fonte_servico=variacao.fonte, variacoes=())
+                return replace(
+                    self,
+                    acao=variacao.acao or self.acao,
+                    fonte_servico=variacao.fonte if variacao.acao else self.fonte_servico,
+                    soap_versao=variacao.soap_versao or self.soap_versao,
+                    fonte_envelope=variacao.fonte if variacao.soap_versao else self.fonte_envelope,
+                    variacoes=(),
+                )
         return self
 
 
 # ------------------------------------------------------------------------------------------------ fontes
 _ACBR_NFE = "data/fontes/ACBrNFeServicos.ini"
-#: WSDL oficial do status no SVRS (homologação). A cópia versionada fica nos fixtures de teste, que o lê de forma
-#: programática; código de runtime não cita caminho de teste.
-_WSDL_STATUS_SVRS = (
-    "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx?wsdl (obtido com mTLS em "
-    "2026-11-26, cópia versionada nos fixtures de teste)"
+#: URL do WSDL oficial do status no SVRS (homologação), só o endereço.
+_URL_WSDL_STATUS_SVRS = (
+    "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx?wsdl"
 )
+#: Como o WSDL foi obtido. A cópia versionada fica nos fixtures de teste, que a leem de forma programática; código de
+#: runtime não cita caminho de teste.
+_CAPTURA_WSDL_STATUS_SVRS = "obtido com mTLS em 2026-11-26, cópia versionada nos fixtures de teste"
 _SEM_WSDL = (
     "o WSDL exige certificado de cliente (mTLS) e não foi versionado; sondagem sem certificado em 2026-12-10: "
     "HTTP 403 nos .asmx do SVRS/SP/BA e aperto de mão recusado nos demais"
@@ -141,8 +164,9 @@ _ENVELOPE_CTE = Fonte(
 )
 _ENVELOPE_CTE_RECEPCAO = Fonte(
     Procedencia.OFICIAL,
-    "MOC CT-e 4.00, Visão Geral, §3.2.2 (SOAP 1.2, cteDadosMsg), §3.4.1 (recepção de CT-e, CT-e OS e GTV-e "
-    "compactada em GZip convertido para Base64) e histórico 4.00a (eliminação do SOAP Header)",
+    "MOC CT-e 4.00, Visão Geral, §3.2.2 (SOAP 1.2, cteDadosMsg), §3.4.1 (recepção compactada em GZip convertido "
+    "para Base64 — o MOC a define para CT-e, CT-e OS e GTV-e; este registro só implementa as duas primeiras) e "
+    "histórico 4.00a (eliminação do SOAP Header)",
 )
 _ENVELOPE_MDFE = Fonte(
     Procedencia.OFICIAL,
@@ -209,13 +233,50 @@ def _ns_cte_inferido(servico_ws: str, metodo: str, secao: str) -> Fonte:
 # ------------------------------------------------------------------------------------------------ NF-e/NFC-e
 _WSDL_NFE = "http://www.portalfiscal.inf.br/nfe/wsdl"
 _HOSTS_BA = frozenset({"nfe.sefaz.ba.gov.br", "hnfe.sefaz.ba.gov.br"})
-_FONTE_BA = Fonte(
-    Procedencia.TERCEIRO,
-    f"ACBr, {_ACBR_NFE}: [SOAP_V4_BA], referida por SoapAction=SOAP_V4_BA em [NFe_BA_P] e [NFe_BA_H]; o "
-    "namespace do corpo continua o de [WSDL_V4] (não há [WSDL_V4_BA])",
-    arquivo=_ACBR_NFE,
-    pendencia=f"WSDL do autorizador da Bahia — {_SEM_WSDL}",
+
+
+def _fonte_ba(chave: str) -> Fonte:
+    return Fonte(
+        Procedencia.TERCEIRO,
+        f"ACBr, {_ACBR_NFE}: [SOAP_V4_BA], chave {chave} (a seção é referida por SoapAction=SOAP_V4_BA em "
+        "[NFe_BA_P] e [NFe_BA_H]); o namespace do corpo segue [WSDL_V4], porque as seções da BA não têm chave de "
+        "WSDL e não existe [WSDL_V4_BA]",
+        arquivo=_ACBR_NFE,
+        pendencia=f"WSDL do autorizador da Bahia — {_SEM_WSDL}",
+    )
+
+
+#: Hosts de NF-e e NFC-e do SVRS nas seções [NFe_SVRS_P/H] e [NFCe_SVRS_P/H] do ACBr (URLs 4.00, sem o cadastro).
+_HOSTS_SVRS_NFE = frozenset(
+    {
+        "nfe.svrs.rs.gov.br",
+        "nfe-homologacao.svrs.rs.gov.br",
+        "nfce.svrs.rs.gov.br",
+        "nfce-homologacao.svrs.rs.gov.br",
+    }
 )
+_MEDICAO_SVRS_11 = (
+    "medição com o código do projeto em 2026-11, docs/auditoria_inicial.md 'RESOLVIDO: o 215 era SOAP 1.1 e "
+    "prefixo de namespace': o SVRS respondeu cStat 215 ao envelope SOAP 1.2 e cStat 107 ao 1.1 (Content-Type "
+    "text/xml + SOAPAction) no NFeStatusServico4 (ES, SC, TO); o WSDL do status declara soap:binding e "
+    "soap12:binding"
+)
+
+
+def _svrs_soap_11(medido: bool) -> Variacao:
+    fonte = (
+        Fonte(Procedencia.OFICIAL, _MEDICAO_SVRS_11, arquivo="docs/auditoria_inicial.md")
+        if medido
+        else Fonte(
+            Procedencia.NAO_CONFIRMADO,
+            f"inferido do status no mesmo servidor .asmx do SVRS — {_MEDICAO_SVRS_11}",
+            arquivo="docs/auditoria_inicial.md",
+            pendencia="medir este serviço no SVRS em 1.1 e 1.2 (exige credenciamento e certificado)",
+        )
+    )
+    return Variacao(autorizador="SVRS", hosts=_HOSTS_SVRS_NFE, fonte=fonte, soap_versao="1.1")
+
+
 _RETORNO_NFE: tuple[tuple[str, ...], ...] = (("nfeResultMsg",),)
 
 NFE_AUTORIZACAO = ServicoSoap(
@@ -237,6 +298,7 @@ NFE_AUTORIZACAO = ServicoSoap(
         "MOC 7.0 §5.1.2 ('Schema XML: retEnviNFe_v4.00.xsd'); tipo TRetEnviNFe do leiaute versionado",
         arquivo="src/notasbr/schemas/nfe-4.00/leiauteNFe_v4.00.xsd",
     ),
+    variacoes=(_svrs_soap_11(medido=False),),
 )
 
 NFE_RET_AUTORIZACAO = ServicoSoap(
@@ -259,6 +321,7 @@ NFE_RET_AUTORIZACAO = ServicoSoap(
     fonte_retorno_fiscal=_xsd(
         "src/notasbr/schemas/nfe-4.00/retConsReciNFe_v4.00.xsd", "retConsReciNFe"
     ),
+    variacoes=(_svrs_soap_11(medido=False),),
 )
 
 NFE_INUTILIZACAO = ServicoSoap(
@@ -276,6 +339,7 @@ NFE_INUTILIZACAO = ServicoSoap(
     fonte_servico=_acbr("NfeInutilizacao_4.00"),
     fonte_retorno=_retorno_nfe_inferido("NFeInutilizacao4"),
     fonte_retorno_fiscal=_xsd("src/notasbr/schemas/nfe-4.00/retInutNFe_v4.00.xsd", "retInutNFe"),
+    variacoes=(_svrs_soap_11(medido=False),),
 )
 
 NFE_CONSULTA_PROTOCOLO = ServicoSoap(
@@ -299,11 +363,12 @@ NFE_CONSULTA_PROTOCOLO = ServicoSoap(
         "src/notasbr/schemas/nfe-4.00/retConsSitNFe_v4.00.xsd", "retConsSitNFe"
     ),
     variacoes=(
+        _svrs_soap_11(medido=False),
         Variacao(
             autorizador="BA",
             hosts=_HOSTS_BA,
             acao=f"{_WSDL_NFE}/NFeConsulta4/nfeConsultaNF",
-            fonte=_FONTE_BA,
+            fonte=_fonte_ba("NFeConsultaProtocolo_4.00"),
         ),
     ),
 )
@@ -323,16 +388,19 @@ NFE_STATUS = ServicoSoap(
     fonte_servico=Fonte(
         Procedencia.OFICIAL,
         "WSDL oficial do SVRS (homologação), targetNamespace, soap12:operation soapAction e parte de entrada "
-        f"tns:nfeDadosMsg — {_WSDL_STATUS_SVRS}; o MOC 7.0 §5.5 chama o método de 'nfeStatusServico'",
+        f"tns:nfeDadosMsg — {_URL_WSDL_STATUS_SVRS} ({_CAPTURA_WSDL_STATUS_SVRS}); o MOC 7.0 §5.5 chama o método "
+        "de 'nfeStatusServico'",
     ),
     fonte_retorno=Fonte(
         Procedencia.OFICIAL,
-        f"WSDL oficial do SVRS: parte de saída tns:nfeResultMsg — {_WSDL_STATUS_SVRS}; confirmado pela "
+        f"WSDL oficial do SVRS: parte de saída tns:nfeResultMsg — {_URL_WSDL_STATUS_SVRS} "
+        f"({_CAPTURA_WSDL_STATUS_SVRS}); confirmado pela "
         "resposta real da SEFAZ-GO ao status em homologação, 2026-11-26 (evidência versionada nos fixtures)",
     ),
     fonte_retorno_fiscal=_xsd(
         "src/notasbr/schemas/nfe-4.00/retConsStatServ_v4.00.xsd", "retConsStatServ"
     ),
+    variacoes=(_svrs_soap_11(medido=True),),
 )
 
 NFE_RECEPCAO_EVENTO = ServicoSoap(
@@ -353,11 +421,12 @@ NFE_RECEPCAO_EVENTO = ServicoSoap(
         "src/notasbr/schemas/nfe-evento-1.00/retEnvEvento_v1.00.xsd", "retEnvEvento"
     ),
     variacoes=(
+        _svrs_soap_11(medido=False),
         Variacao(
             autorizador="BA",
             hosts=_HOSTS_BA,
             acao=f"{_WSDL_NFE}/NFeRecepcaoEvento4/nfeRecepcaoEventoNF",
-            fonte=_FONTE_BA,
+            fonte=_fonte_ba("RecepcaoEvento_4.00"),
         ),
     ),
 )

@@ -85,6 +85,7 @@ está no §7.
 | inutilização de NF-e/NFC-e | elemento de dados `inutNFe` no lugar de `nfeDadosMsg` | `nfeDadosMsg` |
 | retorno de todos os serviços | aceito qualquer `*ResultMsg`/`*Result` em qualquer namespace, ou qualquer elemento no `Body` | só a raiz fiscal do serviço (XSD), direto no `Body` ou nos elementos de retorno declarados, **no namespace do serviço**; o resto é `RetornoForaDoServico` → `ErroTransporte` (nunca sucesso; na autorização o documento fica sem confirmação, para a reconciliação) |
 | action da Bahia (NF-e 55) para consulta de protocolo e evento | a nacional | a de `[SOAP_V4_BA]` do ACBr, escolhida pelo host da URL |
+| versão SOAP de NF-e/NFC-e no SVRS | 1.2 (o SVRS respondeu 215 a 1.2 e 107 a 1.1, medido em 2026-11 no status) | 1.1 nos hosts de NF-e/NFC-e do SVRS (variação "SVRS"; oficial no status, inferido nos demais serviços) |
 
 **O registro** (`app/core/servicos_soap.py`) declara, por serviço: versão SOAP, namespace do WSDL, elemento de
 dados (e o de operação do DF-e), compactação, action, elementos de retorno, raiz fiscal do retorno, variações por
