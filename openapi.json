@@ -4689,16 +4689,22 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "1",
-                "2"
+              "anyOf": [
+                {
+                  "enum": [
+                    "1",
+                    "2"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "type": "string",
-              "description": "tpAmb do autorizador consultado: 1 produção, 2 homologação",
-              "default": "2",
+              "description": "tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422",
               "title": "Ambiente"
             },
-            "description": "tpAmb do autorizador consultado: 1 produção, 2 homologação"
+            "description": "tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422"
           },
           {
             "name": "X-API-Key",
@@ -4843,16 +4849,22 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "1",
-                "2"
+              "anyOf": [
+                {
+                  "enum": [
+                    "1",
+                    "2"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "type": "string",
-              "description": "tpAmb do autorizador consultado: 1 produção, 2 homologação",
-              "default": "2",
+              "description": "tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422",
               "title": "Ambiente"
             },
-            "description": "tpAmb do autorizador consultado: 1 produção, 2 homologação"
+            "description": "tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422"
           },
           {
             "name": "X-API-Key",
@@ -6367,16 +6379,22 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "1",
-                "2"
+              "anyOf": [
+                {
+                  "enum": [
+                    "1",
+                    "2"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "type": "string",
-              "description": "tpAmb do autorizador consultado: 1 produção, 2 homologação",
-              "default": "2",
+              "description": "tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422",
               "title": "Ambiente"
             },
-            "description": "tpAmb do autorizador consultado: 1 produção, 2 homologação"
+            "description": "tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422"
           },
           {
             "name": "X-API-Key",
@@ -6520,6 +6538,10 @@
             "in": "query",
             "required": false,
             "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
               "type": "string",
               "default": "2",
               "title": "Ambiente"

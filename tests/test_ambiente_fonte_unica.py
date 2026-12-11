@@ -122,10 +122,17 @@ def _tp_amb(corpo: bytes, elemento: str, ns: str = NS_NFE) -> str | None:
 
 
 async def _documento(
-    sessao_db, tenant_id: uuid.UUID, *, chave: str, tipo: str, ambiente: AmbienteFiscal
+    sessao_db,
+    tenant_id: uuid.UUID,
+    *,
+    chave: str,
+    tipo: str,
+    ambiente: AmbienteFiscal,
+    recibo: str | None = None,
 ) -> FiscalDocument:
     documento = FiscalDocument(
         tenant_id=tenant_id,
+        recibo=recibo,
         tipo_documento=tipo,
         ambiente=ambiente,
         chave=chave,
@@ -173,57 +180,195 @@ async def test_reconciliar_consulta_no_ambiente_do_documento(
     assert documento.codigo_status == "NAO_CONSTA"
 
 
-# ------------------------------------------------------- situação e recibo: o ambiente vem do pedido (query)
-@pytest.mark.parametrize(("rota", "chave"), [("nfe", CHAVE_NFE), ("nfce", CHAVE_NFCE)])
-@pytest.mark.parametrize("codigo", ["1", "2"])
-async def test_situacao_consulta_o_ambiente_pedido(
-    rota, chave, codigo, cliente, sessao_db, tenant_pronto, transporte_falso
+# ----------------------------------------------------------------- situação e recibo: qual ambiente é consultado
+# Régua: documento do tenant gravado → o ambiente dele (o pedido, se vier, só confirma: divergente é 422). Sem
+# documento → homologação, a consulta pública de sempre (qualquer chave). Produção exige documento do tenant
+# (sem ele, 404: nada de oráculo de chave alheia em produção) e chave com escopo `emissao`, como a transmissão.
+ROTAS_SITUACAO = [("nfe", CHAVE_NFE, "nfe"), ("nfce", CHAVE_NFCE, "nfce")]
+
+
+async def _situacao(cliente, cabecalho, rota: str, chave: str, **params: str):
+    return await cliente.get(
+        f"/v1/{rota}/{chave}/situacao", params={"uf": "GO", **params}, headers=cabecalho
+    )
+
+
+async def _tenant(sessao_db, tenant_pronto):
+    from app.db.models.tenant import Tenant
+
+    return await sessao_db.get(Tenant, uuid.UUID(tenant_pronto["tenant"]["id"]))
+
+
+@pytest.mark.parametrize(("rota", "chave", "tipo"), ROTAS_SITUACAO)
+@pytest.mark.parametrize("ambiente", [AmbienteFiscal.PRODUCAO, AmbienteFiscal.HOMOLOGACAO])
+@pytest.mark.parametrize("pedido", [None, "confirma"])
+async def test_situacao_de_documento_gravado_consulta_o_ambiente_dele(
+    rota, chave, tipo, ambiente, pedido, cliente, sessao_db, tenant_pronto, transporte_falso
 ) -> None:
+    """Sem `ambiente`, a chave de documento de produção não cai em homologação por omissão."""
+    tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
+    await _documento(sessao_db, tenant_id, chave=chave, tipo=tipo, ambiente=ambiente)
     await _endpoints(sessao_db, ServicoSefaz.NFE_CONSULTA_PROTOCOLO, modelo=chave[20:22])
     enviados = _gravador(transporte_falso, _nao_consta(chave))
+    params = {} if pedido is None else {"ambiente": tp_amb(ambiente)}
 
-    resposta = await cliente.get(
-        f"/v1/{rota}/{chave}/situacao",
-        params={"uf": "GO", "ambiente": codigo},
-        headers=tenant_pronto["cabecalho"],
-    )
+    resposta = await _situacao(cliente, tenant_pronto["cabecalho"], rota, chave, **params)
 
     assert resposta.status_code == 200, resposta.text
     (url, corpo), *_ = enviados
-    assert url == URL[codigo]
-    assert _tp_amb(corpo, "consSitNFe") == codigo
+    assert url == URL[tp_amb(ambiente)]
+    assert _tp_amb(corpo, "consSitNFe") == tp_amb(ambiente)
+
+
+@pytest.mark.parametrize(("rota", "chave", "tipo"), ROTAS_SITUACAO)
+@pytest.mark.parametrize(
+    ("gravado", "pedido"), [(AmbienteFiscal.PRODUCAO, "2"), (AmbienteFiscal.HOMOLOGACAO, "1")]
+)
+async def test_situacao_com_ambiente_divergente_do_documento_e_422_sem_envio(
+    rota, chave, tipo, gravado, pedido, cliente, sessao_db, tenant_pronto, transporte_falso
+) -> None:
+    tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
+    await _documento(sessao_db, tenant_id, chave=chave, tipo=tipo, ambiente=gravado)
+    await _endpoints(sessao_db, ServicoSefaz.NFE_CONSULTA_PROTOCOLO, modelo=chave[20:22])
+    enviados = _gravador(transporte_falso, _nao_consta(chave))
+
+    resposta = await _situacao(cliente, tenant_pronto["cabecalho"], rota, chave, ambiente=pedido)
+
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+    assert enviados == []
+
+
+@pytest.mark.parametrize(("rota", "chave", "tipo"), ROTAS_SITUACAO)
+async def test_situacao_sem_documento_e_a_consulta_publica_em_homologacao(
+    rota, chave, tipo, cliente, sessao_db, tenant_pronto, transporte_falso
+) -> None:
+    """Por desenho, a situação aceita chave de terceiro — só em homologação, com ou sem `ambiente=2`."""
+    await _endpoints(sessao_db, ServicoSefaz.NFE_CONSULTA_PROTOCOLO, modelo=chave[20:22])
+    enviados = _gravador(transporte_falso, _nao_consta(chave))
+
+    omitido = await _situacao(cliente, tenant_pronto["cabecalho"], rota, chave)
+    explicito = await _situacao(cliente, tenant_pronto["cabecalho"], rota, chave, ambiente="2")
+
+    assert (omitido.status_code, explicito.status_code) == (200, 200)
+    assert [url for url, _ in enviados] == [URL["2"], URL["2"]]
+
+
+@pytest.mark.parametrize(("rota", "chave", "tipo"), ROTAS_SITUACAO)
+async def test_situacao_em_producao_de_chave_alheia_e_404_sem_envio(
+    rota, chave, tipo, cliente, sessao_db, tenant_pronto, transporte_falso
+) -> None:
+    """BOLA: a chave é de documento de produção do tenant A; o tenant B não consulta produção com ela."""
+    from tests.nfe_comum import tenant_com_escopo
+
+    dono = uuid.UUID(tenant_pronto["tenant"]["id"])
+    await _documento(sessao_db, dono, chave=chave, tipo=tipo, ambiente=AmbienteFiscal.PRODUCAO)
+    await _endpoints(sessao_db, ServicoSefaz.NFE_CONSULTA_PROTOCOLO, modelo=chave[20:22])
+    outro = await tenant_com_escopo(cliente)
+    enviados = _gravador(transporte_falso, _nao_consta(chave))
+
+    resposta = await _situacao(cliente, outro["cabecalho"], rota, chave, ambiente="1")
+
+    assert resposta.status_code == 404, resposta.text
+    assert resposta.json()["codigo"] == "DOCUMENTO_NAO_ENCONTRADO"
+    assert enviados == []
+
+
+@pytest.mark.parametrize(("rota", "chave", "tipo"), ROTAS_SITUACAO)
+@pytest.mark.parametrize("escopos", [None, ["leitura"]])
+async def test_situacao_em_producao_exige_o_escopo_da_transmissao(
+    rota, chave, tipo, escopos, cliente, sessao_db, tenant_pronto, transporte_falso
+) -> None:
+    """Chave legada (sem escopo declarado) ou só de leitura não consulta produção com o A1 do tenant."""
+    tenant = await _tenant(sessao_db, tenant_pronto)
+    await _documento(sessao_db, tenant.id, chave=chave, tipo=tipo, ambiente=AmbienteFiscal.PRODUCAO)
+    await _endpoints(sessao_db, ServicoSefaz.NFE_CONSULTA_PROTOCOLO, modelo=chave[20:22])
+    tenant.api_key_escopos = escopos
+    await sessao_db.commit()
+    enviados = _gravador(transporte_falso, _nao_consta(chave))
+
+    resposta = await _situacao(cliente, tenant_pronto["cabecalho"], rota, chave)
+
+    assert resposta.status_code == 403, resposta.text
+    assert resposta.json()["codigo"] == "ESCOPO_INSUFICIENTE"
+    assert enviados == []
 
 
 @pytest.mark.parametrize("rota", ["nfe", "nfce"])
 async def test_situacao_recusa_ambiente_fora_do_leiaute(rota, cliente, tenant_pronto) -> None:
     chave = CHAVE_NFE if rota == "nfe" else CHAVE_NFCE
-    resposta = await cliente.get(
-        f"/v1/{rota}/{chave}/situacao",
-        params={"uf": "GO", "ambiente": "3"},
-        headers=tenant_pronto["cabecalho"],
-    )
+    resposta = await _situacao(cliente, tenant_pronto["cabecalho"], rota, chave, ambiente="3")
     assert resposta.status_code == 422
 
 
-@pytest.mark.parametrize("codigo", ["1", "2"])
-async def test_recibo_consulta_o_ambiente_pedido(
-    codigo, cliente, sessao_db, tenant_pronto, transporte_falso
+async def _recibo(cliente, cabecalho, **params: str):
+    from tests.test_nfe_recibo import RECIBO
+
+    return await cliente.post(
+        f"/v1/nfe/recibos/{RECIBO}", params={"uf": "GO", **params}, headers=cabecalho
+    )
+
+
+@pytest.mark.parametrize("ambiente", [AmbienteFiscal.PRODUCAO, AmbienteFiscal.HOMOLOGACAO])
+@pytest.mark.parametrize("pedido", [None, "confirma"])
+async def test_recibo_de_lote_gravado_consulta_o_ambiente_dele(
+    ambiente, pedido, cliente, sessao_db, tenant_pronto, transporte_falso
 ) -> None:
     from tests.test_nfe_recibo import RECIBO, retorno
 
+    tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
+    await _documento(
+        sessao_db, tenant_id, chave=CHAVE_NFE, tipo="nfe", ambiente=ambiente, recibo=RECIBO
+    )
     await _endpoints(sessao_db, ServicoSefaz.NFE_RET_AUTORIZACAO, modelo="55")
     enviados = _gravador(transporte_falso, _envelope(retorno(cstat="105", chaves=())))
+    params = {} if pedido is None else {"ambiente": tp_amb(ambiente)}
 
-    resposta = await cliente.post(
-        f"/v1/nfe/recibos/{RECIBO}",
-        params={"uf": "GO", "ambiente": codigo},
-        headers=tenant_pronto["cabecalho"],
-    )
+    resposta = await _recibo(cliente, tenant_pronto["cabecalho"], **params)
 
     assert resposta.status_code == 200, resposta.text
     (url, corpo), *_ = enviados
-    assert url == URL[codigo]
-    assert _tp_amb(corpo, "consReciNFe") == codigo
+    assert url == URL[tp_amb(ambiente)]
+    assert _tp_amb(corpo, "consReciNFe") == tp_amb(ambiente)
+
+
+async def test_recibo_com_ambiente_divergente_do_lote_e_422_sem_envio(
+    cliente, sessao_db, tenant_pronto, transporte_falso
+) -> None:
+    from tests.test_nfe_recibo import RECIBO
+
+    tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
+    await _documento(
+        sessao_db,
+        tenant_id,
+        chave=CHAVE_NFE,
+        tipo="nfe",
+        ambiente=AmbienteFiscal.PRODUCAO,
+        recibo=RECIBO,
+    )
+    await _endpoints(sessao_db, ServicoSefaz.NFE_RET_AUTORIZACAO, modelo="55")
+    enviados = _gravador(transporte_falso, b"")
+
+    resposta = await _recibo(cliente, tenant_pronto["cabecalho"], ambiente="2")
+
+    assert resposta.status_code == 422, resposta.text
+    assert enviados == []
+
+
+@pytest.mark.parametrize(("pedido", "esperado"), [(None, 200), ("2", 200), ("1", 404)])
+async def test_recibo_sem_lote_gravado_so_consulta_homologacao(
+    pedido, esperado, cliente, sessao_db, tenant_pronto, transporte_falso
+) -> None:
+    from tests.test_nfe_recibo import retorno
+
+    await _endpoints(sessao_db, ServicoSefaz.NFE_RET_AUTORIZACAO, modelo="55")
+    enviados = _gravador(transporte_falso, _envelope(retorno(cstat="105", chaves=())))
+    params = {} if pedido is None else {"ambiente": pedido}
+
+    resposta = await _recibo(cliente, tenant_pronto["cabecalho"], **params)
+
+    assert resposta.status_code == esperado, resposta.text
+    assert [url for url, _ in enviados] == ([URL["2"]] if esperado == 200 else [])
 
 
 # -------------------------------------------------------------------------- evento de CT-e: ambiente do CT-e

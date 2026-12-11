@@ -43,10 +43,10 @@ FUNCOES_DA_FONTE = {"tp_amb", "ambiente_fiscal", "ambiente_do_contrato_v2"}
 EXCECOES: dict[tuple[str, str], str] = {
     # Contrato público (OpenAPI): o padrão é visível ao cliente, e mudá-lo quebraria quem não manda o campo. O
     # pedido explícito vale; produção nunca sai sem ser pedida.
-    ("app/api/v1/nfe_consulta.py", "AMBIENTE_CONSULTA = Query('2'"): (
-        "padrão público da situação e do recibo (o contrato anterior só consultava homologação)"
-    ),
-    ("app/api/v1/nfe_emissao.py", "ambiente: str = '2'"): "padrão público de GET /v1/nfe/status",
+    (
+        "app/api/v1/nfe_emissao.py",
+        "ambiente: Literal['1', '2'] = '2'",
+    ): "padrão público de GET /v1/nfe/status",
     (
         "app/api/v1/nfe_dfe.py",
         "ambiente: str = Field(default='2'",

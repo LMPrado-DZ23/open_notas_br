@@ -27,7 +27,8 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.db.models.enums import AmbienteFiscal
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
+from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
@@ -41,12 +42,20 @@ router = APIRouter(prefix="/nfe", tags=["nfe"])
 MODELO_NFE = "55"
 CHAVE_TAMANHO = 44
 
-#: `tpAmb` da consulta sem documento (situação, recibo). O padrão preserva o contrato anterior — essas rotas só
-#: consultavam homologação — e fica explícito no OpenAPI; produção é pedida com `ambiente=1`.
+#: `tpAmb` pedido na situação e no recibo. Régua (`ambiente_da_consulta`): documento do tenant gravado → o
+#: ambiente dele, e o pedido só confirma; sem documento → homologação, a consulta pública de sempre; produção
+#: exige documento do tenant e o escopo da transmissão.
 TpAmbConsulta = Literal["1", "2"]
 AMBIENTE_CONSULTA = Query(
-    "2", description="tpAmb do autorizador consultado: 1 produção, 2 homologação"
+    None,
+    description=(
+        "tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; "
+        "sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; "
+        "valor divergente do documento é 422"
+    ),
 )
+#: Consulta sem documento gravado: a situação pública que estas rotas sempre fizeram, só em homologação.
+AMBIENTE_SEM_DOCUMENTO = AmbienteFiscal.HOMOLOGACAO
 
 
 class SituacaoOut(BaseModel):
@@ -87,6 +96,58 @@ async def _url_consulta(
             detalhe=f"sem endpoint de consulta do modelo {modelo} para {uf.upper()} no ambiente {ambiente}",
         )
     return url
+
+
+def _exigir_escopo_de_producao(tenant: Tenant) -> None:
+    """Consultar produção usa o A1 do tenant contra o autorizador de produção: mesma régua da transmissão —
+    escopo declarado (`_exigir_escopo_de_transmissao`) e `emissao` na lista, mesmo numa leitura."""
+    _exigir_escopo_de_transmissao(tenant)
+    escopos = tenant.api_key_escopos or []
+    if "emissao" not in escopos:
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe="consulta em produção exige o escopo `emissao`, o mesmo da transmissão",
+            escopo_exigido="emissao",
+            escopos=sorted(escopos),
+        )
+
+
+def ambiente_da_consulta(
+    tenant: Tenant, *, gravado: AmbienteFiscal | None, pedido: str | None
+) -> AmbienteFiscal:
+    """Ambiente da situação/recibo: o do documento gravado do tenant; sem ele, homologação.
+
+    O pedido divergente do documento é 422; produção sem documento do tenant é 404 (a chave ou o recibo não
+    é deste tenant) — nunca homologação por omissão para um documento de produção, nem oráculo de produção
+    com chave alheia.
+    """
+    if gravado is not None:
+        if pedido is not None and ambiente_fiscal(pedido) is not gravado:
+            raise ErroDeCliente(
+                CodigoErro.PEDIDO_INVALIDO,
+                detalhe=(
+                    f"ambiente pedido (tpAmb {pedido}) diverge do documento gravado ({gravado.value})"
+                ),
+            )
+        ambiente = gravado
+    elif pedido is None:
+        ambiente = AMBIENTE_SEM_DOCUMENTO
+    else:
+        ambiente = ambiente_fiscal(pedido)
+        if ambiente is AmbienteFiscal.PRODUCAO:
+            raise ErroDeCliente(
+                CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+                detalhe="consulta em produção exige documento deste tenant com esta chave ou recibo",
+            )
+    if ambiente is AmbienteFiscal.PRODUCAO:
+        _exigir_escopo_de_producao(tenant)
+    return ambiente
+
+
+async def ambiente_gravado(db: AsyncSession, *condicoes) -> AmbienteFiscal | None:
+    """Ambiente do primeiro documento que casa com as condições (sempre filtradas por tenant pelo chamador)."""
+    valor = await db.scalar(select(FiscalDocument.ambiente).where(*condicoes).limit(1))
+    return None if valor is None else AmbienteFiscal(valor)
 
 
 def _validar_chave(chave: str, *, modelo: str | None = None, rotulo: str = "NF-e") -> str:
@@ -148,11 +209,21 @@ async def situacao_nfe(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
-    ambiente: TpAmbConsulta = AMBIENTE_CONSULTA,
+    ambiente: TpAmbConsulta | None = AMBIENTE_CONSULTA,
 ) -> SituacaoOut:
     chave = _validar_chave(chave)
-    url = await _url_consulta(db, uf=uf, ambiente=ambiente_fiscal(ambiente))
-    pedido = montar_consSitNFe(chave=chave, ambiente=ambiente)
+    efetivo = ambiente_da_consulta(
+        tenant,
+        gravado=await ambiente_gravado(
+            db,
+            FiscalDocument.tenant_id == tenant.id,
+            FiscalDocument.chave == chave,
+            FiscalDocument.tipo_documento == TipoDocumento.NFE,
+        ),
+        pedido=ambiente,
+    )
+    url = await _url_consulta(db, uf=uf, ambiente=efetivo)
+    pedido = montar_consSitNFe(chave=chave, ambiente=tp_amb(efetivo))
     validar_pedido(pedido)
     bruto = await _protegido(
         uf_circuito=uf,
@@ -251,5 +322,7 @@ __all__ = [
     "_url_consulta",
     "_validar_chave",
     "_validar_resposta",
+    "ambiente_da_consulta",
+    "ambiente_gravado",
     "router",
 ]

@@ -19,6 +19,8 @@ from app.api.v1.nfe_consulta import (
     _url_consulta,
     _validar_chave,
     _validar_resposta,
+    ambiente_da_consulta,
+    ambiente_gravado,
 )
 from app.api.v1.nfe_emissao import (
     NfeEmitidaOut,
@@ -29,7 +31,7 @@ from app.api.v1.nfe_emissao import (
 )
 from app.certificates import service as certificados
 from app.core import auditoria, servicos_soap
-from app.core.ambiente import ambiente_fiscal, tp_amb
+from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
@@ -792,11 +794,21 @@ async def situacao_nfce(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
-    ambiente: TpAmbConsulta = AMBIENTE_CONSULTA,
+    ambiente: TpAmbConsulta | None = AMBIENTE_CONSULTA,
 ) -> SituacaoOut:
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
-    url = await _url_consulta(db, uf=uf, ambiente=ambiente_fiscal(ambiente), modelo=MODELO_NFCE)
-    pedido = montar_consSitNFe(chave=chave, ambiente=ambiente)
+    efetivo = ambiente_da_consulta(
+        tenant,
+        gravado=await ambiente_gravado(
+            db,
+            FiscalDocument.tenant_id == tenant.id,
+            FiscalDocument.chave == chave,
+            FiscalDocument.tipo_documento == TipoDocumento.NFCE,
+        ),
+        pedido=ambiente,
+    )
+    url = await _url_consulta(db, uf=uf, ambiente=efetivo, modelo=MODELO_NFCE)
+    pedido = montar_consSitNFe(chave=chave, ambiente=tp_amb(efetivo))
     validar_pedido(pedido)
     bruto = await _protegido(
         uf_circuito=uf,
