@@ -16,6 +16,10 @@ Cenários (`cenario_simulacao` do pedido): `autorizar` (cStat 100), `rejeitar` (
 catalogado"), `denegar` (cStat 302, uso denegado) e `sem_resposta` (o envio estoura; nada é registrado, e
 a consulta posterior responde 217, "não consta").
 
+Inutilização (`inutNFe`) é sempre homologada (cStat 102, protocolo sintético) e o status do serviço
+(`consStatServ`) responde 107, "em operação". `cenario` vale só para a autorização: as rotas de inutilização
+e de status não recebem cenário, e o simulador não finge desfecho que o pedido não pediu.
+
 O simulador não guarda estado: a consulta de situação sempre responde 217. Isso é coerente com os
 cenários, porque o único desfecho que pede reconsulta é `sem_resposta`, em que nada chegou à "autoridade".
 """
@@ -71,7 +75,38 @@ class SefazSimulada:
             return self._autorizar(raiz)
         if raiz.find(f".//{{{NS}}}envEvento") is not None:
             return self._evento(raiz)
+        if raiz.find(f".//{{{NS}}}inutNFe") is not None:
+            return self._inutilizar(raiz)
+        if raiz.find(f".//{{{NS}}}consStatServ") is not None:
+            return self._status(raiz)
         return self._consulta(raiz)
+
+    def _inutilizar(self, raiz: etree._Element) -> bytes:
+        """Inutilização sempre homologada (cStat 102), com protocolo sintético."""
+        inf = raiz.find(f".//{{{NS}}}infInut")
+        assert inf is not None  # validado no XSD antes do envio
+        # Só os campos que o pedido trouxe: campo ausente não vira texto "None" no retorno.
+        campos = "".join(
+            f"<{tag}>{valor}</{tag}>"
+            for tag in ("cUF", "ano", "CNPJ", "mod", "serie", "nNFIni", "nNFFin")
+            if (valor := inf.findtext(f"{{{NS}}}{tag}")) is not None
+        )
+        return _envelope(
+            f'<retInutNFe xmlns="{NS}" versao="4.00"><infInut><tpAmb>2</tpAmb>'
+            f"<verAplic>{VER_APLIC}</verAplic><cStat>102</cStat>"
+            "<xMotivo>SIMULACAO: Inutilizacao de numero homologado</xMotivo>"
+            f"{campos}<dhRecbto>{_agora()}</dhRecbto>"
+            f"<nProt>{_protocolo(inf.attrib.get('Id', ''))}</nProt></infInut></retInutNFe>"
+        )
+
+    def _status(self, raiz: etree._Element) -> bytes:
+        cuf = raiz.findtext(f".//{{{NS}}}cUF") or ""
+        return _envelope(
+            f'<retConsStatServ xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb>'
+            f"<verAplic>{VER_APLIC}</verAplic><cStat>107</cStat>"
+            f"<xMotivo>SIMULACAO: Servico em Operacao</xMotivo><cUF>{cuf}</cUF>"
+            f"<dhRecbto>{_agora()}</dhRecbto></retConsStatServ>"
+        )
 
     def _autorizar(self, raiz: etree._Element) -> bytes:
         if self.cenario == "sem_resposta":

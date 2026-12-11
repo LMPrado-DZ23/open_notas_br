@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import copy
 import uuid
+from datetime import UTC, datetime, timedelta, timezone
+
+from lxml import etree
 
 EMITENTE = {
     "cnpj": "11222333000181",
@@ -109,3 +112,76 @@ def pedido_nfce(**extra) -> dict:
 
 def cabecalho(base: dict, corpo: dict) -> dict:
     return {**base, "Idempotency-Key": corpo["referencia"]}
+
+
+NS = "http://www.portalfiscal.inf.br/nfe"
+NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
+#: Agora, no fuso de Brasília: o prazo de 24 h do cancelamento conta a partir do `dhRecbto`.
+DH = datetime.now(UTC).astimezone(timezone(timedelta(hours=-3))).isoformat(timespec="seconds")
+
+
+def _envelope(conteudo: str) -> bytes:
+    return (
+        b'<?xml version="1.0" encoding="utf-8"?>'
+        b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+        + conteudo.encode()
+        + b"</soap:Body></soap:Envelope>"
+    )
+
+
+def prot_nfe(
+    chave: str, digest: str, *, nprot: str = "152260000000001", completo: bool = True
+) -> str:
+    """`protNFe` no leiaute 4.00. `completo=False` devolve `tpAmb` de produção: passa no XSD, mas não é prova
+    de homologação (ONB-031)."""
+    tp_amb = "2" if completo else "1"
+    protocolo = f"<nProt>{nprot}</nProt>" if nprot else ""
+    return (
+        f'<protNFe versao="4.00"><infProt><tpAmb>{tp_amb}</tpAmb><verAplic>SVRS</verAplic>'
+        f"<chNFe>{chave}</chNFe><dhRecbto>{DH}</dhRecbto>{protocolo}"
+        f"<digVal>{digest}</digVal><cStat>100</cStat>"
+        "<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>"
+    )
+
+
+def resposta_homologacao(corpo_enviado: bytes) -> bytes:
+    """`retEnviNFe` autorizando a NF-e enviada, com prova completa (homologação)."""
+    raiz = etree.fromstring(corpo_enviado)
+    chave = raiz.find(f".//{{{NS}}}infNFe").attrib["Id"][3:]
+    digest = raiz.findtext(f".//{{{NS_DSIG}}}DigestValue")
+    return _envelope(
+        f'<retEnviNFe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
+        f"<cStat>104</cStat><xMotivo>Lote processado</xMotivo><cUF>52</cUF><dhRecbto>{DH}</dhRecbto>"
+        f"{prot_nfe(chave, digest)}</retEnviNFe>"
+    )
+
+
+def ret_evento(
+    chave: str, *, tipo: str = "110111", sequencia: int = 1, nprot: str | None = None
+) -> str:
+    """`retEvento` como o autorizador devolve. `nprot=None` = retorno sem protocolo (sem prova)."""
+    protocolo = f"<nProt>{nprot}</nProt>" if nprot else ""
+    return (
+        '<retEvento versao="1.00"><infEvento><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
+        "<cOrgao>52</cOrgao><cStat>135</cStat><xMotivo>Evento registrado e vinculado a NF-e</xMotivo>"
+        f"<chNFe>{chave}</chNFe><tpEvento>{tipo}</tpEvento><nSeqEvento>{sequencia}</nSeqEvento>"
+        f"<dhRegEvento>{DH}</dhRegEvento>{protocolo}</infEvento></retEvento>"
+    )
+
+
+def situacao(
+    chave: str, *, cstat: str = "100", protocolo: str = "", eventos: tuple[str, ...] = ()
+) -> bytes:
+    """`retConsSitNFe` com o `protNFe` e os `procEventoNFe` dados (strings já montadas)."""
+    procs = "".join(f'<procEventoNFe versao="1.00">{e}</procEventoNFe>' for e in eventos)
+    return _envelope(
+        f'<retConsSitNFe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
+        f"<cStat>{cstat}</cStat><xMotivo>Situacao</xMotivo><cUF>52</cUF><dhRecbto>{DH}</dhRecbto>"
+        f"<chNFe>{chave}</chNFe>{protocolo}{procs}</retConsSitNFe>"
+    )
+
+
+def evento_enviado(corpo_enviado: bytes) -> str:
+    """O `evento` assinado que saiu no `envEvento`, como o autorizador o devolveria na consulta."""
+    evento = etree.fromstring(corpo_enviado).find(f".//{{{NS}}}evento")
+    return etree.tostring(evento, encoding="unicode")

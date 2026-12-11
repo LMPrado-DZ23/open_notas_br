@@ -37,6 +37,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
 from app.danfe.comum import avisos_sem_valor_fiscal, desenhar_avisos
+from app.danfe.deterministico import novo_canvas
 from notasbr.xml_util import local, parse_seguro, texto
 
 LARGURA, ALTURA = A4
@@ -372,7 +373,7 @@ def _quebrar(texto_: str, largura: int) -> list[str]:
 def gerar_etiquetas(dados: DadosEtiqueta) -> bytes:
     """Gera o PDF com uma etiqueta por volume."""
     buffer = BytesIO()
-    pdf = canvas.Canvas(buffer, pagesize=A4)
+    pdf = novo_canvas(buffer, pagesize=A4)
     pdf.setTitle(f"Etiquetas NF-e {dados.numero_nota}")
 
     por_pagina = 2  # duas etiquetas por folha A4

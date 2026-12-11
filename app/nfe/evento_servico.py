@@ -119,7 +119,6 @@ async def registrar(
     texto: str,
     cnpj: str,
     url: str,
-    ns_servico: str | None = None,
     id_lote: str,
     certificado,
     transporte: TransporteSOAP,
@@ -128,15 +127,8 @@ async def registrar(
 ) -> ResultadoRegistro:
     """Registra o evento no autorizador e persiste a prova.
 
-    O envelope sai do registro (`servicos_soap.NFE_RECEPCAO_EVENTO`). `ns_servico` só existe por compatibilidade
-    com quem ainda o informa (o contrato `/v2`): não muda o envelope, e um valor diferente do registro é recusado
-    antes de qualquer trabalho — dois lugares dizendo o namespace, só um valendo, é o defeito que o registro fecha.
+    O envelope sai do registro (`servicos_soap.NFE_RECEPCAO_EVENTO`).
     """
-    if ns_servico is not None and ns_servico != servicos_soap.NFE_RECEPCAO_EVENTO.ns_servico:
-        raise ValueError(
-            f"namespace do serviço de evento diverge do registro: {ns_servico!r} "
-            f"(registro: {servicos_soap.NFE_RECEPCAO_EVENTO.ns_servico!r})"
-        )
     if tipo not in {TP_CANCELAMENTO, TP_CARTA_CORRECAO}:
         raise ValueError(f"tipo de evento não suportado: {tipo}")
 

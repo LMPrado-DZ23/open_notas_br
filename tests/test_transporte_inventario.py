@@ -293,12 +293,6 @@ _ENVELOPADORES = {"chamar", "envelopar", "desenvelopar"}
 _LITERAL_DE_ENVELOPE = re.compile(
     r"^(http://www\.portalfiscal\.inf\.br/(nfe|cte|mdfe)/wsdl/.*|(nfe|cte|mdfe)(DadosMsg|DadosMsgZip|ResultMsg))$"
 )
-#: Literal fora do registro que este lote não pode tocar, com o motivo. Cada um é conferido em execução.
-LITERAIS_TOLERADOS = {
-    # `/v2` é outra frente: ainda passa o namespace a `evento_servico.registrar`, que o compara com o registro e
-    # recusa se divergir (`tests/test_servicos_soap_chamadores.py`). O envelope não usa esse valor.
-    ("api/v2/documentos.py", "http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4"),
-}
 _FORA_DO_ESCOPO = ("nfse/",)  # NFS-e (REST e ABRASF) tem envelope próprio, fora deste registro.
 
 
@@ -338,9 +332,7 @@ def test_nenhum_literal_de_envelope_fora_do_registro() -> None:
                 and _LITERAL_DE_ENVELOPE.match(no.value)
             ):
                 achados.add((relativo, no.value))
-    assert achados - LITERAIS_TOLERADOS == set(), f"literal de envelope fora do registro: {achados}"
-    # A tolerância não envelhece em silêncio: se o literal sumir, a exceção sai daqui.
-    assert achados == LITERAIS_TOLERADOS
+    assert achados == set(), f"literal de envelope fora do registro: {achados}"
 
 
 def test_servico_dos_modulos_vem_do_registro() -> None:

@@ -51,6 +51,46 @@
           }
         },
         {
+          "name": "Habilita (ou desliga) a produção do contrato v2 por modelo para um tenant (operador)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/tenants/{tenant_id}/producao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "tenants",
+                "{tenant_id}",
+                "producao"
+              ]
+            },
+            "description": "Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo\n`producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"modelos\": [\n    \"\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Revoga a API key de um tenant (operação de plataforma)",
           "request": {
             "method": "POST",
@@ -716,6 +756,75 @@
           }
         },
         {
+          "name": "Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfce/credenciais/csc",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfce",
+                "credenciais",
+                "csc"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uf\": \"\",\n  \"ambiente\": \"\",\n  \"id_token\": \"\",\n  \"csc\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "CSC configurados da NFC-e: só metadados (existe, idToken, datas)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfce/credenciais/csc",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfce",
+                "credenciais",
+                "csc"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Versão da API e do contrato",
           "request": {
             "method": "GET",
@@ -738,6 +847,66 @@
               "path": [
                 "v2",
                 "version"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Recoloca na fila uma entrega de webhook que falhou (mesma entrega, sem duplicar aviso)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/webhooks/entregas/{entrega_id}/reprocessar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "webhooks",
+                "entregas",
+                "{entrega_id}",
+                "reprocessar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Modalidades de contingência do modelo e o que o motor faz em cada uma",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/contingencia",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "contingencia"
               ]
             },
             "description": ""
@@ -772,7 +941,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"referencia\": \"\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"natOp\": \"VENDA DE MERCADORIA\",\n  \"serie\": 1,\n  \"tpNF\": \"1\",\n  \"idDest\": \"\",\n  \"finNFe\": \"1\",\n  \"indFinal\": \"1\",\n  \"indPres\": \"1\",\n  \"indIntermed\": \"\",\n  \"NFref\": [\n    {}\n  ],\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"total\": {},\n  \"transp\": {},\n  \"pag\": {},\n  \"infIntermed\": {},\n  \"infCpl\": \"\",\n  \"nfce\": {},\n  \"cenario_simulacao\": \"\",\n  \"cobr\": \"\",\n  \"retirada\": \"\",\n  \"entrega\": \"\",\n  \"autXML\": \"\",\n  \"exporta\": \"\",\n  \"compra\": \"\",\n  \"infRespTec\": \"\",\n  \"gCompraGov\": \"\",\n  \"gPagAntecipado\": \"\"\n}",
+              "raw": "{\n  \"referencia\": \"\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"natOp\": \"VENDA DE MERCADORIA\",\n  \"serie\": 1,\n  \"tpNF\": \"1\",\n  \"idDest\": \"\",\n  \"finNFe\": \"1\",\n  \"indFinal\": \"1\",\n  \"indPres\": \"1\",\n  \"indIntermed\": \"\",\n  \"NFref\": [\n    {}\n  ],\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"total\": {},\n  \"transp\": {},\n  \"pag\": {},\n  \"infIntermed\": {},\n  \"infCpl\": \"\",\n  \"nfce\": {},\n  \"cenario_simulacao\": \"\",\n  \"cobr\": \"\",\n  \"retirada\": \"\",\n  \"entrega\": \"\",\n  \"autXML\": \"\",\n  \"exporta\": \"\",\n  \"compra\": \"\",\n  \"infRespTec\": \"\",\n  \"gCompraGov\": \"\",\n  \"gPagAntecipado\": \"\",\n  \"numero\": 0,\n  \"finalidade_numero\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -883,6 +1052,39 @@
           }
         },
         {
+          "name": "Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "documentos",
+                "{referencia}",
+                "eventos",
+                "{idempotencia}",
+                "reconsultar"
+              ]
+            },
+            "description": "ONB-040: evento em `situacao_incerta` é resolvido pela consulta de situação da NF-e.\n\n- o autorizador lista o evento com prova → `registrado` (e o documento `cancelado`, se for cancelamento),\n  com o `procEventoNFe` gravado como veio;\n- o autorizador conhece a NF-e, não lista o evento e a transmissão original já terminou →\n  `nao_registrado`: a mesma `idempotencia` pode ser pedida de novo;\n- qualquer outra resposta (evento sem prova, NF-e desconhecida, transmissão ainda em andamento) → fica\n  `situacao_incerta`. Nunca `registrado` sem prova."
+          }
+        },
+        {
           "name": "XML do evento com o protocolo (procEventoNFe)",
           "request": {
             "method": "GET",
@@ -911,6 +1113,37 @@
                 "{tipo}",
                 "{sequencia}",
                 "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/documentos/{referencia}/pdf",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "documentos",
+                "{referencia}",
+                "pdf"
               ]
             },
             "description": ""
@@ -973,6 +1206,103 @@
                 "documentos",
                 "{referencia}",
                 "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Inutiliza uma faixa de numeração, idempotente por referência, com prova",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/inutilizacoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "inutilizacoes"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"referencia\": \"\",\n  \"ambiente\": \"\",\n  \"uf\": \"\",\n  \"serie\": 0,\n  \"numero_inicial\": 0,\n  \"numero_final\": 0,\n  \"justificativa\": \"\",\n  \"ano\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Próximo número, último autorizado e lacunas conhecidas da série",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/series/{serie}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "series",
+                "{serie}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Status do autorizador da UF (consStatServ); nunca emite",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/status-servico",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "status-servico"
               ]
             },
             "description": ""
@@ -2020,6 +2350,36 @@
               ]
             },
             "description": ""
+          }
+        },
+        {
+          "name": "Confirma que o receptor já usa o segredo novo: o anterior deixa de valer (ONB-060)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/webhook/confirmar-rotacao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "webhook",
+                "confirmar-rotacao"
+              ]
+            },
+            "description": "Encerra antes das 72 h a janela em que o segredo anterior ainda assina as entregas."
           }
         },
         {

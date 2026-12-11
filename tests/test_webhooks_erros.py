@@ -57,7 +57,13 @@ class ResultadoFalso:
 
 
 def _tenant(**extra) -> SimpleNamespace:
-    base = dict(id=uuid.uuid4(), webhook_secret_selado=None, webhook_url=None)
+    base = dict(
+        id=uuid.uuid4(),
+        webhook_secret_selado=None,
+        webhook_url=None,
+        webhook_secret_anterior_selado=None,
+        webhook_secret_rotacionado_em=None,
+    )
     base.update(extra)
     return SimpleNamespace(**base)
 

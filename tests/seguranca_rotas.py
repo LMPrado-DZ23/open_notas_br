@@ -18,18 +18,21 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
+from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import (
     AmbienteFiscal,
     StatusCancelamentoNfce,
     StatusConsultaReciboNfce,
     StatusRegularizacao,
+    StatusWebhook,
     TipoDocumento,
 )
-from app.db.models.invoice import FiscalDocument
+from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
 from app.db.models.nfce_regularizacao import NfceRegularizacao
+from app.db.models.ops import WebhookDelivery
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
 from notasbr.chave import montar_chave
@@ -70,10 +73,19 @@ class Caso:
     params: dict[str, str] = field(default_factory=dict)
     #: Nome do parâmetro de query que leva o identificador (rotas sem parâmetro de caminho).
     na_query: str | None = None
+    #: Parâmetros de caminho com valor fixo (o `{modelo}` do `/v2`, o `{tipo}`/`{sequencia}` do evento): só
+    #: o que sobra recebe o identificador atacado.
+    fixos: dict[str, str] = field(default_factory=dict)
 
 
 _JUSTIFICATIVA = "Cliente desistiu da compra antes da entrega"
 _SIMULADO = {"cstat": "135", "motivo": "retorno sintetico"}
+_NFE_V2 = {"modelo": "nfe"}
+_EVENTO_V2 = {
+    "tipo": "cancelamento",
+    "idempotencia": "bola-evento-0001",
+    "dados": {"justificativa": _JUSTIFICATIVA},
+}
 
 CASOS: dict[str, Caso] = {
     # NFS-e (emissões)
@@ -165,6 +177,32 @@ CASOS: dict[str, Caso] = {
         },
     ),
 }
+
+
+#: Contrato v2: a `referencia` é o identificador do recurso; `{modelo}` é catálogo.
+CASOS.update(
+    {
+        "GET /v2/{modelo}/documentos/{referencia}": Caso("referencia_v2", fixos=_NFE_V2),
+        "POST /v2/{modelo}/documentos/{referencia}/reconsultar": Caso(
+            "referencia_v2", fixos=_NFE_V2
+        ),
+        "GET /v2/{modelo}/documentos/{referencia}/xml": Caso("referencia_v2", fixos=_NFE_V2),
+        "GET /v2/{modelo}/documentos/{referencia}/pdf": Caso("referencia_v2", fixos=_NFE_V2),
+        "POST /v2/{modelo}/documentos/{referencia}/eventos": Caso(
+            "referencia_v2", fixos=_NFE_V2, json=_EVENTO_V2
+        ),
+        "GET /v2/{modelo}/documentos/{referencia}/eventos": Caso("referencia_v2", fixos=_NFE_V2),
+        # A série é do tenant: B vê a própria numeração (vazia) para a série de A e para uma inexistente.
+        "GET /v2/{modelo}/series/{serie}": Caso("serie_v2", espera_404=False, fixos=_NFE_V2),
+        "POST /v2/webhooks/entregas/{entrega_id}/reprocessar": Caso("entrega_v2"),
+        "POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar": Caso(
+            "referencia_v2", fixos={**_NFE_V2, "idempotencia": "evento-de-a-0001"}
+        ),
+        "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
+            "referencia_v2", fixos={**_NFE_V2, "tipo": "cancelamento", "sequencia": "1"}
+        ),
+    }
+)
 
 
 class _Duble:
@@ -293,9 +331,10 @@ async def cenario(cliente, app_teste, sessao_db):
     chave_nfe, chave_nfce, chave_cte = _chave("55", 1), _chave("65", 2), _chave("57", 3)
     chave_mdfe = _chave("58", 4)
     nfce = _documento(tenant_a, TipoDocumento.NFCE, chave_nfce)
+    nfe = _documento(tenant_a, TipoDocumento.NFE, chave_nfe)
     sessao_db.add_all(
         [
-            _documento(tenant_a, TipoDocumento.NFE, chave_nfe),
+            nfe,
             nfce,
             _documento(tenant_a, TipoDocumento.CTE, chave_cte),
             _documento(tenant_a, TipoDocumento.MDFE, chave_mdfe),
@@ -331,6 +370,53 @@ async def cenario(cliente, app_teste, sessao_db):
             ),
         ]
     )
+    # Contrato v2: documento autorizado de A com um cancelamento registrado (XML do evento servido por rota).
+    referencia_a = uuid.uuid4().hex
+    documento_v2 = DocumentoV2(
+        tenant_id=tenant_a,
+        modelo="nfe",
+        referencia=referencia_a,
+        hash_pedido="0" * 64,
+        ambiente="homologacao",
+        estado="autorizado",
+        fiscal_document_id=nfe.id,
+        calculo={},
+        sequencia_aviso=0,
+    )
+    nfe_evento = NfeEvento(
+        tenant_id=tenant_a,
+        fiscal_document_id=nfe.id,
+        tipo_evento="110111",
+        sequencia=1,
+        cstat="135",
+        protocolo_evento="135260000000002",
+        xml_evento='<evento xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00"/>',
+        proc_evento=(
+            '<retEvento xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00"><infEvento>'
+            "<cStat>135</cStat><nProt>135260000000002</nProt></infEvento></retEvento>"
+        ),
+    )
+    entrega_a = WebhookDelivery(
+        tenant_id=tenant_a,
+        tipo_evento="documento.estado_alterado",
+        url_destino="https://erp.example.com/webhook",
+        payload={"referencia": referencia_a},
+        status=StatusWebhook.FALHOU,
+        tentativas=8,
+    )
+    sessao_db.add_all([documento_v2, nfe_evento, entrega_a])
+    await sessao_db.flush()
+    sessao_db.add(
+        EventoV2(
+            tenant_id=tenant_a,
+            documento_id=documento_v2.id,
+            tipo="cancelamento",
+            idempotencia="evento-de-a-0001",
+            hash_pedido="0" * 64,
+            estado="registrado",
+            nfe_evento_id=nfe_evento.id,
+        )
+    )
     await sessao_db.commit()
 
     yield {
@@ -351,6 +437,9 @@ async def cenario(cliente, app_teste, sessao_db):
             "cte": (chave_cte, _chave("57", 93)),
             "mdfe": (chave_mdfe, _chave("58", 94)),
             "recibo": ("521234567890123", "529999999999999"),
+            "referencia_v2": (referencia_a, uuid.uuid4().hex),
+            "serie_v2": ("41", "998"),
+            "entrega_v2": (str(entrega_a.id), str(uuid.uuid4())),
         },
     }
     registro_padrao.resetar()
@@ -358,6 +447,8 @@ async def cenario(cliente, app_teste, sessao_db):
 
 async def _chamar(cliente, rota: str, caso: Caso, ident: str, cabecalho: dict[str, str]):
     metodo, molde = rota.split(" ", 1)
+    for nome, valor in caso.fixos.items():
+        molde = molde.replace(f"{{{nome}}}", valor)
     params = dict(caso.params)
     if caso.na_query:
         params[caso.na_query] = ident

@@ -8,6 +8,7 @@ corpo ou da query, porque isso permitiria a um tenant operar sobre outro.
 from __future__ import annotations
 
 import logging
+import re
 
 from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,9 +34,16 @@ HTTP_503 = 503
 
 #: Métodos que só leem. Tudo o mais é tratado como escrita.
 METODOS_DE_LEITURA = frozenset({"GET", "HEAD", "OPTIONS"})
+#: Escritas que aceitam, além de `emissao`, um escopo mais estreito (ONB-074): uma chave só de `eventos`
+#: pede cancelamento e carta de correção sem poder emitir; uma só de `recebidos` manifesta e busca DF-e.
+ESCOPOS_ALTERNATIVOS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"^/v2/[^/]+/documentos/[^/]+/eventos(/.*)?$"), "eventos"),
+    (re.compile(r"^/v1/nfe/[^/]+/manifestar$"), "recebidos"),
+    (re.compile(r"^/v1/nfe/dfe/consultar$"), "recebidos"),
+)
 
 
-def _exigir_escopo(tenant: Tenant, metodo: str) -> None:
+def _exigir_escopo(tenant: Tenant, metodo: str, caminho: str = "") -> None:
     """Aplica o escopo da chave ao método HTTP (§75).
 
     Regra: `GET`/`HEAD`/`OPTIONS` exigem `leitura`; o resto exige `emissao`. É grosseiro de
@@ -50,6 +58,10 @@ def _exigir_escopo(tenant: Tenant, metodo: str) -> None:
     if escopos is None:
         return
     exigido = "leitura" if metodo.upper() in METODOS_DE_LEITURA else "emissao"
+    if exigido == "emissao":
+        alternativo = next((e for padrao, e in ESCOPOS_ALTERNATIVOS if padrao.match(caminho)), None)
+        if alternativo is not None and alternativo in escopos:
+            return
     if exigido not in escopos:
         raise ErroDeCliente(
             CodigoErro.ESCOPO_INSUFICIENTE,
@@ -100,7 +112,7 @@ async def tenant_atual(
         )
     try:
         tenant = await tenant_service.autenticar(db, x_api_key)
-        _exigir_escopo(tenant, request.method)
+        _exigir_escopo(tenant, request.method, request.url.path)
         registrar_tenant_autenticado(request, tenant)
         return tenant
     except CredencialInvalida as exc:

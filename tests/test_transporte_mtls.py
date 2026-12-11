@@ -356,8 +356,10 @@ FAMILIAS = [
 # ---------------------------------------------------------------------------- contrato /v2 (homologação)
 def _ret_v2_autorizado(corpo_enviado: bytes) -> bytes:
     """Autorização com prova completa para a chave e o digest do que foi enviado (mesmo formato do `/v2`)."""
+    # Recebido agora: o prazo de 24 h do cancelamento conta daqui (não de uma data fixa).
     from lxml import etree
 
+    from tests.contrato_v2_comum import DH as agora
     from tests.nfe_comum import retorno_nfe
 
     raiz = etree.fromstring(corpo_enviado)
@@ -365,18 +367,11 @@ def _ret_v2_autorizado(corpo_enviado: bytes) -> bytes:
     assert inf is not None
     chave = inf.attrib["Id"][3:]
     digest = raiz.findtext(".//{http://www.w3.org/2000/09/xmldsig#}DigestValue")
-    # A autorização é "de uma hora atrás", não uma data fixa: o evento posterior tem prazo contado
-    # do `dhRecbto`, e uma data fixa faz o teste vencer sozinho no dia seguinte.
-    from datetime import datetime, timedelta, timezone
-
-    recebido = (datetime.now(timezone(timedelta(hours=-3))) - timedelta(hours=1)).isoformat(
-        timespec="seconds"
-    )
     return retorno_nfe(
         "<tpAmb>2</tpAmb><verAplic>SVRS</verAplic><cStat>104</cStat><xMotivo>Lote processado</xMotivo>"
-        f"<cUF>52</cUF><dhRecbto>{recebido}</dhRecbto>"
+        f"<cUF>52</cUF><dhRecbto>{agora}</dhRecbto>"
         '<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
-        f"<chNFe>{chave}</chNFe><dhRecbto>{recebido}</dhRecbto>"
+        f"<chNFe>{chave}</chNFe><dhRecbto>{agora}</dhRecbto>"
         f"<nProt>152260000000001</nProt><digVal>{digest}</digVal><cStat>100</cStat>"
         "<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>"
     )
@@ -463,6 +458,82 @@ FAMILIAS += [
         _preparar_v2(autorizar=True),
         _chamar_v2_evento,
         codigo_falha="AUTORIZADOR_TIMEOUT",
+    ),
+]
+
+
+async def _preparar_v2_evento_incerto(cliente, app_teste, sessao_db, tenant) -> None:
+    """Documento autorizado e um cancelamento que saiu sem resposta (fica `situacao_incerta`)."""
+    await _preparar_v2(autorizar=True)(cliente, app_teste, sessao_db, tenant)
+    app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: _DubleV2(autorizar=False)
+    tenant["v2_evento"] = uuid.uuid4().hex
+    try:
+        resposta = await cliente.post(
+            f"/v2/nfe/documentos/{tenant['v2_ref']}/eventos",
+            json={
+                "tipo": "cancelamento",
+                "idempotencia": tenant["v2_evento"],
+                "dados": {"justificativa": "Cancelamento por erro de digitacao no pedido"},
+            },
+            headers=tenant["cabecalho"],
+        )
+    finally:
+        app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
+    assert resposta.status_code == 504, resposta.text
+
+
+async def _chamar_v2_evento_reconsulta(cliente, tenant):
+    return await cliente.post(
+        f"/v2/nfe/documentos/{tenant['v2_ref']}/eventos/{tenant['v2_evento']}/reconsultar",
+        headers=tenant["cabecalho"],
+    )
+
+
+async def _chamar_v2_inutilizacao(cliente, tenant):
+    return await cliente.post(
+        "/v2/nfe/inutilizacoes",
+        json={
+            "referencia": uuid.uuid4().hex,
+            "ambiente": "homologacao",
+            "uf": "GO",
+            "serie": 9,
+            "numero_inicial": 10,
+            "numero_final": 11,
+            "justificativa": "Numeracao pulada por falha no sistema do emissor",
+            "ano": "26",
+        },
+        headers=tenant["cabecalho"],
+    )
+
+
+async def _chamar_v2_status(cliente, tenant):
+    return await cliente.get(
+        "/v2/nfe/status-servico", params={"uf": "GO"}, headers=tenant["cabecalho"]
+    )
+
+
+FAMILIAS += [
+    Familia(
+        "v2_evento_reconsulta",
+        ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+        servicos_soap.NFE_CONSULTA_PROTOCOLO,
+        _preparar_v2_evento_incerto,
+        _chamar_v2_evento_reconsulta,
+    ),
+    Familia(
+        "v2_inutilizacao",
+        ServicoSefaz.NFE_INUTILIZACAO,
+        servicos_soap.NFE_INUTILIZACAO,
+        _nada,
+        _chamar_v2_inutilizacao,
+        codigo_falha="AUTORIZADOR_TIMEOUT",
+    ),
+    Familia(
+        "v2_status_servico",
+        ServicoSefaz.NFE_STATUS,
+        servicos_soap.NFE_STATUS,
+        _nada,
+        _chamar_v2_status,
     ),
 ]
 _IDS = [familia.nome for familia in FAMILIAS]
@@ -1130,6 +1201,16 @@ LEITURAS = [
         200,
     ),
     (
+        "v2_status_servico",
+        "/{modelo}/status-servico",
+        "/v2/nfe/status-servico?uf=GO",
+        _soap(
+            f'<retConsStatServ xmlns="{_NS_NFE}" versao="4.00"><tpAmb>2</tpAmb>'
+            "<cStat>107</cStat><xMotivo>Servico em Operacao</xMotivo></retConsStatServ>".encode()
+        ),
+        200,
+    ),
+    (
         "transportes_consulta",
         "/transportes/consulta",
         f"/v1/transportes/consulta?documento=cte&chave={CHAVE_CTE}&uf=GO&ambiente=2",
@@ -1205,6 +1286,7 @@ _SOAP_DAS_LEITURAS = {
     "nfce_situacao": servicos_soap.NFE_CONSULTA_PROTOCOLO,
     "transportes_consulta": servicos_soap.CTE_CONSULTA,
     "mdfe_nao_encerrados": servicos_soap.MDFE_CONS_NAO_ENC,
+    "v2_status_servico": servicos_soap.NFE_STATUS,
 }
 
 

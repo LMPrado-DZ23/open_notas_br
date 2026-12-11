@@ -37,3 +37,5 @@
 - **0025** — `tenant_fiscal_configs.cnpj_prestador` (ADR-016: quem responde ≠ quem assina). 2026-12-04.
 - **0035** — `webservices_sefaz`: CHECK `ck_webservices_sefaz_modelo` aceita `67` (endpoints do CT-e OS). Branch `claude/cte-os-67` (PR #166), 2026-12-10.
 - **0036** — MDF-e: `fiscal_documents.encerrado_em` (com a data do primeiro encerramento aceito) e `dfe_distribuicao_controle`/`dfe_distribuicao_documentos` (distribuição DF-e por tenant + documento + CNPJ interessado + ambiente). Branch `claude/mdfe-completo` (PR #173), 2026-12-10.
+- **0037** — `inutilizacoes_v2` (contrato v2, ONB-042: inutilização idempotente por referência, ligada a `nfe_inutilizacoes`). Branch `worktree-agent-a0a666d3ff71112e9`, 2026-12-10. Renumerada de 0036 para 0037 porque a 0036 ficou com o MDF-e (`0036_mdfe_encerrado_e_distribuicao_dfe`).
+- **0038** — `credenciais_nfce` (CSC/idToken selados por tenant+UF+ambiente, ONB-073) e `tenants.producao_modelos` (produção do v2 por modelo, ONB-070/074). Mesma branch, 2026-12-10. Renumerada de 0037 para 0038 junto com a anterior; inclui também as colunas da rotação do segredo de webhook.

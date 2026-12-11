@@ -73,6 +73,15 @@ def obter(documento: str, formato: str) -> RepresentacaoImpressa:
     return achada
 
 
-def gerar(documento: str, xml: bytes, *, formato: str) -> bytes:
-    """Atalho: gera a representação pedida."""
-    return obter(documento, formato).gerar(xml)
+def gerar(documento: str, xml: bytes, *, formato: str, simulacao: bool = False) -> bytes:
+    """Atalho: gera a representação pedida, com a data do PDF tirada do próprio XML (bytes estáveis).
+
+    `simulacao=True` (documento do ambiente `simulacao` do contrato v2) troca a marca de homologação pela de
+    simulação em todos os geradores.
+    """
+    from app.danfe.comum import marca_de_simulacao
+    from app.danfe.deterministico import com_momento_do_xml
+
+    representacao = obter(documento, formato)
+    with com_momento_do_xml(xml), marca_de_simulacao(simulacao):
+        return representacao.gerar(xml)

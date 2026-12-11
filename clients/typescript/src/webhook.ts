@@ -44,16 +44,22 @@ export function verificarWebhook(
   opcoes: OpcoesVerificacao = {},
 ): void {
   const partes = new Map<string, string>();
+  // Na rotação do segredo o cabeçalho traz um `v1` por segredo válido: vale qualquer um.
+  const assinaturas: string[] = [];
   for (const item of (cabecalho ?? "").split(",")) {
     const indice = item.indexOf("=");
     if (indice > 0) {
-      partes.set(item.slice(0, indice).trim(), item.slice(indice + 1).trim());
+      const chave = item.slice(0, indice).trim();
+      const valor = item.slice(indice + 1).trim();
+      partes.set(chave, valor);
+      if (chave === "v1") {
+        assinaturas.push(valor);
+      }
     }
   }
 
   const t = partes.get("t");
-  const v1 = partes.get("v1");
-  if (!t || !v1) {
+  if (!t || assinaturas.length === 0) {
     throw new AssinaturaInvalida("cabeçalho sem `t` ou `v1`");
   }
 
@@ -71,9 +77,12 @@ export function verificarWebhook(
   }
 
   const esperada = Buffer.from(assinar(segredo, corpo, momento), "utf8");
-  const recebida = Buffer.from(v1, "utf8");
   // `timingSafeEqual` exige o mesmo tamanho; tamanho diferente já é inválido.
-  if (esperada.length !== recebida.length || !timingSafeEqual(esperada, recebida)) {
+  const confere = assinaturas.some((v1) => {
+    const recebida = Buffer.from(v1, "utf8");
+    return esperada.length === recebida.length && timingSafeEqual(esperada, recebida);
+  });
+  if (!confere) {
     throw new AssinaturaInvalida("HMAC não confere");
   }
 }
