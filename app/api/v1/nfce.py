@@ -46,6 +46,7 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe import (
+    acoes,
     cancelamento_nfce_offline,
     consulta_recibo_nfce_offline,
     numeracao,
@@ -796,7 +797,12 @@ async def situacao_nfce(
     bruto = await _protegido(
         uf_circuito=uf,
         transporte=transporte,
-        chamada=lambda: ClienteSefaz(transporte).chamar(url=url, xml_fiscal=pedido),
+        chamada=lambda: ClienteSefaz(transporte).chamar(
+            url=url,
+            xml_fiscal=pedido,
+            soap_action=acoes.ACAO_CONSULTA_PROTOCOLO,
+            soap_versao=acoes.SOAP_VERSAO,
+        ),
     )
     situacao = _validar_resposta(chave, bruto)
     return SituacaoOut(

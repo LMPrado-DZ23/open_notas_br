@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
+from app.nfe import acoes
 from app.nfe.consulta import (
     CSTAT_NAO_CONSTA,
     SituacaoNFe,
@@ -137,7 +138,12 @@ async def reconciliar(
     pedido = montar_consSitNFe(chave=chave, ambiente=ambiente)
     validar_pedido(pedido)
 
-    resposta = await ClienteSefaz(transporte).chamar(url=url, xml_fiscal=pedido)
+    resposta = await ClienteSefaz(transporte).chamar(
+        url=url,
+        xml_fiscal=pedido,
+        soap_action=acoes.ACAO_CONSULTA_PROTOCOLO,
+        soap_versao=acoes.SOAP_VERSAO,
+    )
     validar_retorno(resposta.xml_fiscal)
     situacao: SituacaoNFe = interpretar_retorno(resposta.xml_fiscal)
     if situacao.chave != chave:
