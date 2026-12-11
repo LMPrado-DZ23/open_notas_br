@@ -50,7 +50,7 @@ from app.contrato_v2.numeracao import PedidoV2NumeradoIn
 from app.contrato_v2.pedido import CAPACIDADES, converter, hash_canonico
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.core import auditoria
-from app.core.ambiente import ambiente_do_contrato_v2, tp_amb
+from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
@@ -224,7 +224,7 @@ async def _url(
         select(WebserviceSefaz.url).where(
             WebserviceSefaz.modelo == modelo,
             WebserviceSefaz.uf == uf.upper(),
-            WebserviceSefaz.ambiente == _tp_amb(ambiente),
+            WebserviceSefaz.ambiente == tp_amb_do_contrato_v2(ambiente),
             WebserviceSefaz.servico == servico,
         )
     )
@@ -234,11 +234,6 @@ async def _url(
             detalhe=f"sem endpoint {servico} do modelo {modelo} para {uf.upper()} em {ambiente}",
         )
     return url
-
-
-def _tp_amb(ambiente: str) -> str:
-    """`tpAmb` do ambiente do contrato v2, pela fonte única (`simulacao` responde como homologação)."""
-    return tp_amb(ambiente_do_contrato_v2(ambiente))
 
 
 def _circuito(ambiente: str, uf: str, operacao: str) -> str:
@@ -536,7 +531,7 @@ async def emitir_documento(
                 tipo_documento=convertido_tipo,
                 modelo=str(cfg.codigo),
                 serie=pedido.serie,
-                tp_amb=_tp_amb(registro.ambiente),
+                tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
                 numero=numero,
                 explicito=pedido.numero is not None,
                 exceto=descartados,
@@ -618,7 +613,7 @@ async def emitir_documento(
         cstat=resultado.cstat,
         autorizada=resultado.autorizada,
         prova_ok=provas.prova_completa(
-            prova, modelo=str(cfg.codigo), tp_amb=_tp_amb(registro.ambiente)
+            prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
         ),
     )
     if not resultado.autorizada and registro.estado != "processando":
@@ -709,7 +704,7 @@ async def reconsultar_documento(
             chave=documento.chave,
             transporte=transporte,
             url=url,
-            ambiente=_tp_amb(registro.ambiente),
+            ambiente=tp_amb_do_contrato_v2(registro.ambiente),
             modelo_esperado=str(cfg.codigo),
         )
     except ErroTransporte as exc:
@@ -726,7 +721,7 @@ async def reconsultar_documento(
         registro.estado = (
             "autorizado"
             if provas.prova_completa(
-                prova, modelo=str(cfg.codigo), tp_amb=_tp_amb(registro.ambiente)
+                prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
             )
             else "situacao_incerta"
         )
@@ -780,7 +775,10 @@ async def _consultar_situacao(
     transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
     try:
         return await reconsulta.consultar(
-            transporte, url=url, chave=documento.chave or "", tp_amb=_tp_amb(registro.ambiente)
+            transporte,
+            url=url,
+            chave=documento.chave or "",
+            tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
         )
     except ErroTransporte as exc:
         raise ErroDeCliente(
@@ -819,7 +817,7 @@ async def _completar_prova(
     if provas.prova_completa(
         provas.extrair_prova(documento.xml_autorizado),
         modelo=str(cfg.codigo),
-        tp_amb=_tp_amb(registro.ambiente),
+        tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
     ):
         registro.estado = "autorizado"
     else:
@@ -827,10 +825,12 @@ async def _completar_prova(
             db, cfg, registro, documento, transporte_real, referencia=referencia
         )
         nfeproc = reconsulta.nfeproc_da_consulta(
-            documento.xml_assinado or "", situacao, tp_amb=_tp_amb(registro.ambiente)
+            documento.xml_assinado or "", situacao, tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
         )
         if nfeproc is not None and provas.prova_completa(
-            provas.extrair_prova(nfeproc), modelo=str(cfg.codigo), tp_amb=_tp_amb(registro.ambiente)
+            provas.extrair_prova(nfeproc),
+            modelo=str(cfg.codigo),
+            tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
         ):
             documento.xml_autorizado = nfeproc
             documento.protocolo = situacao.protocolo

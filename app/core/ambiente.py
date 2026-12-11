@@ -48,4 +48,9 @@ def ambiente_do_contrato_v2(nome: str) -> AmbienteFiscal:
         raise ValueError(f"ambiente do contrato v2 desconhecido: {nome!r}") from None
 
 
-__all__ = ["ambiente_do_contrato_v2", "ambiente_fiscal", "tp_amb"]
+def tp_amb_do_contrato_v2(nome: str) -> str:
+    """`tpAmb` do ambiente do contrato v2 (`simulacao` responde como homologação); `ValueError` fora do domínio."""
+    return tp_amb(ambiente_do_contrato_v2(nome))
+
+
+__all__ = ["ambiente_do_contrato_v2", "ambiente_fiscal", "tp_amb", "tp_amb_do_contrato_v2"]

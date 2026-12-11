@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, Field
@@ -396,7 +397,7 @@ async def status_nfe(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
-    ambiente: str = "2",
+    ambiente: Literal["1", "2"] = "2",
 ) -> NfeStatusOut:
     from app.nfe.lote import montar_consStatServ
 
