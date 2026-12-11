@@ -114,7 +114,9 @@ async def consultar(
     resultado = interpretar_retorno(resposta.elemento)
 
     if persistir:
-        resumo = await dfe_repositorio.guardar(sessao, tenant_id=tenant_id, resultado=resultado)
+        resumo = await dfe_repositorio.guardar(
+            sessao, tenant_id=tenant_id, resultado=resultado, nsu_pedido=pedido.ult_nsu
+        )
         # `guardar` só faz `flush`; sem commit a consulta responderia 200 e o documento sumiria ao fechar a
         # sessão. Custou um teste para aparecer: a rota dizia "1 documento gravado" e a listagem vinha vazia.
         await sessao.commit()

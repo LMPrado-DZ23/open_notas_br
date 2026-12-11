@@ -20,6 +20,10 @@ from notasbr.erros import ChaveInvalida
 NS = "http://www.portalfiscal.inf.br/cte"
 VERSAO = "4.00"
 
+#: `tpAmb` aceito pelo leiaute: "1" produção, "2" homologação. Não há valor padrão: quem chama decide,
+#: e o mesmo valor escolhe o endpoint e o ambiente gravado no banco.
+AMBIENTES = ("1", "2")
+
 
 def _n(valor: Decimal) -> str:
     return f"{valor:.2f}"
@@ -68,6 +72,8 @@ class DadosCTe:
     data_emissao: datetime
     rntrc: str
     chaves_documentos: tuple[str, ...]
+    #: `tpAmb`: "1" produção, "2" homologação. Obrigatório, sem padrão.
+    ambiente: str
 
 
 def _endereco(pai, parte: Parte, tag: str, *, com_cep: bool) -> None:
@@ -83,6 +89,12 @@ def _endereco(pai, parte: Parte, tag: str, *, com_cep: bool) -> None:
 
 
 def gerar(dados: DadosCTe) -> bytes:
+    # Primeiro de tudo: um ambiente fora do domínio não pode chegar ao `ide`, ao QR Code nem à assinatura.
+    if dados.ambiente not in AMBIENTES:
+        raise ValueError(
+            "ambiente do CT-e precisa ser '1' ou '2' (1 produção, 2 homologação): "
+            f"{dados.ambiente!r}"
+        )
     if len(dados.chave) != 44 or not dados.chave.isdigit():
         raise ValueError("chave precisa ter 44 dígitos")
     try:
@@ -117,7 +129,7 @@ def gerar(dados: DadosCTe) -> bytes:
     _sub(ide, "tpImp", "1")
     _sub(ide, "tpEmis", "1")
     _sub(ide, "cDV", dados.chave[-1])
-    _sub(ide, "tpAmb", "2")
+    _sub(ide, "tpAmb", dados.ambiente)
     _sub(ide, "tpCTe", "0")
     _sub(ide, "procEmi", "0")
     _sub(ide, "verProc", "open-notas-br")
@@ -194,9 +206,13 @@ def gerar(dados: DadosCTe) -> bytes:
     _sub(rodo, "RNTRC", dados.rntrc)
 
     # Regra H128 (rejeição 850): `infCTeSupl` depois de `infCte` e antes da assinatura (MOC §9.2.1 e §9.4).
-    # `tpAmb` deste gerador é sempre homologação ("2"), o mesmo valor que vai no `ide`.
+    # O `tpAmb` do QR Code é o mesmo valor que vai no `ide`.
     supl = _sub(cte, "infCTeSupl")
-    _sub(supl, "qrCodCTe", qrcode.montar(chave=dados.chave, ambiente="2", uf=dados.emitente.uf))
+    _sub(
+        supl,
+        "qrCodCTe",
+        qrcode.montar(chave=dados.chave, ambiente=dados.ambiente, uf=dados.emitente.uf),
+    )
 
     # O CT-e só é válido **assinado**: o schema exige `Signature` depois de `infCte`.
     # Por isso `gerar()` devolve a árvore e quem chama assina; `gerar_assinado()` faz os dois

@@ -23,7 +23,12 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
-from app.nfe.dfe_repositorio import controle_do_tenant, documentos_do_tenant
+from app.nfe.dfe import LoteDFeInconsistente
+from app.nfe.dfe_repositorio import (
+    controle_do_tenant,
+    documentos_do_tenant,
+    registrar_tentativa,
+)
 from app.nfe.dfe_servico import ConsultaDFeInvalida, PedidoDFe, consultar
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
@@ -59,7 +64,14 @@ class ControleOut(BaseModel):
     ultimo_nsu: str
     max_nsu: str
     lacunas: list[str] = Field(
-        description="NSUs faltantes entre ultimo_nsu e max_nsu — pedir cada um com consNSU"
+        description=(
+            "NSUs faltantes entre ultimo_nsu e max_nsu — pedir cada um com consNSU. "
+            "No máximo 50 por resposta (um lote, NT 2014.002 §3.5), do menor NSU"
+        )
+    )
+    lacunas_total: int = Field(description="quantos NSUs faltam ao todo, pela conta")
+    lacunas_truncadas: bool = Field(
+        description="true quando `lacunas` mostra menos que `lacunas_total`: a lista não está completa"
     )
 
 
@@ -95,7 +107,13 @@ class ConsultaOut(BaseModel):
     max_nsu: str
     documentos_gravados: int
     documentos_repetidos: int
-    lacunas: list[str]
+    lacunas: list[str] = Field(
+        description="NSUs faltantes, no máximo 50 por resposta (um lote, NT 2014.002 §3.5), do menor NSU"
+    )
+    lacunas_total: int = Field(description="quantos NSUs faltam ao todo, pela conta")
+    lacunas_truncadas: bool = Field(
+        description="true quando `lacunas` mostra menos que `lacunas_total`: a lista não está completa"
+    )
     consumo_indevido: bool
     deve_continuar: bool
 
@@ -165,6 +183,8 @@ async def consultar_dfe(
             )
 
     url = await _url_distribuicao(db, ambiente=pedido.ambiente)
+    # Guardado antes: o rollback do lote recusado expira o objeto do tenant.
+    tenant_id = tenant.id
 
     try:
         resumo = await consultar(
@@ -181,6 +201,14 @@ async def consultar_dfe(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"falha de transporte no DF-e: {exc}"
         ) from exc
+    except LoteDFeInconsistente as exc:
+        # Determinístico: o mesmo pedido devolve o mesmo lote. Código próprio e não retentável — não é falha de
+        # rede. Do lote nada fica; fica só o instante da tentativa, que arma o intervalo mínimo e impede a
+        # repetição imediata de ir ao autorizador.
+        await db.rollback()
+        await registrar_tentativa(db, tenant_id)
+        await db.commit()
+        raise ErroDeCliente(CodigoErro.LOTE_DFE_INCONSISTENTE, detalhe=str(exc)) from exc
 
     return ConsultaOut(
         cstat=resumo.resultado.cstat,
@@ -190,6 +218,8 @@ async def consultar_dfe(
         documentos_gravados=resumo.persistencia.novos,
         documentos_repetidos=resumo.persistencia.repetidos,
         lacunas=list(resumo.persistencia.lacunas),
+        lacunas_total=resumo.persistencia.lacunas_total,
+        lacunas_truncadas=resumo.persistencia.lacunas_truncadas,
         consumo_indevido=resumo.consumo_indevido,
         deve_continuar=resumo.deve_continuar,
     )
@@ -230,19 +260,23 @@ async def consultar_controle(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> ControleOut:
-    from app.nfe.dfe import lacunas
+    from app.nfe.dfe import lacunas, tamanho_lacuna
 
     controle = await controle_do_tenant(db, tenant.id, persistir=False)
     documentos = await documentos_do_tenant(db, tenant.id, limite=LIMITE_MAXIMO)
+    recebidos = tuple(documento.nsu for documento in documentos)
     faltando = lacunas(
-        recebidos=tuple(documento.nsu for documento in documentos),
-        ultimo_nsu=controle.ultimo_nsu,
-        max_nsu=controle.max_nsu,
+        recebidos=recebidos, ultimo_nsu=controle.ultimo_nsu, max_nsu=controle.max_nsu
+    )
+    total = tamanho_lacuna(
+        recebidos=recebidos, ultimo_nsu=controle.ultimo_nsu, max_nsu=controle.max_nsu
     )
     return ControleOut(
         ultimo_nsu=controle.ultimo_nsu,
         max_nsu=controle.max_nsu,
         lacunas=list(faltando),
+        lacunas_total=total,
+        lacunas_truncadas=total > len(faltando),
     )
 
 

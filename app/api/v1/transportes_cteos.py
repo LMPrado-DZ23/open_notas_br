@@ -34,6 +34,7 @@ from app.api.v1.transportes import (
     _certificado_do_tenant,
     _identidade_documento,
     exigir_certificado_do_emitente,
+    tp_amb,
 )
 from app.api.v1.transportes_transmissao import DocumentoEmitidoOut, _ambiente, _fluxo, _Perfil
 from app.core.config import Settings, get_settings
@@ -52,9 +53,6 @@ logger = logging.getLogger(__name__)
 
 HTTP_422 = 422
 router = APIRouter(prefix="/transportes", tags=["transporte"])
-
-#: Homologação (`tpAmb=2`): a geração local não transmite, então não emite em produção.
-TP_AMB_HOMOLOGACAO = "2"
 
 PERFIL_CTE_OS = _Perfil(
     tipo=TipoDocumento.CTE_OS.value,
@@ -96,8 +94,10 @@ async def gerar_cteos_assinado(
     # Antes de reservar número: assinar com A1 de outro CNPJ queimaria a sequência.
     exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
     payload = await _identidade_documento(payload, tenant=tenant, sessao=sessao, modelo=MODELO)
+    # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
+    ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
-        xml = gerar_assinado(payload.para_dominio(ambiente=TP_AMB_HOMOLOGACAO), certificado)
+        xml = gerar_assinado(payload.para_dominio(ambiente=tp_amb(ambiente)), certificado)
     except (ErroCTeOS, ValueError) as exc:
         # Regra local ou schema recusou: é erro do pedido, e o número reservado volta com o rollback.
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
@@ -106,7 +106,7 @@ async def gerar_cteos_assinado(
         FiscalDocument(
             tenant_id=tenant.id,
             tipo_documento=TipoDocumento.CTE_OS,
-            ambiente=AmbienteFiscal.HOMOLOGACAO,
+            ambiente=ambiente,
             chave=payload.chave,
             numero=str(payload.numero),
             serie=str(payload.serie),
@@ -135,7 +135,6 @@ async def emitir_cteos(
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> DocumentoEmitidoOut:
     ambiente = _ambiente(pedido.ambiente)
-    tp_amb = "1" if ambiente == AmbienteFiscal.PRODUCAO else TP_AMB_HOMOLOGACAO
     return await _fluxo(
         db=db,
         tenant=tenant,
@@ -148,7 +147,7 @@ async def emitir_cteos(
         uf=pedido.emitente.endereco.uf,
         ambiente=ambiente,
         assinar=gerar_assinado,
-        para_dominio=pedido.para_dominio(ambiente=tp_amb),
+        para_dominio=pedido.para_dominio(ambiente=tp_amb(ambiente)),
         transmitir=lambda assinado, url: enviar(transporte, url=url, cteos_assinado=assinado),
         interpretar=cteos_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.proc(assinado),

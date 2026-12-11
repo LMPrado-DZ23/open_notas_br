@@ -82,7 +82,8 @@ class CTeIn(BaseModel):
                 raise ValueError("cada chave de documento deve ter 44 dígitos")
         return valor
 
-    def para_dominio(self) -> DadosCTe:
+    def para_dominio(self, *, ambiente: str) -> DadosCTe:
+        """Converte para o domínio. `ambiente` é o `tpAmb` ("1"/"2") escolhido pela rota, nunca o corpo."""
         if self.numero is None or self.chave is None:
             raise ValueError("número e chave devem ser preenchidos antes de converter para domínio")
         return DadosCTe(
@@ -98,4 +99,5 @@ class CTeIn(BaseModel):
             data_emissao=self.data_emissao,
             rntrc=self.rntrc,
             chaves_documentos=self.chaves_documentos,
+            ambiente=ambiente,
         )

@@ -58,6 +58,7 @@ class TestLista:
                     "AUTORIZADOR_TIMEOUT",
                     "DISTRIBUICAO_EM_ESPERA",
                     "EVENTO_SEQUENCIA_EM_USO",
+                    "LOTE_DFE_INCONSISTENTE",
                 },
             ),
             ("MUNICIPIO", {"MUNICIPIO_NAO_ADERENTE"}),

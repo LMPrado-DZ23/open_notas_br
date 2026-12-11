@@ -128,7 +128,7 @@ class TestCTe:
         from tests.test_transporte_schemas import cte
 
         certificado = CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
-        assinado = gerar_assinado(CTeIn(**cte()).para_dominio(), certificado)
+        assinado = gerar_assinado(CTeIn(**cte()).para_dominio(ambiente="2"), certificado)
         resultado = ler_cte(retorno(NS_CTE, "retCTe", "protCTe"))
         proc = resultado.procnfe(assinado)
         assert proc is not None
