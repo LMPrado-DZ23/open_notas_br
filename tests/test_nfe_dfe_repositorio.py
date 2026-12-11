@@ -331,6 +331,8 @@ class TestLoteInconsistente:
         assert resumo.novos == 1
         assert resumo.max_nsu == NSU_ABSURDO
         assert resumo.lacunas == tuple(str(n) for n in range(2, 52))
+        assert resumo.lacunas_total == int(NSU_ABSURDO) - 1
+        assert resumo.lacunas_truncadas is True
 
 
 class TestLacunaLegitima:
@@ -387,3 +389,32 @@ class TestLacunaLegitima:
         assert fechado.ultimo_nsu == "000000000000004"
         documentos, _ = await _contagens(sessao_db, tenant_id)
         assert documentos == 4
+
+
+class TestTetoDaRespostaDeLacunas:
+    """A lista sai com no máximo um lote (50), e o total pela conta diz quando ela foi truncada."""
+
+    async def test_lacunas_do_lote_mais_pendentes_nao_passam_de_50(self, sessao_db) -> None:
+        tenant = await _tenant(sessao_db)
+        # 50 faltando dentro do lote (o máximo aceito) + 150 pendentes até o maxNSU.
+        resumo = await guardar(
+            sessao_db,
+            tenant_id=tenant.id,
+            resultado=_lote(ult="000000000000050", max_nsu="000000000000200"),
+            nsu_pedido=NSU_INICIAL,
+        )
+        assert resumo.lacunas == tuple(str(n) for n in range(1, 51))
+        assert resumo.lacunas_total == 200
+        assert resumo.lacunas_truncadas is True
+
+    async def test_sem_truncamento_o_total_e_o_tamanho_da_lista(self, sessao_db) -> None:
+        tenant = await _tenant(sessao_db)
+        resumo = await guardar(
+            sessao_db,
+            tenant_id=tenant.id,
+            resultado=_lote(1, 2, 4, 5, ult="000000000000005", max_nsu="000000000000007"),
+            nsu_pedido=NSU_INICIAL,
+        )
+        assert resumo.lacunas == ("3", "6", "7")
+        assert resumo.lacunas_total == 3
+        assert resumo.lacunas_truncadas is False

@@ -19,13 +19,20 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.idempotencia import travar
 from app.db.models.invoice import DfeControle, DfeDocumento
-from app.nfe.dfe import ResultadoDistDFe, lacunas, lacunas_do_lote
+from app.nfe.dfe import (
+    MAX_DOCUMENTOS_POR_LOTE,
+    ResultadoDistDFe,
+    lacunas,
+    lacunas_do_lote,
+    tamanho_lacuna,
+)
 
 NSU_INICIAL = "000000000000000"
 
@@ -38,11 +45,18 @@ class ResumoPersistencia:
     repetidos: int
     ultimo_nsu: str
     max_nsu: str
+    #: No máximo `MAX_DOCUMENTOS_POR_LOTE`, do menor NSU. O total pela conta está em `lacunas_total`.
     lacunas: tuple[str, ...]
+    lacunas_total: int = 0
 
     @property
     def ha_lacuna(self) -> bool:
         return bool(self.lacunas)
+
+    @property
+    def lacunas_truncadas(self) -> bool:
+        """A lista mostra menos NSUs do que faltam: quem chama não pode tratar a lista como completa."""
+        return self.lacunas_total > len(self.lacunas)
 
 
 def _normalizar(nsu: str) -> str:
@@ -164,7 +178,14 @@ async def guardar(
         ultimo_nsu=controle.ultimo_nsu,
         max_nsu=controle.max_nsu,
     )
-    faltando = tuple(sorted(set(faltando_no_lote) | set(pendentes), key=int))
+    # Os dois intervalos são disjuntos — `(NSU pedido, ultNSU]` e `(ultNSU, maxNSU]` —, então o total é a soma.
+    # A lista sai com o teto de um lote; o total diz quando ela foi truncada.
+    total = len(faltando_no_lote) + tamanho_lacuna(
+        recebidos=recebidos, ultimo_nsu=controle.ultimo_nsu, max_nsu=controle.max_nsu
+    )
+    faltando = tuple(sorted(set(faltando_no_lote) | set(pendentes), key=int))[
+        :MAX_DOCUMENTOS_POR_LOTE
+    ]
     await db.flush()
     return ResumoPersistencia(
         novos=novos,
@@ -172,7 +193,19 @@ async def guardar(
         ultimo_nsu=controle.ultimo_nsu,
         max_nsu=controle.max_nsu,
         lacunas=faltando,
+        lacunas_total=total,
     )
+
+
+async def registrar_tentativa(db: AsyncSession, tenant_id: uuid.UUID) -> None:
+    """Grava só o instante de uma consulta cujo lote foi recusado — nenhum NSU, nenhum documento.
+
+    É o que arma o intervalo mínimo entre consultas: sem isto, repetir o pedido logo depois de um lote
+    inconsistente iria ao autorizador de novo, receberia o mesmo lote e se aproximaria do consumo indevido (656).
+    """
+    controle = await controle_do_tenant(db, tenant_id)
+    controle.updated_at = datetime.now(UTC)
+    await db.flush()
 
 
 async def documentos_do_tenant(
@@ -195,4 +228,5 @@ __all__ = [
     "controle_do_tenant",
     "documentos_do_tenant",
     "guardar",
+    "registrar_tentativa",
 ]
