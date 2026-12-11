@@ -112,13 +112,15 @@ registro).
 | mdfe.consulta | 1.2 | `MDFeConsulta` | `mdfeDadosMsg` | `mdfeConsultaMDF` | oficial | não confirmado | não confirmado | não confirmado |
 | mdfe.recepcao_sinc | 1.2 | `MDFeRecepcaoSinc` | `mdfeDadosMsg` (GZip+Base64) | `mdfeRecepcao` | oficial | oficial | não confirmado | não confirmado |
 | mdfe.recepcao_evento | 1.2 | `MDFeRecepcaoEvento` | `mdfeDadosMsg` | `mdfeRecepcaoEvento` | oficial | oficial | não confirmado | não confirmado |
+| mdfe.consulta_nao_encerrados | 1.2 | `MDFeConsNaoEnc` | `mdfeDadosMsg` | `mdfeConsNaoEnc` | oficial | não confirmado | não confirmado | não confirmado |
+| mdfe.distribuicao_dfe | 1.2 | `MDFeDistribuicaoDFe` | `mdfeDadosMsg` (direto no Body, sem `mdfeCabecMsg`) | `mdfeDistDFeInteresse` | oficial | não confirmado | não confirmado | não confirmado |
 
 Fontes: **envelope** — MOC 7.0 NF-e §4.2.2/§4.4.1, MOC CT-e 4.00 §3.2.2/§3.4.1, MOC MDF-e 3.00b §3.2.2/§3.4.1;
 **namespace e action** — WSDL oficial versionado (`tests/fixtures/wsdl/NfeStatusServico4_svrs_homolog.wsdl`, lido
 de forma programática), MOC (nome do serviço e método) mais WSDL lido com mTLS e transcrito em
 `docs/auditoria_inicial.md` §31/§37 (CT-e status, consulta e recepção; MDF-e status e recepção), exemplo literal do
 MOC MDF-e §3.4.1 (recepção e eventos), ACBr `[WSDL_V4]`/`[SOAP_V4]`/`[SOAP_V4_BA]` (terceiro, NF-e) e NFePHP/Zeus
-(terceiro, DF-e); **retorno** — WSDL versionado e resposta real da SEFAZ-GO (status de NF-e); nos demais, o mesmo
+(terceiro, DF-e), NT MDF-e 2015.002 §2.1.2/§2.1.7/§3 (namespace, `mdfeDadosMsg` e método da distribuição do MDF-e; a NT ainda mostra o `mdfeCabecMsg`, que o MOC MDF-e 3.00b §3.4.1, posterior, descontinuou — o registro segue o MOC e não o envia) e MOC MDF-e §4.4 (não encerrados); **retorno** — WSDL versionado e resposta real da SEFAZ-GO (status de NF-e); nos demais, o mesmo
 padrão inferido. A raiz fiscal de todo retorno vem do XSD versionado (oficial).
 
 As seções `[SOAP_V4_SP]`/`[WSDL_V4_SP]` do ACBr não são referidas por nenhuma seção de UF e não entram (um teste
