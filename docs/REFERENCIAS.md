@@ -1339,7 +1339,7 @@ Envelope: cada `e1121xx_v1.00.xsd` declara **só `detEvento`** — validar o `en
 A URL vem da tabela `webservices_sefaz` (`NFeRecepcaoEvento`) — **sem linha cadastrada, a rota recusa** com
 `TRANSMISSAO_NAO_DISPONIVEL` (status 501, origem `INTERNO`) em vez de inventar host.
 
-Persistência em `nfe_eventos_rtc` (migration **0022**, reservada antes em `docs/MIGRATIONS-RESERVA.md`), única por
+Persistência em `nfe_eventos_rtc` (migration **0022**), única por
 `tenant + chave + tipo + sequência`. Guarda o **XML assinado** — é a evidência do que foi enviado.
 
 Só grava o que o autorizador aceitou: `135` (registrado) e `573` (já registrado, marcado como tal). Recusa dele vira
