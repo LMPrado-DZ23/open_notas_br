@@ -54,6 +54,10 @@ class ErroDeCancelamento(Exception):
     """Cancelamento não pode ser realizado."""
 
 
+class FalhaLocalDeCancelamento(ErroDeCancelamento):
+    """O pedido não saiu (leiaute ou assinatura); a tentativa fica registrada como `cancelamento_falhou`."""
+
+
 class DocumentoNaoAutorizado(ErroDeCancelamento):
     """Só é possível cancelar NFS-e autorizada."""
 

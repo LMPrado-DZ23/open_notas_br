@@ -670,6 +670,9 @@ async def cancelar_emissao(
     except cancelamento_service.MotivoInvalido as exc:
         await db.rollback()
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
+    except cancelamento_service.FalhaLocalDeCancelamento as exc:
+        await db.commit()  # preserva o `cancelamento_falhou` da tentativa que não saiu
+        raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
     except cancelamento_service.ErroDeCancelamento as exc:
         await db.rollback()
         raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc

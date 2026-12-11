@@ -25,6 +25,7 @@ from sqlalchemy import select, update
 from tests.apoio_abrasf204 import CNPJ_PRESTADOR, IBGE_FICTICIO, URL_FICTICIA, lista_alertas
 from tests.apoio_emissao_municipal import (
     CHAVE,
+    EXTRA_MUNICIPAL,
     NUMERO_NFSE,
     SERIE,
     TransporteMunicipal,
@@ -224,7 +225,7 @@ class TestEmissao:
     ) -> None:
         config = await _config(sessao_db, prestador)
         config.extra = {
-            "item_lista_servico": "01.07",
+            **EXTRA_MUNICIPAL,
             "c_trib_mun": "0107",
             "regime_especial_tributacao": 6,
             "incentivo_fiscal": True,
@@ -238,6 +239,7 @@ class TestEmissao:
             prestador,
             "municipal-cnpj",
             tomador_documento="11.222.333/0001-81",
+            tomador_nome="Cliente PJ",
         )
         assert resposta.status_code == 201, resposta.text
         inf = dados_do_envio(transporte.envios[0]["corpo"], Operacao.GERAR_NFSE).find(
@@ -246,7 +248,7 @@ class TestEmissao:
         assert inf.findtext(f"{N}TomadorServico/{N}IdentificacaoTomador/{N}CpfCnpj/{N}Cnpj") == (
             "11222333000181"
         )
-        assert inf.findtext(f"{N}TomadorServico/{N}RazaoSocial") == "Consumidor não identificado"
+        assert inf.findtext(f"{N}TomadorServico/{N}RazaoSocial") == "Cliente PJ"
         assert inf.findtext(f"{N}Servico/{N}CodigoTributacaoMunicipio") == "0107"
         assert inf.findtext(f"{N}Servico/{N}CodigoCnae") == "6209100"
         assert inf.findtext(f"{N}RegimeEspecialTributacao") == "6"
@@ -350,25 +352,28 @@ class TestRecusaAntesDeEnviar:
     async def test_tomador_com_documento_que_o_rps_nao_admite(
         self, cliente, prestador, transporte
     ) -> None:
-        resposta = await emitir(cliente, prestador, "tomador-0001", tomador_documento="123456789")
+        resposta = await emitir(
+            cliente, prestador, "tomador-0001", tomador_documento="123456789", tomador_nome="X"
+        )
         assert resposta.status_code == 422, resposta.text
-        assert "9 dígitos" in resposta.json()["detail"]
+        assert "9 caracteres" in resposta.json()["detail"]
         assert transporte.envios == []
 
-    async def test_falha_de_leiaute_nao_sai_e_marca_erro(
+    async def test_falha_de_leiaute_recusa_antes_de_reservar_o_numero(
         self, cliente, sessao_db, prestador, transporte
     ) -> None:
         config = await _config(sessao_db, prestador)
-        config.extra = {"item_lista_servico": "item-longo-demais"}
+        config.extra = {**EXTRA_MUNICIPAL, "item_lista_servico": "item-longo-demais"}
         await sessao_db.commit()
 
         resposta = await emitir(cliente, prestador, "leiaute-0001")
 
         assert resposta.status_code == 422, resposta.text
+        assert "leiaute ABRASF 2.04" in resposta.json()["detail"]
         assert transporte.envios == []
+        assert (await _config(sessao_db, prestador)).proximo_numero_dps == 1
         fatura = (await sessao_db.execute(select(Invoice))).scalar_one()
-        assert fatura.status is StatusFatura.ERRO
-        assert [e.tipo for e in await _eventos(sessao_db, str(fatura.id))] == ["erro_local"]
+        assert fatura.status is StatusFatura.PENDENTE
 
     async def test_certificado_de_outro_cnpj_sem_procuracao_no_padrao(
         self, cliente, sessao_db, prestador, transporte

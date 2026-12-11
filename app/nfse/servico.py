@@ -56,6 +56,7 @@ from app.nfse.executor import em_thread
 from app.nfse.procuracao import ResultadoProcuracao, avaliar
 from app.nfse.roteamento import decidir_rota
 from app.nfse.signer import ErroAssinatura, assinar_dps
+from notasbr.cadastros import normalizar_cnpj
 
 logger = logging.getLogger(__name__)
 
@@ -452,7 +453,7 @@ async def emitir(
     prestador_cnpj = (
         (getattr(config, "cnpj_prestador", None) or "").strip() or certificado.cnpj or ""
     )
-    if _somente_digitos(prestador_cnpj) != _somente_digitos(certificado.cnpj or ""):
+    if normalizar_cnpj(prestador_cnpj) != normalizar_cnpj(certificado.cnpj):
         if emissor is not None:
             # O padrão ABRASF 2.04 não tem procurador: o pedido é assinado pelo próprio prestador. A
             # procuração da ADR-016 é do Emissor Nacional e não se estende ao webservice municipal.
@@ -475,9 +476,22 @@ async def emitir(
             )
             raise RepresentacaoNaoAutorizada(procuracao.motivo, situacao=procuracao.situacao.value)
 
+    # Rota municipal: o RPS é montado e validado no XSD antes da reserva; recusa local não gasta número.
+    rascunho = (
+        None
+        if emissor is None
+        else emissao_municipal.preparar(
+            invoice,
+            config,
+            emissor=emissor,
+            prestador_cnpj=prestador_cnpj,
+            agora=datetime.now(FUSO_BR),
+        )
+    )
+
     numero_dps = await _reservar_numero_dps_no_banco(sessao, config)
 
-    if emissor is not None:
+    if emissor is not None and rascunho is not None:
         return await emissao_municipal.emitir(
             sessao,
             tenant,
@@ -485,7 +499,7 @@ async def emitir(
             config=config,
             emissor=emissor,
             certificado=certificado,
-            prestador_cnpj=prestador_cnpj,
+            rascunho=rascunho,
             numero_rps=numero_dps,
             transporte=transporte_municipal
             or TransporteAbrasfDoTenant(
@@ -712,8 +726,14 @@ async def reconciliar_emissao(
     from app.nfse import emissao_municipal
 
     conf = settings or get_settings()
+    # Trava a linha da fatura e relê o estado: reconciliação da rota, do varredor e uma emissão ainda
+    # aberta passam por aqui em fila. Quem chega depois vê a fatura já concluída, em vez de consultar
+    # de novo e gravar um segundo documento (`populate_existing`: o objeto da sessão pode estar velho).
     invoice = await sessao.scalar(
-        select(Invoice).where(Invoice.id == invoice_id, Invoice.tenant_id == tenant.id)
+        select(Invoice)
+        .where(Invoice.id == invoice_id, Invoice.tenant_id == tenant.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if invoice is None:
         raise ReconciliacaoInvalida("fatura não encontrada para este tenant")

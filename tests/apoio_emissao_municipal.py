@@ -34,6 +34,13 @@ URL_PRODUCAO = "https://nfse-producao.municipio-ficticio.test/ws"
 SERIE = "A1"
 NUMERO_NFSE = "2026000001"
 CHAVE = f"NFSE-{IBGE_FICTICIO}-{NUMERO_NFSE}"
+#: Declarações do RPS que a configuração precisa trazer (nada é presumido pela rota municipal).
+EXTRA_MUNICIPAL = {
+    "item_lista_servico": "01.07",
+    "exigibilidade_iss": 1,
+    "iss_retido": False,
+    "incentivo_fiscal": False,
+}
 
 
 async def registrar_municipio(sessao, codigo: str = IBGE_FICTICIO, **campos) -> MunicipioNFSe:
@@ -122,7 +129,7 @@ async def configurar_municipal(
     # Sem rota de API para isto, como no nacional: a confirmação do parâmetro é ato de operação.
     config.aderente_confirmado_em = datetime.now(UTC)
     config.aderente_fonte = "https://municipio-ficticio.test/parametros"
-    config.extra = {"item_lista_servico": "01.07"} if extra is None else extra
+    config.extra = dict(EXTRA_MUNICIPAL) if extra is None else extra
     await sessao.commit()
 
 
