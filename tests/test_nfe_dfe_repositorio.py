@@ -418,3 +418,78 @@ class TestTetoDaRespostaDeLacunas:
         assert resumo.lacunas == ("3", "6", "7")
         assert resumo.lacunas_total == 3
         assert resumo.lacunas_truncadas is False
+
+
+class TestRepeticaoDeIntervaloJaGravado:
+    """Repetir um intervalo já gravado: o NSU ilegível desta resposta pode estar no banco de antes."""
+
+    async def _grava_um_a_cinco(self, sessao_db, tenant_id) -> None:
+        await guardar(
+            sessao_db,
+            tenant_id=tenant_id,
+            resultado=_lote(1, 2, 3, 4, 5, ult="000000000000005"),
+            nsu_pedido=NSU_INICIAL,
+        )
+        await sessao_db.commit()
+
+    async def test_nsu_ja_gravado_nao_volta_como_lacuna(self, sessao_db) -> None:
+        tenant = await _tenant(sessao_db)
+        await self._grava_um_a_cinco(sessao_db, tenant.id)
+
+        # Mesmo intervalo de novo, com o docZip do NSU 3 descartado na leitura (ilegível).
+        resumo = await guardar(
+            sessao_db,
+            tenant_id=tenant.id,
+            resultado=_lote(1, 2, 4, 5, ult="000000000000005"),
+            nsu_pedido=NSU_INICIAL,
+        )
+        assert "3" not in resumo.lacunas
+        assert resumo.lacunas == ()
+        assert resumo.lacunas_total == 0
+        assert resumo.lacunas_truncadas is False
+        assert resumo.repetidos == 4
+
+    async def test_nsu_gravado_por_outro_tenant_nao_esconde_a_lacuna(self, sessao_db) -> None:
+        outro = Tenant(
+            slug="dfe-vizinho", nome="Vizinho", api_key_prefix="viz", api_key_hash="hash-viz"
+        )
+        sessao_db.add(outro)
+        await sessao_db.commit()
+        await self._grava_um_a_cinco(sessao_db, outro.id)
+
+        tenant = await _tenant(sessao_db)
+        resumo = await guardar(
+            sessao_db,
+            tenant_id=tenant.id,
+            resultado=_lote(1, 2, 4, 5, ult="000000000000005"),
+            nsu_pedido=NSU_INICIAL,
+        )
+        assert resumo.lacunas == ("3",)
+        assert resumo.lacunas_total == 1
+        assert resumo.lacunas_truncadas is False
+
+    async def test_lote_inconsistente_continua_recusado_mesmo_com_o_intervalo_gravado(
+        self, sessao_db
+    ) -> None:
+        """NT 2014.002 §3.5 e §3.6: o AN gera NSU sem lacuna e entrega no máximo 50 por lote.
+
+        Um lote cujo `ultNSU` salta mais que isso é inconsistente pelo que *ele* diz, não pelo que o banco
+        já tem: o que está gravado só filtra a lista de lacunas, não legitima a resposta.
+        """
+        from app.nfe.dfe import LoteDFeInconsistente
+
+        tenant = await _tenant(sessao_db)
+        tenant_id = tenant.id
+        await self._grava_um_a_cinco(sessao_db, tenant_id)
+
+        with pytest.raises(LoteDFeInconsistente):
+            await guardar(
+                sessao_db,
+                tenant_id=tenant_id,
+                resultado=_lote(1, 2, 4, 5, ult=NSU_ABSURDO),
+                nsu_pedido=NSU_INICIAL,
+            )
+        await sessao_db.rollback()
+        documentos, controle = await _contagens(sessao_db, tenant_id)
+        assert documentos == 5
+        assert controle is not None and controle.ultimo_nsu == "000000000000005"

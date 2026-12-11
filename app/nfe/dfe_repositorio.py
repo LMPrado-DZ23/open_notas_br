@@ -148,6 +148,26 @@ async def guardar(
         .all()
     )
 
+    # Repetição de intervalo já gravado: um NSU descartado nesta resposta (docZip ilegível) pode estar no banco
+    # de uma resposta anterior. Lacuna é o que falta *na base deste tenant* (NT 2014.002 §3.6), então o que já
+    # está gravado sai da lista. Consulta limitada: `faltando_no_lote` tem no máximo um lote.
+    if faltando_no_lote:
+        ja_gravados = set(
+            (
+                await db.execute(
+                    select(DfeDocumento.nsu).where(
+                        DfeDocumento.tenant_id == tenant_id,
+                        DfeDocumento.nsu.in_([_normalizar(nsu) for nsu in faltando_no_lote]),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        faltando_no_lote = tuple(
+            nsu for nsu in faltando_no_lote if _normalizar(nsu) not in ja_gravados
+        )
+
     novos = 0
     repetidos = 0
     for documento in resultado.documentos:
