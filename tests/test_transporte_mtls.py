@@ -25,30 +25,26 @@ import logging
 import tempfile
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pytest
 from app.api.v1 import nfe_emissao
 from app.certificates import service as certificados
 from app.certificates.cofre import ErroCertificado
+from app.core import servicos_soap
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.resiliencia import registro_padrao
-from app.cte import evento as cte_evento
-from app.cte import transmissao as cte_transmissao
-from app.cteos import transmissao as cteos_transmissao
+from app.core.servicos_soap import ServicoSoap
 from app.db.models.certificado_uso import CertificadoUso
 from app.db.models.tenant import TenantCertificate
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
-from app.mdfe import consulta_nao_encerrados as mdfe_nao_encerrados
-from app.mdfe import dfe as mdfe_dfe
-from app.mdfe import evento as mdfe_evento
-from app.mdfe import transmissao as mdfe_transmissao
-from app.nfe import acoes, dfe_servico, transporte_tenant
+from app.nfe import transporte_tenant
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteHTTP
 from app.nfe.transporte_tenant import TransporteDoTenant, transporte_do_tenant
 from sqlalchemy import select, update
 
 from tests.cteos_comum import pedido as pedido_cteos
+from tests.envelope_comum import conferir_envelope
 from tests.mtls_local import CNPJ, SENHA, AcDeTeste, confiar_na_ac, iniciar
 from tests.nfe_comum import tenant_com_escopo
 from tests.test_mdfe_transmissao import payload as payload_mdfe
@@ -90,6 +86,8 @@ _LINHAS = [
             ServicoSefaz.NFE_RECEPCAO_EVENTO,
             ServicoSefaz.NFE_STATUS,
             ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+            ServicoSefaz.NFE_RET_AUTORIZACAO,
+            ServicoSefaz.NFE_INUTILIZACAO,
         )
     ),
     ("55", "AN", ServicoSefaz.NFE_DISTRIBUICAO),
@@ -177,7 +175,8 @@ def _ret_cte_autorizado() -> bytes:
 class Familia:
     nome: str
     servico: ServicoSefaz
-    acao: str
+    #: Entrada do registro de serviços: o envelope e a action que precisam chegar ao servidor.
+    soap: ServicoSoap
     #: Prepara o que a rota precisa encontrar (documento de base), com dublê. Recebe (cliente, app, sessao, tenant).
     preparar: Callable[..., Awaitable[None]]
     #: A chamada medida, com a dependência real.
@@ -237,14 +236,14 @@ FAMILIAS = [
     Familia(
         "nfe_emissao",
         ServicoSefaz.NFE_AUTORIZACAO,
-        acoes.ACAO_AUTORIZACAO,
+        servicos_soap.NFE_AUTORIZACAO,
         _nada,
         _post("/v1/nfe/emitir", lambda: dict(PEDIDO), idempotente=True),
     ),
     Familia(
         "nfe_evento",
         ServicoSefaz.NFE_RECEPCAO_EVENTO,
-        acoes.ACAO_RECEPCAO_EVENTO,
+        servicos_soap.NFE_RECEPCAO_EVENTO,
         _preparar_nfe_evento,
         _post(
             f"/v1/nfe/{CHAVE_NFE}/cancelar",
@@ -254,35 +253,35 @@ FAMILIAS = [
     Familia(
         "dfe",
         ServicoSefaz.NFE_DISTRIBUICAO,
-        dfe_servico.SOAP_ACTION,
+        servicos_soap.NFE_DISTRIBUICAO_DFE,
         _nada,
         _post("/v1/nfe/dfe/consultar", lambda: {"ult_nsu": "0"}),
     ),
     Familia(
         "manifestacao",
         ServicoSefaz.NFE_RECEPCAO_EVENTO,
-        acoes.ACAO_RECEPCAO_EVENTO,
+        servicos_soap.NFE_RECEPCAO_EVENTO,
         _nada,
         _post(f"/v1/nfe/{CHAVE_NFE}/manifestar", lambda: {"tipo": "210210"}),
     ),
     Familia(
         "eventos_rtc",
         ServicoSefaz.NFE_RECEPCAO_EVENTO,
-        acoes.ACAO_RECEPCAO_EVENTO,
+        servicos_soap.NFE_RECEPCAO_EVENTO,
         _nada,
         _post(f"/v1/nfe/{CHAVE_NFE}/eventos-rtc", lambda: {"tipo": "112110"}),
     ),
     Familia(
         "cte_emissao",
         ServicoSefaz.CTE_RECEPCAO_SINC,
-        cte_transmissao.ACAO,
+        servicos_soap.CTE_RECEPCAO_SINC,
         _nada,
         _post("/v1/transportes/cte/emitir", lambda: cte(data_emissao="2026-11-26T12:00:00")),
     ),
     Familia(
         "cte_evento",
         ServicoSefaz.CTE_RECEPCAO_EVENTO,
-        cte_evento.ACAO,
+        servicos_soap.CTE_RECEPCAO_EVENTO,
         _preparar_cte_evento,
         _post(
             f"/v1/transportes/cte/{CHAVE_CTE}/cancelar",
@@ -292,21 +291,21 @@ FAMILIAS = [
     Familia(
         "cteos_emissao",
         ServicoSefaz.CTE_RECEPCAO_OS,
-        cteos_transmissao.ACAO,
+        servicos_soap.CTE_RECEPCAO_OS,
         _nada,
         _post("/v1/transportes/cte-os/emitir", pedido_cteos),
     ),
     Familia(
         "mdfe_emissao",
         ServicoSefaz.MDFE_RECEPCAO_SINC,
-        mdfe_transmissao.ACAO,
+        servicos_soap.MDFE_RECEPCAO_SINC,
         _nada,
         _post("/v1/transportes/mdfe/emitir", payload_mdfe),
     ),
     Familia(
         "mdfe_evento",
         ServicoSefaz.MDFE_RECEPCAO_EVENTO,
-        mdfe_evento.ACAO,
+        servicos_soap.MDFE_RECEPCAO_EVENTO,
         _preparar_mdfe_evento,
         _post(
             f"/v1/transportes/mdfe/{CHAVE_MDFE}/cancelar",
@@ -314,16 +313,40 @@ FAMILIAS = [
         ),
     ),
     Familia(
+        "nfe_recibo",
+        ServicoSefaz.NFE_RET_AUTORIZACAO,
+        servicos_soap.NFE_RET_AUTORIZACAO,
+        _nada,
+        _post("/v1/nfe/recibos/123456789012345?uf=GO", lambda: {}),
+    ),
+    Familia(
+        "nfe_inutilizacao",
+        ServicoSefaz.NFE_INUTILIZACAO,
+        servicos_soap.NFE_INUTILIZACAO,
+        _nada,
+        _post(
+            "/v1/nfe/inutilizacao",
+            lambda: {
+                "uf": "GO",
+                "ano": "26",
+                "serie": 1,
+                "numero_inicial": 10,
+                "numero_final": 12,
+                "justificativa": "Falha de energia durante a emissao",
+            },
+        ),
+    ),
+    Familia(
         "mdfe_nao_encerrados",
         ServicoSefaz.MDFE_CONS_NAO_ENC,
-        mdfe_nao_encerrados.ACAO,
+        servicos_soap.MDFE_CONS_NAO_ENC,
         _nada,
         _get("/v1/transportes/mdfe/nao-encerrados", {"uf": "GO", "ambiente": "2"}),
     ),
     Familia(
         "mdfe_distribuicao",
         ServicoSefaz.MDFE_DISTRIBUICAO,
-        mdfe_dfe.ACAO,
+        servicos_soap.MDFE_DISTRIBUICAO_DFE,
         _nada,
         _post("/v1/transportes/mdfe/distribuicao/consultar", lambda: {"uf": "GO"}),
     ),
@@ -421,7 +444,7 @@ FAMILIAS += [
     Familia(
         "v2_emissao",
         ServicoSefaz.NFE_AUTORIZACAO,
-        acoes.ACAO_AUTORIZACAO,
+        servicos_soap.NFE_AUTORIZACAO,
         _nada,
         _chamar_v2_emissao,
         codigo_falha="AUTORIZADOR_TIMEOUT",
@@ -429,14 +452,14 @@ FAMILIAS += [
     Familia(
         "v2_reconsulta",
         ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
-        acoes.ACAO_CONSULTA_PROTOCOLO,
+        servicos_soap.NFE_CONSULTA_PROTOCOLO,
         _preparar_v2(autorizar=False),
         _chamar_v2_reconsulta,
     ),
     Familia(
         "v2_evento",
         ServicoSefaz.NFE_RECEPCAO_EVENTO,
-        acoes.ACAO_RECEPCAO_EVENTO,
+        servicos_soap.NFE_RECEPCAO_EVENTO,
         _preparar_v2(autorizar=True),
         _chamar_v2_evento,
         codigo_falha="AUTORIZADOR_TIMEOUT",
@@ -467,7 +490,8 @@ async def test_rota_apresenta_certificado_do_tenant_e_action_do_servico(
     assert servidor.pedidos, f"nada chegou ao servidor: {resposta.status_code} {resposta.text}"
     for pedido in servidor.pedidos:
         assert pedido.certificado_cliente == tenant["der"]
-        assert pedido.acao == familia.acao
+        assert pedido.acao == familia.soap.acao
+        conferir_envelope(pedido.corpo, familia.soap)
         assert pedido.cabecalhos["Content-Type"].startswith("application/soap+xml")
         assert pedido.caminho == f"/ws/{familia.servico.value}"
     assert servidor.falhas_tls == []
@@ -782,22 +806,21 @@ async def test_action_e_aplicada_por_chamada_no_mesmo_transporte(
     transporte = await transporte_do_tenant(sessao_db, tenant_id)
     cliente = ClienteSefaz(transporte, timeout_s=5)
 
-    for acao, versao in (
-        (acoes.ACAO_AUTORIZACAO, "1.2"),
-        (acoes.ACAO_RET_AUTORIZACAO, "1.2"),
-        ("http://exemplo.invalido/wsdl/Servico11/operacao", "1.1"),
-    ):
+    # Entrada sintética em SOAP 1.1 (nenhum serviço do registro usa 1.1): prova o cabeçalho `SOAPAction`.
+    servico_11 = replace(
+        servicos_soap.NFE_STATUS,
+        soap_versao="1.1",
+        acao="http://exemplo.invalido/wsdl/Servico11/operacao",
+    )
+    for servico in (servicos_soap.NFE_AUTORIZACAO, servicos_soap.NFE_RET_AUTORIZACAO, servico_11):
         with pytest.raises(ErroTransporte, match="HTTP 500"):
             await cliente.chamar(
-                url=servidor.url("ws/x"),
-                xml_fiscal=b"<consReciNFe/>",
-                soap_action=acao,
-                soap_versao=versao,
+                url=servidor.url("ws/x"), xml_fiscal=b"<consReciNFe/>", servico=servico
             )
 
     assert [pedido.acao for pedido in servidor.pedidos] == [
-        acoes.ACAO_AUTORIZACAO,
-        acoes.ACAO_RET_AUTORIZACAO,
+        servicos_soap.NFE_AUTORIZACAO.acao,
+        servicos_soap.NFE_RET_AUTORIZACAO.acao,
         "http://exemplo.invalido/wsdl/Servico11/operacao",
     ]
     assert servidor.pedidos[2].cabecalhos["Content-Type"].startswith("text/xml")
@@ -826,12 +849,12 @@ async def test_enviar_ao_servico_leva_action_e_versao_sem_cliente_sefaz(
             url=servidor.url("ws/direto"),
             corpo=b"<soap:Envelope/>",
             timeout_s=5,
-            soap_action=cte_transmissao.ACAO,
+            soap_action=servicos_soap.CTE_RECEPCAO_SINC.acao,
             soap_versao="1.1",
         )
 
     (pedido,) = servidor.pedidos
-    assert pedido.acao == cte_transmissao.ACAO
+    assert pedido.acao == servicos_soap.CTE_RECEPCAO_SINC.acao
     assert pedido.cabecalhos["Content-Type"].startswith("text/xml")
     assert pedido.certificado_cliente == der
 
@@ -863,7 +886,9 @@ async def test_duble_sem_para_servico_continua_valendo() -> None:
             return retorno_stat("<cStat>107</cStat>")
 
     resposta = await ClienteSefaz(Duble()).chamar(
-        url="https://exemplo.invalido/ws", xml_fiscal=b"<consStatServ/>", soap_action="x"
+        url="https://exemplo.invalido/ws",
+        xml_fiscal=b"<consStatServ/>",
+        servico=servicos_soap.NFE_STATUS,
     )
     assert resposta.cstat == "107"
 
@@ -886,7 +911,8 @@ async def test_falha_de_conexao_do_httpx_vira_erro_de_transporte() -> None:
 
 
 def test_actions_de_nfe_conferem_com_as_fontes_registradas() -> None:
-    """Nenhuma action inventada: cada uma está na seção `[SOAP_V4]` do ACBr; a de status, no WSDL oficial."""
+    """Nenhuma action inventada: a de cada serviço de NF-e está na seção `[SOAP_V4]` do ACBr; a de status, no WSDL
+    oficial. A conferência completa do registro (namespace, elemento de dados, retorno) é `test_servicos_soap.py`."""
     import configparser
     from pathlib import Path
 
@@ -896,16 +922,16 @@ def test_actions_de_nfe_conferem_com_as_fontes_registradas() -> None:
         Path("data/fontes/ACBrNFeServicos.ini").read_text(encoding="utf-8", errors="replace")
     )
     soap_v4 = ini["SOAP_V4"]
-    assert soap_v4["NFeAutorizacao_4.00"] == acoes.ACAO_AUTORIZACAO
-    assert soap_v4["NFeRetAutorizacao_4.00"] == acoes.ACAO_RET_AUTORIZACAO
-    assert soap_v4["NfeInutilizacao_4.00"] == acoes.ACAO_INUTILIZACAO
-    assert soap_v4["NFeConsultaProtocolo_4.00"] == acoes.ACAO_CONSULTA_PROTOCOLO
-    assert soap_v4["NFeStatusServico_4.00"] == acoes.ACAO_STATUS
-    assert soap_v4["RecepcaoEvento_4.00"] == acoes.ACAO_RECEPCAO_EVENTO
+    assert soap_v4["NFeAutorizacao_4.00"] == servicos_soap.NFE_AUTORIZACAO.acao
+    assert soap_v4["NFeRetAutorizacao_4.00"] == servicos_soap.NFE_RET_AUTORIZACAO.acao
+    assert soap_v4["NfeInutilizacao_4.00"] == servicos_soap.NFE_INUTILIZACAO.acao
+    assert soap_v4["NFeConsultaProtocolo_4.00"] == servicos_soap.NFE_CONSULTA_PROTOCOLO.acao
+    assert soap_v4["NFeStatusServico_4.00"] == servicos_soap.NFE_STATUS.acao
+    assert soap_v4["RecepcaoEvento_4.00"] == servicos_soap.NFE_RECEPCAO_EVENTO.acao
     wsdl = Path("tests/fixtures/wsdl/NfeStatusServico4_svrs_homolog.wsdl").read_text(
         encoding="utf-8"
     )
-    assert f'soapAction="{acoes.ACAO_STATUS}"' in wsdl
+    assert f'soapAction="{servicos_soap.NFE_STATUS.acao}"' in wsdl
 
 
 # --------------------------------------------------------------------------------------------------
@@ -971,20 +997,17 @@ async def test_duas_chamadas_de_rede_abrem_o_certificado_uma_vez(
     assert await _usos(sessao_db, tenant_id) == []  # criar não abre
 
     cliente = ClienteSefaz(transporte, timeout_s=5)
-    for acao in (acoes.ACAO_AUTORIZACAO, acoes.ACAO_RET_AUTORIZACAO):
+    for servico in (servicos_soap.NFE_AUTORIZACAO, servicos_soap.NFE_RET_AUTORIZACAO):
         with pytest.raises(ErroTransporte, match="HTTP 500"):
             await cliente.chamar(
-                url=servidor.url("ws/x"),
-                xml_fiscal=b"<consReciNFe/>",
-                soap_action=acao,
-                soap_versao=acoes.SOAP_VERSAO,
+                url=servidor.url("ws/x"), xml_fiscal=b"<consReciNFe/>", servico=servico
             )
 
     usos = await _usos(sessao_db, tenant_id)
     assert [(uso.operacao, uso.sucesso) for uso in usos] == [("transmissao", True)]
     assert [pedido.acao for pedido in servidor.pedidos] == [
-        acoes.ACAO_AUTORIZACAO,
-        acoes.ACAO_RET_AUTORIZACAO,
+        servicos_soap.NFE_AUTORIZACAO.acao,
+        servicos_soap.NFE_RET_AUTORIZACAO.acao,
     ]
     assert {pedido.certificado_cliente for pedido in servidor.pedidos} == {der}
 
@@ -1173,6 +1196,39 @@ async def test_leitura_com_rede_deixa_uso_duravel(
     assert [pedido.certificado_cliente for pedido in servidor.pedidos][:1] == [tenant["der"]]
     usos = [uso for uso in await _usos_duraveis(tenant["id"]) if uso[0] != "assinatura"]
     assert len(usos) == 1 and usos[0][1] is True, usos
+
+
+#: Entrada do registro de serviços que cada leitura precisa pôr no fio.
+_SOAP_DAS_LEITURAS = {
+    "nfe_status": servicos_soap.NFE_STATUS,
+    "nfe_situacao": servicos_soap.NFE_CONSULTA_PROTOCOLO,
+    "nfce_situacao": servicos_soap.NFE_CONSULTA_PROTOCOLO,
+    "transportes_consulta": servicos_soap.CTE_CONSULTA,
+    "mdfe_nao_encerrados": servicos_soap.MDFE_CONS_NAO_ENC,
+}
+
+
+@pytest.mark.parametrize(
+    ("nome", "url", "corpo"),
+    [(linha[0], linha[2], linha[3]) for linha in LEITURAS],
+    ids=[linha[0] for linha in LEITURAS],
+)
+async def test_leitura_envia_o_envelope_do_registro(
+    nome, url, corpo, cliente, servidor, endpoints, ac
+) -> None:
+    """O corpo que chega ao servidor mTLS é o do registro: namespace do WSDL, elemento de dados e action."""
+    assert set(_SOAP_DAS_LEITURAS) == {linha[0] for linha in LEITURAS}
+    tenant = await _tenant(cliente, ac, apelido="envelope")
+    servidor.status_resposta = 200 if corpo else 500
+    servidor.corpo_resposta = corpo
+
+    await cliente.get(url, headers=tenant["cabecalho"])
+
+    servico = _SOAP_DAS_LEITURAS[nome]
+    assert servidor.pedidos
+    for pedido in servidor.pedidos:
+        assert pedido.acao == servico.acao
+        conferir_envelope(pedido.corpo, servico)
 
 
 async def test_rota_que_falha_depois_da_rede_mantem_so_o_uso(

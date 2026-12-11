@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
 from app.core import auditoria
+from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -60,7 +61,7 @@ async def _url_evento(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) ->
         select(WebserviceSefaz.url).where(
             WebserviceSefaz.modelo == MODELO_CTE,
             WebserviceSefaz.uf == uf.upper(),
-            WebserviceSefaz.ambiente == ("1" if ambiente == AmbienteFiscal.PRODUCAO else "2"),
+            WebserviceSefaz.ambiente == tp_amb(ambiente),
             WebserviceSefaz.servico == ServicoSefaz.CTE_RECEPCAO_EVENTO,
         )
     )
@@ -146,7 +147,7 @@ async def registrar(
                 protocolo=documento.protocolo or "",
                 justificativa=justificativa or "",
                 n_seq=sequencia,
-                ambiente="1" if ambiente_fiscal == AmbienteFiscal.PRODUCAO else "2",
+                ambiente=tp_amb(ambiente_fiscal),
             )
         else:
             bruto = construtor.montar_carta_correcao(
@@ -154,7 +155,7 @@ async def registrar(
                 cnpj=_cnpj_do_documento(documento),
                 correcoes=correcoes,
                 n_seq=sequencia,
-                ambiente="1" if ambiente_fiscal == AmbienteFiscal.PRODUCAO else "2",
+                ambiente=tp_amb(ambiente_fiscal),
             )
         assinado = construtor.assinar(bruto, certificado)
     except ErroEventoCTe as exc:

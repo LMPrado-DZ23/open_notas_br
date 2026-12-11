@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.nfe import acoes
+from app.core import servicos_soap
 from app.nfe.retorno import Retorno, Situacao, ler
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo
 
@@ -59,8 +59,7 @@ async def enviar_lote(cliente: ClienteSefaz, *, url: str, xml_lote: bytes) -> Re
         resposta = await cliente.chamar(
             url=url,
             xml_fiscal=xml_lote,
-            soap_action=acoes.ACAO_AUTORIZACAO,
-            soap_versao=acoes.SOAP_VERSAO,
+            servico=servicos_soap.NFE_AUTORIZACAO,
         )
     except ErroSefazDefinitivo as exc:
         # Fault é definitivo: não há o que consultar depois.
@@ -78,8 +77,7 @@ async def consultar_recibo(
         resposta = await cliente.chamar(
             url=url,
             xml_fiscal=xml_consulta,
-            soap_action=acoes.ACAO_RET_AUTORIZACAO,
-            soap_versao=acoes.SOAP_VERSAO,
+            servico=servicos_soap.NFE_RET_AUTORIZACAO,
         )
     except ErroSefazDefinitivo as exc:
         raise ErroDeAutorizacao(f"SEFAZ recusou a consulta: {exc}") from exc

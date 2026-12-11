@@ -21,15 +21,12 @@ from app.certificates.cofre import CertificadoA1
 from app.core.schemas import raiz_schemas
 from app.mdfe import evento as construtor
 from app.mdfe.evento import (
-    ACAO,
     DESC_CANCELAMENTO,
     DESC_ENCERRAMENTO,
     DESC_INCLUSAO_CONDUTOR,
     DESC_INCLUSAO_DFE,
-    ELEMENTO_DADOS,
-    NS_SERVICO,
     SCHEMA_DO_TIPO,
-    SOAP_VERSAO,
+    SERVICO,
     TIPO_CANCELAMENTO,
     TIPO_ENCERRAMENTO,
     TIPO_INCLUSAO_CONDUTOR,
@@ -135,16 +132,16 @@ class TestParametrosDoServico:
     """Serviço, método e wrapper do MOC MDF-e 3.00b (itens 4.2 e 5)."""
 
     def test_soap_e_12(self) -> None:
-        assert SOAP_VERSAO == "1.2"
+        assert SERVICO.soap_versao == "1.2"
 
     def test_wrapper_e_mdfe_dados_msg(self) -> None:
-        assert ELEMENTO_DADOS == "mdfeDadosMsg"
+        assert SERVICO.elemento_dados == "mdfeDadosMsg"
 
     def test_namespace_e_do_servico_de_evento(self) -> None:
-        assert NS_SERVICO == "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeRecepcaoEvento"
+        assert SERVICO.ns_servico == "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeRecepcaoEvento"
 
     def test_acao_e_o_metodo_do_evento(self) -> None:
-        assert f"{NS_SERVICO}/mdfeRecepcaoEvento" == ACAO
+        assert f"{SERVICO.ns_servico}/mdfeRecepcaoEvento" == SERVICO.acao
 
     def test_cada_tipo_aponta_para_um_schema_que_existe(self) -> None:
         for arquivo in SCHEMA_DO_TIPO.values():
@@ -536,7 +533,7 @@ class TestEnvio:
 
         envelope = etree.fromstring(capturado["corpo"])  # type: ignore[arg-type]
         assert etree.QName(envelope).namespace == "http://www.w3.org/2003/05/soap-envelope"
-        dados = envelope.find(f".//{{{NS_SERVICO}}}{ELEMENTO_DADOS}")
+        dados = envelope.find(f".//{{{SERVICO.ns_servico}}}{SERVICO.elemento_dados}")
         assert dados is not None
         assert etree.QName(dados[0]).localname == "eventoMDFe"
         # O que viaja dentro do envelope continua válido no schema oficial.

@@ -1,58 +1,59 @@
-"""Configuração do envelope SOAP por serviço: action e namespace do wrapper.
+"""Configuração do envelope SOAP por serviço: action e namespace do elemento de dados.
 
-Descoberto com chamadas reais (auditoria §28): GO aceita `action=""` e o wrapper no namespace
+Descoberto com chamadas reais (auditoria §28): GO aceita `action=""` e o elemento de dados no namespace
 fiscal; SVRS recusa. A progressão medida foi:
 
     HTTP 500  -> `action` ausente
-    cStat 242 -> wrapper no namespace errado ("Mensagem SOAP inválida")
+    cStat 242 -> elemento de dados no namespace errado ("Mensagem SOAP inválida")
     cStat 215 -> envelope aceito, XML fiscal recusado por schema
 
-Os valores vêm do WSDL oficial de cada serviço (`soap12:operation soapAction=...` e
-`targetNamespace`), nunca de tentativa e erro às cegas.
+Os valores vêm do registro de serviços (`app.core.servicos_soap`), conferido contra o WSDL oficial e as demais
+fontes em `tests/test_servicos_soap.py` — nunca de tentativa e erro às cegas.
 """
 
 from __future__ import annotations
 
-from app.nfe.soap import NS_NFE, NS_SOAP11, NS_SOAP12, desenvelopar, envelopar
+from dataclasses import replace
+
+from app.core import servicos_soap
+from app.core.servicos_soap import NS_NFE
+from app.nfe.soap import NS_SOAP11, NS_SOAP12, desenvelopar, envelopar
 from lxml import etree
 
-NS_SERVICO = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeStatusServico4"
+STATUS = servicos_soap.NFE_STATUS
+NS_SERVICO = STATUS.ns_servico
 FISCAL = b'<consStatServ xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><tpAmb>2</tpAmb></consStatServ>'
 
 
-class TestNamespaceDoWrapper:
-    def test_sem_ns_servico_usa_namespace_fiscal(self) -> None:
-        # Comportamento anterior preservado: GO aceita este formato.
-        envelope = envelopar(FISCAL)
-        assert NS_NFE.encode() in envelope
-
-    def test_ns_servico_coloca_wrapper_no_namespace_do_servico(self) -> None:
-        envelope = envelopar(FISCAL, ns_servico=NS_SERVICO)
-        assert NS_SERVICO.encode() in envelope
+class TestNamespaceDoElementoDeDados:
+    def test_elemento_de_dados_fica_no_namespace_do_servico_nunca_no_fiscal(self) -> None:
+        # Antes, sem `ns_servico`, o elemento ia para o namespace fiscal: o SVRS recusa com 242.
+        raiz = etree.fromstring(envelopar(FISCAL, STATUS))
+        assert raiz.find(f".//{{{NS_SERVICO}}}nfeDadosMsg") is not None
+        assert raiz.find(f".//{{{NS_NFE}}}nfeDadosMsg") is None
 
     def test_xml_fiscal_preservado_dentro_do_envelope(self) -> None:
-        envelope = envelopar(FISCAL, ns_servico=NS_SERVICO)
-        raiz = etree.fromstring(envelope)
+        raiz = etree.fromstring(envelopar(FISCAL, STATUS))
         fiscal = raiz.find(f".//{{{NS_NFE}}}consStatServ")
         assert fiscal is not None
         assert fiscal.get("versao") == "4.00"
 
-    def test_wrapper_contem_o_fiscal_como_filho(self) -> None:
-        # `desenvelopar` é para RESPOSTA (extrai do Body e salta `*ResultMsg`). Para o envelope
-        # de ENVIO o contrato é: o Body tem um wrapper e o fiscal é filho dele.
-        envelope = envelopar(FISCAL, ns_servico=NS_SERVICO)
-        raiz = etree.fromstring(envelope)
+    def test_elemento_de_dados_contem_o_fiscal_como_filho(self) -> None:
+        # `desenvelopar` é para RESPOSTA. Para o envelope de ENVIO o contrato é: o Body tem o elemento de dados e o
+        # fiscal é filho dele.
+        raiz = etree.fromstring(envelopar(FISCAL, STATUS))
         corpo = raiz.find(f".//{{{NS_SOAP12}}}Body")
-        wrapper = corpo[0]
-        assert etree.QName(wrapper).localname == "nfeDadosMsg"
-        assert etree.QName(wrapper[0]).localname == "consStatServ"
+        assert corpo is not None
+        elemento = corpo[0]
+        assert etree.QName(elemento).localname == "nfeDadosMsg"
+        assert etree.QName(elemento[0]).localname == "consStatServ"
 
 
 class TestActionNoTransporte:
     def test_transporte_aceita_soap_action(self) -> None:
         from app.nfe.transporte import TransporteHTTP
 
-        transporte = TransporteHTTP(cliente=None, soap_action=f"{NS_SERVICO}/nfeStatusServicoNF")
+        transporte = TransporteHTTP(cliente=None, soap_action=STATUS.acao)
         assert transporte._soap_action.endswith("nfeStatusServicoNF")
 
     def test_sem_action_o_padrao_e_vazio(self) -> None:
@@ -62,21 +63,20 @@ class TestActionNoTransporte:
 
 
 class TestSoap11:
-    """SOAP 1.1 destrava os endpoints `.asmx` do SVRS, que recusam 1.2 com 215."""
+    """Os `.asmx` publicam os dois bindings; o envelope segue a versão da entrada."""
 
     def test_envelope_11_usa_namespace_soap_11(self) -> None:
-        envelope = envelopar(FISCAL, ns_servico=NS_SERVICO, soap_versao="1.1")
+        envelope = envelopar(FISCAL, replace(STATUS, soap_versao="1.1"))
         assert NS_SOAP11.encode() in envelope
         assert NS_SOAP12.encode() not in envelope
 
-    def test_envelope_12_continua_padrao(self) -> None:
-        envelope = envelopar(FISCAL, ns_servico=NS_SERVICO)
-        assert NS_SOAP12.encode() in envelope
+    def test_envelope_12_e_o_do_registro(self) -> None:
+        assert NS_SOAP12.encode() in envelopar(FISCAL, STATUS)
 
     def test_fiscal_usa_namespace_padrao_e_nao_prefixo(self) -> None:
         # Achado medido: se o envelope declara o prefixo `nfe`, o lxml serializa o XML fiscal
         # como `<nfe:consStatServ>` e o SVRS recusa com 215 "Falha no schema XML".
-        envelope = envelopar(FISCAL, ns_servico=NS_SERVICO, soap_versao="1.1").decode()
+        envelope = envelopar(FISCAL, replace(STATUS, soap_versao="1.1")).decode()
         assert "<nfe:consStatServ" not in envelope
         assert "<consStatServ xmlns=" in envelope
         assert 'versao="4.00"' in envelope
@@ -88,7 +88,7 @@ class TestSoap11:
             b'<soap:Body><retConsStatServ xmlns="http://www.portalfiscal.inf.br/nfe" '
             b'versao="4.00"><cStat>107</cStat></retConsStatServ></soap:Body></soap:Envelope>'
         )
-        extraido = desenvelopar(resposta)
+        extraido = desenvelopar(resposta, STATUS)
         assert etree.QName(extraido).localname == "retConsStatServ"
 
     def test_desenvelopar_le_resposta_soap_12(self) -> None:
@@ -98,30 +98,17 @@ class TestSoap11:
             b'<env:Body><retConsStatServ xmlns="http://www.portalfiscal.inf.br/nfe" '
             b'versao="4.00"><cStat>107</cStat></retConsStatServ></env:Body></env:Envelope>'
         )
-        extraido = desenvelopar(resposta)
+        extraido = desenvelopar(resposta, STATUS)
         assert etree.QName(extraido).localname == "retConsStatServ"
 
 
-class TestCabecalhosPorVersao:
-    def test_11_usa_text_xml_e_soapaction(self) -> None:
-        from app.nfe.transporte import TransporteHTTP
-
-        tr = TransporteHTTP(soap_action="http://x/y", soap_versao="1.1")
-        assert tr._soap_versao == "1.1"
-
-    def test_12_continua_padrao(self) -> None:
-        from app.nfe.transporte import TransporteHTTP
-
-        assert TransporteHTTP()._soap_versao == "1.2"
-
-
-class TestWrapperDoServico:
-    """O nome do wrapper e o embrulho de resposta variam por documento — medido ao vivo."""
+class TestElementoDeDadosDoServico:
+    """O nome do elemento de dados e o embrulho de resposta variam por documento — medido ao vivo."""
 
     def test_cte_usa_cte_dados_msg(self) -> None:
-        envelope = envelopar(
-            FISCAL, ns_servico=NS_SERVICO, soap_versao="1.2", elemento_dados="cteDadosMsg"
-        )
+        cte = servicos_soap.CTE_STATUS
+        fiscal = b'<consStatServCTe xmlns="http://www.portalfiscal.inf.br/cte" versao="4.00"/>'
+        envelope = envelopar(fiscal, cte)
         assert b"cteDadosMsg" in envelope
         assert b"nfeDadosMsg" not in envelope
 
@@ -136,7 +123,7 @@ class TestWrapperDoServico:
             b"<cStat>107</cStat></retConsStatServCTe></cteStatusServicoCTResult>"
             b"</soap:Body></soap:Envelope>"
         )
-        extraido = desenvelopar(resposta)
+        extraido = desenvelopar(resposta, servicos_soap.CTE_STATUS)
         assert etree.QName(extraido).localname == "retConsStatServCTe"
 
     def test_texto_le_cstat_de_namespace_cte(self) -> None:

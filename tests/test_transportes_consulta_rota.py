@@ -170,7 +170,7 @@ async def test_dependency_monta_transporte_com_certificado_injetado(monkeypatch)
     )
 
     assert isinstance(transporte, TransporteDoTenant)
-    assert transporte._soap_action == rota._PERFIS["mdfe"][2].ACAO
+    assert transporte._soap_action == rota._PERFIS["mdfe"][2].SERVICO.acao
     assert isinstance(await transporte.abrir(), TransporteHTTP)
 
 

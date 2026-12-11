@@ -74,8 +74,8 @@ async def obter_transporte_consulta(
         operacao="consulta_transporte",
         ambiente=ambiente,
         settings=conf,
-        soap_action=modulo.ACAO,
-        soap_versao=modulo.SOAP_VERSAO,
+        soap_action=modulo.SERVICO.acao,
+        soap_versao=modulo.SERVICO.soap_versao,
     )
 
 

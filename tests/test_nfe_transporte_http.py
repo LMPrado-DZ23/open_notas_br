@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import httpx
 import pytest
+from app.core import servicos_soap
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteHTTP
 
 URL = "https://homologacao.sefaz.example/nfe/status"
@@ -109,5 +110,7 @@ class TestIntegracaoComCliente:
             return httpx.Response(200, content=RESPOSTA_OK)
 
         cliente = ClienteSefaz(transporte_contra(handler))
-        resposta = await cliente.chamar(url=URL, xml_fiscal=b"<consStatServ/>")
+        resposta = await cliente.chamar(
+            url=URL, xml_fiscal=b"<consStatServ/>", servico=servicos_soap.NFE_STATUS
+        )
         assert resposta.cstat == "107"

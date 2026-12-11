@@ -8,6 +8,7 @@ resposta normal: virava `ErroDeRetorno("elemento não é retorno da SEFAZ: Fault
 from __future__ import annotations
 
 import pytest
+from app.core import servicos_soap
 from app.nfe.soap import extrair_falha
 
 NS11 = "http://schemas.xmlsoap.org/soap/envelope/"
@@ -80,6 +81,8 @@ class TestIntegracaoComCliente:
         cliente = ClienteSefaz(TransporteQueDevolveFault(), timeout_s=1.0)
 
         with pytest.raises(ErroSefazDefinitivo) as erro:
-            await cliente.chamar(url="https://sefaz.example/ws", xml_fiscal=b"<x/>")
+            await cliente.chamar(
+                url="https://sefaz.example/ws", xml_fiscal=b"<x/>", servico=servicos_soap.NFE_STATUS
+            )
 
         assert "soap:Server" in str(erro.value)

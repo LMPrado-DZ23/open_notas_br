@@ -109,9 +109,9 @@ class TestLeiaute:
 
     def test_constantes_do_servico_conferem_com_o_moc(self) -> None:
         """MOC 3.00b §4.4 (serviço MDFeConsNaoEnc, método mdfeConsNaoEnc) e §3.2.2 (mdfeDadosMsg, SOAP 1.2)."""
-        assert cne.NS_SERVICO == "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeConsNaoEnc"
-        assert f"{cne.NS_SERVICO}/mdfeConsNaoEnc" == cne.ACAO
-        assert (cne.ELEMENTO_DADOS, cne.SOAP_VERSAO) == ("mdfeDadosMsg", "1.2")
+        assert cne.SERVICO.ns_servico == "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeConsNaoEnc"
+        assert f"{cne.SERVICO.ns_servico}/mdfeConsNaoEnc" == cne.SERVICO.acao
+        assert (cne.SERVICO.elemento_dados, cne.SERVICO.soap_versao) == ("mdfeDadosMsg", "1.2")
 
 
 ROTA = "/v1/transportes/mdfe/nao-encerrados"
@@ -206,10 +206,26 @@ class TestRota:
     async def test_resposta_ilegivel_e_504(
         self, cliente, tenant_pronto, catalogo_mdfe, autorizador_falso
     ):
-        autorizador_falso["respostas"] = [envelope("<outro/>")]
+        # Raiz certa sem `cStat`: passa pelo envelope (registro de serviços) e o intérprete recusa.
+        autorizador_falso["respostas"] = [
+            envelope(
+                '<retConsMDFeNaoEnc xmlns="http://www.portalfiscal.inf.br/mdfe" versao="3.00"/>'
+            )
+        ]
         resposta = await cliente.get(ROTA, params={"uf": "GO"}, headers=tenant_pronto["cabecalho"])
         assert resposta.status_code == 504, resposta.text
         assert "ilegível" in resposta.json()["detail"]
+
+    async def test_retorno_de_outro_servico_e_504(
+        self, cliente, tenant_pronto, catalogo_mdfe, autorizador_falso
+    ):
+        # Raiz que não é do serviço: barrada no `desenvelopar` — resposta inesperada, nunca sucesso.
+        autorizador_falso["respostas"] = [envelope("<outro/>")]
+        resposta = await cliente.get(ROTA, params={"uf": "GO"}, headers=tenant_pronto["cabecalho"])
+        assert resposta.status_code == 504, resposta.text
+        assert (
+            "fora do formato do serviço mdfe.consulta_nao_encerrados" in resposta.json()["detail"]
+        )
 
     async def test_circuito_aberto_e_504_sem_chamar(
         self, cliente, tenant_pronto, catalogo_mdfe, autorizador_falso, monkeypatch
