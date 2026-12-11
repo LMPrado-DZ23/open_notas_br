@@ -431,72 +431,107 @@ _CELULAS_NFSE_NACIONAL = (
     ),
 )
 
+#: Evidência da rota municipal ABRASF 2.04 ligada ao fluxo de emissão (transporte falso com retornos no
+#: leiaute oficial, validados na errata do XSD 2.04) e do transporte mTLS do tenant contra servidor local.
+_EVIDENCIA_ABRASF_FLUXO = "tests/test_nfse_emissao_municipal.py"
+_EVIDENCIA_ABRASF_MTLS = "tests/test_abrasf204_transporte_tenant.py"
+_NOTA_SEM_ENDPOINT = (
+    "cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma "
+    "prefeitura exercitada"
+)
+
 _CELULAS_NFSE_MUNICIPAL = (
     _c(
         "NFS-e municipal (ABRASF)",
         "geração",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_nfse_drivers_abrasf.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_ABRASF_FLUXO,
+        nota="RPS 2.04 montado da fatura (GerarNfseEnvio) e validado na errata do XSD oficial antes de sair",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "validação XSD",
-        Implementacao.IMPLEMENTATION_PENDING,
-        Validacao.NONE,
-        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
-        evidencia="docs/auditoria_inicial.md",
-        nota="não há pacote oficial versionado por ABRASF/município com proveniência e hash; a versão do cadastro não chega à fábrica e o driver só faz parse XML; não inventar XSD/URL (F9)",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_ABRASF_FLUXO,
+        nota=(
+            "errata compilável do XSD oficial 2.04 (F-ABRASF-2.04-XSD em sources/manifest.yaml); envio e "
+            "retorno validados no fluxo, e envio fora do leiaute não sai"
+        ),
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "assinatura",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_nfse_drivers_abrasf.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_ABRASF_FLUXO,
+        nota="RPS e pedido de cancelamento assinados (XMLDSig, manual 7.3.3/7.3.5); aceite municipal não exercitado",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "transmissão",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CONTRATO_MUNICIPAL,
-        nota="sem cliente SOAP municipal",
+        evidencia=_EVIDENCIA_ABRASF_MTLS,
+        nota="mTLS com o A1 do tenant e SOAPAction contra servidor HTTPS local; "
+        + _NOTA_SEM_ENDPOINT,
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "autorização síncrona",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CONTRATO_MUNICIPAL,
+        evidencia=_EVIDENCIA_ABRASF_FLUXO,
+        nota="GerarNfse; desfecho ambíguo consultado por RPS antes de concluir; "
+        + _NOTA_SEM_ENDPOINT,
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "autorização assíncrona",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
+        Implementacao.IN_PROGRESS,
+        Validacao.TESTED_LOCAL,
         Dependencia.CONTRATO_MUNICIPAL,
+        evidencia="tests/test_abrasf204_driver.py",
+        nota=(
+            "RecepcionarLoteRps[Sincrono] no driver, fora do fluxo: o lote ABRASF é tudo-ou-nada e o "
+            "/v1/lotes é linha a linha com falha parcial (cada linha vai por GerarNfse)"
+        ),
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "consulta de recibo",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
+        Implementacao.IN_PROGRESS,
+        Validacao.TESTED_LOCAL,
         Dependencia.CONTRATO_MUNICIPAL,
+        evidencia="tests/test_abrasf204_driver.py",
+        nota="ConsultarLoteRps no driver, fora do fluxo: depende do lote assíncrono, que não é ligado",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "consulta por chave/situação",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CONTRATO_MUNICIPAL,
+        evidencia=_EVIDENCIA_ABRASF_FLUXO,
+        nota=(
+            "ConsultarNfsePorRps (a nota municipal não tem chave de acesso): recuperação do ambíguo, "
+            "reconciliação e varredor; " + _NOTA_SEM_ENDPOINT
+        ),
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "cancelamento",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CONTRATO_MUNICIPAL,
+        evidencia=_EVIDENCIA_ABRASF_FLUXO,
+        nota=(
+            "CancelarNfse com os códigos 1 a 5 do XSD 2.04; ambíguo confirmado por ConsultarNfsePorRps; "
+            + _NOTA_SEM_ENDPOINT
+        ),
     ),
     _c(
         "NFS-e municipal (ABRASF)",
@@ -536,23 +571,31 @@ _CELULAS_NFSE_MUNICIPAL = (
     _c(
         "NFS-e municipal (ABRASF)",
         "representação (PDF)",
-        Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_representacoes_rota.py",
+        Implementacao.NOT_STARTED,
+        evidencia=_EVIDENCIA_ABRASF_FLUXO,
+        nota=(
+            "DANFSe nacional recusado (422) para a nota ABRASF: com o XML 2.04 sairia em branco; não há "
+            "leiaute oficial de representação municipal no repositório"
+        ),
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "armazenamento",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_fase3_emissao.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_ABRASF_FLUXO,
+        nota="CompNfse, envio assinado e referência do RPS/prestador gravados com a fatura",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "numeração",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CONTRATO_MUNICIPAL,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_ABRASF_FLUXO,
+        nota=(
+            "número do RPS pelo contador da configuração fiscal (UPDATE ... RETURNING), o mesmo da DPS, "
+            "com concorrência provada em tests/test_concorrencia_numeracao.py"
+        ),
     ),
 )
 
@@ -1267,6 +1310,14 @@ _TRIBUTOS_UNIVERSAIS = (
 )
 
 
+#: Operações ABRASF 2.04 ligadas ao fluxo de emissão (`app/nfse/emissao_municipal.py`).
+_ABRASF_204_NO_FLUXO = {
+    "emissão": "GerarNfse por POST /v1/emissoes e por linha do /v1/lotes",
+    "consulta": "ConsultarNfsePorRps no ambíguo, na reconciliação e no varredor",
+    "cancelamento": "CancelarNfse por POST /v1/emissoes/{id}/cancelamento",
+}
+
+
 def _celulas_universais() -> tuple[Celula, ...]:
     celulas: list[Celula] = []
 
@@ -1280,11 +1331,23 @@ def _celulas_universais() -> tuple[Celula, ...]:
             ("consulta", CAPACIDADES_UNIVERSAIS[1]),
             ("cancelamento", CAPACIDADES_UNIVERSAIS[2]),
         ):
+            ligada = _ABRASF_204_NO_FLUXO.get(operacao) if padrao == "ABRASF" else None
             celulas.append(
                 _c(
                     documento,
                     capacidade,
                     Implementacao.NOT_STARTED,
+                    escopo=Escopo(padrao=padrao, versao=versao, operacao=operacao),
+                )
+                if ligada is None
+                else _c(
+                    documento,
+                    capacidade,
+                    Implementacao.IMPLEMENTED,
+                    Validacao.TESTED_INTEGRATION,
+                    Dependencia.CONTRATO_MUNICIPAL,
+                    evidencia=_EVIDENCIA_ABRASF_FLUXO,
+                    nota=f"{ligada}; " + _NOTA_SEM_ENDPOINT,
                     escopo=Escopo(padrao=padrao, versao=versao, operacao=operacao),
                 )
             )

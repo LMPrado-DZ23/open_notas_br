@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **204 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 41/193 células concluídas** (21.24%); 11 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 53/193 células concluídas** (27.46%); 11 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -15,22 +15,20 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| implementacao | `IMPLEMENTATION_PENDING` | 1 |
-| implementacao | `IMPLEMENTED` | 73 |
-| implementacao | `IN_PROGRESS` | 2 |
+| implementacao | `IMPLEMENTED` | 81 |
+| implementacao | `IN_PROGRESS` | 4 |
 | implementacao | `NOT_APPLICABLE` | 11 |
-| implementacao | `NOT_STARTED` | 117 |
+| implementacao | `NOT_STARTED` | 108 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 129 |
-| validacao | `TESTED_INTEGRATION` | 35 |
-| validacao | `TESTED_LOCAL` | 34 |
+| validacao | `NONE` | 119 |
+| validacao | `TESTED_INTEGRATION` | 47 |
+| validacao | `TESTED_LOCAL` | 32 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 5 |
 | dependencia | `CERTIFICADO_A1` | 5 |
-| dependencia | `CONTRATO_MUNICIPAL` | 12 |
+| dependencia | `CONTRATO_MUNICIPAL` | 14 |
 | dependencia | `CREDENCIAMENTO` | 28 |
 | dependencia | `CSC` | 1 |
-| dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 1 |
-| dependencia | `NONE` | 152 |
+| dependencia | `NONE` | 151 |
 
 ## 2. Células
 
@@ -60,26 +58,26 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 
 | Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
 |---|---|---|---|---|---|---|---|
-| geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_drivers_abrasf.py`](../tests/test_nfse_drivers_abrasf.py) |  |
-| validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTATION_PENDING` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` | [`docs/auditoria_inicial.md`](../docs/auditoria_inicial.md) | não há pacote oficial versionado por ABRASF/município com proveniência e hash; a versão do cadastro não chega à fábrica e o driver só faz parse XML; não inventar XSD/URL (F9) |
-| assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_drivers_abrasf.py`](../tests/test_nfse_drivers_abrasf.py) |  |
-| transmissão | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  | sem cliente SOAP municipal |
-| autorização síncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
-| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
-| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
-| consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
-| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
+| geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfse_emissao_municipal.py`](../tests/test_nfse_emissao_municipal.py) | RPS 2.04 montado da fatura (GerarNfseEnvio) e validado na errata do XSD oficial antes de sair |
+| validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfse_emissao_municipal.py`](../tests/test_nfse_emissao_municipal.py) | errata compilável do XSD oficial 2.04 (F-ABRASF-2.04-XSD em sources/manifest.yaml); envio e retorno validados no fluxo, e envio fora do leiaute não sai |
+| assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfse_emissao_municipal.py`](../tests/test_nfse_emissao_municipal.py) | RPS e pedido de cancelamento assinados (XMLDSig, manual 7.3.3/7.3.5); aceite municipal não exercitado |
+| transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CONTRATO_MUNICIPAL` | [`tests/test_abrasf204_transporte_tenant.py`](../tests/test_abrasf204_transporte_tenant.py) | mTLS com o A1 do tenant e SOAPAction contra servidor HTTPS local; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada |
+| autorização síncrona | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CONTRATO_MUNICIPAL` | [`tests/test_nfse_emissao_municipal.py`](../tests/test_nfse_emissao_municipal.py) | GerarNfse; desfecho ambíguo consultado por RPS antes de concluir; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada |
+| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `IN_PROGRESS` | `TESTED_LOCAL` | `CONTRATO_MUNICIPAL` | [`tests/test_abrasf204_driver.py`](../tests/test_abrasf204_driver.py) | RecepcionarLoteRps[Sincrono] no driver, fora do fluxo: o lote ABRASF é tudo-ou-nada e o /v1/lotes é linha a linha com falha parcial (cada linha vai por GerarNfse) |
+| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `IN_PROGRESS` | `TESTED_LOCAL` | `CONTRATO_MUNICIPAL` | [`tests/test_abrasf204_driver.py`](../tests/test_abrasf204_driver.py) | ConsultarLoteRps no driver, fora do fluxo: depende do lote assíncrono, que não é ligado |
+| consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CONTRATO_MUNICIPAL` | [`tests/test_nfse_emissao_municipal.py`](../tests/test_nfse_emissao_municipal.py) | ConsultarNfsePorRps (a nota municipal não tem chave de acesso): recuperação do ambíguo, reconciliação e varredor; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CONTRATO_MUNICIPAL` | [`tests/test_nfse_emissao_municipal.py`](../tests/test_nfse_emissao_municipal.py) | CancelarNfse com os códigos 1 a 5 do XSD 2.04; ambíguo confirmado por ConsultarNfsePorRps; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada |
 | carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
 | inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
 | manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
 | distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
 | contingência | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
-| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_representacoes_rota.py`](../tests/test_representacoes_rota.py) |  |
-| armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_fase3_emissao.py`](../tests/test_fase3_emissao.py) |  |
-| numeração | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CONTRATO_MUNICIPAL` |  |  |
-| emissão municipal por padrão | versao=2.04; padrao=ABRASF; operacao=emissão | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| consulta municipal por padrão | versao=2.04; padrao=ABRASF; operacao=consulta | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| cancelamento municipal por padrão | versao=2.04; padrao=ABRASF; operacao=cancelamento | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` | [`tests/test_nfse_emissao_municipal.py`](../tests/test_nfse_emissao_municipal.py) | DANFSe nacional recusado (422) para a nota ABRASF: com o XML 2.04 sairia em branco; não há leiaute oficial de representação municipal no repositório |
+| armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfse_emissao_municipal.py`](../tests/test_nfse_emissao_municipal.py) | CompNfse, envio assinado e referência do RPS/prestador gravados com a fatura |
+| numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfse_emissao_municipal.py`](../tests/test_nfse_emissao_municipal.py) | número do RPS pelo contador da configuração fiscal (UPDATE ... RETURNING), o mesmo da DPS, com concorrência provada em tests/test_concorrencia_numeracao.py |
+| emissão municipal por padrão | versao=2.04; padrao=ABRASF; operacao=emissão | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CONTRATO_MUNICIPAL` | [`tests/test_nfse_emissao_municipal.py`](../tests/test_nfse_emissao_municipal.py) | GerarNfse por POST /v1/emissoes e por linha do /v1/lotes; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada |
+| consulta municipal por padrão | versao=2.04; padrao=ABRASF; operacao=consulta | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CONTRATO_MUNICIPAL` | [`tests/test_nfse_emissao_municipal.py`](../tests/test_nfse_emissao_municipal.py) | ConsultarNfsePorRps no ambíguo, na reconciliação e no varredor; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada |
+| cancelamento municipal por padrão | versao=2.04; padrao=ABRASF; operacao=cancelamento | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CONTRATO_MUNICIPAL` | [`tests/test_nfse_emissao_municipal.py`](../tests/test_nfse_emissao_municipal.py) | CancelarNfse por POST /v1/emissoes/{id}/cancelamento; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada |
 
 ### NF-e (55)
 
