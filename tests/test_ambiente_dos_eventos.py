@@ -157,3 +157,23 @@ async def test_evento_de_cte_escolhe_o_endpoint_pelo_mesmo_mapeamento(
 
     await _endpoints(sessao_db, ServicoSefaz.CTE_RECEPCAO_EVENTO, modelo="57")
     assert await evento_servico._url_evento(sessao_db, uf="go", ambiente=ambiente) == URL[codigo]
+
+
+# ------------------------------------------------------------------- MDF-e: a mesma fonte, sem omissão em "2"
+@pytest.mark.parametrize("valor", ["1", "2", "producao_x", "", "simulacao"])
+def test_transmissao_do_mdfe_recusa_ambiente_fora_do_dominio(valor: str) -> None:
+    """O `_tp_amb`/`_ambiente` locais da transmissão caíam em homologação para valor desconhecido (achado do PR
+    #180): agora delegam à fonte única e levantam erro."""
+    from app.api.v1 import transportes_transmissao as rota
+
+    with pytest.raises(ValueError):
+        rota._ambiente(valor)
+    with pytest.raises(ValueError):
+        rota._tp_amb(valor)  # type: ignore[arg-type]
+
+
+def test_transmissao_do_mdfe_mapeia_os_dois_ambientes() -> None:
+    from app.api.v1 import transportes_transmissao as rota
+
+    assert rota._tp_amb(rota._ambiente("producao")) == "1"
+    assert rota._tp_amb(rota._ambiente("homologacao")) == "2"

@@ -35,6 +35,7 @@ from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transpor
 from app.api.v1.transportes import exigir_certificado_do_emitente
 from app.certificates import service as certificados
 from app.core import auditoria
+from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
@@ -125,7 +126,7 @@ async def _url_do_servico(
         select(WebserviceSefaz.url).where(
             WebserviceSefaz.modelo == perfil.modelo,
             WebserviceSefaz.uf == uf.upper(),
-            WebserviceSefaz.ambiente == ("1" if ambiente == AmbienteFiscal.PRODUCAO else "2"),
+            WebserviceSefaz.ambiente == tp_amb(ambiente),
             WebserviceSefaz.servico == perfil.servico,
         )
     )
@@ -408,12 +409,13 @@ async def emitir_mdfe(
 
 
 def _ambiente(nome: str) -> AmbienteFiscal:
-    return AmbienteFiscal.PRODUCAO if nome == "producao" else AmbienteFiscal.HOMOLOGACAO
+    """Nome do ambiente → enum; fora do domínio é `ValueError`, nunca homologação por omissão."""
+    return AmbienteFiscal(nome)
 
 
 def _tp_amb(ambiente: AmbienteFiscal) -> str:
-    """`tpAmb` do leiaute: 1 produção, 2 homologação."""
-    return "1" if ambiente == AmbienteFiscal.PRODUCAO else "2"
+    """`tpAmb` do leiaute pela fonte única (`app.core.ambiente`)."""
+    return tp_amb(ambiente)
 
 
 __all__ = [
