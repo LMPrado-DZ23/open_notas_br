@@ -17,7 +17,6 @@ Não se prova aceitação pela SEFAZ: transporte falso não é evidência fiscal
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import uuid
 
 import pytest
@@ -26,6 +25,7 @@ from lxml import etree
 from sqlalchemy import select
 
 from tests.nfe_comum import NS
+from tests.trava_controlada import ate, controlar_trava
 
 CNPJ = "11222333000181"
 
@@ -158,6 +158,28 @@ class TestCaminhoFeliz:
         assert modelo_xml == ["65"]
 
 
+def _recusa_sem_efeito(resposta) -> None:
+    """A requisição que não transmitiu: 422 (faixa já gravada) ou 409 (trava ocupada até o prazo)."""
+    corpo = resposta.json()
+    if resposta.status_code == 409:
+        assert corpo["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO", resposta.text
+        assert corpo["retryable"] is True
+    else:
+        assert resposta.status_code == 422, resposta.text
+        assert "já inutilizada" in corpo["detail"]
+
+
+async def _linhas_da_faixa(sessao_db, tenant_pronto) -> int:
+    from sqlalchemy import func
+
+    tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
+    return await sessao_db.scalar(
+        select(func.count())
+        .select_from(NfeInutilizacao)
+        .where(NfeInutilizacao.tenant_id == tenant_id)
+    )
+
+
 class TestRecusas:
     async def test_faixa_repetida_nao_retransmite(
         self, cliente, tenant_pronto, transporte_falso
@@ -184,18 +206,21 @@ class TestRecusas:
         assert chamadas["n"] == 0, "faixa repetida não pode ir à rede"
 
     async def test_faixa_concorrente_transmite_uma_vez(
-        self, cliente, tenant_pronto, transporte_falso
+        self, cliente, tenant_pronto, transporte_falso, sessao_db
     ) -> None:
+        """Invariante, sem depender de tempo: uma transmissão, um sucesso, nada em dobro.
+
+        A outra requisição pode esperar a trava e encontrar a faixa (422) ou desistir no prazo da trava
+        (409 `IDEMPOTENCIA_EM_ANDAMENTO`, retentável) — qual dos dois depende da carga da máquina, e os dois
+        são contrato. O que não pode variar: o autorizador recebe a faixa uma vez e o banco guarda uma linha.
+        """
         chamadas = {"n": 0}
-        segunda_chamada = asyncio.Event()
 
         async def conta(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
             chamadas["n"] += 1
-            if chamadas["n"] == 1:
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(segunda_chamada.wait(), timeout=0.25)
-            else:
-                segunda_chamada.set()
+            await asyncio.sleep(
+                0
+            )  # cede o laço: a outra requisição corre enquanto esta está "na rede"
             return _retorno()
 
         transporte_falso["impl"] = conta
@@ -204,8 +229,91 @@ class TestRecusas:
             cliente.post("/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"]),
         )
 
-        assert sorted(resposta.status_code for resposta in respostas) == [200, 422]
+        sucesso = [resposta for resposta in respostas if resposta.status_code == 200]
+        outra = [resposta for resposta in respostas if resposta.status_code != 200]
+        assert len(sucesso) == 1, [resposta.text for resposta in respostas]
+        assert len(outra) == 1
+        _recusa_sem_efeito(outra[0])
         assert chamadas["n"] == 1, "a mesma faixa não pode ser transmitida duas vezes"
+        assert await _linhas_da_faixa(sessao_db, tenant_pronto) == 1
+
+    async def test_trava_ocupada_ate_o_prazo_e_409_e_repetir_devolve_a_faixa_gravada(
+        self, cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        """Desfecho 409, forçado sem relógio: prazo zero e a primeira segurando a trava no autorizador."""
+        trava = controlar_trava(monkeypatch, espera_maxima_s=0)
+        chamadas = {"n": 0}
+        na_rede = asyncio.Event()
+        liberar = asyncio.Event()
+
+        async def segura(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            chamadas["n"] += 1
+            na_rede.set()
+            await liberar.wait()
+            return _retorno()
+
+        transporte_falso["impl"] = segura
+        primeira = asyncio.create_task(
+            cliente.post("/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"])
+        )
+        await ate(na_rede, primeira)  # a primeira tem a trava e está no autorizador
+
+        segunda = await cliente.post(
+            "/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"]
+        )
+        assert segunda.status_code == 409, segunda.text
+        assert segunda.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert segunda.json()["retryable"] is True
+        assert trava.tentativas_ocupadas == 0, (
+            "prazo zero não espera: desiste na primeira tentativa"
+        )
+
+        liberar.set()
+        assert (await primeira).status_code == 200
+        assert chamadas["n"] == 1
+
+        # Repetir depois do 409 devolve o que foi gravado, sem ir de novo ao autorizador.
+        repetida = await cliente.post(
+            "/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"]
+        )
+        assert repetida.status_code == 422, repetida.text
+        assert "já inutilizada" in repetida.json()["detail"]
+        assert chamadas["n"] == 1, "repetir depois do 409 não pode transmitir de novo"
+        assert await _linhas_da_faixa(sessao_db, tenant_pronto) == 1
+
+    async def test_quem_espera_a_trava_encontra_a_faixa_e_recebe_422(
+        self, cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        """Desfecho 422, forçado sem relógio: prazo que não vence e a segunda comprovadamente esperando."""
+        trava = controlar_trava(monkeypatch)
+        chamadas = {"n": 0}
+        na_rede = asyncio.Event()
+        liberar = asyncio.Event()
+
+        async def segura(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            chamadas["n"] += 1
+            na_rede.set()
+            await liberar.wait()
+            return _retorno()
+
+        transporte_falso["impl"] = segura
+        primeira = asyncio.create_task(
+            cliente.post("/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"])
+        )
+        await ate(na_rede, primeira)
+        segunda = asyncio.create_task(
+            cliente.post("/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"])
+        )
+        await trava.ate_ficar_ocupada(segunda)  # a segunda está na fila da trava, não à frente
+
+        liberar.set()
+        respostas = [await primeira, await segunda]
+
+        assert respostas[0].status_code == 200, respostas[0].text
+        assert respostas[1].status_code == 422, respostas[1].text
+        assert "já inutilizada" in respostas[1].json()["detail"]
+        assert chamadas["n"] == 1, "a mesma faixa não pode ser transmitida duas vezes"
+        assert await _linhas_da_faixa(sessao_db, tenant_pronto) == 1
 
     async def test_recusa_do_autorizador_e_422(
         self, cliente, tenant_pronto, transporte_falso

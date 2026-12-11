@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
-from app.api.v1.transportes import exigir_certificado_do_emitente
+from app.api.v1.transportes import exigir_certificado_do_emitente, tp_amb
 from app.certificates import service as certificados
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -125,7 +125,7 @@ async def _url_do_servico(
         select(WebserviceSefaz.url).where(
             WebserviceSefaz.modelo == perfil.modelo,
             WebserviceSefaz.uf == uf.upper(),
-            WebserviceSefaz.ambiente == ("1" if ambiente == AmbienteFiscal.PRODUCAO else "2"),
+            WebserviceSefaz.ambiente == tp_amb(ambiente),
             WebserviceSefaz.servico == perfil.servico,
         )
     )
@@ -354,6 +354,8 @@ async def emitir_cte(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> DocumentoEmitidoOut:
+    # Um só valor para o `tpAmb` do XML e do QR Code, o endpoint e o ambiente gravado.
+    ambiente = _ambiente(pedido.ambiente)
     return await _fluxo(
         db=db,
         tenant=tenant,
@@ -364,9 +366,9 @@ async def emitir_cte(
         numero=pedido.numero,
         serie=pedido.serie,
         uf=pedido.emitente.uf,
-        ambiente=_ambiente(pedido.ambiente),
+        ambiente=ambiente,
         assinar=gerar_cte,
-        para_dominio=pedido.para_dominio(),
+        para_dominio=pedido.para_dominio(ambiente=tp_amb(ambiente)),
         transmitir=lambda assinado, url: enviar_cte(transporte, url=url, cte_assinado=assinado),
         interpretar=cte_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.procnfe(assinado),

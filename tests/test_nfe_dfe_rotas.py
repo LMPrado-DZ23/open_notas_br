@@ -210,11 +210,12 @@ async def endpoints_an(sessao_db):
 def transporte_dfe(app_teste):
     from app.api.v1 import nfe_dfe
 
-    estado: dict[str, bytes] = {"resposta": _retorno_dfe()}
+    estado: dict[str, object] = {"resposta": _retorno_dfe(), "chamadas": 0}
 
     class Duble:
         async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
-            return estado["resposta"]
+            estado["chamadas"] = int(estado["chamadas"]) + 1  # type: ignore[call-overload]
+            return estado["resposta"]  # type: ignore[return-value]
 
     app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: Duble()
     yield estado
@@ -394,3 +395,109 @@ class TestConsultaBordas:
             headers=tenant_pronto["cabecalho"],
         )
         assert resposta.status_code == 200, resposta.text
+
+
+class TestLoteInconsistente:
+    async def test_ultnsu_absurdo_e_recusado_e_nada_e_gravado(
+        self, cliente, sessao_db, tenant_pronto, endpoints_an, transporte_dfe
+    ) -> None:
+        """Resposta com `ultNSU` 999999999999999 para `ult_nsu` 0: o lote inteiro volta, sem gravar."""
+        from app.db.models.invoice import DfeDocumento
+        from sqlalchemy import func
+
+        absurdo = (
+            _retorno_dfe()
+            .replace(b"<ultNSU>000000000000011</ultNSU>", b"<ultNSU>999999999999999</ultNSU>")
+            .replace(b"<maxNSU>000000000000011</maxNSU>", b"<maxNSU>999999999999999</maxNSU>")
+        )
+        assert b"<ultNSU>999999999999999</ultNSU>" in absurdo
+        transporte_dfe["resposta"] = absurdo
+
+        resposta = await cliente.post(
+            "/v1/nfe/dfe/consultar", json={"ult_nsu": "0"}, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert resposta.status_code == 422, resposta.text
+        corpo = resposta.json()
+        assert corpo["codigo"] == "LOTE_DFE_INCONSISTENTE"
+        assert corpo["retryable"] is False
+        assert "excede o limite de 50" in corpo["detail"]
+        assert corpo["proxima_acao"]
+
+        tenant = await _tenant_da_resposta(sessao_db, tenant_pronto)
+        documentos = await sessao_db.scalar(
+            select(func.count())
+            .select_from(DfeDocumento)
+            .where(DfeDocumento.tenant_id == tenant.id)
+        )
+        assert documentos == 0
+        # Do lote nada fica; o que fica é o instante da tentativa, que arma o intervalo mínimo.
+        controle = await sessao_db.scalar(
+            select(DfeControle).where(DfeControle.tenant_id == tenant.id)
+        )
+        assert controle is not None
+        assert controle.ultimo_nsu == "000000000000000"
+        assert controle.max_nsu == "000000000000000"
+
+    async def test_repetir_o_lote_inconsistente_nao_vai_ao_autorizador(
+        self, cliente, sessao_db, tenant_pronto, endpoints_an, transporte_dfe
+    ) -> None:
+        """Não retentável e determinístico: repetir de imediato não pode martelar o autorizador."""
+        transporte_dfe["resposta"] = (
+            _retorno_dfe()
+            .replace(b"<ultNSU>000000000000011</ultNSU>", b"<ultNSU>999999999999999</ultNSU>")
+            .replace(b"<maxNSU>000000000000011</maxNSU>", b"<maxNSU>999999999999999</maxNSU>")
+        )
+        primeira = await cliente.post(
+            "/v1/nfe/dfe/consultar", json={"ult_nsu": "0"}, headers=tenant_pronto["cabecalho"]
+        )
+        assert primeira.status_code == 422, primeira.text
+        assert transporte_dfe["chamadas"] == 1
+
+        segunda = await cliente.post(
+            "/v1/nfe/dfe/consultar", json={"ult_nsu": "0"}, headers=tenant_pronto["cabecalho"]
+        )
+        assert segunda.status_code == 422, segunda.text
+        assert "consumo indevido" in segunda.json()["detail"]
+        assert transporte_dfe["chamadas"] == 1, "a repetição foi ao autorizador antes do intervalo"
+
+    async def test_consulta_expoe_total_e_truncamento_das_lacunas(
+        self, cliente, tenant_pronto, endpoints_an, transporte_dfe
+    ) -> None:
+        transporte_dfe["resposta"] = _retorno_dfe().replace(
+            b"<maxNSU>000000000000011</maxNSU>", b"<maxNSU>999999999999999</maxNSU>"
+        )
+        resposta = await cliente.post(
+            "/v1/nfe/dfe/consultar", json={"ult_nsu": "10"}, headers=tenant_pronto["cabecalho"]
+        )
+        assert resposta.status_code == 200, resposta.text
+        corpo = resposta.json()
+        assert len(corpo["lacunas"]) == 50
+        assert corpo["lacunas_total"] == 999999999999999 - 11
+        assert corpo["lacunas_truncadas"] is True
+
+    async def test_controle_com_max_absurdo_responde_com_teto(
+        self, cliente, sessao_db, tenant_pronto
+    ) -> None:
+        """`GET /controle` não enumera 10^15 NSUs: devolve no máximo um lote de pendentes."""
+        tenant = await _tenant_da_resposta(sessao_db, tenant_pronto)
+        sessao_db.add(
+            DfeControle(
+                tenant_id=tenant.id, ultimo_nsu="000000000000000", max_nsu="999999999999999"
+            )
+        )
+        await sessao_db.commit()
+
+        resposta = await cliente.get("/v1/nfe/dfe/controle", headers=tenant_pronto["cabecalho"])
+        assert resposta.status_code == 200, resposta.text
+        corpo = resposta.json()
+        assert corpo["lacunas"] == [str(n) for n in range(1, 51)]
+        assert corpo["lacunas_total"] == 999999999999999
+        assert corpo["lacunas_truncadas"] is True
+
+    async def test_controle_sem_truncamento_diz_o_total(self, cliente, tenant_pronto) -> None:
+        resposta = await cliente.get("/v1/nfe/dfe/controle", headers=tenant_pronto["cabecalho"])
+        corpo = resposta.json()
+        assert corpo["lacunas"] == []
+        assert corpo["lacunas_total"] == 0
+        assert corpo["lacunas_truncadas"] is False

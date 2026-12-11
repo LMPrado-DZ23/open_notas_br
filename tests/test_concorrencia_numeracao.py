@@ -26,6 +26,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
+from tests.trava_controlada import em_andamento
 
 
 class TestIdentificadorDaTrava:
@@ -211,6 +212,11 @@ async def test_mesmo_evento_dz23_em_dois_clientes_gera_um_documento(
         transporte = ASGITransport(app=_app(tenant_configurado))
         async with AsyncClient(transport=transporte, base_url="http://test") as http:
             resposta = await http.post("/v1/integracoes/dz23/vendas", json=VENDA, headers=cabecalho)
+            # 409 retentável = trava ocupada até o prazo (carga, não código): o cliente repete.
+            while em_andamento(resposta):
+                resposta = await http.post(
+                    "/v1/integracoes/dz23/vendas", json=VENDA, headers=cabecalho
+                )
             assert resposta.status_code in (200, 201), resposta.text
             return resposta.status_code
 

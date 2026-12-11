@@ -94,6 +94,9 @@ class CodigoErro(StrEnum):
     #: Distribuição DF-e do MDF-e: o autorizador mandou esperar (NT MDF-e 2015.002 §3.5 e §3.11) e o prazo gravado
     #: ainda não passou. `proxima_consulta_em` no corpo diz quando.
     DISTRIBUICAO_EM_ESPERA = "DISTRIBUICAO_EM_ESPERA"
+    #: Distribuição DF-e da NF-e: o lote devolvido deixaria mais NSUs faltando do que um lote do leiaute comporta
+    #: (50, NT 2014.002 §3.5). Determinístico: o mesmo pedido devolve o mesmo lote, então não é retentável.
+    LOTE_DFE_INCONSISTENTE = "LOTE_DFE_INCONSISTENTE"
 
 
 @dataclass(frozen=True, slots=True)
@@ -437,6 +440,21 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "rejeita como consumo indevido (678)"
         ),
         retryable=True,
+    ),
+    CodigoErro.LOTE_DFE_INCONSISTENTE: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=422,
+        titulo="Lote DF-e inconsistente",
+        mensagem=(
+            "o Ambiente Nacional devolveu um lote que deixaria mais NSUs faltando do que um lote comporta; "
+            "nada do lote foi gravado"
+        ),
+        proxima_acao=(
+            "não repita a mesma consulta: o mesmo NSU devolve o mesmo lote. Respeite o intervalo mínimo, confira "
+            "o NSU pedido e, se persistir, registre o caso com o autorizador; lacunas conhecidas se fecham com "
+            "consNSU"
+        ),
+        retryable=False,
     ),
 }
 

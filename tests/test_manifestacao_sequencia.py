@@ -16,6 +16,7 @@ from app.db.models.tenant import Tenant
 from app.nfe import manifestacao_servico
 
 from tests.test_nfe_manifestacao import CHAVE
+from tests.trava_controlada import ate, controlar_trava
 
 TIPO = "210210"  # Ciência da Operação
 NS = "http://www.portalfiscal.inf.br/nfe"
@@ -34,7 +35,12 @@ async def tenant_manifesto(sessao_db) -> Tenant:
     return tenant
 
 
-def _dubles(monkeypatch, capturados: list[str], atraso: float = 0.0) -> None:
+def _dubles(
+    monkeypatch,
+    capturados: list[str],
+    na_rede: asyncio.Event | None = None,
+    liberar: asyncio.Event | None = None,
+) -> None:
     def montar_env(eventos, *, id_lote):
         capturados.append(eventos[0].findtext(f"{{{NS}}}infEvento/{{{NS}}}nSeqEvento") or "")
         return b"<envEvento/>"
@@ -55,8 +61,10 @@ def _dubles(monkeypatch, capturados: list[str], atraso: float = 0.0) -> None:
 
     async def chamar(self, **kwargs):
         emissoes["n"] += 1
-        if atraso and emissoes["n"] == 1:
-            await asyncio.sleep(atraso)
+        if liberar is not None and na_rede is not None and emissoes["n"] == 1:
+            # A primeira segura a trava "na rede" até o teste ver a segunda esperando.
+            na_rede.set()
+            await liberar.wait()
         return SimpleNamespace(elemento=b"<ret/>")
 
     monkeypatch.setattr(manifestacao_servico.ClienteSefaz, "chamar", chamar)
@@ -88,7 +96,10 @@ async def test_duas_manifestacoes_simultaneas_nao_colidem(tenant_manifesto, monk
     from app.db.session import obter_sessionmaker
 
     capturados: list[str] = []
-    _dubles(monkeypatch, capturados, atraso=0.4)
+    na_rede, liberar = asyncio.Event(), asyncio.Event()
+    _dubles(monkeypatch, capturados, na_rede, liberar)
+    # Sem relógio: a segunda espera a trava sem prazo, e a ordem é imposta por eventos, não por sleep.
+    trava = controlar_trava(monkeypatch)
     fabrica = obter_sessionmaker()
 
     async def registrar(sessao) -> str:
@@ -111,8 +122,10 @@ async def test_duas_manifestacoes_simultaneas_nao_colidem(tenant_manifesto, monk
 
     async with fabrica() as a, fabrica() as b:
         tarefa_a = asyncio.create_task(registrar(a))
-        await asyncio.sleep(0.1)
+        await ate(na_rede, tarefa_a)
         tarefa_b = asyncio.create_task(registrar(b))
+        await trava.ate_ficar_ocupada(tarefa_b)
+        liberar.set()
         resultados = [await tarefa_a, await tarefa_b]
 
     assert resultados == ["ok", "ok"], f"manifestações simultâneas: {resultados}"

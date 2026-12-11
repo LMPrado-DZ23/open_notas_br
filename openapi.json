@@ -12631,7 +12631,18 @@
               "type": "string"
             },
             "type": "array",
-            "title": "Lacunas"
+            "title": "Lacunas",
+            "description": "NSUs faltantes, no máximo 50 por resposta (um lote, NT 2014.002 §3.5), do menor NSU"
+          },
+          "lacunas_total": {
+            "type": "integer",
+            "title": "Lacunas Total",
+            "description": "quantos NSUs faltam ao todo, pela conta"
+          },
+          "lacunas_truncadas": {
+            "type": "boolean",
+            "title": "Lacunas Truncadas",
+            "description": "true quando `lacunas` mostra menos que `lacunas_total`: a lista não está completa"
           },
           "consumo_indevido": {
             "type": "boolean",
@@ -12651,6 +12662,8 @@
           "documentos_gravados",
           "documentos_repetidos",
           "lacunas",
+          "lacunas_total",
+          "lacunas_truncadas",
           "consumo_indevido",
           "deve_continuar"
         ],
@@ -12892,14 +12905,26 @@
             },
             "type": "array",
             "title": "Lacunas",
-            "description": "NSUs faltantes entre ultimo_nsu e max_nsu — pedir cada um com consNSU"
+            "description": "NSUs faltantes entre ultimo_nsu e max_nsu — pedir cada um com consNSU. No máximo 50 por resposta (um lote, NT 2014.002 §3.5), do menor NSU"
+          },
+          "lacunas_total": {
+            "type": "integer",
+            "title": "Lacunas Total",
+            "description": "quantos NSUs faltam ao todo, pela conta"
+          },
+          "lacunas_truncadas": {
+            "type": "boolean",
+            "title": "Lacunas Truncadas",
+            "description": "true quando `lacunas` mostra menos que `lacunas_total`: a lista não está completa"
           }
         },
         "type": "object",
         "required": [
           "ultimo_nsu",
           "max_nsu",
-          "lacunas"
+          "lacunas",
+          "lacunas_total",
+          "lacunas_truncadas"
         ],
         "title": "ControleOut"
       },

@@ -272,3 +272,145 @@ class TestResultado:
     def test_ha_mais_com_valor_invalido(self) -> None:
         resultado = ResultadoDistDFe(cstat="138", motivo=None, ultimo_nsu="x", max_nsu="y")
         assert resultado.ha_mais is False
+
+
+def _sem_enumerar(funcao, *, timeout_s: float = 2.0):
+    """Roda `funcao` numa thread e exige que termine rápido: prova que nada percorre o intervalo inteiro.
+
+    Enumerar 10^15 NSUs levaria anos e esgotaria a memória; o teto de tempo transforma o travamento em falha
+    clara em vez de um pytest pendurado.
+    """
+    import threading
+
+    resultado: dict[str, object] = {}
+
+    def alvo() -> None:
+        try:
+            resultado["valor"] = funcao()
+        except BaseException as exc:  # a exceção volta para a thread do teste
+            resultado["erro"] = exc
+
+    thread = threading.Thread(target=alvo, daemon=True)
+    thread.start()
+    thread.join(timeout_s)
+    assert not thread.is_alive(), f"não terminou em {timeout_s}s: o intervalo foi enumerado"
+    if "erro" in resultado:
+        raise resultado["erro"]  # type: ignore[misc]
+    return resultado["valor"]
+
+
+NSU_ABSURDO = "999999999999999"
+
+
+class TestLimiteDoLote:
+    def test_limite_e_o_do_leiaute(self) -> None:
+        """50 documentos por lote: NT 2014.002 v1.40 §3.5 e `maxOccurs` do `loteDistDFeInt` no XSD oficial."""
+        from app.core.schemas import raiz_schemas
+        from app.nfe.dfe import MAX_DOCUMENTOS_POR_LOTE
+
+        xsd = etree.parse(str(raiz_schemas() / "nfe-distdfe-1.01" / "retDistDFeInt_v1.01.xsd"))
+        xs = "http://www.w3.org/2001/XMLSchema"
+        sequencia = xsd.find(
+            f".//{{{xs}}}element[@name='loteDistDFeInt']//{{{xs}}}sequence[@maxOccurs]"
+        )
+        assert sequencia is not None
+        assert int(sequencia.get("maxOccurs")) == MAX_DOCUMENTOS_POR_LOTE == 50
+
+    def test_tamanho_da_lacuna_e_pela_conta(self) -> None:
+        from app.nfe.dfe import tamanho_lacuna
+
+        assert tamanho_lacuna(recebidos=("11",), ultimo_nsu="10", max_nsu="13") == 2
+        # recebido fora do intervalo não desconta; repetido conta uma vez só
+        assert tamanho_lacuna(recebidos=("5", "11", "11"), ultimo_nsu="10", max_nsu="13") == 2
+        assert tamanho_lacuna(recebidos=(), ultimo_nsu="13", max_nsu="10") == 0
+        assert tamanho_lacuna(recebidos=(), ultimo_nsu="x", max_nsu="10") == 0
+        assert tamanho_lacuna(recebidos=("abc",), ultimo_nsu="0", max_nsu="2") == 2
+
+    def test_tamanho_de_intervalo_de_15_digitos_nao_enumera(self) -> None:
+        from app.nfe.dfe import tamanho_lacuna
+
+        tamanho = _sem_enumerar(
+            lambda: tamanho_lacuna(recebidos=("1",), ultimo_nsu="0", max_nsu=NSU_ABSURDO)
+        )
+        assert tamanho == int(NSU_ABSURDO) - 1
+
+    def test_lista_de_lacunas_tem_teto_e_nao_enumera(self) -> None:
+        """`maxNSU` absurdo não pode virar 10^15 strings: a lista para no teto, do menor NSU."""
+        from app.nfe.dfe import MAX_DOCUMENTOS_POR_LOTE
+
+        faltando = _sem_enumerar(
+            lambda: lacunas(recebidos=("2",), ultimo_nsu="0", max_nsu=NSU_ABSURDO)
+        )
+        assert len(faltando) == MAX_DOCUMENTOS_POR_LOTE
+        assert faltando[:3] == ("1", "3", "4")
+
+    def test_teto_explicito(self) -> None:
+        assert lacunas(recebidos=(), ultimo_nsu="0", max_nsu="10", limite=3) == ("1", "2", "3")
+
+
+class TestLacunasDoLote:
+    """O lote cobre `(NSU pedido, ultNSU]`; o que falta nele é lacuna, e mais que um lote cabe é resposta inconsistente."""
+
+    def test_ultnsu_absurdo_e_recusado_sem_enumerar(self) -> None:
+        from app.nfe.dfe import LoteDFeInconsistente, lacunas_do_lote
+
+        with pytest.raises(LoteDFeInconsistente, match="excede o limite de 50"):
+            _sem_enumerar(
+                lambda: lacunas_do_lote(
+                    recebidos=("000000000000001",),
+                    nsu_pedido="000000000000000",
+                    ultimo_nsu=NSU_ABSURDO,
+                )
+            )
+
+    def test_ultnsu_absurdo_sem_documento_tambem_e_recusado(self) -> None:
+        from app.nfe.dfe import LoteDFeInconsistente, lacunas_do_lote
+
+        with pytest.raises(LoteDFeInconsistente):
+            _sem_enumerar(
+                lambda: lacunas_do_lote(recebidos=(), nsu_pedido="0", ultimo_nsu=NSU_ABSURDO)
+            )
+
+    def test_cinquenta_faltantes_cabem_no_lote(self) -> None:
+        from app.nfe.dfe import lacunas_do_lote
+
+        faltando = lacunas_do_lote(recebidos=(), nsu_pedido="0", ultimo_nsu="50")
+        assert faltando == tuple(str(n) for n in range(1, 51))
+
+    def test_cinquenta_e_um_faltantes_nao_cabem(self) -> None:
+        from app.nfe.dfe import LoteDFeInconsistente, lacunas_do_lote
+
+        with pytest.raises(LoteDFeInconsistente) as exc:
+            lacunas_do_lote(recebidos=(), nsu_pedido="0", ultimo_nsu="51")
+        assert exc.value.tamanho == 51
+        assert exc.value.limite == 50
+
+    def test_documento_faltando_no_meio_e_lacuna(self) -> None:
+        """`docZip` corrompido é descartado na leitura: o NSU dele tem de aparecer para o `consNSU`."""
+        from app.nfe.dfe import lacunas_do_lote
+
+        assert lacunas_do_lote(recebidos=("1", "2", "4", "5"), nsu_pedido="0", ultimo_nsu="5") == (
+            "3",
+        )
+
+    def test_pedido_anterior_ao_primeiro_nsu_disponivel_nao_e_lacuna(self) -> None:
+        """NT 2014.002 §3.5: NSU pedido anterior ao primeiro disponível começa no mais antigo (< 90 dias).
+
+        O trecho antes do primeiro documento entregue não é recuperável por `consNSU`; contá-lo recusaria a
+        primeira sincronização de qualquer emitente com mais de 90 dias de histórico.
+        """
+        from app.nfe.dfe import lacunas_do_lote
+
+        assert lacunas_do_lote(
+            recebidos=("70001", "70002", "70004"), nsu_pedido="0", ultimo_nsu="70004"
+        ) == ("70003",)
+
+    def test_resposta_atrasada_nao_tem_lacuna(self) -> None:
+        from app.nfe.dfe import lacunas_do_lote
+
+        assert lacunas_do_lote(recebidos=(), nsu_pedido="10", ultimo_nsu="4") == ()
+
+    def test_nsu_nao_numerico_vira_vazio(self) -> None:
+        from app.nfe.dfe import lacunas_do_lote
+
+        assert lacunas_do_lote(recebidos=("abc",), nsu_pedido="x", ultimo_nsu="y") == ()
