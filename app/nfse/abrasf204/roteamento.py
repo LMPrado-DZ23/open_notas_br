@@ -6,19 +6,24 @@ Regra, em ordem:
    `aderenteEmissorNacional`). Município aderente ao Emissor Nacional fica no nacional **mesmo** que exista
    registro ABRASF para ele: o registro não reabre uma decisão que a norma já tomou.
 2. Rota municipal consulta o registro `municipios_nfse`. Provedor `abrasf_2_04` com URL do ambiente e
-   fonte registrada vira `DriverAbrasf204`.
+   fonte registrada vira um `Emissor` com a configuração do driver; o `DriverAbrasf204` é montado depois
+   (`Emissor.montar_driver`), quando o chamador já tem transporte e certificado. Assim a recusa por
+   registro sai **antes** de abrir certificado ou consumir número de RPS.
 3. Qualquer outra situação levanta `ErroRotaMunicipal` com **código estável** (`CodigoRotaMunicipal`),
    motivo e pendência — nunca cai para o nacional por omissão.
 
 A decisão chega **amarrada** ao município e ao ambiente (`DecisaoMunicipal`, criada por
 `decidir_rota_municipal`): `resolver_emissor` não recebe código IBGE nem ambiente avulsos, então uma
-decisão calculada para o município A não monta o driver de B.
+decisão calculada para o município A não monta o driver de B. `emissor_do_registro` é o mesmo caminho
+sem a decisão, para quem fala com o município **onde a nota já foi emitida** (consulta e cancelamento):
+ali a pergunta não é "por onde emitir", é "onde está a nota".
 
 Registro: `namespace_xml`, quando preenchido, precisa ser o `targetNamespace` do XSD 2.04; `homologado`
 falso só atende homologação — produção exige registro que já passou por emissão real.
 
-Os códigos aqui **não** estão no catálogo HTTP (`app/core/catalogo_erros.py`): nenhuma rota expõe o
-emissor municipal ainda, e a regra daquele catálogo é só registrar código de caminho que existe.
+Cada código de `CodigoRotaMunicipal` existe com o mesmo valor no catálogo HTTP
+(`app/core/catalogo_erros.py`); o handler de `app/main.py` converte `ErroRotaMunicipal` em
+`application/problem+json` com `codigo`, `proxima_acao` e a `pendencia` deste módulo.
 """
 
 from __future__ import annotations
@@ -67,6 +72,9 @@ class CodigoRotaMunicipal(StrEnum):
     MUNICIPIO_NAO_HOMOLOGADO = "NFSE_MUNICIPIO_NAO_HOMOLOGADO"
     #: O município exige credencial de webservice e o tenant não tem uma ativa e completa.
     CREDENCIAL_AUSENTE = "NFSE_CREDENCIAL_MUNICIPAL_AUSENTE"
+    #: O município exige credencial de webservice e o transporte não tem mecanismo para enviá-la: o padrão
+    #: 2.04 não define campo nem cabeçalho para usuário/senha, e o registro não diz qual o município usa.
+    CREDENCIAL_SEM_MECANISMO = "NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO"
 
 
 class ErroRotaMunicipal(Exception):
@@ -121,13 +129,27 @@ def decidir_rota_municipal(
 
 @dataclass(frozen=True, slots=True)
 class Emissor:
-    """Quem atende a nota. `driver` só existe na rota municipal."""
+    """Quem atende a nota. `configuracao` só existe na rota municipal."""
 
     rota: Literal["nacional", "abrasf_2_04"]
     motivo: str
-    driver: DriverAbrasf204 | None = None
+    configuracao: ConfiguracaoAbrasf204 | None = None
+    credencial: CredencialWs | None = None
     #: Inscrição municipal do tenant naquele município (não é segredo), para o `Prestador`.
     inscricao_municipal: str | None = None
+
+    def montar_driver(
+        self, *, transporte: TransporteSoapAbrasf, certificado: CertificadoA1 | None = None
+    ) -> DriverAbrasf204:
+        """O driver do município com o transporte e o certificado de quem chama."""
+        if self.configuracao is None:
+            raise ValueError("a rota nacional não tem driver municipal")
+        return DriverAbrasf204(
+            configuracao=self.configuracao,
+            transporte=transporte,
+            certificado=certificado,
+            credencial=self.credencial,
+        )
 
 
 def _valor(campo: Any) -> Any:
@@ -229,18 +251,70 @@ async def _credencial(
     return credencial, inscricao
 
 
+async def emissor_do_registro(
+    sessao: AsyncSession,
+    *,
+    codigo_ibge: str,
+    ambiente: Ambiente,
+    tenant_id: uuid.UUID,
+    cofre: Cofre,
+    credencial_suportada: bool,
+    versao_soap: str = "1.1",
+) -> Emissor:
+    """Emissor ABRASF 2.04 do município pelo registro, sem passar pela decisão de rota.
+
+    `credencial_suportada` diz se o transporte de quem chama sabe enviar credencial de webservice. Quando
+    não sabe e o registro a exige, a recusa sai aqui — antes de abrir o cofre e antes de pedir ao tenant uma
+    credencial que de nada serviria.
+    """
+    municipio = (
+        await sessao.execute(select(MunicipioNFSe).where(MunicipioNFSe.codigo_ibge == codigo_ibge))
+    ).scalar_one_or_none()
+    if municipio is None:
+        raise ErroRotaMunicipal(
+            CodigoRotaMunicipal.MUNICIPIO_SEM_REGISTRO,
+            f"município {codigo_ibge} sem registro de driver municipal em municipios_nfse",
+            pendencia=(
+                "registrar o município (provedor, URLs, fonte_url oficial) ou obter a Autorização "
+                "de Uso dos Emissores Públicos para o contribuinte"
+            ),
+        )
+
+    configuracao = configuracao_do_registro(municipio, ambiente=ambiente, versao_soap=versao_soap)
+    exigida = bool(municipio.exige_credencial_municipal)
+    if exigida and not credencial_suportada:
+        raise ErroRotaMunicipal(
+            CodigoRotaMunicipal.CREDENCIAL_SEM_MECANISMO,
+            f"o município {codigo_ibge} exige credencial de webservice e o padrão ABRASF 2.04 não "
+            "define como enviá-la; o transporte não escolhe um mecanismo por conta própria",
+            pendencia=(
+                "documentar no registro, com fonte oficial do município, o mecanismo da credencial "
+                "e implementá-lo no transporte"
+            ),
+        )
+    credencial, inscricao = await _credencial(
+        sessao, cofre=cofre, tenant_id=tenant_id, codigo_ibge=codigo_ibge, exigida=exigida
+    )
+    return Emissor(
+        rota="abrasf_2_04",
+        motivo=f"município {codigo_ibge} atendido pelo driver ABRASF 2.04 (fonte: {municipio.fonte_url})",
+        configuracao=configuracao,
+        credencial=credencial,
+        inscricao_municipal=inscricao,
+    )
+
+
 async def resolver_emissor(
     sessao: AsyncSession,
     *,
     decisao: DecisaoMunicipal,
     tenant_id: uuid.UUID,
-    transporte: TransporteSoapAbrasf,
     cofre: Cofre,
-    certificado: CertificadoA1 | None = None,
+    credencial_suportada: bool,
     versao_soap: str = "1.1",
 ) -> Emissor:
     """Resolve o emissor da nota a partir da decisão amarrada e do registro do município."""
-    codigo_ibge, ambiente, rota = decisao.codigo_ibge, decisao.ambiente, decisao.decisao
+    rota = decisao.decisao
     if rota.permitido and rota.rota == "nacional":
         return Emissor(rota="nacional", motivo=rota.motivo)
 
@@ -251,37 +325,12 @@ async def resolver_emissor(
             pendencia=rota.pendencia or "confirmar o parâmetro municipal em fonte oficial",
         )
 
-    municipio = (
-        await sessao.execute(select(MunicipioNFSe).where(MunicipioNFSe.codigo_ibge == codigo_ibge))
-    ).scalar_one_or_none()
-    if municipio is None:
-        raise ErroRotaMunicipal(
-            CodigoRotaMunicipal.MUNICIPIO_SEM_REGISTRO,
-            f"município {codigo_ibge} não aderente ao Emissor Nacional e sem registro de driver "
-            "municipal em municipios_nfse",
-            pendencia=(
-                "registrar o município (provedor, URLs, fonte_url oficial) ou obter a Autorização "
-                "de Uso dos Emissores Públicos para o contribuinte"
-            ),
-        )
-
-    configuracao = configuracao_do_registro(municipio, ambiente=ambiente, versao_soap=versao_soap)
-    credencial, inscricao = await _credencial(
+    return await emissor_do_registro(
         sessao,
-        cofre=cofre,
+        codigo_ibge=decisao.codigo_ibge,
+        ambiente=decisao.ambiente,
         tenant_id=tenant_id,
-        codigo_ibge=codigo_ibge,
-        exigida=bool(municipio.exige_credencial_municipal),
-    )
-    driver = DriverAbrasf204(
-        configuracao=configuracao,
-        transporte=transporte,
-        certificado=certificado,
-        credencial=credencial,
-    )
-    return Emissor(
-        rota="abrasf_2_04",
-        motivo=f"município {codigo_ibge} atendido pelo driver ABRASF 2.04 (fonte: {municipio.fonte_url})",
-        driver=driver,
-        inscricao_municipal=inscricao,
+        cofre=cofre,
+        credencial_suportada=credencial_suportada,
+        versao_soap=versao_soap,
     )
