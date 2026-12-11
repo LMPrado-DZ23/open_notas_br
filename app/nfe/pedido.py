@@ -20,10 +20,10 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.nfe.base import Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
+from app.nfe.base import ConteudoPronto, Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
 from app.nfe.gerador import gerar_nfe
 
 
@@ -112,6 +112,24 @@ class PedidoNfceIn(PedidoNfeIn):
     assinatura_qrcode: str | None = Field(default=None, max_length=10000)
 
 
+class _Pronto(BaseModel):
+    """Pedido **interno** do contrato v2: o conteúdo fiscal já conferido viaja junto (não é rota)."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    conteudo: ConteudoPronto
+    #: O destinatário vem de `conteudo` (pode faltar na NFC-e); este campo fica vazio de propósito.
+    destinatario: DestinatarioIn | None = None
+
+
+class PedidoNfeProntoIn(_Pronto, PedidoNfeIn):
+    """NF-e (55) do contrato v2 com tributos prontos. Não aparece em nenhuma rota."""
+
+
+class PedidoNfceProntoIn(_Pronto, PedidoNfceIn):
+    """NFC-e (65) do contrato v2 com tributos prontos. Não aparece em nenhuma rota."""
+
+
 class NfeGeradaOut(BaseModel):
     """XML assinado e a chave de acesso — nada é transmitido."""
 
@@ -161,6 +179,22 @@ def montar_nota(
     """Converte o pedido no domínio do gerador, recusando o que ele não expressa."""
     _recusar_extras(pedido, permitir_nfce=permitir_nfce)
 
+    conteudo: ConteudoPronto | None = getattr(pedido, "conteudo", None)
+    destinatario = (
+        conteudo.destinatario
+        if conteudo is not None
+        else Destinatario(
+            documento=pedido.destinatario.documento,
+            nome=pedido.destinatario.nome,
+            logradouro=pedido.destinatario.logradouro,
+            numero=pedido.destinatario.numero,
+            bairro=pedido.destinatario.bairro,
+            municipio=pedido.destinatario.municipio,
+            codigo_municipio=pedido.destinatario.codigo_municipio,
+            uf=pedido.destinatario.uf,
+            cep=pedido.destinatario.cep,
+        )
+    )
     nota = NotaFiscal(
         numero=numero,
         serie=serie,
@@ -178,17 +212,7 @@ def montar_nota(
             cep=pedido.emitente.cep,
             telefone=pedido.emitente.telefone,
         ),
-        destinatario=Destinatario(
-            documento=pedido.destinatario.documento,
-            nome=pedido.destinatario.nome,
-            logradouro=pedido.destinatario.logradouro,
-            numero=pedido.destinatario.numero,
-            bairro=pedido.destinatario.bairro,
-            municipio=pedido.destinatario.municipio,
-            codigo_municipio=pedido.destinatario.codigo_municipio,
-            uf=pedido.destinatario.uf,
-            cep=pedido.destinatario.cep,
-        ),
+        destinatario=destinatario,
         itens=[
             Item(
                 codigo=item.codigo,
@@ -220,6 +244,7 @@ def montar_nota(
         outras_despesas=pedido.outras_despesas,
         informacoes_adicionais=pedido.informacoes_adicionais,
         validar_ncm=pedido.validar_ncm,
+        conteudo=conteudo,
     )
     try:
         nota.validar()
