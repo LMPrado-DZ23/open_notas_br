@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.idempotencia import travar
 from app.db.models.invoice import NfeInutilizacao
+from app.nfe import acoes
 from app.nfe.inutilizacao import (
     CSTAT_HOMOLOGADA,
     Inutilizacao,
@@ -160,6 +161,8 @@ async def inutilizar(
         xml_fiscal=assinado,
         ns_servico=ns_servico,
         elemento_dados="inutNFe",
+        soap_action=acoes.ACAO_INUTILIZACAO,
+        soap_versao=acoes.SOAP_VERSAO,
     )
     resultado = interpretar_retorno(resposta.elemento)
 

@@ -345,6 +345,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `ESCOPO_INSUFICIENTE` | 403 | chave sem `leitura`/`emissao` para o método |
 | `CERTIFICADO_AUSENTE` | 422 | tenant sem A1 ativo |
 | `CERTIFICADO_VENCIDO` | 422 | A1 fora da validade |
+| `CERTIFICADO_AMBIGUO` | 409 | mais de um A1 ativo no tenant; ative só um em `POST /v1/me/certificados/{id}/ativar` |
 | `MUNICIPIO_NAO_ADERENTE` | 422 | município fora do padrão nacional |
 | `NFCE_NAO_SUPORTADA` | 422 | pedido de modelo 65 |
 | `NFE_REFORMA_SEM_FONTE` | 422 | NF-e com `incluir_ibscbs` (falta PL oficial) |

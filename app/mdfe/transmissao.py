@@ -42,6 +42,8 @@ async def enviar(
         url=url,
         xml_assinado=mdfe_assinado,
         ns_servico=NS_SERVICO,
+        soap_versao=SOAP_VERSAO,
+        soap_action=ACAO,
         elemento_dados=ELEMENTO_DADOS,
         rotulo="MDF-e",
         timeout_s=timeout_s,

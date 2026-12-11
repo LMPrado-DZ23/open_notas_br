@@ -32,6 +32,7 @@ from app.api.v1 import health
 from app.api.v1.router import router as v1_router
 from app.api.v2 import router as v2_router
 from app.certificates.cofre import ErroCertificado
+from app.certificates.service import CertificadoAmbiguo
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings, validar_ambiente_de_execucao
@@ -321,6 +322,22 @@ def criar_app() -> FastAPI:
                 "retryable": True,
             },
             headers={"Retry-After": str(max(1, int(exc.retry_after_s)))},
+            media_type="application/problem+json",
+        )
+
+    @app.exception_handler(CertificadoAmbiguo)
+    async def _certificado_ambiguo(request: Request, exc: CertificadoAmbiguo) -> JSONResponse:
+        """Dois ou mais A1 ativos: 409 do catálogo, não 500.
+
+        É estado a resolver pelo operador (ativar um só). Antes só a rota de NFS-e tratava; nas rotas que
+        assinam ou abrem o transporte mTLS a exceção virava erro de servidor sem instrução de correção.
+        """
+        corpo = problema(
+            CodigoErro.CERTIFICADO_AMBIGUO, detalhe=str(exc), instancia=request.url.path
+        )
+        return JSONResponse(
+            status_code=corpo.status,
+            content=corpo.para_dict(),
             media_type="application/problem+json",
         )
 

@@ -46,6 +46,8 @@ async def enviar(
         xml_assinado=cteos_assinado,
         ns_servico=NS_SERVICO,
         elemento_dados=ELEMENTO_DADOS,
+        soap_versao=SOAP_VERSAO,
+        soap_action=ACAO,
         rotulo="CT-e OS",
         timeout_s=timeout_s,
     )
