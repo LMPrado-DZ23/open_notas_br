@@ -1,0 +1,319 @@
+"""Distribuição DF-e do MDF-e: consulta por NSU, controle sem lacuna nem duplicata e espera persistida.
+
+O escopo de um NSU é **tenant + documento (`mdfe`) + CNPJ interessado + ambiente** (`app.db.models.distribuicao_dfe`).
+As regras, cada uma com a fonte:
+
+1. **Sem duplicata** — o NSU é único no escopo (constraint no banco) e o lote é gravado pulando o que já existe:
+   pedir o mesmo intervalo de novo, que é o normal depois de uma falha, não duplica nem falha.
+2. **Sem lacuna** — o lote inteiro (documentos + controle) vai numa transação só. Se algo falha no meio, nada fica:
+   o `ultimo_nsu` não anda e o próximo `distNSU` pede o mesmo lote de novo (retomada). O `ultimo_nsu` gravado é o
+   `ultNSU` que o autorizador devolveu, nunca "o maior que chegou".
+3. **Lacuna detectada vira pendência** — o Ambiente Nacional "gera NSU sem lacunas" (NT 2015.002 §3.6); um número
+   entre o NSU pedido e o `ultNSU` devolvido que não veio no lote vai para `lacunas`, para ser pedido com
+   `consNSU`. `138` fecha a lacuna com o documento; `137` a fecha sem documento ("o interessado deve
+   desconsiderá-lo", §3.6). Na primeira consulta (`ultNSU` zero) o autorizador começa nos últimos 6 meses (NT §3.1,
+   AP07), então a contagem começa no primeiro NSU entregue.
+4. **Lote inconsistente é recusado inteiro** — NSU fora de `(pedido, ultNSU]`, fora de ordem ou repetido, `ultNSU`
+   que volta atrás, `maxNSU` menor que `ultNSU`, ou mais lacunas do que cabe num lote (50, §3.5): nada é gravado.
+5. **Espera persistida** — "A empresa deverá aguardar um tempo mínimo de uma hora para efetuar uma nova solicitação
+   de distribuição caso receba a indicação que não existem mais documentos [...] Se o NSU informado (ultNSU) for
+   igual ao maior NSU do Ambiente Nacional (maxNSU)" (§3.5): grava `proxima_consulta_em` = agora + 1 h, motivo
+   `sem_documentos`, que barra o próximo `distNSU` (o `consNSU` de lacuna continua livre — a regra é da
+   distribuição). `678` (consumo indevido, §3.11) barra os dois modos; a NT não fixa prazo para ele, e o motor usa o
+   mesmo piso de uma hora da §3.5 (escolha operacional, declarada).
+6. **Rejeição não mexe no NSU** — outro `cStat` só fica em `ultimo_cstat`.
+
+Uma trava por escopo (`pg_advisory_xact_lock`) serializa consultas simultâneas do mesmo interessado: duas ao mesmo
+tempo consumiriam a mesma janela e disputariam a mesma linha.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.idempotencia import travar
+from app.db.models.distribuicao_dfe import (
+    NSU_ZERO,
+    DistribuicaoDfeControle,
+    DistribuicaoDfeDocumento,
+)
+from app.mdfe import dfe
+from app.nfe.transporte import ClienteSefaz
+
+DOCUMENTO = "mdfe"
+#: NT 2015.002 §3.5: espera mínima depois de "não existem mais documentos" (ultNSU == maxNSU).
+ESPERA_SEM_DOCUMENTOS = timedelta(hours=1)
+#: §3.11 não fixa prazo para o 678; o motor repete o piso da §3.5 (operacional, não regra fiscal).
+ESPERA_CONSUMO_INDEVIDO = timedelta(hours=1)
+SEM_DOCUMENTOS = "sem_documentos"
+CONSUMO_INDEVIDO = "consumo_indevido"
+
+
+class EmEspera(Exception):
+    """O autorizador mandou esperar e o prazo gravado ainda não passou: a consulta não sai."""
+
+    def __init__(self, ate: datetime, motivo: str) -> None:
+        super().__init__(f"aguarde até {ate.isoformat()} ({motivo})")
+        self.ate = ate
+        self.motivo = motivo
+
+
+@dataclass(frozen=True, slots=True)
+class ResumoDistribuicao:
+    cstat: str
+    motivo: str | None
+    ultimo_nsu: str
+    max_nsu: str
+    gravados: int
+    repetidos: int
+    lacunas: tuple[str, ...]
+    proxima_consulta_em: datetime | None
+    motivo_espera: str | None
+
+    @property
+    def deve_continuar(self) -> bool:
+        """Ainda há NSU a buscar e nada manda esperar: quem chama pode pedir o lote seguinte."""
+        return self.proxima_consulta_em is None and int(self.ultimo_nsu) < int(self.max_nsu)
+
+
+async def ler_controle(
+    sessao: AsyncSession, *, tenant_id: uuid.UUID, cnpj: str, ambiente: str
+) -> DistribuicaoDfeControle | None:
+    """Controle do escopo, se já houve consulta."""
+    return await sessao.scalar(
+        select(DistribuicaoDfeControle).where(
+            DistribuicaoDfeControle.tenant_id == tenant_id,
+            DistribuicaoDfeControle.documento == DOCUMENTO,
+            DistribuicaoDfeControle.cnpj == cnpj,
+            DistribuicaoDfeControle.ambiente == ambiente,
+        )
+    )
+
+
+async def _controle_ou_novo(
+    sessao: AsyncSession, *, tenant_id: uuid.UUID, cnpj: str, ambiente: str
+) -> DistribuicaoDfeControle:
+    """Controle do escopo, gravado no zero na primeira consulta (sem passo de onboarding)."""
+    atual = await ler_controle(sessao, tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente)
+    if atual is not None:
+        return atual
+    novo = DistribuicaoDfeControle(
+        tenant_id=tenant_id,
+        documento=DOCUMENTO,
+        cnpj=cnpj,
+        ambiente=ambiente,
+        ultimo_nsu=NSU_ZERO,
+        max_nsu=NSU_ZERO,
+        lacunas=[],
+    )
+    sessao.add(novo)
+    await sessao.flush()
+    return novo
+
+
+def _conferir_lote(
+    resultado: dfe.ResultadoDistMDFe, *, pedido: int, por_nsu: str | None
+) -> tuple[str, ...]:
+    """Regra 4: lote coerente com o pedido, ou nada. Devolve as lacunas que o lote abriu (regra 3)."""
+    numeros = [int(documento.nsu) for documento in resultado.documentos]
+    if numeros != sorted(set(numeros)):
+        raise dfe.ErroDistribuicao("lote com NSU repetido ou fora da ordem crescente (NT §3.5)")
+    if por_nsu is not None:
+        if numeros not in ([], [int(por_nsu)]):
+            raise dfe.ErroDistribuicao(f"consNSU {por_nsu} devolveu outro NSU: {numeros}")
+        return ()
+    ultimo = int(resultado.ultimo_nsu)
+    if ultimo < pedido or int(resultado.max_nsu) < ultimo:
+        raise dfe.ErroDistribuicao(
+            f"ultNSU {resultado.ultimo_nsu} / maxNSU {resultado.max_nsu} incoerentes com o pedido {pedido}"
+        )
+    if any(numero <= pedido or numero > ultimo for numero in numeros):
+        raise dfe.ErroDistribuicao(f"lote com NSU fora de ({pedido}, {ultimo}]")
+    inicio = pedido if pedido > 0 else (numeros[0] - 1 if numeros else ultimo)
+    # Conta antes de enumerar: todo NSU entregue está em (inicio, ultimo], então as lacunas são o tamanho do
+    # intervalo menos os entregues. Um ultNSU absurdo (15 dígitos) é recusado aqui, sem montar a lista.
+    quantas = (ultimo - inicio) - len(numeros)
+    if quantas > dfe.LOTE_MAXIMO:
+        raise dfe.ErroDistribuicao(
+            f"lote declara {quantas} NSUs sem documento, mais do que cabe num lote ({dfe.LOTE_MAXIMO})"
+        )
+    presentes = set(numeros)
+    faltando = [numero for numero in range(inicio + 1, ultimo + 1) if numero not in presentes]
+    return tuple(dfe.nsu_15(str(numero)) for numero in faltando)
+
+
+async def _gravar_documentos(
+    sessao: AsyncSession,
+    resultado: dfe.ResultadoDistMDFe,
+    *,
+    tenant_id: uuid.UUID,
+    cnpj: str,
+    ambiente: str,
+) -> tuple[int, int]:
+    """Põe na sessão os documentos novos do lote; o `flush` único é o de `consultar`, junto do controle."""
+    existentes = set(
+        (
+            await sessao.execute(
+                select(DistribuicaoDfeDocumento.nsu).where(
+                    DistribuicaoDfeDocumento.tenant_id == tenant_id,
+                    DistribuicaoDfeDocumento.documento == DOCUMENTO,
+                    DistribuicaoDfeDocumento.cnpj == cnpj,
+                    DistribuicaoDfeDocumento.ambiente == ambiente,
+                    DistribuicaoDfeDocumento.nsu.in_(
+                        [documento.nsu for documento in resultado.documentos] or [NSU_ZERO]
+                    ),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    gravados = 0
+    for documento in resultado.documentos:
+        if documento.nsu in existentes:
+            continue
+        sessao.add(
+            DistribuicaoDfeDocumento(
+                tenant_id=tenant_id,
+                documento=DOCUMENTO,
+                cnpj=cnpj,
+                ambiente=ambiente,
+                nsu=documento.nsu,
+                schema=documento.schema or "desconhecido",
+                chave=dfe.chave_do_xml(documento.xml),
+                xml=documento.xml.decode("utf-8", errors="replace"),
+            )
+        )
+        gravados += 1
+    return gravados, len(resultado.documentos) - gravados
+
+
+async def consultar(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    cnpj: str,
+    ambiente: str,
+    url: str,
+    cliente: ClienteSefaz,
+    agora: datetime,
+    nsu: str | None = None,
+) -> ResumoDistribuicao:
+    """Um pedido (`distNSU` a partir do controle, ou `consNSU` de `nsu`) e a gravação do que voltou.
+
+    Só faz `flush`: quem chama comita. Exceção no meio deixa a transação para o rollback — é a retomada da regra 2.
+    """
+    await travar(sessao, tenant_id, f"dfe:{DOCUMENTO}:{cnpj}:{ambiente}")
+    estado = await _controle_ou_novo(sessao, tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente)
+    espera = estado.proxima_consulta_em
+    # A espera de "sem documentos" é da distribuição (§3.5): o `consNSU` de lacuna continua livre.
+    if (
+        espera is not None
+        and agora < espera
+        and (nsu is None or estado.motivo_espera == CONSUMO_INDEVIDO)
+    ):
+        raise EmEspera(espera, estado.motivo_espera or SEM_DOCUMENTOS)
+
+    por_nsu = dfe.nsu_15(nsu) if nsu is not None else None
+    if por_nsu is None:
+        pedido = int(estado.ultimo_nsu)
+        xml = dfe.montar_dist_nsu(cnpj=cnpj, ult_nsu=estado.ultimo_nsu, ambiente=ambiente)
+    else:
+        pedido = int(por_nsu)
+        xml = dfe.montar_cons_nsu(cnpj=cnpj, nsu=por_nsu, ambiente=ambiente)
+    resposta = await dfe.consultar(cliente, url=url, xml_pedido=xml)
+    resultado = dfe.interpretar_retorno(resposta.elemento)
+    estado.ultimo_cstat = resultado.cstat
+
+    gravados = repetidos = 0
+    if resultado.cstat == dfe.CSTAT_CONSUMO_INDEVIDO:
+        estado.proxima_consulta_em = agora + ESPERA_CONSUMO_INDEVIDO
+        estado.motivo_espera = CONSUMO_INDEVIDO
+    elif resultado.cstat in (dfe.CSTAT_COM_DOCUMENTO, dfe.CSTAT_SEM_DOCUMENTO):
+        novas = _conferir_lote(resultado, pedido=pedido, por_nsu=por_nsu)
+        gravados, repetidos = await _gravar_documentos(
+            sessao, resultado, tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente
+        )
+        lacunas = set(estado.lacunas) | set(novas)
+        if por_nsu is not None:
+            lacunas.discard(por_nsu)
+        else:
+            estado.ultimo_nsu = resultado.ultimo_nsu
+            estado.max_nsu = resultado.max_nsu
+            if resultado.ultimo_nsu == resultado.max_nsu:
+                estado.proxima_consulta_em = agora + ESPERA_SEM_DOCUMENTOS
+                estado.motivo_espera = SEM_DOCUMENTOS
+            else:
+                estado.proxima_consulta_em = None
+                estado.motivo_espera = None
+        estado.lacunas = sorted(lacunas)
+    # Um `flush` só para o lote inteiro (documentos + controle): ou entra tudo, ou nada (regra 2).
+    await sessao.flush()
+    return ResumoDistribuicao(
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        ultimo_nsu=estado.ultimo_nsu,
+        max_nsu=estado.max_nsu,
+        gravados=gravados,
+        repetidos=repetidos,
+        lacunas=tuple(estado.lacunas),
+        proxima_consulta_em=estado.proxima_consulta_em,
+        motivo_espera=estado.motivo_espera,
+    )
+
+
+async def controles_do_tenant(
+    sessao: AsyncSession, tenant_id: uuid.UUID, *, ambiente: str | None = None
+) -> list[DistribuicaoDfeControle]:
+    consulta = select(DistribuicaoDfeControle).where(
+        DistribuicaoDfeControle.tenant_id == tenant_id,
+        DistribuicaoDfeControle.documento == DOCUMENTO,
+    )
+    if ambiente is not None:
+        consulta = consulta.where(DistribuicaoDfeControle.ambiente == ambiente)
+    resultado = await sessao.execute(
+        consulta.order_by(DistribuicaoDfeControle.cnpj, DistribuicaoDfeControle.ambiente)
+    )
+    return list(resultado.scalars().all())
+
+
+async def documentos_do_tenant(
+    sessao: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    ambiente: str | None = None,
+    cnpj: str | None = None,
+    limite: int = 50,
+) -> list[DistribuicaoDfeDocumento]:
+    """Documentos recebidos, do NSU mais recente para o mais antigo."""
+    consulta = select(DistribuicaoDfeDocumento).where(
+        DistribuicaoDfeDocumento.tenant_id == tenant_id,
+        DistribuicaoDfeDocumento.documento == DOCUMENTO,
+    )
+    if ambiente is not None:
+        consulta = consulta.where(DistribuicaoDfeDocumento.ambiente == ambiente)
+    if cnpj is not None:
+        consulta = consulta.where(DistribuicaoDfeDocumento.cnpj == cnpj)
+    resultado = await sessao.execute(
+        consulta.order_by(DistribuicaoDfeDocumento.nsu.desc()).limit(limite)
+    )
+    return list(resultado.scalars().all())
+
+
+__all__ = [
+    "CONSUMO_INDEVIDO",
+    "ESPERA_CONSUMO_INDEVIDO",
+    "ESPERA_SEM_DOCUMENTOS",
+    "SEM_DOCUMENTOS",
+    "EmEspera",
+    "ResumoDistribuicao",
+    "consultar",
+    "controles_do_tenant",
+    "documentos_do_tenant",
+    "ler_controle",
+]

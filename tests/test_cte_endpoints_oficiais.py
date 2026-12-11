@@ -3,7 +3,7 @@
 - UF que a página oficial identifica (MG, MS, MT, PR, SP, RS): só linhas de `data/endpoints_cte_oficial.json`;
 - demais UFs: catálogo de terceiro (ACBr), com a procedência declarada;
 - a consulta por chave (`CTeConsultaV4`) passa a existir para 57 e 67 em todas as UFs;
-- NF-e, NFC-e e MDF-e não mudam;
+- NF-e e NFC-e não mudam (o MDF-e passou para a página oficial dele: `tests/test_mdfe_endpoints_oficiais.py`);
 - a comparação ACBr x oficial fica travada aqui: cada divergência é listada e vale a oficial.
 """
 
@@ -67,10 +67,10 @@ class TestCatalogoCombinado:
         ]
         assert faltando == []
 
-    def test_nfe_nfce_e_mdfe_continuam_como_o_acbr_gera(self) -> None:
+    def test_nfe_e_nfce_continuam_como_o_acbr_gera(self) -> None:
         terceiro, _ = _catalogo()
         gerado, _ = acbr.linhas_acbr()
-        alvo = {"55", "65", "58"}
+        alvo = {"55", "65"}
         assert sorted((e for e in terceiro if e["modelo"] in alvo), key=_chave) == sorted(
             (e for e in gerado if e["modelo"] in alvo), key=_chave
         )
@@ -80,7 +80,10 @@ class TestCatalogoCombinado:
         gerado, _ = acbr.linhas_acbr()
         ufs = acbr.ufs_com_cte_oficial()
         esperado = [e for e in gerado if not (e["modelo"] in {"57", "67"} and e["uf"] in ufs)]
+        # MDF-e (58) sai inteiro: a página oficial dele cobre as 27 UFs.
+        esperado = [e for e in esperado if e["modelo"] != "58"]
         assert sorted(terceiro, key=_chave) == sorted(esperado, key=_chave)
+        assert acbr.sem_linhas_oficiais(gerado) == esperado
 
 
 #: ACBr x página oficial, nas UFs que a página identifica: chave -> (ACBr, oficial). Vale a oficial.

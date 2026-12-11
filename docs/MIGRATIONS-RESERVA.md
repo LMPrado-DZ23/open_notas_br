@@ -36,3 +36,4 @@
 - **0024** — `procuracoes` (ADR-016, representação por procuração). Reservada e aplicada em 2026-12-04.
 - **0025** — `tenant_fiscal_configs.cnpj_prestador` (ADR-016: quem responde ≠ quem assina). 2026-12-04.
 - **0035** — `webservices_sefaz`: CHECK `ck_webservices_sefaz_modelo` aceita `67` (endpoints do CT-e OS). Branch `claude/cte-os-67` (PR #166), 2026-12-10.
+- **0036** — MDF-e: `fiscal_documents.encerrado_em` (com a data do primeiro encerramento aceito) e `dfe_distribuicao_controle`/`dfe_distribuicao_documentos` (distribuição DF-e por tenant + documento + CNPJ interessado + ambiente). Branch `claude/mdfe-completo` (PR #173), 2026-12-10.

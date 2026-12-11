@@ -193,7 +193,9 @@ class TestMDFe:
         from tests.test_transporte_schemas import TestMDFeIn
 
         certificado = CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
-        assinado = gerar_assinado(MDFeIn(**TestMDFeIn().base()).para_dominio(), certificado)
+        assinado = gerar_assinado(
+            MDFeIn(**TestMDFeIn().base()).para_dominio(ambiente="2"), certificado
+        )
         resultado = ler_mdfe(retorno(NS_MDFE, "retMDFe", "protMDFe"))
         proc = resultado.proc(assinado)
         assert proc is not None

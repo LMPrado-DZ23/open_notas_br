@@ -4170,6 +4170,108 @@
           }
         },
         {
+          "name": "Consulta a distribuição DF-e do MDF-e (MDFeDistribuicaoDFe) e grava o que voltou",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/transportes/mdfe/distribuicao/consultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "transportes",
+                "mdfe",
+                "distribuicao",
+                "consultar"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uf\": \"\",\n  \"ambiente\": \"2\",\n  \"cnpj\": \"\",\n  \"nsu\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Último NSU, lacunas e espera da distribuição DF-e do MDF-e, por interessado e ambiente",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/transportes/mdfe/distribuicao/controle",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "transportes",
+                "mdfe",
+                "distribuicao",
+                "controle"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "MDF-e e eventos recebidos por distribuição DF-e, do NSU mais recente",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/transportes/mdfe/distribuicao/recebidos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "transportes",
+                "mdfe",
+                "distribuicao",
+                "recebidos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Emite MDF-e: gera, assina, valida, transmite e persiste o protocolo",
           "request": {
             "method": "POST",
@@ -4206,6 +4308,36 @@
                 }
               }
             }
+          }
+        },
+        {
+          "name": "Consulta os MDF-e não encerrados do emitente no autorizador (MDFeConsNaoEnc)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/transportes/mdfe/nao-encerrados",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "transportes",
+                "mdfe",
+                "nao-encerrados"
+              ]
+            },
+            "description": ""
           }
         },
         {

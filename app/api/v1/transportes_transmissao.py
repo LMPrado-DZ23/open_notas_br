@@ -387,6 +387,7 @@ async def emitir_mdfe(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> DocumentoEmitidoOut:
+    ambiente = _ambiente(pedido.ambiente)
     return await _fluxo(
         db=db,
         tenant=tenant,
@@ -397,9 +398,10 @@ async def emitir_mdfe(
         numero=pedido.numero,
         serie=pedido.serie,
         uf=pedido.uf_inicio,
-        ambiente=_ambiente(pedido.ambiente),
+        ambiente=ambiente,
         assinar=gerar_mdfe,
-        para_dominio=pedido.para_dominio(),
+        # O mesmo ambiente escolhe o endpoint, é gravado no documento e vai no `tpAmb` (ide e QR Code).
+        para_dominio=pedido.para_dominio(ambiente=_tp_amb(ambiente)),
         transmitir=lambda assinado, url: enviar_mdfe(transporte, url=url, mdfe_assinado=assinado),
         interpretar=mdfe_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.proc(assinado),
@@ -409,6 +411,11 @@ async def emitir_mdfe(
 
 def _ambiente(nome: str) -> AmbienteFiscal:
     return AmbienteFiscal.PRODUCAO if nome == "producao" else AmbienteFiscal.HOMOLOGACAO
+
+
+def _tp_amb(ambiente: AmbienteFiscal) -> str:
+    """`tpAmb` do leiaute: 1 produção, 2 homologação."""
+    return "1" if ambiente == AmbienteFiscal.PRODUCAO else "2"
 
 
 __all__ = [
