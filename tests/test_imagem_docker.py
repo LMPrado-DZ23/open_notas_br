@@ -298,7 +298,9 @@ def test_lista_de_nao_leitura_nao_tem_entrada_velha() -> None:
 @pytest.fixture(scope="module")
 def inventario_dinamico() -> dict[str, object]:
     """Interpretador novo: `lru_cache` vazio, então toda carga preguiçosa abre o arquivo de verdade."""
-    ambiente = {**os.environ, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+    # Sem `COV_*`: o pytest-cov faria o filho medir cobertura e abrir `.coverage*`, que não é dado de runtime.
+    ambiente = {k: v for k, v in os.environ.items() if not k.startswith("COV_")}
+    ambiente.update(PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
     ambiente.setdefault("ENVIRONMENT", "test")
     processo = subprocess.run(
         [sys.executable, "-m", "scripts.verificar_dados_imagem", "--json"],
