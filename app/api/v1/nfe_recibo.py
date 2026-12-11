@@ -24,7 +24,7 @@ from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
-from app.nfe import reconciliacao
+from app.nfe import acoes, reconciliacao
 from app.nfe.recibo import (
     interpretar_retorno,
     montar_consReciNFe,
@@ -95,7 +95,12 @@ async def consultar_recibo(
     bruto = await _protegido(
         uf_circuito=uf,
         transporte=transporte,
-        chamada=lambda: ClienteSefaz(transporte).chamar(url=url, xml_fiscal=pedido),
+        chamada=lambda: ClienteSefaz(transporte).chamar(
+            url=url,
+            xml_fiscal=pedido,
+            soap_action=acoes.ACAO_RET_AUTORIZACAO,
+            soap_versao=acoes.SOAP_VERSAO,
+        ),
     )
     try:
         validar_retorno(bruto)

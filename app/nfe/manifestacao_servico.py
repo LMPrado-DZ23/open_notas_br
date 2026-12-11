@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.fiscal import dh_emi
 from app.core.idempotencia import travar
 from app.db.models.invoice import NfeManifestacao
+from app.nfe import acoes
 from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
 from app.nfe.manifestacao import (
     DESCRICOES,
@@ -110,6 +111,8 @@ async def manifestar(
         xml_fiscal=assinado,
         ns_servico=NS_EVENTO,
         elemento_dados="envEvento",
+        soap_action=acoes.ACAO_RECEPCAO_EVENTO,
+        soap_versao=acoes.SOAP_VERSAO,
     )
     try:
         retorno = interpretar_retorno(resposta.elemento)

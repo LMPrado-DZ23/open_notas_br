@@ -324,7 +324,9 @@ class TestBordas:
         assert resposta.status_code == 422, resposta.text
         assert "certificado" in resposta.json()["detail"].lower()
 
-    async def test_certificado_sem_cnpj_e_422(self, cliente, tenant_pronto, monkeypatch) -> None:
+    async def test_certificado_sem_cnpj_e_422(
+        self, cliente, tenant_pronto, transporte_manifestacao, monkeypatch
+    ) -> None:
         from app.api.v1 import nfe_manifestacao
 
         class SemCnpj:
