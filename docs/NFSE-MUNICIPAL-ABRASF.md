@@ -30,7 +30,8 @@ com registro ABRASF.
 | `PUT /v1/me/config-fiscal` | `municipio_ibge`, `ambiente`, `aderente_emissor_nacional: false`, `serie_dps`, `inscricao_municipal`, `simples_nacional`, `optante_mei`, `cnae_principal` | município, ambiente, série e número do RPS, prestador |
 | operação (sem rota) | `aderente_confirmado_em`, `aderente_fonte` | confirma o parâmetro municipal em fonte oficial |
 | operação (sem rota) | `extra.item_lista_servico` | **obrigatório**: `ItemListaServico` (subitem da LC 116/2003). Não é derivado do código nacional |
-| operação (sem rota) | `extra.c_trib_mun`, `extra.regime_especial_tributacao` (1–6), `extra.incentivo_fiscal` | opcionais do RPS; sem `incentivo_fiscal`, declara `2 - Não` |
+| operação (sem rota) | `extra.exigibilidade_iss` (1–7), `extra.iss_retido` (true/false), `extra.incentivo_fiscal` (true/false) | **obrigatórios**: declarações do RPS, nunca presumidas. Exigibilidade 6 ou 7 exige `extra.numero_processo`; ISS retido exige tomador identificado e declara o tomador como responsável (`ResponsavelRetencao` 1) |
+| operação (sem rota) | `extra.c_trib_mun`, `extra.regime_especial_tributacao` (1–6) | opcionais do RPS |
 | `POST /v1/me/certificados` | A1 do **prestador** | assina RPS e pedido de cancelamento e abre o mTLS |
 | `data/nfse-municipios-abrasf.json` + `python -m scripts.registrar_municipios_abrasf` | município, URL por ambiente com `fonte_id` do `sources/manifest.yaml` | quem atende a nota |
 
@@ -51,7 +52,10 @@ Regras do cadastro (o script recusa o arquivo inteiro se uma falhar): provedor `
 A NFS-e municipal **não tem chave de acesso**: `chave` é o identificador interno `NFSE-<IBGE>-<Número>`.
 
 Garantias, na ordem do caminho nacional: idempotência antes de tudo; recusa por registro **antes** de abrir
-o certificado ou consumir número; número do RPS pelo contador da configuração fiscal (o mesmo da DPS);
+o certificado; RPS montado e validado no XSD **antes** de reservar o número (recusa local não gasta
+numeração); tomador com documento exige nome (`RazaoSocial` é obrigatória no 2.04); competência = data de
+emissão, como a `dCompet` da DPS nacional; reconciliação trava a linha da fatura (duas reconciliações
+simultâneas não gravam dois documentos); número do RPS pelo contador da configuração fiscal (o mesmo da DPS);
 falha de transporte, retorno ilegível ou retorno que não corresponde ao pedido viram consulta por RPS
 antes de qualquer conclusão — sem nota encontrada, a fatura fica `PROCESSANDO` com o evento
 `timeout_ambiguo` e a reconciliação resolve depois. Recusa do município (`ListaMensagemRetorno`) responde
