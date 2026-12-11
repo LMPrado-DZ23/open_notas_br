@@ -225,7 +225,9 @@ def test_migration_0037_e_reversivel_com_dados() -> None:
     gravadas = _rodar(
         _sql(
             _TENANT.format(id=tenant),
-            f"update tenants set producao_modelos = '[\"nfe\"]' where id = '{tenant}'",
+            f"update tenants set producao_modelos = '[\"nfe\"]', "
+            "webhook_secret_anterior_selado = '\\x01'::bytea, "
+            f"webhook_secret_rotacionado_em = now() where id = '{tenant}'",
             "insert into credenciais_nfce (id, tenant_id, uf, ambiente, id_token, csc_selado) "
             f"values ('{uuid.uuid4()}', '{tenant}', 'GO', '2', '1', '\\x00'::bytea)",
             "select count(*) from credenciais_nfce",
@@ -237,6 +239,8 @@ def test_migration_0037_e_reversivel_com_dados() -> None:
     assert descida.returncode == 0, descida.stderr
     assert _rodar(_sql(_existe("credenciais_nfce"))) == 0
     assert _rodar(_sql(_existe("tenants", "producao_modelos"))) == 0
+    assert _rodar(_sql(_existe("tenants", "webhook_secret_anterior_selado"))) == 0
+    assert _rodar(_sql(_existe("tenants", "webhook_secret_rotacionado_em"))) == 0
     # A 0036 continua lá: o downgrade da 0037 não desfaz a anterior.
     assert _rodar(_sql(_existe("inutilizacoes_v2"))) == 1
 
@@ -244,3 +248,4 @@ def test_migration_0037_e_reversivel_com_dados() -> None:
     assert subida.returncode == 0, subida.stderr
     assert _rodar(_sql(_existe("credenciais_nfce"))) == 1
     assert _rodar(_sql(_existe("tenants", "producao_modelos"))) == 1
+    assert _rodar(_sql(_existe("tenants", "webhook_secret_rotacionado_em"))) == 1

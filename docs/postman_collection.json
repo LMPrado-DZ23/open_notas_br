@@ -2353,6 +2353,36 @@
           }
         },
         {
+          "name": "Confirma que o receptor já usa o segredo novo: o anterior deixa de valer (ONB-060)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/webhook/confirmar-rotacao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "webhook",
+                "confirmar-rotacao"
+              ]
+            },
+            "description": "Encerra antes das 72 h a janela em que o segredo anterior ainda assina as entregas."
+          }
+        },
+        {
           "name": "Lista as entregas de webhook do tenant",
           "request": {
             "method": "GET",

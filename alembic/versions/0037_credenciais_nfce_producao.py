@@ -8,6 +8,8 @@ Create Date: 2026-12-10
   `(tenant, uf, ambiente)` (ONB-073). Nunca em claro.
 - `tenants.producao_modelos`: lista dos modelos com produção habilitada pelo operador (ONB-070/074). `NULL` =
   nenhum.
+- `tenants.webhook_secret_anterior_selado` e `tenants.webhook_secret_rotacionado_em`: rotação do segredo de
+  webhook com janela de dois segredos válidos (ONB-060).
 """
 
 from __future__ import annotations
@@ -49,8 +51,17 @@ def upgrade() -> None:
         ),
     )
     op.add_column("tenants", sa.Column("producao_modelos", postgresql.JSONB(), nullable=True))
+    op.add_column(
+        "tenants", sa.Column("webhook_secret_anterior_selado", sa.LargeBinary(), nullable=True)
+    )
+    op.add_column(
+        "tenants",
+        sa.Column("webhook_secret_rotacionado_em", sa.DateTime(timezone=True), nullable=True),
+    )
 
 
 def downgrade() -> None:
+    op.drop_column("tenants", "webhook_secret_rotacionado_em")
+    op.drop_column("tenants", "webhook_secret_anterior_selado")
     op.drop_column("tenants", "producao_modelos")
     op.drop_table("credenciais_nfce")

@@ -1461,6 +1461,17 @@
     ],
     "resposta": "#/components/schemas/WebhookConfigOut"
   },
+  "POST /v1/me/webhook/confirmar-rotacao": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/RotacaoConfirmadaOut"
+  },
   "POST /v1/nfce/emitir": {
     "corpo_obrigatorio": [
       "destinatario",

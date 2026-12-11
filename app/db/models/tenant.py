@@ -70,6 +70,10 @@ class Tenant(Base, MixinId, MixinTimestamps):
     # Endpoint e segredo de webhook de saída. O segredo é selado (AES-256-GCM).
     webhook_url: Mapped[str | None] = mapped_column(String(500))
     webhook_secret_selado: Mapped[bytes | None] = mapped_column(LargeBinary)
+    #: Rotação com janela (ONB-060): o segredo anterior, selado, vale junto com o atual por 72 h a partir de
+    #: `webhook_secret_rotacionado_em`, ou até o tenant confirmar a troca.
+    webhook_secret_anterior_selado: Mapped[bytes | None] = mapped_column(LargeBinary)
+    webhook_secret_rotacionado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     configuracoes: Mapped[list[TenantFiscalConfig]] = relationship(
         back_populates="tenant", cascade="all, delete-orphan", lazy="selectin"

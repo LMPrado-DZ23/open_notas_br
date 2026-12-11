@@ -51,12 +51,16 @@ def verificar(
     duas faz o suporte investigar a coisa errada.
     """
     partes: dict[str, str] = {}
+    # Na rotação do segredo o cabeçalho traz um `v1` por segredo válido: vale qualquer um.
+    assinaturas: list[str] = []
     for item in (cabecalho or "").split(","):
         if "=" in item:
             chave, valor = item.split("=", 1)
             partes[chave.strip()] = valor.strip()
+            if chave.strip() == "v1":
+                assinaturas.append(valor.strip())
 
-    if "t" not in partes or "v1" not in partes:
+    if "t" not in partes or not assinaturas:
         raise AssinaturaInvalida("cabeçalho sem `t` ou `v1`")
 
     try:
@@ -72,7 +76,7 @@ def verificar(
 
     esperada = assinar(segredo, corpo, timestamp=momento)
     # `compare_digest` compara em tempo constante: `==` vaza o prefixo correto pelo tempo de resposta.
-    if not hmac.compare_digest(esperada, partes["v1"]):
+    if not any([hmac.compare_digest(esperada, v1) for v1 in assinaturas]):
         raise AssinaturaInvalida("HMAC não confere")
 
 

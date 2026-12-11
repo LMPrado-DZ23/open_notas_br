@@ -212,12 +212,41 @@ async def configurar_endpoint(
 
     segredo_novo: str | None = None
     if tenant.webhook_secret_selado is None or rotacionar:
+        if tenant.webhook_secret_selado is not None:
+            # Rotação com janela (ONB-060): o segredo atual continua valendo por `JANELA_ROTACAO`, ou até o
+            # tenant confirmar a troca, para a integração não cair no minuto da rotação.
+            tenant.webhook_secret_anterior_selado = tenant.webhook_secret_selado
+            tenant.webhook_secret_rotacionado_em = _agora()
         segredo_novo = gerar_segredo()
         tenant.webhook_secret_selado = cofre.selar(
             segredo_novo.encode("utf-8"), aad=_aad(tenant.id)
         )
     await sessao.flush()
     return segredo_novo
+
+
+def obter_segredos(tenant: Tenant, *, agora: datetime | None = None) -> tuple[bytes, ...]:
+    """Segredos válidos para assinar agora, o anterior antes do atual.
+
+    O anterior só entra dentro da janela de rotação (`standard.JANELA_ROTACAO`, 72 h) contada da rotação.
+    """
+    atual = obter_segredo(tenant)
+    if atual is None:
+        return ()
+    anterior = tenant.webhook_secret_anterior_selado
+    rotacionado = tenant.webhook_secret_rotacionado_em
+    momento = agora or _agora()
+    if anterior is None or rotacionado is None or momento - rotacionado >= standard.JANELA_ROTACAO:
+        return (atual,)
+    return (_cofre().abrir(anterior, aad=_aad(tenant.id)), atual)
+
+
+def confirmar_rotacao(tenant: Tenant) -> bool:
+    """O tenant já usa o segredo novo: o anterior deixa de valer antes do fim da janela."""
+    tinha = tenant.webhook_secret_anterior_selado is not None
+    tenant.webhook_secret_anterior_selado = None
+    tenant.webhook_secret_rotacionado_em = None
+    return tinha
 
 
 def obter_segredo(tenant: Tenant) -> bytes | None:
@@ -328,7 +357,7 @@ async def entregar(
         return entrega
 
     try:
-        segredo = obter_segredo(tenant)
+        segredos = obter_segredos(tenant)
     except Exception as exc:
         # Segredo selado com outra chave-mestra (ex.: chave trocada, backup
         # restaurado em outro ambiente). Não há como recuperar: o caminho é
@@ -342,7 +371,7 @@ async def entregar(
         logger.error("webhook_segredo_ilegivel", extra={"entrega_id": str(entrega.id)})
         return entrega
 
-    if segredo is None:
+    if not segredos:
         entrega.status = StatusWebhook.FALHOU
         entrega.ultimo_erro = "tenant sem segredo de webhook configurado"
         await sessao.flush()
@@ -353,12 +382,17 @@ async def entregar(
     corpo = json.dumps(entrega.payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     # Dois conjuntos de cabeçalhos durante a transição: o padrão (novo) e o nosso (legado, ADR-012). O
     # integrador pode verificar com qualquer um, e o `webhook-signature` é o que fica gravado na entrega.
-    legado = cabecalhos(segredo, corpo, evento=entrega.tipo_evento, entrega_id=str(entrega.id))
+    # Na janela de rotação, uma assinatura por segredo válido nos dois cabeçalhos (o anterior antes do atual).
+    legado = cabecalhos(segredos, corpo, evento=entrega.tipo_evento, entrega_id=str(entrega.id))
     padrao = standard.cabecalhos(
-        standard.de_bytes(segredo), corpo, entrega_id=str(entrega.id), evento=entrega.tipo_evento
+        tuple(standard.de_bytes(segredo) for segredo in segredos),
+        corpo,
+        entrega_id=str(entrega.id),
+        evento=entrega.tipo_evento,
     )
     cabecalho = {**legado, **padrao}
-    entrega.assinatura = padrao[standard.CABECALHO_ASSINATURA]
+    # Guarda a assinatura do segredo atual (a última): na janela de rotação o cabeçalho tem duas.
+    entrega.assinatura = padrao[standard.CABECALHO_ASSINATURA].split(" ")[-1]
 
     proprio = cliente is None
     http = cliente or httpx.AsyncClient(timeout=TIMEOUT_ENTREGA_SEGUNDOS, follow_redirects=False)
