@@ -10,7 +10,6 @@ escrito à mão.
 
 Requisitos: `open-notas-br-requisitos-dz23.md` do DZ23 (ONB-001 a ONB-224). Detalhe do contrato:
 [`docs/integrations/dz23.md`](integrations/dz23.md#contrato-v2-dz23-onb-001-a-onb-091--entrega-p0).
-Relatório completo, com o que falta e a ordem: [`docs/RELATORIO-CONTRATO-V2.md`](RELATORIO-CONTRATO-V2.md).
 
 | ONB | O que ficou pronto | Prova |
 |---|---|---|

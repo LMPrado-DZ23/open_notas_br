@@ -1,7 +1,5 @@
 """Migration 0022: eventos RTC da reforma (`nfe_eventos_rtc`).
 
-Revisão reservada em `docs/MIGRATIONS-RESERVA.md` antes de começar (regra E4).
-
 Tabela própria, e não `nfe_eventos`: o evento RTC carrega dados por item (quantidade, valores de IBS/CBS) que
 `nfe_eventos` não modela. Guardar o XML assinado é a evidência do que foi enviado ao autorizador.
 
