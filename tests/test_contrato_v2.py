@@ -467,14 +467,17 @@ async def test_xml_de_documento_sem_prova_e_409(cliente, tenant_pronto):
 
 
 def _resposta_homologacao(corpo_enviado: bytes, *, cstat: str = "100", tp_amb: str = "2") -> bytes:
+    # Recebido agora: o prazo de 24 h do cancelamento conta daqui (não de uma data fixa).
+    from tests.contrato_v2_comum import DH as agora
+
     raiz = etree.fromstring(corpo_enviado)
     chave = raiz.find(f".//{{{NS}}}infNFe").attrib["Id"][3:]
     digest = raiz.findtext(f".//{{{NS_DSIG}}}DigestValue")
     return retorno_nfe(
         "<tpAmb>2</tpAmb><verAplic>SVRS</verAplic><cStat>104</cStat><xMotivo>Lote processado</xMotivo>"
-        "<cUF>52</cUF><dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto>"
+        f"<cUF>52</cUF><dhRecbto>{agora}</dhRecbto>"
         f'<protNFe versao="4.00"><infProt><tpAmb>{tp_amb}</tpAmb><verAplic>SVRS</verAplic>'
-        f"<chNFe>{chave}</chNFe><dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto>"
+        f"<chNFe>{chave}</chNFe><dhRecbto>{agora}</dhRecbto>"
         f"<nProt>152260000000001</nProt><digVal>{digest}</digVal><cStat>{cstat}</cStat>"
         "<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>"
     )

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import uuid
+from datetime import UTC, datetime, timedelta, timezone
 
 from lxml import etree
 
@@ -115,7 +116,8 @@ def cabecalho(base: dict, corpo: dict) -> dict:
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
-DH = "2026-12-10T10:00:00-03:00"
+#: Agora, no fuso de Brasília: o prazo de 24 h do cancelamento conta a partir do `dhRecbto`.
+DH = datetime.now(UTC).astimezone(timezone(timedelta(hours=-3))).isoformat(timespec="seconds")
 
 
 def _envelope(conteudo: str) -> bytes:

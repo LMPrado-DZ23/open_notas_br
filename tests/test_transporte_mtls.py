@@ -334,8 +334,10 @@ FAMILIAS = [
 # ---------------------------------------------------------------------------- contrato /v2 (homologação)
 def _ret_v2_autorizado(corpo_enviado: bytes) -> bytes:
     """Autorização com prova completa para a chave e o digest do que foi enviado (mesmo formato do `/v2`)."""
+    # Recebido agora: o prazo de 24 h do cancelamento conta daqui (não de uma data fixa).
     from lxml import etree
 
+    from tests.contrato_v2_comum import DH as agora
     from tests.nfe_comum import retorno_nfe
 
     raiz = etree.fromstring(corpo_enviado)
@@ -345,9 +347,9 @@ def _ret_v2_autorizado(corpo_enviado: bytes) -> bytes:
     digest = raiz.findtext(".//{http://www.w3.org/2000/09/xmldsig#}DigestValue")
     return retorno_nfe(
         "<tpAmb>2</tpAmb><verAplic>SVRS</verAplic><cStat>104</cStat><xMotivo>Lote processado</xMotivo>"
-        "<cUF>52</cUF><dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto>"
+        f"<cUF>52</cUF><dhRecbto>{agora}</dhRecbto>"
         '<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
-        f"<chNFe>{chave}</chNFe><dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto>"
+        f"<chNFe>{chave}</chNFe><dhRecbto>{agora}</dhRecbto>"
         f"<nProt>152260000000001</nProt><digVal>{digest}</digVal><cStat>100</cStat>"
         "<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>"
     )
