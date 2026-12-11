@@ -3,17 +3,17 @@
 > Gerado por `python -m scripts.gerar_estado`. **Não editar à mão** — o gate
 > reprova (`scripts.gerar_estado --check`) quando este arquivo diverge do que o código mede.
 
-Este é o **único artefato de estado atual** do projeto. `README.md`, `docs/PAINEL.md`, o bloco de
-go-live de `docs/ROADMAP.md` e os próximos passos de `docs/RELATORIO-FINAL.md` apontam para cá.
+Este é o **único artefato de estado atual** do projeto. `README.md`, `docs/PAINEL.md` e o bloco de
+go-live de `docs/ROADMAP.md` apontam para cá.
 `docs/auditoria_inicial.md` é **histórico** e não descreve o estado de hoje.
 
 ## Medições
 
 | Métrica | Valor |
 |---|---|
-| Commit | `2e27245` (2e27245269298ec4108239cc6e247d91033f7508) |
+| Commit | `4d62ed8` (4d62ed82e5d6fae08b84e9f35b175b3724d6a59f) |
 | Data da medição | 2026-12-11 |
-| Testes coletados | 6419 |
+| Testes coletados | 6483 |
 | Rotas na API | 133 |
 | Tabelas ORM | 37 |
 | Migrations | 36 (head `0036`) |
