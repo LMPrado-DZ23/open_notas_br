@@ -97,6 +97,16 @@ class CodigoErro(StrEnum):
     #: Distribuição DF-e da NF-e: o lote devolvido deixaria mais NSUs faltando do que um lote do leiaute comporta
     #: (50, NT 2014.002 §3.5). Determinístico: o mesmo pedido devolve o mesmo lote, então não é retentável.
     LOTE_DFE_INCONSISTENTE = "LOTE_DFE_INCONSISTENTE"
+    #: NFS-e de rota municipal (ABRASF 2.04) sem emissor utilizável. Mesmos valores de
+    #: `app.nfse.abrasf204.roteamento.CodigoRotaMunicipal`; a `pendencia` vai no corpo.
+    NFSE_ROTA_INDEFINIDA = "NFSE_ROTA_INDEFINIDA"
+    NFSE_MUNICIPIO_SEM_REGISTRO = "NFSE_MUNICIPIO_SEM_REGISTRO"
+    NFSE_PROVEDOR_MUNICIPAL_SEM_DRIVER = "NFSE_PROVEDOR_MUNICIPAL_SEM_DRIVER"
+    NFSE_REGISTRO_MUNICIPAL_INCOMPLETO = "NFSE_REGISTRO_MUNICIPAL_INCOMPLETO"
+    NFSE_REGISTRO_MUNICIPAL_INCOMPATIVEL = "NFSE_REGISTRO_MUNICIPAL_INCOMPATIVEL"
+    NFSE_MUNICIPIO_NAO_HOMOLOGADO = "NFSE_MUNICIPIO_NAO_HOMOLOGADO"
+    NFSE_CREDENCIAL_MUNICIPAL_AUSENTE = "NFSE_CREDENCIAL_MUNICIPAL_AUSENTE"
+    NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO = "NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO"
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,8 +159,8 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Município não aderente ao padrão nacional",
         mensagem="o município do emitente não está no padrão nacional da NFS-e",
         proxima_acao=(
-            "confirme `municipio_ibge` na configuração fiscal; município fora do padrão nacional exige "
-            "driver municipal, que não existe com fonte oficial"
+            "confirme `municipio_ibge` na configuração fiscal; município fora do padrão nacional só "
+            "emite pela rota municipal ABRASF 2.04, com o município registrado em `municipios_nfse`"
         ),
     ),
     CodigoErro.NFCE_NAO_SUPORTADA: Definicao(
@@ -455,6 +465,83 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "consNSU"
         ),
         retryable=False,
+    ),
+    CodigoErro.NFSE_ROTA_INDEFINIDA: Definicao(
+        origem=OrigemErro.MUNICIPIO,
+        status=422,
+        titulo="Rota da NFS-e indefinida",
+        mensagem="a rota da NFS-e (nacional ou municipal) não pôde ser decidida para este município",
+        proxima_acao=(
+            "confirme o parâmetro `aderenteEmissorNacional` do município em fonte oficial e registre "
+            "`aderente_confirmado_em` na configuração fiscal"
+        ),
+    ),
+    CodigoErro.NFSE_MUNICIPIO_SEM_REGISTRO: Definicao(
+        origem=OrigemErro.MUNICIPIO,
+        status=422,
+        titulo="Município sem registro de emissão municipal",
+        mensagem=(
+            "o município não é atendido pelo Emissor Nacional e não tem registro de driver municipal "
+            "em `municipios_nfse`; nada foi enviado"
+        ),
+        proxima_acao=(
+            "registre o município (provedor, URL por ambiente e fonte oficial) em "
+            "`data/nfse-municipios-abrasf.json` e aplique com `scripts.registrar_municipios_abrasf`, ou "
+            "obtenha a Autorização de Uso dos Emissores Públicos para o contribuinte"
+        ),
+    ),
+    CodigoErro.NFSE_PROVEDOR_MUNICIPAL_SEM_DRIVER: Definicao(
+        origem=OrigemErro.MUNICIPIO,
+        status=422,
+        titulo="Provedor municipal sem driver",
+        mensagem="o município está registrado com um provedor que não tem driver municipal implementado",
+        proxima_acao=(
+            "só o ABRASF 2.04 genérico tem driver; outro provedor exige driver próprio com manual e XSD "
+            "oficiais. Não repita o pedido"
+        ),
+    ),
+    CodigoErro.NFSE_REGISTRO_MUNICIPAL_INCOMPLETO: Definicao(
+        origem=OrigemErro.MUNICIPIO,
+        status=422,
+        titulo="Registro municipal incompleto",
+        mensagem="o registro do município não tem URL de webservice utilizável para o ambiente pedido",
+        proxima_acao="registre a URL do ambiente, em https e com fonte oficial do município",
+    ),
+    CodigoErro.NFSE_REGISTRO_MUNICIPAL_INCOMPATIVEL: Definicao(
+        origem=OrigemErro.MUNICIPIO,
+        status=422,
+        titulo="Registro municipal incompatível com o ABRASF 2.04",
+        mensagem="versão, encoding ou namespace do registro diferem do que o driver ABRASF 2.04 implementa",
+        proxima_acao="confira o manual do município e corrija o registro; outro leiaute exige outro driver",
+    ),
+    CodigoErro.NFSE_MUNICIPIO_NAO_HOMOLOGADO: Definicao(
+        origem=OrigemErro.MUNICIPIO,
+        status=422,
+        titulo="Município ainda não homologado",
+        mensagem="o registro do município ainda não passou por emissão real; produção recusada",
+        proxima_acao=(
+            "emita em homologação de ponta a ponta e marque `homologado` no registro antes de produção"
+        ),
+    ),
+    CodigoErro.NFSE_CREDENCIAL_MUNICIPAL_AUSENTE: Definicao(
+        origem=OrigemErro.MUNICIPIO,
+        status=422,
+        titulo="Credencial municipal ausente",
+        mensagem="o município exige credencial de webservice e o tenant não tem uma ativa e completa",
+        proxima_acao="cadastre a credencial municipal do tenant (usuário e senha do webservice)",
+    ),
+    CodigoErro.NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO: Definicao(
+        origem=OrigemErro.MUNICIPIO,
+        status=422,
+        titulo="Credencial municipal sem mecanismo de envio",
+        mensagem=(
+            "o município exige credencial de webservice e o padrão ABRASF 2.04 não define como enviá-la; "
+            "nada foi enviado"
+        ),
+        proxima_acao=(
+            "não repita o pedido: o mecanismo precisa ser documentado com fonte oficial do município e "
+            "implementado no transporte"
+        ),
     ),
 }
 

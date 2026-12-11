@@ -12,6 +12,11 @@ Fluxo, em ordem, com as decisões que importam:
 5. **Timeout é ambíguo.** Antes de marcar erro, consulta `GET /dps/{id}`: se a
    SEFIN já gerou a nota, o resultado é sucesso, não falha. Sem isso, a
    retentativa duplicaria documento.
+
+Rota municipal: quando `decidir_rota` diz **municipal**, a nota sai pelo driver ABRASF 2.04 do
+município (`app/nfse/emissao_municipal.py`), com as mesmas garantias e na mesma ordem. O registro do
+município é resolvido antes do certificado e do número; sem registro utilizável a emissão falha com
+código estável, nunca pelo nacional nem pelo dublê.
 """
 
 from __future__ import annotations
@@ -30,6 +35,9 @@ from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.procuracao import Procuracao
 from app.db.models.tenant import Tenant, TenantFiscalConfig
+from app.nfse.abrasf204.driver import TransporteSoapAbrasf
+from app.nfse.abrasf204.roteamento import Emissor
+from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
 from app.nfse.adapter import RespostaEmissao, SefinAdapter, SefinNacionalClient
 from app.nfse.constants import FUSO_BR
 from app.nfse.dps import (
@@ -48,6 +56,7 @@ from app.nfse.executor import em_thread
 from app.nfse.procuracao import ResultadoProcuracao, avaliar
 from app.nfse.roteamento import decidir_rota
 from app.nfse.signer import ErroAssinatura, assinar_dps
+from notasbr.cadastros import normalizar_cnpj
 
 logger = logging.getLogger(__name__)
 
@@ -361,12 +370,18 @@ async def emitir(
     municipio_ibge: str | None = None,
     adapter: SefinAdapter | None = None,
     settings: Settings | None = None,
+    transporte_municipal: TransporteSoapAbrasf | None = None,
 ) -> FiscalDocument:
     """Emite a NFS-e da fatura e devolve o documento autorizado.
 
-    Levanta :class:`ErroDeEmissao` para falha local e
-    :class:`~app.nfse.errors.ErroSefin` para recusa/falha da SEFIN.
+    Levanta :class:`ErroDeEmissao` para falha local,
+    :class:`~app.nfse.errors.ErroSefin` para recusa/falha do autorizador (SEFIN ou município) e
+    :class:`~app.nfse.abrasf204.roteamento.ErroRotaMunicipal` quando a rota é municipal e o município
+    não tem registro utilizável. `adapter` só vale para o nacional; `transporte_municipal` só para o
+    municipal (sem ele, o transporte mTLS do tenant).
     """
+    from app.nfse import emissao_municipal
+
     conf = settings or get_settings()
 
     # 1) idempotência: documento já autorizado encerra aqui.
@@ -400,7 +415,13 @@ async def emitir(
         competencia=invoice.competencia,
         ambiente=str(config.ambiente),
     )
-    if not decisao.permitido:
+    emissor: Emissor | None = None
+    if decisao.rota == "municipal":
+        # Preflight municipal: o registro do município decide antes do certificado e do número.
+        emissor = await emissao_municipal.resolver(
+            sessao, tenant=tenant, config=config, decisao=decisao, settings=conf
+        )
+    elif not decisao.permitido:
         logger.warning(
             "emissao_bloqueada_por_rota",
             extra={
@@ -432,7 +453,16 @@ async def emitir(
     prestador_cnpj = (
         (getattr(config, "cnpj_prestador", None) or "").strip() or certificado.cnpj or ""
     )
-    if _somente_digitos(prestador_cnpj) != _somente_digitos(certificado.cnpj or ""):
+    if normalizar_cnpj(prestador_cnpj) != normalizar_cnpj(certificado.cnpj):
+        if emissor is not None:
+            # O padrão ABRASF 2.04 não tem procurador: o pedido é assinado pelo próprio prestador. A
+            # procuração da ADR-016 é do Emissor Nacional e não se estende ao webservice municipal.
+            motivo = (
+                "rota municipal ABRASF: o certificado não é do prestador e o padrão 2.04 não prevê "
+                "procuração"
+            )
+            await _registrar_evento(sessao, invoice, "representacao_bloqueada", mensagem=motivo)
+            raise RepresentacaoNaoAutorizada(motivo, situacao="MUNICIPAL_SEM_PROCURACAO")
         procuracao = await _decidir_procuracao(
             sessao,
             tenant_id=tenant.id,
@@ -446,7 +476,36 @@ async def emitir(
             )
             raise RepresentacaoNaoAutorizada(procuracao.motivo, situacao=procuracao.situacao.value)
 
+    # Rota municipal: o RPS é montado e validado no XSD antes da reserva; recusa local não gasta número.
+    rascunho = (
+        None
+        if emissor is None
+        else emissao_municipal.preparar(
+            invoice,
+            config,
+            emissor=emissor,
+            prestador_cnpj=prestador_cnpj,
+            agora=datetime.now(FUSO_BR),
+        )
+    )
+
     numero_dps = await _reservar_numero_dps_no_banco(sessao, config)
+
+    if emissor is not None and rascunho is not None:
+        return await emissao_municipal.emitir(
+            sessao,
+            tenant,
+            invoice,
+            config=config,
+            emissor=emissor,
+            certificado=certificado,
+            rascunho=rascunho,
+            numero_rps=numero_dps,
+            transporte=transporte_municipal
+            or TransporteAbrasfDoTenant(
+                sessao, tenant.id, ambiente=config.ambiente.value, settings=conf
+            ),
+        )
 
     entrada = _montar_entrada(
         invoice=invoice,
@@ -653,16 +712,28 @@ async def reconciliar_emissao(
     invoice_id: Any,
     adapter: SefinAdapter | None = None,
     settings: Settings | None = None,
+    transporte_municipal: TransporteSoapAbrasf | None = None,
 ) -> Invoice:
     """Consulta a DPS persistida e conclui a fatura se a SEFAZ já tiver gerado a nota.
 
     É o caminho que faltava: uma emissão com timeout ambíguo fica em `PROCESSANDO`, com o `id_dps`
     gravado no evento. Sem esta consulta, nem o operador nem o varredor conseguem sair do estado —
     a nota existe na SEFIN e não aqui.
+
+    Emissão municipal ABRASF: o evento guarda o RPS (não há `id_dps`) e a consulta é
+    `ConsultarNfsePorRps` no município onde o RPS foi enviado.
     """
+    from app.nfse import emissao_municipal
+
     conf = settings or get_settings()
+    # Trava a linha da fatura e relê o estado: reconciliação da rota, do varredor e uma emissão ainda
+    # aberta passam por aqui em fila. Quem chega depois vê a fatura já concluída, em vez de consultar
+    # de novo e gravar um segundo documento (`populate_existing`: o objeto da sessão pode estar velho).
     invoice = await sessao.scalar(
-        select(Invoice).where(Invoice.id == invoice_id, Invoice.tenant_id == tenant.id)
+        select(Invoice)
+        .where(Invoice.id == invoice_id, Invoice.tenant_id == tenant.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if invoice is None:
         raise ReconciliacaoInvalida("fatura não encontrada para este tenant")
@@ -682,6 +753,18 @@ async def reconciliar_emissao(
         .limit(1)
     )
     requisicao: dict[str, Any] = dict(evento.requisicao or {}) if evento is not None else {}
+    if requisicao.get("rota") == emissao_municipal.ROTA_ABRASF:
+        return await emissao_municipal.reconciliar(
+            sessao,
+            tenant,
+            invoice,
+            requisicao=requisicao,
+            transporte=transporte_municipal
+            or TransporteAbrasfDoTenant(
+                sessao, tenant.id, ambiente=invoice.ambiente.value, settings=conf
+            ),
+            settings=conf,
+        )
     id_dps = requisicao.get("id_dps")
     if not id_dps:
         raise ReconciliacaoInvalida(

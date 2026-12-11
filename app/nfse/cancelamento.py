@@ -12,6 +12,9 @@ Regras de negócio que o serviço garante:
 - **A nota continua guardada.** Cancelar muda status e registra evento; o XML
   autorizado permanece para auditoria — nota cancelada ainda precisa ser
   demonstrável.
+
+NFS-e municipal ABRASF 2.04 (`resposta_bruta["rota"]`) não tem evento nacional: o cancelamento vai ao
+município por `CancelarNfse` (`app/nfse/emissao_municipal.py`), com os códigos do XSD 2.04.
 """
 
 from __future__ import annotations
@@ -28,6 +31,8 @@ from app.core.config import Settings, get_settings
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
+from app.nfse.abrasf204.driver import TransporteSoapAbrasf
+from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
 from app.nfse.adapter import RespostaEvento, SefinAdapter
 from app.nfse.documento_autorizado import DocumentoAutorizado
 from app.nfse.errors import ErroSefin
@@ -47,6 +52,10 @@ logger = logging.getLogger(__name__)
 
 class ErroDeCancelamento(Exception):
     """Cancelamento não pode ser realizado."""
+
+
+class FalhaLocalDeCancelamento(ErroDeCancelamento):
+    """O pedido não saiu (leiaute ou assinatura); a tentativa fica registrada como `cancelamento_falhou`."""
 
 
 class DocumentoNaoAutorizado(ErroDeCancelamento):
@@ -101,8 +110,11 @@ async def cancelar(
     x_motivo: str,
     adapter: SefinAdapter | None = None,
     settings: Settings | None = None,
+    transporte_municipal: TransporteSoapAbrasf | None = None,
 ) -> RespostaEvento:
     """Cancela a NFS-e da fatura e registra o evento."""
+    from app.nfse import emissao_municipal
+
     conf = settings or get_settings()
 
     if invoice.status is StatusFatura.CANCELADA:
@@ -110,6 +122,20 @@ async def cancelar(
 
     alvo = await _documento_autorizado(sessao, tenant.id, invoice)
     documento, chave = alvo.documento, alvo.chave
+    if emissao_municipal.eh_municipal(documento):
+        return await emissao_municipal.cancelar(
+            sessao,
+            tenant,
+            invoice,
+            documento,
+            c_motivo=c_motivo,
+            x_motivo=x_motivo,
+            transporte=transporte_municipal
+            or TransporteAbrasfDoTenant(
+                sessao, tenant.id, ambiente=documento.ambiente.value, settings=conf
+            ),
+            settings=conf,
+        )
     validar_motivo(c_motivo, x_motivo)
 
     registro_cert = await certificados.ativo(sessao, tenant.id)

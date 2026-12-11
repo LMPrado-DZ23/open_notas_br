@@ -39,6 +39,7 @@ from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
 from app.nfse.adapter import RespostaEvento, SefinAdapter
 from app.nfse.documento_autorizado import DocumentoAutorizado
+from app.nfse.emissao_municipal import eh_municipal
 from app.nfse.errors import ErroSefin
 from app.nfse.evento import assinar_pedido_evento
 from app.nfse.eventos_tipos import (
@@ -116,6 +117,11 @@ async def registrar(
 
     alvo = await _documento_autorizado(sessao, tenant.id, invoice)
     documento, chave = alvo.documento, alvo.chave
+    if eh_municipal(documento):
+        raise EventoNaoAplicavel(
+            "NFS-e municipal ABRASF 2.04 não tem os eventos do leiaute nacional; cancelamento é "
+            "POST /v1/emissoes/{id}/cancelamento e os demais eventos não existem no padrão 2.04"
+        )
 
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:

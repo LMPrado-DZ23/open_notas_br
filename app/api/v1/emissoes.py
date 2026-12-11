@@ -3,6 +3,10 @@
 `POST /v1/emissoes` é síncrono de propósito nesta fase: o parceiro recebe a chave
 ou a rejeição na mesma chamada. A Fase 5 acrescenta o caminho assíncrono por fila
 para lote; a semântica de idempotência é a mesma e já está implementada.
+
+A mesma rota atende a NFS-e municipal ABRASF 2.04 quando a decisão de rota do tenant é municipal
+(`app/nfse/emissao_municipal.py`): emissão, reconciliação e cancelamento usam o transporte mTLS do
+tenant (`obter_transporte_municipal`). DANFSe e eventos do leiaute nacional não existem para essa nota.
 """
 
 from __future__ import annotations
@@ -42,7 +46,10 @@ from app.db.session import get_session
 from app.nfse import cancelamento as cancelamento_service
 from app.nfse import eventos as eventos_service
 from app.nfse import servico as emissao_service
+from app.nfse.abrasf204.driver import TransporteSoapAbrasf
+from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
 from app.nfse.adapter import SefinMockAdapter
+from app.nfse.emissao_municipal import eh_municipal
 from app.nfse.errors import ErroSefin
 from app.nfse.evento import MOTIVOS_CANCELAMENTO
 from app.nfse.eventos_tipos import TIPOS_DO_CONTRIBUINTE, TIPOS_EVENTO, ErroDeEventoCatalogo
@@ -69,6 +76,26 @@ HTTP_502 = 502
 
 router = APIRouter(tags=["emissao"])
 registrar_representacoes()
+
+
+def obter_transporte_municipal(
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> TransporteSoapAbrasf:
+    """Transporte do webservice municipal com o A1 do tenant (mTLS), aberto só se houver envio."""
+    return TransporteAbrasfDoTenant(db, tenant.id)
+
+
+def _recusar_representacao_municipal(documento: FiscalDocument) -> None:
+    """O DANFSe é do leiaute nacional: com o XML ABRASF ele sairia em branco, com cara de válido."""
+    if eh_municipal(documento):
+        raise HTTPException(
+            status_code=HTTP_422,
+            detail=(
+                "NFS-e municipal ABRASF 2.04: o DANFSe do padrão nacional não representa esta nota; "
+                "a representação é a do município (código de verificação no XML autorizado)"
+            ),
+        )
 
 
 def _documento_out(documento: FiscalDocument | None) -> DocumentoOut | None:
@@ -174,6 +201,7 @@ async def emitir(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
+    transporte_municipal: TransporteSoapAbrasf = Depends(obter_transporte_municipal),
 ) -> EmissaoOut:
     """Emite a NFS-e de forma idempotente.
 
@@ -298,6 +326,7 @@ async def emitir(
                 municipio_ibge=dados.municipio_ibge,
                 adapter=adaptador,
                 settings=settings,
+                transporte_municipal=transporte_municipal,
             ),
         )
         await db.commit()
@@ -388,6 +417,7 @@ async def reconciliar_emissao(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
+    transporte_municipal: TransporteSoapAbrasf = Depends(obter_transporte_municipal),
 ) -> EmissaoDetalheOut:
     """Fecha a fatura que ficou em `PROCESSANDO` depois de um timeout ambíguo.
 
@@ -405,7 +435,12 @@ async def reconciliar_emissao(
     adaptador = SefinMockAdapter(invoice.ambiente) if settings.nfse_adapter == "mock" else None
     try:
         invoice = await emissao_service.reconciliar_emissao(
-            db, tenant=tenant, invoice_id=invoice_id, adapter=adaptador, settings=settings
+            db,
+            tenant=tenant,
+            invoice_id=invoice_id,
+            adapter=adaptador,
+            settings=settings,
+            transporte_municipal=transporte_municipal,
         )
         await db.commit()
         await db.refresh(invoice)
@@ -476,6 +511,7 @@ async def baixar_danfse(
     if documento is None:
         raise HTTPException(status_code=HTTP_422, detail="emissão sem documento fiscal")
 
+    _recusar_representacao_municipal(documento)
     try:
         pdf = gerar_pdf_do_documento(documento)
     except ErroDanfse as exc:
@@ -525,6 +561,7 @@ async def baixar_representacao(
         raise HTTPException(
             status_code=HTTP_422, detail="emissão sem XML autorizado para representar"
         )
+    _recusar_representacao_municipal(documento)
 
     try:
         pdf = gerar_representacao(
@@ -548,7 +585,10 @@ class CancelamentoIn(BaseModel):
 
     c_motivo: str = Field(
         ...,
-        description="Código do motivo: 1, 2 ou 9 (conforme o leiaute)",
+        description=(
+            "Código do motivo conforme o leiaute da nota: NFS-e nacional 1, 2 ou 9; NFS-e municipal "
+            "ABRASF 2.04 1 a 5 (tsCodigoCancelamentoNfse)"
+        ),
         examples=["1"],
     )
     x_motivo: str = Field(
@@ -591,6 +631,7 @@ async def cancelar_emissao(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
+    transporte_municipal: TransporteSoapAbrasf = Depends(obter_transporte_municipal),
 ) -> CancelamentoOut:
     """Cancela emitindo evento assinado.
 
@@ -619,6 +660,7 @@ async def cancelar_emissao(
                 x_motivo=dados.x_motivo,
                 adapter=adaptador,
                 settings=settings,
+                transporte_municipal=transporte_municipal,
             ),
         )
         await db.commit()
@@ -628,6 +670,9 @@ async def cancelar_emissao(
     except cancelamento_service.MotivoInvalido as exc:
         await db.rollback()
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
+    except cancelamento_service.FalhaLocalDeCancelamento as exc:
+        await db.commit()  # preserva o `cancelamento_falhou` da tentativa que não saiu
+        raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
     except cancelamento_service.ErroDeCancelamento as exc:
         await db.rollback()
         raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc

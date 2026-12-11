@@ -72,7 +72,11 @@ def _invoice() -> Invoice:
 
 def _documento(ambiente: str = "homologacao") -> SimpleNamespace:
     return SimpleNamespace(
-        id=uuid.uuid4(), chave="5200258" + "1" * 43, ambiente=SimpleNamespace(value=ambiente)
+        id=uuid.uuid4(),
+        chave="5200258" + "1" * 43,
+        ambiente=SimpleNamespace(value=ambiente),
+        # Nota do Emissor Nacional: sem a marca da rota municipal ABRASF.
+        resposta_bruta=None,
     )
 
 

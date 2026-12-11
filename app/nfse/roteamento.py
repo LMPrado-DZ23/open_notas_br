@@ -143,7 +143,8 @@ def decidir_rota(
         )
 
     # 4. Município não aderente e contribuinte sem obrigação nacional: a emissão precisa ir pela
-    #    integração municipal, que este repositório **não implementa** (§66: sem transporte real).
+    #    integração municipal. `permitido=False` aqui quer dizer "não pelo nacional": quem decide se o
+    #    município é atendido é o registro ABRASF 2.04 (`app/nfse/emissao_municipal.py`).
     return DecisaoRota(
         rota="municipal",
         permitido=False,
@@ -152,8 +153,9 @@ def decidir_rota(
             "da obrigação nacional; a emissão precisa ir pela integração municipal"
         ),
         pendencia=(
-            "implementar/homologar o transporte municipal (§66) ou obter a Autorização de Uso dos "
-            "Emissores Públicos (CNC/Painel do Contribuinte) para este contribuinte"
+            "emitir pela integração municipal ABRASF 2.04 com o município registrado em "
+            "municipios_nfse, ou obter a Autorização de Uso dos Emissores Públicos (CNC/Painel do "
+            "Contribuinte) para este contribuinte"
         ),
         confirmado=True,
     )
