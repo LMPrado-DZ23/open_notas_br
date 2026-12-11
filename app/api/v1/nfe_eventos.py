@@ -177,7 +177,6 @@ async def _registrar(
             texto=texto,
             cnpj=cnpj,
             url=url,
-            ns_servico="http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4",
             id_lote=str(int(uuid.uuid4().int % 10**15)),
             certificado=certificado,
             transporte=transporte,

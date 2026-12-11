@@ -25,7 +25,7 @@ from app.api.v1.nfe_emissao import (
     obter_transporte,
 )
 from app.certificates import service as certificados
-from app.core import auditoria
+from app.core import auditoria, servicos_soap
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
@@ -46,7 +46,6 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe import (
-    acoes,
     cancelamento_nfce_offline,
     consulta_recibo_nfce_offline,
     numeracao,
@@ -800,8 +799,7 @@ async def situacao_nfce(
         chamada=lambda: ClienteSefaz(transporte).chamar(
             url=url,
             xml_fiscal=pedido,
-            soap_action=acoes.ACAO_CONSULTA_PROTOCOLO,
-            soap_versao=acoes.SOAP_VERSAO,
+            servico=servicos_soap.NFE_CONSULTA_PROTOCOLO,
         ),
     )
     situacao = _validar_resposta(chave, bruto)

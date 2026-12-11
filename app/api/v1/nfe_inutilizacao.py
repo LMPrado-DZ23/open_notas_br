@@ -139,7 +139,6 @@ async def inutilizar_numeracao(
             numero_final=pedido.numero_final,
             justificativa=pedido.justificativa,
             url=url,
-            ns_servico="http://www.portalfiscal.inf.br/nfe/wsdl/NFeInutilizacao4",
             certificado=certificado,
             transporte=transporte,
             tp_amb=ambiente,

@@ -15,6 +15,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from lxml import etree
 
+from app.core.servicos_soap import ServicoSoap
 from app.nfe.soap import ErroSOAP, desenvelopar, envelopar, extrair_falha
 
 
@@ -51,8 +52,8 @@ def para_o_servico(
 ) -> TransporteSOAP:
     """O transporte ajustado à `action` e à versão SOAP do serviço; dublê sem `para_servico` volta igual.
 
-    É o ponto, no nível do transporte, que qualquer chamador usa — o `ClienteSefaz` e quem fala com
-    `enviar` direto (recepção compactada, por exemplo). Nunca altera o transporte recebido.
+    É o ponto, no nível do transporte, que qualquer chamador usa — o `ClienteSefaz` e o `TransporteDoTenant`.
+    Nunca altera o transporte recebido.
     """
     if isinstance(transporte, TransporteComServico):
         return transporte.para_servico(soap_action=soap_action, soap_versao=soap_versao)
@@ -70,8 +71,8 @@ async def enviar_ao_servico(
 ) -> bytes:
     """`enviar` com a action e a versão do serviço chamado: a forma de chamar `enviar` fora deste módulo.
 
-    Quem monta o envelope por conta própria (sem `ClienteSefaz.chamar`) usa esta função, e o inventário
-    (`tests/test_transporte_inventario.py`) reprova `transporte.enviar(...)` direto em `app/`.
+    É o que o `TransporteDoTenant` usa por baixo; o inventário (`tests/test_transporte_inventario.py`) reprova
+    `transporte.enviar(...)` direto em `app/` — envelope de autorizador sai do `ClienteSefaz.chamar`.
     """
     servico = para_o_servico(transporte, soap_action=soap_action, soap_versao=soap_versao)
     return await servico.enviar(url=url, corpo=corpo, timeout_s=timeout_s)
@@ -149,36 +150,25 @@ class ClienteSefaz:
         *,
         url: str,
         xml_fiscal: bytes,
+        servico: ServicoSoap,
         timeout_s: float | None = None,
-        ns_servico: str | None = None,
-        soap_versao: str = "1.2",
-        elemento_dados: str | None = None,
-        elemento_servico: str | None = None,
-        soap_action: str | None = None,
     ) -> RespostaSefaz:
-        """Envelopa, envia e desenvelopa.
+        """Envelopa, envia e desenvelopa — tudo conforme a entrada do registro de serviços.
 
-        `soap_action` é a `action` do WSDL do serviço chamado. Ela e `soap_versao` seguem juntas para o
-        transporte: o envelope e o cabeçalho HTTP precisam falar a mesma versão (1.1 → `SOAPAction`;
-        1.2 → `action` no `Content-Type`). Sem a action o `.asmx` da SEFAZ responde 500 ao XML certo.
+        `servico` é a entrada de `app.core.servicos_soap`: dela saem o envelope (versão SOAP, namespace do WSDL,
+        elemento de dados), a `action` e o formato do retorno. A variação do autorizador, quando existe, é
+        escolhida pelo host de `url`. A action e a versão seguem juntas para o transporte: o envelope e o
+        cabeçalho HTTP precisam falar a mesma versão (1.1 → `SOAPAction`; 1.2 → `action` no `Content-Type`).
         """
         if not url.startswith("https://"):
             # R3: serviço fiscal em http é dado e credencial em texto claro.
             raise ValueError("URL de webservice precisa ser https")
 
-        envelope = envelopar(
-            xml_fiscal,
-            ns_servico=ns_servico,
-            soap_versao=soap_versao,
-            elemento_dados=elemento_dados,
-            elemento_servico=elemento_servico,
+        servico = servico.para_url(url)
+        envelope = envelopar(xml_fiscal, servico)
+        transporte = para_o_servico(
+            self._transporte, soap_action=servico.acao, soap_versao=servico.soap_versao
         )
-
-        transporte = self._transporte
-        if soap_action is not None:
-            transporte = para_o_servico(
-                transporte, soap_action=soap_action, soap_versao=soap_versao
-            )
 
         try:
             bruto = await transporte.enviar(
@@ -194,10 +184,10 @@ class ClienteSefaz:
             )
 
         try:
-            elemento = desenvelopar(bruto)
+            elemento = desenvelopar(bruto, servico)
         except ErroSOAP as exc:
-            # Body ausente/HTML de gateway: para o cliente é falha de transporte, e é
-            # transitória — o serviço pode voltar.
+            # Body ausente/HTML de gateway, ou retorno fora do formato do serviço: para o cliente é resposta
+            # inesperada, e é transitória — o serviço pode voltar. Nunca sucesso.
             raise ErroTransporte(f"resposta inesperada: {exc}") from exc
 
         return RespostaSefaz(xml=bruto, elemento=elemento)

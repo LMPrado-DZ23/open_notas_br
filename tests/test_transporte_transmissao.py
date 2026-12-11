@@ -13,27 +13,27 @@ from lxml import etree
 
 class TestParametrosCTe:
     def test_soap_e_12(self) -> None:
-        assert cte_tx.SOAP_VERSAO == "1.2"
+        assert cte_tx.SERVICO.soap_versao == "1.2"
 
     def test_wrapper_e_cte_dados_msg(self) -> None:
-        assert cte_tx.ELEMENTO_DADOS == "cteDadosMsg"
+        assert cte_tx.SERVICO.elemento_dados == "cteDadosMsg"
 
     def test_acao_e_da_recepcao_sincrona(self) -> None:
-        assert f"{cte_tx.NS_SERVICO}/cteRecepcao" == cte_tx.ACAO
+        assert f"{cte_tx.SERVICO.ns_servico}/cteRecepcao" == cte_tx.SERVICO.acao
 
     def test_namespace_e_o_da_v4(self) -> None:
-        assert cte_tx.NS_SERVICO.endswith("CTeRecepcaoSincV4")
+        assert cte_tx.SERVICO.ns_servico.endswith("CTeRecepcaoSincV4")
 
 
 class TestParametrosMDFe:
     def test_soap_e_12(self) -> None:
-        assert mdfe_tx.SOAP_VERSAO == "1.2"
+        assert mdfe_tx.SERVICO.soap_versao == "1.2"
 
     def test_wrapper_e_mdfe_dados_msg(self) -> None:
-        assert mdfe_tx.ELEMENTO_DADOS == "mdfeDadosMsg"
+        assert mdfe_tx.SERVICO.elemento_dados == "mdfeDadosMsg"
 
     def test_acao_e_da_recepcao(self) -> None:
-        assert f"{mdfe_tx.NS_SERVICO}/mdfeRecepcao" == mdfe_tx.ACAO
+        assert f"{mdfe_tx.SERVICO.ns_servico}/mdfeRecepcao" == mdfe_tx.SERVICO.acao
 
 
 class TestRecusaSemAssinatura:
@@ -63,13 +63,14 @@ def _resposta(ns: str, raiz: str) -> bytes:
 class _TransporteFalso:
     """Captura o envelope que iria para a rede, sem tocar a rede."""
 
-    def __init__(self, resposta: bytes) -> None:
-        self.resposta = resposta
+    def __init__(self, *respostas: bytes) -> None:
+        # Uma resposta por chamada, na ordem: o retorno é conferido contra o serviço chamado.
+        self.respostas = respostas
         self.corpos: list[bytes] = []
 
     async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
         self.corpos.append(corpo)
-        return self.resposta
+        return self.respostas[len(self.corpos) - 1]
 
 
 def _dados_msg(corpo: bytes, ns_servico: str, elemento: str) -> etree._Element:
@@ -91,7 +92,7 @@ class TestRecepcaoCompactada:
         xml = b'<CTe xmlns="http://www.portalfiscal.inf.br/cte"><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"/></CTe>'
         transporte = _TransporteFalso(_resposta(NS_CTE, "retCTe"))
         resposta = await cte_tx.enviar(transporte, url="https://exemplo/cte", cte_assinado=xml)
-        dados = _dados_msg(transporte.corpos[0], cte_tx.NS_SERVICO, "cteDadosMsg")
+        dados = _dados_msg(transporte.corpos[0], cte_tx.SERVICO.ns_servico, "cteDadosMsg")
         assert _descompactado(dados) == xml
         assert etree.QName(resposta.elemento).localname == "retCTe"
 
@@ -99,7 +100,7 @@ class TestRecepcaoCompactada:
         xml = b'<MDFe xmlns="http://www.portalfiscal.inf.br/mdfe"><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"/></MDFe>'
         transporte = _TransporteFalso(_resposta(NS_MDFE, "retMDFe"))
         resposta = await mdfe_tx.enviar(transporte, url="https://exemplo/mdfe", mdfe_assinado=xml)
-        dados = _dados_msg(transporte.corpos[0], mdfe_tx.NS_SERVICO, "mdfeDadosMsg")
+        dados = _dados_msg(transporte.corpos[0], mdfe_tx.SERVICO.ns_servico, "mdfeDadosMsg")
         assert _descompactado(dados) == xml
         assert etree.QName(resposta.elemento).localname == "retMDFe"
 
@@ -117,7 +118,11 @@ class TestDemaisServicosSemCompactacao:
         from app.cte import consulta, consulta_situacao, evento
         from app.nfe.transporte import ClienteSefaz
 
-        transporte = _TransporteFalso(_resposta(NS_CTE, "retConsStatServCte"))
+        transporte = _TransporteFalso(
+            _resposta(NS_CTE, "retConsStatServCTe"),
+            _resposta(NS_CTE, "retConsSitCTe"),
+            _resposta(NS_CTE, "retEventoCTe"),
+        )
         sefaz = ClienteSefaz(transporte)
         await consulta.consultar_status(sefaz, url="https://exemplo/st", cuf="52")
         await consulta_situacao.consultar_situacao(sefaz, url="https://exemplo/sit", chave=CHAVE)
@@ -127,15 +132,19 @@ class TestDemaisServicosSemCompactacao:
             evento_assinado=b'<eventoCTe xmlns="http://www.portalfiscal.inf.br/cte"><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"/></eventoCTe>',
         )
         status, situacao, ev = transporte.corpos
-        self._xml_puro(status, consulta.NS_SERVICO, "cteDadosMsg", "consStatServCTe")
-        self._xml_puro(situacao, consulta_situacao.NS_SERVICO, "cteDadosMsg", "consSitCTe")
-        self._xml_puro(ev, evento.NS_SERVICO, "cteDadosMsg", "eventoCTe")
+        self._xml_puro(status, consulta.SERVICO.ns_servico, "cteDadosMsg", "consStatServCTe")
+        self._xml_puro(situacao, consulta_situacao.SERVICO.ns_servico, "cteDadosMsg", "consSitCTe")
+        self._xml_puro(ev, evento.SERVICO.ns_servico, "cteDadosMsg", "eventoCTe")
 
     async def test_mdfe_consulta_status_e_evento(self) -> None:
         from app.mdfe import consulta, consulta_situacao, evento
         from app.nfe.transporte import ClienteSefaz
 
-        transporte = _TransporteFalso(_resposta(NS_MDFE, "retConsStatServMDFe"))
+        transporte = _TransporteFalso(
+            _resposta(NS_MDFE, "retConsStatServMDFe"),
+            _resposta(NS_MDFE, "retConsSitMDFe"),
+            _resposta(NS_MDFE, "retEventoMDFe"),
+        )
         sefaz = ClienteSefaz(transporte)
         await consulta.consultar_status(sefaz, url="https://exemplo/st")
         await consulta_situacao.consultar_situacao(
@@ -147,6 +156,8 @@ class TestDemaisServicosSemCompactacao:
             evento_assinado=b'<eventoMDFe xmlns="http://www.portalfiscal.inf.br/mdfe"><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"/></eventoMDFe>',
         )
         status, situacao, ev = transporte.corpos
-        self._xml_puro(status, consulta.NS_SERVICO, "mdfeDadosMsg", "consStatServMDFe")
-        self._xml_puro(situacao, consulta_situacao.NS_SERVICO, "mdfeDadosMsg", "consSitMDFe")
-        self._xml_puro(ev, evento.NS_SERVICO, "mdfeDadosMsg", "eventoMDFe")
+        self._xml_puro(status, consulta.SERVICO.ns_servico, "mdfeDadosMsg", "consStatServMDFe")
+        self._xml_puro(
+            situacao, consulta_situacao.SERVICO.ns_servico, "mdfeDadosMsg", "consSitMDFe"
+        )
+        self._xml_puro(ev, evento.SERVICO.ns_servico, "mdfeDadosMsg", "eventoMDFe")

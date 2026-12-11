@@ -25,9 +25,9 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import servicos_soap
 from app.core.idempotencia import travar
 from app.db.models.invoice import FiscalDocument, NfeEvento
-from app.nfe import acoes
 from app.nfe.evento import (
     TP_CANCELAMENTO,
     TP_CARTA_CORRECAO,
@@ -125,7 +125,17 @@ async def registrar(
     quando: datetime | None = None,
     tipo_documento: str = "nfe",
 ) -> ResultadoRegistro:
-    """Registra o evento no autorizador e persiste a prova."""
+    """Registra o evento no autorizador e persiste a prova.
+
+    O envelope sai do registro (`servicos_soap.NFE_RECEPCAO_EVENTO`). `ns_servico` só existe por compatibilidade
+    com quem ainda o informa (o contrato `/v2`): não muda o envelope, e um valor diferente do registro é recusado
+    antes de qualquer trabalho — dois lugares dizendo o namespace, só um valendo, é o defeito que o registro fecha.
+    """
+    if ns_servico is not None and ns_servico != servicos_soap.NFE_RECEPCAO_EVENTO.ns_servico:
+        raise ValueError(
+            f"namespace do serviço de evento diverge do registro: {ns_servico!r} "
+            f"(registro: {servicos_soap.NFE_RECEPCAO_EVENTO.ns_servico!r})"
+        )
     if tipo not in {TP_CANCELAMENTO, TP_CARTA_CORRECAO}:
         raise ValueError(f"tipo de evento não suportado: {tipo}")
 
@@ -179,10 +189,7 @@ async def registrar(
     resposta: RespostaSefaz = await cliente.chamar(
         url=url,
         xml_fiscal=envelope,
-        ns_servico=ns_servico,
-        elemento_dados="envEvento",
-        soap_action=acoes.ACAO_RECEPCAO_EVENTO,
-        soap_versao=acoes.SOAP_VERSAO,
+        servico=servicos_soap.NFE_RECEPCAO_EVENTO,
     )
     resultado = interpretar_retorno(resposta.elemento)
 

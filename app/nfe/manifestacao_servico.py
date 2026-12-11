@@ -20,10 +20,10 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import servicos_soap
 from app.core.fiscal import dh_emi
 from app.core.idempotencia import travar
 from app.db.models.invoice import NfeManifestacao
-from app.nfe import acoes
 from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
 from app.nfe.manifestacao import (
     DESCRICOES,
@@ -35,8 +35,6 @@ from app.nfe.manifestacao import (
 )
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
-
-NS_EVENTO = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4"
 
 
 class ManifestacaoRecusada(Exception):
@@ -109,10 +107,7 @@ async def manifestar(
     resposta = await ClienteSefaz(transporte).chamar(
         url=url,
         xml_fiscal=assinado,
-        ns_servico=NS_EVENTO,
-        elemento_dados="envEvento",
-        soap_action=acoes.ACAO_RECEPCAO_EVENTO,
-        soap_versao=acoes.SOAP_VERSAO,
+        servico=servicos_soap.NFE_RECEPCAO_EVENTO,
     )
     try:
         retorno = interpretar_retorno(resposta.elemento)
@@ -169,7 +164,6 @@ async def manifestacoes_da_chave(
 __all__ = [
     "CSTAT_JA_REGISTRADO",
     "CSTAT_SUCESSO",
-    "NS_EVENTO",
     "ManifestacaoRecusada",
     "ResultadoManifestacaoRegistrada",
     "manifestacoes_da_chave",

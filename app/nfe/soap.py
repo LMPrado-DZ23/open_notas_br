@@ -1,33 +1,48 @@
-"""Envelope SOAP 1.2 para os webservices da SEFAZ.
+"""Envelope SOAP dos webservices dos autorizadores (NF-e/NFC-e, CT-e, CT-e OS, MDF-e).
 
-Construir e desmontar o envelope **não** exige credenciamento — só a chamada exige. Isso
-permite ter a camada pronta e verificada contra os schemas oficiais antes de qualquer
-transmissão.
+Construir e desmontar o envelope **não** exige credenciamento — só a chamada exige. Isso permite ter a camada
+pronta e verificada contra as fontes antes de qualquer transmissão.
 
-O formato é o do `nfeDadosMsg`: o XML da NF-e (ou do lote, ou da consulta) vai **dentro**
-do `Body`, sem assinatura adicional — a assinatura já está no documento fiscal, e assinar
-o envelope seria assinatura dupla que a SEFAZ recusa.
+**Tudo vem do registro** (`app.core.servicos_soap`): versão SOAP, namespace do WSDL, elemento de dados
+(`nfeDadosMsg`/`cteDadosMsg`/`mdfeDadosMsg`), elemento de operação do serviço de dois níveis (DF-e), compactação
+da recepção e o formato do retorno. Este módulo não conhece nenhum namespace de serviço nem nome de elemento: quem
+chama passa a entrada do registro. Antes, cada chamada passava `ns_servico`/`elemento_dados` soltos — a emissão de
+NF-e ia com `ns_servico=None` (elemento de dados no namespace fiscal, que o SVRS recusa com cStat 242) e os eventos
+com o elemento de dados `envEvento` em vez de `nfeDadosMsg`.
 
-**Nada de URL aqui.** Endpoint vem da tabela `webservices_sefaz` (R3), e este módulo não
-conhece nenhum.
+O XML fiscal vai **dentro** do elemento de dados, sem assinatura adicional — a assinatura já está no documento
+fiscal, e assinar o envelope seria assinatura dupla que a SEFAZ recusa. Nenhum serviço do registro leva
+`Header` (fontes em `app.core.servicos_soap`).
+
+**Nada de URL aqui.** Endpoint vem da tabela `webservices_sefaz` (R3).
 """
 
 from __future__ import annotations
 
+import base64
+import gzip
+
 from lxml import etree
 
-NS_SOAP12 = "http://www.w3.org/2003/05/soap-envelope"
-#: SOAP 1.1 — exigido por endpoints `.asmx` do SVRS/SEFAZ-SP. Medido: com 1.2 o SVRS
-#: responde 215 "Falha no schema XML"; com 1.1 aceita e devolve o retorno fiscal.
-NS_SOAP11 = "http://schemas.xmlsoap.org/soap/envelope/"
-NS_NFE = "http://www.portalfiscal.inf.br/nfe"
+from app.core.servicos_soap import ServicoSoap
 
-#: Nome do elemento que carrega o XML fiscal no corpo. É fixo no leiaute.
-ELEMENTO_DADOS = "nfeDadosMsg"
+NS_SOAP12 = "http://www.w3.org/2003/05/soap-envelope"
+#: SOAP 1.1 — os `.asmx` publicam os dois bindings; nenhum serviço do registro usa 1.1 hoje, mas a resposta de um
+#: servidor 1.1 continua legível (`desenvelopar` e `extrair_falha` procuram nos dois).
+NS_SOAP11 = "http://schemas.xmlsoap.org/soap/envelope/"
 
 
 class ErroSOAP(Exception):
     """Envelope malformado ou resposta sem corpo reconhecível."""
+
+
+class RetornoForaDoServico(ErroSOAP):
+    """O `Body` respondeu, mas não no formato do serviço chamado (elemento ou namespace errado).
+
+    Nunca é sucesso: o retorno não prova nada sobre o documento enviado. Quem chama trata como resposta inesperada
+    (o `ClienteSefaz` a converte em `ErroTransporte`), o que numa autorização deixa o documento sem confirmação, à
+    espera da reconciliação — nunca autorizado nem rejeitado por um retorno que não é do serviço.
+    """
 
 
 def _ler_resposta(resposta: bytes) -> etree._Element:
@@ -49,86 +64,82 @@ def _ler_resposta(resposta: bytes) -> etree._Element:
         raise ErroSOAP(f"resposta não é XML: {exc}") from exc
 
 
-def envelopar(
-    xml_fiscal: bytes,
-    *,
-    versao: str = "4.00",
-    ns_servico: str | None = None,
-    soap_versao: str = "1.2",
-    elemento_dados: str | None = None,
-    elemento_servico: str | None = None,
-) -> bytes:
-    """Embrulha o XML fiscal num envelope SOAP 1.1 ou 1.2.
+def compactar(xml: bytes) -> str:
+    """GZip + Base64. `mtime=0` deixa o resultado reprodutível (mesmo XML, mesma mensagem)."""
+    return base64.b64encode(gzip.compress(xml, mtime=0)).decode("ascii")
 
-    O `versao` fica no documento fiscal, não no envelope: o envelope SOAP 1.2 não tem
-    atributo de versão de leiaute.
 
-    `elemento_servico` existe para o serviço de **dois níveis**: o `NFeDistribuicaoDFe` espera
-    `nfeDistDFeInteresse` *contendo* `nfeDadosMsg` (não `nfeDadosMsg` direto no `Body`). A estrutura vem de duas
-    implementações independentes (NFePHP e Zeus DFe.NET) que concordam entre si — ver
-    `docs/INVESTIGACAO-WSDL-DFE.md`; não é chute.
+def envelopar(xml_fiscal: bytes, servico: ServicoSoap) -> bytes:
+    """Embrulha o XML fiscal no envelope do serviço, exatamente como a entrada do registro declara.
+
+    O elemento de dados (e o de operação, no DF-e) leva o namespace do WSDL como namespace **padrão**
+    (`<nfeDadosMsg xmlns="...">`), a forma dos exemplos dos MOC (NF-e 7.0 §4.2.2, CT-e 4.00 e MDF-e 3.00b §3.4.1).
+    O XML fiscal entra como filho, com o seu próprio namespace padrão: se o envelope declarasse um prefixo `nfe`,
+    o lxml serializaria `<nfe:consStatServ>` e o SVRS recusaria com 215 (medido). Na recepção compactada o
+    documento vai como **texto** (GZip + Base64) do elemento de dados.
     """
     try:
         dados = etree.fromstring(xml_fiscal)
     except etree.XMLSyntaxError as exc:
         raise ErroSOAP(f"XML fiscal inválido: {exc}") from exc
 
-    ns_soap, prefixo = (NS_SOAP11, "soap") if soap_versao == "1.1" else (NS_SOAP12, "soap12")
-    # Sem declarar o prefixo `nfe` no envelope: se ele existe, o lxml serializa o XML
-    # fiscal como `<nfe:consStatServ>` em vez de namespace padrão, e o SVRS recusa com
-    # 215 "Falha no schema XML". Medido: sem o prefixo, o mesmo pedido passa.
-    envelope = etree.Element(f"{{{ns_soap}}}Envelope", nsmap={prefixo: ns_soap})
-    corpo = etree.SubElement(envelope, f"{{{ns_soap}}}Body")
-    # O wrapper vive no namespace **do serviço** (`.../wsdl/NFeStatusServico4`), não no fiscal.
-    # Medido: GO aceita o namespace fiscal, SVRS responde 242 "Mensagem SOAP inválida".
-    # O nome do wrapper é do WSDL do serviço, não do leiaute: NF-e usa `nfeDadosMsg` e CT-e usa
-    # `cteDadosMsg`. Medido: com o nome de NF-e no serviço de CT-e, a SEFAZ responde 243
-    # "XML Mal Formado"; com o nome certo, 107 "Serviço em Operação".
-    alvo = corpo
-    if elemento_servico:
-        # Namespace **padrão** no wrapper externo, como no envelope de referência do NFePHP: com prefixo `ns0` a
-        # estrutura é equivalente, mas o serviço do AN é antigo (ASMX) e o formato sem prefixo é o documentado.
-        ns = ns_servico or NS_NFE
-        alvo = etree.SubElement(corpo, f"{{{ns}}}{elemento_servico}", nsmap={None: ns})
-    dados_msg = etree.SubElement(
-        alvo, f"{{{ns_servico or NS_NFE}}}{elemento_dados or ELEMENTO_DADOS}"
+    ns_soap, prefixo = (
+        (NS_SOAP11, "soap") if servico.soap_versao == "1.1" else (NS_SOAP12, "soap12")
     )
-    dados_msg.append(dados)
+    envelope = etree.Element(f"{{{ns_soap}}}Envelope", nsmap={prefixo: ns_soap})
+    alvo = etree.SubElement(envelope, f"{{{ns_soap}}}Body")
+    ns = servico.ns_servico
+    if servico.elemento_operacao:
+        alvo = etree.SubElement(alvo, f"{{{ns}}}{servico.elemento_operacao}", nsmap={None: ns})
+    dados_msg = etree.SubElement(alvo, f"{{{ns}}}{servico.elemento_dados}", nsmap={None: ns})
+    if servico.compactado:
+        dados_msg.text = compactar(xml_fiscal)
+    else:
+        dados_msg.append(dados)
 
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(envelope)
 
 
-def desenvelopar(resposta: bytes) -> etree._Element:
-    """Extrai o primeiro elemento do `Body`.
+def _descer(elemento: etree._Element, caminho: tuple[str, ...], ns: str) -> etree._Element | None:
+    """Segue `caminho` (nomes locais no namespace do serviço) e devolve o primeiro filho do último, se houver."""
+    atual: etree._Element | None = elemento
+    for nome in caminho:
+        if atual is None or atual.tag != f"{{{ns}}}{nome}":
+            return None
+        atual = next(iter(atual.iterchildren(tag=etree.Element)), None)
+    return atual
 
-    Devolve o elemento fiscal cru (`retConsStatServ`, `retEnviNFe`, `retConsReciNFe`...).
-    A validação contra o schema do serviço é responsabilidade de quem chamou, porque o
-    schema depende de qual operação foi feita.
+
+def desenvelopar(resposta: bytes, servico: ServicoSoap) -> etree._Element:
+    """Extrai a raiz fiscal do retorno, conferindo o formato do serviço chamado.
+
+    Aceita a raiz fiscal (`servico.retorno_fiscal`, do XSD) direto no `Body` ou dentro de um dos caminhos de
+    elementos de retorno do registro (`nfeResultMsg`, `cteStatusServicoCTResult`, a dupla do DF-e...), sempre no
+    namespace **do serviço**. Qualquer outra coisa — elemento de retorno em outro namespace, raiz fiscal de outro
+    serviço ou de outro documento — é `RetornoForaDoServico`, nunca sucesso. A raiz direta no `Body` é tolerância
+    declarada (não muda o que se lê: a raiz fiscal continua conferida), não formato de fonte.
     """
     raiz = _ler_resposta(resposta)
 
-    # A resposta pode vir em SOAP 1.2 (GO, endpoints `.svc`) ou 1.1 (SVRS/SEFAZ-SP, `.asmx`).
-    # Procurar só em 1.2 fazia a resposta do SVRS falhar com "não é XML".
+    # A resposta pode vir em SOAP 1.2 ou 1.1 (os `.asmx` publicam os dois bindings).
     corpo = raiz.find(f".//{{{NS_SOAP12}}}Body")
     if corpo is None:
         corpo = raiz.find(f".//{{{NS_SOAP11}}}Body")
-    if corpo is None or len(corpo) == 0:
+    filhos = [] if corpo is None else list(corpo.iterchildren(tag=etree.Element))
+    if not filhos:
         # Também acontece quando a SEFAZ devolve um HTML de erro de gateway.
         raise ErroSOAP("resposta sem Body SOAP com conteúdo")
 
-    elemento = corpo[0]
-
-    # Os WSDLs da NF-e embrulham o retorno em `nfeResultMsg`; o leiaute começa no filho.
-    # Descoberto com resposta REAL da SEFAZ-GO: sem este salto, `ler()` recusava com
-    # "elemento não é retorno da SEFAZ: nfeResultMsg" e o ciclo de autorização quebrava contra
-    # o autorizador de verdade — os fixtures feitos em casa não tinham o embrulho.
-    # NF-e embrulha em `nfeResultMsg`; CT-e embrulha em `cteStatusServicoCTResult`.
-    # Ambos precisam ser saltados: o leiaute começa no filho.
-    local = etree.QName(elemento).localname
-    if (local.endswith("ResultMsg") or local.endswith("Result")) and len(elemento) > 0:
-        elemento = elemento[0]
-
-    return elemento
+    elemento = filhos[0]
+    for caminho in ((), *servico.retornos_envelope):
+        fiscal = elemento if not caminho else _descer(elemento, caminho, servico.ns_servico)
+        if fiscal is not None and fiscal.tag == servico.retorno_fiscal:
+            return fiscal
+    raise RetornoForaDoServico(
+        f"retorno fora do formato do serviço {servico.nome}: {elemento.tag} "
+        f"(esperado {servico.retorno_fiscal}, direto no Body ou em "
+        f"{' ou '.join('/'.join(c) for c in servico.retornos_envelope)} de {servico.ns_servico})"
+    )
 
 
 def extrair_falha(resposta: bytes) -> dict[str, str] | None:

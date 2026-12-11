@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from app.core import servicos_soap
 from app.nfe.base import Destinatario, Emitente, Item, NotaFiscal
 from app.nfe.gerador import gerar_nfe
 from app.nfe.soap import NS_SOAP12, ErroSOAP, desenvelopar, envelopar, extrair_falha
@@ -64,23 +65,27 @@ def nota_xml() -> bytes:
 
 class TestEnvelopar:
     def test_tem_envelope_e_body(self) -> None:
-        envelope = envelopar(nota_xml())
+        envelope = envelopar(nota_xml(), servicos_soap.NFE_AUTORIZACAO)
         raiz = etree.fromstring(envelope)
         assert etree.QName(raiz).namespace == NS_SOAP12
         assert raiz.find(f".//{{{NS_SOAP12}}}Body") is not None
 
     def test_xml_fiscal_vai_dentro_de_nfe_dados_msg(self) -> None:
-        raiz = etree.fromstring(envelopar(nota_xml()))
-        dados = raiz.find(f".//{{{NS_NFE}}}nfeDadosMsg")
+        raiz = etree.fromstring(envelopar(nota_xml(), servicos_soap.NFE_AUTORIZACAO))
+        # O elemento de dados vive no namespace do WSDL do serviço, nunca no fiscal (o SVRS recusa com 242).
+        dados = raiz.find(f".//{{{servicos_soap.NFE_AUTORIZACAO.ns_servico}}}nfeDadosMsg")
+        assert raiz.find(f".//{{{NS_NFE}}}nfeDadosMsg") is None
         assert dados is not None
         assert etree.QName(dados[0]).localname == "NFe"
 
     def test_declaracao_em_utf8(self) -> None:
-        assert envelopar(nota_xml()).startswith(b'<?xml version="1.0" encoding="UTF-8"?>')
+        assert envelopar(nota_xml(), servicos_soap.NFE_AUTORIZACAO).startswith(
+            b'<?xml version="1.0" encoding="UTF-8"?>'
+        )
 
     def test_xml_invalido_levanta(self) -> None:
         with pytest.raises(ErroSOAP, match="inválido"):
-            envelopar(b"<nao-fechado>")
+            envelopar(b"<nao-fechado>", servicos_soap.NFE_AUTORIZACAO)
 
 
 class TestDesenvelopar:
@@ -91,12 +96,15 @@ class TestDesenvelopar:
             b'<retConsStatServ xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">'
             b"<cStat>107</cStat></retConsStatServ></soap12:Body></soap12:Envelope>"
         )
-        corpo = desenvelopar(resposta)
+        corpo = desenvelopar(resposta, servicos_soap.NFE_STATUS)
         assert etree.QName(corpo).localname == "retConsStatServ"
 
     def test_sem_body_levanta(self) -> None:
         with pytest.raises(ErroSOAP, match="sem Body"):
-            desenvelopar(b'<Envelope xmlns="http://www.w3.org/2003/05/soap-envelope"/>')
+            desenvelopar(
+                b'<Envelope xmlns="http://www.w3.org/2003/05/soap-envelope"/>',
+                servicos_soap.NFE_STATUS,
+            )
 
     def test_body_vazio_levanta(self) -> None:
         resposta = (
@@ -104,12 +112,12 @@ class TestDesenvelopar:
             b"<soap12:Body/></soap12:Envelope>"
         )
         with pytest.raises(ErroSOAP):
-            desenvelopar(resposta)
+            desenvelopar(resposta, servicos_soap.NFE_STATUS)
 
     def test_html_de_gateway_levanta(self) -> None:
         # Proxy no caminho devolve HTML, não SOAP: precisa falhar com mensagem clara.
         with pytest.raises(ErroSOAP):
-            desenvelopar(b"<html><body>502 Bad Gateway</body></html>")
+            desenvelopar(b"<html><body>502 Bad Gateway</body></html>", servicos_soap.NFE_STATUS)
 
 
 class TestFault:

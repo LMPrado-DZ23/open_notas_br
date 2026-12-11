@@ -16,12 +16,9 @@ import pytest
 from app.certificates.cofre import CertificadoA1
 from app.core.schemas import raiz_schemas
 from app.cte.evento import (
-    ACAO,
     DESC_CANCELAMENTO,
     DESC_CCE,
-    ELEMENTO_DADOS,
-    NS_SERVICO,
-    SOAP_VERSAO,
+    SERVICO,
     TIPO_CANCELAMENTO,
     TIPO_CARTA_CORRECAO,
     X_COND_USO,
@@ -62,13 +59,13 @@ def texto_do_xsd(arquivo: str, elemento: str) -> list[str]:
 
 class TestParametrosDoServico:
     def test_soap_e_12(self) -> None:
-        assert SOAP_VERSAO == "1.2"
+        assert SERVICO.soap_versao == "1.2"
 
     def test_wrapper_e_cte_dados_msg(self) -> None:
-        assert ELEMENTO_DADOS == "cteDadosMsg"
+        assert SERVICO.elemento_dados == "cteDadosMsg"
 
     def test_acao_e_do_evento(self) -> None:
-        assert f"{NS_SERVICO}/cteRecepcaoEvento" == ACAO
+        assert f"{SERVICO.ns_servico}/cteRecepcaoEvento" == SERVICO.acao
 
 
 class TestTextosOficiais:

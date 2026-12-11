@@ -25,6 +25,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import servicos_soap
 from app.nfe import dfe_repositorio
 from app.nfe.dfe import (
     CSTAT_CONSUMO_INDEVIDO,
@@ -36,12 +37,8 @@ from app.nfe.dfe import (
 )
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 
-NS_SERVICO = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribuicaoDFe"
-OPERACAO = "nfeDistDFeInteresse"
-#: `soapAction` do serviço, no formato que o ASMX do AN espera.
-SOAP_ACTION = f"{NS_SERVICO}/{OPERACAO}"
-#: SOAP 1.2, como nas duas implementações de referência (tabela acima).
-SOAP_VERSAO = "1.2"
+#: Envelope de dois níveis, action e retorno: entrada do registro único (`app.core.servicos_soap`).
+SERVICO = servicos_soap.NFE_DISTRIBUICAO_DFE
 
 
 class ConsultaDFeInvalida(ValueError):
@@ -105,11 +102,7 @@ async def consultar(
     resposta: RespostaSefaz = await ClienteSefaz(transporte).chamar(
         url=url,
         xml_fiscal=xml,
-        ns_servico=NS_SERVICO,
-        elemento_dados="nfeDadosMsg",
-        elemento_servico=OPERACAO,
-        soap_action=SOAP_ACTION,
-        soap_versao=SOAP_VERSAO,
+        servico=SERVICO,
     )
     resultado = interpretar_retorno(resposta.elemento)
 
@@ -131,9 +124,7 @@ async def consultar(
 
 
 __all__ = [
-    "NS_SERVICO",
-    "OPERACAO",
-    "SOAP_ACTION",
+    "SERVICO",
     "ConsultaDFeInvalida",
     "PedidoDFe",
     "ResumoConsulta",
