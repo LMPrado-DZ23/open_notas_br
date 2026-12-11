@@ -1,7 +1,5 @@
 """Migration 0023: identidade e RBAC (`usuarios`, `papeis`, `papel_permissoes`, `usuario_papeis`, `credenciais_servico`).
 
-Revisão reservada em `docs/MIGRATIONS-RESERVA.md` antes de começar (E4).
-
 Escopo (ADR-015): o motor não guarda senha nem fator MFA — guarda a identidade provada pelo provedor, o vínculo de
 papéis **com escopo** (tenant/empresa/estabelecimento) e credencial de serviço com hash.
 

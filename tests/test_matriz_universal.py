@@ -125,7 +125,7 @@ def test_mapeamento_completo_rejeita_codigo_municipal_inexistente() -> None:
         "NFS-e municipal por padrão",
         matriz.CAPACIDADES_UNIVERSAIS[0],
         matriz.Implementacao.NOT_STARTED,
-        fonte="docs/MASTER_MISSION_V7.md",
+        fonte="docs/ESCOPO.md",
         escopo=matriz.Escopo(
             identidade="emitente cadastrado",
             uf="GO",
@@ -149,7 +149,7 @@ def test_mapeamento_documental_completo_exige_identidade() -> None:
         "NF-e (55)",
         "geração",
         matriz.Implementacao.NOT_STARTED,
-        fonte="docs/MASTER_MISSION_V7.md",
+        fonte="docs/ESCOPO.md",
         escopo=matriz.Escopo(
             uf="GO",
             ambiente="produção restrita",
@@ -171,7 +171,7 @@ def test_mapeamento_completo_rejeita_agregados_em_texto_livre(ambiente: str) -> 
         "NF-e (55)",
         "geração",
         matriz.Implementacao.NOT_STARTED,
-        fonte="docs/MASTER_MISSION_V7.md",
+        fonte="docs/ESCOPO.md",
         escopo=matriz.Escopo(
             identidade="CNPJ emitente configurado",
             uf="GO",
@@ -193,7 +193,7 @@ def test_mapeamento_backend_recusa_requisito_desconhecido() -> None:
         "Capacidades de backend (V7 §10)",
         "requisito inventado",
         matriz.Implementacao.NOT_STARTED,
-        fonte="docs/MASTER_MISSION_V7.md",
+        fonte="docs/ESCOPO.md",
         escopo=matriz.Escopo(requisito="V7 §10.99"),
         mapeamento_escopo=matriz.MapeamentoEscopo.COMPLETO,
     )
@@ -209,7 +209,7 @@ def test_mapeamento_1010_exige_documento_fiscal_discriminado() -> None:
         "Capacidades de backend (V7 §10)",
         "infRespTec e CSRT por UF em cofre (V7 §10.10)",
         matriz.Implementacao.NOT_STARTED,
-        fonte="docs/MASTER_MISSION_V7.md",
+        fonte="docs/ESCOPO.md",
         escopo=matriz.Escopo(uf="GO", identidade="emitente configurado", requisito="V7 §10.10"),
         mapeamento_escopo=matriz.MapeamentoEscopo.COMPLETO,
     )
@@ -222,7 +222,7 @@ def test_mapeamento_1010_recusa_documento_fiscal_desconhecido() -> None:
         "Capacidades de backend (V7 §10)",
         "infRespTec e CSRT por UF em cofre (V7 §10.10)",
         matriz.Implementacao.NOT_STARTED,
-        fonte="docs/MASTER_MISSION_V7.md",
+        fonte="docs/ESCOPO.md",
         escopo=matriz.Escopo(
             uf="GO",
             identidade="emitente configurado",
@@ -334,7 +334,7 @@ def test_progresso_publica_numerador_e_denominador_mesmo_com_recorte_pendente(
                 "x",
                 "na",
                 matriz.Implementacao.NOT_APPLICABLE,
-                fonte="docs/MASTER_MISSION_V7.md",
+                fonte="docs/ESCOPO.md",
             ),
         ),
     )
@@ -356,14 +356,14 @@ def test_progresso_tira_na_com_fonte_do_denominador(
                 matriz.Implementacao.IMPLEMENTED,
                 matriz.Validacao.TESTED_INTEGRATION,
                 evidencia="tests/test_matriz_universal.py",
-                fonte="docs/MASTER_MISSION_V7.md",
+                fonte="docs/ESCOPO.md",
                 mapeamento_escopo=matriz.MapeamentoEscopo.COMPLETO,
             ),
             matriz._c(
                 "x",
                 "na",
                 matriz.Implementacao.NOT_APPLICABLE,
-                fonte="docs/MASTER_MISSION_V7.md",
+                fonte="docs/ESCOPO.md",
                 mapeamento_escopo=matriz.MapeamentoEscopo.COMPLETO,
             ),
         ),
@@ -378,7 +378,7 @@ def test_progresso_nao_conta_mapeamento_completo_sem_validacao_semantica(
         "NFS-e municipal por padrão",
         matriz.CAPACIDADES_UNIVERSAIS[0],
         matriz.Implementacao.NOT_STARTED,
-        fonte="docs/MASTER_MISSION_V7.md",
+        fonte="docs/ESCOPO.md",
         escopo=matriz.Escopo(
             identidade="emitente cadastrado",
             uf="GO",
@@ -405,7 +405,7 @@ def test_progresso_v7_recusa_denominador_vazio(monkeypatch: pytest.MonkeyPatch) 
                 "x",
                 "na",
                 matriz.Implementacao.NOT_APPLICABLE,
-                fonte="docs/MASTER_MISSION_V7.md",
+                fonte="docs/ESCOPO.md",
                 mapeamento_escopo=matriz.MapeamentoEscopo.COMPLETO,
             ),
         ),
@@ -508,7 +508,7 @@ def test_celula_nova_vira_na_so_com_fonte(monkeypatch: pytest.MonkeyPatch) -> No
     com_fonte = replace(
         _inicial_cte_os(),
         implementacao=matriz.Implementacao.NOT_APPLICABLE,
-        fonte="docs/MASTER_MISSION_V7.md",
+        fonte="docs/ESCOPO.md",
     )
     monkeypatch.setattr(matriz, "_CELULAS_CTE_OS", (com_fonte, *_demais_cte_os()))
     assert not any("NOT_STARTED/NONE/NONE" in erro for erro in matriz.validar())
