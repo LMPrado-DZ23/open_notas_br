@@ -48,6 +48,7 @@ def dados(**extra) -> DadosCTe:
         "data_emissao": datetime(2026, 11, 26, 12, 0),
         "rntrc": "12345678",
         "chaves_documentos": ("52" + "1" * 42,),
+        "ambiente": "2",
     }
     base.update(extra)
     return DadosCTe(**base)
@@ -157,3 +158,39 @@ class TestValidacaoIndependente:
             from app.cte import validar
 
             validar(xml)
+
+
+class TestAmbiente:
+    """`tpAmb` é entrada obrigatória: o mesmo valor vai no `ide` e no QR Code, e nada sai fixo."""
+
+    @pytest.mark.parametrize("ambiente", ["1", "2"])
+    def test_ide_e_qrcode_saem_do_ambiente_informado(self, certificado, ambiente) -> None:
+        raiz = etree.fromstring(gerar_assinado(dados(ambiente=ambiente), certificado))
+        assert raiz.findtext(f"{{{NS}}}infCte/{{{NS}}}ide/{{{NS}}}tpAmb") == ambiente
+        qr = raiz.findtext(f"{{{NS}}}infCTeSupl/{{{NS}}}qrCodCTe")
+        assert qr is not None and qr.endswith(f"&tpAmb={ambiente}")
+
+    def test_ambiente_e_obrigatorio(self) -> None:
+        base = dados()
+        campos = {nome: getattr(base, nome) for nome in DadosCTe.__dataclass_fields__}
+        del campos["ambiente"]
+        with pytest.raises(TypeError, match="ambiente"):
+            DadosCTe(**campos)
+
+    @pytest.mark.parametrize("ambiente", ["", "0", "3", "producao", "homologacao", " 1", None, 1])
+    def test_ambiente_invalido_recusa_antes_de_montar_e_de_assinar(
+        self, certificado, monkeypatch, ambiente
+    ) -> None:
+        from app.nfe import assinatura
+
+        def nao_assina(*_args, **_kwargs):
+            raise AssertionError("assinou um CT-e com ambiente inválido")
+
+        monkeypatch.setattr(assinatura, "assinar_nfe", nao_assina)
+        with pytest.raises(ValueError, match="ambiente do CT-e precisa ser '1' ou '2'"):
+            gerar_assinado(dados(ambiente=ambiente), certificado)
+
+    def test_ambiente_invalido_vence_os_demais_erros(self) -> None:
+        """A recusa de ambiente vem primeiro: nenhum elemento é montado com valor fora do domínio."""
+        with pytest.raises(ValueError, match="ambiente do CT-e"):
+            gerar(dados(ambiente="9", chave="123"))

@@ -15,6 +15,8 @@ from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 from app.nfe import inutilizacao_servico
 
+from tests.trava_controlada import ate, controlar_trava
+
 PARAMS = dict(
     cuf="35",
     ano="26",
@@ -39,7 +41,9 @@ async def tenant_inut(sessao_db) -> Tenant:
     return tenant
 
 
-def _dubles(monkeypatch, chamadas: list[str], atraso: float) -> None:
+def _dubles(
+    monkeypatch, chamadas: list[str], na_rede: asyncio.Event, liberar: asyncio.Event
+) -> None:
     monkeypatch.setattr(inutilizacao_servico, "montar_inut_nfe", lambda pedido: b"<inutNFe/>")
     monkeypatch.setattr(inutilizacao_servico, "assinar_inutilizacao", lambda xml, cert: b"<inut/>")
     monkeypatch.setattr(inutilizacao_servico, "validar_inut_nfe", lambda *a, **k: None)
@@ -56,8 +60,10 @@ def _dubles(monkeypatch, chamadas: list[str], atraso: float) -> None:
 
     async def chamar(self, **kwargs):
         chamadas.append("sefaz")
-        if atraso and len(chamadas) == 1:
-            await asyncio.sleep(atraso)
+        if len(chamadas) == 1:
+            # A primeira segura a trava "na rede" até o teste ver a segunda esperando.
+            na_rede.set()
+            await liberar.wait()
         return SimpleNamespace(elemento=b"<ret/>")
 
     monkeypatch.setattr(inutilizacao_servico.ClienteSefaz, "chamar", chamar)
@@ -65,7 +71,10 @@ def _dubles(monkeypatch, chamadas: list[str], atraso: float) -> None:
 
 async def test_duas_inutilizacoes_simultaneas(tenant_inut, monkeypatch) -> None:
     chamadas: list[str] = []
-    _dubles(monkeypatch, chamadas, atraso=0.4)
+    na_rede, liberar = asyncio.Event(), asyncio.Event()
+    _dubles(monkeypatch, chamadas, na_rede, liberar)
+    # Sem relógio: a segunda espera a trava sem prazo, e a ordem é imposta por eventos, não por sleep.
+    trava = controlar_trava(monkeypatch)
     fabrica = obter_sessionmaker()
 
     async def executar(sessao) -> str:
@@ -86,8 +95,10 @@ async def test_duas_inutilizacoes_simultaneas(tenant_inut, monkeypatch) -> None:
 
     async with fabrica() as a, fabrica() as b:
         tarefa_a = asyncio.create_task(executar(a))
-        await asyncio.sleep(0.1)
+        await ate(na_rede, tarefa_a)
         tarefa_b = asyncio.create_task(executar(b))
+        await trava.ate_ficar_ocupada(tarefa_b)
+        liberar.set()
         resultados = [await tarefa_a, await tarefa_b]
 
     # A segunda não deve retransmitir: espera a trava, encontra a faixa e responde 409.

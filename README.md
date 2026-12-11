@@ -365,6 +365,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `SIMPLES_SEM_TABELA_VIGENTE` | 422 | prévia do Simples para competência fora de [2018-01, 2027-01) |
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | contrato v2 (`/v2`): o tenant não tem produção habilitada para este modelo |
 | `AUTORIZADOR_TIMEOUT` | 504 | contrato v2 (`/v2`): o pedido saiu e o autorizador não respondeu: o documento pode ter sido processado |
+| `LOTE_DFE_INCONSISTENTE` | 422 | distribuição DF-e da NF-e: o lote devolvido deixaria mais NSUs faltando do que um lote comporta (50, NT 2014.002 §3.5); nada do lote é gravado — `retryable: false`, o mesmo pedido devolve o mesmo lote; respeitar o intervalo mínimo |
 | `DISTRIBUICAO_EM_ESPERA` | 429 | distribuição DF-e do MDF-e: o autorizador mandou esperar (uma hora sem documentos novos, NT MDF-e 2015.002 §3.5; consumo indevido 678, §3.11) — `retryable: true`, repetir depois de `proxima_consulta_em` (no corpo) |
 | `CAPACIDADE_INDISPONIVEL` | 409 | contrato v2 (`/v2`): o modelo tem esta capacidade na fonte oficial, mas o serviço ainda não a faz |
 | `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | contrato v2 (`/v2`): as 8 primeiras posições do CNPJ do certificado diferem das do emitente (MOC 7.0, Anexo I, regra 213); também nas consultas do MDF-e (não encerrados e distribuição DF-e) com `cnpj` de outra base |

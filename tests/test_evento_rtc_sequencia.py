@@ -18,6 +18,7 @@ from app.db.models.tenant import Tenant
 from app.nfe import eventos_rtc_servico
 
 from tests.test_nfe_eventos_rtc import CHAVE
+from tests.trava_controlada import ate, controlar_trava
 
 TIPO = "112110"
 
@@ -92,6 +93,9 @@ async def test_dois_eventos_rtc_simultaneos_nao_colidem(tenant_rtc, monkeypatch)
 
     capturados: list[str] = []
     emissoes = {"n": 0}
+    na_rede, liberar = asyncio.Event(), asyncio.Event()
+    # Sem relógio: o segundo espera a trava sem prazo, e a ordem é imposta por eventos, não por sleep.
+    trava = controlar_trava(monkeypatch)
 
     def montar_env(eventos, *, id_lote):
         capturados.append(eventos[0].findtext(f"{{{NS}}}infEvento/{{{NS}}}nSeqEvento") or "")
@@ -114,7 +118,8 @@ async def test_dois_eventos_rtc_simultaneos_nao_colidem(tenant_rtc, monkeypatch)
     async def chamar(self, **kwargs):
         emissoes["n"] += 1
         if emissoes["n"] == 1:
-            await asyncio.sleep(0.4)
+            na_rede.set()
+            await liberar.wait()
         return SimpleNamespace(elemento=b"<ret/>")
 
     monkeypatch.setattr(eventos_rtc_servico.ClienteSefaz, "chamar", chamar)
@@ -145,8 +150,10 @@ async def test_dois_eventos_rtc_simultaneos_nao_colidem(tenant_rtc, monkeypatch)
 
     async with fabrica() as a, fabrica() as b:
         tarefa_a = asyncio.create_task(registrar(a))
-        await asyncio.sleep(0.1)
+        await ate(na_rede, tarefa_a)
         tarefa_b = asyncio.create_task(registrar(b))
+        await trava.ate_ficar_ocupada(tarefa_b)
+        liberar.set()
         resultados = [await tarefa_a, await tarefa_b]
 
     assert resultados == ["ok", "ok"], f"eventos RTC simultâneos: {resultados}"

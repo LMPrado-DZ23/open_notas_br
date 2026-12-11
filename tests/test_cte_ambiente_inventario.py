@@ -1,0 +1,115 @@
+"""Inventário: todo chamador do gerador do CT-e 57 informa o ambiente.
+
+`DadosCTe.ambiente` e `CTeIn.para_dominio(ambiente=...)` são obrigatórios. O tipo já recusa a omissão em tempo de
+execução; este teste varre o repositório (app, src, scripts, tests, examples, ops) para que um chamador novo sem o
+ambiente apareça aqui, e não num `TypeError` em produção.
+"""
+
+from __future__ import annotations
+
+import ast
+import dataclasses
+import inspect
+import pathlib
+
+import pytest
+from app.cte.gerador import DadosCTe
+from app.cte.schemas import CTeIn
+
+RAIZ = pathlib.Path(__file__).resolve().parent.parent
+PASTAS = ("app", "src", "scripts", "tests", "examples", "ops")
+
+#: `para_dominio()` sem argumento só é legítimo nos submodelos (parte, endereço, tomador...), que não têm
+#: ambiente. Cada entrada é (arquivo, receptor); um chamador novo sem ambiente tem de ser revisto aqui.
+SUBMODELOS_SEM_AMBIENTE = {
+    ("app/cte/schemas.py", "self.emitente"),
+    ("app/cte/schemas.py", "self.destinatario"),
+    ("app/cteos/schemas.py", "self.endereco"),
+    ("app/cteos/schemas.py", "self.veiculo"),
+    ("app/cteos/schemas.py", "self.fretamento"),
+    ("app/cteos/schemas.py", "self.emitente"),
+    ("app/cteos/schemas.py", "self.tomador"),
+    ("app/cteos/schemas.py", "self.inicio"),
+    ("app/cteos/schemas.py", "self.fim"),
+    ("app/cteos/schemas.py", "componente"),
+    ("app/cteos/schemas.py", "self.icms"),
+    ("app/cteos/schemas.py", "self.tributos_federais"),
+    ("app/cteos/schemas.py", "self.modal"),
+    ("app/cteos/schemas.py", "documento"),
+    ("app/mdfe/schemas.py", "self.emitente"),
+    ("app/mdfe/schemas.py", "m"),
+    ("app/mdfe/schemas.py", "d"),
+    ("tests/test_cteos_schemas.py", "tomador"),
+    # A prova negativa deste arquivo: omitir o ambiente tem de falhar.
+    ("tests/test_cte_ambiente_inventario.py", "CTeIn(**cte())"),
+}
+
+
+def _arquivos() -> list[pathlib.Path]:
+    return [
+        arquivo
+        for pasta in PASTAS
+        if (RAIZ / pasta).is_dir()
+        for arquivo in sorted((RAIZ / pasta).rglob("*.py"))
+    ]
+
+
+def _chamadas(nome: str) -> list[tuple[str, ast.Call]]:
+    encontradas = []
+    for arquivo in _arquivos():
+        arvore = ast.parse(arquivo.read_text(encoding="utf-8"))
+        relativo = arquivo.relative_to(RAIZ).as_posix()
+        for no in ast.walk(arvore):
+            if not isinstance(no, ast.Call):
+                continue
+            funcao = no.func
+            chamado = (
+                funcao.attr if isinstance(funcao, ast.Attribute) else getattr(funcao, "id", None)
+            )
+            if chamado == nome:
+                encontradas.append((relativo, no))
+    return encontradas
+
+
+def _informa_ambiente(chamada: ast.Call) -> bool:
+    return any(palavra.arg in {"ambiente", None} for palavra in chamada.keywords)
+
+
+def test_ambiente_e_obrigatorio_no_tipo() -> None:
+    campo = {f.name: f for f in dataclasses.fields(DadosCTe)}["ambiente"]
+    assert campo.default is dataclasses.MISSING
+    assert campo.default_factory is dataclasses.MISSING
+    parametro = inspect.signature(CTeIn.para_dominio).parameters["ambiente"]
+    assert parametro.default is inspect.Parameter.empty
+    assert parametro.kind is inspect.Parameter.KEYWORD_ONLY
+
+
+def test_todo_dadoscte_do_repositorio_informa_o_ambiente() -> None:
+    chamadas = _chamadas("DadosCTe")
+    assert chamadas, "a varredura não achou nenhuma construção de DadosCTe: o inventário quebrou"
+    sem_ambiente = [
+        f"{arquivo}:{chamada.lineno}"
+        for arquivo, chamada in chamadas
+        if not _informa_ambiente(chamada)
+    ]
+    assert sem_ambiente == []
+
+
+def test_todo_para_dominio_sem_ambiente_e_de_submodelo() -> None:
+    chamadas = _chamadas("para_dominio")
+    assert chamadas, "a varredura não achou nenhum para_dominio: o inventário quebrou"
+    novos = sorted(
+        f"{arquivo}:{chamada.lineno} {ast.unparse(chamada.func.value)}"  # type: ignore[attr-defined]
+        for arquivo, chamada in chamadas
+        if not chamada.args
+        and not _informa_ambiente(chamada)
+        and (arquivo, ast.unparse(chamada.func.value)) not in SUBMODELOS_SEM_AMBIENTE  # type: ignore[attr-defined]
+    )
+    assert novos == [], "para_dominio sem ambiente fora dos submodelos conhecidos"
+
+
+def test_omitir_o_ambiente_falha_alto() -> None:
+    from tests.test_transporte_schemas import cte
+
+    with pytest.raises(TypeError, match="ambiente"):
+        CTeIn(**cte()).para_dominio()  # type: ignore[call-arg]

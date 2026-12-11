@@ -253,6 +253,7 @@ export type CodigoErro =
   | "CONTINGENCIA_NAO_SUPORTADA"
   | "COTA_EXCEDIDA"
   | "DISTRIBUICAO_EM_ESPERA"
+  | "LOTE_DFE_INCONSISTENTE"
   | "DOCUMENTO_NAO_ENCONTRADO"
   | "DOCUMENTO_SEM_XML_AUTORIZADO"
   | "ESCOPO_INSUFICIENTE"
@@ -1266,6 +1267,8 @@ export class ClienteNotas {
     documentos_gravados: number;
     documentos_repetidos: number;
     lacunas: string[];
+    lacunas_total: number;
+    lacunas_truncadas: boolean;
     consumo_indevido: boolean;
     deve_continuar: boolean;
   }> {
@@ -1368,7 +1371,13 @@ export class ClienteNotas {
   /**
    * `GET /v1/nfe/dfe/controle` — último NSU e **lacunas** a fechar antes de confiar na lista.
    */
-  controleDfe(): Promise<{ ultimo_nsu: string; max_nsu: string; lacunas: string[] }> {
+  controleDfe(): Promise<{
+    ultimo_nsu: string;
+    max_nsu: string;
+    lacunas: string[];
+    lacunas_total: number;
+    lacunas_truncadas: boolean;
+  }> {
     return this.pedir("/v1/nfe/dfe/controle");
   }
 
