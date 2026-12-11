@@ -252,7 +252,7 @@ async def _fluxo(
     documento = FiscalDocument(
         tenant_id=tenant_id,
         tipo_documento=perfil.tipo,
-        ambiente="producao" if ambiente == AmbienteFiscal.PRODUCAO else "homologacao",
+        ambiente=ambiente,
         chave=chave_final,
         numero=str(numero),
         serie=str(serie),
@@ -332,7 +332,7 @@ async def _marcar_sem_confirmacao(
         FiscalDocument(
             tenant_id=tenant_id,
             tipo_documento=tipo,
-            ambiente="producao" if ambiente == AmbienteFiscal.PRODUCAO else "homologacao",
+            ambiente=ambiente,
             chave=chave,
             numero=str(numero) if numero is not None else None,
             serie=str(serie) if serie is not None else None,

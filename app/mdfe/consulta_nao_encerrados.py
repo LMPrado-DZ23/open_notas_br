@@ -87,7 +87,7 @@ def validar(xml: bytes, *, arquivo: str) -> None:
         )
 
 
-def montar_cons_nao_enc(*, cnpj: str, ambiente: str = "2") -> bytes:
+def montar_cons_nao_enc(*, cnpj: str, ambiente: str) -> bytes:
     """Monta o `consMDFeNaoEnc` (MOC §4.4.1) e valida no XSD antes de devolver."""
     if ambiente not in ("1", "2"):
         raise ErroConsultaNaoEncerrados(f"ambiente precisa ser '1' ou '2': {ambiente!r}")
@@ -100,9 +100,7 @@ def montar_cons_nao_enc(*, cnpj: str, ambiente: str = "2") -> bytes:
     return xml
 
 
-async def consultar(
-    sefaz: ClienteSefaz, *, url: str, cnpj: str, ambiente: str = "2"
-) -> RespostaSefaz:
+async def consultar(sefaz: ClienteSefaz, *, url: str, cnpj: str, ambiente: str) -> RespostaSefaz:
     """Envia a consulta; `url` vem do catálogo, nunca de literal aqui."""
     return await sefaz.chamar(
         url=url,

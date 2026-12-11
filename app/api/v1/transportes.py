@@ -43,8 +43,6 @@ router = APIRouter(prefix="/transportes", tags=["transporte"])
 
 #: O XML assinado é a resposta; o cliente decide se transmite.
 MEDIA_XML = "application/xml"
-#: `tpAmb` do MDF-e gerado aqui: a rota grava o documento como `AmbienteFiscal.HOMOLOGACAO`.
-TP_AMB_HOMOLOGACAO = "2"
 
 
 async def _identidade_documento(payload, *, tenant: Tenant, sessao: AsyncSession, modelo: int):
@@ -144,7 +142,8 @@ async def gerar_cte_assinado(
     payload = await _identidade_documento(
         payload, tenant=tenant, sessao=sessao, modelo=numeracao.MODELO_CTE
     )
-    # Geração local, sem transmissão: o documento sai e fica em homologação.
+    # Geração local, sem transmissão (a rota que transmite é `/cte/emitir`): o documento sai e fica em
+    # homologação, e o `tpAmb` declarado vem do mesmo valor que é gravado.
     ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
         xml = gerar_cte(payload.para_dominio(ambiente=tp_amb(ambiente)), certificado)
@@ -197,9 +196,11 @@ async def gerar_mdfe_assinado(
     payload = await _identidade_documento(
         payload, tenant=tenant, sessao=sessao, modelo=numeracao.MODELO_MDFE
     )
+    # Geração local, sem transmissão (a rota que transmite é `/mdfe/emitir`): o documento sai e fica em
+    # homologação, e o `tpAmb` declarado vem do mesmo valor que é gravado.
+    ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
-        # Rota só gera, e o documento é gravado como homologação: o `tpAmb` declarado é o mesmo.
-        xml = gerar_mdfe(payload.para_dominio(ambiente=TP_AMB_HOMOLOGACAO), certificado)
+        xml = gerar_mdfe(payload.para_dominio(ambiente=tp_amb(ambiente)), certificado)
     except ErroMDFe as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
     except ValueError as exc:
@@ -209,7 +210,7 @@ async def gerar_mdfe_assinado(
         FiscalDocument(
             tenant_id=tenant.id,
             tipo_documento=TipoDocumento.MDFE,
-            ambiente=AmbienteFiscal.HOMOLOGACAO,
+            ambiente=ambiente,
             chave=payload.chave,
             numero=str(payload.numero),
             serie=str(payload.serie),

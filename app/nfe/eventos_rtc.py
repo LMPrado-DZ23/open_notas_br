@@ -155,7 +155,7 @@ def montar_evento(
     chave: str,
     cnpj: str,
     uf: str,
-    ambiente: str = "2",
+    ambiente: str,
     sequencia: int = 1,
     ver_aplic: str = "open_notas_br",
     dh_evento: str | None = None,

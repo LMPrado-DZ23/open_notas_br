@@ -94,7 +94,7 @@ async def consolidar(
     competencia: str,
     *,
     provedor: ProvedorGuia = ProvedorGuia.MAN,
-    ambiente: AmbienteFiscal = AmbienteFiscal.HOMOLOGACAO,
+    ambiente: AmbienteFiscal,
 ) -> TaxAssessment:
     """Consolida a competência e grava (ou atualiza) a apuração."""
     competencia = validar_competencia(competencia)

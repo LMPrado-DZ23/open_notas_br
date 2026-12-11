@@ -34,8 +34,12 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 
-PRODUCAO = "1"
-HOMOLOGACAO = "2"
+from app.core.ambiente import tp_amb
+from app.db.models.enums import AmbienteFiscal
+
+#: `tpAmb` lido do XML, comparado com os códigos da fonte única.
+PRODUCAO = tp_amb(AmbienteFiscal.PRODUCAO)
+HOMOLOGACAO = tp_amb(AmbienteFiscal.HOMOLOGACAO)
 
 #: Travessão (U+2013) dos textos dos manuais, escrito como escape para não confundir com hífen.
 TRAVESSAO = "\u2013"

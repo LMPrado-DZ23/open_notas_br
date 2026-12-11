@@ -100,6 +100,7 @@ def nota(**extra) -> NotaFiscal:
         "destinatario": destinatario(),
         "itens": [item()],
         "dh_emissao": datetime(2026, 11, 25, 12, 0),
+        "ambiente": "2",
     }
     base.update(extra)
     return NotaFiscal(**base)

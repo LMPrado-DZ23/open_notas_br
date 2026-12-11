@@ -74,6 +74,7 @@ def nota_assinada(certificado, numero: int = 1) -> bytes:
             )
         ],
         dh_emissao=datetime(2026, 11, 25, 12, 0),
+        ambiente="2",
     )
     return assinar_nfe(gerar_nfe(nota), certificado)
 
@@ -154,7 +155,10 @@ class TestStatus:
 
     def test_uf_desconhecida(self) -> None:
         with pytest.raises(ErroDeNFe, match="UF"):
-            montar_consStatServ(uf="ZZ")
+            montar_consStatServ(
+                uf="ZZ",
+                ambiente="2",
+            )
 
     def test_le_resposta_da_sefaz(self) -> None:
         resposta = (

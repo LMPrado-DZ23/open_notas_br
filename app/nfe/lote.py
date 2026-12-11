@@ -74,7 +74,7 @@ def montar_enviNFe(
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
 
 
-def montar_consStatServ(*, uf: str, ambiente: str = "2") -> bytes:
+def montar_consStatServ(*, uf: str, ambiente: str) -> bytes:
     """Monta a consulta de status do serviço da UF.
 
     É a chamada mais barata para saber se o webservice está no ar e se o certificado

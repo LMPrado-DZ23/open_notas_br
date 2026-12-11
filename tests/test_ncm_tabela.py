@@ -128,6 +128,7 @@ def test_gerador_recusa_ncm_inexistente_quando_o_chamador_pede() -> None:
                 )
             ],
             validar_ncm=validar_ncm,
+            ambiente="2",
         )
 
     # Padrão: o comportamento histórico (só formato) continua valendo — a suíte usa NCM fictício.

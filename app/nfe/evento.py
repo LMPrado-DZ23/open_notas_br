@@ -96,7 +96,7 @@ def cancelamento(
     cnpj: str,
     protocolo: str,
     justificativa: str,
-    tp_amb: str = "2",
+    tp_amb: str,
     sequencia: int = 1,
     quando: datetime | None = None,
 ) -> Evento:
@@ -128,7 +128,7 @@ def carta_correcao(
     chave: str,
     cnpj: str,
     correcao: str,
-    tp_amb: str = "2",
+    tp_amb: str,
     sequencia: int = 1,
     quando: datetime | None = None,
 ) -> Evento:

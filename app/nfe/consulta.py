@@ -62,7 +62,7 @@ class SituacaoNFe:
         return self.cstat in CSTAT_EM_PROCESSAMENTO
 
 
-def montar_consSitNFe(*, chave: str, ambiente: str = "2") -> bytes:
+def montar_consSitNFe(*, chave: str, ambiente: str) -> bytes:
     """`consSitNFe`: pedido de consulta com a chave de acesso (44 dígitos)."""
     modelo_da_chave(chave)
 

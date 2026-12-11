@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import pytest
 from app.assessment import service
 from app.assessment.providers import ErroDeGuia, Guia
-from app.db.models.enums import ProvedorGuia, StatusApuracao
+from app.db.models.enums import AmbienteFiscal, ProvedorGuia, StatusApuracao
 from app.db.models.ops import TaxAssessment
 
 
@@ -137,7 +137,12 @@ class TestConsolidar:
             lambda base, ano_fato_gerador: SimpleNamespace(valor_total=Decimal("1.00")),
         )
 
-        apuracao = await service.consolidar(sessao, uuid.uuid4(), "2026-11")
+        apuracao = await service.consolidar(
+            sessao,
+            uuid.uuid4(),
+            "2026-11",
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+        )
 
         assert apuracao.total_servicos == Decimal("150.00")
         assert apuracao.total_iss == Decimal("7.00")  # 5,00 + 2,00 (base 40,00)
@@ -154,7 +159,12 @@ class TestConsolidar:
             lambda base, ano_fato_gerador: SimpleNamespace(valor_total=Decimal("0")),
         )
 
-        apuracao = await service.consolidar(sessao, uuid.uuid4(), "2026-11")
+        apuracao = await service.consolidar(
+            sessao,
+            uuid.uuid4(),
+            "2026-11",
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+        )
 
         assert apuracao.total_iss == Decimal("0.00")
         assert any("alíquota de ISS" in aviso for aviso in apuracao.payload["avisos"])
@@ -168,7 +178,12 @@ class TestConsolidar:
         sessao = SessaoFila([_fatura()], [])
         monkeypatch.setattr(service, "calcular_ibscbs", calcular)
 
-        apuracao = await service.consolidar(sessao, uuid.uuid4(), "2026-11")
+        apuracao = await service.consolidar(
+            sessao,
+            uuid.uuid4(),
+            "2026-11",
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+        )
 
         assert apuracao.status == StatusApuracao.FECHADA
         assert any("tabela do ano ausente" in aviso for aviso in apuracao.payload["avisos"])
@@ -183,7 +198,12 @@ class TestConsolidar:
             lambda base, ano_fato_gerador: SimpleNamespace(valor_total=Decimal("0")),
         )
 
-        apuracao = await service.consolidar(sessao, existente.tenant_id, "2026-11")
+        apuracao = await service.consolidar(
+            sessao,
+            existente.tenant_id,
+            "2026-11",
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+        )
 
         assert apuracao is existente
         assert not sessao.adicionados, "não pode criar segunda apuração para a mesma competência"
@@ -192,7 +212,12 @@ class TestConsolidar:
         sessao = SessaoFila()
 
         with pytest.raises(service.CompetenciaInvalida):
-            await service.consolidar(sessao, uuid.uuid4(), "11-2026")
+            await service.consolidar(
+                sessao,
+                uuid.uuid4(),
+                "11-2026",
+                ambiente=AmbienteFiscal.HOMOLOGACAO,
+            )
 
         assert sessao.adicionados == []
 

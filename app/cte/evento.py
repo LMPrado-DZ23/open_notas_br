@@ -127,7 +127,7 @@ def montar_cancelamento(
     protocolo: str,
     justificativa: str,
     n_seq: int = 1,
-    ambiente: str = "2",
+    ambiente: str,
     dh_evento: str | None = None,
 ) -> bytes:
     """Monta o `eventoCTe` de cancelamento (ainda **sem** assinatura)."""
@@ -162,7 +162,7 @@ def montar_carta_correcao(
     cnpj: str,
     correcoes: tuple[Correcao, ...],
     n_seq: int = 1,
-    ambiente: str = "2",
+    ambiente: str,
     dh_evento: str | None = None,
 ) -> bytes:
     """Monta o `eventoCTe` de carta de correção (ainda **sem** assinatura)."""

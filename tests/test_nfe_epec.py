@@ -45,6 +45,7 @@ def evento(**extra: object) -> etree._Element:
         "valor_nf": "1500.00",
         "dest_uf": "SP",
         "dest_cnpj": DEST,
+        "ambiente": "2",
     }
     base.update(extra)
     return montar_evento(**base)  # type: ignore[arg-type]
@@ -269,5 +270,6 @@ def test_epec_aceita_sequencia_maxima() -> None:
         dest_uf="GO",
         dest_cnpj=DEST,
         sequencia=20,
+        ambiente="2",
     )
     assert evento.findtext(".//{http://www.portalfiscal.inf.br/nfe}nSeqEvento") == "20"
