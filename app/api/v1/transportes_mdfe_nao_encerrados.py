@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
 from app.certificates import service as certificados
+from app.certificates.cofre import CertificadoA1
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
@@ -49,15 +50,15 @@ MODELO_MDFE = "58"
 #: Padrão de `TCnpj` em `tiposGeralMDFe_v3.00.xsd` (12 posições alfanuméricas + 2 dígitos).
 PADRAO_CNPJ = r"^[A-Z0-9]{12}[0-9]{2}$"
 
-FabricaTransporte = Callable[[object, str], TransporteSOAP]
+FabricaTransporte = Callable[[CertificadoA1, str], TransporteSOAP]
 
 
 def obter_fabrica_transporte() -> FabricaTransporte:
     """Transporte mTLS com o certificado do tenant e a SOAPAction do serviço. Testes sobrescrevem."""
 
-    def fabricar(certificado: object, acao: str) -> TransporteSOAP:
+    def fabricar(certificado: CertificadoA1, acao: str) -> TransporteSOAP:
         return TransporteHTTP(
-            ssl_context=certificado.ssl_context(),  # type: ignore[attr-defined]
+            ssl_context=certificado.ssl_context(),
             soap_action=acao,
             soap_versao="1.2",
         )
@@ -73,7 +74,7 @@ async def certificado_e_interessado(
     cnpj: str | None,
     operacao: str,
     ambiente: str,
-) -> tuple[object, str]:
+) -> tuple[CertificadoA1, str]:
     """Abre o A1 ativo do tenant e decide o CNPJ consultado (o do certificado ou outro de mesma base)."""
     registro = await certificados.ativo(sessao, tenant.id)
     if registro is None:
@@ -84,7 +85,7 @@ async def certificado_e_interessado(
     certificado = await certificados.abrir_para_uso(
         sessao, registro, operacao=operacao, ambiente=ambiente, settings=conf
     )
-    do_certificado = re.sub(r"[^0-9A-Z]", "", (getattr(certificado, "cnpj", None) or "").upper())
+    do_certificado = re.sub(r"[^0-9A-Z]", "", (certificado.cnpj or "").upper())
     if not do_certificado:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,

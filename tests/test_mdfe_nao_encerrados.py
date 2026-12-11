@@ -231,6 +231,21 @@ class TestRota:
         assert resposta.status_code == 401
 
 
+def test_certificado_tipado_com_a_classe_concreta_e_sem_supressao() -> None:
+    """O certificado é `CertificadoA1` na assinatura das funções; nada de `object`, `getattr` ou `type: ignore`."""
+    import inspect
+    import typing
+
+    from app.certificates.cofre import CertificadoA1
+
+    retorno = typing.get_type_hints(rota.certificado_e_interessado)["return"]
+    assert retorno == tuple[CertificadoA1, str]
+    assert typing.get_args(rota.FabricaTransporte)[0] == [CertificadoA1, str]
+    fonte = inspect.getsource(rota)
+    for proibido in ("type: ignore", "getattr(", ": object", "[object"):
+        assert proibido not in fonte, proibido
+
+
 async def test_certificado_sem_cnpj_no_titular_e_recusado(monkeypatch) -> None:
     from types import SimpleNamespace
 
