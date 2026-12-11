@@ -600,6 +600,75 @@ MDFE_RECEPCAO_EVENTO = ServicoSoap(
     fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_MDFE}/retEventoMDFe_v3.00.xsd", "retEventoMDFe"),
 )
 
+MDFE_CONS_NAO_ENC = ServicoSoap(
+    nome="mdfe.consulta_nao_encerrados",
+    documento="MDF-e",
+    servico_ws="MDFeConsNaoEnc",
+    metodo="mdfeConsNaoEnc",
+    soap_versao="1.2",
+    ns_servico=f"{_WSDL_MDFE}/MDFeConsNaoEnc",
+    elemento_dados="mdfeDadosMsg",
+    acao=f"{_WSDL_MDFE}/MDFeConsNaoEnc/mdfeConsNaoEnc",
+    retorno_fiscal=f"{{{NS_MDFE}}}retConsMDFeNaoEnc",
+    retornos_envelope=(("mdfeConsNaoEncResult",), ("mdfeResultMsg",)),
+    fonte_envelope=Fonte(
+        Procedencia.OFICIAL,
+        "MOC MDF-e 3.00b, Visão Geral, §3.2.2 (SOAP 1.2, campo mdfeDadosMsg), §3.4.1 (SOAP Header descontinuado) "
+        "e §4.4 ('XML sem compactação')",
+    ),
+    fonte_servico=Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        "MOC MDF-e 3.00b §4.4: 'Nome Serviço: MDFeConsNaoEnc', 'Método: mdfeConsNaoEnc' (oficial); o namespace "
+        "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeConsNaoEnc e a action <namespace>/<método> seguem a forma "
+        "dos demais serviços do MDF-e, não o WSDL deste serviço",
+        pendencia=f"WSDL do MDFeConsNaoEnc — {_SEM_WSDL}",
+    ),
+    fonte_retorno=_retorno_asmx_inferido("MDFeConsNaoEnc", "mdfeConsNaoEnc", "mdfe"),
+    fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_MDFE}/retConsMDFeNaoEnc_v3.00.xsd", "retConsMDFeNaoEnc"),
+)
+
+#: NT MDF-e 2015.002 v1.03 §2.1.2 e §2.1.7 pedem o `mdfeCabecMsg` (cUF, versaoDados) no SOAP Header; o grupo C de
+#: validações dele "deverá ser descontinuado em futura versão" (mesma NT, grupo C das regras de validação) e o MOC MDF-e 3.00b §3.4.1, posterior,
+#: o descontinuou: "recomenda-se que o emitente não envie esses dados". Vale o MOC: sem Header, como os demais.
+MDFE_DISTRIBUICAO_DFE = ServicoSoap(
+    nome="mdfe.distribuicao_dfe",
+    documento="MDF-e (Ambiente Nacional)",
+    servico_ws="MDFeDistribuicaoDFe",
+    metodo="mdfeDistDFeInteresse",
+    soap_versao="1.2",
+    ns_servico=f"{_WSDL_MDFE}/MDFeDistribuicaoDFe",
+    elemento_dados="mdfeDadosMsg",
+    acao=f"{_WSDL_MDFE}/MDFeDistribuicaoDFe/mdfeDistDFeInteresse",
+    retorno_fiscal=f"{{{NS_MDFE}}}retDistDFeInt",
+    retornos_envelope=(
+        ("mdfeDistribuicaoDFeResult",),
+        ("mdfeDistDFeInteresseResult",),
+        ("mdfeResultMsg",),
+    ),
+    fonte_envelope=Fonte(
+        Procedencia.OFICIAL,
+        "NT MDF-e 2015.002 v1.03 §2.1.2 (SOAP 1.2, document/literal, campo mdfeDadosMsg direto no Body) e MOC "
+        "MDF-e 3.00b §3.4.1 (SOAP Header descontinuado; a NT, anterior, ainda mostra o mdfeCabecMsg)",
+    ),
+    fonte_servico=Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        "NT MDF-e 2015.002 v1.03 §2.1.2/§2.1.7 (mdfeDadosMsg no namespace "
+        "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeDistribuicaoDFe) e §3 ('Método: mdfeDistDFeInteresse') são "
+        "oficiais; a action <namespace>/<método> segue a forma dos demais serviços, sem WSDL lido",
+        pendencia=f"WSDL do MDFeDistribuicaoDFe — {_SEM_WSDL}",
+    ),
+    fonte_retorno=Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        "NT MDF-e 2015.002 §2.1.2: exemplo de retorno mdfeDistribuicaoDFeResult (o exemplo o põe no namespace "
+        ".../MdfeRecepcao, incoerente com o pedido; aqui vale o namespace do serviço); mdfeDistDFeInteresseResult "
+        "e mdfeResultMsg pelos padrões dos demais serviços",
+        pendencia=f"WSDL do MDFeDistribuicaoDFe — {_SEM_WSDL}",
+    ),
+    fonte_retorno_fiscal=_xsd(
+        "src/notasbr/schemas/mdfe-distdfe-1.00/retDistDFeInt_v1.00.xsd", "retDistDFeInt"
+    ),
+)
+
 #: Todas as entradas, na ordem do relatório. O inventário confere que cada uma tem fonte declarada.
 SERVICOS: tuple[ServicoSoap, ...] = (
     NFE_AUTORIZACAO,
@@ -618,6 +687,8 @@ SERVICOS: tuple[ServicoSoap, ...] = (
     MDFE_CONSULTA,
     MDFE_RECEPCAO_SINC,
     MDFE_RECEPCAO_EVENTO,
+    MDFE_CONS_NAO_ENC,
+    MDFE_DISTRIBUICAO_DFE,
 )
 
 __all__ = [
@@ -627,6 +698,8 @@ __all__ = [
     "CTE_RECEPCAO_SINC",
     "CTE_STATUS",
     "MDFE_CONSULTA",
+    "MDFE_CONS_NAO_ENC",
+    "MDFE_DISTRIBUICAO_DFE",
     "MDFE_RECEPCAO_EVENTO",
     "MDFE_RECEPCAO_SINC",
     "MDFE_STATUS",

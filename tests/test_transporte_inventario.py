@@ -25,7 +25,15 @@ from types import SimpleNamespace
 
 import pytest
 from app.api.deps import tenant_atual, tenant_autenticado
-from app.api.v1 import nfe_dfe, nfe_emissao, nfe_eventos_rtc, nfe_manifestacao, transportes_consulta
+from app.api.v1 import (
+    nfe_dfe,
+    nfe_emissao,
+    nfe_eventos_rtc,
+    nfe_manifestacao,
+    transportes_consulta,
+    transportes_mdfe_dfe,
+    transportes_mdfe_nao_encerrados,
+)
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
 from app.db.models.certificado_uso import CertificadoUso
@@ -45,6 +53,8 @@ CONHECIDAS = {
     nfe_eventos_rtc.obter_transporte,
     nfe_manifestacao.obter_transporte,
     transportes_consulta.obter_transporte_consulta,
+    transportes_mdfe_nao_encerrados.obter_transporte,
+    transportes_mdfe_dfe.obter_transporte,
 }
 
 #: Únicos lugares de `app/` que constroem `TransporteHTTP` — e ambos com `ssl_context=`.
@@ -211,7 +221,7 @@ def test_toda_chamada_ao_autorizador_leva_a_entrada_do_registro() -> None:
     assert not sem_servico, f"chamada ao autorizador sem servico= do registro: {sem_servico}"
     assert not soltos, f"chamada ao autorizador com envelope fora do registro: {soltos}"
     # Piso: se o detector parar de achar as chamadas (refatoração), o teste não pode passar vazio.
-    assert chamadas >= 20
+    assert chamadas >= 22
 
 
 def test_nenhum_envio_direto_ao_autorizador_sem_action() -> None:

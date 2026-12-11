@@ -42,6 +42,8 @@ router = APIRouter(prefix="/transportes", tags=["transporte"])
 
 #: O XML assinado é a resposta; o cliente decide se transmite.
 MEDIA_XML = "application/xml"
+#: `tpAmb` do MDF-e gerado aqui: a rota grava o documento como `AmbienteFiscal.HOMOLOGACAO`.
+TP_AMB_HOMOLOGACAO = "2"
 
 
 async def _identidade_documento(payload, *, tenant: Tenant, sessao: AsyncSession, modelo: int):
@@ -193,7 +195,8 @@ async def gerar_mdfe_assinado(
         payload, tenant=tenant, sessao=sessao, modelo=numeracao.MODELO_MDFE
     )
     try:
-        xml = gerar_mdfe(payload.para_dominio(), certificado)
+        # Rota só gera, e o documento é gravado como homologação: o `tpAmb` declarado é o mesmo.
+        xml = gerar_mdfe(payload.para_dominio(ambiente=TP_AMB_HOMOLOGACAO), certificado)
     except ErroMDFe as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
     except ValueError as exc:
