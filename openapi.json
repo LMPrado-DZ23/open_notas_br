@@ -4685,6 +4685,22 @@
             }
           },
           {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
+              "type": "string",
+              "description": "tpAmb do autorizador consultado: 1 produção, 2 homologação",
+              "default": "2",
+              "title": "Ambiente"
+            },
+            "description": "tpAmb do autorizador consultado: 1 produção, 2 homologação"
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -4821,6 +4837,22 @@
               "type": "string",
               "title": "Uf"
             }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
+              "type": "string",
+              "description": "tpAmb do autorizador consultado: 1 produção, 2 homologação",
+              "default": "2",
+              "title": "Ambiente"
+            },
+            "description": "tpAmb do autorizador consultado: 1 produção, 2 homologação"
           },
           {
             "name": "X-API-Key",
@@ -6329,6 +6361,22 @@
               "type": "string",
               "title": "Uf"
             }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
+              "type": "string",
+              "description": "tpAmb do autorizador consultado: 1 produção, 2 homologação",
+              "default": "2",
+              "title": "Ambiente"
+            },
+            "description": "tpAmb do autorizador consultado: 1 produção, 2 homologação"
           },
           {
             "name": "X-API-Key",
@@ -25390,11 +25438,17 @@
             "description": "motivo do cancelamento, de 15 a 255 caracteres"
           },
           "ambiente": {
-            "type": "string",
-            "pattern": "^(homologacao|producao)$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(homologacao|producao)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Ambiente",
-            "description": "produção exige autorização escrita do dono (A6)",
-            "default": "homologacao"
+            "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
         "type": "object",
@@ -25415,11 +25469,17 @@
             "title": "Correcoes"
           },
           "ambiente": {
-            "type": "string",
-            "pattern": "^(homologacao|producao)$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(homologacao|producao)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Ambiente",
-            "description": "produção exige autorização escrita do dono (A6)",
-            "default": "homologacao"
+            "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
         "type": "object",

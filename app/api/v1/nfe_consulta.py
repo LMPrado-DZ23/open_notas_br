@@ -12,7 +12,9 @@ A consulta é **idempotente**, então usa retentativa e circuito. Autorização 
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
 from app.core import auditoria, servicos_soap
+from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.metrics import registro as metricas
@@ -37,6 +40,13 @@ router = APIRouter(prefix="/nfe", tags=["nfe"])
 
 MODELO_NFE = "55"
 CHAVE_TAMANHO = 44
+
+#: `tpAmb` da consulta sem documento (situação, recibo). O padrão preserva o contrato anterior — essas rotas só
+#: consultavam homologação — e fica explícito no OpenAPI; produção é pedida com `ambiente=1`.
+TpAmbConsulta = Literal["1", "2"]
+AMBIENTE_CONSULTA = Query(
+    "2", description="tpAmb do autorizador consultado: 1 produção, 2 homologação"
+)
 
 
 class SituacaoOut(BaseModel):
@@ -67,7 +77,7 @@ async def _url_consulta(
         select(WebserviceSefaz.url).where(
             WebserviceSefaz.modelo == modelo,
             WebserviceSefaz.uf == uf.upper(),
-            WebserviceSefaz.ambiente == ("1" if ambiente == AmbienteFiscal.PRODUCAO else "2"),
+            WebserviceSefaz.ambiente == tp_amb(ambiente),
             WebserviceSefaz.servico == ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
         )
     )
@@ -138,10 +148,11 @@ async def situacao_nfe(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
+    ambiente: TpAmbConsulta = AMBIENTE_CONSULTA,
 ) -> SituacaoOut:
     chave = _validar_chave(chave)
-    url = await _url_consulta(db, uf=uf, ambiente=AmbienteFiscal.HOMOLOGACAO)
-    pedido = montar_consSitNFe(chave=chave, ambiente="2")
+    url = await _url_consulta(db, uf=uf, ambiente=ambiente_fiscal(ambiente))
+    pedido = montar_consSitNFe(chave=chave, ambiente=ambiente)
     validar_pedido(pedido)
     bruto = await _protegido(
         uf_circuito=uf,
@@ -176,9 +187,13 @@ async def reconciliar_nfe(
 ) -> ReconciliacaoOut:
     _exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave)
-    url = await _url_consulta(db, uf=uf, ambiente=AmbienteFiscal.HOMOLOGACAO)
 
     try:
+        # O ambiente é o do documento gravado: documento de produção consulta produção.
+        ambiente = await reconciliacao.ambiente_do_documento(
+            db, tenant_id=tenant.id, chave=chave, modelo_esperado=MODELO_NFE
+        )
+        url = await _url_consulta(db, uf=uf, ambiente=ambiente)
         # Uma única chamada: quem consulta e grava é o serviço. Consultar aqui antes gastaria duas
         # requisições no autorizador para a mesma pergunta.
         resultado = await reconciliacao.reconciliar(
@@ -187,7 +202,7 @@ async def reconciliar_nfe(
             chave=chave,
             transporte=transporte,
             url=url,
-            ambiente="2",
+            ambiente=tp_amb(ambiente),
             modelo_esperado=MODELO_NFE,
         )
     except reconciliacao.DocumentoNaoEncontrado as exc:
@@ -228,8 +243,10 @@ async def reconciliar_nfe(
 
 
 __all__ = [
+    "AMBIENTE_CONSULTA",
     "ReconciliacaoOut",
     "SituacaoOut",
+    "TpAmbConsulta",
     "_protegido",
     "_url_consulta",
     "_validar_chave",

@@ -15,9 +15,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.api.v1.nfe_consulta import _protegido
+from app.api.v1.nfe_consulta import AMBIENTE_CONSULTA, TpAmbConsulta, _protegido
 from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
 from app.core import auditoria, servicos_soap
+from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.metrics import registro as metricas
 from app.db.models.enums import AmbienteFiscal
@@ -55,7 +56,7 @@ async def _url_recibo(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) ->
         select(WebserviceSefaz.url).where(
             WebserviceSefaz.modelo == MODELO_NFE,
             WebserviceSefaz.uf == uf.upper(),
-            WebserviceSefaz.ambiente == ("1" if ambiente == AmbienteFiscal.PRODUCAO else "2"),
+            WebserviceSefaz.ambiente == tp_amb(ambiente),
             WebserviceSefaz.servico == ServicoSefaz.NFE_RET_AUTORIZACAO,
         )
     )
@@ -78,6 +79,7 @@ async def consultar_recibo(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
+    ambiente: TpAmbConsulta = AMBIENTE_CONSULTA,
 ) -> ResultadoReciboOut:
     _exigir_escopo_de_transmissao(tenant)
     if not recibo.isdigit() or not (1 <= len(recibo) <= 15):
@@ -86,9 +88,9 @@ async def consultar_recibo(
             detalhe="número do recibo deve ter de 1 a 15 dígitos",
         )
 
-    url = await _url_recibo(db, uf=uf, ambiente=AmbienteFiscal.HOMOLOGACAO)
+    url = await _url_recibo(db, uf=uf, ambiente=ambiente_fiscal(ambiente))
 
-    pedido = montar_consReciNFe(recibo=recibo, ambiente="2")
+    pedido = montar_consReciNFe(recibo=recibo, ambiente=ambiente)
     validar_pedido(pedido)
 
     # Reaproveita a chamada protegida (circuito + retentativa) da consulta.

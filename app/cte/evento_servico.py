@@ -9,7 +9,9 @@ Regras que o serviço aplica, e por quê:
 3. **a sequência é `max+1` por (chave, tipo)** — o autorizador recusa sequência repetida;
 4. **assina e valida no XSD antes de enviar** — o schema exige `Signature` dentro do `eventoCTe`;
 5. **135 e 573 são sucesso** (registrado e duplicado); o resto é recusa com motivo;
-6. **cancelamento marca `cancelado_em`**, mas só com `cStat` de aceite — marca antes seria mentir no banco.
+6. **cancelamento marca `cancelado_em`**, mas só com `cStat` de aceite — marca antes seria mentir no banco;
+7. **o ambiente é o do CT-e gravado** — evento de CT-e de produção vai à produção com `tpAmb=1`. O ambiente do
+   pedido, quando vem, só confirma: divergente é recusado antes de assinar.
 """
 
 from __future__ import annotations
@@ -52,8 +54,18 @@ class EventoRegistrado:
     duplicado: bool
 
 
-def _ambiente(nome: str) -> AmbienteFiscal:
-    return AmbienteFiscal.PRODUCAO if nome == "producao" else AmbienteFiscal.HOMOLOGACAO
+def _ambiente(documento: FiscalDocument, pedido: str | None) -> AmbienteFiscal:
+    """Ambiente do CT-e gravado; o do pedido, se vier, tem de ser o mesmo (nada de homologação por omissão)."""
+    ambiente = AmbienteFiscal(documento.ambiente)
+    if pedido is not None and AmbienteFiscal(pedido) is not ambiente:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                f"ambiente do pedido ({pedido}) diverge do CT-e gravado ({ambiente.value}): "
+                "o evento vai ao ambiente em que o CT-e foi autorizado"
+            ),
+        )
+    return ambiente
 
 
 async def _url_evento(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) -> str:
@@ -112,7 +124,7 @@ async def registrar(
     transporte: TransporteSOAP,
     chave: str,
     tipo_evento: str,
-    ambiente: str = "homologacao",
+    ambiente: str | None,
     justificativa: str | None = None,
     correcoes: tuple[Correcao, ...] = (),
     n_seq: int | None = None,
@@ -129,7 +141,7 @@ async def registrar(
     # A chave começa pelo cUF (código IBGE); a tabela de endpoints é por sigla. Converter, não adivinhar.
     chave_gravada = documento.chave or chave
     uf = sigla_de(chave_gravada[:2])
-    ambiente_fiscal = _ambiente(ambiente)
+    ambiente_fiscal = _ambiente(documento, ambiente)
 
     registro_cert = await certificados.ativo(db, tenant_id)
     if registro_cert is None:

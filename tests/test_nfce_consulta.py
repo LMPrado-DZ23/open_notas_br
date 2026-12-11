@@ -168,6 +168,7 @@ async def test_reconciliar_nfce_autoriza_com_protocolo(sessao_db, tenant_id, mon
         transporte=transporte,
         url="https://homologacao.sefaz.invalida/nfce/consulta",
         modelo_esperado="65",
+        ambiente="2",
     )
 
     assert resultado.autorizada is True
@@ -190,6 +191,7 @@ async def test_reconciliar_nfce_preserva_desfecho_sem_autorizar(
         transporte=TransporteResposta(resposta_situacao(cstat=cstat, protocolo=None)),
         url="https://homologacao.sefaz.invalida/nfce/consulta",
         modelo_esperado="65",
+        ambiente="2",
     )
 
     assert resultado.autorizada is False
@@ -208,6 +210,7 @@ async def test_reconciliar_nfce_chave_de_outro_tenant_e_tipo_isolada(sessao_db, 
             transporte=TransporteResposta(resposta_situacao(cstat="217", protocolo=None)),
             url="https://homologacao.sefaz.invalida/nfce/consulta",
             modelo_esperado="65",
+            ambiente="2",
         )
 
     documento = await sessao_db.scalar(
@@ -223,6 +226,7 @@ async def test_reconciliar_nfce_chave_de_outro_tenant_e_tipo_isolada(sessao_db, 
             transporte=TransporteResposta(resposta_situacao(cstat="217", protocolo=None)),
             url="https://homologacao.sefaz.invalida/nfce/consulta",
             modelo_esperado="65",
+            ambiente="2",
         )
 
 
@@ -236,6 +240,7 @@ async def test_reconciliar_nfce_recusa_modelo_esperado_desconhecido(sessao_db, t
             transporte=TransporteResposta(resposta_situacao(cstat="217", protocolo=None)),
             url="https://homologacao.sefaz.invalida/nfce/consulta",
             modelo_esperado="99",
+            ambiente="2",
         )
 
 
@@ -251,6 +256,7 @@ async def test_reconciliar_nfce_recusa_protocolo_de_outra_chave(sessao_db, tenan
             ),
             url="https://homologacao.sefaz.invalida/nfce/consulta",
             modelo_esperado="65",
+            ambiente="2",
         )
 
 

@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import servicos_soap
 from app.core.ambiente import tp_amb
-from app.db.models.enums import TipoDocumento
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.nfe.consulta import (
     CSTAT_NAO_CONSTA,
@@ -92,21 +92,9 @@ def _verificar_procnfe(documento: FiscalDocument, protocolo_xml: bytes) -> NfePr
     )
 
 
-async def reconciliar(
-    sessao: AsyncSession,
-    *,
-    tenant_id: uuid.UUID,
-    chave: str,
-    transporte: TransporteSOAP,
-    url: str,
-    ambiente: str = "2",
-    modelo_esperado: str = "55",
-) -> ResultadoReconciliacao:
-    """Consulta a situação da chave e atualiza o documento.
-
-    O certificado não é parâmetro porque a consulta de situação **não é assinada** pelo leiaute: quem assina é
-    a autorização. Manter o parâmetro aqui só criaria a impressão de que a assinatura é usada.
-    """
+async def _documento(
+    sessao: AsyncSession, *, tenant_id: uuid.UUID, chave: str, modelo_esperado: str
+) -> FiscalDocument:
     if modelo_da_chave(chave) != modelo_esperado:
         raise DocumentoNaoEncontrado(chave)
     tipo_esperado = {
@@ -125,6 +113,40 @@ async def reconciliar(
     )
     if documento is None:
         raise DocumentoNaoEncontrado(chave)
+    return documento
+
+
+async def ambiente_do_documento(
+    sessao: AsyncSession, *, tenant_id: uuid.UUID, chave: str, modelo_esperado: str
+) -> AmbienteFiscal:
+    """Ambiente gravado do documento: a reconciliação consulta **nele**, não num ambiente fixo da rota."""
+    documento = await _documento(
+        sessao, tenant_id=tenant_id, chave=chave, modelo_esperado=modelo_esperado
+    )
+    return AmbienteFiscal(documento.ambiente)
+
+
+async def reconciliar(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    chave: str,
+    transporte: TransporteSOAP,
+    url: str,
+    ambiente: str,
+    modelo_esperado: str = "55",
+) -> ResultadoReconciliacao:
+    """Consulta a situação da chave e atualiza o documento.
+
+    `ambiente` é o `tpAmb` da consulta, sem padrão: tem de ser o do documento gravado (`ambiente_do_documento`),
+    e a divergência é recusada antes de qualquer envio.
+
+    O certificado não é parâmetro porque a consulta de situação **não é assinada** pelo leiaute: quem assina é
+    a autorização. Manter o parâmetro aqui só criaria a impressão de que a assinatura é usada.
+    """
+    documento = await _documento(
+        sessao, tenant_id=tenant_id, chave=chave, modelo_esperado=modelo_esperado
+    )
 
     ambiente_documento = _tp_ambiente_documento(documento)
     if ambiente != ambiente_documento:
@@ -179,6 +201,7 @@ async def reconciliar(
 __all__ = [
     "DocumentoNaoEncontrado",
     "ResultadoReconciliacao",
+    "ambiente_do_documento",
     "aplicar_recibo",
     "montar_procnfe",
     "reconciliar",
