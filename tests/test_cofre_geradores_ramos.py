@@ -21,7 +21,7 @@ from __future__ import annotations
 import hashlib
 import ssl
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 
@@ -107,7 +107,8 @@ def _ca_de_teste_der() -> bytes:
         .public_key(chave.public_key())
         .serial_number(x509.random_serial_number())
         .not_valid_before(agora)
-        .not_valid_after(agora.replace(year=agora.year + 1))
+        # `agora.replace(year=agora.year + 1)` levantava ValueError quando a suíte rodava num 29/02.
+        .not_valid_after(agora + timedelta(days=365))
         .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
         .sign(chave, hashes.SHA256())
     )
