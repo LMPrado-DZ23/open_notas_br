@@ -61,6 +61,21 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "sources/oficiais/lc123/lcp123.htm": (
         "app/tributario/simples_previa.py: rótulo de procedência de `fontes()`; o hash vem do JSON"
     ),
+    "data/fontes/ACBrNFeServicos.ini": (
+        "app/core/servicos_soap.py: `Fonte.arquivo` da procedência de uma entrada do registro; só os testes abrem"
+    ),
+    "docs/INVESTIGACAO-WSDL-DFE.md": (
+        "app/core/servicos_soap.py: `Fonte.arquivo` da procedência de uma entrada do registro; só os testes abrem"
+    ),
+    "docs/auditoria_inicial.md": (
+        "app/core/servicos_soap.py: `Fonte.arquivo` da procedência de uma entrada do registro; só os testes abrem"
+    ),
+    "tests/fixtures/evidencias/sefaz_go_status_homolog_2026-11-26.xml": (
+        "app/core/servicos_soap.py: `Fonte.arquivo` da procedência de uma entrada do registro; só os testes abrem"
+    ),
+    "tests/fixtures/wsdl/NfeStatusServico4_svrs_homolog.wsdl": (
+        "app/core/servicos_soap.py: `Fonte.arquivo` da procedência de uma entrada do registro; só os testes abrem"
+    ),
 }
 
 PASTAS_DE_DADOS = ("data", "sources", "docs", "tests", "examples", "ops", "clients")

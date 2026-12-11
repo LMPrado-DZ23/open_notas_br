@@ -438,7 +438,9 @@ class TestCancelamento:
         )
 
         assert retorno.status_code == 504, retorno.text
-        assert "retEventoMDFe" in retorno.json()["detail"]
+        # O retorno fora do formato do serviço é barrado no `desenvelopar` (registro de serviços): para a rota é
+        # resposta inesperada do autorizador — desfecho desconhecido, nunca sucesso.
+        assert "desfecho desconhecido" in retorno.json()["detail"]
         assert (await _documento(sessao_db)).cancelado_em is None
         assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, None)]
 
