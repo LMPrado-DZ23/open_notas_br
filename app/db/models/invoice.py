@@ -170,7 +170,7 @@ class FiscalDocument(Base, MixinId, MixinTimestamps):
     emitido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: MDF-e encerrado (evento 110112 aceito): a partir daqui o MOC MDF-e 3.00b recusa cancelamento e inclusões
-    #: (rejeição 609). Mesmo tratamento de `cancelado_em`: marcado só com aceite do autorizador (migration 0038).
+    #: (rejeição 609). Mesmo tratamento de `cancelado_em`: marcado só com aceite do autorizador (migration 0036).
     encerrado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     invoice: Mapped[Invoice | None] = relationship(back_populates="documentos")

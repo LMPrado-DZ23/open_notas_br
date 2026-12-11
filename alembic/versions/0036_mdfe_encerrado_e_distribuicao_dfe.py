@@ -1,6 +1,6 @@
 """MDF-e encerrado (`fiscal_documents.encerrado_em`) e distribuição DF-e por documento/interessado/ambiente
 
-Revision ID: 0038
+Revision ID: 0036
 Revises: 0035 (provisório: passa a ser 0037 quando o lote que reservou 0036 e 0037 entrar na main)
 Create Date: 2026-12-10
 
@@ -26,7 +26,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0038"
+revision: str = "0036"
 #: Provisório: a cabeça da main hoje é 0035; 0036 e 0037 estão reservadas para outro lote e, quando
 #: entrarem, esta linha passa a apontar para 0037.
 down_revision: str | None = "0035"

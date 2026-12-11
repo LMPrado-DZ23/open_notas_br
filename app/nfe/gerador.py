@@ -8,16 +8,19 @@ from decimal import Decimal
 from lxml import etree
 
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
-from app.nfe import reforma
+from app.nfe import leiaute, reforma
 from app.nfe.base import (
     NS_NFE,
     VERSAO,
+    ConteudoPronto,
+    Destinatario,
     NotaFiscal,
     _chave_de_acesso,
     _t,
     digito_verificador,
 )
 from app.nfe.qrcode import montar_offline_v3, montar_online_v3
+from app.nfe.validacao import ErroValidacaoNFe
 
 NS = f"{{{NS_NFE}}}"
 
@@ -51,6 +54,11 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
     chave = chave43 + digito_verificador(chave43)
 
     raiz = etree.Element(f"{NS}NFe", nsmap={None: NS_NFE})
+    if nota.conteudo is not None:
+        total_nf = _infnfe_pronto(raiz, nota, nota.conteudo, chave=chave, cnf=cnf, emissao=emissao)
+        _suplemento(raiz, nota, chave=chave, total_nf=total_nf, dia=emissao_fiscal.day)
+        return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
+    destinatario = nota.destinatario
     inf = _sub(raiz, "infNFe", None)
     inf.set("versao", VERSAO)
     inf.set("Id", f"NFe{chave}")
@@ -64,7 +72,7 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
     _sub(ide, "nNF", nota.numero)
     _sub(ide, "dhEmi", dh_emi(emissao))
     _sub(ide, "tpNF", "1")
-    _sub(ide, "idDest", "1" if nota.destinatario.uf == nota.emitente.uf else "2")
+    _sub(ide, "idDest", _id_dest(nota))
     _sub(ide, "cMunFG", nota.emitente.codigo_municipio)
     _sub(ide, "tpImp", "4" if nota.modelo == "65" else "1")
     _sub(ide, "tpEmis", nota.tipo_emissao)
@@ -83,16 +91,8 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
     _sub(emit, "IE", nota.emitente.ie)
     _sub(emit, "CRT", nota.emitente.crt)
 
-    dest = _sub(inf, "dest", None)
-    tag_doc = "CNPJ" if len(nota.destinatario.documento) == 14 else "CPF"
-    _sub(dest, tag_doc, nota.destinatario.documento)
-    _sub(dest, "xNome", nota.destinatario.nome)
-    _endereco(dest, "enderDest", nota.destinatario)
-    _sub(dest, "indIEDest", "1" if nota.destinatario.ie else "9")
-    if nota.destinatario.ie:
-        _sub(dest, "IE", nota.destinatario.ie)
-    if nota.destinatario.email:
-        _sub(dest, "email", nota.destinatario.email)
+    if destinatario is not None:
+        leiaute.montar(inf, leiaute.elemento("dest"), dados_destinatario(destinatario), ns=NS)
 
     total_bruto = Decimal("0")
     total_icms = Decimal("0")
@@ -126,18 +126,8 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
         total_bruto += item.valor_total
         total_desconto += item.desconto
         total_icms += item.valor_icms
-        _ = tributos_reforma
 
         imposto = _sub(det, "imposto", None)
-        if item.tributos is not None:
-            # Contrato v2: grupos prontos, escritos como vieram (ONB-010). Base do ICMS entra no total.
-            _tributos_prontos(imposto, item.tributos)
-            total_bc_icms += item.tributos.icms_v_bc or Decimal("0")
-            # `valor_icms` do item v2 é zero (o valor vive em `tributos`): somar só o pronto.
-            total_icms += item.tributos.icms_v or Decimal("0")
-            total_pis += item.tributos.pis_v or Decimal("0")
-            total_cofins += item.tributos.cofins_v or Decimal("0")
-            continue
         icms = _sub(imposto, "ICMS", None)
         grupo = (
             f"ICMS{item.icms_situacao}"
@@ -212,16 +202,70 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
         inf_adic = _sub(inf, "infAdic", None)
         _sub(inf_adic, "infCpl", nota.informacoes_adicionais)
 
+    _suplemento(raiz, nota, chave=chave, total_nf=total_nf, dia=emissao_fiscal.day)
+    return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
+
+
+def _id_dest(nota: NotaFiscal) -> str:
+    """`idDest` do contrato v1: 1 quando a UF do destinatário é a do emitente (ou não há destinatário)."""
+    if nota.destinatario is None or nota.destinatario.uf == nota.emitente.uf:
+        return "1"
+    return "2"
+
+
+def dados_destinatario(destinatario: Destinatario) -> dict[str, object]:
+    """Grupo `dest` em árvore de tags — **o único lugar** que decide o que entra.
+
+    Campo opcional vazio é ausência, não texto vazio: `xNome` (opcional no XSD; a NFC-e aceita consumidor só
+    com CPF/CNPJ ou `idEstrangeiro`) e cada campo do endereço só entram com valor. O endereço entra quando
+    algum campo dele foi informado, e os obrigatórios que faltarem aparecem na conferência do XSD.
+    """
+    dados: dict[str, object] = {}
+    if destinatario.id_estrangeiro is not None:
+        dados["idEstrangeiro"] = destinatario.id_estrangeiro
+    else:
+        dados["CNPJ" if len(destinatario.documento) == 14 else "CPF"] = destinatario.documento
+    if destinatario.nome:
+        dados["xNome"] = destinatario.nome
+    endereco = {
+        tag: valor
+        for tag, valor in (
+            ("xLgr", destinatario.logradouro),
+            ("nro", destinatario.numero),
+            ("xBairro", destinatario.bairro),
+            ("cMun", destinatario.codigo_municipio),
+            ("xMun", destinatario.municipio),
+            ("UF", destinatario.uf),
+            ("CEP", destinatario.cep),
+            ("cPais", destinatario.codigo_pais),
+            ("xPais", destinatario.pais),
+        )
+        if valor
+    }
+    if endereco:
+        dados["enderDest"] = endereco
+    dados["indIEDest"] = destinatario.ind_ie_dest or ("1" if destinatario.ie else "9")
+    if destinatario.ie:
+        dados["IE"] = destinatario.ie
+    if destinatario.email:
+        dados["email"] = destinatario.email
+    return dados
+
+
+def _suplemento(
+    raiz: etree._Element, nota: NotaFiscal, *, chave: str, total_nf: Decimal, dia: int
+) -> None:
+    """`infNFeSupl` da NFC-e (QR Code v3 e URL de consulta); a NF-e não tem o grupo."""
     if nota.modelo == "65":
         supl = _sub(raiz, "infNFeSupl", None)
         if nota.tipo_emissao == "9":
             qr_code = montar_offline_v3(
                 chave=chave,
                 ambiente=nota.ambiente,
-                dia_emissao=emissao_fiscal.day,
+                dia_emissao=dia,
                 valor_total=total_nf,
-                tipo_destinatario="1" if len(nota.destinatario.documento) == 11 else "2",
-                destinatario=nota.destinatario.documento,
+                tipo_destinatario=_tipo_documento(nota.destinatario),
+                destinatario=nota.destinatario.documento if nota.destinatario else "",
                 assinatura=nota.assinatura_qrcode or "",
                 url_base=nota.url_qrcode or "",
             )
@@ -234,83 +278,89 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
         _sub(supl, "qrCode", qr_code)
         _sub(supl, "urlChave", nota.url_consulta)
 
-    return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
+
+def _tipo_documento(destinatario: Destinatario | None) -> str:
+    """`tpDest` do QR Code offline v3: 1=CPF, 2=CNPJ, vazio sem destinatário."""
+    if destinatario is None:
+        return ""
+    return "1" if len(destinatario.documento) == 11 else "2"
 
 
-#: CST de PIS/COFINS por grupo do leiaute 4.00 (MOC 7.0, Anexo I: PISAliq, PISNT, PISOutr).
-CST_PIS_ALIQ = frozenset({"01", "02"})
-CST_PIS_NT = frozenset({"04", "05", "06", "07", "08", "09"})
-CST_PIS_OUTR = frozenset(
-    {
-        "49",
-        "50",
-        "51",
-        "52",
-        "53",
-        "54",
-        "55",
-        "56",
-        "60",
-        "61",
-        "62",
-        "63",
-        "64",
-        "65",
-        "66",
-        "67",
-        "70",
-        "71",
-        "72",
-        "73",
-        "74",
-        "75",
-        "98",
-        "99",
+def _infnfe_pronto(
+    raiz: etree._Element,
+    nota: NotaFiscal,
+    conteudo: ConteudoPronto,
+    *,
+    chave: str,
+    cnf: str,
+    emissao: datetime,
+) -> Decimal:
+    """`infNFe` do contrato v2 inteiro pelo montador do XSD (`app.nfe.leiaute`); devolve o `vNF`.
+
+    Nada é calculado aqui: tributos e totais chegam prontos em `conteudo`. O que o gerador decide é só o
+    que já decidia no contrato v1 (chave, `cNF`, `tpImp`, `procEmi`, `verProc`, o pagamento padrão quando o
+    pedido não traz `pag`).
+    """
+    ide: dict[str, object] = {
+        "cUF": _codigo(nota.emitente.uf),
+        "cNF": cnf,
+        "natOp": nota.natureza_operacao,
+        "mod": nota.modelo,
+        "serie": str(nota.serie),
+        "nNF": str(nota.numero),
+        "dhEmi": dh_emi(emissao),
+        "cMunFG": nota.emitente.codigo_municipio,
+        "tpImp": "4" if nota.modelo == "65" else "1",
+        "tpEmis": nota.tipo_emissao,
+        "cDV": chave[-1],
+        "tpAmb": nota.ambiente,
+        "procEmi": "0",
+        "verProc": "notasbr-1.0",
+        "idDest": _id_dest(nota),
+        **conteudo.ide,
     }
-)
-#: CST do ICMS que a P0 do contrato v2 monta; CSOSN idem. O resto é recusado antes, no pedido.
-CST_ICMS_SUPORTADOS = frozenset({"00", "20", "40", "41", "50"})
-CSOSN_SUPORTADOS = frozenset({"102", "103", "300", "400"})
-
-
-def _contribuicao(imposto: etree._Element, nome: str, cst: str, v_bc, p, v) -> None:
-    """PIS ou COFINS: o grupo sai do CST; nenhum valor é calculado aqui."""
-    raiz = _sub(imposto, nome, None)
-    if cst in CST_PIS_NT:
-        _sub(_sub(raiz, f"{nome}NT", None), "CST", cst)
-        return
-    grupo = _sub(raiz, f"{nome}Aliq" if cst in CST_PIS_ALIQ else f"{nome}Outr", None)
-    _sub(grupo, "CST", cst)
-    _sub(grupo, "vBC", _t(v_bc))
-    _sub(grupo, f"p{nome}", _t(p, 4))
-    _sub(grupo, f"v{nome}", _t(v))
-
-
-def _tributos_prontos(imposto: etree._Element, trib) -> None:
-    """ICMS, PIS e COFINS do contrato v2, na ordem do XSD (`ICMS`, `PIS`, `COFINS`)."""
-    icms = _sub(imposto, "ICMS", None)
-    if trib.icms_csosn is not None:
-        grupo = _sub(icms, "ICMSSN102", None)
-        _sub(grupo, "orig", trib.icms_orig)
-        _sub(grupo, "CSOSN", trib.icms_csosn)
-    elif trib.icms_cst in {"40", "41", "50"}:
-        grupo = _sub(icms, "ICMS40", None)
-        _sub(grupo, "orig", trib.icms_orig)
-        _sub(grupo, "CST", trib.icms_cst)
-    else:
-        grupo = _sub(icms, f"ICMS{trib.icms_cst}", None)
-        _sub(grupo, "orig", trib.icms_orig)
-        _sub(grupo, "CST", trib.icms_cst)
-        _sub(grupo, "modBC", trib.icms_mod_bc)
-        if trib.icms_cst == "20":
-            _sub(grupo, "pRedBC", _t(trib.icms_p_red_bc, 4))
-        _sub(grupo, "vBC", _t(trib.icms_v_bc))
-        _sub(grupo, "pICMS", _t(trib.icms_p, 4))
-        _sub(grupo, "vICMS", _t(trib.icms_v))
-    _contribuicao(imposto, "PIS", trib.pis_cst, trib.pis_v_bc, trib.pis_p, trib.pis_v)
-    _contribuicao(
-        imposto, "COFINS", trib.cofins_cst, trib.cofins_v_bc, trib.cofins_p, trib.cofins_v
-    )
+    emitente = nota.emitente
+    dados: dict[str, object] = {
+        "@versao": VERSAO,
+        "@Id": f"NFe{chave}",
+        "ide": ide,
+        "emit": {
+            "CNPJ": emitente.cnpj,
+            "xNome": emitente.nome,
+            "enderEmit": {
+                "xLgr": emitente.logradouro,
+                "nro": emitente.numero,
+                "xBairro": emitente.bairro,
+                "cMun": emitente.codigo_municipio,
+                "xMun": emitente.municipio,
+                "UF": emitente.uf,
+                "CEP": emitente.cep,
+            },
+            "IE": emitente.ie,
+            "CRT": emitente.crt,
+        },
+        "det": [{"@nItem": str(n), **det} for n, det in enumerate(conteudo.det, start=1)],
+        "total": conteudo.total,
+        "transp": conteudo.transp,
+    }
+    if conteudo.destinatario is not None:
+        dados["dest"] = dados_destinatario(conteudo.destinatario)
+    icms_tot = conteudo.total["ICMSTot"]
+    assert isinstance(icms_tot, dict)  # montado por app.nfe.totais
+    total_nf = icms_tot["vNF"]
+    assert isinstance(total_nf, Decimal)
+    dados["pag"] = conteudo.pag or {"detPag": [{"tPag": "01", "vPag": total_nf}]}
+    if conteudo.infIntermed is not None:
+        dados["infIntermed"] = conteudo.infIntermed
+    if nota.informacoes_adicionais:
+        dados["infAdic"] = {"infCpl": nota.informacoes_adicionais}
+    alvo = leiaute.elemento("")
+    divergencias = leiaute.conferir(alvo, dados)
+    if divergencias:
+        primeiras = "; ".join(f"{d.caminho}: {d.detalhe}" for d in divergencias[:5])
+        raise ErroValidacaoNFe(f"conteúdo fora do leiaute 4.00: {primeiras}")
+    leiaute.montar(raiz, alvo, dados, ns=NS)
+    return total_nf
 
 
 def _codigo(uf: str) -> str:

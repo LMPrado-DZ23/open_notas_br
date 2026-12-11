@@ -153,8 +153,8 @@ def test_migration_0035_e_reversivel() -> None:
     assert _rodar(_insere_endpoint_67()) is True, "segundo upgrade não restaurou o CHECK ampliado"
 
 
-_TENANT_0038 = "00000000-0000-0000-0000-000000000036"
-_DOCUMENTOS_0038 = {
+_TENANT_0036 = "00000000-0000-0000-0000-000000000036"
+_DOCUMENTOS_0036 = {
     # id do documento -> (tipo, cstat do encerramento) — só MDF-e com encerramento aceito ganha a data.
     "00000000-0000-0000-0000-0000000036a1": ("mdfe", "135"),
     "00000000-0000-0000-0000-0000000036a2": ("mdfe", "631"),
@@ -167,38 +167,38 @@ _DOCUMENTO_DOIS_ENCERRAMENTOS = "00000000-0000-0000-0000-0000000036a5"
 _ATUALIZADO_ANTES = datetime(2026, 1, 1, tzinfo=UTC)
 
 
-def _anterior_a_0038() -> str:
-    """`down_revision` da 0038, lido do próprio arquivo: o teste acompanha a renumeração do encadeamento."""
+def _anterior_a_0036() -> str:
+    """`down_revision` da 0036, lido do próprio arquivo: o teste acompanha a renumeração do encadeamento."""
     import importlib.util
 
-    caminho = RAIZ / "alembic" / "versions" / "0038_mdfe_encerrado_e_distribuicao_dfe.py"
-    especificacao = importlib.util.spec_from_file_location("migracao_0038", caminho)
+    caminho = RAIZ / "alembic" / "versions" / "0036_mdfe_encerrado_e_distribuicao_dfe.py"
+    especificacao = importlib.util.spec_from_file_location("migracao_0036", caminho)
     assert especificacao is not None and especificacao.loader is not None
     modulo = importlib.util.module_from_spec(especificacao)
     especificacao.loader.exec_module(modulo)
-    assert modulo.revision == "0038"
+    assert modulo.revision == "0036"
     return str(modulo.down_revision)
 
 
-async def _semear_0038() -> None:
+async def _semear_0036() -> None:
     """MDF-e com encerramento aceito, duplicado (631), rejeitado, e um CT-e com o mesmo código de evento."""
     conexao = await asyncpg.connect(_url_banco_dedicado().replace("+asyncpg", ""))
     try:
         # O banco dedicado sobrevive entre execuções: a semente da rodada anterior sai antes.
-        tenant = uuid.UUID(_TENANT_0038)
+        tenant = uuid.UUID(_TENANT_0036)
         await conexao.execute("delete from nfe_eventos where tenant_id = $1", tenant)
         await conexao.execute("delete from fiscal_documents where tenant_id = $1", tenant)
         await conexao.execute("delete from tenants where id = $1", tenant)
         await conexao.execute(
             "insert into tenants (id, slug, nome, api_key_prefix, api_key_hash) "
-            "values ($1, 'mig-0038', 'Migração 0038', 'mig0038', 'x')",
-            uuid.UUID(_TENANT_0038),
+            "values ($1, 'mig-0036', 'Migração 0036', 'mig0036', 'x')",
+            uuid.UUID(_TENANT_0036),
         )
-        for numero, (documento_id, (tipo, cstat)) in enumerate(_DOCUMENTOS_0038.items(), start=1):
+        for numero, (documento_id, (tipo, cstat)) in enumerate(_DOCUMENTOS_0036.items(), start=1):
             await conexao.execute(
                 "insert into fiscal_documents (id, tenant_id, tipo_documento, chave) values ($1, $2, $3, $4)",
                 uuid.UUID(documento_id),
-                uuid.UUID(_TENANT_0038),
+                uuid.UUID(_TENANT_0036),
                 tipo,
                 f"{numero:044d}",
             )
@@ -206,7 +206,7 @@ async def _semear_0038() -> None:
                 "insert into nfe_eventos (id, tenant_id, fiscal_document_id, tipo_evento, sequencia, cstat, "
                 "created_at) values ($1, $2, $3, '110112', 1, $4, '2026-12-03T10:00:00-03:00')",
                 uuid.uuid4(),
-                uuid.UUID(_TENANT_0038),
+                uuid.UUID(_TENANT_0036),
                 uuid.UUID(documento_id),
                 cstat,
             )
@@ -215,7 +215,7 @@ async def _semear_0038() -> None:
         await conexao.execute(
             "insert into fiscal_documents (id, tenant_id, tipo_documento, chave) values ($1, $2, 'mdfe', $3)",
             uuid.UUID(_DOCUMENTO_DOIS_ENCERRAMENTOS),
-            uuid.UUID(_TENANT_0038),
+            uuid.UUID(_TENANT_0036),
             f"{99:044d}",
         )
         for sequencia, cstat, quando in (
@@ -226,7 +226,7 @@ async def _semear_0038() -> None:
                 "insert into nfe_eventos (id, tenant_id, fiscal_document_id, tipo_evento, sequencia, cstat, "
                 "created_at) values ($1, $2, $3, '110112', $4, $5, $6)",
                 uuid.uuid4(),
-                uuid.UUID(_TENANT_0038),
+                uuid.UUID(_TENANT_0036),
                 uuid.UUID(_DOCUMENTO_DOIS_ENCERRAMENTOS),
                 sequencia,
                 cstat,
@@ -234,14 +234,14 @@ async def _semear_0038() -> None:
             )
         await conexao.execute(
             "update fiscal_documents set updated_at = $2 where tenant_id = $1",
-            uuid.UUID(_TENANT_0038),
+            uuid.UUID(_TENANT_0036),
             _ATUALIZADO_ANTES,
         )
     finally:
         await conexao.close()
 
 
-async def _datas_0038() -> dict[str, tuple[object, object]]:
+async def _datas_0036() -> dict[str, tuple[object, object]]:
     """(encerrado_em, updated_at) de cada documento semeado."""
     conexao = await asyncpg.connect(_url_banco_dedicado().replace("+asyncpg", ""))
     try:
@@ -249,14 +249,14 @@ async def _datas_0038() -> dict[str, tuple[object, object]]:
             str(linha["id"]): (linha["encerrado_em"], linha["updated_at"])
             for linha in await conexao.fetch(
                 "select id, encerrado_em, updated_at from fiscal_documents where tenant_id = $1",
-                uuid.UUID(_TENANT_0038),
+                uuid.UUID(_TENANT_0036),
             )
         }
     finally:
         await conexao.close()
 
 
-async def _estado_0038() -> dict[str, object]:
+async def _estado_0036() -> dict[str, object]:
     conexao = await asyncpg.connect(_url_banco_dedicado().replace("+asyncpg", ""))
     try:
         tabelas = {
@@ -275,7 +275,7 @@ async def _estado_0038() -> dict[str, object]:
         if tem_coluna:
             for linha in await conexao.fetch(
                 "select id, encerrado_em from fiscal_documents where tenant_id = $1",
-                uuid.UUID(_TENANT_0038),
+                uuid.UUID(_TENANT_0036),
             ):
                 encerrados[str(linha["id"])] = linha["encerrado_em"] is not None
         return {"tabelas": tabelas, "coluna": tem_coluna, "encerrados": encerrados}
@@ -283,8 +283,8 @@ async def _estado_0038() -> dict[str, object]:
         await conexao.close()
 
 
-def test_migration_0038_e_reversivel_e_marca_encerrados_existentes() -> None:
-    """0038: `encerrado_em` (com a data dos encerramentos já aceitos) e as tabelas de distribuição DF-e."""
+def test_migration_0036_e_reversivel_e_marca_encerrados_existentes() -> None:
+    """0036: `encerrado_em` (com a data dos encerramentos já aceitos) e as tabelas de distribuição DF-e."""
     preparar = subprocess.run(
         [sys.executable, "-m", "scripts.preparar_banco_migracoes"],
         cwd=RAIZ,
@@ -297,14 +297,14 @@ def test_migration_0038_e_reversivel_e_marca_encerrados_existentes() -> None:
     # Chega à revisão anterior vindo de qualquer ponto: sobe tudo e desce uma (o banco dedicado não é zerado).
     no_topo = _alembic("upgrade", "head")
     assert no_topo.returncode == 0, no_topo.stderr
-    anterior = _anterior_a_0038()
+    anterior = _anterior_a_0036()
     ate_anterior = _alembic("downgrade", anterior)
     assert ate_anterior.returncode == 0, ate_anterior.stderr
-    _rodar(_semear_0038())
+    _rodar(_semear_0036())
 
     subida = _alembic("upgrade", "head")
     assert subida.returncode == 0, subida.stderr
-    estado = _rodar(_estado_0038())
+    estado = _rodar(_estado_0036())
     assert estado["tabelas"] == {"dfe_distribuicao_controle", "dfe_distribuicao_documentos"}
     assert estado["encerrados"] == {
         "00000000-0000-0000-0000-0000000036a1": True,
@@ -313,7 +313,7 @@ def test_migration_0038_e_reversivel_e_marca_encerrados_existentes() -> None:
         "00000000-0000-0000-0000-0000000036a4": False,
         _DOCUMENTO_DOIS_ENCERRAMENTOS: True,
     }
-    datas = _rodar(_datas_0038())
+    datas = _rodar(_datas_0036())
     # O primeiro encerramento aceito, não o último gravado: 2026-12-03 08:00 -03:00.
     assert datas[_DOCUMENTO_DOIS_ENCERRAMENTOS][0] == datetime(2026, 12, 3, 11, 0, tzinfo=UTC)
     # Linha marcada é linha atualizada (`updated_at = now()`, como o ORM faz); as outras não mudam.
@@ -325,8 +325,8 @@ def test_migration_0038_e_reversivel_e_marca_encerrados_existentes() -> None:
 
     descida = _alembic("downgrade", anterior)
     assert descida.returncode == 0, descida.stderr
-    assert _rodar(_estado_0038()) == {"tabelas": set(), "coluna": False, "encerrados": {}}
+    assert _rodar(_estado_0036()) == {"tabelas": set(), "coluna": False, "encerrados": {}}
 
     subida_de_novo = _alembic("upgrade", "head")
     assert subida_de_novo.returncode == 0, subida_de_novo.stderr
-    assert _rodar(_estado_0038())["coluna"] is True
+    assert _rodar(_estado_0036())["coluna"] is True
