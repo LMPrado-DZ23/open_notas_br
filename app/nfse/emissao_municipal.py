@@ -37,12 +37,13 @@ import logging
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
 from app.certificates.cofre import CertificadoA1
+from app.core.ambiente import tp_amb
 from app.core.config import Settings
 from app.core.vault import obter_cofre
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
@@ -317,7 +318,7 @@ def preparar(
 # ---------------------------------------------------------------------------------------------
 def _ambiente(valor: str) -> Ambiente:
     """Ambiente gravado (`AmbienteFiscal.value`) no tipo do registro; `ValueError` fora do enum."""
-    return "producao" if AmbienteFiscal(valor) is AmbienteFiscal.PRODUCAO else "homologacao"
+    return cast(Ambiente, AmbienteFiscal(valor).value)
 
 
 def _retorno(resultado: ResultadoDriver) -> RetornoAbrasf:
@@ -345,7 +346,7 @@ def _rejeicao(resultado: ResultadoDriver, resumo: str, ambiente: str) -> ErroSef
             MensagemSefin(codigo=erro.codigo, descricao=erro.mensagem, complemento=erro.correcao)
             for erro in erros
         ],
-        ambiente="1" if ambiente == "producao" else "2",
+        ambiente=tp_amb(ambiente),
     )
 
 
