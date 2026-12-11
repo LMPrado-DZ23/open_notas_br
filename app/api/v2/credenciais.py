@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.core import auditoria
+from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.ufs import UfDesconhecida, codigo_de
@@ -33,12 +34,11 @@ router = APIRouter(tags=["contrato-v2"])
 
 ID_TOKEN = re.compile(r"^[1-9][0-9]{0,5}$")
 CSC = re.compile(r"^[A-Za-z0-9]{16,36}$")
-TP_AMB = {"producao": "1", "homologacao": "2"}
 
 
-def aad(tenant_id: object, uf: str, tp_amb: str) -> bytes:
-    """Contexto da selagem: o blob só abre no mesmo tenant, UF e ambiente."""
-    return f"tenant:{tenant_id}:nfce-csc:{uf}:{tp_amb}".encode()
+def aad(tenant_id: object, uf: str, codigo_ambiente: str) -> bytes:
+    """Contexto da selagem: o blob só abre no mesmo tenant, UF e ambiente (`tpAmb`)."""
+    return f"tenant:{tenant_id}:nfce-csc:{uf}:{codigo_ambiente}".encode()
 
 
 class CscIn(BaseModel):
@@ -63,7 +63,7 @@ class CscOut(BaseModel):
 def _saida(credencial: CredencialNfce) -> CscOut:
     return CscOut(
         uf=credencial.uf,
-        ambiente="producao" if credencial.ambiente == "1" else "homologacao",
+        ambiente=ambiente_fiscal(credencial.ambiente).value,
         configurado=True,
         id_token=credencial.id_token,
         criado_em=credencial.created_at,
@@ -99,21 +99,21 @@ async def gravar_csc(
             detalhe="credencial da NFC-e fora do formato",
             detalhes=erros,
         )
-    tp_amb = TP_AMB[dados.ambiente]
+    tp_amb_csc = tp_amb(dados.ambiente)
     envelope = obter_cofre(settings).selar(
-        dados.csc.get_secret_value().encode(), aad=aad(tenant.id, uf, tp_amb)
+        dados.csc.get_secret_value().encode(), aad=aad(tenant.id, uf, tp_amb_csc)
     )
     credencial = await db.scalar(
         select(CredencialNfce)
         .where(
             CredencialNfce.tenant_id == tenant.id,
             CredencialNfce.uf == uf,
-            CredencialNfce.ambiente == tp_amb,
+            CredencialNfce.ambiente == tp_amb_csc,
         )
         .with_for_update()
     )
     if credencial is None:
-        credencial = CredencialNfce(tenant_id=tenant.id, uf=uf, ambiente=tp_amb)
+        credencial = CredencialNfce(tenant_id=tenant.id, uf=uf, ambiente=tp_amb_csc)
         db.add(credencial)
     credencial.id_token = dados.id_token
     credencial.csc_selado = envelope
@@ -123,9 +123,9 @@ async def gravar_csc(
         recurso_tipo="credencial_nfce",
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
-        recurso_id=f"{uf}-{tp_amb}",
+        recurso_id=f"{uf}-{tp_amb_csc}",
         resultado="gravado",
-        detalhe={"uf": uf, "ambiente": tp_amb},
+        detalhe={"uf": uf, "ambiente": tp_amb_csc},
     )
     await db.commit()
     await db.refresh(credencial)

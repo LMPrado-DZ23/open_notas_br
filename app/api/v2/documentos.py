@@ -50,6 +50,7 @@ from app.contrato_v2.numeracao import PedidoV2NumeradoIn
 from app.contrato_v2.pedido import CAPACIDADES, converter, hash_canonico
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.core import auditoria
+from app.core.ambiente import ambiente_do_contrato_v2, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
@@ -57,7 +58,7 @@ from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorI
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
-from app.db.models.enums import AmbienteFiscal, TipoDocumento
+from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -223,16 +224,21 @@ async def _url(
         select(WebserviceSefaz.url).where(
             WebserviceSefaz.modelo == modelo,
             WebserviceSefaz.uf == uf.upper(),
-            WebserviceSefaz.ambiente == "2",
+            WebserviceSefaz.ambiente == _tp_amb(ambiente),
             WebserviceSefaz.servico == servico,
         )
     )
     if url is None:
         raise ErroDeCliente(
             CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
-            detalhe=f"sem endpoint {servico} do modelo {modelo} para {uf.upper()} em homologação",
+            detalhe=f"sem endpoint {servico} do modelo {modelo} para {uf.upper()} em {ambiente}",
         )
     return url
+
+
+def _tp_amb(ambiente: str) -> str:
+    """`tpAmb` do ambiente do contrato v2, pela fonte única (`simulacao` responde como homologação)."""
+    return tp_amb(ambiente_do_contrato_v2(ambiente))
 
 
 def _circuito(ambiente: str, uf: str, operacao: str) -> str:
@@ -530,7 +536,7 @@ async def emitir_documento(
                 tipo_documento=convertido_tipo,
                 modelo=str(cfg.codigo),
                 serie=pedido.serie,
-                tp_amb="2",
+                tp_amb=_tp_amb(registro.ambiente),
                 numero=numero,
                 explicito=pedido.numero is not None,
                 exceto=descartados,
@@ -548,7 +554,7 @@ async def emitir_documento(
             certificado=certificado,
             transporte=transporte,
             url=url,
-            ambiente=AmbienteFiscal.HOMOLOGACAO,
+            ambiente=ambiente_do_contrato_v2(registro.ambiente),
             serie=pedido.serie,
             ajustar_nota=ajustar,
             ao_persistir=ao_persistir,
@@ -611,7 +617,9 @@ async def emitir_documento(
     registro.estado = provas.estado_do_desfecho(
         cstat=resultado.cstat,
         autorizada=resultado.autorizada,
-        prova_ok=provas.prova_completa(prova, modelo=str(cfg.codigo), tp_amb="2"),
+        prova_ok=provas.prova_completa(
+            prova, modelo=str(cfg.codigo), tp_amb=_tp_amb(registro.ambiente)
+        ),
     )
     if not resultado.autorizada and registro.estado != "processando":
         registro.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
@@ -701,7 +709,7 @@ async def reconsultar_documento(
             chave=documento.chave,
             transporte=transporte,
             url=url,
-            ambiente="2",
+            ambiente=_tp_amb(registro.ambiente),
             modelo_esperado=str(cfg.codigo),
         )
     except ErroTransporte as exc:
@@ -717,7 +725,9 @@ async def reconsultar_documento(
         prova = provas.extrair_prova(documento.xml_autorizado)
         registro.estado = (
             "autorizado"
-            if provas.prova_completa(prova, modelo=str(cfg.codigo), tp_amb="2")
+            if provas.prova_completa(
+                prova, modelo=str(cfg.codigo), tp_amb=_tp_amb(registro.ambiente)
+            )
             else "situacao_incerta"
         )
         registro.rejeicao = None
@@ -770,7 +780,7 @@ async def _consultar_situacao(
     transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
     try:
         return await reconsulta.consultar(
-            transporte, url=url, chave=documento.chave or "", tp_amb="2"
+            transporte, url=url, chave=documento.chave or "", tp_amb=_tp_amb(registro.ambiente)
         )
     except ErroTransporte as exc:
         raise ErroDeCliente(
@@ -807,16 +817,20 @@ async def _completar_prova(
     """
     anterior = registro.estado
     if provas.prova_completa(
-        provas.extrair_prova(documento.xml_autorizado), modelo=str(cfg.codigo), tp_amb="2"
+        provas.extrair_prova(documento.xml_autorizado),
+        modelo=str(cfg.codigo),
+        tp_amb=_tp_amb(registro.ambiente),
     ):
         registro.estado = "autorizado"
     else:
         situacao = await _consultar_situacao(
             db, cfg, registro, documento, transporte_real, referencia=referencia
         )
-        nfeproc = reconsulta.nfeproc_da_consulta(documento.xml_assinado or "", situacao, tp_amb="2")
+        nfeproc = reconsulta.nfeproc_da_consulta(
+            documento.xml_assinado or "", situacao, tp_amb=_tp_amb(registro.ambiente)
+        )
         if nfeproc is not None and provas.prova_completa(
-            provas.extrair_prova(nfeproc), modelo=str(cfg.codigo), tp_amb="2"
+            provas.extrair_prova(nfeproc), modelo=str(cfg.codigo), tp_amb=_tp_amb(registro.ambiente)
         ):
             documento.xml_autorizado = nfeproc
             documento.protocolo = situacao.protocolo
