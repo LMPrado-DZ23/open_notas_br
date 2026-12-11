@@ -45,10 +45,11 @@ async def test_pdf_da_nfe_autorizada_e_danfe_com_etag(cliente, tenant_pronto):
     assert resposta.headers["content-type"] == "application/pdf"
     resumo = hashlib.sha256(resposta.content).hexdigest()
     assert resposta.headers["X-Sha256"] == resumo and resposta.headers["ETag"] == f'"{resumo}"'
-    texto = _texto(resposta.content)
+    texto = " ".join(_texto(resposta.content).split())
     assert "DANFE" in texto
-    # Simulação usa tpAmb 2: o gerador estampa a marca de homologação, sem valor fiscal.
-    assert "SEM VALOR FISCAL" in texto.upper()
+    # Ambiente `simulacao`: marca própria, não a de homologação.
+    assert "SIMULAÇÃO \u2013 NÃO ENVIADO À SEFAZ \u2013 SEM VALOR FISCAL" in texto
+    assert "AMBIENTE DE HOMOLOGAÇÃO" not in texto
 
 
 async def test_pdf_simplificado(cliente, tenant_pronto):
@@ -133,3 +134,40 @@ async def test_gerador_que_recusa_o_xml_vira_erro_estavel(cliente, tenant_pronto
     )
     assert resposta.status_code == 409
     assert resposta.json()["codigo"] == "REPRESENTACAO_BLOQUEADA"
+
+
+async def test_pdf_estavel_e_if_none_match_devolve_304(cliente, tenant_pronto):
+    corpo = pedido()
+    await _emitido(cliente, tenant_pronto, corpo)
+    rota = f"/v2/nfe/documentos/{corpo['referencia']}/pdf"
+    cab = tenant_pronto["cabecalho"]
+
+    primeira = await cliente.get(rota, headers=cab)
+    segunda = await cliente.get(rota, headers=cab)
+
+    assert primeira.content == segunda.content
+    assert primeira.headers["ETag"] == segunda.headers["ETag"]
+    nao_mudou = await cliente.get(rota, headers={**cab, "If-None-Match": primeira.headers["ETag"]})
+    assert nao_mudou.status_code == 304 and nao_mudou.content == b""
+    assert nao_mudou.headers["X-Sha256"] == primeira.headers["X-Sha256"]
+    mudou = await cliente.get(rota, headers={**cab, "If-None-Match": '"outro"'})
+    assert mudou.status_code == 200
+
+
+async def test_pdf_de_homologacao_tem_a_marca_de_homologacao_e_nao_a_de_simulacao(
+    cliente, tenant_pronto, transporte_falso
+):
+    from tests.contrato_v2_comum import resposta_homologacao
+
+    async def autorizar(*, url, corpo, timeout_s):
+        return resposta_homologacao(corpo)
+
+    transporte_falso["impl"] = autorizar
+    corpo = pedido(ambiente="homologacao")
+    assert (await _emitido(cliente, tenant_pronto, corpo)).status_code == 201
+    resposta = await cliente.get(
+        f"/v2/nfe/documentos/{corpo['referencia']}/pdf", headers=tenant_pronto["cabecalho"]
+    )
+    texto = " ".join(_texto(resposta.content).split())
+    assert "EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO" in texto
+    assert "SIMULAÇÃO" not in texto

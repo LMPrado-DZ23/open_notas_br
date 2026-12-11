@@ -4,11 +4,12 @@ O PDF sai **do XML**, pelo mesmo gerador das rotas v1 (`app.danfe`): DANFE (A4 o
 DANFCe (cupom) para a NFC-e. Com prova (`autorizado`/`cancelado`) o gerador recebe o `nfeProc`; sem prova
 (rejeitado, denegado, incerto, em processamento) recebe o XML assinado, e é o próprio gerador que estampa a
 marca de "SEM VALOR FISCAL" (`app.danfe.comum.avisos_sem_valor_fiscal`: sem protocolo, homologação, protocolo
-que não é de autorização). Sem XML nenhum (nada foi gerado) → `409 DOCUMENTO_SEM_XML_AUTORIZADO`.
+que não é de autorização). Documento do ambiente `simulacao` sai com a marca própria de simulação
+(`app.danfe.comum.TEXTO_SIMULACAO`), distinta da de homologação. Sem XML nenhum (nada foi gerado) → `409 DOCUMENTO_SEM_XML_AUTORIZADO`.
 
-Como na rota de XML: `ETag` e `X-Sha256` com o sha256 do PDF entregue, para o cliente conferir o que guardou.
-O gerador grava a data de criação no PDF, então duas chamadas dão bytes (e hashes) diferentes; o conteúdo
-fiscal é o mesmo.
+Como na rota de XML: `ETag` e `X-Sha256` com o sha256 do PDF. A geração é determinística
+(`app.danfe.deterministico`: data do PDF tirada do próprio documento, sem `/ID` aleatório), então o mesmo XML dá
+sempre os mesmos bytes e `If-None-Match` com o `ETag` atual devolve `304` sem corpo.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from __future__ import annotations
 import hashlib
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -45,6 +46,7 @@ PADRAO = {"55": "a4", "65": "cupom"}
     response_class=Response,
     responses={
         200: {"content": {"application/pdf": {}}, "description": "PDF"},
+        304: {"description": "If-None-Match igual ao ETag: o PDF não mudou"},
         409: {"description": "Documento sem XML gerado"},
     },
 )
@@ -54,6 +56,7 @@ async def pdf_documento(
     formato: Literal["a4", "simplificado", "cupom"] | None = Query(
         default=None, description="NF-e: a4 (padrão) ou simplificado; NFC-e: cupom"
     ),
+    if_none_match: str | None = Header(default=None, alias="If-None-Match"),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
@@ -83,17 +86,17 @@ async def pdf_documento(
             "nfce" if codigo == "65" else "nfe",
             xml.encode("utf-8"),
             formato=FORMATOS[codigo][escolhido],
+            simulacao=registro.ambiente == "simulacao",
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
         ) from exc
     resumo = hashlib.sha256(pdf).hexdigest()
-    return Response(
-        content=pdf,
-        media_type="application/pdf",
-        headers={"ETag": f'"{resumo}"', "X-Sha256": resumo, "Cache-Control": "no-store"},
-    )
+    cabecalhos = {"ETag": f'"{resumo}"', "X-Sha256": resumo, "Cache-Control": "no-cache"}
+    if if_none_match == cabecalhos["ETag"]:
+        return Response(status_code=304, headers=cabecalhos)
+    return Response(content=pdf, media_type="application/pdf", headers=cabecalhos)
 
 
 __all__ = ["router"]
