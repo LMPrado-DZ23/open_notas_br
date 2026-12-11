@@ -19,8 +19,10 @@ dizem, e só isso:
 Por isso consulta, status e evento continuam no `ClienteSefaz.chamar` (XML puro embutido): **não** use
 este módulo para eles. A GTV-e (64) não tem recepção implementada no projeto.
 
-Só o **corpo** da mensagem muda aqui. URL, transporte HTTP, certificado de cliente e SOAPAction continuam
-com quem monta o `TransporteSOAP`.
+Só o **corpo** da mensagem muda aqui. URL, transporte HTTP e certificado de cliente continuam com quem monta o
+`TransporteSOAP`. A `action` e a versão SOAP são **de cada serviço** e vêm do módulo dele (`ACAO`/`SOAP_VERSAO`
+em `app/cte/transmissao.py`, `app/cteos/transmissao.py`, `app/mdfe/transmissao.py`): o envio passa por
+`enviar_ao_servico`, que as aplica no transporte sem mutá-lo.
 """
 
 from __future__ import annotations
@@ -31,7 +33,13 @@ import gzip
 from lxml import etree
 
 from app.nfe.soap import NS_SOAP12, ErroSOAP, desenvelopar, extrair_falha
-from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz, TransporteSOAP
+from app.nfe.transporte import (
+    ErroSefazDefinitivo,
+    ErroTransporte,
+    RespostaSefaz,
+    TransporteSOAP,
+    enviar_ao_servico,
+)
 
 SOAP_VERSAO = "1.2"
 TIMEOUT_PADRAO_S = 30.0
@@ -60,6 +68,8 @@ async def enviar(
     ns_servico: str,
     elemento_dados: str,
     rotulo: str,
+    soap_action: str,
+    soap_versao: str,
     timeout_s: float = TIMEOUT_PADRAO_S,
 ) -> RespostaSefaz:
     """Envia o documento assinado compactado e devolve o retorno desenvelopado."""
@@ -72,7 +82,14 @@ async def enviar(
 
     corpo = envelopar(xml_assinado, ns_servico=ns_servico, elemento_dados=elemento_dados)
     try:
-        bruto = await transporte.enviar(url=url, corpo=corpo, timeout_s=timeout_s)
+        bruto = await enviar_ao_servico(
+            transporte,
+            url=url,
+            corpo=corpo,
+            timeout_s=timeout_s,
+            soap_action=soap_action,
+            soap_versao=soap_versao,
+        )
     except (TimeoutError, OSError, ConnectionError) as exc:
         raise ErroTransporte(str(exc)) from exc
 

@@ -62,6 +62,28 @@ def _exigir_escopo(tenant: Tenant, metodo: str) -> None:
         )
 
 
+def registrar_tenant_autenticado(request: Request, tenant: Tenant) -> None:
+    """Guarda o tenant já autenticado na requisição, para dependências que não autenticam por conta própria."""
+    request.state.tenant_autenticado = tenant
+
+
+def tenant_autenticado(request: Request) -> Tenant:
+    """Tenant que **a rota** já autenticou (API key ou token), sem declarar header nenhum.
+
+    Existe para a dependência de transporte: ela precisa do tenant para abrir o certificado, mas não pode
+    escolher o esquema de autenticação — umas rotas usam `tenant_atual` (API key), outras `sujeito_atual`
+    (token ou API key). Autenticar de novo aqui exigiria declarar os headers de um dos dois e quebraria o
+    outro (e o contrato OpenAPI). A rota autentica primeiro; isto só lê o resultado.
+
+    Sem tenant registrado é erro de programação (dependência declarada antes da autenticação), não do
+    cliente: falha fechada, sem abrir certificado de ninguém.
+    """
+    tenant = getattr(request.state, "tenant_autenticado", None)
+    if not isinstance(tenant, Tenant):
+        raise RuntimeError("transporte pedido antes da autenticação da rota")
+    return tenant
+
+
 async def tenant_atual(
     request: Request,
     x_api_key: str | None = Header(
@@ -79,6 +101,7 @@ async def tenant_atual(
     try:
         tenant = await tenant_service.autenticar(db, x_api_key)
         _exigir_escopo(tenant, request.method)
+        registrar_tenant_autenticado(request, tenant)
         return tenant
     except CredencialInvalida as exc:
         raise HTTPException(

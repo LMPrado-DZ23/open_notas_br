@@ -29,7 +29,7 @@ from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import tenant_atual
+from app.api.deps import registrar_tenant_autenticado, tenant_atual
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.db.models import Papel, Usuario, UsuarioPapel
@@ -187,6 +187,7 @@ async def sujeito_atual(
             vinculos=await _vinculos(db, usuario),
             mfa_em=identidade.mfa_em,
         )
+        registrar_tenant_autenticado(request, tenant)
         return Sujeito(tenant=tenant, contexto=contexto, identidade=identidade)
 
     if x_api_key:

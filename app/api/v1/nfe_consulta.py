@@ -28,7 +28,7 @@ from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
-from app.nfe import reconciliacao
+from app.nfe import acoes, reconciliacao
 from app.nfe.consulta import SituacaoNFe, interpretar_retorno, montar_consSitNFe, validar_pedido
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
@@ -153,7 +153,12 @@ async def situacao_nfe(
     bruto = await _protegido(
         uf_circuito=uf,
         transporte=transporte,
-        chamada=lambda: ClienteSefaz(transporte).chamar(url=url, xml_fiscal=pedido),
+        chamada=lambda: ClienteSefaz(transporte).chamar(
+            url=url,
+            xml_fiscal=pedido,
+            soap_action=acoes.ACAO_CONSULTA_PROTOCOLO,
+            soap_versao=acoes.SOAP_VERSAO,
+        ),
     )
     situacao = _validar_resposta(chave, bruto)
     return SituacaoOut(

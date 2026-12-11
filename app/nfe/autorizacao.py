@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from app.nfe import acoes
 from app.nfe.retorno import Retorno, Situacao, ler
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo
 
@@ -55,7 +56,12 @@ class ResultadoAutorizacao:
 async def enviar_lote(cliente: ClienteSefaz, *, url: str, xml_lote: bytes) -> ResultadoAutorizacao:
     """Envia o lote e classifica a resposta. Não consulta recibo."""
     try:
-        resposta = await cliente.chamar(url=url, xml_fiscal=xml_lote)
+        resposta = await cliente.chamar(
+            url=url,
+            xml_fiscal=xml_lote,
+            soap_action=acoes.ACAO_AUTORIZACAO,
+            soap_versao=acoes.SOAP_VERSAO,
+        )
     except ErroSefazDefinitivo as exc:
         # Fault é definitivo: não há o que consultar depois.
         raise ErroDeAutorizacao(f"SEFAZ recusou o envelope: {exc}") from exc
@@ -69,7 +75,12 @@ async def consultar_recibo(
 ) -> ResultadoAutorizacao:
     """Consulta o recibo de um lote assíncrono."""
     try:
-        resposta = await cliente.chamar(url=url, xml_fiscal=xml_consulta)
+        resposta = await cliente.chamar(
+            url=url,
+            xml_fiscal=xml_consulta,
+            soap_action=acoes.ACAO_RET_AUTORIZACAO,
+            soap_versao=acoes.SOAP_VERSAO,
+        )
     except ErroSefazDefinitivo as exc:
         raise ErroDeAutorizacao(f"SEFAZ recusou a consulta: {exc}") from exc
 
