@@ -24,6 +24,7 @@ from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
 from app.certificates import service as certificados
 from app.core import auditoria
+from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.metrics import registro as metricas
@@ -118,7 +119,7 @@ async def inutilizar_numeracao(
             detalhe="certificado sem CNPJ no titular: não há emitente para a inutilização",
         )
 
-    ambiente = "1" if pedido.ambiente == "producao" else "2"
+    ambiente = tp_amb(pedido.ambiente)
     try:
         # O leiaute pede `cUF` numérico (IBGE); a tabela de endpoints usa a sigla. Uma tabela oficial resolve.
         cuf = codigo_de(pedido.uf)

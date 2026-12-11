@@ -26,6 +26,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import servicos_soap
+from app.core.ambiente import tp_amb
 from app.core.idempotencia import travar
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.nfe.evento import (
@@ -176,7 +177,7 @@ async def registrar(
         tipo=tipo,
         documento=documento,
         cnpj=cnpj,
-        tp_amb=documento.ambiente if documento.ambiente in {"1", "2"} else "2",
+        tp_amb=tp_amb(documento.ambiente),
         sequencia=proxima,
         texto=texto,
         quando=momento,
