@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
+from tests.trava_controlada import em_andamento
 
 CORPO = {
     "valor": "10.00",
@@ -71,6 +72,10 @@ async def test_dois_clientes_independentes_criam_um_documento(app_teste, pronto,
         transporte = ASGITransport(app=app_teste)
         async with AsyncClient(transport=transporte, base_url="http://test") as http:
             resposta = await http.post("/v1/emissoes", json=CORPO, headers=cabecalho)
+            # 409 retentável = a trava ficou ocupada até o prazo (depende da carga, não do código): o cliente
+            # repete, como o contrato manda, e tem de receber o mesmo documento.
+            while em_andamento(resposta):
+                resposta = await http.post("/v1/emissoes", json=CORPO, headers=cabecalho)
             return resposta.status_code, resposta.json().get("invoice_id", "")
 
     (status_a, id_a), (status_b, id_b) = await asyncio.gather(enviar(), enviar())

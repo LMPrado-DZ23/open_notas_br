@@ -21,6 +21,7 @@ from app.db.session import obter_sessionmaker
 from app.nfe import evento_servico
 
 from tests.test_nfe_eventos_transmissao import CHAVE
+from tests.trava_controlada import ate, controlar_trava
 
 TP_CANCELAMENTO = "110111"
 
@@ -50,13 +51,19 @@ async def preparado(sessao_db) -> dict:
     return {"tenant_id": tenant.id, "documento_id": documento.id}
 
 
-def _dublês(monkeypatch, atraso: float) -> None:
+def _dublês(monkeypatch, na_rede: asyncio.Event, liberar: asyncio.Event) -> None:
     monkeypatch.setattr(evento_servico, "assinar_evento", lambda xml, cert: b"<evento/>")
     monkeypatch.setattr(evento_servico, "montar_env_evento", lambda *a, **k: b"<envEvento/>")
     monkeypatch.setattr(evento_servico, "validar_env_evento", lambda *a, **k: None)
 
+    chamadas = {"n": 0}
+
     async def chamar(self, **kwargs):
-        await asyncio.sleep(atraso)
+        chamadas["n"] += 1
+        if chamadas["n"] == 1:
+            # O primeiro evento segura a trava "na rede" até o teste ver o segundo esperando.
+            na_rede.set()
+            await liberar.wait()
         return SimpleNamespace(elemento=b"<retEnvEvento/>")
 
     monkeypatch.setattr(evento_servico.ClienteSefaz, "chamar", chamar)
@@ -78,7 +85,10 @@ def _dublês(monkeypatch, atraso: float) -> None:
 
 
 async def test_dois_eventos_simultaneos_nao_colidem(preparado, monkeypatch) -> None:
-    _dublês(monkeypatch, atraso=0.3)
+    na_rede, liberar = asyncio.Event(), asyncio.Event()
+    _dublês(monkeypatch, na_rede, liberar)
+    # Sem relógio: o segundo espera a trava sem prazo, e a ordem é imposta por eventos, não por sleep.
+    trava = controlar_trava(monkeypatch)
     fabrica = obter_sessionmaker()
 
     async def registrar_e_commitar(sessao) -> str:
@@ -103,8 +113,10 @@ async def test_dois_eventos_simultaneos_nao_colidem(preparado, monkeypatch) -> N
 
     async with fabrica() as a, fabrica() as b:
         tarefa_a = asyncio.create_task(registrar_e_commitar(a))
-        await asyncio.sleep(0.1)
+        await ate(na_rede, tarefa_a)
         tarefa_b = asyncio.create_task(registrar_e_commitar(b))
+        await trava.ate_ficar_ocupada(tarefa_b)
+        liberar.set()
 
         primeiro = await tarefa_a
         segundo = await tarefa_b

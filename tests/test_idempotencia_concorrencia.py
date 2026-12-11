@@ -141,8 +141,18 @@ class TestSimultaneidade:
             f"requisicao concorrente estourou: {codigos}"
         )
 
-        # Uma cria (201) e a outra reaproveita (200). Nenhuma pode ser 5xx.
-        assert sorted(r.status_code for r in respostas) == [200, 201], codigos
+        # Uma cria (201). A outra reaproveita (200) se pegou a trava depois do commit, ou recebe o 409
+        # retentável se a trava ficou ocupada até o prazo — qual dos dois depende da carga, não do código.
+        # Nenhuma pode ser 5xx, e repetir o 409 (enquanto a trava estiver ocupada) devolve a mesma fatura.
+        from tests.trava_controlada import em_andamento
+
+        criadas = [r for r in respostas if r.status_code == 201]
+        assert len(criadas) == 1, codigos
+        outra = next(r for r in respostas if r is not criadas[0])
+        while em_andamento(outra):
+            outra = await cliente.post("/v1/emissoes", json=CORPO, headers=cabecalho)
+        assert outra.status_code == 200, outra.text
+        assert outra.json()["invoice_id"] == criadas[0].json()["invoice_id"]
 
         total = (
             await sessao_db.execute(

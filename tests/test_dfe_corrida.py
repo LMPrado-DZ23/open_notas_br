@@ -23,6 +23,8 @@ from app.nfe import dfe_repositorio
 from app.nfe.dfe import DocumentoDFe, ResultadoDistDFe
 from sqlalchemy import func, select
 
+from tests.trava_controlada import controlar_trava
+
 NSU = "000000000000010"
 
 
@@ -49,7 +51,9 @@ async def tenant_dfe(sessao_db) -> Tenant:
     return tenant
 
 
-async def test_consulta_dfe_concorrente_nao_estoura(tenant_dfe, sessao_db) -> None:
+async def test_consulta_dfe_concorrente_nao_estoura(tenant_dfe, sessao_db, monkeypatch) -> None:
+    # Sem relógio: B espera a trava sem prazo, e A só commita depois de ver B esperando.
+    trava = controlar_trava(monkeypatch)
     fabrica = obter_sessionmaker()
 
     async with fabrica() as a, fabrica() as b:
@@ -60,7 +64,7 @@ async def test_consulta_dfe_concorrente_nao_estoura(tenant_dfe, sessao_db) -> No
         tarefa_b = asyncio.create_task(
             dfe_repositorio.guardar(b, tenant_id=tenant_dfe.id, resultado=_resultado())
         )
-        await asyncio.sleep(0.2)
+        await trava.ate_ficar_ocupada(tarefa_b)
         await a.commit()
 
         resumo_b = await tarefa_b

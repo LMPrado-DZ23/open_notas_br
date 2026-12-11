@@ -17,6 +17,8 @@ from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 
+from tests.trava_controlada import ate, controlar_trava
+
 CHAVE = "35261211222333000181570010000000011000000019"
 
 
@@ -36,6 +38,9 @@ async def tenant_transporte(sessao_db) -> Tenant:
 
 async def test_duas_transmissoes_simultaneas(tenant_transporte, monkeypatch) -> None:
     transmissoes: list[str] = []
+    na_rede, liberar = asyncio.Event(), asyncio.Event()
+    # Sem relógio: a segunda espera a trava sem prazo, e a ordem é imposta por eventos, não por sleep.
+    trava = controlar_trava(monkeypatch)
 
     class CertificadoFalso:
         cnpj = "11222333000181"
@@ -55,7 +60,8 @@ async def test_duas_transmissoes_simultaneas(tenant_transporte, monkeypatch) -> 
     async def transmitir(_assinado, _url):
         transmissoes.append("sefaz")
         if len(transmissoes) == 1:
-            await asyncio.sleep(0.4)
+            na_rede.set()
+            await liberar.wait()
         return SimpleNamespace(elemento=b"<ret/>")
 
     def interpretar(_elemento):
@@ -102,8 +108,10 @@ async def test_duas_transmissoes_simultaneas(tenant_transporte, monkeypatch) -> 
 
     async with fabrica() as a, fabrica() as b:
         tarefa_a = asyncio.create_task(emitir(a))
-        await asyncio.sleep(0.1)
+        await ate(na_rede, tarefa_a)
         tarefa_b = asyncio.create_task(emitir(b))
+        await trava.ate_ficar_ocupada(tarefa_b)
+        liberar.set()
         resultados = [await tarefa_a, await tarefa_b]
 
     assert resultados == ["ok", "ok"], f"transmissões simultâneas: {resultados}"
