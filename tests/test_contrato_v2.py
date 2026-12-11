@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from app.api.v1 import nfe_emissao
@@ -27,6 +27,12 @@ from tests.nfe_comum import autorizar_enviado, retorno_evento, retorno_nfe
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
+
+#: Autorização "de uma hora atrás". Data fixa faz o teste vencer sozinho: o evento do /v2 tem prazo de
+#: 24 h contado do `dhRecbto`, e os cenários de evento passaram a falhar no dia seguinte ao da data fixa.
+RECEBIDO_HA_POUCO = (datetime.now(timezone(timedelta(hours=-3))) - timedelta(hours=1)).isoformat(
+    timespec="seconds"
+)
 
 
 @pytest.fixture(autouse=True)
@@ -472,9 +478,9 @@ def _resposta_homologacao(corpo_enviado: bytes, *, cstat: str = "100", tp_amb: s
     digest = raiz.findtext(f".//{{{NS_DSIG}}}DigestValue")
     return retorno_nfe(
         "<tpAmb>2</tpAmb><verAplic>SVRS</verAplic><cStat>104</cStat><xMotivo>Lote processado</xMotivo>"
-        "<cUF>52</cUF><dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto>"
+        f"<cUF>52</cUF><dhRecbto>{RECEBIDO_HA_POUCO}</dhRecbto>"
         f'<protNFe versao="4.00"><infProt><tpAmb>{tp_amb}</tpAmb><verAplic>SVRS</verAplic>'
-        f"<chNFe>{chave}</chNFe><dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto>"
+        f"<chNFe>{chave}</chNFe><dhRecbto>{RECEBIDO_HA_POUCO}</dhRecbto>"
         f"<nProt>152260000000001</nProt><digVal>{digest}</digVal><cStat>{cstat}</cStat>"
         "<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>"
     )
@@ -528,7 +534,7 @@ async def test_lote_em_processamento_e_reconsulta_com_autorizacao(
     transporte_falso["resposta"] = retorno_nfe(
         "<tpAmb>2</tpAmb><verAplic>SVRS</verAplic><cStat>103</cStat>"
         "<xMotivo>Lote recebido com sucesso</xMotivo><cUF>52</cUF>"
-        "<dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto>"
+        f"<dhRecbto>{RECEBIDO_HA_POUCO}</dhRecbto>"
         "<infRec><nRec>521000000000001</nRec><tMed>1</tMed></infRec>"
     )
     corpo, doc = await _emitido(cliente, tenant_pronto, ambiente="homologacao")
@@ -543,7 +549,7 @@ async def test_lote_em_processamento_e_reconsulta_com_autorizacao(
     def situacao(cstat: str, com_protocolo: bool) -> bytes:
         protocolo = (
             f'<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
-            f"<chNFe>{chave}</chNFe><dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto>"
+            f"<chNFe>{chave}</chNFe><dhRecbto>{RECEBIDO_HA_POUCO}</dhRecbto>"
             f"<nProt>152260000000002</nProt><digVal>{digest}</digVal><cStat>100</cStat>"
             "<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>"
             if com_protocolo
@@ -555,7 +561,7 @@ async def test_lote_em_processamento_e_reconsulta_com_autorizacao(
             + (
                 f'<retConsSitNFe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
                 f"<cStat>{cstat}</cStat><xMotivo>Situacao</xMotivo><cUF>52</cUF>"
-                f"<dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto><chNFe>{chave}</chNFe>{protocolo}"
+                f"<dhRecbto>{RECEBIDO_HA_POUCO}</dhRecbto><chNFe>{chave}</chNFe>{protocolo}"
                 "</retConsSitNFe>"
             ).encode()
             + b"</soap:Body></soap:Envelope>"
@@ -626,7 +632,7 @@ def _consulta_nao_consta(corpo_enviado: bytes) -> bytes:
         + (
             f'<retConsSitNFe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
             "<cStat>217</cStat><xMotivo>NF-e nao consta na base de dados da SEFAZ</xMotivo>"
-            f"<cUF>52</cUF><dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto><chNFe>{chave}</chNFe>"
+            f"<cUF>52</cUF><dhRecbto>{RECEBIDO_HA_POUCO}</dhRecbto><chNFe>{chave}</chNFe>"
             "</retConsSitNFe>"
         ).encode()
         + b"</soap:Body></soap:Envelope>"
