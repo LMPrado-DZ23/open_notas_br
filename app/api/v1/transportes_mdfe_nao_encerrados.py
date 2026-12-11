@@ -8,17 +8,18 @@ O que a rota decide, e por quê:
   sem chamar o autorizador;
 - **a URL é a do catálogo** (`webservices_sefaz`, modelo 58, serviço `MDFeConsNaoEnc`), carregado da página
   oficial da SVRS; sem linha, 501 com o que falta;
-- **o transporte é o mTLS do certificado do tenant**, com a SOAPAction do serviço; os testes trocam a fábrica;
+- **o transporte é o do tenant** (`TransporteDoTenant`, ponto único do mTLS com o A1 do cofre), pedido por
+  `obter_transporte` depois da autenticação; a `action` e a versão SOAP saem do módulo do serviço em cada
+  chamada (`ClienteSefaz.chamar(soap_action=, soap_versao=)`). Os testes substituem a dependência;
 - **rejeição do autorizador não é erro HTTP**: volta 200 com `situacao = rejeitado`, `cStat` e motivo, como a
   consulta de status. Timeout, SOAP Fault e resposta ilegível são 504.
 
-Só leitura: nada é gravado no banco.
+Só leitura: nada do autorizador é gravado; o uso do certificado fica registrado.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -26,12 +27,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_session, tenant_atual
+from app.api.deps import get_session, tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
-from app.certificates.cofre import CertificadoA1
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
-from app.core.config import Settings, get_settings
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -40,9 +39,9 @@ from app.nfe.transporte import (
     ClienteSefaz,
     ErroSefazDefinitivo,
     ErroTransporte,
-    TransporteHTTP,
     TransporteSOAP,
 )
+from app.nfe.transporte_tenant import TransporteDoTenant
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
 
@@ -50,42 +49,36 @@ MODELO_MDFE = "58"
 #: Padrão de `TCnpj` em `tiposGeralMDFe_v3.00.xsd` (12 posições alfanuméricas + 2 dígitos).
 PADRAO_CNPJ = r"^[A-Z0-9]{12}[0-9]{2}$"
 
-FabricaTransporte = Callable[[CertificadoA1, str], TransporteSOAP]
+#: Operação registrada em `certificado_usos` quando o A1 abre a conexão desta consulta.
+OPERACAO = "mdfe_nao_encerrados"
 
 
-def obter_fabrica_transporte() -> FabricaTransporte:
-    """Transporte mTLS com o certificado do tenant e a SOAPAction do serviço. Testes sobrescrevem."""
+async def obter_transporte(
+    tenant: Tenant = Depends(tenant_autenticado),
+    db: AsyncSession = Depends(get_session),
+) -> TransporteSOAP:
+    """Transporte do tenant (mTLS com o A1 do cofre), aberto só na chamada de rede. Testes sobrescrevem.
 
-    def fabricar(certificado: CertificadoA1, acao: str) -> TransporteSOAP:
-        return TransporteHTTP(
-            ssl_context=certificado.ssl_context(),
-            soap_action=acao,
-            soap_versao="1.2",
-        )
-
-    return fabricar
+    Sem A1 ativo, `CERTIFICADO_AUSENTE` antes de conectar; o tenant é o que a rota já autenticou.
+    """
+    return TransporteDoTenant(db, tenant.id, operacao=OPERACAO)
 
 
-async def certificado_e_interessado(
-    sessao: AsyncSession,
-    tenant: Tenant,
-    conf: Settings,
-    *,
-    cnpj: str | None,
-    operacao: str,
-    ambiente: str,
-) -> tuple[CertificadoA1, str]:
-    """Abre o A1 ativo do tenant e decide o CNPJ consultado (o do certificado ou outro de mesma base)."""
+async def interessado_do_certificado(
+    sessao: AsyncSession, tenant: Tenant, *, cnpj: str | None
+) -> str:
+    """CNPJ consultado: o do A1 ativo do tenant, ou outro estabelecimento da mesma base (`cnpj`).
+
+    Lê o CNPJ que o cofre gravou ao registrar o certificado (`TenantCertificate.cnpj`, extraído do próprio A1):
+    não abre o PFX nem registra uso — quem abre o certificado, uma vez, é o transporte do tenant, na chamada.
+    """
     registro = await certificados.ativo(sessao, tenant.id)
     if registro is None:
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_AUSENTE,
             detalhe="a consulta ao autorizador do MDF-e exige certificado A1 ativo (mTLS)",
         )
-    certificado = await certificados.abrir_para_uso(
-        sessao, registro, operacao=operacao, ambiente=ambiente, settings=conf
-    )
-    do_certificado = re.sub(r"[^0-9A-Z]", "", (certificado.cnpj or "").upper())
+    do_certificado = re.sub(r"[^0-9A-Z]", "", (registro.cnpj or "").upper())
     if not do_certificado:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
@@ -100,7 +93,7 @@ async def certificado_e_interessado(
                 "o autorizador recusaria com 213 (MDF-e) ou 491 (distribuição DF-e)"
             ),
         )
-    return certificado, interessado
+    return interessado
 
 
 async def url_do_servico(
@@ -152,8 +145,7 @@ class NaoEncerradosOut(BaseModel):
 async def consultar_nao_encerrados(
     tenant: Annotated[Tenant, Depends(tenant_atual)],
     sessao: Annotated[AsyncSession, Depends(get_session)],
-    conf: Annotated[Settings, Depends(get_settings)],
-    fabrica: Annotated[FabricaTransporte, Depends(obter_fabrica_transporte)],
+    transporte: Annotated[TransporteSOAP, Depends(obter_transporte)],
     uf: Annotated[str, Query(min_length=2, max_length=2, description="UF do emitente")],
     ambiente: Annotated[Literal["1", "2"], Query(description="1 produção, 2 homologação")] = "2",
     cnpj: Annotated[
@@ -164,10 +156,8 @@ async def consultar_nao_encerrados(
     url = await url_do_servico(
         sessao, uf=uf, ambiente=ambiente, servico=ServicoSefaz.MDFE_CONS_NAO_ENC
     )
-    certificado, interessado = await certificado_e_interessado(
-        sessao, tenant, conf, cnpj=cnpj, operacao="mdfe_nao_encerrados", ambiente=ambiente
-    )
-    cliente = ClienteSefaz(fabrica(certificado, nao_encerrados.ACAO))
+    interessado = await interessado_do_certificado(sessao, tenant, cnpj=cnpj)
+    cliente = ClienteSefaz(transporte)
 
     async def chamada():
         return await nao_encerrados.consultar(cliente, url=url, cnpj=interessado, ambiente=ambiente)
@@ -194,8 +184,6 @@ async def consultar_nao_encerrados(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"resposta do autorizador ilegível: {exc}",
         ) from exc
-    # A sessão só carregou o registro de uso do certificado; sem commit ele se perderia.
-    await sessao.commit()
     return NaoEncerradosOut(
         cnpj=interessado,
         ambiente=ambiente,
@@ -212,9 +200,9 @@ async def consultar_nao_encerrados(
 
 __all__ = [
     "NaoEncerradosOut",
-    "certificado_e_interessado",
     "consultar_nao_encerrados",
-    "obter_fabrica_transporte",
+    "interessado_do_certificado",
+    "obter_transporte",
     "router",
     "url_do_servico",
 ]

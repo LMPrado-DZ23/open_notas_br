@@ -580,6 +580,7 @@ class TestRotas:
             enviado["acao"]
             == "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeDistribuicaoDFe/mdfeDistDFeInteresse"
         )
+        assert enviado["versao"] == "1.2"
         pedido = etree.fromstring(enviado["corpo"]).find(f".//{{{NS_MDFE}}}distDFeInt")
         dfe.validar(etree.tostring(pedido), arquivo=dfe.SCHEMA_PEDIDO)
         assert b"mdfeCabecMsg" not in enviado["corpo"]
@@ -728,6 +729,13 @@ class TestRotas:
 
     async def test_sem_credencial_e_401(self, cliente) -> None:
         assert (await cliente.get(f"{ROTA}/controle")).status_code == 401
+
+
+def test_constantes_do_servico_conferem_com_a_nt() -> None:
+    """NT MDF-e 2015.002 §2.1.2 (namespace, mdfeDadosMsg, SOAP 1.2) e §3 (método mdfeDistDFeInteresse)."""
+    assert dfe.NS_SERVICO == "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeDistribuicaoDFe"
+    assert f"{dfe.NS_SERVICO}/mdfeDistDFeInteresse" == dfe.ACAO
+    assert (dfe.ELEMENTO_DADOS, dfe.SOAP_VERSAO) == ("mdfeDadosMsg", "1.2")
 
 
 def test_relogio_da_rota_tem_fuso() -> None:

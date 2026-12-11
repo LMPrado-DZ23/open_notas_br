@@ -30,8 +30,14 @@ from app.core.schemas import raiz_schemas
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
 
 NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
+#: MOC MDF-e 3.00b §4.4: "Nome Serviço: MDFeConsNaoEnc", "Método: mdfeConsNaoEnc". O namespace do WSDL e a
+#: `action` seguem a forma `.../mdfe/wsdl/<Serviço>/<método>` dos demais serviços do MDF-e (status medido com
+#: chamada real, `app.mdfe.consulta`); o WSDL deste serviço não foi lido (exige certificado de cliente).
 NS_SERVICO = "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeConsNaoEnc"
-ACAO = f"{NS_SERVICO}/mdfeConsNaoEnc"
+METODO = "mdfeConsNaoEnc"
+ACAO = f"{NS_SERVICO}/{METODO}"
+#: MOC §3.2.2: "A chamada dos diferentes Web Services do Projeto MDFe é realizada com o envio de uma mensagem
+#: através do campo mdfeDadosMsg"; mensagens "no padrão SOAP versão 1.2".
 ELEMENTO_DADOS = "mdfeDadosMsg"
 SOAP_VERSAO = "1.2"
 VERSAO = "3.00"
@@ -109,6 +115,7 @@ async def consultar(
         xml_fiscal=montar_cons_nao_enc(cnpj=cnpj, ambiente=ambiente),
         ns_servico=NS_SERVICO,
         soap_versao=SOAP_VERSAO,
+        soap_action=ACAO,
         elemento_dados=ELEMENTO_DADOS,
     )
 

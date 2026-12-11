@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 from app.api.v1 import transportes_mdfe_nao_encerrados as rota
 from app.mdfe import consulta_nao_encerrados as cne
-from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteHTTP
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte
 from lxml import etree
 
 from tests.mdfe_consultas_comum import NS_MDFE, autorizador_falso, catalogo_mdfe, envelope
@@ -107,13 +107,11 @@ class TestLeiaute:
         with pytest.raises(cne.ErroConsultaNaoEncerrados, match=mensagem):
             cne.interpretar_retorno(bruto)
 
-    def test_fabrica_real_monta_transporte_mtls_com_a_soapaction(self) -> None:
-        class Certificado:
-            def ssl_context(self):
-                return None
-
-        transporte = rota.obter_fabrica_transporte()(Certificado(), cne.ACAO)
-        assert isinstance(transporte, TransporteHTTP)
+    def test_constantes_do_servico_conferem_com_o_moc(self) -> None:
+        """MOC 3.00b §4.4 (serviço MDFeConsNaoEnc, método mdfeConsNaoEnc) e §3.2.2 (mdfeDadosMsg, SOAP 1.2)."""
+        assert cne.NS_SERVICO == "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeConsNaoEnc"
+        assert f"{cne.NS_SERVICO}/mdfeConsNaoEnc" == cne.ACAO
+        assert (cne.ELEMENTO_DADOS, cne.SOAP_VERSAO) == ("mdfeDadosMsg", "1.2")
 
 
 ROTA = "/v1/transportes/mdfe/nao-encerrados"
@@ -138,6 +136,7 @@ class TestRota:
             enviado["acao"]
             == "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeConsNaoEnc/mdfeConsNaoEnc"
         )
+        assert enviado["versao"] == "1.2"
         envelope_enviado = etree.fromstring(enviado["corpo"])
         pedido = envelope_enviado.find(f".//{{{NS_MDFE}}}consMDFeNaoEnc")
         cne.validar(etree.tostring(pedido), arquivo=cne.SCHEMA_PEDIDO)
@@ -231,16 +230,12 @@ class TestRota:
         assert resposta.status_code == 401
 
 
-def test_certificado_tipado_com_a_classe_concreta_e_sem_supressao() -> None:
-    """O certificado é `CertificadoA1` na assinatura das funções; nada de `object`, `getattr` ou `type: ignore`."""
+def test_interessado_tipado_e_sem_supressao() -> None:
+    """O CNPJ sai do registro tipado do certificado; nada de `object`, `getattr` ou `type: ignore` na rota."""
     import inspect
     import typing
 
-    from app.certificates.cofre import CertificadoA1
-
-    retorno = typing.get_type_hints(rota.certificado_e_interessado)["return"]
-    assert retorno == tuple[CertificadoA1, str]
-    assert typing.get_args(rota.FabricaTransporte)[0] == [CertificadoA1, str]
+    assert typing.get_type_hints(rota.interessado_do_certificado)["return"] is str
     fonte = inspect.getsource(rota)
     for proibido in ("type: ignore", "getattr(", ": object", "[object"):
         assert proibido not in fonte, proibido
@@ -252,15 +247,9 @@ async def test_certificado_sem_cnpj_no_titular_e_recusado(monkeypatch) -> None:
     from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 
     async def ativo(_sessao, _tenant_id):
-        return object()
-
-    async def abrir(_sessao, _registro, **_kwargs):
         return SimpleNamespace(cnpj=None)
 
     monkeypatch.setattr(rota.certificados, "ativo", ativo)
-    monkeypatch.setattr(rota.certificados, "abrir_para_uso", abrir)
     with pytest.raises(ErroDeCliente) as erro:
-        await rota.certificado_e_interessado(
-            object(), SimpleNamespace(id=1), object(), cnpj=None, operacao="x", ambiente="2"
-        )
+        await rota.interessado_do_certificado(object(), SimpleNamespace(id=1), cnpj=None)
     assert erro.value.codigo == CodigoErro.PEDIDO_INVALIDO

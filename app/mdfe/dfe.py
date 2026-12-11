@@ -39,9 +39,13 @@ from app.nfe.validacao import ErroValidacaoNFe
 
 NS = "http://www.portalfiscal.inf.br/mdfe"
 VERSAO = "1.00"
+#: NT MDF-e 2015.002 v1.03 §2.1.2 (namespace do `mdfeDadosMsg`: `.../mdfe/wsdl/MDFeDistribuicaoDFe`) e §3
+#: ("Método: mdfeDistDFeInteresse"); a `action` é `<namespace>/<método>`, a forma dos demais serviços do MDF-e.
 NS_SERVICO = "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeDistribuicaoDFe"
 OPERACAO = "mdfeDistDFeInteresse"
 ACAO = f"{NS_SERVICO}/{OPERACAO}"
+#: NT §2.1.2: "A chamada do Web Service distDFeInt é realizada com o envio de uma mensagem XML através do campo
+#: mdfeDadosMsg", "no padrão SOAP versão 1.2".
 ELEMENTO_DADOS = "mdfeDadosMsg"
 SOAP_VERSAO = "1.2"
 CSTAT_SEM_DOCUMENTO = "137"
@@ -120,6 +124,7 @@ async def consultar(sefaz: ClienteSefaz, *, url: str, xml_pedido: bytes) -> Resp
         xml_fiscal=xml_pedido,
         ns_servico=NS_SERVICO,
         soap_versao=SOAP_VERSAO,
+        soap_action=ACAO,
         elemento_dados=ELEMENTO_DADOS,
     )
 

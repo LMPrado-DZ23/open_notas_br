@@ -4,7 +4,8 @@ Três rotas, como as da NF-e (`/v1/nfe/dfe/*`), mas com o escopo que o NSU do MD
 interessado + ambiente** (`app.mdfe.dfe_servico`).
 
 - `POST /mdfe/distribuicao/consultar` — um lote: `distNSU` a partir do controle, ou `consNSU` de um NSU (lacuna).
-  O interessado é o titular do certificado ativo ou outro CNPJ da mesma base (NT §3: "a empresa será autenticada
+  O transporte é o do tenant (`TransporteDoTenant`, mTLS com o A1 do cofre) e a `action` vem do módulo do
+  serviço em cada chamada. O interessado é o titular do certificado ativo ou outro CNPJ da mesma base (NT §3: "a empresa será autenticada
   pelo CNPJ base e poderá realizar a consulta com qualquer CNPJ da empresa"; base diferente é 491 lá e recusa
   aqui, antes da chamada). Espera gravada ainda valendo é 429 `DISTRIBUICAO_EM_ESPERA`, sem chamar o
   autorizador. Lote ilegível ou incoerente é 504 e **nada** é gravado (o mesmo pedido pode ser repetido);
@@ -23,28 +24,38 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_session, tenant_atual
+from app.api.deps import get_session, tenant_atual, tenant_autenticado
 from app.api.v1.transportes_mdfe_nao_encerrados import (
     PADRAO_CNPJ,
-    FabricaTransporte,
-    certificado_e_interessado,
-    obter_fabrica_transporte,
+    interessado_do_certificado,
     url_do_servico,
 )
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
-from app.core.config import Settings, get_settings
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.mdfe import dfe
 from app.mdfe import dfe_servico as servico
-from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte
+from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.transporte_tenant import TransporteDoTenant
 
 router = APIRouter(prefix="/transportes/mdfe/distribuicao", tags=["transporte"])
 
 LIMITE_PADRAO = 20
 LIMITE_MAXIMO = 100
+
+
+#: Operação registrada em `certificado_usos` quando o A1 abre a conexão da distribuição.
+OPERACAO = "mdfe_distribuicao_dfe"
+
+
+async def obter_transporte(
+    tenant: Tenant = Depends(tenant_autenticado),
+    db: AsyncSession = Depends(get_session),
+) -> TransporteSOAP:
+    """Transporte do tenant (mTLS com o A1 do cofre), aberto só na chamada de rede. Testes sobrescrevem."""
+    return TransporteDoTenant(db, tenant.id, operacao=OPERACAO)
 
 
 def agora() -> datetime:
@@ -126,22 +137,14 @@ async def consultar_distribuicao(
     pedido: ConsultaDistribuicaoIn,
     tenant: Annotated[Tenant, Depends(tenant_atual)],
     sessao: Annotated[AsyncSession, Depends(get_session)],
-    conf: Annotated[Settings, Depends(get_settings)],
-    fabrica: Annotated[FabricaTransporte, Depends(obter_fabrica_transporte)],
+    transporte: Annotated[TransporteSOAP, Depends(obter_transporte)],
     relogio: Annotated[datetime, Depends(agora)],
 ) -> ConsultaDistribuicaoOut:
     url = await url_do_servico(
         sessao, uf=pedido.uf, ambiente=pedido.ambiente, servico=ServicoSefaz.MDFE_DISTRIBUICAO
     )
-    certificado, interessado = await certificado_e_interessado(
-        sessao,
-        tenant,
-        conf,
-        cnpj=pedido.cnpj,
-        operacao="mdfe_distribuicao_dfe",
-        ambiente=pedido.ambiente,
-    )
-    cliente = ClienteSefaz(fabrica(certificado, dfe.ACAO))
+    interessado = await interessado_do_certificado(sessao, tenant, cnpj=pedido.cnpj)
+    cliente = ClienteSefaz(transporte)
 
     async def chamada() -> servico.ResumoDistribuicao:
         return await servico.consultar(
@@ -259,4 +262,4 @@ async def consultar_controle_mdfe(
     )
 
 
-__all__ = ["agora", "router"]
+__all__ = ["agora", "obter_transporte", "router"]

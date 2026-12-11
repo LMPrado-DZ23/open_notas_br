@@ -2,8 +2,9 @@
 
 - `catalogo_mdfe`: carrega `data/endpoints_mdfe_oficial.json` no banco pelo mesmo caminho do
   `scripts.importar_catalogo` (`validar_lote` + `planejar`/`aplicar`), como em produção;
-- `autorizador_falso`: troca a fábrica de transporte das rotas por um dublê que devolve a resposta combinada e
-  guarda cada envelope enviado (URL, SOAPAction e corpo). Nenhuma chamada sai para a rede.
+- `autorizador_falso`: troca o transporte do tenant das duas rotas (`obter_transporte`) por um dublê que devolve
+  a resposta combinada e guarda cada envelope enviado (URL, `action` e versão SOAP pedidas pela chamada, e o
+  corpo). Nenhuma chamada sai para a rede.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from app.api.v1 import transportes_mdfe_dfe as rota_dfe
 from app.api.v1 import transportes_mdfe_nao_encerrados as rota_nao_enc
 
 NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
@@ -49,18 +51,25 @@ def autorizador_falso(app_teste):
     estado: dict[str, Any] = {"respostas": [], "erro": None, "enviados": []}
 
     class Dublê:
-        def __init__(self, acao: str) -> None:
+        def __init__(self, acao: str = "", versao: str = "") -> None:
             self.acao = acao
+            self.versao = versao
+
+        def para_servico(self, *, soap_action: str, soap_versao: str) -> Dublê:
+            return Dublê(soap_action, soap_versao)
 
         async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
-            estado["enviados"].append({"url": url, "acao": self.acao, "corpo": corpo})
+            estado["enviados"].append(
+                {"url": url, "acao": self.acao, "versao": self.versao, "corpo": corpo}
+            )
             if estado["erro"] is not None:
                 raise estado["erro"]
             fila = estado["respostas"]
             return fila.pop(0) if len(fila) > 1 else fila[0]
 
-    app_teste.dependency_overrides[rota_nao_enc.obter_fabrica_transporte] = lambda: (
-        lambda _certificado, acao: Dublê(acao)
-    )
+    dependencias = (rota_nao_enc.obter_transporte, rota_dfe.obter_transporte)
+    for dependencia in dependencias:
+        app_teste.dependency_overrides[dependencia] = Dublê
     yield estado
-    app_teste.dependency_overrides.pop(rota_nao_enc.obter_fabrica_transporte, None)
+    for dependencia in dependencias:
+        app_teste.dependency_overrides.pop(dependencia, None)
