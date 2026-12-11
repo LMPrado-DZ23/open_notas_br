@@ -54,7 +54,7 @@ from app.db.models.invoice import FiscalDocument, NfeInutilizacao
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
-from app.nfe import contingencia, numeracao
+from app.nfe import acoes, contingencia, numeracao
 from app.nfe.inutilizacao import MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA, montar_inutilizacao
 from app.nfe.inutilizacao_servico import FaixaJaInutilizada, InutilizacaoRecusada, inutilizar
 from app.nfe.lote import montar_consStatServ
@@ -510,7 +510,12 @@ async def status_servico(
         resposta = await executar(
             registro_padrao,
             circuito,
-            lambda: ClienteSefaz(transporte).chamar(url=url, xml_fiscal=consulta),
+            lambda: ClienteSefaz(transporte).chamar(
+                url=url,
+                xml_fiscal=consulta,
+                soap_action=acoes.ACAO_STATUS,
+                soap_versao=acoes.SOAP_VERSAO,
+            ),
             erros_transitorios=(ErroTransporte,),
         )
     except (CircuitoAberto, ErroTransporte) as exc:

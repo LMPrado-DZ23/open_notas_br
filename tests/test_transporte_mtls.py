@@ -88,6 +88,7 @@ _LINHAS = [
             ServicoSefaz.NFE_RECEPCAO_EVENTO,
             ServicoSefaz.NFE_STATUS,
             ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+            ServicoSefaz.NFE_INUTILIZACAO,
         )
     ),
     ("55", "AN", ServicoSefaz.NFE_DISTRIBUICAO),
@@ -408,6 +409,82 @@ FAMILIAS += [
         _preparar_v2(autorizar=True),
         _chamar_v2_evento,
         codigo_falha="AUTORIZADOR_TIMEOUT",
+    ),
+]
+
+
+async def _preparar_v2_evento_incerto(cliente, app_teste, sessao_db, tenant) -> None:
+    """Documento autorizado e um cancelamento que saiu sem resposta (fica `situacao_incerta`)."""
+    await _preparar_v2(autorizar=True)(cliente, app_teste, sessao_db, tenant)
+    app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: _DubleV2(autorizar=False)
+    tenant["v2_evento"] = uuid.uuid4().hex
+    try:
+        resposta = await cliente.post(
+            f"/v2/nfe/documentos/{tenant['v2_ref']}/eventos",
+            json={
+                "tipo": "cancelamento",
+                "idempotencia": tenant["v2_evento"],
+                "dados": {"justificativa": "Cancelamento por erro de digitacao no pedido"},
+            },
+            headers=tenant["cabecalho"],
+        )
+    finally:
+        app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
+    assert resposta.status_code == 504, resposta.text
+
+
+async def _chamar_v2_evento_reconsulta(cliente, tenant):
+    return await cliente.post(
+        f"/v2/nfe/documentos/{tenant['v2_ref']}/eventos/{tenant['v2_evento']}/reconsultar",
+        headers=tenant["cabecalho"],
+    )
+
+
+async def _chamar_v2_inutilizacao(cliente, tenant):
+    return await cliente.post(
+        "/v2/nfe/inutilizacoes",
+        json={
+            "referencia": uuid.uuid4().hex,
+            "ambiente": "homologacao",
+            "uf": "GO",
+            "serie": 9,
+            "numero_inicial": 10,
+            "numero_final": 11,
+            "justificativa": "Numeracao pulada por falha no sistema do emissor",
+            "ano": "26",
+        },
+        headers=tenant["cabecalho"],
+    )
+
+
+async def _chamar_v2_status(cliente, tenant):
+    return await cliente.get(
+        "/v2/nfe/status-servico", params={"uf": "GO"}, headers=tenant["cabecalho"]
+    )
+
+
+FAMILIAS += [
+    Familia(
+        "v2_evento_reconsulta",
+        ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+        acoes.ACAO_CONSULTA_PROTOCOLO,
+        _preparar_v2_evento_incerto,
+        _chamar_v2_evento_reconsulta,
+    ),
+    Familia(
+        "v2_inutilizacao",
+        ServicoSefaz.NFE_INUTILIZACAO,
+        acoes.ACAO_INUTILIZACAO,
+        _nada,
+        _chamar_v2_inutilizacao,
+        codigo_falha="AUTORIZADOR_TIMEOUT",
+    ),
+    Familia(
+        "v2_status_servico",
+        ServicoSefaz.NFE_STATUS,
+        acoes.ACAO_STATUS,
+        _nada,
+        _chamar_v2_status,
     ),
 ]
 _IDS = [familia.nome for familia in FAMILIAS]
@@ -1070,6 +1147,16 @@ LEITURAS = [
         "/nfce/{chave}/situacao",
         f"/v1/nfce/{_CHAVE_NFCE_SIT}/situacao?uf=GO",
         _sit(_CHAVE_NFCE_SIT),
+        200,
+    ),
+    (
+        "v2_status_servico",
+        "/{modelo}/status-servico",
+        "/v2/nfe/status-servico?uf=GO",
+        _soap(
+            f'<retConsStatServ xmlns="{_NS_NFE}" versao="4.00"><tpAmb>2</tpAmb>'
+            "<cStat>107</cStat><xMotivo>Servico em Operacao</xMotivo></retConsStatServ>".encode()
+        ),
         200,
     ),
     (

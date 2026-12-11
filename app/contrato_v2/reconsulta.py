@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from lxml import etree
 
 from app.contrato_v2.prova import PARSER_SEGURO, instante
+from app.nfe import acoes
 from app.nfe.consulta import (
     CSTAT_AUTORIZADA,
     interpretar_retorno,
@@ -111,7 +112,12 @@ async def consultar(
     """Pergunta a situação da chave ao autorizador. Nunca reenvia nada."""
     pedido = montar_consSitNFe(chave=chave, ambiente=tp_amb)
     validar_pedido(pedido)
-    resposta = await ClienteSefaz(transporte).chamar(url=url, xml_fiscal=pedido)
+    resposta = await ClienteSefaz(transporte).chamar(
+        url=url,
+        xml_fiscal=pedido,
+        soap_action=acoes.ACAO_CONSULTA_PROTOCOLO,
+        soap_versao=acoes.SOAP_VERSAO,
+    )
     validar_retorno(resposta.xml_fiscal)
     situacao = interpretar_retorno(resposta.xml_fiscal)
     if situacao.chave != chave:
