@@ -1,0 +1,73 @@
+{
+  "fonte": {
+    "url": "https://dfe-portal.svrs.rs.gov.br/mdfe/Servicos",
+    "arquivo": "sources/oficiais/svrs-mdfe-2026-12-10/mdfe-servicos.html",
+    "sha256": "ece7858f39dab381144bfc44bab90e91b8a5c59a444fd9060ff2a0aa3c17d771",
+    "data_acesso": "2026-12-10"
+  },
+  "regra_servico": "o último segmento do caminho da URL (sem .asmx) identifica o serviço; divergência com o rótulo da linha vai para 'anomalias' e vale a URL",
+  "autorizadores": {
+    "SVRS": {
+      "nome": "SEFAZ Virtual Rio Grande do Sul",
+      "ufs": [],
+      "ambientes": {
+        "1": {
+          "qrcode": "https://dfe-portal.svrs.rs.gov.br/mdfe/qrCode",
+          "servicos": {
+            "MDFeConsNaoEnc": "https://mdfe.svrs.rs.gov.br/ws/MDFeConsNaoEnc/MDFeConsNaoEnc.asmx",
+            "MDFeConsulta": "https://mdfe.svrs.rs.gov.br/ws/MDFeConsulta/MDFeConsulta.asmx",
+            "MDFeDistribuicaoDFe": "https://mdfe.svrs.rs.gov.br/ws/MDFeDistribuicaoDFe/MDFeDistribuicaoDFe.asmx",
+            "MDFeRecepcaoEvento": "https://mdfe.svrs.rs.gov.br/ws/MDFeRecepcaoEvento/MDFeRecepcaoEvento.asmx",
+            "MDFeRecepcaoSinc": "https://mdfe.svrs.rs.gov.br/ws/MDFeRecepcaoSinc/MDFeRecepcaoSinc.asmx",
+            "MDFeStatusServico": "https://mdfe.svrs.rs.gov.br/ws/MDFeStatusServico/MDFeStatusServico.asmx"
+          }
+        },
+        "2": {
+          "qrcode": "https://dfe-portal.svrs.rs.gov.br/mdfe/qrCode",
+          "servicos": {
+            "MDFeConsNaoEnc": "https://mdfe-homologacao.svrs.rs.gov.br/ws/MDFeConsNaoEnc/MDFeConsNaoEnc.asmx",
+            "MDFeConsulta": "https://mdfe-homologacao.svrs.rs.gov.br/ws/MDFeConsulta/MDFeConsulta.asmx",
+            "MDFeDistribuicaoDFe": "https://mdfe-homologacao.svrs.rs.gov.br/ws/MDFeDistribuicaoDFe/MDFeDistribuicaoDFe.asmx",
+            "MDFeRecepcaoEvento": "https://mdfe-homologacao.svrs.rs.gov.br/ws/MDFeRecepcaoEvento/MDFeRecepcaoEvento.asmx",
+            "MDFeRecepcaoSinc": "https://mdfe-homologacao.svrs.rs.gov.br/ws/MDFeRecepcaoSinc/MDFeRecepcaoSinc.asmx",
+            "MDFeStatusServico": "https://mdfe-homologacao.svrs.rs.gov.br/ws/MDFeStatusServico/MDFeStatusServico.asmx"
+          }
+        }
+      }
+    }
+  },
+  "uf_autorizador": {},
+  "uf_autorizador_fora_da_pagina": {
+    "fonte": "MOC MDF-e 3.00b, Visão Geral, §3.9 (SEFAZ virtual): o Ambiente Autorizador da SEFAZ Virtual RS presta o serviço para todos os Estados",
+    "ufs": {
+      "AC": "SVRS",
+      "AL": "SVRS",
+      "AM": "SVRS",
+      "AP": "SVRS",
+      "BA": "SVRS",
+      "CE": "SVRS",
+      "DF": "SVRS",
+      "ES": "SVRS",
+      "GO": "SVRS",
+      "MA": "SVRS",
+      "MG": "SVRS",
+      "MS": "SVRS",
+      "MT": "SVRS",
+      "PA": "SVRS",
+      "PB": "SVRS",
+      "PE": "SVRS",
+      "PI": "SVRS",
+      "PR": "SVRS",
+      "RJ": "SVRS",
+      "RN": "SVRS",
+      "RO": "SVRS",
+      "RR": "SVRS",
+      "RS": "SVRS",
+      "SC": "SVRS",
+      "SE": "SVRS",
+      "SP": "SVRS",
+      "TO": "SVRS"
+    }
+  },
+  "anomalias": []
+}

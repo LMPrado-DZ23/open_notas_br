@@ -278,6 +278,7 @@ def test_referencia_estatica_cobre_os_dados_conhecidos() -> None:
     referencias = _referencias_no_codigo()
     for esperado in (
         "data/cte_qrcode_uf.json",
+        "data/mdfe_servicos_svrs.json",
         "data/ibge_ufs.json",
         "data/municipios-nfse.json",
         "data/xsd_manifest.json",
@@ -335,6 +336,7 @@ def test_inventario_dinamico_enxerga_os_dados_de_runtime(
     assert isinstance(abertos, list)
     for esperado in (
         "data/cte_qrcode_uf.json",
+        "data/mdfe_servicos_svrs.json",
         "data/xsd_manifest.json",
         "data/ibge_municipios.json",
         "sources/oficiais/lc123/simples-anexos-I-a-V.json",

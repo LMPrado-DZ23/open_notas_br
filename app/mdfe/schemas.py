@@ -78,7 +78,8 @@ class MDFeIn(BaseModel):
     data_emissao: datetime
     descargas: tuple[DescargaIn, ...] = Field(min_length=1)
 
-    def para_dominio(self) -> DadosMDFe:
+    def para_dominio(self, *, ambiente: str) -> DadosMDFe:
+        """Domínio do gerador. `ambiente` ("1"/"2") vem de quem escolhe o endpoint e grava o documento."""
         if self.numero is None or self.chave is None:
             raise ValueError("número e chave devem ser preenchidos antes de converter para domínio")
         return DadosMDFe(
@@ -93,4 +94,5 @@ class MDFeIn(BaseModel):
             peso=self.peso,
             data_emissao=self.data_emissao,
             descargas=tuple(d.para_dominio() for d in self.descargas),
+            ambiente=ambiente,
         )

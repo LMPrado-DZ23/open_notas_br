@@ -67,6 +67,59 @@ async def endpoint_mdfe(sessao_db):
     await sessao_db.commit()
 
 
+class TestAmbienteDaEmissao:
+    """Emissão em produção: `ide/tpAmb`, QR Code e endpoint dizem produção, e o documento grava produção."""
+
+    async def test_producao_declara_1_e_usa_o_endpoint_de_producao(
+        self, cliente, tenant_pronto, transporte_falso, sessao_db
+    ) -> None:
+        from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+        from lxml import etree
+
+        url_producao = "https://mdfe.svrs.rs.gov.br/ws/MDFeRecepcaoSinc/MDFeRecepcaoSinc.asmx"
+        sessao_db.add(
+            WebserviceSefaz(
+                modelo="58",
+                uf="GO",
+                ambiente="1",
+                servico=ServicoSefaz.MDFE_RECEPCAO_SINC,
+                url=url_producao,
+                versao_layout="3.00",
+                versao_soap="1.2",
+                fonte_url="https://dfe-portal.svrs.rs.gov.br/mdfe/Servicos",
+                autorizador="SVRS",
+            )
+        )
+        await sessao_db.commit()
+        enviados: list[dict] = []
+
+        async def captura(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            enviados.append({"url": url, "corpo": corpo})
+            return ret_mdfe(cstat="244", com_protocolo=False)
+
+        transporte_falso["impl"] = captura
+        resposta = await cliente.post(
+            "/v1/transportes/mdfe/emitir",
+            json=payload(ambiente="producao"),
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert resposta.status_code == 200, resposta.text
+        (enviado,) = enviados
+        assert enviado["url"] == url_producao
+        import base64
+        import gzip
+
+        texto = etree.fromstring(enviado["corpo"]).find(".//{*}mdfeDadosMsg").text
+        mdfe = etree.fromstring(gzip.decompress(base64.b64decode(texto)))
+        assert mdfe.findtext(".//{*}ide/{*}tpAmb") == "1"
+        assert mdfe.findtext(".//{*}qrCodMDFe").endswith("&tpAmb=1")
+        documento = (
+            await sessao_db.execute(select(FiscalDocument).where(FiscalDocument.chave == CHAVE))
+        ).scalar_one()
+        assert documento.ambiente == "producao"
+
+
 class TestAutorizacao:
     async def test_cstat_100_grava_proc(
         self, cliente, tenant_pronto, endpoint_mdfe, transporte_falso, sessao_db

@@ -176,8 +176,15 @@ def _qrcode_cte() -> str:
     return f"{len(ufs)} UFs; {uf}/{ambiente}: {qrcode.url_consulta(uf=uf, ambiente=ambiente)}"
 
 
+def _qrcode_mdfe() -> str:
+    from app.mdfe import qrcode
+
+    return f"1/2: {qrcode.url_consulta(ambiente='1')} {qrcode.url_consulta(ambiente='2')}"
+
+
 CARGAS: tuple[tuple[str, Callable[[], object]], ...] = (
     ("QR Code do CT-e (data/cte_qrcode_uf.json)", _qrcode_cte),
+    ("QR Code do MDF-e (data/mdfe_servicos_svrs.json)", _qrcode_mdfe),
     ("Simples Nacional (sources/oficiais/lc123)", _simples),
     ("catálogos de endpoints (data/endpoints_*.json)", _catalogos_de_endpoints),
     ("municípios IBGE (data/ibge_municipios.json)", _municipios_ibge),

@@ -1039,7 +1039,11 @@ _CELULAS_MDFE = (
         "geração",
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_LOCAL,
-        evidencia="tests/test_transporte_rotas.py",
+        evidencia="tests/test_mdfe_qrcode.py",
+        nota=(
+            "modal rodoviário; infMDFeSupl/qrCodMDFe (F114) com a URL de QR Code da página oficial da SVRS, "
+            "validado no XSD; chave de contingência recusada (o sign do QR Code não é gerado)"
+        ),
     ),
     _c(
         "MDF-e (58)",
@@ -1062,7 +1066,10 @@ _CELULAS_MDFE = (
         Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_mdfe_transmissao.py",
-        nota="POST /v1/transportes/mdfe/emitir: transporte falso; falta credenciamento para homologar (D2)",
+        nota=(
+            "POST /v1/transportes/mdfe/emitir: transporte falso; endpoints das 27 UFs pela página oficial da "
+            "SVRS (data/endpoints_mdfe_oficial.json); falta credenciamento para homologar (D2)"
+        ),
     ),
     _c(
         "MDF-e (58)",
@@ -1094,7 +1101,11 @@ _CELULAS_MDFE = (
         Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_transportes_consulta_rota.py",
-        nota="rota /v1/transportes/consulta usa resposta sintética, parser retConsSitMDFe e reconciliação tenant/modelo/chave; sem SEFAZ real",
+        nota=(
+            "rota /v1/transportes/consulta usa resposta sintética, parser retConsSitMDFe e reconciliação "
+            "tenant/modelo/chave, com MDFeConsulta da página oficial da SVRS; não encerrados (MDFeConsNaoEnc) "
+            "em /v1/transportes/mdfe/nao-encerrados, validado no XSD; sem SEFAZ real"
+        ),
     ),
     _c(
         "MDF-e (58)",
@@ -1105,8 +1116,9 @@ _CELULAS_MDFE = (
         evidencia="tests/test_mdfe_evento_rotas.py",
         nota=(
             "evento 110111 por rota, validado em evCancMDFe/eventoMDFe/retEventoMDFe/procEventoMDFe 3.00 com "
-            "retorno sintético de registro e de rejeição; a mesma rota-base registra encerramento (110112), "
-            "inclusão de condutor (110114) e de DF-e (110115); sem SEFAZ real"
+            "retorno sintético de registro e de rejeição; a mesma rota-base registra encerramento (110112, "
+            "com estado encerrado_em), inclusão de condutor (110114) e de DF-e (110115); MDF-e encerrado "
+            "recusa novos eventos sem chamar o autorizador (609); sem SEFAZ real"
         ),
     ),
     _c(
@@ -1131,9 +1143,15 @@ _CELULAS_MDFE = (
     _c(
         "MDF-e (58)",
         "distribuição DF-e",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CREDENCIAMENTO,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.AUTORIZACAO_DO_DONO,
+        evidencia="tests/test_mdfe_dfe.py",
+        nota=(
+            "MDFeDistribuicaoDFe (NT 2015.002): distNSU/consNSU validados no XSD 1.00, controle de NSU por "
+            "tenant/CNPJ/ambiente sem lacuna nem duplicata, retomada após falha no meio do lote e espera "
+            "persistida (uma hora, 678); transporte falso; sem SEFAZ real"
+        ),
     ),
     _c(
         "MDF-e (58)",
