@@ -73,3 +73,7 @@ updates:
       prefix: "build"
     labels:
       - "dependencies"
+    # A base da imagem acompanha a versao de Python testada no CI: so correcoes (3.12.x) sobem sozinhas.
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

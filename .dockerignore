@@ -1,24 +1,49 @@
+# Lista de PERMISSÃO: o contexto de build começa vazio e só entra o que o runtime lê.
+#
+# Por quê: a lista antiga era de proibição e deixava passar `.claude/` (worktrees de agentes, centenas de
+# MB), `sources/` (+200 MiB de PDF e ZIP oficiais), `clients/`, `ops/`, `examples/`, `openapi.json`, etc.
+# E faltava o que o código lê: `data/` e as tabelas do Simples. Regras do Docker (diferem do .gitignore):
+#   - padrão é ancorado na raiz: `*.md` só pega a raiz, `**/*.md` pega em qualquer nível;
+#   - vale o ÚLTIMO padrão que casa, então os bloqueios de segredo ficam no fim;
+#   - o que entra aqui é conferido sem Docker por `tests/test_imagem_docker.py` (`scripts/imagem_docker.py`).
+*
+
+# Empacotamento do projeto (`pip install .`)
+!pyproject.toml
+!README.md
+!LICENSE
+
+# Código
+!src
+!app
+!scripts
+!alembic.ini
+!alembic
+
+# Dados de runtime lidos por `RAIZ / "data" / ...`. O diretório inteiro, de propósito: arquivo novo em
+# `data/` entra sem mexer no Dockerfile. `sources/` NÃO entra, salvo as tabelas do Simples Nacional.
+!data
+!sources/oficiais/lc123/simples-*.json
+
+# Em `data/` mas fora do runtime: fontes de terceiros usadas só pelos conversores, e exemplos.
+data/fontes
+data/exemplos
+
+# Lixo de dentro das pastas permitidas
 **/__pycache__
 **/*.py[cod]
-.git
-.gitignore
-.venv
-venv
-.pytest_cache
-.ruff_cache
-.mypy_cache
-.coverage
-htmlcov
-docs
-tests
-*.md
-!README.md
-.env
-.env.*
-*.pfx
-*.p12
-*.pem
-*.key
-*.log
-pgdata
-redisdata
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.venv
+**/.git
+**/.DS_Store
+**/*.log
+
+# NUNCA levar segredo, em nenhum nível (o último padrão vence: fica depois de todas as permissões)
+**/.env
+**/.env.*
+**/*.pfx
+**/*.p12
+**/*.pem
+**/*.key
