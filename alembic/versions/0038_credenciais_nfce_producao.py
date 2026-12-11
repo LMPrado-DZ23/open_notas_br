@@ -1,7 +1,7 @@
 """credenciais da NFC-e (CSC/idToken) no cofre e produção habilitada por modelo
 
-Revision ID: 0037
-Revises: 0036
+Revision ID: 0038
+Revises: 0037
 Create Date: 2026-12-10
 
 - `credenciais_nfce`: CSC selado (AES-256-GCM, AAD do tenant + UF + ambiente) e o `idToken`, um por
@@ -20,8 +20,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0037"
-down_revision: str | None = "0036"
+revision: str = "0038"
+down_revision: str | None = "0037"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

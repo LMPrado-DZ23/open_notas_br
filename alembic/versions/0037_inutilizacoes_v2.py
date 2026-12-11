@@ -1,7 +1,7 @@
 """contrato v2: inutilização idempotente por referência
 
-Revision ID: 0036
-Revises: 0035
+Revision ID: 0037
+Revises: 0036
 Create Date: 2026-12-10
 
 Tabela nova `inutilizacoes_v2` (ONB-042): a referência do cliente, o hash do pedido e a ligação com a linha de
@@ -16,8 +16,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0036"
-down_revision: str | None = "0035"
+revision: str = "0037"
+down_revision: str | None = "0036"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

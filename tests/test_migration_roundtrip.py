@@ -188,8 +188,8 @@ def _existe(tabela: str, coluna: str | None = None) -> str:
     )
 
 
-def test_migration_0036_e_reversivel_com_dados() -> None:
-    """0036 cria `inutilizacoes_v2`; o downgrade a remove mesmo com linha gravada, e o upgrade a recria."""
+def test_migration_0037_e_reversivel_com_dados() -> None:
+    """0037 cria `inutilizacoes_v2`; o downgrade a remove mesmo com linha gravada, e o upgrade a recria."""
     import uuid
 
     _preparar_banco()
@@ -199,14 +199,14 @@ def test_migration_0036_e_reversivel_com_dados() -> None:
         _sql(
             _TENANT.format(id=tenant),
             "insert into inutilizacoes_v2 (id, tenant_id, modelo, referencia, hash_pedido, ambiente, "
-            f"estado) values ('{uuid.uuid4()}', '{tenant}', 'nfe', 'ref0036', '{'0' * 64}', "
+            f"estado) values ('{uuid.uuid4()}', '{tenant}', 'nfe', 'ref0037', '{'0' * 64}', "
             "'simulacao', 'homologada')",
             "select count(*) from inutilizacoes_v2",
         )
     )
     assert gravadas == 1
 
-    descida = _alembic("downgrade", "0035")
+    descida = _alembic("downgrade", "0036")
     assert descida.returncode == 0, descida.stderr
     assert _rodar(_sql(_existe("inutilizacoes_v2"))) == 0, "downgrade deixou inutilizacoes_v2"
 
@@ -215,8 +215,8 @@ def test_migration_0036_e_reversivel_com_dados() -> None:
     assert _rodar(_sql(_existe("inutilizacoes_v2"))) == 1, "segundo upgrade não recriou a tabela"
 
 
-def test_migration_0037_e_reversivel_com_dados() -> None:
-    """0037 cria `credenciais_nfce` e `tenants.producao_modelos`; o downgrade tira os dois com dados gravados."""
+def test_migration_0038_e_reversivel_com_dados() -> None:
+    """0038 cria `credenciais_nfce` e `tenants.producao_modelos`; o downgrade tira os dois com dados gravados."""
     import uuid
 
     _preparar_banco()
@@ -235,13 +235,13 @@ def test_migration_0037_e_reversivel_com_dados() -> None:
     )
     assert gravadas == 1
 
-    descida = _alembic("downgrade", "0036")
+    descida = _alembic("downgrade", "0037")
     assert descida.returncode == 0, descida.stderr
     assert _rodar(_sql(_existe("credenciais_nfce"))) == 0
     assert _rodar(_sql(_existe("tenants", "producao_modelos"))) == 0
     assert _rodar(_sql(_existe("tenants", "webhook_secret_anterior_selado"))) == 0
     assert _rodar(_sql(_existe("tenants", "webhook_secret_rotacionado_em"))) == 0
-    # A 0036 continua lá: o downgrade da 0037 não desfaz a anterior.
+    # A 0037 continua lá: o downgrade da 0038 não desfaz a anterior.
     assert _rodar(_sql(_existe("inutilizacoes_v2"))) == 1
 
     subida = _alembic("upgrade", "head")
