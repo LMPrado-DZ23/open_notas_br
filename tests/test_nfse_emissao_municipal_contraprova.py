@@ -342,14 +342,17 @@ class TestItem06ReconciliacaoConcorrente:
             return consulta_ok()
 
         class Transporte:
-            def __init__(self) -> None:
+            def __init__(self, *, parar: bool) -> None:
                 self.chamadas = 0
+                self.parar = parar
 
             async def enviar(self, **_campos) -> bytes:
                 self.chamadas += 1
-                return await consulta_parada(b"")
+                # Só a primeira para; a segunda, se chegasse a consultar, responderia na hora.
+                return await consulta_parada(b"") if self.parar else consulta_ok()
 
-        primeira_transporte, segunda_transporte = Transporte(), Transporte()
+        primeira_transporte = Transporte(parar=True)
+        segunda_transporte = Transporte(parar=False)
 
         async def reconciliar(transporte_municipal) -> Exception | None:
             async with obter_sessionmaker()() as sessao:
@@ -371,11 +374,13 @@ class TestItem06ReconciliacaoConcorrente:
         segunda = asyncio.create_task(reconciliar(segunda_transporte))
         while not segunda.done() and not await _alguem_esperando_lock(sessao_db):
             await asyncio.sleep(0.01)
-        assert not segunda.done(), "a segunda reconciliação não esperou a primeira"
+        esperou = not segunda.done()
         liberar.set()
+        resultados = await asyncio.gather(primeira, segunda, return_exceptions=True)
 
-        assert await primeira is None
-        erro = await segunda
+        assert esperou, f"a segunda reconciliação não esperou a primeira: {resultados}"
+        assert resultados[0] is None
+        erro = resultados[1]
         assert isinstance(erro, emissao_service.ReconciliacaoInvalida)
         assert segunda_transporte.chamadas == 0
         documentos = (await sessao_db.execute(select(FiscalDocument))).scalars().all()
