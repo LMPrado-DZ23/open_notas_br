@@ -417,7 +417,7 @@ class TestLoteInconsistente:
             "/v1/nfe/dfe/consultar", json={"ult_nsu": "0"}, headers=tenant_pronto["cabecalho"]
         )
 
-        assert resposta.status_code == 502, resposta.text
+        assert resposta.status_code == 422, resposta.text
         corpo = resposta.json()
         assert corpo["codigo"] == "LOTE_DFE_INCONSISTENTE"
         assert corpo["retryable"] is False
@@ -451,7 +451,7 @@ class TestLoteInconsistente:
         primeira = await cliente.post(
             "/v1/nfe/dfe/consultar", json={"ult_nsu": "0"}, headers=tenant_pronto["cabecalho"]
         )
-        assert primeira.status_code == 502, primeira.text
+        assert primeira.status_code == 422, primeira.text
         assert transporte_dfe["chamadas"] == 1
 
         segunda = await cliente.post(

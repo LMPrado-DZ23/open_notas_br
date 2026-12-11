@@ -418,7 +418,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
     ),
     CodigoErro.LOTE_DFE_INCONSISTENTE: Definicao(
         origem=OrigemErro.SEFAZ,
-        status=502,
+        status=422,
         titulo="Lote DF-e inconsistente",
         mensagem=(
             "o Ambiente Nacional devolveu um lote que deixaria mais NSUs faltando do que um lote comporta; "
