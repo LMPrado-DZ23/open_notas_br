@@ -41,6 +41,7 @@ def test_epec_usa_instante_atual_com_offset_brasilia() -> None:
         valor_nf="1500.00",
         dest_uf="SP",
         dest_cnpj="98765432000110",
+        ambiente="2",
     )
     inf = evento.find(f"{{{NS}}}infEvento")
     assert inf is not None
@@ -49,7 +50,7 @@ def test_epec_usa_instante_atual_com_offset_brasilia() -> None:
 
 
 def test_evento_rtc_usa_instante_atual_com_offset_brasilia() -> None:
-    evento = montar_rtc(tipo="112110", chave=CHAVE_NFE, cnpj=CNPJ, uf="GO")
+    evento = montar_rtc(tipo="112110", chave=CHAVE_NFE, cnpj=CNPJ, uf="GO", ambiente="2")
     inf = evento.find(f"{{{NS}}}infEvento")
     assert inf is not None
     _assert_instante_atual(inf.findtext(f"{{{NS}}}dhEvento"))
