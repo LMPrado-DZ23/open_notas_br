@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument
-from app.nfe import numeracao
+from app.nfe import acoes, numeracao
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.base import NS_NFE, VERSAO, NotaFiscal
 from app.nfe.gerador import gerar_nfe
@@ -156,7 +156,11 @@ async def emitir(
 
     try:
         resposta = await ClienteSefaz(transporte).chamar(
-            url=url, xml_fiscal=envelope, ns_servico=ns_servico
+            url=url,
+            xml_fiscal=envelope,
+            ns_servico=ns_servico,
+            soap_action=acoes.ACAO_AUTORIZACAO,
+            soap_versao=acoes.SOAP_VERSAO,
         )
     except Exception as exc:
         # Envio sem confirmação: o documento fica em PROCESSANDO de propósito. A reconciliação consulta a

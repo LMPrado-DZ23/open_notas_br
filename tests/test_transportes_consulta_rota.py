@@ -5,8 +5,10 @@ from types import SimpleNamespace
 
 import pytest
 from app.api.v1 import transportes_consulta as rota
+from app.certificates import service as certificados
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz, TransporteHTTP
+from app.nfe.transporte_tenant import TransporteDoTenant
 from app.transportes import reconciliacao
 from app.transportes.reconciliacao import ResultadoReconciliacaoLocal
 from lxml import etree
@@ -135,13 +137,17 @@ async def test_resposta_com_chave_divergente_nao_persiste(monkeypatch) -> None:
     assert sessao.commits == 0
 
 
-async def test_dependency_de_transporte_exige_certificado(monkeypatch) -> None:
+async def test_dependency_de_transporte_exige_certificado_na_primeira_chamada(monkeypatch) -> None:
     async def sem_certificado(_sessao, _tenant):
         return None
 
-    monkeypatch.setattr(rota.certificados, "ativo", sem_certificado)
+    monkeypatch.setattr(certificados, "ativo", sem_certificado)
+    # A dependência não toca o cofre; a recusa vem na primeira chamada de rede, antes de conectar.
+    transporte = await rota.obter_transporte_consulta(
+        TENANT, SessaoFalsa(), SimpleNamespace(), "cte", "2"
+    )
     with pytest.raises(ErroDeCliente) as erro:
-        await rota.obter_transporte_consulta(TENANT, SessaoFalsa(), SimpleNamespace(), "cte", "2")
+        await transporte.enviar(url="https://consulta.invalid", corpo=b"<x/>", timeout_s=1)
     assert erro.value.codigo == CodigoErro.CERTIFICADO_AUSENTE
 
 
@@ -156,15 +162,16 @@ async def test_dependency_monta_transporte_com_certificado_injetado(monkeypatch)
     async def abrir_certificado(*_args, **_kwargs):
         return CertificadoFalso()
 
-    monkeypatch.setattr(rota.certificados, "ativo", certificado_ativo)
-    monkeypatch.setattr(rota.certificados, "abrir_para_uso", abrir_certificado)
+    monkeypatch.setattr(certificados, "ativo", certificado_ativo)
+    monkeypatch.setattr(certificados, "abrir_para_uso", abrir_certificado)
 
     transporte = await rota.obter_transporte_consulta(
         TENANT, SessaoFalsa(), SimpleNamespace(), "mdfe", "2"
     )
 
-    assert isinstance(transporte, TransporteHTTP)
+    assert isinstance(transporte, TransporteDoTenant)
     assert transporte._soap_action == rota._PERFIS["mdfe"][2].ACAO
+    assert isinstance(await transporte.abrir(), TransporteHTTP)
 
 
 @pytest.mark.parametrize(

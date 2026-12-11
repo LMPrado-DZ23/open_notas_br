@@ -19,7 +19,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
-from app.certificates import service as certificados
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -33,9 +32,9 @@ from app.nfe.transporte import (
     ClienteSefaz,
     ErroSefazDefinitivo,
     ErroTransporte,
-    TransporteHTTP,
     TransporteSOAP,
 )
+from app.nfe.transporte_tenant import TransporteDoTenant
 from app.transportes import reconciliacao
 
 logger = logging.getLogger(__name__)
@@ -63,23 +62,18 @@ async def obter_transporte_consulta(
     documento: Annotated[Literal["cte", "mdfe"], Query(description="Documento")],
     ambiente: Annotated[Literal["1", "2"], Query(description="1 produção, 2 homologação")],
 ) -> TransporteSOAP:
-    """Abre o transporte mTLS apenas no caminho real; testes substituem esta dependência."""
-    registro = await certificados.ativo(sessao, tenant.id)
-    if registro is None:
-        raise ErroDeCliente(
-            CodigoErro.CERTIFICADO_AUSENTE,
-            detalhe="nenhum certificado A1 ativo para este tenant",
-        )
-    certificado = await certificados.abrir_para_uso(
+    """Transporte mTLS do tenant, aberto só na chamada de rede; testes substituem esta dependência.
+
+    O certificado passa pelo ponto único (`TransporteDoTenant`); a action do serviço de consulta fica como
+    padrão do transporte e é reaplicada por chamada pelo módulo do documento.
+    """
+    modulo = _PERFIS[documento][2]
+    return TransporteDoTenant(
         sessao,
-        registro,
+        tenant.id,
         operacao="consulta_transporte",
         ambiente=ambiente,
         settings=conf,
-    )
-    modulo = _PERFIS[documento][2]
-    return TransporteHTTP(
-        ssl_context=certificado.ssl_context(),
         soap_action=modulo.ACAO,
         soap_versao=modulo.SOAP_VERSAO,
     )

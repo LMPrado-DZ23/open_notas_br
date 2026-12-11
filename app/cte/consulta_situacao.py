@@ -74,6 +74,7 @@ async def consultar_situacao(
         xml_fiscal=montar_cons_sit_cte(chave=chave, ambiente=ambiente),
         ns_servico=NS_SERVICO,
         soap_versao=SOAP_VERSAO,
+        soap_action=ACAO,
         elemento_dados=ELEMENTO_DADOS,
     )
 

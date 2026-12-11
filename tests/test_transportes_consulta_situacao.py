@@ -35,13 +35,15 @@ def envelope(documento: str, protocolo: str = "protCTe", cstat: str = "100") -> 
 
 class TestPedidos:
     @pytest.mark.parametrize(
-        "consultar,montar,documento,servico",
+        "consultar,montar,documento,servico,acao",
         [
-            (consultar_cte, montar_cons_sit_cte, "cte", "CTeConsultaV4"),
-            (consultar_mdfe, montar_cons_sit_mdfe, "mdfe", "MDFeConsulta"),
+            (consultar_cte, montar_cons_sit_cte, "cte", "CTeConsultaV4", "cteConsultaCT"),
+            (consultar_mdfe, montar_cons_sit_mdfe, "mdfe", "MDFeConsulta", "mdfeConsultaMDF"),
         ],
     )
-    async def test_encaminha_pedido_ao_transporte(self, consultar, montar, documento, servico):
+    async def test_encaminha_pedido_ao_transporte(
+        self, consultar, montar, documento, servico, acao
+    ):
         cliente = AsyncMock(spec=ClienteSefaz)
         xml = envelope(documento)
         resposta = RespostaSefaz(xml=xml, elemento=etree.fromstring(xml))
@@ -53,6 +55,7 @@ class TestPedidos:
             xml_fiscal=montar(chave=CHAVE, ambiente="1"),
             ns_servico=f"http://www.portalfiscal.inf.br/{documento}/wsdl/{servico}",
             soap_versao="1.2",
+            soap_action=f"http://www.portalfiscal.inf.br/{documento}/wsdl/{servico}/{acao}",
             elemento_dados=f"{documento}DadosMsg",
         )
 

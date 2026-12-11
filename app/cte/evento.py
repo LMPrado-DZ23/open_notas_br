@@ -222,6 +222,7 @@ async def enviar_evento(sefaz: ClienteSefaz, *, url: str, evento_assinado: bytes
         xml_fiscal=evento_assinado,
         ns_servico=NS_SERVICO,
         soap_versao=SOAP_VERSAO,
+        soap_action=ACAO,
         elemento_dados=ELEMENTO_DADOS,
     )
 

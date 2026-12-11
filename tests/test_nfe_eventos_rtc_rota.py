@@ -262,7 +262,7 @@ class TestValidacao:
         assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
 
     async def test_certificado_sem_cnpj_recusa(
-        self, cliente, sessao_db, tenant_pronto, monkeypatch
+        self, cliente, sessao_db, tenant_pronto, transporte_rtc, monkeypatch
     ) -> None:
         """Certificado sem CNPJ no titular não identifica emitente: recusa clara, não assinatura órfã."""
         from app.api.v1 import nfe_eventos_rtc

@@ -40,6 +40,8 @@ NS_SERVICO = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribuicaoDFe"
 OPERACAO = "nfeDistDFeInteresse"
 #: `soapAction` do serviço, no formato que o ASMX do AN espera.
 SOAP_ACTION = f"{NS_SERVICO}/{OPERACAO}"
+#: SOAP 1.2, como nas duas implementações de referência (tabela acima).
+SOAP_VERSAO = "1.2"
 
 
 class ConsultaDFeInvalida(ValueError):
@@ -106,6 +108,8 @@ async def consultar(
         ns_servico=NS_SERVICO,
         elemento_dados="nfeDadosMsg",
         elemento_servico=OPERACAO,
+        soap_action=SOAP_ACTION,
+        soap_versao=SOAP_VERSAO,
     )
     resultado = interpretar_retorno(resposta.elemento)
 
