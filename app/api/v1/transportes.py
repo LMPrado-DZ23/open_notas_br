@@ -52,7 +52,12 @@ def tp_amb(ambiente: AmbienteFiscal) -> str:
     Fonte única do código: o mesmo `AmbienteFiscal` escolhe o endpoint, vai para o banco e vira o `tpAmb`
     do documento e do QR Code. Um literal em cada ponta é como produção sai declarando homologação.
     """
-    return "1" if ambiente == AmbienteFiscal.PRODUCAO else "2"
+    if ambiente == AmbienteFiscal.PRODUCAO:
+        return "1"
+    if ambiente == AmbienteFiscal.HOMOLOGACAO:
+        return "2"
+    # Exaustivo de propósito: um ambiente novo (ou um valor errado) não pode virar homologação em silêncio.
+    raise ValueError(f"ambiente fiscal desconhecido para tpAmb: {ambiente!r}")
 
 
 async def _identidade_documento(payload, *, tenant: Tenant, sessao: AsyncSession, modelo: int):
