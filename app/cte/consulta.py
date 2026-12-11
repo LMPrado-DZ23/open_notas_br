@@ -17,13 +17,12 @@ from __future__ import annotations
 
 from lxml import etree
 
+from app.core import servicos_soap
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
 
 NS_CTE = "http://www.portalfiscal.inf.br/cte"
-NS_SERVICO = "http://www.portalfiscal.inf.br/cte/wsdl/CTeStatusServicoV4"
-ACAO = f"{NS_SERVICO}/cteStatusServicoCT"
-ELEMENTO_DADOS = "cteDadosMsg"
-SOAP_VERSAO = "1.2"
+#: Envelope, action e retorno do serviço: entrada do registro único (`app.core.servicos_soap`).
+SERVICO = servicos_soap.CTE_STATUS
 VERSAO = "4.00"
 
 
@@ -52,8 +51,5 @@ async def consultar_status(
     return await sefaz.chamar(
         url=url,
         xml_fiscal=montar_cons_stat_serv_cte(cuf=cuf, ambiente=ambiente),
-        ns_servico=NS_SERVICO,
-        soap_versao=SOAP_VERSAO,
-        soap_action=ACAO,
-        elemento_dados=ELEMENTO_DADOS,
+        servico=SERVICO,
     )

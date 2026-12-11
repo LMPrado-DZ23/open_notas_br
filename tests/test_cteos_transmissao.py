@@ -10,10 +10,9 @@ import base64
 import gzip
 
 import pytest
-from app.core import recepcao_compactada
 from app.cteos import transmissao as tx
 from app.cteos.autorizacao import interpretar_retorno
-from app.nfe.soap import NS_SOAP12
+from app.nfe.soap import NS_SOAP12, compactar
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte
 from lxml import etree
 
@@ -41,18 +40,17 @@ class TransporteFalso:
 
 class TestParametrosDoMOC:
     def test_servico_e_metodo(self) -> None:
-        assert tx.NS_SERVICO.endswith("/cte/wsdl/CTeRecepcaoOSV4")
-        assert f"{tx.NS_SERVICO}/cteRecepcaoOS" == tx.ACAO
-        assert tx.ELEMENTO_DADOS == "cteDadosMsg"
-        assert tx.SOAP_VERSAO == "1.2"
+        assert tx.SERVICO.ns_servico.endswith("/cte/wsdl/CTeRecepcaoOSV4")
+        assert f"{tx.SERVICO.ns_servico}/cteRecepcaoOS" == tx.SERVICO.acao
+        assert tx.SERVICO.elemento_dados == "cteDadosMsg"
+        assert tx.SERVICO.soap_versao == "1.2"
+        assert tx.SERVICO.compactado
 
     def test_compactacao_gzip_base64_e_reversivel(self) -> None:
-        assert (
-            gzip.decompress(base64.b64decode(recepcao_compactada.compactar(ASSINADO))) == ASSINADO
-        )
+        assert gzip.decompress(base64.b64decode(compactar(ASSINADO))) == ASSINADO
 
     def test_compactacao_e_reprodutivel(self) -> None:
-        assert recepcao_compactada.compactar(ASSINADO) == recepcao_compactada.compactar(ASSINADO)
+        assert compactar(ASSINADO) == compactar(ASSINADO)
 
 
 class TestEnvio:
@@ -66,7 +64,7 @@ class TestEnvio:
         assert chamada["timeout_s"] == 5
         envelope = etree.fromstring(chamada["corpo"])  # type: ignore[arg-type]
         assert envelope.tag == f"{{{NS_SOAP12}}}Envelope"
-        dados = envelope.find(f"{{{NS_SOAP12}}}Body/{{{tx.NS_SERVICO}}}cteDadosMsg")
+        dados = envelope.find(f"{{{NS_SOAP12}}}Body/{{{tx.SERVICO.ns_servico}}}cteDadosMsg")
         assert dados is not None and dados.text is not None
         assert len(dados) == 0, "o CT-e OS vai compactado em texto, não como XML embutido"
         assert gzip.decompress(base64.b64decode(dados.text)) == ASSINADO

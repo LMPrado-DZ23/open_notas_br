@@ -15,8 +15,10 @@ fila morta.
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_auth import exigir_chave_admin
@@ -107,3 +109,40 @@ async def revogar_chave_do_tenant(
     except tenant_service.ErroDeTenant as exc:
         await db.rollback()
         raise HTTPException(status_code=404, detail="tenant não encontrado") from exc
+
+
+class ProducaoIn(BaseModel):
+    """Modelos do contrato v2 com produção habilitada (ONB-070). Lista vazia desliga a produção."""
+
+    modelos: list[Literal["nfe", "nfce"]] = Field(max_length=2)
+
+
+@router.put(
+    "/tenants/{tenant_id}/producao",
+    dependencies=[Depends(exigir_admin)],
+    summary="Habilita (ou desliga) a produção do contrato v2 por modelo para um tenant (operador)",
+)
+async def habilitar_producao(
+    tenant_id: uuid.UUID,
+    corpo: ProducaoIn,
+    db: AsyncSession = Depends(get_session),
+) -> dict:
+    """Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo
+    `producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106)."""
+    from app.db.models.tenant import Tenant
+
+    tenant = await db.get(Tenant, tenant_id)
+    if tenant is None:
+        raise HTTPException(status_code=404, detail="tenant não encontrado")
+    tenant.producao_modelos = sorted(set(corpo.modelos)) or None
+    await auditoria.registrar(
+        db,
+        acao="tenant.producao",
+        recurso_tipo="tenant",
+        recurso_id=str(tenant_id),
+        tenant_id=tenant_id,
+        ator="admin",
+        resultado=",".join(tenant.producao_modelos or []) or "nenhum",
+    )
+    await db.commit()
+    return {"tenant_id": str(tenant_id), "producao_modelos": tenant.producao_modelos or []}

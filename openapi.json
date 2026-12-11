@@ -1069,6 +1069,78 @@
         }
       }
     },
+    "/v1/admin/tenants/{tenant_id}/producao": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Habilita (ou desliga) a produção do contrato v2 por modelo para um tenant (operador)",
+        "description": "Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo\n`producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106).",
+        "operationId": "habilitar_producao_v1_admin_tenants__tenant_id__producao_put",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProducaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Habilitar Producao V1 Admin Tenants  Tenant Id  Producao Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/fretes/oauth/iniciar": {
       "get": {
         "tags": [
@@ -7202,6 +7274,58 @@
         }
       }
     },
+    "/v1/me/webhook/confirmar-rotacao": {
+      "post": {
+        "tags": [
+          "lotes"
+        ],
+        "summary": "Confirma que o receptor já usa o segredo novo: o anterior deixa de valer (ONB-060)",
+        "description": "Encerra antes das 72 h a janela em que o segredo anterior ainda assina as entregas.",
+        "operationId": "confirmar_rotacao_webhook_v1_me_webhook_confirmar_rotacao_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotacaoConfirmadaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/webhook/entregas": {
       "get": {
         "tags": [
@@ -8930,7 +9054,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PedidoV2In"
+                "$ref": "#/components/schemas/PedidoV2NumeradoIn"
               }
             }
           }
@@ -9318,6 +9442,87 @@
         }
       }
     },
+    "/v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
+        "description": "ONB-040: evento em `situacao_incerta` é resolvido pela consulta de situação da NF-e.\n\n- o autorizador lista o evento com prova → `registrado` (e o documento `cancelado`, se for cancelamento),\n  com o `procEventoNFe` gravado como veio;\n- o autorizador conhece a NF-e, não lista o evento e a transmissão original já terminou →\n  `nao_registrado`: a mesma `idempotencia` pode ser pedida de novo;\n- qualquer outra resposta (evento sem prova, NF-e desconhecida, transmissão ainda em andamento) → fica\n  `situacao_incerta`. Nunca `registrado` sem prova.",
+        "operationId": "reconsultar_evento_v2__modelo__documentos__referencia__eventos__idempotencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "idempotencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Idempotencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoV2Out"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Referência ou evento inexistente para este tenant"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
       "get": {
         "tags": [
@@ -9388,6 +9593,596 @@
                 "schema": {}
               },
               "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/inutilizacoes": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Inutiliza uma faixa de numeração, idempotente por referência, com prova",
+        "operationId": "inutilizar_faixa_v2__modelo__inutilizacoes_post",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InutilizacaoV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InutilizacaoV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo resultado, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: repita a mesma referência"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/series/{serie}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Próximo número, último autorizado e lacunas conhecidas da série",
+        "operationId": "serie_do_modelo_v2__modelo__series__serie__get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "serie",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 999,
+              "minimum": 0,
+              "title": "Serie"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SerieOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/status-servico": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Status do autorizador da UF (consStatServ); nunca emite",
+        "operationId": "status_servico_v2__modelo__status_servico_get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 2,
+              "title": "Uf"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "simulacao",
+                "homologacao",
+                "producao"
+              ],
+              "type": "string",
+              "default": "homologacao",
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusServicoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/contingencia": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Modalidades de contingência do modelo e o que o motor faz em cada uma",
+        "operationId": "contingencia_do_modelo_v2__modelo__contingencia_get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 2,
+              "title": "Uf"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContingenciaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/documentos/{referencia}/pdf": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal",
+        "operationId": "pdf_documento_v2__modelo__documentos__referencia__pdf_get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "a4",
+                    "simplificado",
+                    "cupom"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "NF-e: a4 (padrão) ou simplificado; NFC-e: cupom",
+              "title": "Formato"
+            },
+            "description": "NF-e: a4 (padrão) ou simplificado; NFC-e: cupom"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "304": {
+            "description": "If-None-Match igual ao ETag: o PDF não mudou"
+          },
+          "409": {
+            "description": "Documento sem XML gerado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/webhooks/entregas/{entrega_id}/reprocessar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Recoloca na fila uma entrega de webhook que falhou (mesma entrega, sem duplicar aviso)",
+        "operationId": "reprocessar_entrega_v2_webhooks_entregas__entrega_id__reprocessar_post",
+        "parameters": [
+          {
+            "name": "entrega_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entrega Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntregaV2Out"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Entrega inexistente para este tenant"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfce/credenciais/csc": {
+      "put": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta",
+        "operationId": "gravar_csc_v2_nfce_credenciais_csc_put",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CscIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CscOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "CSC configurados da NFC-e: só metadados (existe, idToken, datas)",
+        "operationId": "listar_csc_v2_nfce_credenciais_csc_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CscOut"
+                  },
+                  "title": "Response Listar Csc V2 Nfce Credenciais Csc Get"
+                }
+              }
             }
           },
           "422": {
@@ -11986,6 +12781,44 @@
         ],
         "title": "ConsultaReciboNfceSimuladaIn"
       },
+      "ContingenciaOut": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "autorizador_contingencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autorizador Contingencia"
+          },
+          "modalidades": {
+            "items": {
+              "$ref": "#/components/schemas/ModalidadeOut"
+            },
+            "type": "array",
+            "title": "Modalidades"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "uf",
+          "autorizador_contingencia",
+          "modalidades"
+        ],
+        "title": "ContingenciaOut"
+      },
       "ControleMDFeOut": {
         "properties": {
           "cnpj": {
@@ -12390,6 +13223,85 @@
         ],
         "title": "CredencialIn",
         "description": "Dados de entrada. Segredo só entra, nunca sai."
+      },
+      "CscIn": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Uf"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "id_token": {
+            "type": "string",
+            "title": "Id Token",
+            "description": "idCSC: 1 a 6 dígitos, sem zero à esquerda"
+          },
+          "csc": {
+            "type": "string",
+            "format": "password",
+            "title": "Csc",
+            "description": "16 a 36 caracteres alfanuméricos; nunca é devolvido",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "uf",
+          "ambiente",
+          "id_token",
+          "csc"
+        ],
+        "title": "CscIn"
+      },
+      "CscOut": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "configurado": {
+            "type": "boolean",
+            "title": "Configurado"
+          },
+          "id_token": {
+            "type": "string",
+            "title": "Id Token"
+          },
+          "criado_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Criado Em"
+          },
+          "atualizado_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Atualizado Em"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uf",
+          "ambiente",
+          "configurado",
+          "id_token",
+          "criado_em",
+          "atualizado_em"
+        ],
+        "title": "CscOut"
       },
       "DescargaIn": {
         "properties": {
@@ -13947,6 +14859,40 @@
         ],
         "title": "EntregaOut"
       },
+      "EntregaV2Out": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "tentativas": {
+            "type": "integer",
+            "title": "Tentativas"
+          },
+          "reprocessada": {
+            "type": "boolean",
+            "title": "Reprocessada"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tipo_evento",
+          "status",
+          "tentativas",
+          "reprocessada"
+        ],
+        "title": "EntregaV2Out"
+      },
       "ErroOut": {
         "properties": {
           "codigo": {
@@ -14578,7 +15524,8 @@
             "enum": [
               "registrado",
               "rejeitado",
-              "situacao_incerta"
+              "situacao_incerta",
+              "nao_registrado"
             ],
             "title": "Estado"
           },
@@ -14622,6 +15569,24 @@
           "prova_evento"
         ],
         "title": "EventoV2Out"
+      },
+      "FaixaOut": {
+        "properties": {
+          "inicio": {
+            "type": "integer",
+            "title": "Inicio"
+          },
+          "fim": {
+            "type": "integer",
+            "title": "Fim"
+          }
+        },
+        "type": "object",
+        "required": [
+          "inicio",
+          "fim"
+        ],
+        "title": "FaixaOut"
       },
       "FaixaSimplesOut": {
         "properties": {
@@ -16679,6 +17644,146 @@
           "homologada"
         ],
         "title": "InutilizacaoOut"
+      },
+      "InutilizacaoV2In": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "32 caracteres [A-Za-z0-9]; chave de idempotência"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "uf": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Uf",
+            "description": "UF do emitente (autorizador)"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie"
+          },
+          "numero_inicial": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Numero Inicial"
+          },
+          "numero_final": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Numero Final"
+          },
+          "justificativa": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 15,
+            "title": "Justificativa"
+          },
+          "ano": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ano",
+            "description": "ano da numeração (AA); padrão: o ano corrente"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "referencia",
+          "ambiente",
+          "uf",
+          "serie",
+          "numero_inicial",
+          "numero_final",
+          "justificativa"
+        ],
+        "title": "InutilizacaoV2In"
+      },
+      "InutilizacaoV2Out": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "referencia": {
+            "type": "string",
+            "title": "Referencia"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado",
+            "description": "homologada, rejeitada ou situacao_incerta"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "default": false
+          },
+          "serie": {
+            "type": "integer",
+            "title": "Serie"
+          },
+          "numero_inicial": {
+            "type": "integer",
+            "title": "Numero Inicial"
+          },
+          "numero_final": {
+            "type": "integer",
+            "title": "Numero Final"
+          },
+          "prova": {
+            "$ref": "#/components/schemas/ProvaInutilizacaoOut"
+          },
+          "rejeicao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejeicao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "referencia",
+          "ambiente",
+          "estado",
+          "serie",
+          "numero_inicial",
+          "numero_final",
+          "prova"
+        ],
+        "title": "InutilizacaoV2Out"
       },
       "IpiDevolIn": {
         "properties": {
@@ -18948,6 +20053,46 @@
         "type": "object",
         "title": "ModalRodoviarioOSIn"
       },
+      "ModalidadeOut": {
+        "properties": {
+          "tpEmis": {
+            "type": "string",
+            "title": "Tpemis"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "capacidade": {
+            "type": "string",
+            "title": "Capacidade"
+          },
+          "transmite": {
+            "type": "boolean",
+            "title": "Transmite",
+            "description": "o motor transmite e regulariza esta modalidade"
+          },
+          "no_motor": {
+            "type": "string",
+            "title": "No Motor",
+            "description": "o que já existe localmente (v1)"
+          },
+          "motivo": {
+            "type": "string",
+            "title": "Motivo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tpEmis",
+          "descricao",
+          "capacidade",
+          "transmite",
+          "no_motor",
+          "motivo"
+        ],
+        "title": "ModalidadeOut"
+      },
       "ModeloV2": {
         "type": "string",
         "enum": [
@@ -19960,7 +21105,7 @@
         "title": "PedidoNfeIn",
         "description": "Pedido do ERP. `modelo` existe só para recusar 65 de forma explícita."
       },
-      "PedidoV2In": {
+      "PedidoV2NumeradoIn": {
         "properties": {
           "referencia": {
             "type": "string",
@@ -20267,6 +21412,36 @@
             ],
             "title": "Gpagantecipado",
             "description": "não montado: 409"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 999999999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero",
+            "description": "número escolhido pelo cliente; só com `finalidade_numero` (regularização de contingência ou migração de outro emissor). Número já usado ou inutilizado → 409 NUMERO_EM_USO"
+          },
+          "finalidade_numero": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "regularizacao",
+                  "migracao"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finalidade Numero",
+            "description": "obrigatório com `numero`; proibido sem ele"
           }
         },
         "additionalProperties": false,
@@ -20279,8 +21454,8 @@
           "itens",
           "total"
         ],
-        "title": "PedidoV2In",
-        "description": "Pedido de emissão de NF-e ou NFC-e no contrato v2."
+        "title": "PedidoV2NumeradoIn",
+        "description": "Pedido v2 com número explícito opcional (ONB-023). Emissão normal não manda número."
       },
       "PisIn": {
         "properties": {
@@ -20673,6 +21848,28 @@
         "title": "Procedencia",
         "description": "De onde o dado veio — sem isso, a resposta é alegação."
       },
+      "ProducaoIn": {
+        "properties": {
+          "modelos": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "nfe",
+                "nfce"
+              ]
+            },
+            "type": "array",
+            "maxItems": 2,
+            "title": "Modelos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelos"
+        ],
+        "title": "ProducaoIn",
+        "description": "Modelos do contrato v2 com produção habilitada (ONB-070). Lista vazia desliga a produção."
+      },
       "ProvaEventoOut": {
         "properties": {
           "cStat": {
@@ -20744,6 +21941,56 @@
         },
         "type": "object",
         "title": "ProvaEventoOut"
+      },
+      "ProvaInutilizacaoOut": {
+        "properties": {
+          "cStat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "xMotivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmotivo"
+          },
+          "nProt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nprot"
+          },
+          "dhRecbto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhrecbto"
+          }
+        },
+        "type": "object",
+        "title": "ProvaInutilizacaoOut"
       },
       "ProvaOut": {
         "properties": {
@@ -21397,6 +22644,24 @@
         ],
         "title": "RetTranspIn"
       },
+      "RotacaoConfirmadaOut": {
+        "properties": {
+          "confirmada": {
+            "type": "boolean",
+            "title": "Confirmada"
+          },
+          "aviso": {
+            "type": "string",
+            "title": "Aviso"
+          }
+        },
+        "type": "object",
+        "required": [
+          "confirmada",
+          "aviso"
+        ],
+        "title": "RotacaoConfirmadaOut"
+      },
       "RotacionarChaveIn": {
         "properties": {
           "dias_validade": {
@@ -21419,7 +22684,10 @@
                   "type": "string",
                   "enum": [
                     "leitura",
-                    "emissao"
+                    "emissao",
+                    "eventos",
+                    "recebidos",
+                    "producao"
                   ]
                 },
                 "type": "array"
@@ -21433,7 +22701,7 @@
         },
         "type": "object",
         "title": "RotacionarChaveIn",
-        "description": "Parâmetros opcionais da rotação. Sem corpo, o comportamento antigo é preservado.\n\n`escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). Omitir = sem restrição — é o que\nmantém compatibilidade com quem já usa a chave para tudo."
+        "description": "Parâmetros opcionais da rotação. Sem corpo, o comportamento antigo é preservado.\n\n`escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). Omitir = sem restrição — é o que\nmantém compatibilidade com quem já usa a chave para tudo. ONB-074 acrescenta três: `eventos` (pede\neventos do `/v2` sem poder emitir), `recebidos` (manifestação e distribuição de DF-e sem poder emitir) e\n`producao` (exigido, junto com a produção habilitada do tenant, para `ambiente=producao`)."
       },
       "RoteiroOut": {
         "properties": {
@@ -21649,6 +22917,77 @@
         ],
         "title": "SaudeOut"
       },
+      "SerieOut": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "serie": {
+            "type": "integer",
+            "title": "Serie"
+          },
+          "proximo_numero": {
+            "type": "integer",
+            "title": "Proximo Numero",
+            "description": "o número que a próxima emissão normal vai reservar"
+          },
+          "ultimo_autorizado": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Autorizado"
+          },
+          "denegados": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Denegados",
+            "description": "consumidos no autorizador (uso denegado)"
+          },
+          "em_aberto": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Em Aberto",
+            "description": "sem veredito ainda: reconsulte antes de decidir"
+          },
+          "inutilizadas": {
+            "items": {
+              "$ref": "#/components/schemas/FaixaOut"
+            },
+            "type": "array",
+            "title": "Inutilizadas"
+          },
+          "lacunas": {
+            "items": {
+              "$ref": "#/components/schemas/FaixaOut"
+            },
+            "type": "array",
+            "title": "Lacunas",
+            "description": "números reservados que o autorizador não guardou (rejeitados) e que não foram inutilizados: reaproveite com `substitui_referencia` ou inutilize"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "serie",
+          "proximo_numero",
+          "ultimo_autorizado",
+          "denegados",
+          "em_aberto",
+          "inutilizadas",
+          "lacunas"
+        ],
+        "title": "SerieOut"
+      },
       "SituacaoOut": {
         "properties": {
           "chave": {
@@ -21816,6 +23155,79 @@
         ],
         "title": "StatusRegularizacao",
         "description": "Estado operacional da fila local de NFC-e offline.\n\nEstes valores não são autorização fiscal. A autorização continua sendo\nprovada somente por protocolo no `FiscalDocument`."
+      },
+      "StatusServicoOut": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "autoridade": {
+            "type": "string",
+            "enum": [
+              "sefaz",
+              "simulador"
+            ],
+            "title": "Autoridade"
+          },
+          "cStat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "xMotivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmotivo"
+          },
+          "dhRecbto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhrecbto"
+          },
+          "circuito": {
+            "type": "string",
+            "title": "Circuito"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "uf",
+          "ambiente",
+          "autoridade",
+          "cStat",
+          "xMotivo",
+          "dhRecbto",
+          "circuito"
+        ],
+        "title": "StatusServicoOut"
       },
       "StatusTenant": {
         "type": "string",

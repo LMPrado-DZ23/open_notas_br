@@ -77,6 +77,12 @@ CHECAGENS: tuple[Checagem, ...] = (
     # A página de estado é a fonte única do estado fiscal por documento. Sem `--check` no gate ela
     # envelhece como as tabelas que substituiu — o painel dizia "módulo, sem rota" para CT-e/MDF-e
     # depois de as rotas existirem. Este `--check` também falha se um teste citado for apagado.
+    # ONB-001: a página de integração do contrato v2 sai do código (rotas, corpos, estados, avisos e
+    # erros); escrita à mão, ela envelhecia a cada rota nova.
+    Checagem(
+        "pagina de integracao v2",
+        [sys.executable, "-m", "scripts.gerar_integracao_v2", "--check"],
+    ),
     Checagem(
         "estado do projeto",
         [sys.executable, "-m", "scripts.gerar_estado", "--check"],

@@ -20,13 +20,12 @@ from __future__ import annotations
 
 from lxml import etree
 
+from app.core import servicos_soap
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
 
 NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
-NS_SERVICO = "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeStatusServico"
-ACAO = f"{NS_SERVICO}/mdfeStatusServicoMDF"
-ELEMENTO_DADOS = "mdfeDadosMsg"
-SOAP_VERSAO = "1.2"
+#: Envelope, action e retorno do serviço: entrada do registro único (`app.core.servicos_soap`).
+SERVICO = servicos_soap.MDFE_STATUS
 VERSAO = "3.00"
 
 
@@ -49,8 +48,5 @@ async def consultar_status(sefaz: ClienteSefaz, *, url: str, ambiente: str = "2"
     return await sefaz.chamar(
         url=url,
         xml_fiscal=montar_cons_stat_serv_mdfe(ambiente=ambiente),
-        ns_servico=NS_SERVICO,
-        soap_versao=SOAP_VERSAO,
-        soap_action=ACAO,
-        elemento_dados=ELEMENTO_DADOS,
+        servico=SERVICO,
     )

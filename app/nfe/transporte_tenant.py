@@ -24,7 +24,7 @@ Regras que este módulo garante:
   mesma requisição abrem o certificado uma vez só.
 
 A `action` e a versão SOAP **não** são do certificado: são da chamada (`para_servico`, `enviar_ao_servico`,
-`ClienteSefaz.chamar(soap_action=...)`).
+`ClienteSefaz.chamar(servico=...)`, com a entrada do registro `app.core.servicos_soap`).
 """
 
 from __future__ import annotations

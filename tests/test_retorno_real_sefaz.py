@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import pathlib
 
+from app.core import servicos_soap
 from app.nfe.retorno import ler
 from app.nfe.soap import desenvelopar
 from lxml import etree
@@ -33,7 +34,7 @@ class TestRespostaRealDASefaz:
     def test_pipeline_real_envelope_e_retorno(self) -> None:
         # A resposta gravada é o envelope SOAP inteiro, como a SEFAZ devolve. O pipeline real é
         # desenvelopar e só então interpretar — este teste exercita os dois contra dado real.
-        fiscal = etree.tostring(desenvelopar(EVIDENCIA.read_bytes()))
+        fiscal = etree.tostring(desenvelopar(EVIDENCIA.read_bytes(), servicos_soap.NFE_STATUS))
         retorno = ler(fiscal)
         # 107 = "Serviço em operação". É o código que a SEFAZ devolveu de fato.
         assert retorno.cstat == "107"

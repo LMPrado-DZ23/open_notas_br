@@ -6,13 +6,12 @@ from dataclasses import dataclass
 
 from lxml import etree
 
+from app.core import servicos_soap
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
 
 NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
-NS_SERVICO = "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeConsulta"
-ACAO = f"{NS_SERVICO}/mdfeConsultaMDF"
-ELEMENTO_DADOS = "mdfeDadosMsg"
-SOAP_VERSAO = "1.2"
+#: Envelope, action e retorno do serviço: entrada do registro único (`app.core.servicos_soap`).
+SERVICO = servicos_soap.MDFE_CONSULTA
 VERSAO = "3.00"
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
 
@@ -53,10 +52,7 @@ async def consultar_situacao(
     return await sefaz.chamar(
         url=url,
         xml_fiscal=montar_cons_sit_mdfe(chave=chave, ambiente=ambiente),
-        ns_servico=NS_SERVICO,
-        soap_versao=SOAP_VERSAO,
-        soap_action=ACAO,
-        elemento_dados=ELEMENTO_DADOS,
+        servico=SERVICO,
     )
 
 
@@ -111,11 +107,8 @@ def interpretar_retorno(dados: bytes | etree._Element, *, chave: str) -> Situaca
 
 
 __all__ = [
-    "ACAO",
     "CSTAT_AUTORIZADA",
-    "ELEMENTO_DADOS",
-    "NS_SERVICO",
-    "SOAP_VERSAO",
+    "SERVICO",
     "SituacaoMDFe",
     "interpretar_retorno",
     "montar_cons_sit_mdfe",

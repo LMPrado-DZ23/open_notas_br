@@ -11,7 +11,7 @@ procuração eterna e não é prova de nada).
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from app.db.models.procuracao import Procuracao
@@ -421,10 +421,12 @@ class TestEmissaoComProcuracao:
             select(TenantCertificate).where(TenantCertificate.tenant_id == tenant.id)
         )
         assert certificado is not None and certificado.cnpj is not None
+        # A emissão real usa a data de hoje (`created_at` da fatura), então a validade é relativa ao relógio: uma
+        # data fixa faria o teste vencer sozinho no dia seguinte a ela.
         registro = procuracao(
             outorgante=self.OUTRO,
             procurador=certificado.cnpj,
-            valida_ate=date(2027, 12, 31),
+            valida_ate=date.today() + timedelta(days=365),
         )
         registro.tenant_id = tenant.id
         sessao_db.add(registro)

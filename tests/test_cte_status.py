@@ -8,10 +8,7 @@ from __future__ import annotations
 
 import pytest
 from app.cte.consulta import (
-    ACAO,
-    ELEMENTO_DADOS,
-    NS_SERVICO,
-    SOAP_VERSAO,
+    SERVICO,
     montar_cons_stat_serv_cte,
 )
 from lxml import etree
@@ -49,11 +46,11 @@ class TestParametrosDoServico:
 
     def test_soap_e_12(self) -> None:
         # Com 1.1 o SVRS devolve HTTP 500 para CT-e (NF-e é o contrário).
-        assert SOAP_VERSAO == "1.2"
+        assert SERVICO.soap_versao == "1.2"
 
     def test_wrapper_e_cte_dados_msg(self) -> None:
         # Com `nfeDadosMsg` a SEFAZ responde 243 "XML Mal Formado".
-        assert ELEMENTO_DADOS == "cteDadosMsg"
+        assert SERVICO.elemento_dados == "cteDadosMsg"
 
     def test_acao_e_do_servico_de_status(self) -> None:
-        assert f"{NS_SERVICO}/cteStatusServicoCT" == ACAO
+        assert f"{SERVICO.ns_servico}/cteStatusServicoCT" == SERVICO.acao

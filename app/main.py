@@ -43,6 +43,9 @@ from app.core.redis import fechar_redis
 from app.db.session import dispose_engine
 from app.versao import APP_VERSION
 
+#: Rotas cujo corpo carrega segredo: o erro de validação delas sai sem `input`/`ctx` (ONB-073).
+ROTAS_COM_SEGREDO_NO_CORPO = frozenset({"/v2/nfce/credenciais/csc"})
+
 logger = logging.getLogger(__name__)
 
 DESCRICAO = """
@@ -415,6 +418,9 @@ def criar_app() -> FastAPI:
         from fastapi.encoders import jsonable_encoder
 
         erros = jsonable_encoder(exc.errors())
+        if request.url.path in ROTAS_COM_SEGREDO_NO_CORPO:
+            # O `input` do erro ecoaria o corpo (ou o valor do campo) — com o segredo dentro (ONB-073).
+            erros = [{k: v for k, v in erro.items() if k not in {"input", "ctx"}} for erro in erros]
         problema = validacao("requisição inválida: confira os campos enviados").para_dict()
         problema["detail"] = erros
         problema["errors"] = erros

@@ -13,6 +13,8 @@ Jobs:
 - `entregar_webhooks` — retenta as entregas vencidas. O backoff real está no
   registro (`proxima_tentativa`); o cron só define a granularidade.
 - `processar_lote` — processa um lote já criado.
+- `avisar_certificados_vencendo` — uma vez por dia, aviso `certificado.vencendo` nos limiares de 30, 15, 7
+  e 1 dia (ONB-072); o limiar já avisado não se repete.
 """
 
 from __future__ import annotations
@@ -63,6 +65,21 @@ async def entregar_webhooks(ctx: dict[str, Any]) -> dict[str, int]:
         await sessao.commit()
     logger.info("job_webhooks", extra={"contagem": contagem})
     return contagem
+
+
+async def avisar_certificados_vencendo(ctx: dict[str, Any]) -> dict[str, int]:
+    """Enfileira `certificado.vencendo` para os certificados ativos que alcançaram um limiar.
+
+    O relógio vem de `ctx["agora"]` quando o chamador o fornece (teste); no worker é o relógio do sistema.
+    """
+    from app.db.session import obter_sessionmaker_worker
+    from app.webhooks.avisos import avisar_certificados_vencendo as avisar
+
+    async with obter_sessionmaker_worker()() as sessao:
+        enfileirados = await avisar(sessao, agora=ctx.get("agora"))
+        await sessao.commit()
+    logger.info("job_certificados_vencendo", extra={"enfileirados": enfileirados})
+    return {"enfileirados": enfileirados}
 
 
 async def reconciliar_emissao_pendentes(ctx: dict[str, Any]) -> dict[str, int]:
@@ -137,6 +154,7 @@ class WorkerSettings:
         entregar_webhooks,
         processar_lote,
         reconciliar_emissao_pendentes,
+        avisar_certificados_vencendo,
     ]
     cron_jobs: ClassVar[list[Any]] = [
         # A cada 30 segundos: comprova processamento, não só processo vivo.
@@ -147,6 +165,8 @@ class WorkerSettings:
         # A cada 5 minutos: fatura em `PROCESSANDO` acima de 15 min é interrogada na SEFAZ pelo
         # `id_dps` gravado. Antes disso a DPS pode ainda estar em processamento do outro lado.
         cron(reconciliar_emissao_pendentes, minute=set(range(0, 60, 5))),
+        # Uma vez por dia (08:00 UTC): o limiar é em dias, e a chave do fato impede aviso repetido.
+        cron(avisar_certificados_vencendo, hour={8}, minute={0}, run_at_startup=True),
     ]
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     on_startup = ao_iniciar

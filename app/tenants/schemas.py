@@ -96,11 +96,13 @@ class RotacionarChaveIn(BaseModel):
     """Parâmetros opcionais da rotação. Sem corpo, o comportamento antigo é preservado.
 
     `escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). Omitir = sem restrição — é o que
-    mantém compatibilidade com quem já usa a chave para tudo.
+    mantém compatibilidade com quem já usa a chave para tudo. ONB-074 acrescenta três: `eventos` (pede
+    eventos do `/v2` sem poder emitir), `recebidos` (manifestação e distribuição de DF-e sem poder emitir) e
+    `producao` (exigido, junto com a produção habilitada do tenant, para `ambiente=producao`).
     """
 
     dias_validade: int | None = Field(default=None, ge=1, le=3650)
-    escopos: list[Literal["leitura", "emissao"]] | None = None
+    escopos: list[Literal["leitura", "emissao", "eventos", "recebidos", "producao"]] | None = None
 
 
 class TenantKeyRotacionadaOut(BaseModel):

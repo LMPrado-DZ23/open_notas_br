@@ -17,6 +17,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     UniqueConstraint,
     Uuid,
@@ -60,6 +61,67 @@ class DocumentoV2(Base, MixinId, MixinTimestamps):
         ),
         Index("ix_documentos_v2_fiscal_document", "fiscal_document_id"),
     )
+
+
+class InutilizacaoV2(Base, MixinId, MixinTimestamps):
+    """Pedido de inutilização do contrato v2, idempotente por `(tenant, modelo, referencia)` (ONB-042).
+
+    O protocolo e o XML ficam em `nfe_inutilizacoes` (a mesma tabela do v1); aqui fica o que o contrato v2
+    acrescenta: a referência do cliente, o hash do pedido e o estado com prova.
+    """
+
+    __tablename__ = "inutilizacoes_v2"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    modelo: Mapped[str] = mapped_column(String(20), nullable=False)
+    referencia: Mapped[str] = mapped_column(String(32), nullable=False)
+    hash_pedido: Mapped[str] = mapped_column(String(64), nullable=False)
+    ambiente: Mapped[str] = mapped_column(String(12), nullable=False)
+    #: `homologada` (cStat 102/256 com protocolo), `rejeitada` ou `situacao_incerta` (sem resposta).
+    estado: Mapped[str] = mapped_column(String(30), nullable=False)
+    nfe_inutilizacao_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("nfe_inutilizacoes.id", ondelete="SET NULL")
+    )
+    rejeicao: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "modelo",
+            "referencia",
+            name="uq_inutilizacoes_v2_tenant_modelo_referencia",
+        ),
+    )
+
+
+class CredencialNfce(Base, MixinId, MixinTimestamps):
+    """CSC e `idToken` da NFC-e por `(tenant, uf, ambiente)` (ONB-073).
+
+    O CSC fica **selado** (AES-256-GCM pelo cofre do serviço, AAD = tenant + UF + ambiente): um blob copiado
+    para outro tenant ou outra UF não abre. A API só devolve metadados (existe, `idToken`, datas).
+    """
+
+    __tablename__ = "credenciais_nfce"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    uf: Mapped[str] = mapped_column(String(2), nullable=False)
+    #: `tpAmb`: 1 produção, 2 homologação.
+    ambiente: Mapped[str] = mapped_column(String(1), nullable=False)
+    id_token: Mapped[str] = mapped_column(String(6), nullable=False)
+    csc_selado: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "uf", "ambiente", name="uq_credenciais_nfce_tenant_uf_ambiente"
+        ),
+    )
+
+    def __repr__(self) -> str:  # pragma: no cover - depuração; nunca o CSC
+        return f"<CredencialNfce {self.tenant_id}/{self.uf}/{self.ambiente}>"
 
 
 class EventoV2(Base, MixinId):

@@ -20,9 +20,7 @@ from app.db.models.invoice import DfeDocumento
 from app.db.models.tenant import Tenant
 from app.nfe.dfe import CSTAT_CONSUMO_INDEVIDO
 from app.nfe.dfe_servico import (
-    NS_SERVICO,
-    OPERACAO,
-    SOAP_ACTION,
+    SERVICO,
     ConsultaDFeInvalida,
     PedidoDFe,
     consultar,
@@ -88,25 +86,18 @@ class TestContratoDoEnvelope:
         xml = montar_pedido(cnpj=CNPJ, pedido=PedidoDFe(ult_nsu="10"), ambiente="2", uf="GO")
         from app.nfe.soap import envelopar
 
-        envelope = envelopar(
-            xml,
-            ns_servico=NS_SERVICO,
-            elemento_dados="nfeDadosMsg",
-            elemento_servico=OPERACAO,
-        ).decode()
-        assert f'<nfeDistDFeInteresse xmlns="{NS_SERVICO}">' in envelope
+        envelope = envelopar(xml, SERVICO).decode()
+        assert f'<nfeDistDFeInteresse xmlns="{SERVICO.ns_servico}">' in envelope
         assert "<nfeDadosMsg>" in envelope
         assert "<distDFeInt" in envelope
-        assert f"{NS_SERVICO}/nfeDistDFeInteresse" == SOAP_ACTION
+        assert f"{SERVICO.ns_servico}/nfeDistDFeInteresse" == SERVICO.acao
 
     def test_envelope_nao_usa_prefixo_no_wrapper(self) -> None:
         """ASMX antigo do AN: o wrapper sai com namespace padrão, como no pedido documentado."""
         from app.nfe.soap import envelopar
 
         xml = montar_pedido(cnpj=CNPJ, pedido=PedidoDFe(nsu="5"), ambiente="2", uf=None)
-        envelope = envelopar(
-            xml, ns_servico=NS_SERVICO, elemento_dados="nfeDadosMsg", elemento_servico=OPERACAO
-        ).decode()
+        envelope = envelopar(xml, SERVICO).decode()
         assert "ns0:" not in envelope
 
 

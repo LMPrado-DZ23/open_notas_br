@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from app.core import servicos_soap
 from app.nfe.transporte import (
     ClienteSefaz,
     ErroSefazDefinitivo,
@@ -41,18 +42,24 @@ class TransporteFalso:
 class TestSucesso:
     async def test_devolve_resposta_desenvelopada(self) -> None:
         transporte = TransporteFalso(RESPOSTA_OK)
-        resposta = await ClienteSefaz(transporte).chamar(url=URL, xml_fiscal=b"<consStatServ/>")
+        resposta = await ClienteSefaz(transporte).chamar(
+            url=URL, xml_fiscal=b"<consStatServ/>", servico=servicos_soap.NFE_STATUS
+        )
         assert resposta.cstat == "107"
         assert resposta.texto("xMotivo") == "Servico em Operacao"
 
     async def test_preserva_o_xml_bruto_para_auditoria(self) -> None:
         transporte = TransporteFalso(RESPOSTA_OK)
-        resposta = await ClienteSefaz(transporte).chamar(url=URL, xml_fiscal=b"<consStatServ/>")
+        resposta = await ClienteSefaz(transporte).chamar(
+            url=URL, xml_fiscal=b"<consStatServ/>", servico=servicos_soap.NFE_STATUS
+        )
         assert resposta.xml == RESPOSTA_OK
 
     async def test_envia_envelope_nao_o_xml_cru(self) -> None:
         transporte = TransporteFalso(RESPOSTA_OK)
-        await ClienteSefaz(transporte).chamar(url=URL, xml_fiscal=b"<consStatServ/>")
+        await ClienteSefaz(transporte).chamar(
+            url=URL, xml_fiscal=b"<consStatServ/>", servico=servicos_soap.NFE_STATUS
+        )
         enviado = transporte.chamadas[0]["corpo"]
         assert b"Envelope" in enviado
         assert b"nfeDadosMsg" in enviado
@@ -62,23 +69,31 @@ class TestFalhas:
     async def test_fault_e_definitivo(self) -> None:
         transporte = TransporteFalso(RESPOSTA_FAULT)
         with pytest.raises(ErroSefazDefinitivo, match="schema invalido"):
-            await ClienteSefaz(transporte).chamar(url=URL, xml_fiscal=b"<x/>")
+            await ClienteSefaz(transporte).chamar(
+                url=URL, xml_fiscal=b"<x/>", servico=servicos_soap.NFE_STATUS
+            )
 
     async def test_timeout_e_transitorio(self) -> None:
         transporte = TransporteFalso(TimeoutError("estourou"))
         with pytest.raises(ErroTransporte):
-            await ClienteSefaz(transporte).chamar(url=URL, xml_fiscal=b"<x/>")
+            await ClienteSefaz(transporte).chamar(
+                url=URL, xml_fiscal=b"<x/>", servico=servicos_soap.NFE_STATUS
+            )
 
     async def test_conexao_recusada_e_transitoria(self) -> None:
         transporte = TransporteFalso(ConnectionError("recusada"))
         with pytest.raises(ErroTransporte):
-            await ClienteSefaz(transporte).chamar(url=URL, xml_fiscal=b"<x/>")
+            await ClienteSefaz(transporte).chamar(
+                url=URL, xml_fiscal=b"<x/>", servico=servicos_soap.NFE_STATUS
+            )
 
     async def test_html_de_gateway_e_transitorio(self) -> None:
         # Proxy devolve HTML: o serviço pode voltar, então é transitório.
         transporte = TransporteFalso(b"<html>502</html>")
         with pytest.raises(ErroTransporte, match="inesperada"):
-            await ClienteSefaz(transporte).chamar(url=URL, xml_fiscal=b"<x/>")
+            await ClienteSefaz(transporte).chamar(
+                url=URL, xml_fiscal=b"<x/>", servico=servicos_soap.NFE_STATUS
+            )
 
 
 class TestGuardaDeUrl:
@@ -86,13 +101,17 @@ class TestGuardaDeUrl:
         transporte = TransporteFalso(RESPOSTA_OK)
         with pytest.raises(ValueError, match="https"):
             await ClienteSefaz(transporte).chamar(
-                url="http://inseguro.example/x", xml_fiscal=b"<x/>"
+                url="http://inseguro.example/x",
+                xml_fiscal=b"<x/>",
+                servico=servicos_soap.NFE_STATUS,
             )
 
     async def test_url_recusada_nao_chega_ao_transporte(self) -> None:
         transporte = TransporteFalso(RESPOSTA_OK)
         with pytest.raises(ValueError):
             await ClienteSefaz(transporte).chamar(
-                url="http://inseguro.example/x", xml_fiscal=b"<x/>"
+                url="http://inseguro.example/x",
+                xml_fiscal=b"<x/>",
+                servico=servicos_soap.NFE_STATUS,
             )
         assert transporte.chamadas == []

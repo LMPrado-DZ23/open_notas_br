@@ -22,6 +22,9 @@ impresso não se passa por produção.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from io import BytesIO
 
 import segno
@@ -47,6 +50,23 @@ TEXTO_AMBIENTE_DESCONHECIDO = (
     f"SEM VALOR FISCAL {TRAVESSAO} AMBIENTE (tpAmb) NÃO IDENTIFICADO NO XML"
 )
 TEXTO_SEM_PROTOCOLO = "DOCUMENTO SEM PROTOCOLO DE AUTORIZAÇÃO DE USO"
+#: Documento do ambiente `simulacao` do contrato v2: nunca foi à SEFAZ. Marca própria, distinta da de
+#: homologação (que diz que o documento passou por um autorizador de homologação de verdade).
+TEXTO_SIMULACAO = f"SIMULAÇÃO {TRAVESSAO} NÃO ENVIADO AO AUTORIZADOR {TRAVESSAO} SEM VALOR FISCAL"
+
+_SIMULACAO: ContextVar[bool] = ContextVar("representacao_de_simulacao", default=False)
+
+
+@contextmanager
+def marca_de_simulacao(ativa: bool) -> Iterator[None]:
+    """Durante a geração, `ativa=True` troca a marca de homologação pela de simulação."""
+    marca = _SIMULACAO.set(ativa)
+    try:
+        yield
+    finally:
+        _SIMULACAO.reset(marca)
+
+
 TEXTO_INVALIDO = f"DOCUMENTO INVÁLIDO {TRAVESSAO} SEM VALOR FISCAL"
 
 VERMELHO = colors.HexColor("#b00020")
@@ -92,7 +112,9 @@ def avisos_sem_valor_fiscal(
       denegada (mensagens 240 e 241 da consulta pública).
     """
     avisos: list[str] = []
-    if ambiente == HOMOLOGACAO:
+    if _SIMULACAO.get():
+        avisos.append(TEXTO_SIMULACAO)
+    elif ambiente == HOMOLOGACAO:
         avisos.append(TEXTO_HOMOLOGACAO[documento])
     elif ambiente != PRODUCAO:
         avisos.append(TEXTO_AMBIENTE_DESCONHECIDO)
