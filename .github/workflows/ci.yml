@@ -192,3 +192,95 @@ jobs:
 
       - name: Comparar campos do DANFSe com o oráculo MIT
         run: npm test --prefix tests/danfse_oracle
+
+  imagem-docker:
+    name: Imagem Docker
+    runs-on: ubuntu-latest
+
+    # Mesmos serviços do job de testes: o app da imagem fala com eles pela rede do host.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: notasbr
+          POSTGRES_PASSWORD: notasbr
+          POSTGRES_DB: notasbr
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U notasbr"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      IMAGEM: open-notas-br:ci
+      # Teto do tamanho da imagem: com `sources/oficiais` (216 MiB de PDF/ZIP) ela passaria de 740 MB;
+      # sem, fica em ~530 MB. O teto é folgado para a base mudar, apertado para o lixo não entrar.
+      TAMANHO_MAXIMO_MB: "700"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # O defeito que este job existe para pegar: a imagem sobia sem `data/` e sem as tabelas do Simples
+      # (o `Dockerfile` copiava só `app/`, `src/` e o Alembic) e quebrava em runtime com
+      # FileNotFoundError, coisa que nenhum teste no checkout enxerga, porque lá os arquivos existem.
+      - name: Construir a imagem
+        run: docker build --tag "$IMAGEM" .
+
+      - name: Tamanho da imagem
+        run: |
+          bytes=$(docker image inspect "$IMAGEM" --format '{{.Size}}')
+          mb=$((bytes / 1000000))
+          echo "imagem: ${mb} MB (teto ${TAMANHO_MAXIMO_MB} MB)"
+          docker run --rm "$IMAGEM" python --version
+          test "$mb" -le "$TAMANHO_MAXIMO_MB"
+
+      - name: Migrações dentro da imagem
+        run: |
+          docker run --rm --network host \
+            -e ENVIRONMENT=test -e NFSE_ADAPTER=mock \
+            -e DATABASE_URL=postgresql+asyncpg://notasbr:notasbr@127.0.0.1:5432/notasbr \
+            -e REDIS_URL=redis://127.0.0.1:6379/0 \
+            "$IMAGEM" alembic upgrade head
+
+      - name: Subir a API a partir da imagem
+        run: |
+          docker run -d --name api --network host \
+            -e ENVIRONMENT=test -e NFSE_ADAPTER=mock \
+            -e DATABASE_URL=postgresql+asyncpg://notasbr:notasbr@127.0.0.1:5432/notasbr \
+            -e REDIS_URL=redis://127.0.0.1:6379/0 \
+            "$IMAGEM"
+
+      - name: Esperar /health/live
+        run: |
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/health/live; then
+              echo
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "a API não respondeu em /health/live"
+          docker logs api
+          exit 1
+
+      # Roda como o usuário sem privilégio da imagem (`notasbr`): confere também as permissões de leitura.
+      - name: Smoke dos dados dentro do container
+        run: |
+          docker exec api python -m scripts.verificar_dados_imagem
+          # A cópia de `app` no site-packages não tem `data/` ao lado; /srv precisa ganhar em qualquer cwd.
+          docker exec --workdir / api python -c "import app; assert app.__file__.startswith('/srv/'), app.__file__"
+
+      - name: Logs da API
+        if: failure()
+        run: docker logs api || true
