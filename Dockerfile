@@ -4,7 +4,12 @@ FROM python:3.15-slim AS base
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    # O código acha os dados por `RAIZ / "data"`, com RAIZ = pasta acima de `app/`. `pip install .` também
+    # põe uma cópia de `app` no site-packages (sem `data/` ao lado); o `arq` acrescenta o diretório de
+    # trabalho ao FIM do sys.path e importaria essa cópia. Com /srv na frente, a cópia de /srv ganha
+    # em qualquer entrypoint (uvicorn, arq, alembic, python -m).
+    PYTHONPATH=/srv
 
 # curl é usado pelo healthcheck do compose; o resto é biblioteca de runtime.
 RUN apt-get update \
@@ -23,6 +28,17 @@ RUN pip install --upgrade pip \
 
 COPY alembic.ini ./
 COPY alembic ./alembic
+
+# Dados de runtime. O código os lê em caminhos relativos a /srv (`data/...`, `sources/oficiais/lc123/...`):
+# sem estas cópias a imagem sobe, mas CT-e com QR Code, Simples Nacional, municípios e a conferência de
+# integridade dos XSD falham com FileNotFoundError. `data` entra inteiro (arquivo novo não exige editar
+# este arquivo); de `sources/` entram só as tabelas do Simples Nacional, pois `sources/oficiais` passa de
+# 200 MiB de PDF. O filtro fino está no `.dockerignore`; `tests/test_imagem_docker.py` confere os dois.
+COPY data ./data
+COPY sources/oficiais/lc123/simples-*.json ./sources/oficiais/lc123/
+# Comandos operacionais: `python -m scripts.importar_catalogo`, `scripts.seed_municipios` e a verificação
+# de dados da imagem (`scripts.verificar_dados_imagem`, usada pelo CI).
+COPY scripts ./scripts
 
 # Executa como usuário sem privilégio.
 RUN useradd --create-home --uid 1000 notasbr \
