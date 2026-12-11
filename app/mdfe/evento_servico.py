@@ -13,7 +13,12 @@ Mesmo desenho do serviço de eventos do CT-e, com o que o MOC do MDF-e muda. Reg
 5. **135, 134 e 136 registram**, e o retorno é conferido com o que foi enviado (ambiente, chave, tipo e
    sequência — só os campos que vierem, porque o schema do retorno os deixa opcionais);
 6. **evento e auditoria vão no mesmo commit**: sem trilha não há aceite gravado;
-7. **cancelamento marca `cancelado_em`**, mas só com aceite — marcar antes seria mentir no banco.
+7. **cancelamento marca `cancelado_em` e encerramento marca `encerrado_em`**, mas só com aceite — marcar antes
+   seria mentir no banco;
+8. **MDF-e encerrado não recebe evento novo, e a recusa é aqui, sem chamar o autorizador**: o MOC MDF-e 3.00b
+   rejeita com 609 ("MDFe já está encerrado na base de dados") o cancelamento (§6.1.1, regra K06), a inclusão de
+   condutor (§6.3.1, K04) e a inclusão de DF-e (§6.4.1, K04). O próprio encerramento já aceito é devolvido como
+   está (regra de sequência única abaixo), sem reenvio — que daria a mesma 609 (§6.2.1, K09).
 
 ## Sequência
 
@@ -153,11 +158,20 @@ async def _documento_com_protocolo(db: AsyncSession, *, tenant_id, chave: str) -
 
 
 def _exigir_autorizado_e_vivo(documento: FiscalDocument) -> None:
-    """Recusa evento em MDF-e cancelado ou cujo status gravado não é de autorização."""
+    """Recusa evento em MDF-e cancelado, encerrado ou cujo status gravado não é de autorização."""
     if documento.cancelado_em is not None:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe="o MDF-e está cancelado: não recebe novos eventos",
+        )
+    if documento.encerrado_em is not None:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=(
+                "o MDF-e está encerrado: o autorizador recusa cancelamento e inclusões com 609 "
+                "(MOC MDF-e 3.00b §6.1.1 K06, §6.3.1 K04 e §6.4.1 K04); nada foi enviado"
+            ),
+            proxima_acao="emita um novo MDF-e para a nova viagem; o encerrado não muda mais",
         )
     if documento.codigo_status not in STATUS_AUTORIZADO:
         raise ErroDeCliente(
@@ -422,6 +436,8 @@ async def registrar(
     )
     if aceito and tipo == construtor.TIPO_CANCELAMENTO:
         documento.cancelado_em = datetime.now(UTC)
+    if aceito and tipo == construtor.TIPO_ENCERRAMENTO:
+        documento.encerrado_em = datetime.now(UTC)
 
     await auditoria.registrar(
         db,

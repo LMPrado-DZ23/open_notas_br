@@ -31,6 +31,10 @@ SAIDA = Path("data/endpoints_nfe_acbr.json")
 #: Linhas de CT-e/CT-e OS da página oficial da SVRS (`scripts.extrair_servicos_cte_svrs`).
 OFICIAL_CTE = Path("data/endpoints_cte_oficial.json")
 MODELOS_CTE = frozenset({"57", "67"})
+#: Linhas de MDF-e da página oficial da SVRS (`scripts.extrair_servicos_svrs`, documento `mdfe`): as 27 UFs, pelo
+#: MOC MDF-e 3.00b §3.9 (a SEFAZ Virtual RS autoriza para todos os Estados).
+OFICIAL_MDFE = Path("data/endpoints_mdfe_oficial.json")
+MODELOS_MDFE = frozenset({"58"})
 #: Serviços do CT-e extraídos da página oficial (URLs de QR Code por autorizador e ambiente).
 SERVICOS_CTE_OFICIAL = Path("data/cte_servicos_svrs.json")
 #: UF x ambiente -> URL de consulta do QR Code do CT-e (lida por `app.cte.qrcode`).
@@ -102,11 +106,30 @@ def ler_secoes(caminho: Path | None = None) -> dict[str, dict[str, str]]:
     return secoes
 
 
+def _ufs_do_arquivo(caminho: Path) -> frozenset[str]:
+    if not caminho.is_file():
+        return frozenset()
+    return frozenset(linha["uf"] for linha in json.loads(caminho.read_text(encoding="utf-8")))
+
+
 def ufs_com_cte_oficial() -> frozenset[str]:
     """UFs cujos endpoints de CT-e vêm da página oficial (prevalece sobre o ACBr)."""
-    if not OFICIAL_CTE.is_file():
-        return frozenset()
-    return frozenset(linha["uf"] for linha in json.loads(OFICIAL_CTE.read_text(encoding="utf-8")))
+    return _ufs_do_arquivo(OFICIAL_CTE)
+
+
+def ufs_com_mdfe_oficial() -> frozenset[str]:
+    """UFs cujos endpoints de MDF-e vêm da página oficial (prevalece sobre o ACBr)."""
+    return _ufs_do_arquivo(OFICIAL_MDFE)
+
+
+def sem_linhas_oficiais(linhas: list[dict]) -> list[dict]:
+    """Tira do catálogo de terceiro as linhas que a página oficial da SVRS já cobre (vale a oficial)."""
+    cobertas = ((MODELOS_CTE, ufs_com_cte_oficial()), (MODELOS_MDFE, ufs_com_mdfe_oficial()))
+    return [
+        linha
+        for linha in linhas
+        if not any(linha["modelo"] in modelos and linha["uf"] in ufs for modelos, ufs in cobertas)
+    ]
 
 
 def resolver(secoes: dict[str, dict[str, str]], inicial: str) -> tuple[str, dict[str, str]]:
@@ -233,18 +256,15 @@ def main() -> int:
 
     linhas, usados = linhas_acbr()
 
-    # CT-e (57) e CT-e OS (67): onde a página oficial da SVRS identifica a UF, vale a página oficial
-    # (`data/endpoints_cte_oficial.json`, gerado por `scripts.extrair_servicos_cte_svrs`). As linhas do ACBr
-    # dessas UFs saem daqui para não haver duas procedências para o mesmo endpoint.
-    ufs_oficiais = ufs_com_cte_oficial()
+    # CT-e (57), CT-e OS (67) e MDF-e (58): onde a página oficial da SVRS cobre a UF, vale a página oficial
+    # (`data/endpoints_cte_oficial.json` e `data/endpoints_mdfe_oficial.json`, gerados por
+    # `scripts.extrair_servicos_svrs`). As linhas do ACBr dessas UFs saem daqui para não haver duas procedências
+    # para o mesmo endpoint.
     antes = len(linhas)
-    linhas = [
-        linha
-        for linha in linhas
-        if not (linha["modelo"] in MODELOS_CTE and linha["uf"] in ufs_oficiais)
-    ]
+    linhas = sem_linhas_oficiais(linhas)
     print(
-        f"CT-e pela fonte oficial em {sorted(ufs_oficiais)}: {antes - len(linhas)} linha(s) do ACBr removida(s)"
+        f"CT-e pela fonte oficial em {sorted(ufs_com_cte_oficial())} e MDF-e em "
+        f"{len(ufs_com_mdfe_oficial())} UF(s): {antes - len(linhas)} linha(s) do ACBr removida(s)"
     )
 
     validas, erros = validar_lote(linhas)

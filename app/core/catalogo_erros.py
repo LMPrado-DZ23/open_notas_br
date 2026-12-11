@@ -91,6 +91,9 @@ class CodigoErro(StrEnum):
     EVENTO_NAO_ENCONTRADO = "EVENTO_NAO_ENCONTRADO"
     NUMERO_EM_USO = "NUMERO_EM_USO"
     ENTREGA_NAO_ENCONTRADA = "ENTREGA_NAO_ENCONTRADA"
+    #: Distribuição DF-e do MDF-e: o autorizador mandou esperar (NT MDF-e 2015.002 §3.5 e §3.11) e o prazo gravado
+    #: ainda não passou. `proxima_consulta_em` no corpo diz quando.
+    DISTRIBUICAO_EM_ESPERA = "DISTRIBUICAO_EM_ESPERA"
 
 
 @dataclass(frozen=True, slots=True)
@@ -423,6 +426,17 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Entrega de webhook não encontrada",
         mensagem="não há entrega de webhook com este identificador para este tenant",
         proxima_acao="liste GET /v1/me/webhook/entregas e use o id de uma entrega deste tenant",
+    ),
+    CodigoErro.DISTRIBUICAO_EM_ESPERA: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=429,
+        titulo="Distribuição DF-e em espera",
+        mensagem="o autorizador mandou esperar antes de uma nova consulta de distribuição",
+        proxima_acao=(
+            "consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador "
+            "rejeita como consumo indevido (678)"
+        ),
+        retryable=True,
     ),
 }
 

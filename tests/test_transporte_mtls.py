@@ -39,6 +39,8 @@ from app.cteos import transmissao as cteos_transmissao
 from app.db.models.certificado_uso import CertificadoUso
 from app.db.models.tenant import TenantCertificate
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from app.mdfe import consulta_nao_encerrados as mdfe_nao_encerrados
+from app.mdfe import dfe as mdfe_dfe
 from app.mdfe import evento as mdfe_evento
 from app.mdfe import transmissao as mdfe_transmissao
 from app.nfe import acoes, dfe_servico, transporte_tenant
@@ -99,6 +101,8 @@ _LINHAS = [
     ("58", "GO", ServicoSefaz.MDFE_RECEPCAO_EVENTO),
     ("65", "GO", ServicoSefaz.NFE_CONSULTA_PROTOCOLO),
     ("57", "GO", ServicoSefaz.CTE_CONSULTA_PROTOCOLO),
+    ("58", "GO", ServicoSefaz.MDFE_CONS_NAO_ENC),
+    ("58", "GO", ServicoSefaz.MDFE_DISTRIBUICAO),
 ]
 
 
@@ -213,6 +217,13 @@ async def _preparar_mdfe_evento(cliente, app_teste, sessao_db, tenant) -> None:
     await _com_duble(app_teste, ret_mdfe(), emitir)
 
 
+def _get(caminho: str, parametros: dict[str, str]):
+    async def chamar(cliente, tenant):
+        return await cliente.get(caminho, params=parametros, headers=tenant["cabecalho"])
+
+    return chamar
+
+
 def _post(caminho: str, corpo: Callable[[], dict], *, idempotente: bool = False):
     async def chamar(cliente, tenant):
         cabecalhos = dict(tenant["cabecalho"])
@@ -302,6 +313,20 @@ FAMILIAS = [
             f"/v1/transportes/mdfe/{CHAVE_MDFE}/cancelar",
             lambda: {"justificativa": "erro de digitacao no valor da carga"},
         ),
+    ),
+    Familia(
+        "mdfe_nao_encerrados",
+        ServicoSefaz.MDFE_CONS_NAO_ENC,
+        mdfe_nao_encerrados.ACAO,
+        _nada,
+        _get("/v1/transportes/mdfe/nao-encerrados", {"uf": "GO", "ambiente": "2"}),
+    ),
+    Familia(
+        "mdfe_distribuicao",
+        ServicoSefaz.MDFE_DISTRIBUICAO,
+        mdfe_dfe.ACAO,
+        _nada,
+        _post("/v1/transportes/mdfe/distribuicao/consultar", lambda: {"uf": "GO"}),
     ),
 ]
 
@@ -520,13 +545,14 @@ async def test_rota_apresenta_certificado_do_tenant_e_action_do_servico(
 
 
 def _dependencia(nome: str):
-    from app.api.v1 import nfe_dfe, nfe_eventos_rtc, nfe_manifestacao
+    from app.api.v1 import nfe_dfe, nfe_eventos_rtc, nfe_manifestacao, transportes_mdfe_dfe
 
     return {
         "emissao": nfe_emissao.obter_transporte,
         "dfe": nfe_dfe.obter_transporte,
         "rtc": nfe_eventos_rtc.obter_transporte,
         "manifestacao": nfe_manifestacao.obter_transporte,
+        "mdfe_dfe": transportes_mdfe_dfe.obter_transporte,
     }[nome]
 
 
@@ -548,8 +574,9 @@ def _dependencia(nome: str):
         ("dfe", "/v1/nfe/dfe/consultar", lambda: {"ult_nsu": "0"}),
         ("rtc", f"/v1/nfe/{CHAVE_NFE}/eventos-rtc", lambda: {"tipo": "112110"}),
         ("manifestacao", f"/v1/nfe/{CHAVE_NFE}/manifestar", lambda: {"tipo": "210210"}),
+        ("mdfe_dfe", "/v1/transportes/mdfe/distribuicao/consultar", lambda: {"uf": "GO"}),
     ],
-    ids=["nfe", "nfce", "cte", "dfe", "rtc", "manifestacao"],
+    ids=["nfe", "nfce", "cte", "dfe", "rtc", "manifestacao", "mdfe_dfe"],
 )
 async def test_rota_ainda_recusa_sem_certificado_com_transporte_substituido(
     dependencia, caminho, corpo, cliente, app_teste, servidor, endpoints
@@ -1165,6 +1192,18 @@ LEITURAS = [
         f"/v1/transportes/consulta?documento=cte&chave={CHAVE_CTE}&uf=GO&ambiente=2",
         b"",
         None,
+    ),
+    (
+        "mdfe_nao_encerrados",
+        "/transportes/mdfe/nao-encerrados",
+        "/v1/transportes/mdfe/nao-encerrados?uf=GO&ambiente=2",
+        _soap(
+            b'<retConsMDFeNaoEnc xmlns="http://www.portalfiscal.inf.br/mdfe" versao="3.00">'
+            b"<tpAmb>2</tpAmb><verAplic>RS</verAplic><cStat>112</cStat>"
+            b"<xMotivo>Consulta MDF-e nao encerrados nao localizado</xMotivo><cUF>43</cUF>"
+            b"</retConsMDFeNaoEnc>"
+        ),
+        200,
     ),
 ]
 

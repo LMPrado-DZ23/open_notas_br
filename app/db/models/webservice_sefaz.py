@@ -38,6 +38,11 @@ class ServicoSefaz(enum.StrEnum):
     MDFE_RECEPCAO_EVENTO = "MDFeRecepcaoEvento"
     MDFE_STATUS = "MDFeStatusServico"
     MDFE_CONSULTA_PROTOCOLO = "MDFeConsulta"
+    #: Consulta de MDF-e não encerrados (MOC MDF-e 3.00b §4.4, `MDFeConsNaoEnc`). Sem migration: a coluna é
+    #: `VARCHAR(32)` sem CHECK de valores (`native_enum=False`), e o nome cabe.
+    MDFE_CONS_NAO_ENC = "MDFeConsNaoEnc"
+    #: Distribuição de DF-e de interesse dos atores do MDF-e (NT MDF-e 2015.002 v1.03, `MDFeDistribuicaoDFe`).
+    MDFE_DISTRIBUICAO = "MDFeDistribuicaoDFe"
 
 
 class VersaoSOAP(enum.StrEnum):

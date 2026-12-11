@@ -572,6 +572,56 @@ class TestEncerramento:
         assert segunda.json()["duplicado"] is True
         assert len(enviados) == 1
 
+    async def test_aceite_marca_encerrado_e_rejeicao_nao(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = resposta("609", tipo="110112", motivo="Rejeicao", protocolo=None)
+        await cliente.post(
+            f"{BASE}/encerrar", json=ENCERRAMENTO, headers=tenant_pronto["cabecalho"]
+        )
+        assert (await _documento(sessao_db)).encerrado_em is None
+
+        estado["resposta"] = resposta(tipo="110112")
+        aceito = await cliente.post(
+            f"{BASE}/encerrar", json=ENCERRAMENTO, headers=tenant_pronto["cabecalho"]
+        )
+        assert aceito.json()["aceito"] is True
+        documento = await _documento(sessao_db)
+        assert documento.encerrado_em is not None
+        assert documento.encerrado_em.tzinfo is not None
+        assert documento.cancelado_em is None
+
+    @pytest.mark.parametrize(
+        ("rota", "corpo"),
+        [
+            ("cancelar", {"justificativa": JUSTIFICATIVA}),
+            ("condutores", CONDUTOR),
+            ("dfe", INCLUSAO_DFE),
+        ],
+    )
+    async def test_mdfe_encerrado_recusa_evento_sem_chamar_o_autorizador(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db, rota, corpo
+    ) -> None:
+        """MOC 3.00b: cancelamento (§6.1.1 K06) e inclusões (§6.3.1 e §6.4.1 K04) de encerrado são 609."""
+        estado, enviados = capturar
+        estado["resposta"] = resposta(tipo="110112")
+        await cliente.post(
+            f"{BASE}/encerrar", json=ENCERRAMENTO, headers=tenant_pronto["cabecalho"]
+        )
+        assert len(enviados) == 1
+
+        retorno = await cliente.post(
+            f"{BASE}/{rota}", json=corpo, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 409, retorno.text
+        assert retorno.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+        assert "609" in retorno.json()["detail"]
+        assert len(enviados) == 1
+        eventos = await _eventos(sessao_db)
+        assert [(e.tipo_evento, e.cstat) for e in eventos] == [("110112", "135")]
+
     async def test_uf_do_municipio_fora_da_tabela_e_422(
         self, cliente, tenant_pronto, documento_mdfe, capturar
     ) -> None:

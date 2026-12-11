@@ -48,13 +48,32 @@
 | `dhEmi` | string ou null | não |
 | `natOp` | string | não |
 | `serie` | integer | não |
+| `tpNF` | string | não |
+| `idDest` | string ou null | não |
+| `finNFe` | string | não |
+| `indFinal` | string | não |
+| `indPres` | string | não |
+| `indIntermed` | string ou null | não |
+| `NFref` | lista de NfRefIn ou null | não |
 | `emitente` | app__nfe__pedido__EmitenteIn | sim |
-| `destinatario` | DestinatarioIn | sim |
+| `destinatario` | DestinatarioV2In ou null | não |
 | `itens` | lista de ItemV2In | sim |
 | `total` | TotalV2In | sim |
+| `transp` | TranspIn ou null | não |
+| `pag` | PagIn ou null | não |
+| `infIntermed` | InfIntermedIn ou null | não |
 | `infCpl` | string ou null | não |
 | `nfce` | NfceV2In ou null | não |
 | `cenario_simulacao` | `autorizar` \| `rejeitar` \| `denegar` \| `sem_resposta` ou null | não |
+| `cobr` | objeto ou null | não |
+| `retirada` | objeto ou null | não |
+| `entrega` | objeto ou null | não |
+| `autXML` | objeto ou null | não |
+| `exporta` | objeto ou null | não |
+| `compra` | objeto ou null | não |
+| `infRespTec` | objeto ou null | não |
+| `gCompraGov` | objeto ou null | não |
+| `gPagAntecipado` | objeto ou null | não |
 | `numero` | integer ou null | não |
 | `finalidade_numero` | `regularizacao` \| `migracao` ou null | não |
 

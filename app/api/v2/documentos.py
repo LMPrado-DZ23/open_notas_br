@@ -43,10 +43,10 @@ from app.api.v1 import nfe_emissao
 from app.certificates import service as certificados
 from app.contrato_v2 import numeracao as numeracao_v2
 from app.contrato_v2 import prova as provas
-from app.contrato_v2 import reconsulta, regras_crt
+from app.contrato_v2 import reconsulta
 from app.contrato_v2.modelos import MODELOS, Modelo, ModeloV2
 from app.contrato_v2.numeracao import PedidoV2NumeradoIn
-from app.contrato_v2.pedido import converter, hash_canonico
+from app.contrato_v2.pedido import CAPACIDADES, converter, hash_canonico
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -382,6 +382,7 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                     "status_servico": cfg.motor_v2,
                     "contingencia_transmitida": False,
                 },
+                "conteudo_fiscal": CAPACIDADES if cfg.motor_v2 else None,
                 "eventos": [
                     {
                         "tipo": evento.tipo,
@@ -449,8 +450,6 @@ async def emitir_documento(
         return _saida(existente, await _documento(db, existente), ja_existia=True)
 
     numeracao_v2.conferir_numero_explicito(pedido)
-    # CRT x CST/CSOSN/CFOP (NT 2024.001 v1.20): recusa local com a regra citada.
-    regras_crt.conferir(pedido, modelo=str(cfg.codigo))
     convertido = converter(pedido, modelo_codigo=str(cfg.codigo))
     numero: int | None = pedido.numero
     documento_anterior: FiscalDocument | None = None
@@ -508,8 +507,7 @@ async def emitir_documento(
     escolhido: dict[str, int | None] = {"numero": None}
 
     def ajustar(nota: NotaFiscal) -> None:
-        for item, tributos in zip(nota.itens, convertido.tributos, strict=True):
-            item.tributos = tributos
+        # O conteúdo fiscal pronto já viaja no pedido convertido (`PedidoNfeProntoIn`); só falta o `dhEmi`.
         nota.dh_emissao = convertido.dh_emissao
         if escolhido["numero"] is not None:
             nota.numero = escolhido["numero"]

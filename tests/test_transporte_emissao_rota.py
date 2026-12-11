@@ -16,7 +16,7 @@ from uuid import UUID
 import pytest
 from lxml import etree
 
-from notasbr.chave import ChaveAcesso
+from notasbr.chave import ChaveAcesso, calcular_dv
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_transporte_schemas import TestMDFeIn, cte
 
@@ -216,6 +216,21 @@ class TestMDFe:
         assert documento.xml_assinado == resposta.content.decode("utf-8")
         assert documento.emitido_em is not None
         assert documento.protocolo is None
+
+    async def test_chave_de_contingencia_recusada_pelo_qrcode(
+        self, cliente, ambiente_emissao
+    ) -> None:
+        """QR Code de contingência exige `sign` (MOC MDF-e 3.00b §9.2.2, F117): o motor recusa com 422."""
+        chave = TestMDFeIn().base()["chave"]
+        contingencia = chave[:34] + "2" + chave[35:43]
+        contingencia += calcular_dv(contingencia)
+        resposta = await cliente.post(
+            "/v1/transportes/mdfe",
+            json=TestMDFeIn().base(chave=contingencia),
+            headers=ambiente_emissao["cabecalho"],
+        )
+        assert resposta.status_code == 422, resposta.text
+        assert "contingência" in resposta.json()["detail"]
 
     async def test_assinatura_usa_o_certificado_do_tenant(self, cliente, ambiente_emissao) -> None:
         resposta = await cliente.post(

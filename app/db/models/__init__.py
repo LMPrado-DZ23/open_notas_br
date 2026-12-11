@@ -9,6 +9,7 @@ from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.certificado_uso import CertificadoUso
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.credencial_municipal import CredencialMunicipalTenant
+from app.db.models.distribuicao_dfe import DistribuicaoDfeControle, DistribuicaoDfeDocumento
 from app.db.models.dlq import ItemDLQ
 from app.db.models.enums import (
     AmbienteFiscal,
@@ -59,6 +60,8 @@ __all__ = [
     "CertificadoUso",
     "CredencialMunicipalTenant",
     "CredencialServico",
+    "DistribuicaoDfeControle",
+    "DistribuicaoDfeDocumento",
     "DocumentoV2",
     "EventoV2",
     "FiscalDocument",
