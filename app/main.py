@@ -41,6 +41,7 @@ from app.core.errors import de_http_exception, validacao
 from app.core.logging import configurar_logging
 from app.core.redis import fechar_redis
 from app.db.session import dispose_engine
+from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
 from app.versao import APP_VERSION
 
 logger = logging.getLogger(__name__)
@@ -295,6 +296,25 @@ def criar_app() -> FastAPI:
         ERP decidir entre "não chame de novo" e "tente de novo" sem interpretar mensagem.
         """
         corpo = problema(exc.codigo, detalhe=exc.detalhe, instancia=request.url.path, **exc.extras)
+        return JSONResponse(
+            status_code=corpo.status,
+            content=corpo.para_dict(),
+            media_type="application/problem+json",
+        )
+
+    @app.exception_handler(ErroRotaMunicipal)
+    async def _rota_municipal(request: Request, exc: ErroRotaMunicipal) -> JSONResponse:
+        """NFS-e de rota municipal sem emissor utilizável: código estável do catálogo, com a pendência.
+
+        Cada `CodigoRotaMunicipal` existe com o mesmo valor em `CodigoErro`. A `pendencia` vai no corpo
+        porque é o que o operador precisa fazer (registrar o município, homologar, cadastrar credencial).
+        """
+        corpo = problema(
+            CodigoErro(exc.codigo.value),
+            detalhe=exc.motivo,
+            instancia=request.url.path,
+            pendencia=exc.pendencia,
+        )
         return JSONResponse(
             status_code=corpo.status,
             content=corpo.para_dict(),

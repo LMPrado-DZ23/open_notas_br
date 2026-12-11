@@ -1,0 +1,626 @@
+"""NFS-e pela rota municipal ABRASF 2.04: emissão, consulta (reconciliação) e cancelamento.
+
+Entra quando `decidir_rota` diz **municipal** (município não aderente ao Emissor Nacional, parâmetro
+confirmado, contribuinte fora da obrigação nacional). Quem atende é o registro `municipios_nfse`
+(`app/nfse/abrasf204/roteamento.py`): sem registro utilizável a emissão falha com código estável
+(`NFSE_MUNICIPIO_SEM_REGISTRO` e vizinhos) — nunca cai no nacional nem no dublê `NFSE_ADAPTER=mock`.
+
+As garantias são as do caminho nacional (`app/nfse/servico.py`), na mesma ordem:
+
+1. **Idempotência** e **configuração fiscal** ficam no `servico.emitir`, antes de chegar aqui.
+2. **Recusa antes do certificado e do número**: o registro do município é resolvido primeiro.
+3. **Número do RPS monotônico**: o mesmo contador da DPS (`proximo_numero_dps` da configuração fiscal do
+   município e ambiente), com incremento no banco.
+4. **Desfecho ambíguo não vira erro**: falha de transporte, retorno ilegível ou retorno que não
+   corresponde ao pedido levam a `ConsultarNfsePorRps` antes de qualquer conclusão. Sem nota encontrada,
+   a fatura fica em `PROCESSANDO` com o evento `timeout_ambiguo` (com o RPS), que a reconciliação usa.
+5. **Recusa do município** (`ListaMensagemRetorno`) vira `ErroSefin(REJEICAO)` com os códigos do
+   município: a rota responde 502 e a fatura fica `REJEITADA`, como no nacional.
+
+Identificação do documento: a NFS-e municipal **não tem chave de acesso**. `FiscalDocument.chave` recebe
+o identificador interno `NFSE-<IBGE>-<Número>` (único por município), e `resposta_bruta["rota"]` marca o
+documento como ABRASF — é por ela que cancelamento, eventos e DANFSe sabem que não podem tratá-lo como
+nota nacional.
+
+Fora do fluxo, de propósito (o driver tem as operações, o fluxo não as liga):
+
+- `RecepcionarLoteRps`/`RecepcionarLoteRpsSincrono` e `ConsultarLoteRps`: o lote do produto
+  (`/v1/lotes`) é linha a linha, com falha parcial; o lote ABRASF é tudo-ou-nada. Cada linha do lote
+  passa aqui por `GerarNfse`.
+- credencial de webservice: o padrão 2.04 não define o mecanismo (ver `CREDENCIAL_SEM_MECANISMO`);
+- substituição, eventos do catálogo nacional e DANFSe nacional: não existem para a nota ABRASF.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.certificates import service as certificados
+from app.certificates.cofre import CertificadoA1
+from app.core.config import Settings
+from app.core.vault import obter_cofre
+from app.db.models.enums import StatusFatura, TipoDocumento
+from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.db.models.tenant import Tenant, TenantFiscalConfig
+from app.nfse.abrasf204.driver import CODIGO_RETORNO_DIVERGENTE, TransporteSoapAbrasf
+from app.nfse.abrasf204.modelo import (
+    CodigoCancelamento,
+    Contato,
+    CpfCnpj,
+    ExigibilidadeIss,
+    IdentificacaoPessoa,
+    IdentificacaoRps,
+    PedidoCancelamento,
+    RegimeEspecialTributacao,
+    Rps,
+    Servico,
+    TipoRps,
+    Tomador,
+    Valores,
+)
+from app.nfse.abrasf204.retorno import NfseRetornada, RetornoAbrasf
+from app.nfse.abrasf204.roteamento import (
+    PROVEDOR_ABRASF_204,
+    Ambiente,
+    DecisaoMunicipal,
+    Emissor,
+    emissor_do_registro,
+    resolver_emissor,
+)
+from app.nfse.adapter import RespostaEvento
+from app.nfse.cancelamento import (
+    ErroDeCancelamento,
+    MotivoInvalido,
+    _registrar_falha_de_cancelamento,
+)
+from app.nfse.constants import FUSO_BR
+from app.nfse.drivers import CategoriaErro, ResultadoDriver
+from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
+from app.nfse.roteamento import DecisaoRota
+from app.nfse.servico import (
+    ConfiguracaoFiscalAusente,
+    ErroDeEmissao,
+    _notificar_autorizacao,
+    _registrar_evento,
+    _registrar_falha,
+)
+
+logger = logging.getLogger(__name__)
+
+#: Valor de `resposta_bruta["rota"]` que marca o documento como NFS-e municipal ABRASF 2.04.
+ROTA_ABRASF = PROVEDOR_ABRASF_204
+
+#: Códigos de cancelamento aceitos para a nota municipal: `tsCodigoCancelamentoNfse` do XSD 2.04, com a
+#: descrição da `xsd:documentation`.
+MOTIVOS_CANCELAMENTO_MUNICIPAL: dict[str, str] = {
+    "1": "Erro na emissão",
+    "2": "Serviço não prestado",
+    "3": "Erro de assinatura",
+    "4": "Duplicidade da nota",
+    "5": "Erro de processamento",
+}
+
+
+def eh_municipal(documento: FiscalDocument) -> bool:
+    """O documento foi autorizado pela rota municipal ABRASF?"""
+    return (documento.resposta_bruta or {}).get("rota") == ROTA_ABRASF
+
+
+def chave_municipal(codigo_ibge: str, numero_nfse: str) -> str:
+    """Identificador interno da NFS-e municipal, que não tem chave de acesso."""
+    return f"NFSE-{codigo_ibge}-{numero_nfse}"
+
+
+async def resolver(
+    sessao: AsyncSession,
+    *,
+    tenant: Tenant,
+    config: TenantFiscalConfig,
+    decisao: DecisaoRota,
+    settings: Settings,
+) -> Emissor:
+    """Emissor ABRASF do município da configuração, ou `ErroRotaMunicipal` com código estável."""
+    return await resolver_emissor(
+        sessao,
+        decisao=DecisaoMunicipal(
+            codigo_ibge=config.municipio_ibge, ambiente=config.ambiente.value, decisao=decisao
+        ),
+        tenant_id=tenant.id,
+        cofre=obter_cofre(settings),
+        credencial_suportada=False,
+    )
+
+
+# ---------------------------------------------------------------------------------------------
+# Fatura -> RPS
+# ---------------------------------------------------------------------------------------------
+def _somente_digitos(valor: str) -> str:
+    return "".join(caractere for caractere in valor if caractere.isdigit())
+
+
+def _tomador(invoice: Invoice) -> Tomador | None:
+    if not (invoice.tomador_documento or invoice.tomador_nome):
+        return None
+    identificacao = None
+    if invoice.tomador_documento:
+        documento = _somente_digitos(invoice.tomador_documento)
+        if len(documento) == 14:
+            identificacao = IdentificacaoPessoa(CpfCnpj(cnpj=documento))
+        elif len(documento) == 11:
+            identificacao = IdentificacaoPessoa(CpfCnpj(cpf=documento))
+        else:
+            raise ErroDeEmissao(
+                f"documento do tomador com {len(documento)} dígitos: o RPS aceita CPF (11) ou CNPJ (14)"
+            )
+    return Tomador(
+        razao_social=invoice.tomador_nome or "Consumidor não identificado",
+        identificacao=identificacao,
+        contato=Contato(email=invoice.tomador_email) if invoice.tomador_email else None,
+    )
+
+
+def rps_da_fatura(
+    invoice: Invoice,
+    config: TenantFiscalConfig,
+    *,
+    numero: int,
+    prestador: IdentificacaoPessoa,
+    agora: datetime,
+) -> Rps:
+    """Converte fatura + configuração fiscal em `Rps` 2.04.
+
+    `extra["item_lista_servico"]` (subitem da LC 116/2003, `tsItemListaServico`) é obrigatório no RPS e não
+    é derivado do código nacional: a correspondência não está em fonte versionada. Sem ele a emissão
+    falha antes de consumir certificado no webservice.
+    """
+    extra = config.extra or {}
+    item = str(extra.get("item_lista_servico") or "")
+    if not item:
+        raise ConfiguracaoFiscalAusente(
+            "configuração fiscal sem `item_lista_servico` (subitem da LC 116/2003) em "
+            "tenant_fiscal_configs.extra: o RPS ABRASF 2.04 exige o campo ItemListaServico"
+        )
+    valor = Decimal(invoice.valor_servico)
+    desconto = Decimal(invoice.valor_desconto or 0)
+    if desconto and desconto >= valor:
+        raise ErroDeEmissao(
+            "desconto maior ou igual ao valor do serviço: o RPS ficaria com valor não positivo"
+        )
+    regime = extra.get("regime_especial_tributacao")
+    hoje = agora.date()
+    return Rps(
+        id_declaracao=f"rps{numero}",
+        identificacao=IdentificacaoRps(numero=numero, serie=str(config.serie_dps or "1")),
+        data_emissao=hoje,
+        competencia=hoje,
+        servico=Servico(
+            valores=Valores(valor_servicos=valor, desconto_incondicionado=desconto or None),
+            iss_retido=False,
+            item_lista_servico=item,
+            discriminacao=invoice.descricao_servico,
+            codigo_municipio=config.municipio_ibge,
+            exigibilidade_iss=ExigibilidadeIss.EXIGIVEL,
+            codigo_cnae=config.cnae_principal or None,
+            codigo_tributacao_municipio=str(extra.get("c_trib_mun") or "") or None,
+        ),
+        prestador=prestador,
+        tomador=_tomador(invoice),
+        regime_especial_tributacao=None
+        if regime is None
+        else RegimeEspecialTributacao(int(regime)),
+        optante_simples_nacional=bool(config.simples_nacional or config.optante_mei),
+        incentivo_fiscal=bool(extra.get("incentivo_fiscal")),
+    )
+
+
+# ---------------------------------------------------------------------------------------------
+# Resultado do driver
+# ---------------------------------------------------------------------------------------------
+def _ambiente(valor: str) -> Ambiente:
+    """Ambiente gravado (`AmbienteFiscal.value`) no tipo que o registro espera."""
+    return "producao" if valor == "producao" else "homologacao"
+
+
+def _retorno(resultado: ResultadoDriver) -> RetornoAbrasf:
+    """O retorno lido. O driver o anexa sempre que o município respondeu no leiaute."""
+    retorno: RetornoAbrasf = resultado.extras["retorno"]
+    return retorno
+
+
+def _local(resultado: ResultadoDriver) -> bool:
+    """Recusa antes do envio: leiaute ou assinatura. Nada saiu para o município."""
+    return resultado.erro_categoria in (CategoriaErro.VALIDACAO, CategoriaErro.INTERNO)
+
+
+def _rejeitado(resultado: ResultadoDriver) -> bool:
+    """O município respondeu, no leiaute, com `ListaMensagemRetorno`: recusa definitiva."""
+    return resultado.codigo is not None and resultado.codigo != CODIGO_RETORNO_DIVERGENTE
+
+
+def _rejeicao(resultado: ResultadoDriver, resumo: str, ambiente: str) -> ErroSefin:
+    erros = _retorno(resultado).erros
+    return ErroSefin(
+        TipoErroFiscal.REJEICAO,
+        resumo,
+        mensagens=[
+            MensagemSefin(codigo=erro.codigo, descricao=erro.mensagem, complemento=erro.correcao)
+            for erro in erros
+        ],
+        ambiente="1" if ambiente == "producao" else "2",
+    )
+
+
+def _ambiguo(resultado: ResultadoDriver, resumo: str) -> ErroSefin:
+    return ErroSefin(
+        TipoErroFiscal.AMBIGUO,
+        resumo,
+        mensagens=[MensagemSefin(codigo=resultado.codigo, descricao=resultado.mensagem or "")],
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Referencia:
+    """O que identifica o RPS e o prestador no município: basta para consultar e cancelar."""
+
+    codigo_ibge: str
+    rps: IdentificacaoRps
+    prestador: IdentificacaoPessoa
+
+    def como_dict(self) -> dict[str, Any]:
+        return {
+            "rota": ROTA_ABRASF,
+            "codigo_ibge": self.codigo_ibge,
+            "rps": {
+                "numero": self.rps.numero,
+                "serie": self.rps.serie,
+                "tipo": int(self.rps.tipo),
+            },
+            "prestador": {
+                "cnpj": self.prestador.cpf_cnpj.cnpj,
+                "inscricao_municipal": self.prestador.inscricao_municipal,
+            },
+        }
+
+    @classmethod
+    def de_dict(cls, dados: dict[str, Any]) -> _Referencia:
+        rps, prestador = dados["rps"], dados["prestador"]
+        return cls(
+            codigo_ibge=str(dados["codigo_ibge"]),
+            rps=IdentificacaoRps(
+                numero=int(rps["numero"]), serie=str(rps["serie"]), tipo=TipoRps(int(rps["tipo"]))
+            ),
+            prestador=IdentificacaoPessoa(
+                CpfCnpj(cnpj=prestador["cnpj"]),
+                inscricao_municipal=prestador.get("inscricao_municipal"),
+            ),
+        )
+
+
+async def _persistir(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice: Invoice,
+    *,
+    referencia: _Referencia,
+    nfse: NfseRetornada,
+    retorno: RetornoAbrasf,
+    xml_enviado: bytes | None,
+    ambiente: Any,
+) -> FiscalDocument:
+    alertas = [{"codigo": alerta.codigo, "mensagem": alerta.mensagem} for alerta in retorno.alertas]
+    documento = FiscalDocument(
+        tenant_id=invoice.tenant_id,
+        invoice_id=invoice.id,
+        tipo_documento=TipoDocumento.NFSE,
+        ambiente=ambiente,
+        chave=chave_municipal(referencia.codigo_ibge, nfse.numero),
+        numero=nfse.numero,
+        serie=referencia.rps.serie,
+        protocolo=retorno.protocolo,
+        xml_assinado=None if xml_enviado is None else xml_enviado.decode("utf-8", errors="replace"),
+        xml_autorizado=nfse.xml.decode("utf-8", errors="replace"),
+        resposta_bruta={
+            **referencia.como_dict(),
+            "numero_nfse": nfse.numero,
+            "codigo_verificacao": nfse.codigo_verificacao,
+            "data_emissao": nfse.data_emissao,
+            "alertas": alertas,
+        },
+        emitido_em=datetime.now(UTC),
+    )
+    sessao.add(documento)
+    invoice.status = StatusFatura.AUTORIZADA
+    invoice.processada_em = datetime.now(UTC)
+    invoice.erro = None
+    await sessao.flush()
+    await _registrar_evento(
+        sessao,
+        invoice,
+        "autorizada",
+        status="autorizado",
+        mensagem=f"NFS-e {nfse.numero} do município {referencia.codigo_ibge}",
+        resposta={
+            "chave": documento.chave,
+            "numero_nfse": nfse.numero,
+            "codigo_verificacao": nfse.codigo_verificacao,
+            "alertas": alertas,
+        },
+        fiscal_document_id=documento.id,
+    )
+    await _notificar_autorizacao(sessao, tenant, invoice, documento)
+    return documento
+
+
+def _nota_do_rps(resultado: ResultadoDriver) -> NfseRetornada | None:
+    """A NFS-e do RPS. Sucesso de `GerarNfse`/`ConsultarNfsePorRps` é, por definição, ter `CompNfse`."""
+    if not resultado.sucesso:
+        return None
+    return _retorno(resultado).nfses[0]
+
+
+# ---------------------------------------------------------------------------------------------
+# Emissão
+# ---------------------------------------------------------------------------------------------
+async def emitir(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice: Invoice,
+    *,
+    config: TenantFiscalConfig,
+    emissor: Emissor,
+    certificado: CertificadoA1,
+    prestador_cnpj: str,
+    numero_rps: int,
+    transporte: TransporteSoapAbrasf,
+) -> FiscalDocument:
+    """`GerarNfse` do RPS da fatura; persiste a NFS-e autorizada ou deixa o desfecho explicado."""
+    prestador = IdentificacaoPessoa(
+        CpfCnpj(cnpj=_somente_digitos(prestador_cnpj)),
+        inscricao_municipal=config.inscricao_municipal or emissor.inscricao_municipal,
+    )
+    rps = rps_da_fatura(
+        invoice, config, numero=numero_rps, prestador=prestador, agora=datetime.now(FUSO_BR)
+    )
+    referencia = _Referencia(
+        codigo_ibge=config.municipio_ibge, rps=rps.identificacao, prestador=prestador
+    )
+    driver = emissor.montar_driver(transporte=transporte, certificado=certificado)
+
+    invoice.status = StatusFatura.PROCESSANDO
+    await sessao.flush()
+    resultado = await driver.gerar_nfse(rps)
+
+    nfse = _nota_do_rps(resultado)
+    if nfse is not None:
+        return await _persistir(
+            sessao,
+            tenant,
+            invoice,
+            referencia=referencia,
+            nfse=nfse,
+            retorno=_retorno(resultado),
+            xml_enviado=resultado.xml_enviado,
+            ambiente=config.ambiente,
+        )
+
+    if _local(resultado):
+        mensagem = resultado.mensagem or "falha local ao montar ou assinar o RPS"
+        await _registrar_evento(sessao, invoice, "erro_local", mensagem=mensagem)
+        invoice.status = StatusFatura.ERRO
+        invoice.erro = mensagem
+        await sessao.flush()
+        raise ErroDeEmissao(mensagem)
+
+    if _rejeitado(resultado):
+        erro = _rejeicao(resultado, "o município recusou o RPS", config.ambiente.value)
+        await _registrar_falha(sessao, invoice, erro)
+        raise erro
+
+    # Desfecho ambíguo: o RPS pode ter virado nota. Consultar antes de concluir.
+    consulta = await driver.consultar_nfse_por_rps(rps.identificacao, prestador)
+    recuperada = _nota_do_rps(consulta)
+    if recuperada is not None:
+        logger.warning(
+            "emissao_municipal_recuperada",
+            extra={"invoice_id": str(invoice.id), "numero_nfse": recuperada.numero},
+        )
+        return await _persistir(
+            sessao,
+            tenant,
+            invoice,
+            referencia=referencia,
+            nfse=recuperada,
+            retorno=_retorno(consulta),
+            xml_enviado=resultado.xml_enviado,
+            ambiente=config.ambiente,
+        )
+
+    erro = _ambiguo(resultado, "o município não confirmou o RPS e a consulta não achou a nota")
+    await _registrar_evento(
+        sessao,
+        invoice,
+        "timeout_ambiguo",
+        status=erro.tipo.value,
+        mensagem=str(erro),
+        resposta=erro.as_dict(),
+        requisicao={**referencia.como_dict(), "ambiente": config.ambiente.value},
+    )
+    raise erro
+
+
+# ---------------------------------------------------------------------------------------------
+# Consulta (reconciliação)
+# ---------------------------------------------------------------------------------------------
+async def reconciliar(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice: Invoice,
+    *,
+    requisicao: dict[str, Any],
+    transporte: TransporteSoapAbrasf,
+    settings: Settings,
+) -> Invoice:
+    """`ConsultarNfsePorRps` do RPS gravado no evento ambíguo; conclui a fatura se a nota existir.
+
+    Pergunta ao município **onde o RPS foi enviado**, pelo registro, sem refazer a decisão de rota: a
+    configuração pode ter mudado depois, a nota não.
+    """
+    referencia = _Referencia.de_dict(requisicao)
+    emissor = await emissor_do_registro(
+        sessao,
+        codigo_ibge=referencia.codigo_ibge,
+        ambiente=_ambiente(str(requisicao["ambiente"])),
+        tenant_id=tenant.id,
+        cofre=obter_cofre(settings),
+        credencial_suportada=False,
+    )
+    consulta = await emissor.montar_driver(transporte=transporte).consultar_nfse_por_rps(
+        referencia.rps, referencia.prestador
+    )
+    nfse = _nota_do_rps(consulta)
+    if nfse is None:
+        logger.warning(
+            "reconciliacao_municipal_inconclusiva",
+            extra={"invoice_id": str(invoice.id), "codigo": consulta.codigo},
+        )
+        return invoice
+    await _persistir(
+        sessao,
+        tenant,
+        invoice,
+        referencia=referencia,
+        nfse=nfse,
+        retorno=_retorno(consulta),
+        xml_enviado=None,
+        ambiente=invoice.ambiente,
+    )
+    logger.warning(
+        "emissao_municipal_reconciliada",
+        extra={"invoice_id": str(invoice.id), "numero_nfse": nfse.numero},
+    )
+    return invoice
+
+
+# ---------------------------------------------------------------------------------------------
+# Cancelamento
+# ---------------------------------------------------------------------------------------------
+async def cancelar(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice: Invoice,
+    documento: FiscalDocument,
+    *,
+    c_motivo: str,
+    x_motivo: str,
+    transporte: TransporteSoapAbrasf,
+    settings: Settings,
+) -> RespostaEvento:
+    """`CancelarNfse` com o pedido assinado pelo prestador (manual 2.04, 7.2.4 e 7.3.5).
+
+    `c_motivo` aqui é o `tsCodigoCancelamentoNfse` do XSD 2.04 (1 a 5), não o `cMotivo` do leiaute
+    nacional. `x_motivo` não existe no pedido ABRASF: fica só no evento local.
+    """
+    if c_motivo not in MOTIVOS_CANCELAMENTO_MUNICIPAL:
+        aceitos = ", ".join(sorted(MOTIVOS_CANCELAMENTO_MUNICIPAL))
+        raise MotivoInvalido(
+            f"NFS-e municipal ABRASF 2.04: código de cancelamento deve ser um de {aceitos} "
+            f"(tsCodigoCancelamentoNfse); recebeu {c_motivo!r}"
+        )
+    dados = documento.resposta_bruta or {}
+    referencia = _Referencia.de_dict(dados)
+    numero = str(dados["numero_nfse"])
+    emissor = await emissor_do_registro(
+        sessao,
+        codigo_ibge=referencia.codigo_ibge,
+        ambiente=_ambiente(documento.ambiente.value),
+        tenant_id=tenant.id,
+        cofre=obter_cofre(settings),
+        credencial_suportada=False,
+    )
+
+    registro_cert = await certificados.ativo(sessao, tenant.id)
+    if registro_cert is None:
+        raise ErroDeCancelamento(
+            "nenhum certificado A1 ativo: o pedido de cancelamento precisa ser assinado "
+            "por quem responde pela nota"
+        )
+    certificado = await certificados.abrir_para_uso(
+        sessao, registro_cert, operacao="cancelamento", settings=settings
+    )
+    cnpj = referencia.prestador.cpf_cnpj.cnpj or ""
+    if _somente_digitos(certificado.cnpj or "") != cnpj:
+        raise ErroDeCancelamento(
+            "o certificado A1 ativo não é do prestador da NFS-e municipal; o pedido de "
+            "cancelamento ABRASF é assinado pelo próprio prestador"
+        )
+
+    driver = emissor.montar_driver(transporte=transporte, certificado=certificado)
+    pedido = PedidoCancelamento(
+        id_pedido=f"canc{numero}",
+        numero_nfse=int(numero),
+        cpf_cnpj=CpfCnpj(cnpj=cnpj),
+        inscricao_municipal=referencia.prestador.inscricao_municipal,
+        codigo_municipio=referencia.codigo_ibge,
+        codigo_cancelamento=CodigoCancelamento(int(c_motivo)),
+    )
+    resultado = await driver.cancelar_nfse(pedido)
+
+    if not resultado.sucesso:
+        if _local(resultado):
+            raise ErroDeCancelamento(resultado.mensagem or "falha local no pedido de cancelamento")
+        if _rejeitado(resultado):
+            erro = _rejeicao(
+                resultado, "o município recusou o cancelamento", documento.ambiente.value
+            )
+            await _registrar_falha_de_cancelamento(sessao, invoice, erro)
+            raise erro
+        consulta = await driver.consultar_nfse_por_rps(referencia.rps, referencia.prestador)
+        nota = _nota_do_rps(consulta)
+        if nota is None or not nota.cancelada:
+            erro = _ambiguo(resultado, "o município não confirmou o cancelamento")
+            await _registrar_falha_de_cancelamento(sessao, invoice, erro)
+            raise erro
+        logger.warning(
+            "cancelamento_municipal_recuperado",
+            extra={"invoice_id": str(invoice.id), "numero_nfse": numero},
+        )
+        resultado = consulta
+
+    data = _retorno(resultado).data_hora_cancelamento
+    xml = resultado.xml_retorno or b""
+    invoice.status = StatusFatura.CANCELADA
+    invoice.erro = None
+    documento.cancelado_em = datetime.now(UTC)
+    sessao.add(
+        InvoiceEvent(
+            tenant_id=tenant.id,
+            invoice_id=invoice.id,
+            fiscal_document_id=documento.id,
+            tipo="cancelamento",
+            sequencia=1,
+            status="registrado",
+            mensagem=f"CodigoCancelamento {c_motivo}: {x_motivo}"[:500],
+            xml_evento=xml.decode("utf-8", errors="replace")[:20000],
+            requisicao={
+                "rota": ROTA_ABRASF,
+                "id_pedido": pedido.id_pedido,
+                "codigo_cancelamento": c_motivo,
+                "x_motivo": x_motivo,
+                "chave": documento.chave,
+                "numero_nfse": numero,
+                "codigo_ibge": referencia.codigo_ibge,
+            },
+            resposta={"data_processamento": data},
+        )
+    )
+    await sessao.flush()
+    logger.info(
+        "nfse_municipal_cancelada", extra={"invoice_id": str(invoice.id), "numero_nfse": numero}
+    )
+    return RespostaEvento(evento_xml=xml, data_processamento=data)

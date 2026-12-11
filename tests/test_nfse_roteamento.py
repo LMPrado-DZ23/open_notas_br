@@ -177,10 +177,13 @@ class TestPreflightNaRota:
             headers={"X-API-Key": tenant["api_key"]},
         )
 
+        # Não aderente vai para a rota municipal ABRASF 2.04; sem o município no registro, recusa com
+        # código estável e a pendência — nunca cai no nacional.
         assert resposta.status_code == 422, resposta.text
-        detalhe = resposta.json()["detail"]
-        assert "não aderente" in detalhe or "nao aderente" in detalhe
-        assert "Pendência" in detalhe
+        corpo = resposta.json()
+        assert corpo["codigo"] == "NFSE_MUNICIPIO_SEM_REGISTRO"
+        assert "municipios_nfse" in corpo["detail"]
+        assert corpo["pendencia"]
 
     async def test_simples_em_2026_11_passa(self, cliente, sessao_db) -> None:
         tenant = await self._preparar(cliente, sessao_db, "rota-simples", simples_nacional=True)

@@ -69,6 +69,8 @@ def _documento(ambiente: str = "homologacao") -> SimpleNamespace:
         chave="5200258" + "1" * 43,
         ambiente=SimpleNamespace(value=ambiente),
         cancelado_em=None,
+        # Nota do Emissor Nacional: sem a marca da rota municipal ABRASF.
+        resposta_bruta=None,
     )
 
 

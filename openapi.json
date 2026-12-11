@@ -23742,7 +23742,7 @@
           "c_motivo": {
             "type": "string",
             "title": "C Motivo",
-            "description": "Código do motivo: 1, 2 ou 9 (conforme o leiaute)",
+            "description": "Código do motivo conforme o leiaute da nota: NFS-e nacional 1, 2 ou 9; NFS-e municipal ABRASF 2.04 1 a 5 (tsCodigoCancelamentoNfse)",
             "examples": [
               "1"
             ]
