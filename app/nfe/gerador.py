@@ -214,28 +214,35 @@ def _id_dest(nota: NotaFiscal) -> str:
 
 
 def dados_destinatario(destinatario: Destinatario) -> dict[str, object]:
-    """Grupo `dest` em árvore de tags; endereço só quando informado (opcional na NFC-e)."""
+    """Grupo `dest` em árvore de tags — **o único lugar** que decide o que entra.
+
+    Campo opcional vazio é ausência, não texto vazio: `xNome` (opcional no XSD; a NFC-e aceita consumidor só
+    com CPF/CNPJ ou `idEstrangeiro`) e cada campo do endereço só entram com valor. O endereço entra quando
+    algum campo dele foi informado, e os obrigatórios que faltarem aparecem na conferência do XSD.
+    """
     dados: dict[str, object] = {}
     if destinatario.id_estrangeiro is not None:
         dados["idEstrangeiro"] = destinatario.id_estrangeiro
     else:
         dados["CNPJ" if len(destinatario.documento) == 14 else "CPF"] = destinatario.documento
-    dados["xNome"] = destinatario.nome
-    if destinatario.logradouro:
-        endereco: dict[str, object] = {
-            "xLgr": destinatario.logradouro,
-            "nro": destinatario.numero,
-            "xBairro": destinatario.bairro,
-            "cMun": destinatario.codigo_municipio,
-            "xMun": destinatario.municipio,
-            "UF": destinatario.uf,
-        }
-        opcionais = {
-            "CEP": destinatario.cep,
-            "cPais": destinatario.codigo_pais,
-            "xPais": destinatario.pais,
-        }
-        endereco.update({tag: valor for tag, valor in opcionais.items() if valor})
+    if destinatario.nome:
+        dados["xNome"] = destinatario.nome
+    endereco = {
+        tag: valor
+        for tag, valor in (
+            ("xLgr", destinatario.logradouro),
+            ("nro", destinatario.numero),
+            ("xBairro", destinatario.bairro),
+            ("cMun", destinatario.codigo_municipio),
+            ("xMun", destinatario.municipio),
+            ("UF", destinatario.uf),
+            ("CEP", destinatario.cep),
+            ("cPais", destinatario.codigo_pais),
+            ("xPais", destinatario.pais),
+        )
+        if valor
+    }
+    if endereco:
         dados["enderDest"] = endereco
     dados["indIEDest"] = destinatario.ind_ie_dest or ("1" if destinatario.ie else "9")
     if destinatario.ie:

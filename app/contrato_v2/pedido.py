@@ -585,6 +585,14 @@ def _imposto(item: ItemV2In, n: int, erros: _Coletor) -> dict[str, object]:
 
 def _divergencias(divergencias: list[leiaute.Divergencia], erros: _Coletor, **onde: object) -> None:
     for divergencia in divergencias:
+        if divergencia.problema == "unidade":
+            erros.add(
+                CodigoErro.PEDIDO_INVALIDO,
+                **onde,
+                campo=divergencia.caminho,
+                esperado="número com sufixo _cents, _ppm ou _dec",
+            )
+            continue
         erros.add(
             CodigoErro.REGRA_LEIAUTE,
             **onde,
@@ -656,13 +664,6 @@ def _destinatario(pedido: PedidoV2In) -> Destinatario | None:
         codigo_pais=dest.cPais,
         pais=dest.xPais,
     )
-
-
-def _dados_dest(destinatario: Destinatario) -> dict[str, object]:
-    dados = dados_destinatario(destinatario)
-    if not destinatario.nome:
-        dados.pop("xNome")
-    return dados
 
 
 def _unidade(valor: Decimal | None, *, quantidade: bool) -> object:
@@ -780,7 +781,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
             esperado="exatamente um de documento ou idEstrangeiro",
         )
     destinatario = _destinatario(pedido)
-    dest = _dados_dest(destinatario) if destinatario is not None else None
+    dest = dados_destinatario(destinatario) if destinatario is not None else None
     if dest is not None:
         _divergencias(leiaute.conferir(leiaute.elemento("dest"), dest, onde="dest"), erros)
 
@@ -801,6 +802,18 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         )
 
     informado = _modelo(pedido.total, "total", erros) or {}
+    grupos_total = ("ISSQNtot", "ISTot", "IBSCBSTot")
+    arvore_informada = {
+        "ICMSTot": {k: v for k, v in informado.items() if k not in grupos_total},
+        **{k: v for k, v in informado.items() if k in grupos_total},
+    }
+    for caminho in leiaute.sem_unidade(leiaute.elemento("total"), arvore_informada):
+        # Total informado como texto ficaria fora da conferência (que compara números): recusar.
+        erros.add(
+            CodigoErro.PEDIDO_INVALIDO,
+            campo=f"total/{caminho}",
+            esperado="número com sufixo _cents, _ppm ou _dec",
+        )
     issqn_informado = informado.get("ISSQNtot")
     issqn_extra = {
         k: v

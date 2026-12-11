@@ -53,6 +53,26 @@ async def test_cenario_completo_autoriza_e_o_xml_tem_o_grupo(cliente, tenant_pro
     assert etree.fromstring(xml.content).find(f".//{NS}{grupo}") is not None
 
 
+@pytest.mark.parametrize(
+    "destinatario",
+    [
+        {"documento": "11144477735"},
+        {"documento": "11444777000161"},
+        {"idEstrangeiro": "PASS123456"},
+    ],
+    ids=["cpf", "cnpj", "estrangeiro"],
+)
+async def test_nfce_com_consumidor_sem_nome_autoriza_na_simulacao(
+    cliente, tenant_pronto, destinatario
+):
+    """Revisão do PR #174 (P2-a): consumidor só com documento passa na conversão **e** na emissão."""
+    corpo, modelo = _corpo("nfce_pagamentos")
+    corpo["destinatario"] = destinatario
+    resposta = await _emitir(cliente, tenant_pronto, corpo, modelo)
+    assert resposta.status_code == 201, resposta.text
+    assert resposta.json()["estado"] == "autorizado"
+
+
 async def test_grupo_nao_montado_responde_409_com_a_capacidade(cliente, tenant_pronto):
     corpo, modelo = _corpo("venda_interna")
     corpo["entrega"] = {"xLgr": "Rua"}
