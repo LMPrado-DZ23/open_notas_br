@@ -505,7 +505,7 @@ class TestConsultasDoCTe:
         cliente = _ClienteSefazFalso(etree.fromstring(_RETORNO_STATUS_CTE.encode()))
 
         resposta = await consultar_status_cte(
-            cliente, url="https://svrs.exemplo/cte/status", cuf="32"
+            cliente, url="https://svrs.exemplo/cte/status", cuf="32", ambiente="2"
         )
 
         assert resposta.cstat == "107"
@@ -520,7 +520,10 @@ class TestConsultasDoCTe:
         chave = "52" + "1" * 42
 
         resposta = await consultar_situacao(
-            cliente, url="https://svrs.exemplo/cte/consulta", chave=chave
+            cliente,
+            url="https://svrs.exemplo/cte/consulta",
+            chave=chave,
+            ambiente="2",
         )
 
         assert resposta.cstat == "107"
@@ -661,6 +664,7 @@ class TestEventoDaNFSe:
             c_motivo="1",
             x_motivo="Cancelamento solicitado pelo cliente",
             ver_aplic="v" * 21,
+            ambiente="2",
         )
 
         with pytest.raises(ErroDeEvento, match="verAplic"):

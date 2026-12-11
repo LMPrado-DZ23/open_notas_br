@@ -29,13 +29,13 @@ from typing import Any, Protocol, runtime_checkable
 import httpx
 
 from app.certificates.cofre import CertificadoA1
+from app.core.ambiente import tp_amb
 from app.core.config import get_settings
 from app.db.models.enums import AmbienteFiscal
 from app.nfse.constants import (
     adn_url,
     leiaute,
     sefin_url,
-    tp_amb,
 )
 from app.nfse.errors import (
     ErroSefin,

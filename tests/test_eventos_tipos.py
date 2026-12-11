@@ -121,6 +121,7 @@ class TestXDescOficial:
                 cnpj_autor=CNPJ,
                 campos=campos_de_exemplo(codigo),
                 dh_evento=DH,
+                ambiente="2",
             )
             doc = etree.fromstring(xml)
             assert doc.find(".//{*}xDesc").text == esperado
@@ -134,6 +135,7 @@ class TestXDescOficial:
                 cnpj_autor=CNPJ,
                 campos={"xDesc": "texto inventado", "cMotivo": "1", "xMotivo": MOTIVO},
                 dh_evento=DH,
+                ambiente="2",
             )
 
 
@@ -146,6 +148,7 @@ class TestValidacaoLocal:
                 cnpj_autor=CNPJ,
                 campos={"xMotivo": MOTIVO},
                 dh_evento=DH,
+                ambiente="2",
             )
 
     def test_campo_desconhecido_recusado(self) -> None:
@@ -156,6 +159,7 @@ class TestValidacaoLocal:
                 cnpj_autor=CNPJ,
                 campos={"cMotivo": "1", "xMotivo": MOTIVO, "inventado": "y"},
                 dh_evento=DH,
+                ambiente="2",
             )
 
     def test_motivo_curto_recusado_com_mensagem_util(self) -> None:
@@ -179,6 +183,7 @@ class TestValidacaoLocal:
                 cnpj_autor=CNPJ,
                 campos={"cMotivo": "1", "xMotivo": MOTIVO},
                 dh_evento="2026-11-25T16:30:00Z",
+                ambiente="2",
             )
 
     def test_ambiente_invalido(self) -> None:
@@ -200,6 +205,7 @@ class TestValidacaoLocal:
                 cnpj_autor=CNPJ,
                 campos={"cMotivo": "1", "xMotivo": MOTIVO},
                 dh_evento=DH,
+                ambiente="2",
             )
 
     def test_escaping(self, schema: etree.XMLSchema) -> None:
@@ -209,6 +215,7 @@ class TestValidacaoLocal:
             cnpj_autor=CNPJ,
             campos={"cMotivo": "1", "xMotivo": 'Motivo com "aspas" & <tags>'},
             dh_evento=DH,
+            ambiente="2",
         )
         doc = etree.fromstring(xml)
         assert schema.validate(doc)
@@ -224,6 +231,7 @@ class TestSubstituicao:
                 cnpj_autor=CNPJ,
                 campos={"cMotivo": "01"},
                 dh_evento=DH,
+                ambiente="2",
             )
 
     def test_com_chave_substituta_valida(self, schema: etree.XMLSchema) -> None:
@@ -233,5 +241,6 @@ class TestSubstituicao:
             cnpj_autor=CNPJ,
             campos={"cMotivo": "01", "chSubstituta": OUTRA_CHAVE},
             dh_evento=DH,
+            ambiente="2",
         )
         assert schema.validate(etree.fromstring(xml))

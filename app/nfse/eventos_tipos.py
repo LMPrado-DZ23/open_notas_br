@@ -296,7 +296,7 @@ def construir_evento(
     chave: str,
     cnpj_autor: str,
     campos: dict[str, str],
-    ambiente: str = "2",
+    ambiente: str,
     dh_evento: str,
     ver_aplic: str = "notasbr-1.0",
 ) -> bytes:

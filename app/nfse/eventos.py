@@ -34,6 +34,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
+from app.core.ambiente import tp_amb
 from app.core.config import Settings, get_settings
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
@@ -138,7 +139,7 @@ async def registrar(
             chave=chave,
             cnpj_autor=certificado.cnpj,
             campos=campos,
-            ambiente="1" if documento.ambiente.value == "producao" else "2",
+            ambiente=tp_amb(documento.ambiente),
             dh_evento=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00"),
         )
         assinado = assinar_pedido_evento(pedido_xml, certificado)

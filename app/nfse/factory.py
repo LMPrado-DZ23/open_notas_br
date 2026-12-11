@@ -2,8 +2,9 @@
 
 Existe para não repetir a decisão em três módulos (lote, integrações, worker) — repetição que já
 produziu um defeito real: cada cópia montava `SefinNacionalClient(settings)` e passava `Settings`
-no parâmetro `ambiente`, que espera `AmbienteFiscal`. Como `sefin_url()` decide por
-`ambiente is AmbienteFiscal.PRODUCAO`, qualquer outra coisa cai em **homologação**, sem erro.
+no parâmetro `ambiente`, que espera `AmbienteFiscal`. Como `sefin_url()` decidia por
+`ambiente is AmbienteFiscal.PRODUCAO`, qualquer outra coisa caía em **homologação**, sem erro (hoje é
+`ValueError`).
 
 O cliente real precisa de duas coisas que só o serviço de emissão conhece: o `AmbienteFiscal` do
 tenant (`TenantFiscalConfig.ambiente`) e o certificado A1 dele. Por isso esta fábrica devolve
