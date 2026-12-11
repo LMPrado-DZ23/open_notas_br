@@ -66,6 +66,23 @@ class PedidoV2NumeradoIn(PedidoV2In):
     )
 
 
+#: Campos que esta versão acrescentou ao pedido (ONB-023). Ausentes, não entram no hash de idempotência.
+CAMPOS_OPCIONAIS = ("numero", "finalidade_numero")
+
+
+def representacao_canonica(dados: dict[str, object]) -> dict[str, object]:
+    """O pedido como entra no hash: sem os campos de número quando não foram informados.
+
+    Referências gravadas antes desta versão têm o hash do pedido sem essas chaves; com elas em `None` a mesma
+    repetição viraria `IDEMPOTENCIA_CONFLITO`. Informado, o número entra no hash e muda o pedido.
+    """
+    return {
+        campo: valor
+        for campo, valor in dados.items()
+        if not (campo in CAMPOS_OPCIONAIS and valor is None)
+    }
+
+
 def conferir_numero_explicito(pedido: PedidoV2NumeradoIn) -> None:
     if (pedido.numero is None) != (pedido.finalidade_numero is None):
         raise ErroDeCliente(
@@ -107,6 +124,45 @@ async def numero_reaproveitavel(
     return int(documento_anterior.numero)
 
 
+#: Tentativas que terminaram sem nota (MOC 7.0 §5.1.6): o número delas não foi consumido no autorizador.
+DESCARTADAS = frozenset({"rejeitado", "erro_envio"})
+
+
+async def documentos_descartados_da_cadeia(
+    db: AsyncSession, anterior: DocumentoV2
+) -> tuple[uuid.UUID, ...]:
+    """Documentos das tentativas descartadas da cadeia de substituição que termina em `anterior`.
+
+    A rejeitada A cede o número à substituta B; se B também é rejeitada, a substituta C reaproveita o mesmo
+    número — e o documento de A, ainda com ele, não pode contar como uso. Só entram tentativas `rejeitado` ou
+    `erro_envio` sem protocolo: documento autorizado, em processamento ou fora da cadeia continua bloqueando.
+    """
+    descartados: list[uuid.UUID] = []
+    vistas: set[uuid.UUID] = set()
+    atual: DocumentoV2 | None = anterior
+    while atual is not None and atual.id not in vistas:
+        vistas.add(atual.id)
+        documento = (
+            await db.get(FiscalDocument, atual.fiscal_document_id)
+            if atual.fiscal_document_id
+            else None
+        )
+        if atual.estado in DESCARTADAS and documento is not None and not documento.protocolo:
+            descartados.append(documento.id)
+        atual = (
+            await db.scalar(
+                select(DocumentoV2).where(
+                    DocumentoV2.tenant_id == atual.tenant_id,
+                    DocumentoV2.modelo == atual.modelo,
+                    DocumentoV2.referencia == atual.substitui_referencia,
+                )
+            )
+            if atual.substitui_referencia
+            else None
+        )
+    return tuple(descartados)
+
+
 async def _numero_livre(
     db: AsyncSession,
     *,
@@ -115,7 +171,7 @@ async def _numero_livre(
     modelo: str,
     serie: int,
     numero: int,
-    exceto: uuid.UUID | None,
+    exceto: tuple[uuid.UUID, ...],
 ) -> bool:
     usado = await db.scalar(
         select(FiscalDocument.id)
@@ -124,7 +180,7 @@ async def _numero_livre(
             FiscalDocument.tipo_documento == tipo_documento,
             FiscalDocument.serie == str(serie),
             FiscalDocument.numero == str(numero),
-            FiscalDocument.id != (exceto or uuid.UUID(int=0)),
+            FiscalDocument.id.not_in(exceto or (uuid.UUID(int=0),)),
         )
         .limit(1)
     )
@@ -155,7 +211,7 @@ async def preparar(
     tp_amb: str,
     numero: int,
     explicito: bool,
-    exceto: uuid.UUID | None = None,
+    exceto: tuple[uuid.UUID, ...] = (),
 ) -> int | None:
     """Trava a série, confere o número e ajusta o contador. Chamar na transação da emissão, logo antes dela.
 

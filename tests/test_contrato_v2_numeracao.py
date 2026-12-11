@@ -316,3 +316,97 @@ async def test_numero_explicito_prevalece_sobre_o_reaproveitamento(cliente, tena
     )
     assert nova.status_code == 201, nova.text
     assert nova.json()["numero"] == 900
+
+
+# ------------------------------------------------------------------ achados da revisão do PR #182
+
+
+async def test_cadeia_de_rejeitadas_reaproveita_o_mesmo_numero(cliente, tenant_pronto, sessao_db):
+    """Codex P2: A rejeitada (nº 1) → B reaproveita e é rejeitada → C, apontando para B, também usa o 1."""
+    a = await _rejeitado(cliente, tenant_pronto, serie=41)
+    b = pedido(serie=41, cenario_simulacao="rejeitar", substitui_referencia=a["referencia"])
+    resposta_b = await _emitir(cliente, tenant_pronto, b)
+    assert resposta_b.json()["estado"] == "rejeitado" and resposta_b.json()["numero"] == 1
+
+    c = await _emitir(
+        cliente, tenant_pronto, pedido(serie=41, substitui_referencia=b["referencia"])
+    )
+
+    assert c.status_code == 201, c.text
+    assert c.json()["numero"] == 1 and c.json()["estado"] == "autorizado"
+    assert await _contador(sessao_db, 41) == 2
+
+
+async def test_cadeia_nao_libera_numero_usado_fora_dela(cliente, tenant_pronto, sessao_db):
+    """Outro lado: um documento fora da cadeia com o mesmo número continua bloqueando o reaproveitamento."""
+    a = await _rejeitado(cliente, tenant_pronto, serie=42)
+    b = pedido(serie=42, cenario_simulacao="rejeitar", substitui_referencia=a["referencia"])
+    await _emitir(cliente, tenant_pronto, b)
+    sessao_db.add(
+        FiscalDocument(
+            tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+            tipo_documento="nfe",
+            ambiente="homologacao",
+            chave="52261211222333000181550420000000011999999990",
+            numero="1",
+            serie="42",
+            protocolo="152260000000001",
+        )
+    )
+    await sessao_db.commit()
+
+    c = await _emitir(
+        cliente, tenant_pronto, pedido(serie=42, substitui_referencia=b["referencia"])
+    )
+
+    assert c.status_code == 201, c.text
+    assert c.json()["numero"] == 2
+
+
+async def test_duas_substitutas_simultaneas_na_mesma_cadeia(cliente, tenant_pronto, sessao_db):
+    """Concorrência: A → B (ambas rejeitadas); duas substitutas de B ao mesmo tempo, só uma leva o número."""
+    a = await _rejeitado(cliente, tenant_pronto, serie=43)
+    b = pedido(serie=43, cenario_simulacao="rejeitar", substitui_referencia=a["referencia"])
+    await _emitir(cliente, tenant_pronto, b)
+    pedidos = [pedido(serie=43, substitui_referencia=b["referencia"]) for _ in range(2)]
+
+    respostas = await asyncio.gather(*(_emitir(cliente, tenant_pronto, p) for p in pedidos))
+
+    assert [r.status_code for r in respostas] == [201, 201], [r.text for r in respostas]
+    assert sorted(r.json()["numero"] for r in respostas) == [1, 2]
+    assert await _contador(sessao_db, 43) == 3
+
+
+async def test_hash_de_referencia_gravada_antes_dos_campos_de_numero(
+    cliente, tenant_pronto, sessao_db
+):
+    """Codex P2: referência gravada com o hash antigo (sem `numero`/`finalidade_numero`) repete sem conflito."""
+    from app.contrato_v2.pedido import PedidoV2In, hash_canonico
+
+    corpo = pedido(serie=44)
+    primeira = await _emitir(cliente, tenant_pronto, corpo)
+    assert primeira.status_code == 201
+    hash_antigo = hash_canonico(PedidoV2In.model_validate(corpo).model_dump(mode="json"))
+    await sessao_db.execute(
+        update(DocumentoV2)
+        .where(DocumentoV2.referencia == corpo["referencia"])
+        .values(hash_pedido=hash_antigo)
+    )
+    await sessao_db.commit()
+
+    repetida = await _emitir(cliente, tenant_pronto, corpo)
+
+    assert repetida.status_code == 200, repetida.text
+    assert repetida.json()["ja_existia"] is True
+
+
+async def test_numero_explicito_diferente_continua_sendo_conflito(cliente, tenant_pronto):
+    corpo = pedido(serie=45, numero=300, finalidade_numero="migracao")
+    assert (await _emitir(cliente, tenant_pronto, corpo)).status_code == 201
+
+    outro = await _emitir(cliente, tenant_pronto, {**corpo, "numero": 301})
+    sem_numero = {k: v for k, v in corpo.items() if k not in ("numero", "finalidade_numero")}
+    sem = await _emitir(cliente, tenant_pronto, sem_numero)
+
+    assert outro.status_code == 409 and outro.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
+    assert sem.status_code == 409 and sem.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"

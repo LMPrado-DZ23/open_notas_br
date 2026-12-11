@@ -29,6 +29,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -435,7 +436,7 @@ async def emitir_documento(
     nfe_emissao._exigir_escopo_de_transmissao(tenant)
 
     dados = pedido.model_dump(mode="json")
-    hash_pedido = hash_canonico(dados)
+    hash_pedido = hash_canonico(numeracao_v2.representacao_canonica(dados))
     await travar(db, tenant.id, f"v2:{modelo}:{pedido.referencia}")
 
     existente = await _registro(db, tenant, modelo, pedido.referencia)
@@ -453,6 +454,7 @@ async def emitir_documento(
     convertido = converter(pedido, modelo_codigo=str(cfg.codigo))
     numero: int | None = pedido.numero
     documento_anterior: FiscalDocument | None = None
+    descartados: tuple[uuid.UUID, ...] = ()
     if pedido.substitui_referencia is not None:
         # Trava também a referência anterior: uma reconsulta dela não muda o estado no meio da checagem.
         await travar(db, tenant.id, f"v2:{modelo}:{pedido.substitui_referencia}")
@@ -473,6 +475,8 @@ async def emitir_documento(
             numero = await numeracao_v2.numero_reaproveitavel(
                 db, anterior=anterior, documento_anterior=documento_anterior, serie=pedido.serie
             )
+            # A cadeia inteira de tentativas descartadas: o número que passa de rejeitada em rejeitada.
+            descartados = await numeracao_v2.documentos_descartados_da_cadeia(db, anterior)
 
     await _verificar_cota(cota, tenant)
     certificado = await _certificado_do_emitente(db, tenant, pedido.emitente.cnpj)
@@ -530,7 +534,7 @@ async def emitir_documento(
                 tp_amb="2",
                 numero=numero,
                 explicito=pedido.numero is not None,
-                exceto=documento_anterior.id if documento_anterior is not None else None,
+                exceto=descartados,
             )
             if escolhido["numero"] is not None and documento_anterior is not None:
                 # Mesmo número no mesmo mês dá a mesma chave (o cNF do gerador deriva do número): é a NF-e
@@ -1124,6 +1128,52 @@ async def pedir_evento(
     return await _saida_evento(db, evento, ja_existia=False)
 
 
+#: Texto do evento no `detEvento`, por tipo do pedido v2 (o mesmo campo que `_texto_do_evento` confere).
+_CAMPO_TEXTO = {
+    "cancelamento": ("justificativa", "xJust"),
+    "carta_correcao": ("correcao", "xCorrecao"),
+}
+
+
+async def _registro_local_orfao(
+    db: AsyncSession, evento: EventoV2, documento_id: Any, codigo: str
+) -> NfeEvento | None:
+    """`NfeEvento` do documento e do tipo, sem `EventoV2` ligado, cujo texto reproduz o hash deste pedido."""
+    vinculados = select(EventoV2.nfe_evento_id).where(EventoV2.nfe_evento_id.is_not(None))
+    candidatos = (
+        await db.scalars(
+            select(NfeEvento)
+            .where(
+                NfeEvento.fiscal_document_id == documento_id,
+                NfeEvento.tipo_evento == codigo,
+                NfeEvento.id.not_in(vinculados),
+            )
+            .order_by(NfeEvento.sequencia)
+        )
+    ).all()
+    campo, tag = _CAMPO_TEXTO[evento.tipo]
+    for candidato in candidatos:
+        raiz = etree.fromstring(
+            (candidato.xml_evento or "<x/>").encode("utf-8"), provas.PARSER_SEGURO
+        )
+        texto = raiz.findtext(f".//{{{NS}}}{tag}")
+        pedido: dict[str, object] = {
+            "tipo": evento.tipo,
+            "idempotencia": evento.idempotencia,
+            "dados": {campo: texto},
+        }
+        if texto is not None and hash_canonico(pedido) == evento.hash_pedido:
+            return candidato
+    return None
+
+
+def _com_prova_local(gravado: NfeEvento) -> bool:
+    """Registrado (135/136/155) com protocolo de 15 dígitos; o 573 (duplicidade) não traz prova própria."""
+    return gravado.cstat in reconsulta.CSTAT_EVENTO_REGISTRADO and bool(
+        re.fullmatch(r"\d{15}", gravado.protocolo_evento or "")
+    )
+
+
 #: Por quanto tempo um evento recém-gravado como incerto ainda pode ter a transmissão original em andamento:
 #: o pedido grava `situacao_incerta` e faz commit antes da rede. Mesmo teto da emissão.
 EVENTO_ATIVO_MAXIMO = EMISSAO_ATIVA_MAXIMA
@@ -1172,42 +1222,8 @@ async def reconsultar_evento(
     documento = await _documento(db, registro)
     # Evento só é gravado para documento autorizado, com tipo do catálogo do modelo.
     assert definicao is not None and documento is not None and documento.chave
-    situacao = await _consultar_situacao(
-        db, cfg, registro, documento, transporte_real, referencia=referencia
-    )
-    conhecidas = set(
-        (
-            await db.scalars(
-                select(NfeEvento.sequencia).where(
-                    NfeEvento.fiscal_document_id == documento.id,
-                    NfeEvento.tipo_evento == definicao.codigo,
-                )
-            )
-        ).all()
-    )
-    candidato = min(
-        (
-            item
-            for item in situacao.eventos
-            if item.tp_evento == definicao.codigo and item.sequencia not in conhecidas
-        ),
-        key=lambda item: item.sequencia,
-        default=None,
-    )
-    if candidato is not None and candidato.com_prova:
-        gravado = NfeEvento(
-            tenant_id=tenant.id,
-            fiscal_document_id=documento.id,
-            tipo_evento=candidato.tp_evento,
-            sequencia=candidato.sequencia,
-            cstat=candidato.cstat,
-            motivo=candidato.motivo,
-            protocolo_evento=candidato.protocolo,
-            xml_evento=candidato.xml_evento,
-            proc_evento=candidato.xml_retorno,
-        )
-        db.add(gravado)
-        await db.flush()
+
+    async def marcar_registrado(gravado: NfeEvento) -> None:
         evento.nfe_evento_id = gravado.id
         evento.estado = "registrado"
         await _avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
@@ -1215,12 +1231,60 @@ async def reconsultar_evento(
             documento.codigo_status = "CANCELADA"
             registro.estado = "cancelado"
             await _avisar(db, tenant, registro)
-    elif (
-        candidato is None
-        and situacao.documento_conhecido
-        and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
-    ):
-        evento.estado = "nao_registrado"
+
+    # Queda entre o commit do `NfeEvento` (feito por `evento_servico.registrar`) e o do vínculo: o registro
+    # local existe, com o mesmo tipo e o mesmo texto deste pedido, mas sem `EventoV2` apontando para ele.
+    orfao = await _registro_local_orfao(db, evento, documento.id, str(definicao.codigo))
+    cstat_consulta: str | None = None
+    if orfao is not None and _com_prova_local(orfao):
+        await marcar_registrado(orfao)
+    else:
+        situacao = await _consultar_situacao(
+            db, cfg, registro, documento, transporte_real, referencia=referencia
+        )
+        cstat_consulta = situacao.cstat
+        conhecidas = set(
+            (
+                await db.scalars(
+                    select(NfeEvento.sequencia).where(
+                        NfeEvento.fiscal_document_id == documento.id,
+                        NfeEvento.tipo_evento == definicao.codigo,
+                    )
+                )
+            ).all()
+        )
+        candidato = min(
+            (
+                item
+                for item in situacao.eventos
+                if item.tp_evento == definicao.codigo and item.sequencia not in conhecidas
+            ),
+            key=lambda item: item.sequencia,
+            default=None,
+        )
+        if candidato is not None and candidato.com_prova:
+            gravado = NfeEvento(
+                tenant_id=tenant.id,
+                fiscal_document_id=documento.id,
+                tipo_evento=candidato.tp_evento,
+                sequencia=candidato.sequencia,
+                cstat=candidato.cstat,
+                motivo=candidato.motivo,
+                protocolo_evento=candidato.protocolo,
+                xml_evento=candidato.xml_evento,
+                proc_evento=candidato.xml_retorno,
+            )
+            db.add(gravado)
+            await db.flush()
+            await marcar_registrado(gravado)
+        elif (
+            candidato is None
+            and orfao is None
+            and situacao.documento_conhecido
+            and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
+        ):
+            # Nunca `nao_registrado` com registro local deste pedido ainda sem vínculo (mesmo sem prova).
+            evento.estado = "nao_registrado"
     await auditoria.registrar(
         db,
         acao=f"v2.{modelo}.evento.reconsultar",
@@ -1232,7 +1296,7 @@ async def reconsultar_evento(
         detalhe={
             "chave": documento.chave,
             "tipo_evento": str(definicao.codigo),
-            "cstat": situacao.cstat,
+            "cstat": cstat_consulta,
             "idempotency_key": idempotencia,
         },
     )

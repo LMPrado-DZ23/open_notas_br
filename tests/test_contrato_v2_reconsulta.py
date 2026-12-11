@@ -505,3 +505,167 @@ async def test_prova_completa_gravada_nunca_e_sobrescrita(
         select(FiscalDocument.xml_autorizado).where(FiscalDocument.chave == doc["chave"])
     )
     assert depois == antes
+
+
+# ------------------------------------------------------------------ achado P1 da revisão do PR #182
+
+
+class _Queda(RuntimeError):
+    """O processo cai depois de `registrar` commitar o `NfeEvento` e antes do vínculo com o `EventoV2`."""
+
+
+async def _evento_com_queda_depois_do_registro(
+    cliente, tenant_pronto, transporte_falso, monkeypatch, ref, chave, *, tipo, dados, cstat="135"
+) -> dict:
+    from app.api.v2 import documentos
+
+    real = documentos.evento_servico.registrar
+
+    async def registra_e_cai(*args, **kwargs):
+        await real(*args, **kwargs)
+        raise _Queda("queda entre os dois commits")
+
+    async def autoridade(*, url, corpo, timeout_s):
+        codigo = "110111" if tipo == "cancelamento" else "110110"
+        return retorno_evento(chave=chave, tipo=codigo, cstat=cstat, protocolo="135260000000055")
+
+    transporte_falso["impl"] = autoridade
+    monkeypatch.setattr(documentos.evento_servico, "registrar", registra_e_cai)
+    corpo = {"tipo": tipo, "idempotencia": referencia(), "dados": dados}
+    with pytest.raises(_Queda):
+        await cliente.post(
+            f"/v2/nfe/documentos/{ref}/eventos", json=corpo, headers=tenant_pronto["cabecalho"]
+        )
+    monkeypatch.setattr(documentos.evento_servico, "registrar", real)
+    return corpo
+
+
+async def test_queda_entre_registro_local_e_vinculo_recupera_o_registro_orfao(
+    cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch
+):
+    """Codex P1: com o `NfeEvento` local órfão, a reconsulta liga o registro em vez de concluir ausência."""
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    pedido_evento = await _evento_com_queda_depois_do_registro(
+        cliente,
+        tenant_pronto,
+        transporte_falso,
+        monkeypatch,
+        ref,
+        chave,
+        tipo="cancelamento",
+        dados={"justificativa": JUSTIFICATIVA},
+    )
+    await _envelhecer(sessao_db, pedido_evento["idempotencia"])
+    transporte_falso["impl"] = _proibido()
+    cab = tenant_pronto["cabecalho"]
+
+    resolvido = await cliente.post(
+        f"/v2/nfe/documentos/{ref}/eventos/{pedido_evento['idempotencia']}/reconsultar", headers=cab
+    )
+
+    assert resolvido.status_code == 200, resolvido.text
+    assert resolvido.json()["estado"] == "registrado"
+    assert resolvido.json()["prova_evento"]["nProt"] == "135260000000055"
+    assert (await cliente.get(f"/v2/nfe/documentos/{ref}", headers=cab)).json()["estado"] == (
+        "cancelado"
+    )
+    gravados = (
+        await sessao_db.scalars(select(NfeEvento).where(NfeEvento.tipo_evento == "110111"))
+    ).all()
+    assert len(gravados) == 1
+
+
+async def test_carta_ja_registrada_localmente_nao_e_transmitida_de_novo(
+    cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch
+):
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    carta = {"correcao": "Corrigir o endereco de entrega para Rua B, 200"}
+    pedido_evento = await _evento_com_queda_depois_do_registro(
+        cliente, tenant_pronto, transporte_falso, monkeypatch, ref, chave,
+        tipo="carta_correcao", dados=carta,
+    )  # fmt: skip
+    await _envelhecer(sessao_db, pedido_evento["idempotencia"])
+    transporte_falso["impl"] = _proibido()
+    cab = tenant_pronto["cabecalho"]
+    rota = f"/v2/nfe/documentos/{ref}/eventos/{pedido_evento['idempotencia']}/reconsultar"
+
+    assert (await cliente.post(rota, headers=cab)).json()["estado"] == "registrado"
+    repetido = await cliente.post(
+        f"/v2/nfe/documentos/{ref}/eventos", json=pedido_evento, headers=cab
+    )
+    assert repetido.status_code == 200 and repetido.json()["ja_existia"] is True
+
+
+async def test_registro_local_orfao_sem_prova_nunca_vira_nao_registrado(
+    cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch
+):
+    """573 (duplicidade) não traz prova própria: o evento fica incerto, nunca `nao_registrado`."""
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    pedido_evento = await _evento_com_queda_depois_do_registro(
+        cliente, tenant_pronto, transporte_falso, monkeypatch, ref, chave,
+        tipo="cancelamento", dados={"justificativa": JUSTIFICATIVA}, cstat="573",
+    )  # fmt: skip
+    await _envelhecer(sessao_db, pedido_evento["idempotencia"])
+    digest = await _digest(sessao_db, chave)
+    _responder(transporte_falso, situacao(chave, protocolo=prot_nfe(chave, digest)))
+
+    resposta = await cliente.post(
+        f"/v2/nfe/documentos/{ref}/eventos/{pedido_evento['idempotencia']}/reconsultar",
+        headers=tenant_pronto["cabecalho"],
+    )
+
+    assert resposta.json()["estado"] == "situacao_incerta"
+
+
+async def test_registro_local_de_outro_texto_nao_e_tomado_por_este_pedido(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """Órfão com outro texto (outra carta) não conta: a ausência na autoridade ainda conclui `nao_registrado`."""
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    cab = tenant_pronto["cabecalho"]
+
+    async def registra(*, url, corpo, timeout_s):
+        return retorno_evento(chave=chave, tipo="110110", protocolo="135260000000011")
+
+    transporte_falso["impl"] = registra
+    primeira = {
+        "tipo": "carta_correcao",
+        "idempotencia": referencia(),
+        "dados": {"correcao": "Corrigir o endereco de entrega para Rua B, 200"},
+    }
+    await cliente.post(f"/v2/nfe/documentos/{ref}/eventos", json=primeira, headers=cab)
+    # Desfaz o vínculo da primeira: o `NfeEvento` dela fica órfão, com o texto dela.
+    await sessao_db.execute(
+        update(EventoV2)
+        .where(EventoV2.idempotencia == primeira["idempotencia"])
+        .values(nfe_evento_id=None)
+    )
+    await sessao_db.commit()
+
+    async def cai(*, url, corpo, timeout_s):
+        raise TimeoutError("sem resposta")
+
+    transporte_falso["impl"] = cai
+    segunda = {
+        "tipo": "carta_correcao",
+        "idempotencia": referencia(),
+        "dados": {"correcao": "Corrigir o numero do endereco para 300"},
+    }
+    await cliente.post(f"/v2/nfe/documentos/{ref}/eventos", json=segunda, headers=cab)
+    await _envelhecer(sessao_db, segunda["idempotencia"])
+    digest = await _digest(sessao_db, chave)
+    _responder(transporte_falso, situacao(chave, protocolo=prot_nfe(chave, digest)))
+
+    resposta = await cliente.post(
+        f"/v2/nfe/documentos/{ref}/eventos/{segunda['idempotencia']}/reconsultar", headers=cab
+    )
+
+    assert resposta.json()["estado"] == "nao_registrado"
