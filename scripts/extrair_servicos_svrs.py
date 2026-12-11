@@ -256,7 +256,11 @@ def _tabela(
             )
         if not url.startswith("https://"):
             raise ErroExtracao(f"{caption}: serviço {rotulo} fora de https: {url}")
-        pela_url = servico_da_url(url, portal.servicos)
+        try:
+            pela_url = servico_da_url(url, portal.servicos)
+        except ErroExtracao as exc:
+            # Falha fechada: serviço que não está na lista do documento não vira chave nem linha de catálogo.
+            raise ErroExtracao(f"{caption}: {exc}") from exc
         if pela_url != rotulo:
             anomalias.append(
                 {
@@ -414,22 +418,22 @@ def conferir_ou_gravar(
     return 0
 
 
-def argumentos(argv: list[str] | None, *, com_documento: bool) -> argparse.Namespace:
+def argumentos(
+    argv: list[str] | None, *, escolhas: tuple[str, ...] = tuple(sorted(PORTAIS))
+) -> argparse.Namespace:
+    """`--apply`/`--check` e `--documento` (sempre presente; `None` = todos os de `escolhas`)."""
     parser = argparse.ArgumentParser(
         description="Extrai os serviços da página oficial do Portal SVRS (CT-e e MDF-e)."
     )
     grupo = parser.add_mutually_exclusive_group(required=True)
     grupo.add_argument("--apply", action="store_true", help="grava os JSON")
     grupo.add_argument("--check", action="store_true", help="sai 1 se os JSON em disco divergirem")
-    if com_documento:
-        parser.add_argument(
-            "--documento", choices=sorted(PORTAIS), help="só este documento (padrão: todos)"
-        )
+    parser.add_argument("--documento", choices=escolhas, help="só este documento (padrão: todos)")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = argumentos(argv, com_documento=True)
+    args = argumentos(argv)
     alvos = [args.documento] if args.documento else sorted(PORTAIS)
     saidas = [
         conferir_ou_gravar(

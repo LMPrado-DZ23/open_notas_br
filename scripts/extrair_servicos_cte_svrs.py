@@ -72,7 +72,7 @@ def gerar() -> dict[Path, bytes]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = svrs.argumentos(argv, com_documento=False)
+    args = svrs.argumentos(argv, escolhas=("cte",))
     return svrs.conferir_ou_gravar(gerar(), raiz=RAIZ, documento="CT-e", checar=args.check)
 
 

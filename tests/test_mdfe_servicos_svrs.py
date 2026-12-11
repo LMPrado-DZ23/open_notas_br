@@ -129,6 +129,25 @@ def _dois_ambientes(*linhas: str, sigla: str = "SVRS") -> bytes:
     return b"<html><body>" + b"".join(partes) + b"</body></html>"
 
 
+class TestFalhaFechada:
+    def test_servico_desconhecido_na_url_aborta_citando_caption_e_url(self) -> None:
+        estranha = _linha("MDFeConsulta", "3.00", "https://a/ws/MDFeOutro/MDFeOutro.asmx")
+        with pytest.raises(svrs.ErroExtracao) as erro:
+            svrs.extrair_de_bytes(_pagina(QR, estranha), MDFE)
+        mensagem = str(erro.value)
+        assert "SEFAZ Virtual Teste (SVRS) - Produção" in mensagem
+        assert "https://a/ws/MDFeOutro/MDFeOutro.asmx" in mensagem
+
+    def test_argumentos_tem_uma_assinatura_so_e_documento_sempre_existe(self) -> None:
+        import inspect
+
+        assert "com_documento" not in inspect.signature(svrs.argumentos).parameters
+        assert svrs.argumentos(["--check"]).documento is None
+        assert svrs.argumentos(["--check", "--documento", "mdfe"]).documento == "mdfe"
+        with pytest.raises(SystemExit):
+            svrs.argumentos(["--check", "--documento", "mdfe"], escolhas=("cte",))
+
+
 class TestConfiguracaoDoMDFe:
     def test_versao_e_conferida_por_servico(self) -> None:
         errada = _linha("MDFeDistribuicaoDFe", "3.00", "https://a/MDFeDistribuicaoDFe.asmx")
