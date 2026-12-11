@@ -103,7 +103,6 @@ A_RECONSULTAR = frozenset({"processando", "situacao_incerta"})
 #: consta") da consulta não prova que nada vai chegar à autoridade. O teto cobre com folga o envio (30 s
 #: por tentativa, com as novas tentativas do `executar`); passado dele, a emissão morreu sem gravar desfecho.
 EMISSAO_ATIVA_MAXIMA = timedelta(minutes=10)
-NS_EVENTO = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4"
 
 
 class ProvaOut(BaseModel):
@@ -1048,7 +1047,6 @@ async def pedir_evento(
                 texto=texto,
                 cnpj=cnpj,
                 url=url,
-                ns_servico=NS_EVENTO,
                 id_lote=str(int(registro.id.int % 10**15)),
                 certificado=certificado,
                 transporte=transporte,

@@ -40,7 +40,7 @@ from app.contrato_v2 import prova as provas
 from app.contrato_v2.modelos import ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, hash_canonico
 from app.contrato_v2.simulador import SefazSimulada
-from app.core import auditoria
+from app.core import auditoria, servicos_soap
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
@@ -54,7 +54,7 @@ from app.db.models.invoice import FiscalDocument, NfeInutilizacao
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
-from app.nfe import acoes, contingencia, numeracao
+from app.nfe import contingencia, numeracao
 from app.nfe.inutilizacao import MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA, montar_inutilizacao
 from app.nfe.inutilizacao_servico import FaixaJaInutilizada, InutilizacaoRecusada, inutilizar
 from app.nfe.lote import montar_consStatServ
@@ -64,7 +64,6 @@ from app.nfe.validacao import ErroValidacaoNFe
 router = APIRouter(tags=["contrato-v2"])
 
 NS = "http://www.portalfiscal.inf.br/nfe"
-NS_INUTILIZACAO = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeInutilizacao4"
 #: Inutilização com o fato registrado no autorizador: 102 homologada, 256 já inutilizada.
 CSTAT_INUTILIZADA = ("102", "256")
 #: Uso denegado: o autorizador guarda a NF-e e o número está consumido (MOC 7.0 §5.1.6).
@@ -289,7 +288,6 @@ async def inutilizar_faixa(
                 numero_final=pedido.numero_final,
                 justificativa=pedido.justificativa,
                 url=url,
-                ns_servico=NS_INUTILIZACAO,
                 certificado=certificado,
                 transporte=_transporte(pedido.ambiente, transporte_real),
                 tp_amb="2",
@@ -513,8 +511,7 @@ async def status_servico(
             lambda: ClienteSefaz(transporte).chamar(
                 url=url,
                 xml_fiscal=consulta,
-                soap_action=acoes.ACAO_STATUS,
-                soap_versao=acoes.SOAP_VERSAO,
+                servico=servicos_soap.NFE_STATUS,
             ),
             erros_transitorios=(ErroTransporte,),
         )

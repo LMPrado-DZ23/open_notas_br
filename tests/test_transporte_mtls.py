@@ -516,14 +516,14 @@ FAMILIAS += [
     Familia(
         "v2_evento_reconsulta",
         ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
-        acoes.ACAO_CONSULTA_PROTOCOLO,
+        servicos_soap.NFE_CONSULTA_PROTOCOLO,
         _preparar_v2_evento_incerto,
         _chamar_v2_evento_reconsulta,
     ),
     Familia(
         "v2_inutilizacao",
         ServicoSefaz.NFE_INUTILIZACAO,
-        acoes.ACAO_INUTILIZACAO,
+        servicos_soap.NFE_INUTILIZACAO,
         _nada,
         _chamar_v2_inutilizacao,
         codigo_falha="AUTORIZADOR_TIMEOUT",
@@ -531,7 +531,7 @@ FAMILIAS += [
     Familia(
         "v2_status_servico",
         ServicoSefaz.NFE_STATUS,
-        acoes.ACAO_STATUS,
+        servicos_soap.NFE_STATUS,
         _nada,
         _chamar_v2_status,
     ),
@@ -1286,6 +1286,7 @@ _SOAP_DAS_LEITURAS = {
     "nfce_situacao": servicos_soap.NFE_CONSULTA_PROTOCOLO,
     "transportes_consulta": servicos_soap.CTE_CONSULTA,
     "mdfe_nao_encerrados": servicos_soap.MDFE_CONS_NAO_ENC,
+    "v2_status_servico": servicos_soap.NFE_STATUS,
 }
 
 

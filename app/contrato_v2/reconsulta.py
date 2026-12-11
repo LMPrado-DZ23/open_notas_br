@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from lxml import etree
 
 from app.contrato_v2.prova import PARSER_SEGURO, instante
-from app.nfe import acoes
+from app.core import servicos_soap
 from app.nfe.consulta import (
     CSTAT_AUTORIZADA,
     interpretar_retorno,
@@ -115,8 +115,7 @@ async def consultar(
     resposta = await ClienteSefaz(transporte).chamar(
         url=url,
         xml_fiscal=pedido,
-        soap_action=acoes.ACAO_CONSULTA_PROTOCOLO,
-        soap_versao=acoes.SOAP_VERSAO,
+        servico=servicos_soap.NFE_CONSULTA_PROTOCOLO,
     )
     validar_retorno(resposta.xml_fiscal)
     situacao = interpretar_retorno(resposta.xml_fiscal)
