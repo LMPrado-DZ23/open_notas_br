@@ -972,20 +972,88 @@ def _aritmetica_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -
     _conta(registrar, n, "ISSQN", caminho(imposto, "ISSQN"), "vISSQN", ("vBC", "vAliq"), PERCENTUAL)
 
 
+#: NT 2024.001 v1.20 ("CRT=4 (MEI) e Denegação"), que alterou o Anexo I nas regras de CRT abaixo.
+NT_MEI = "NT 2024.001 v1.20"
+#: N12-40: CST de tributação monofásica sobre combustíveis, aceito mesmo com CRT 1 ou 4.
+CST_MONOFASICO = frozenset({"02", "15", "53", "61"})
+#: N12a-80/N12a-81 (782): CSOSN aceitos para o MEI fora de operação com o exterior.
+CSOSN_MEI = {"55": frozenset({"102", "300", "400", "900"}), "65": frozenset({"102", "300"})}
+#: N12a-90/N12a-91 (337): CFOP aceitos para o MEI por CSOSN (NF-e) e na NFC-e.
+CFOP_MEI_102 = frozenset({"5102", "6102"})
+CFOP_MEI_900 = frozenset(
+    {
+        "1202", "1904", "2202", "2904", "5202", "5904", "6202", "6904", "1501", "1503", "1504",
+        "1505", "1506", "1553", "2501", "2503", "2504", "2505", "2506", "2553", "5501", "5502",
+        "5504", "5505", "5551", "5933", "6501", "6502", "6504", "6505", "6551", "6933",
+    }
+)  # fmt: skip
+CFOP_MEI_NFCE = frozenset({"5102"})
+
+
+def _cfop_mei(modelo: str, csosn: str) -> frozenset[str] | None:
+    if modelo == "65":
+        return CFOP_MEI_NFCE
+    return {"102": CFOP_MEI_102, "900": CFOP_MEI_900}.get(csosn)
+
+
 def _crt(ctx: Contexto, registrar: Registrar) -> None:
+    """CRT x CST/CSOSN/CFOP (MOC 7.0 Anexo I com a NT 2024.001 v1.20).
+
+    - N12-40 (590): CST com CRT 1 ou 4, exceto o monofásico de combustíveis (02, 15, 53, 61);
+    - N12a-10 (591): CSOSN com CRT diferente de 1 e 4 (CRT 2 e 3 informam CST);
+    - N12a-80/81 (782) e N12a-90/91 (337): MEI (CRT 4) com `idDest` diferente de 3 só usa os CSOSN e os
+      CFOP da regra.
+
+    Fora daqui, porque a fonte não sustenta recusa local: o sublimite do CRT 2 (812, a critério da UF, NT
+    2015.002) e o CRT divergente do cadastro da SEFAZ (7I03-10, 481).
+    """
+    simples = ctx.crt in {"1", "4"}
+    mei_nacional = ctx.crt == "4" and ctx.ide.get("idDest") != "3"
     for n, det in enumerate(ctx.det, start=1):
         _, icms = _icms(det)
         if icms is None:
             continue
-        tem_cst = "CST" in icms
-        if (ctx.crt == "1" and tem_cst) or (ctx.crt == "3" and not tem_cst):
+        cst = _texto(icms.get("CST")) or None
+        csosn = _texto(icms.get("CSOSN")) or None
+        if simples and cst is not None and cst not in CST_MONOFASICO:
             _regra(
                 registrar,
-                f"{MOC}, N12 (590/591): CRT 1 informa CSOSN; CRT 3 informa CST",
+                f"{MOC}, N12-40 (590/591; {NT_MEI}): CRT 1 ou 4 informa CSOSN",
                 item=n,
                 tag="ICMS",
-                recebido="CST" if tem_cst else "CSOSN",
-                esperado="CSOSN" if ctx.crt == "1" else "CST",
+                recebido="CST",
+                esperado="CSOSN",
+            )
+        if not simples and csosn is not None:
+            _regra(
+                registrar,
+                f"{MOC}, N12a-10 (590/591; {NT_MEI}): CRT {ctx.crt} informa CST",
+                item=n,
+                tag="ICMS",
+                recebido="CSOSN",
+                esperado="CST",
+            )
+        if not mei_nacional or csosn is None:
+            continue
+        if csosn not in CSOSN_MEI[ctx.modelo]:
+            _regra(
+                registrar,
+                f"{MOC}, N12a-80/81 (782; {NT_MEI}): CSOSN inválido para emitente MEI",
+                item=n,
+                tag="CSOSN",
+                recebido=csosn,
+                esperado=sorted(CSOSN_MEI[ctx.modelo]),
+            )
+            continue
+        permitidos = _cfop_mei(ctx.modelo, csosn)
+        if permitidos is not None and _cfop(det) not in permitidos:
+            _regra(
+                registrar,
+                f"{MOC}, N12a-90/91 (337; {NT_MEI}): CFOP inválido para emitente MEI",
+                item=n,
+                tag="CFOP",
+                recebido=_cfop(det),
+                esperado=sorted(permitidos),
             )
 
 

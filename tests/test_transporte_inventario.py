@@ -8,13 +8,17 @@ rota a sobrescrevia com dublê. Este módulo não depende de dublê — enumera 
 2. alguma dependência de transporte, chamada de verdade para um tenant sem certificado, **não** recusa com
    `CERTIFICADO_AUSENTE` (isto é, voltou a devolver transporte sem certificado);
 3. algum `TransporteHTTP(...)` em `app/` é construído sem `ssl_context=`;
-4. alguma chamada ao autorizador (`.chamar(..., xml_fiscal=...)`) em `app/` sai sem `soap_action=`.
+4. alguma chamada ao autorizador (`.chamar(..., xml_fiscal=...)`) em `app/` sai sem `servico=` (a entrada do
+   registro `app.core.servicos_soap`) ou com parâmetro de envelope solto (`ns_servico`, `elemento_dados`...);
+5. algum namespace de WSDL ou nome de elemento de dados aparece como literal fora do registro;
+6. algum serviço do registro fica sem fonte declarada (ou, não sendo oficial, sem pendência).
 """
 
 from __future__ import annotations
 
 import ast
 import inspect
+import re
 import typing
 from pathlib import Path
 from types import SimpleNamespace
@@ -195,9 +199,12 @@ def test_transporte_http_so_e_construido_com_ssl_context() -> None:
     assert set(construcoes) == CONSTRUTORES_PERMITIDOS, construcoes
 
 
-def test_toda_chamada_ao_autorizador_leva_a_action_do_servico() -> None:
+def test_toda_chamada_ao_autorizador_leva_a_entrada_do_registro() -> None:
+    """`.chamar(..., xml_fiscal=...)` em `app/` informa `servico=` — a entrada de `app.core.servicos_soap`, de onde
+    saem envelope, action, versão SOAP e formato do retorno — e nenhum dos parâmetros soltos de antes."""
     chamadas = 0
-    sem_acao: list[str] = []
+    sem_servico: list[str] = []
+    soltos: list[str] = []
     for relativo, arvore in _arvores():
         for no in ast.walk(arvore):
             if (
@@ -207,11 +214,14 @@ def test_toda_chamada_ao_autorizador_leva_a_action_do_servico() -> None:
                 and "xml_fiscal" in _palavras(no)
             ):
                 chamadas += 1
-                if not {"soap_action", "soap_versao"} <= _palavras(no):
-                    sem_acao.append(f"{relativo}:{no.lineno}")
-    assert not sem_acao, f"chamada ao autorizador sem soap_action/soap_versao: {sem_acao}"
+                if "servico" not in _palavras(no):
+                    sem_servico.append(f"{relativo}:{no.lineno}")
+                if _palavras(no) & PARAMETROS_SOLTOS:
+                    soltos.append(f"{relativo}:{no.lineno}")
+    assert not sem_servico, f"chamada ao autorizador sem servico= do registro: {sem_servico}"
+    assert not soltos, f"chamada ao autorizador com envelope fora do registro: {soltos}"
     # Piso: se o detector parar de achar as chamadas (refatoração), o teste não pode passar vazio.
-    assert chamadas >= 21
+    assert chamadas >= 22
 
 
 def test_nenhum_envio_direto_ao_autorizador_sem_action() -> None:
@@ -242,9 +252,9 @@ def test_nenhum_envio_direto_ao_autorizador_sem_action() -> None:
     assert not sem_acao, f"enviar_ao_servico sem soap_action/soap_versao: {sem_acao}"
 
 
-def test_as_tres_recepcoes_compactadas_levam_a_action_do_servico() -> None:
-    """CT-e 57, CT-e OS 67 e MDF-e 58 não passam pelo `chamar`: vão por `recepcao_compactada.enviar`, que envia
-    por `enviar_ao_servico`. Cada chamada precisa informar a action e a versão do módulo do serviço."""
+def test_as_tres_recepcoes_compactadas_levam_a_entrada_do_registro() -> None:
+    """CT-e 57, CT-e OS 67 e MDF-e 58 vão por `recepcao_compactada.enviar`, que envelopa pelo registro: cada chamada
+    informa a entrada do módulo do serviço (`servico=SERVICO`), nunca namespace, elemento ou action soltos."""
     chamadores: dict[str, set[str]] = {}
     for relativo, arvore in _arvores():
         for no in ast.walk(arvore):
@@ -262,4 +272,110 @@ def test_as_tres_recepcoes_compactadas_levam_a_action_do_servico() -> None:
         "mdfe/transmissao.py",
     }
     for relativo, palavras in chamadores.items():
-        assert {"soap_action", "soap_versao"} <= palavras, relativo
+        assert "servico" in palavras, relativo
+        assert not palavras & PARAMETROS_SOLTOS, relativo
+
+
+# --------------------------------------------------------------------------------------------------
+# Envelope: só o registro escreve namespace de WSDL, elemento de dados e action
+# --------------------------------------------------------------------------------------------------
+#: Parâmetros com que o envelope era montado antes do registro (`ns_servico=None` mandava o elemento de dados para o
+#: namespace fiscal; `elemento_dados="envEvento"` trocava o `nfeDadosMsg` dos eventos).
+PARAMETROS_SOLTOS = {
+    "ns_servico",
+    "elemento_dados",
+    "elemento_servico",
+    "soap_action",
+    "soap_versao",
+}
+#: Funções que montam ou enviam envelope de autorizador.
+_ENVELOPADORES = {"chamar", "envelopar", "desenvelopar"}
+_LITERAL_DE_ENVELOPE = re.compile(
+    r"^(http://www\.portalfiscal\.inf\.br/(nfe|cte|mdfe)/wsdl/.*|(nfe|cte|mdfe)(DadosMsg|DadosMsgZip|ResultMsg))$"
+)
+_FORA_DO_ESCOPO = ("nfse/",)  # NFS-e (REST e ABRASF) tem envelope próprio, fora deste registro.
+
+
+def _arvores_do_autorizador():
+    for relativo, arvore in _arvores():
+        if relativo == "core/servicos_soap.py" or relativo.startswith(_FORA_DO_ESCOPO):
+            continue
+        yield relativo, arvore
+
+
+def test_nenhum_parametro_solto_de_envelope_em_app() -> None:
+    achados: list[str] = []
+    for relativo, arvore in _arvores_do_autorizador():
+        for no in ast.walk(arvore):
+            if not isinstance(no, ast.Call):
+                continue
+            nome = getattr(no.func, "id", None) or getattr(no.func, "attr", None)
+            if nome in _ENVELOPADORES and _palavras(no) & PARAMETROS_SOLTOS:
+                achados.append(f"{relativo}:{no.lineno}")
+            if nome in {"chamar", "envelopar", "desenvelopar"} and any(
+                isinstance(palavra.value, ast.Constant) and palavra.value.value is None
+                for palavra in no.keywords
+                if palavra.arg == "servico"
+            ):
+                achados.append(f"{relativo}:{no.lineno} (servico=None)")
+    assert not achados, f"envelope montado fora do registro: {achados}"
+
+
+def test_nenhum_literal_de_envelope_fora_do_registro() -> None:
+    """Namespace de WSDL e nome de elemento de dados/retorno só existem em `app/core/servicos_soap.py`."""
+    achados: set[tuple[str, str]] = set()
+    for relativo, arvore in _arvores_do_autorizador():
+        for no in ast.walk(arvore):
+            if (
+                isinstance(no, ast.Constant)
+                and isinstance(no.value, str)
+                and _LITERAL_DE_ENVELOPE.match(no.value)
+            ):
+                achados.add((relativo, no.value))
+    assert achados == set(), f"literal de envelope fora do registro: {achados}"
+
+
+def test_servico_dos_modulos_vem_do_registro() -> None:
+    """`SERVICO = ...` nos módulos de documento aponta para uma entrada do registro, nunca para um valor montado."""
+    from app.core import servicos_soap
+
+    nomes = {nome for nome, valor in vars(servicos_soap).items() if valor in servicos_soap.SERVICOS}
+    usados: set[str] = set()
+    errados: list[str] = []
+    for relativo, arvore in _arvores_do_autorizador():
+        for no in ast.walk(arvore):
+            if (
+                isinstance(no, ast.Attribute)
+                and isinstance(no.value, ast.Name)
+                and no.value.id == "servicos_soap"
+                and no.attr.isupper()
+            ):
+                usados.add(no.attr)
+            if (
+                isinstance(no, ast.Assign)
+                and any(isinstance(alvo, ast.Name) and alvo.id == "SERVICO" for alvo in no.targets)
+                and not (
+                    isinstance(no.value, ast.Attribute)
+                    and isinstance(no.value.value, ast.Name)
+                    and no.value.value.id == "servicos_soap"
+                    and no.value.attr in nomes
+                )
+            ):
+                errados.append(f"{relativo}:{no.lineno}")
+    assert not errados, f"SERVICO fora do registro: {errados}"
+    assert usados <= nomes, usados - nomes
+    # Nenhuma entrada órfã: todo serviço registrado é chamado por algum módulo de `app/`.
+    assert nomes <= usados, f"entrada do registro sem chamador: {nomes - usados}"
+
+
+def test_todo_servico_do_registro_tem_fonte_declarada() -> None:
+    from app.core.servicos_soap import SERVICOS, Procedencia
+
+    sem_fonte: list[str] = []
+    for servico in SERVICOS:
+        for fonte in (*servico.fontes, *(variacao.fonte for variacao in servico.variacoes)):
+            if not fonte.referencia.strip() or fonte.procedencia not in set(Procedencia):
+                sem_fonte.append(servico.nome)
+            if fonte.procedencia is not Procedencia.OFICIAL and not fonte.pendencia:
+                sem_fonte.append(f"{servico.nome} (sem pendência)")
+    assert not sem_fonte, sem_fonte

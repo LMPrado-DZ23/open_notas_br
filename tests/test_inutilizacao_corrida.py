@@ -84,7 +84,6 @@ async def test_duas_inutilizacoes_simultaneas(tenant_inut, monkeypatch) -> None:
                 tenant_id=tenant_inut.id,
                 cnpj="11222333000181",
                 url="https://exemplo.invalido/ws",
-                ns_servico=None,
                 certificado=object(),
                 transporte=object(),
                 **PARAMS,

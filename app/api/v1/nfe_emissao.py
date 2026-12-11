@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
-from app.core import auditoria
+from app.core import auditoria, servicos_soap
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import (
@@ -41,7 +41,6 @@ from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
-from app.nfe import acoes
 from app.nfe import servico as emissao
 from app.nfe.pedido import PedidoNfeIn
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
@@ -416,8 +415,7 @@ async def status_nfe(
                 lambda: ClienteSefaz(transporte).chamar(
                     url=url,
                     xml_fiscal=consulta,
-                    soap_action=acoes.ACAO_STATUS,
-                    soap_versao=acoes.SOAP_VERSAO,
+                    servico=servicos_soap.NFE_STATUS,
                 )
             ),
             erros_transitorios=(ErroTransporte, RetentativasEsgotadas),

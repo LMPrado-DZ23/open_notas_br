@@ -216,6 +216,33 @@ async def ver_webhook(tenant: Tenant = Depends(tenant_atual)) -> WebhookConfigOu
     )
 
 
+class RotacaoConfirmadaOut(BaseModel):
+    confirmada: bool
+    aviso: str
+
+
+@router.post(
+    "/me/webhook/confirmar-rotacao",
+    response_model=RotacaoConfirmadaOut,
+    summary="Confirma que o receptor já usa o segredo novo: o anterior deixa de valer (ONB-060)",
+)
+async def confirmar_rotacao_webhook(
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> RotacaoConfirmadaOut:
+    """Encerra antes das 72 h a janela em que o segredo anterior ainda assina as entregas."""
+    confirmada = webhook_service.confirmar_rotacao(tenant)
+    await db.commit()
+    return RotacaoConfirmadaOut(
+        confirmada=confirmada,
+        aviso=(
+            "segredo anterior descartado: só o atual assina as entregas"
+            if confirmada
+            else "não havia rotação em andamento"
+        ),
+    )
+
+
 @router.get(
     "/me/webhook/entregas",
     response_model=list[EntregaOut],

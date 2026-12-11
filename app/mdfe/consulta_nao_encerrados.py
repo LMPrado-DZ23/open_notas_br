@@ -26,23 +26,17 @@ from typing import Literal
 
 from lxml import etree
 
+from app.core import servicos_soap
 from app.core.schemas import raiz_schemas
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
 
 NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
-#: MOC MDF-e 3.00b §4.4: "Nome Serviço: MDFeConsNaoEnc", "Método: mdfeConsNaoEnc". O namespace do WSDL e a
-#: `action` seguem a forma `.../mdfe/wsdl/<Serviço>/<método>` dos demais serviços do MDF-e (status medido com
-#: chamada real, `app.mdfe.consulta`); o WSDL deste serviço não foi lido (exige certificado de cliente).
-NS_SERVICO = "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeConsNaoEnc"
-METODO = "mdfeConsNaoEnc"
-ACAO = f"{NS_SERVICO}/{METODO}"
-#: MOC §3.2.2: "A chamada dos diferentes Web Services do Projeto MDFe é realizada com o envio de uma mensagem
-#: através do campo mdfeDadosMsg"; mensagens "no padrão SOAP versão 1.2".
-ELEMENTO_DADOS = "mdfeDadosMsg"
-SOAP_VERSAO = "1.2"
+#: Envelope, action e retorno do serviço: entrada do registro único (`app.core.servicos_soap`), com a fonte de
+#: cada parte — serviço e método do MOC 3.00b §4.4; namespace e action "não confirmado" (WSDL não lido).
+SERVICO = servicos_soap.MDFE_CONS_NAO_ENC
 VERSAO = "3.00"
 #: Valor fixo de `xServ` no XSD (`fixed="CONSULTAR NÃO ENCERRADOS"`), com o til.
-SERVICO = "CONSULTAR NÃO ENCERRADOS"
+X_SERV = "CONSULTAR NÃO ENCERRADOS"
 CSTAT_LOCALIZADOS = "111"
 CSTAT_NENHUM = "112"
 SCHEMA_PEDIDO = "consMDFeNaoEnc_v3.00.xsd"
@@ -99,7 +93,7 @@ def montar_cons_nao_enc(*, cnpj: str, ambiente: str = "2") -> bytes:
         raise ErroConsultaNaoEncerrados(f"ambiente precisa ser '1' ou '2': {ambiente!r}")
     raiz = etree.Element(f"{{{NS_MDFE}}}consMDFeNaoEnc", nsmap={None: NS_MDFE}, versao=VERSAO)
     etree.SubElement(raiz, f"{{{NS_MDFE}}}tpAmb").text = ambiente
-    etree.SubElement(raiz, f"{{{NS_MDFE}}}xServ").text = SERVICO
+    etree.SubElement(raiz, f"{{{NS_MDFE}}}xServ").text = X_SERV
     etree.SubElement(raiz, f"{{{NS_MDFE}}}CNPJ").text = cnpj
     xml = b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz, encoding="utf-8")
     validar(xml, arquivo=SCHEMA_PEDIDO)
@@ -113,10 +107,7 @@ async def consultar(
     return await sefaz.chamar(
         url=url,
         xml_fiscal=montar_cons_nao_enc(cnpj=cnpj, ambiente=ambiente),
-        ns_servico=NS_SERVICO,
-        soap_versao=SOAP_VERSAO,
-        soap_action=ACAO,
-        elemento_dados=ELEMENTO_DADOS,
+        servico=SERVICO,
     )
 
 
@@ -163,12 +154,10 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoNaoEncerrados
 
 
 __all__ = [
-    "ACAO",
     "CSTAT_LOCALIZADOS",
     "CSTAT_NENHUM",
-    "ELEMENTO_DADOS",
-    "NS_SERVICO",
-    "SOAP_VERSAO",
+    "SERVICO",
+    "X_SERV",
     "ErroConsultaNaoEncerrados",
     "MDFeNaoEncerrado",
     "ResultadoNaoEncerrados",

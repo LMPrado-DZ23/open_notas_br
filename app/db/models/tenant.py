@@ -58,6 +58,8 @@ class Tenant(Base, MixinId, MixinTimestamps):
     api_key_rotacionada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Quando a chave atual deixa de valer por tempo (`NULL` = sem prazo).
     api_key_expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Modelos do contrato v2 com produção habilitada pelo operador (ONB-070/074). `None` = nenhum.
+    producao_modelos: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
     #: Escopos da chave (`leitura`, `emissao`). `None` = sem restrição: compatibilidade com chaves
     #: emitidas antes deste campo existir — ausência de escopo não pode virar ausência de acesso.
     api_key_escopos: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
@@ -68,6 +70,10 @@ class Tenant(Base, MixinId, MixinTimestamps):
     # Endpoint e segredo de webhook de saída. O segredo é selado (AES-256-GCM).
     webhook_url: Mapped[str | None] = mapped_column(String(500))
     webhook_secret_selado: Mapped[bytes | None] = mapped_column(LargeBinary)
+    #: Rotação com janela (ONB-060): o segredo anterior, selado, vale junto com o atual por 72 h a partir de
+    #: `webhook_secret_rotacionado_em`, ou até o tenant confirmar a troca.
+    webhook_secret_anterior_selado: Mapped[bytes | None] = mapped_column(LargeBinary)
+    webhook_secret_rotacionado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     configuracoes: Mapped[list[TenantFiscalConfig]] = relationship(
         back_populates="tenant", cascade="all, delete-orphan", lazy="selectin"

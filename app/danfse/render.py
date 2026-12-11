@@ -25,6 +25,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
+from app.danfe.deterministico import novo_canvas
 from app.danfse.model import DanfseData
 
 LARGURA, ALTURA = A4
@@ -146,7 +147,7 @@ def _formatar_chave(chave: str) -> str:
 def gerar_danfse(dados: DanfseData) -> bytes:
     """Gera o PDF do DANFSe e devolve os bytes."""
     buffer = BytesIO()
-    pdf = canvas.Canvas(buffer, pagesize=A4)
+    pdf = novo_canvas(buffer, pagesize=A4)
     pdf.setTitle(f"DANFSe {dados.chave_acesso or dados.numero}")
     pdf.setAuthor(dados.prestador.nome or "open_notas_br")
     pdf.setSubject("DANFSe v2.0")

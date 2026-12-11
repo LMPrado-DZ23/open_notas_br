@@ -20,10 +20,10 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import servicos_soap
 from app.core.fiscal import dh_emi
 from app.core.idempotencia import travar
 from app.db.models.invoice import NfeManifestacao
-from app.nfe import acoes
 from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
 from app.nfe.manifestacao import (
     DESCRICOES,
@@ -33,10 +33,7 @@ from app.nfe.manifestacao import (
     montar_env_evento,
     montar_evento,
 )
-from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
-from app.nfe.validacao import ErroValidacaoNFe
-
-NS_EVENTO = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4"
+from app.nfe.transporte import ClienteSefaz, TransporteSOAP
 
 
 class ManifestacaoRecusada(Exception):
@@ -109,17 +106,11 @@ async def manifestar(
     resposta = await ClienteSefaz(transporte).chamar(
         url=url,
         xml_fiscal=assinado,
-        ns_servico=NS_EVENTO,
-        elemento_dados="envEvento",
-        soap_action=acoes.ACAO_RECEPCAO_EVENTO,
-        soap_versao=acoes.SOAP_VERSAO,
+        servico=servicos_soap.NFE_RECEPCAO_EVENTO,
     )
-    try:
-        retorno = interpretar_retorno(resposta.elemento)
-    except ErroValidacaoNFe as exc:
-        # O autorizador respondeu fora do leiaute (raiz errada): como Body ausente no `ClienteSefaz`,
-        # é resposta inesperada — falha de transporte retentável, não erro interno. Nada foi gravado.
-        raise ErroTransporte(f"retorno fora do leiaute: {exc}") from exc
+    # Raiz errada não chega aqui: o `ClienteSefaz` só entrega o `retEnvEvento` do serviço e recusa o resto como
+    # `ErroTransporte` (resposta inesperada, retentável) antes de qualquer gravação.
+    retorno = interpretar_retorno(resposta.elemento)
     desfecho = next((item for item in retorno.eventos if item.get("tipo_evento") == tipo), None)
     cstat = (desfecho or {}).get("cstat") or retorno.cstat_lote
     motivo = (desfecho or {}).get("motivo") or retorno.motivo_lote
@@ -169,7 +160,6 @@ async def manifestacoes_da_chave(
 __all__ = [
     "CSTAT_JA_REGISTRADO",
     "CSTAT_SUCESSO",
-    "NS_EVENTO",
     "ManifestacaoRecusada",
     "ResultadoManifestacaoRegistrada",
     "manifestacoes_da_chave",

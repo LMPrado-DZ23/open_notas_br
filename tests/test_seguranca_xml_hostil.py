@@ -23,6 +23,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from app.core import servicos_soap
 from app.nfe.soap import ErroSOAP, desenvelopar, extrair_falha
 from app.nfe.transporte import ClienteSefaz, ErroTransporte
 
@@ -115,7 +116,7 @@ class TestEnvelope:
     def test_desenvelopar_recusa_dtd_antes_de_ler(self, arquivo_local, caso) -> None:
         resposta = _respostas("5" * 44, arquivo_local)[caso]
         with pytest.raises(ErroSOAP, match="DOCTYPE"):
-            desenvelopar(resposta)
+            desenvelopar(resposta, servicos_soap.NFE_CONSULTA_PROTOCOLO)
 
     @pytest.mark.parametrize("caso", ["dtd_interno", "entidade_externa", "bomba"])
     def test_fault_com_dtd_nao_e_lido_como_fault(self, arquivo_local, caso) -> None:
@@ -129,7 +130,9 @@ class TestEnvelope:
     def test_entidade_sem_dtd_nao_e_resolvida(self) -> None:
         """Referência a entidade não declarada é XML inválido, não texto vazio aceito."""
         with pytest.raises(ErroSOAP, match="não é XML"):
-            desenvelopar(f"{ENVELOPE}<r>&x;</r>{FIM}".encode())
+            desenvelopar(
+                f"{ENVELOPE}<r>&x;</r>{FIM}".encode(), servicos_soap.NFE_CONSULTA_PROTOCOLO
+            )
 
     async def test_cliente_sefaz_trata_dtd_como_resposta_inesperada(self, arquivo_local) -> None:
         duble = _DubleHostil(arquivo_local)
@@ -139,10 +142,14 @@ class TestEnvelope:
             await ClienteSefaz(duble).chamar(
                 url="https://autorizador.invalido/ws",
                 xml_fiscal=f'<consSitNFe xmlns="{NS_NFE}"><chNFe>{"5" * 44}</chNFe></consSitNFe>'.encode(),
+                servico=servicos_soap.NFE_CONSULTA_PROTOCOLO,
             )
 
     def test_envelope_legitimo_continua_lido(self) -> None:
-        elemento = desenvelopar((ENVELOPE + _ret_cons_sit("5" * 44, "100") + FIM).encode())
+        elemento = desenvelopar(
+            (ENVELOPE + _ret_cons_sit("5" * 44, "100") + FIM).encode(),
+            servicos_soap.NFE_CONSULTA_PROTOCOLO,
+        )
         assert elemento.findtext(f"{{{NS_NFE}}}cStat") == "100"
 
 

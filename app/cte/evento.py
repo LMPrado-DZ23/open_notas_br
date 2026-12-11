@@ -22,14 +22,13 @@ from datetime import datetime, timedelta, timezone
 
 from lxml import etree
 
+from app.core import servicos_soap
 from app.core.schemas import raiz_schemas
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
 
 NS_CTE = "http://www.portalfiscal.inf.br/cte"
-NS_SERVICO = "http://www.portalfiscal.inf.br/cte/wsdl/CTeRecepcaoEventoV4"
-ACAO = f"{NS_SERVICO}/cteRecepcaoEvento"
-ELEMENTO_DADOS = "cteDadosMsg"
-SOAP_VERSAO = "1.2"
+#: Envelope, action e retorno do serviço: entrada do registro único (`app.core.servicos_soap`).
+SERVICO = servicos_soap.CTE_RECEPCAO_EVENTO
 VERSAO = "4.00"
 
 TIPO_CANCELAMENTO = "110111"
@@ -220,20 +219,14 @@ async def enviar_evento(sefaz: ClienteSefaz, *, url: str, evento_assinado: bytes
     return await sefaz.chamar(
         url=url,
         xml_fiscal=evento_assinado,
-        ns_servico=NS_SERVICO,
-        soap_versao=SOAP_VERSAO,
-        soap_action=ACAO,
-        elemento_dados=ELEMENTO_DADOS,
+        servico=SERVICO,
     )
 
 
 __all__ = [
-    "ACAO",
     "DESC_CANCELAMENTO",
     "DESC_CCE",
-    "ELEMENTO_DADOS",
-    "NS_SERVICO",
-    "SOAP_VERSAO",
+    "SERVICO",
     "TIPO_CANCELAMENTO",
     "TIPO_CARTA_CORRECAO",
     "X_COND_USO",

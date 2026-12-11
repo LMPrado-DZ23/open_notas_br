@@ -733,9 +733,10 @@ class TestRotas:
 
 def test_constantes_do_servico_conferem_com_a_nt() -> None:
     """NT MDF-e 2015.002 §2.1.2 (namespace, mdfeDadosMsg, SOAP 1.2) e §3 (método mdfeDistDFeInteresse)."""
-    assert dfe.NS_SERVICO == "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeDistribuicaoDFe"
-    assert f"{dfe.NS_SERVICO}/mdfeDistDFeInteresse" == dfe.ACAO
-    assert (dfe.ELEMENTO_DADOS, dfe.SOAP_VERSAO) == ("mdfeDadosMsg", "1.2")
+    assert dfe.SERVICO.ns_servico == "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeDistribuicaoDFe"
+    assert f"{dfe.SERVICO.ns_servico}/mdfeDistDFeInteresse" == dfe.SERVICO.acao
+    assert (dfe.SERVICO.elemento_dados, dfe.SERVICO.soap_versao) == ("mdfeDadosMsg", "1.2")
+    assert dfe.SERVICO.elemento_operacao is None, "NT §2.1.2: mdfeDadosMsg direto no Body"
 
 
 def test_relogio_da_rota_tem_fuso() -> None:

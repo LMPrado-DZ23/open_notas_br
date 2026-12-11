@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
 from app.certificates import service as certificados
 from app.core import auditoria
+from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.metrics import registro as metricas
@@ -96,7 +97,7 @@ async def _url_evento(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) ->
         select(WebserviceSefaz.url).where(
             WebserviceSefaz.modelo == MODELO_NFE,
             WebserviceSefaz.uf == uf,
-            WebserviceSefaz.ambiente == ("1" if ambiente == AmbienteFiscal.PRODUCAO else "2"),
+            WebserviceSefaz.ambiente == tp_amb(ambiente),
             WebserviceSefaz.servico == ServicoSefaz.NFE_RECEPCAO_EVENTO,
         )
     )
@@ -177,7 +178,6 @@ async def _registrar(
             texto=texto,
             cnpj=cnpj,
             url=url,
-            ns_servico="http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4",
             id_lote=str(int(uuid.uuid4().int % 10**15)),
             certificado=certificado,
             transporte=transporte,

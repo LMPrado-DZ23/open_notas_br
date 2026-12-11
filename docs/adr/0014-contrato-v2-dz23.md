@@ -29,7 +29,7 @@ sem regra de tentativa nova.
 
 Sem homologação real (credenciamento e certificado do emitente). Grupos ST, FCP, DIFAL, IPI, IBS/CBS, frete
 rateado, contingência, inutilização, PDF e recebidos pelo `/v2` ficam para as próximas entregas
-(`docs/RELATORIO-CONTRATO-V2.md`).
+(`docs/integrations/dz23.md`).
 
 ## Evidência
 

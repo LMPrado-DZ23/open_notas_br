@@ -10,7 +10,7 @@ O que a rota decide, e por quê:
   oficial da SVRS; sem linha, 501 com o que falta;
 - **o transporte é o do tenant** (`TransporteDoTenant`, ponto único do mTLS com o A1 do cofre), pedido por
   `obter_transporte` depois da autenticação; a `action` e a versão SOAP saem do módulo do serviço em cada
-  chamada (`ClienteSefaz.chamar(soap_action=, soap_versao=)`). Os testes substituem a dependência;
+  chamada (`ClienteSefaz.chamar(servico=)`, entrada do registro `app.core.servicos_soap`). Os testes substituem a dependência;
 - **rejeição do autorizador não é erro HTTP**: volta 200 com `situacao = rejeitado`, `cStat` e motivo, como a
   consulta de status. Timeout, SOAP Fault e resposta ilegível são 504.
 

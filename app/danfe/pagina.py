@@ -21,6 +21,8 @@ from reportlab.lib.utils import simpleSplit
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
+from app.danfe.deterministico import novo_canvas
+
 ESCURO = colors.HexColor("#111111")
 CINZA = colors.HexColor("#e6e6e6")
 LINHA = colors.HexColor("#888888")
@@ -160,7 +162,7 @@ class Folhas:
 
 def duas_passadas(desenhar: Callable[[canvas.Canvas, int], int]) -> bytes:
     """Desenha uma vez para contar as folhas e outra com o total conhecido."""
-    total = desenhar(canvas.Canvas(BytesIO(), pagesize=landscape(A4)), 1)
+    total = desenhar(novo_canvas(BytesIO(), pagesize=landscape(A4)), 1)
     buffer = BytesIO()
-    desenhar(canvas.Canvas(buffer, pagesize=landscape(A4)), total)
+    desenhar(novo_canvas(buffer, pagesize=landscape(A4)), total)
     return buffer.getvalue()

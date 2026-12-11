@@ -25,14 +25,12 @@ deverá utilizar XML sem compactação").
 
 from __future__ import annotations
 
-from app.core import recepcao_compactada
+from app.core import recepcao_compactada, servicos_soap
 from app.nfe.transporte import RespostaSefaz, TransporteSOAP
 
 NS_CTE = "http://www.portalfiscal.inf.br/cte"
-NS_SERVICO = "http://www.portalfiscal.inf.br/cte/wsdl/CTeRecepcaoSincV4"
-ACAO = f"{NS_SERVICO}/cteRecepcao"
-ELEMENTO_DADOS = "cteDadosMsg"
-SOAP_VERSAO = recepcao_compactada.SOAP_VERSAO
+#: Envelope, action e retorno do serviço: entrada do registro único (`app.core.servicos_soap`).
+SERVICO = servicos_soap.CTE_RECEPCAO_SINC
 
 
 async def enviar(
@@ -47,10 +45,7 @@ async def enviar(
         transporte,
         url=url,
         xml_assinado=cte_assinado,
-        ns_servico=NS_SERVICO,
-        soap_versao=SOAP_VERSAO,
-        soap_action=ACAO,
-        elemento_dados=ELEMENTO_DADOS,
+        servico=SERVICO,
         rotulo="CT-e",
         timeout_s=timeout_s,
     )

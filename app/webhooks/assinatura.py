@@ -4,6 +4,10 @@ Formato do cabeçalho, no estilo consagrado por outros provedores:
 
     X-Notasbr-Signature: t=1732636800,v1=<hmac_hex>
 
+Na rotação do segredo (janela de 72 h, ONB-060) o cabeçalho leva uma assinatura por segredo válido —
+``t=<epoch>,v1=<hmac com o anterior>,v1=<hmac com o atual>`` — e o receptor aceita qualquer uma. O atual vem
+por último: um leitor que guarda só o último `v1` continua funcionando com o segredo novo.
+
 O que é assinado é ``"{t}.{corpo}"`` — o timestamp entra na mensagem assinada. Sem
 isso, um corpo válido capturado pode ser reenviado para sempre: a assinatura
 continuaria correta. O receptor precisa rejeitar ``t`` fora da tolerância (padrão
@@ -36,7 +40,7 @@ def assinar(segredo: bytes, corpo: bytes, *, timestamp: int) -> str:
 
 
 def cabecalhos(
-    segredo: bytes,
+    segredo: bytes | tuple[bytes, ...],
     corpo: bytes,
     *,
     evento: str,
@@ -45,8 +49,10 @@ def cabecalhos(
 ) -> dict[str, str]:
     """Cabeçalhos completos da requisição de webhook."""
     momento = int(time.time()) if timestamp is None else timestamp
+    segredos = (segredo,) if isinstance(segredo, bytes) else segredo
+    assinaturas = ",".join(f"v1={assinar(s, corpo, timestamp=momento)}" for s in segredos)
     return {
-        CABECALHO_ASSINATURA: f"t={momento},v1={assinar(segredo, corpo, timestamp=momento)}",
+        CABECALHO_ASSINATURA: f"t={momento},{assinaturas}",
         CABECALHO_EVENTO: evento,
         CABECALHO_ID: entrega_id,
         "Content-Type": "application/json",
@@ -54,17 +60,20 @@ def cabecalhos(
     }
 
 
-def _extrair(cabecalho: str) -> tuple[int, str]:
+def _extrair(cabecalho: str) -> tuple[int, list[str]]:
     partes: dict[str, str] = {}
+    assinaturas: list[str] = []
     for item in cabecalho.split(","):
         if "=" not in item:
             continue
         chave, valor = item.split("=", 1)
         partes[chave.strip()] = valor.strip()
-    if "t" not in partes or "v1" not in partes:
+        if chave.strip() == "v1":
+            assinaturas.append(valor.strip())
+    if "t" not in partes or not assinaturas:
         raise AssinaturaInvalida("cabeçalho de assinatura sem t ou v1")
     try:
-        return int(partes["t"]), partes["v1"]
+        return int(partes["t"]), assinaturas
     except ValueError as exc:
         raise AssinaturaInvalida("timestamp da assinatura não é inteiro") from exc
 
@@ -83,7 +92,7 @@ def verificar(
     o prefixo correto pelo tempo de resposta e permite forjar assinatura byte a
     byte.
     """
-    momento, recebida = _extrair(cabecalho)
+    momento, recebidas = _extrair(cabecalho)
     atual = int(time.time()) if agora is None else agora
     if abs(atual - momento) > tolerancia:
         raise AssinaturaInvalida(
@@ -92,7 +101,8 @@ def verificar(
         )
 
     esperada = assinar(segredo, corpo, timestamp=momento)
-    if not hmac.compare_digest(esperada, recebida):
+    # Qualquer uma das assinaturas (rotação): a comparação de cada uma é em tempo constante.
+    if not any([hmac.compare_digest(esperada, recebida) for recebida in recebidas]):
         raise AssinaturaInvalida("assinatura não confere")
 
 

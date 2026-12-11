@@ -17,10 +17,10 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import servicos_soap
 from app.core.fiscal import dh_emi
 from app.core.idempotencia import travar
 from app.db.models import NfeEventoRTC
-from app.nfe import acoes
 from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
 from app.nfe.eventos_rtc import (
     EVENTOS,
@@ -31,8 +31,6 @@ from app.nfe.eventos_rtc import (
     montar_evento,
 )
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
-
-NS_EVENTO = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4"
 
 
 class EventoRTCRecusado(Exception):
@@ -123,10 +121,7 @@ async def registrar(
     resposta = await ClienteSefaz(transporte).chamar(
         url=url,
         xml_fiscal=assinado,
-        ns_servico=NS_EVENTO,
-        elemento_dados="envEvento",
-        soap_action=acoes.ACAO_RECEPCAO_EVENTO,
-        soap_versao=acoes.SOAP_VERSAO,
+        servico=servicos_soap.NFE_RECEPCAO_EVENTO,
     )
     retorno = interpretar_retorno(resposta.elemento)
     cstat = retorno.cstat_evento or retorno.cstat_lote
@@ -175,7 +170,6 @@ async def eventos_da_chave(
 __all__ = [
     "CSTAT_JA_REGISTRADO",
     "CSTAT_SUCESSO",
-    "NS_EVENTO",
     "EventoRTCRecusado",
     "ResultadoEventoRTCRegistrado",
     "eventos_da_chave",

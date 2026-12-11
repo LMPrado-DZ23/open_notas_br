@@ -21,7 +21,7 @@ from __future__ import annotations
 import hashlib
 import ssl
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 
@@ -33,9 +33,9 @@ from app.certificates.cofre import (
     _carregar_raizes_do_sistema,
     abrir_pfx,
 )
+from app.core import servicos_soap
 from app.core.crypto import Cofre, aad_do_tenant
 from app.cte import ErroCTe, PapelTomador, validar_ou_levantar
-from app.cte.consulta import NS_SERVICO as NS_SERVICO_CTE
 from app.cte.consulta import consultar_status as consultar_status_cte
 from app.cte.consulta_situacao import consultar_situacao
 from app.cte.gerador import Parte, _endereco, gerar, gerar_assinado
@@ -46,7 +46,6 @@ from app.db.models.credencial_municipal import CredencialMunicipalTenant
 from app.db.models.enums import AmbienteFiscal
 from app.mdfe import ErroMDFe
 from app.mdfe import validar as validar_mdfe
-from app.mdfe.consulta import NS_SERVICO as NS_SERVICO_MDFE
 from app.mdfe.consulta import consultar_status as consultar_status_mdfe
 from app.mdfe.gerador import Descarga
 from app.mdfe.gerador import gerar as gerar_mdfe
@@ -107,7 +106,8 @@ def _ca_de_teste_der() -> bytes:
         .public_key(chave.public_key())
         .serial_number(x509.random_serial_number())
         .not_valid_before(agora)
-        .not_valid_after(agora.replace(year=agora.year + 1))
+        # `agora.replace(year=agora.year + 1)` levantava ValueError quando a suíte rodava num 29/02.
+        .not_valid_after(agora + timedelta(days=365))
         .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
         .sign(chave, hashes.SHA256())
     )
@@ -353,7 +353,7 @@ class TestConsultarRecibo:
 class TestEnvelopeSOAP:
     def test_resposta_que_nao_e_xml_recusa(self) -> None:
         with pytest.raises(ErroSOAP, match="não é XML"):
-            desenvelopar(b"lixo")
+            desenvelopar(b"lixo", servicos_soap.NFE_STATUS)
 
     def test_fault_12_com_filhos_sem_namespace(self) -> None:
         # Alguns autorizadores devolvem `faultcode`/`faultstring` sem namespace, dentro de
@@ -510,8 +510,8 @@ class TestConsultasDoCTe:
 
         assert resposta.cstat == "107"
         pedido = cliente.chamadas[0]
-        assert pedido["ns_servico"] == NS_SERVICO_CTE
-        assert pedido["elemento_dados"] == "cteDadosMsg"
+        assert pedido["servico"] is servicos_soap.CTE_STATUS
+        assert pedido["servico"].elemento_dados == "cteDadosMsg"
         assert b"<cUF>32</cUF>" in pedido["xml_fiscal"]
         assert b"<xServ>STATUS</xServ>" in pedido["xml_fiscal"]
 
@@ -587,8 +587,8 @@ class TestConsultaDoMDFe:
 
         assert resposta.cstat == "107"
         pedido = cliente.chamadas[0]
-        assert pedido["ns_servico"] == NS_SERVICO_MDFE
-        assert pedido["elemento_dados"] == "mdfeDadosMsg"
+        assert pedido["servico"] is servicos_soap.MDFE_STATUS
+        assert pedido["servico"].elemento_dados == "mdfeDadosMsg"
         assert b"<tpAmb>2</tpAmb>" in pedido["xml_fiscal"]
         assert b"cUF" not in pedido["xml_fiscal"]
 

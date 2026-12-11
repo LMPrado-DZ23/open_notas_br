@@ -132,7 +132,7 @@ def montar(estrutura: dict[str, int | str], testes: int | None) -> str:
     return f"""# Painel (vista derivada)
 
 > Gerado por `python -m scripts.gerar_painel` em {date.today().isoformat()}. **Não editar à mão.**
-> Fonte de verdade da intenção: `PLANO.md`. Do estado: código + testes medidos agora.
+> Intenção: `docs/ROADMAP.md` e `docs/DECISOES.md`. Estado: código + testes medidos agora.
 
 ## Baseline medida
 

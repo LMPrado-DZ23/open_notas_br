@@ -88,6 +88,9 @@ class CodigoErro(StrEnum):
     CERTIFICADO_CNPJ_BASE_DIVERGENTE = "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
     AMBIENTE_PRODUCAO_NAO_HABILITADO = "AMBIENTE_PRODUCAO_NAO_HABILITADO"
     AUTORIZADOR_TIMEOUT = "AUTORIZADOR_TIMEOUT"
+    EVENTO_NAO_ENCONTRADO = "EVENTO_NAO_ENCONTRADO"
+    NUMERO_EM_USO = "NUMERO_EM_USO"
+    ENTREGA_NAO_ENCONTRADA = "ENTREGA_NAO_ENCONTRADA"
     #: Distribuição DF-e do MDF-e: o autorizador mandou esperar (NT MDF-e 2015.002 §3.5 e §3.11) e o prazo gravado
     #: ainda não passou. `proxima_consulta_em` no corpo diz quando.
     DISTRIBUICAO_EM_ESPERA = "DISTRIBUICAO_EM_ESPERA"
@@ -414,6 +417,28 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o pedido saiu e o autorizador não respondeu: o documento pode ter sido processado",
         proxima_acao="não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida",
         retryable=True,
+    ),
+    CodigoErro.EVENTO_NAO_ENCONTRADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=404,
+        titulo="Evento não encontrado",
+        mensagem="não há pedido de evento com esta idempotência na referência deste tenant",
+        proxima_acao="liste GET .../documentos/{referencia}/eventos e use a idempotência de um evento pedido",
+    ),
+    CodigoErro.NUMERO_EM_USO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Número já usado na série",
+        mensagem="o número explícito já tem documento nesta série ou está numa faixa inutilizada",
+        proxima_acao="consulte GET /v2/{modelo}/series/{serie}; para reaproveitar número rejeitado use "
+        "`substitui_referencia`",
+    ),
+    CodigoErro.ENTREGA_NAO_ENCONTRADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=404,
+        titulo="Entrega de webhook não encontrada",
+        mensagem="não há entrega de webhook com este identificador para este tenant",
+        proxima_acao="liste GET /v1/me/webhook/entregas e use o id de uma entrega deste tenant",
     ),
     CodigoErro.DISTRIBUICAO_EM_ESPERA: Definicao(
         origem=OrigemErro.SEFAZ,

@@ -34,9 +34,9 @@ from app.api.v1.transportes import (
     _certificado_do_tenant,
     _identidade_documento,
     exigir_certificado_do_emitente,
-    tp_amb,
 )
 from app.api.v1.transportes_transmissao import DocumentoEmitidoOut, _ambiente, _fluxo, _Perfil
+from app.core.ambiente import tp_amb
 from app.core.config import Settings, get_settings
 from app.cteos import MODELO, ErroCTeOS
 from app.cteos import autorizacao as cteos_autorizacao

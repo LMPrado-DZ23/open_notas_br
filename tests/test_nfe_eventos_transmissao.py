@@ -19,6 +19,7 @@ import uuid
 
 import pytest
 from app.db.models.invoice import FiscalDocument, NfeEvento
+from lxml import etree
 from sqlalchemy import select
 
 from tests.nfe_comum import retorno_evento
@@ -40,12 +41,17 @@ def _xml_assinado() -> str:
 
 
 async def _documento(
-    sessao, tenant_id: uuid.UUID, *, autorizado: bool = True, chave: str = CHAVE
+    sessao,
+    tenant_id: uuid.UUID,
+    *,
+    autorizado: bool = True,
+    chave: str = CHAVE,
+    ambiente: str = "homologacao",
 ) -> FiscalDocument:
     documento = FiscalDocument(
         tenant_id=tenant_id,
         tipo_documento="nfe",
-        ambiente="homologacao",
+        ambiente=ambiente,
         chave=chave,
         numero="1",
         serie="1",
@@ -460,3 +466,91 @@ class TestExtratores:
 
         assert extrair_emitente("<NFe/>") is None
         assert extrair_uf_emitente(None) is None
+
+
+URL_PRODUCAO = "https://producao.sefaz.invalida/nfe/ws"
+URL_HOMOLOGACAO = "https://homologacao.sefaz.invalida/nfe/ws"
+
+
+@pytest.mark.parametrize(
+    ("ambiente", "url", "tp_amb"),
+    [("producao", URL_PRODUCAO, "1"), ("homologacao", URL_HOMOLOGACAO, "2")],
+)
+class TestAmbienteDoEvento:
+    """O `tpAmb` do evento e o endpoint saem do mesmo ambiente do documento.
+
+    Defeito fechado: `evento_servico` comparava `documento.ambiente` ("producao"/"homologacao") com "1"/"2" e
+    sempre declarava `tpAmb=2`, enquanto a rota escolhia o endpoint de produção — cancelamento de NF-e de produção
+    ia ao autorizador de produção dizendo ser homologação.
+    """
+
+    async def test_cancelamento_da_rota_v1(
+        self, ambiente, url, tp_amb, cliente, tenant_pronto, sessao_db, transporte_falso
+    ) -> None:
+        from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+
+        sessao_db.add(
+            WebserviceSefaz(
+                uf="GO",
+                ambiente="1",
+                servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+                url=URL_PRODUCAO,
+                versao_soap="1.2",
+                versao_layout="4.00",
+                fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+            )
+        )
+        await sessao_db.commit()
+        tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
+        await _documento(sessao_db, tenant_id, ambiente=ambiente)
+        enviados: list[tuple[str, bytes]] = []
+
+        async def capturar(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            enviados.append((url, corpo))
+            return retorno_evento(chave=CHAVE)
+
+        transporte_falso["impl"] = capturar
+
+        await cliente.post(
+            f"/v1/nfe/{CHAVE}/cancelar", json=_corpo(), headers=tenant_pronto["cabecalho"]
+        )
+
+        assert enviados, "nada foi transmitido"
+        destino, corpo = enviados[-1]
+        assert destino == url
+        evento = etree.fromstring(corpo).find(f".//{{{NS}}}infEvento")
+        assert evento is not None
+        assert evento.findtext(f"{{{NS}}}tpAmb") == tp_amb
+
+    async def test_registrar_do_servico_usado_pelo_v2(
+        self, ambiente, url, tp_amb, sessao_db, tenant_id
+    ) -> None:
+        """O `/v2` chama o mesmo `evento_servico.registrar`: o `tpAmb` é provado no serviço."""
+        from app.certificates.cofre import CertificadoA1
+        from app.nfe import evento_servico
+
+        from tests.test_fase2_certificado import SENHA, gerar_pfx
+
+        await _documento(sessao_db, tenant_id, ambiente=ambiente)
+        enviados: list[bytes] = []
+
+        class Transporte:
+            async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+                enviados.append(corpo)
+                return retorno_evento(chave=CHAVE)
+
+        await evento_servico.registrar(
+            sessao_db,
+            tenant_id=tenant_id,
+            chave=CHAVE,
+            tipo=evento_servico.TP_CANCELAMENTO,
+            texto="Cliente desistiu da compra antes da entrega",
+            cnpj="11222333000181",
+            url=url,
+            id_lote="1",
+            certificado=CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode()),
+            transporte=Transporte(),
+        )
+        evento = etree.fromstring(enviados[-1]).find(f".//{{{NS}}}infEvento")
+        assert evento is not None
+        assert evento.findtext(f"{{{NS}}}tpAmb") == tp_amb

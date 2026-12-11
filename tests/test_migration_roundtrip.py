@@ -330,3 +330,99 @@ def test_migration_0036_e_reversivel_e_marca_encerrados_existentes() -> None:
     subida_de_novo = _alembic("upgrade", "head")
     assert subida_de_novo.returncode == 0, subida_de_novo.stderr
     assert _rodar(_estado_0036())["coluna"] is True
+
+
+async def _sql(*comandos: str):
+    """Executa os comandos no banco dedicado e devolve o resultado do último (`fetchval`)."""
+    conexao = await asyncpg.connect(_url_banco_dedicado().replace("+asyncpg", ""))
+    try:
+        for comando in comandos[:-1]:
+            await conexao.execute(comando)
+        return await conexao.fetchval(comandos[-1])
+    finally:
+        await conexao.close()
+
+
+def _preparar_banco() -> None:
+    preparar = subprocess.run(
+        [sys.executable, "-m", "scripts.preparar_banco_migracoes"],
+        cwd=RAIZ,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert preparar.returncode == 0, preparar.stderr
+
+
+_TENANT = (
+    "insert into tenants (id, slug, nome, api_key_prefix, api_key_hash) values "
+    "('{id}', 'mig-{id}', 'Migracao', 'pref', md5('{id}'))"
+)
+
+
+def _existe(tabela: str, coluna: str | None = None) -> str:
+    if coluna is None:
+        return f"select count(*) from information_schema.tables where table_name = '{tabela}'"
+    return (
+        "select count(*) from information_schema.columns "
+        f"where table_name = '{tabela}' and column_name = '{coluna}'"
+    )
+
+
+def test_migration_0037_e_reversivel_com_dados() -> None:
+    """0037 cria `inutilizacoes_v2`; o downgrade a remove mesmo com linha gravada, e o upgrade a recria."""
+    _preparar_banco()
+    assert _alembic("upgrade", "head").returncode == 0
+    tenant = uuid.uuid4()
+    gravadas = _rodar(
+        _sql(
+            _TENANT.format(id=tenant),
+            "insert into inutilizacoes_v2 (id, tenant_id, modelo, referencia, hash_pedido, ambiente, "
+            f"estado) values ('{uuid.uuid4()}', '{tenant}', 'nfe', 'ref0037', '{'0' * 64}', "
+            "'simulacao', 'homologada')",
+            "select count(*) from inutilizacoes_v2",
+        )
+    )
+    assert gravadas == 1
+
+    descida = _alembic("downgrade", "0036")
+    assert descida.returncode == 0, descida.stderr
+    assert _rodar(_sql(_existe("inutilizacoes_v2"))) == 0, "downgrade deixou inutilizacoes_v2"
+
+    subida = _alembic("upgrade", "head")
+    assert subida.returncode == 0, subida.stderr
+    assert _rodar(_sql(_existe("inutilizacoes_v2"))) == 1, "segundo upgrade não recriou a tabela"
+
+
+def test_migration_0038_e_reversivel_com_dados() -> None:
+    """0038 cria `credenciais_nfce` e `tenants.producao_modelos`; o downgrade tira os dois com dados gravados."""
+    _preparar_banco()
+    assert _alembic("upgrade", "head").returncode == 0
+    tenant = uuid.uuid4()
+    gravadas = _rodar(
+        _sql(
+            _TENANT.format(id=tenant),
+            f"update tenants set producao_modelos = '[\"nfe\"]', "
+            "webhook_secret_anterior_selado = '\\x01'::bytea, "
+            f"webhook_secret_rotacionado_em = now() where id = '{tenant}'",
+            "insert into credenciais_nfce (id, tenant_id, uf, ambiente, id_token, csc_selado) "
+            f"values ('{uuid.uuid4()}', '{tenant}', 'GO', '2', '1', '\\x00'::bytea)",
+            "select count(*) from credenciais_nfce",
+        )
+    )
+    assert gravadas == 1
+
+    descida = _alembic("downgrade", "0037")
+    assert descida.returncode == 0, descida.stderr
+    assert _rodar(_sql(_existe("credenciais_nfce"))) == 0
+    assert _rodar(_sql(_existe("tenants", "producao_modelos"))) == 0
+    assert _rodar(_sql(_existe("tenants", "webhook_secret_anterior_selado"))) == 0
+    assert _rodar(_sql(_existe("tenants", "webhook_secret_rotacionado_em"))) == 0
+    # A 0037 continua lá: o downgrade da 0038 não desfaz a anterior.
+    assert _rodar(_sql(_existe("inutilizacoes_v2"))) == 1
+
+    subida = _alembic("upgrade", "head")
+    assert subida.returncode == 0, subida.stderr
+    assert _rodar(_sql(_existe("credenciais_nfce"))) == 1
+    assert _rodar(_sql(_existe("tenants", "producao_modelos"))) == 1
+    assert _rodar(_sql(_existe("tenants", "webhook_secret_rotacionado_em"))) == 1

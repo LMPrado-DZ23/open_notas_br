@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
-from app.core import auditoria
+from app.core import auditoria, servicos_soap
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.metrics import registro as metricas
@@ -28,11 +28,10 @@ from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
-from app.nfe import acoes, reconciliacao
+from app.nfe import reconciliacao
 from app.nfe.consulta import SituacaoNFe, interpretar_retorno, montar_consSitNFe, validar_pedido
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
-from app.nfe.validacao import ErroValidacaoNFe
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
@@ -95,15 +94,9 @@ def _validar_chave(chave: str, *, modelo: str | None = None, rotulo: str = "NF-e
 
 
 def _validar_resposta(chave: str, bruto: bytes) -> SituacaoNFe:
-    try:
-        situacao = interpretar_retorno(bruto)
-    except ErroValidacaoNFe as exc:
-        # Resposta fora do leiaute (raiz errada, DOCTYPE, mal formada) é falha do autorizador ou de
-        # transporte corrompido: erro mapeado e retentável, como na consulta de recibo — nunca 500.
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"resposta do autorizador fora do leiaute: {exc}",
-        ) from exc
+    # Raiz errada, DOCTYPE ou XML mal formado não chegam aqui: o `desenvelopar` do `ClienteSefaz` só entrega o
+    # `retConsSitNFe` do serviço (registro de serviços) e recusa o resto como resposta inesperada (504 mapeado).
+    situacao = interpretar_retorno(bruto)
     if situacao.chave != chave:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
@@ -156,8 +149,7 @@ async def situacao_nfe(
         chamada=lambda: ClienteSefaz(transporte).chamar(
             url=url,
             xml_fiscal=pedido,
-            soap_action=acoes.ACAO_CONSULTA_PROTOCOLO,
-            soap_versao=acoes.SOAP_VERSAO,
+            servico=servicos_soap.NFE_CONSULTA_PROTOCOLO,
         ),
     )
     situacao = _validar_resposta(chave, bruto)

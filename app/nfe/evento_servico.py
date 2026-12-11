@@ -25,9 +25,10 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import servicos_soap
+from app.core.ambiente import tp_amb
 from app.core.idempotencia import travar
 from app.db.models.invoice import FiscalDocument, NfeEvento
-from app.nfe import acoes
 from app.nfe.evento import (
     TP_CANCELAMENTO,
     TP_CARTA_CORRECAO,
@@ -118,14 +119,16 @@ async def registrar(
     texto: str,
     cnpj: str,
     url: str,
-    ns_servico: str | None = None,
     id_lote: str,
     certificado,
     transporte: TransporteSOAP,
     quando: datetime | None = None,
     tipo_documento: str = "nfe",
 ) -> ResultadoRegistro:
-    """Registra o evento no autorizador e persiste a prova."""
+    """Registra o evento no autorizador e persiste a prova.
+
+    O envelope sai do registro (`servicos_soap.NFE_RECEPCAO_EVENTO`).
+    """
     if tipo not in {TP_CANCELAMENTO, TP_CARTA_CORRECAO}:
         raise ValueError(f"tipo de evento não suportado: {tipo}")
 
@@ -166,7 +169,7 @@ async def registrar(
         tipo=tipo,
         documento=documento,
         cnpj=cnpj,
-        tp_amb=documento.ambiente if documento.ambiente in {"1", "2"} else "2",
+        tp_amb=tp_amb(documento.ambiente),
         sequencia=proxima,
         texto=texto,
         quando=momento,
@@ -179,10 +182,7 @@ async def registrar(
     resposta: RespostaSefaz = await cliente.chamar(
         url=url,
         xml_fiscal=envelope,
-        ns_servico=ns_servico,
-        elemento_dados="envEvento",
-        soap_action=acoes.ACAO_RECEPCAO_EVENTO,
-        soap_versao=acoes.SOAP_VERSAO,
+        servico=servicos_soap.NFE_RECEPCAO_EVENTO,
     )
     resultado = interpretar_retorno(resposta.elemento)
 

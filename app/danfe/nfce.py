@@ -33,6 +33,7 @@ from app.danfe.comum import (
     protocolo_com_data,
     qr_para_imagem,
 )
+from app.danfe.deterministico import novo_canvas
 from notasbr.xml_util import local, parse_seguro, texto
 
 LARGURA_BOBINA = 80 * mm
@@ -454,11 +455,11 @@ def gerar_cupom(dados: DadosCupom) -> bytes:
     """
     folha_de_medida = 5000 * mm
     y_final = _desenhar_cupom(
-        canvas.Canvas(BytesIO(), pagesize=(LARGURA_BOBINA, folha_de_medida)), dados, folha_de_medida
+        novo_canvas(BytesIO(), pagesize=(LARGURA_BOBINA, folha_de_medida)), dados, folha_de_medida
     )
     altura = max(120 * mm, folha_de_medida - y_final + MARGEM)
     buffer = BytesIO()
-    pdf = canvas.Canvas(buffer, pagesize=(LARGURA_BOBINA, altura))
+    pdf = novo_canvas(buffer, pagesize=(LARGURA_BOBINA, altura))
     _desenhar_cupom(pdf, dados, altura)
     pdf.showPage()
     pdf.save()

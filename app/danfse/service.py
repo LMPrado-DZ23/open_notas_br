@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.danfe.deterministico import com_momento_do_xml
 from app.danfse.parser import parse_danfse
 from app.danfse.render import gerar_danfse
 from app.db.models.invoice import FiscalDocument
@@ -25,4 +26,5 @@ def gerar_pdf_do_documento(documento: FiscalDocument) -> bytes:
             "não a DPS enviada"
         )
     dados = parse_danfse(xml)
-    return gerar_danfse(dados)
+    with com_momento_do_xml(xml):
+        return gerar_danfse(dados)

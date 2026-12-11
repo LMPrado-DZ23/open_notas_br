@@ -28,10 +28,10 @@ from reportlab.graphics.barcode import code128
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
-from reportlab.pdfgen import canvas
 
 from app.danfe.base import TipoRepresentacao
 from app.danfe.comum import avisos_sem_valor_fiscal, desenhar_avisos
+from app.danfe.deterministico import novo_canvas
 from notasbr.chave import ChaveAcesso, chave_valida
 from notasbr.xml_util import local, parse_seguro, texto
 
@@ -191,7 +191,7 @@ def _chave_formatada(chave: str) -> str:
 def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
     """Gera o PDF no modelo etiqueta."""
     buffer = BytesIO()
-    pdf = canvas.Canvas(buffer, pagesize=A4)
+    pdf = novo_canvas(buffer, pagesize=A4)
     pdf.setTitle(f"DANFE Simplificado {dados.chave}")
     pdf.setAuthor(dados.emitente_nome or "open_notas_br")
     pdf.setSubject("DANFE Simplificado — modelo etiqueta")
