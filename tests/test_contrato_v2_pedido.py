@@ -59,9 +59,11 @@ def test_ppm_fora_da_faixa_e_recusado():
 
 def test_conversao_de_unidades_sem_float():
     convertido = converter(PedidoV2In.model_validate(pedido()), modelo_codigo="55")
-    tributos = convertido.tributos[0]
-    assert tributos.icms_p == Decimal("17.0000") and tributos.icms_v == Decimal("17.00")
-    assert tributos.pis_p == Decimal("1.6500") and tributos.cofins_v == Decimal("7.60")
+    imposto = convertido.conteudo.det[0]["imposto"]
+    icms = imposto["ICMS"]["ICMS00"]
+    assert icms["pICMS"] == Decimal("17.0000") and icms["vICMS"] == Decimal("17.00")
+    assert imposto["PIS"]["PISAliq"]["pPIS"] == Decimal("1.6500")
+    assert imposto["COFINS"]["COFINSAliq"]["vCOFINS"] == Decimal("7.60")
     assert convertido.pedido.itens[0].valor_unitario == Decimal("50")
 
 
@@ -123,11 +125,19 @@ def test_crt_1_nao_informa_cst():
     assert erro.extras["detalhes"][0]["esperado"] == "CSOSN"
 
 
-def test_csosn_fora_da_entrega_e_capacidade_indisponivel():
-    corpo = _com_item(ICMS={"orig": "0", "CSOSN": "500"})
+def test_csosn_inexistente_no_xsd_e_regra_de_leiaute():
+    corpo = _com_item(ICMS={"orig": "0", "CSOSN": "999"})
     corpo["emitente"]["crt"] = "1"
     erro = _recusa(corpo)
-    assert erro.codigo == CodigoErro.CAPACIDADE_INDISPONIVEL
+    assert erro.codigo == CodigoErro.REGRA_LEIAUTE
+    assert erro.extras["detalhes"][0]["recebido"] == "999"
+
+
+def test_csosn_500_e_montado_no_grupo_do_xsd():
+    corpo = _com_item(ICMS={"orig": "0", "CSOSN": "500"})
+    corpo["emitente"]["crt"] = "1"
+    convertido = converter(PedidoV2In.model_validate(corpo), modelo_codigo="55")
+    assert "ICMSSN500" in convertido.conteudo.det[0]["imposto"]["ICMS"]
 
 
 def test_csosn_102_nao_tem_base_nem_aliquota():
@@ -137,10 +147,11 @@ def test_csosn_102_nao_tem_base_nem_aliquota():
     assert erro.codigo == CodigoErro.REGRA_LEIAUTE
 
 
-def test_cst_de_st_ainda_nao_montado():
+def test_cst_10_sem_os_campos_de_st_e_recusado_pelo_xsd():
     erro = _recusa(_com_item(ICMS={"orig": "0", "CST": "10"}))
-    assert erro.codigo == CodigoErro.CAPACIDADE_INDISPONIVEL
-    assert erro.extras["detalhes"][0]["recebido"] == "10"
+    assert erro.codigo == CodigoErro.REGRA_LEIAUTE
+    tags = {d["tag"] for d in erro.extras["detalhes"]}
+    assert "imposto/ICMS/ICMS10/modBCST" in tags and "imposto/ICMS/ICMS10/vICMSST" in tags
 
 
 def test_cst_40_nao_tem_valores():
@@ -151,8 +162,13 @@ def test_cst_40_nao_tem_valores():
 def test_cst_00_exige_grupo_completo_e_nao_tem_reducao():
     erro = _recusa(_com_item(ICMS={"orig": "0", "CST": "00", "pRedBC_ppm": 1, "vBC_cents": 10000}))
     regras = [d["regra"] for d in erro.extras["detalhes"]]
-    assert any("não tem pRedBC_ppm" in r for r in regras)
-    assert any("exige modBC, pICMS_ppm, vICMS_cents" in r for r in regras)
+    tags = {d["tag"] for d in erro.extras["detalhes"] if d["recebido"] is None}
+    assert any("o grupo ICMS00 não tem pRedBC" in r for r in regras)
+    assert {
+        "imposto/ICMS/ICMS00/modBC",
+        "imposto/ICMS/ICMS00/pICMS",
+        "imposto/ICMS/ICMS00/vICMS",
+    } <= tags
 
 
 def test_cst_20_exige_reducao():
@@ -168,7 +184,7 @@ def test_cst_20_exige_reducao():
             }
         )
     )
-    assert "pRedBC_ppm" in erro.extras["detalhes"][0]["regra"]
+    assert erro.extras["detalhes"][0]["tag"] == "imposto/ICMS/ICMS20/pRedBC"
 
 
 def test_valor_do_icms_diferente_de_base_vezes_aliquota():
@@ -180,7 +196,7 @@ def test_valor_do_icms_diferente_de_base_vezes_aliquota():
     assert erro.codigo == CodigoErro.TRIBUTO_INCONSISTENTE
     assert erro.extras["detalhes"][0] == {
         "item": 1,
-        "tag": "vICMS",
+        "tag": "ICMS/vICMS",
         "esperado": 1700,
         "recebido": 1701,
         "regra": "nbr5891-half-even-v1",
@@ -220,9 +236,10 @@ def test_pis_nt_nao_tem_valores():
     assert erro.codigo == CodigoErro.REGRA_LEIAUTE
 
 
-def test_pis_por_quantidade_ainda_nao_montado():
+def test_pis_por_quantidade_sem_campos_e_recusado_pelo_xsd():
     erro = _recusa(_com_item(PIS={"CST": "03"}))
-    assert erro.codigo == CodigoErro.CAPACIDADE_INDISPONIVEL
+    assert erro.codigo == CodigoErro.REGRA_LEIAUTE
+    assert erro.extras["detalhes"][0]["tag"].startswith("imposto/PIS/PISQtde/")
 
 
 def test_cofins_aliq_exige_grupo():

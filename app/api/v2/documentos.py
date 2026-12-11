@@ -39,7 +39,7 @@ from app.api.v1 import nfe_emissao
 from app.certificates import service as certificados
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.modelos import MODELOS, Modelo, ModeloV2
-from app.contrato_v2.pedido import PedidoV2In, converter, hash_canonico
+from app.contrato_v2.pedido import CAPACIDADES, PedidoV2In, converter, hash_canonico
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -330,6 +330,7 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                 "ambientes": ["simulacao", "homologacao"] if cfg.motor_v2 else [],
                 "producao_habilitada": False,
                 "leiaute": LEIAUTE_NFE if cfg.motor_v2 else None,
+                "conteudo_fiscal": CAPACIDADES if cfg.motor_v2 else None,
                 "eventos": [
                     {
                         "tipo": evento.tipo,
@@ -443,8 +444,7 @@ async def emitir_documento(
     await db.flush()
 
     def ajustar(nota: NotaFiscal) -> None:
-        for item, tributos in zip(nota.itens, convertido.tributos, strict=True):
-            item.tributos = tributos
+        # O conteúdo fiscal pronto já viaja no pedido convertido (`PedidoNfeProntoIn`); só falta o `dhEmi`.
         nota.dh_emissao = convertido.dh_emissao
 
     def ao_persistir(documento: FiscalDocument) -> None:
