@@ -135,12 +135,15 @@ def _conferir_lote(
     if any(numero <= pedido or numero > ultimo for numero in numeros):
         raise dfe.ErroDistribuicao(f"lote com NSU fora de ({pedido}, {ultimo}]")
     inicio = pedido if pedido > 0 else (numeros[0] - 1 if numeros else ultimo)
+    # Conta antes de enumerar: todo NSU entregue está em (inicio, ultimo], então as lacunas são o tamanho do
+    # intervalo menos os entregues. Um ultNSU absurdo (15 dígitos) é recusado aqui, sem montar a lista.
+    quantas = (ultimo - inicio) - len(numeros)
+    if quantas > dfe.LOTE_MAXIMO:
+        raise dfe.ErroDistribuicao(
+            f"lote declara {quantas} NSUs sem documento, mais do que cabe num lote ({dfe.LOTE_MAXIMO})"
+        )
     presentes = set(numeros)
     faltando = [numero for numero in range(inicio + 1, ultimo + 1) if numero not in presentes]
-    if len(faltando) > dfe.LOTE_MAXIMO:
-        raise dfe.ErroDistribuicao(
-            f"lote declara {len(faltando)} NSUs sem documento, mais do que cabe num lote ({dfe.LOTE_MAXIMO})"
-        )
     return tuple(dfe.nsu_15(str(numero)) for numero in faltando)
 
 

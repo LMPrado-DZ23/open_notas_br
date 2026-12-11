@@ -367,6 +367,51 @@ class TestEspera:
         assert resumo.proxima_consulta_em is None and resumo.motivo_espera is None
 
 
+class TestSaltoDeNSU:
+    """Um `ultNSU` absurdo não pode virar uma lista de lacunas do tamanho do salto (memória e laço)."""
+
+    @pytest.mark.parametrize("pedido_inicial", [0, 5])
+    async def test_salto_gigante_e_recusado_na_hora_sem_gravar(
+        self, sessao_db, tenant_id, pedido_inicial
+    ) -> None:
+        import time
+
+        if pedido_inicial:
+            await _consultar(
+                sessao_db, tenant_id, _Duble(ret_dist("138", ult=5, maximo=9, nsus=(1, 2, 3, 4, 5)))
+            )
+            await sessao_db.commit()
+        antes = await _documentos(sessao_db, tenant_id)
+        salto = ret_dist("138", ult=999999999999999, maximo=999999999999999, nsus=(6,))
+        inicio = time.perf_counter()
+        with pytest.raises(dfe.ErroDistribuicao, match="mais do que cabe"):
+            await _consultar(sessao_db, tenant_id, _Duble(salto))
+        assert time.perf_counter() - inicio < 2.0, (
+            "a recusa tem de ser pela conta, não pela enumeração"
+        )
+        await sessao_db.rollback()
+        assert await _documentos(sessao_db, tenant_id) == antes
+        controle = await servico.ler_controle(
+            sessao_db, tenant_id=tenant_id, cnpj=CNPJ, ambiente="2"
+        )
+        if pedido_inicial:
+            assert controle.ultimo_nsu == f"{5:015d}"
+        else:
+            assert controle is None
+
+    def test_limite_exato_ainda_passa(self) -> None:
+        """50 lacunas cabem; 51 não (NT §3.5: 50 por lote)."""
+        cabe = dfe.ResultadoDistMDFe(
+            cstat="138", motivo=None, ambiente="2", ultimo_nsu=f"{51:015d}", max_nsu=f"{51:015d}"
+        )
+        assert len(servico._conferir_lote(cabe, pedido=1, por_nsu=None)) == 50
+        passa = dfe.ResultadoDistMDFe(
+            cstat="138", motivo=None, ambiente="2", ultimo_nsu=f"{52:015d}", max_nsu=f"{52:015d}"
+        )
+        with pytest.raises(dfe.ErroDistribuicao, match="51 NSUs sem documento"):
+            servico._conferir_lote(passa, pedido=1, por_nsu=None)
+
+
 class TestLoteIncoerente:
     @pytest.mark.parametrize(
         ("retorno", "nsu", "mensagem"),
@@ -584,6 +629,8 @@ class TestRotas:
         assert segunda.json()["codigo"] == "DISTRIBUICAO_EM_ESPERA"
         assert segunda.json()["retryable"] is True
         assert segunda.json()["proxima_consulta_em"].startswith("2026-12-10T16:00:00")
+        # Os dois extras do ErroDeCliente passam pelo handler real até o corpo problem+json.
+        assert segunda.json()["motivo_espera"] == "sem_documentos"
         assert len(autorizador_falso["enviados"]) == 1
 
     async def test_lote_ilegivel_e_504_e_nada_gravado(
