@@ -453,7 +453,11 @@ def test_modelo_pronto_nao_aparece_em_rota_publica():
 
     texto = (RAIZ / "openapi.json").read_text(encoding="utf-8")
     assert "PedidoNfeProntoIn" not in texto and "ConteudoPronto" not in texto
-    assert "conteudo" not in json.loads(texto)["components"]["schemas"]["PedidoV2In"]["properties"]
+    contrato = json.loads(texto)
+    # O corpo da emissão é o schema que a rota declara (hoje `PedidoV2NumeradoIn`, subclasse de `PedidoV2In`).
+    corpo = contrato["paths"]["/v2/{modelo}/documentos"]["post"]["requestBody"]["content"]
+    nome = corpo["application/json"]["schema"]["$ref"].rsplit("/", 1)[-1]
+    assert "conteudo" not in contrato["components"]["schemas"][nome]["properties"]
 
 
 def test_vprod_so_soma_item_sujeito_ao_icms_ou_ibs_cbs_is():
