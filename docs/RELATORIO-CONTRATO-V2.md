@@ -39,8 +39,8 @@ os documentos do DZ23).
 | 022, 023 | número rejeitado reaproveitado pela tentativa nova (MOC 7.0 §5.1.6; 205/206 não); número explícito em `regularizacao`/`migracao` com `409 NUMERO_EM_USO`; trava por série e testes de concorrência (2 e 5) | `tests/test_contrato_v2_numeracao.py` |
 | 040 | reconsulta de evento incerto pela consulta de situação (`procEventoNFe`): `registrado` com prova ou `nao_registrado` (a mesma idempotência transmite de novo); prova incompleta com protocolo completada pela reconsulta, prova completa nunca sobrescrita | `tests/test_contrato_v2_reconsulta.py` |
 | 042, 043 | inutilização idempotente por referência com prova; `GET /series/{serie}` (próximo, último autorizado, lacunas); `GET /status-servico`; `GET /contingencia` (modalidades e o que o motor já faz, sem transmissão) | `tests/test_contrato_v2_operacoes.py` |
-| 051 | PDF (DANFE A4/simplificado, DANFCe) do XML, com `ETag`/`X-Sha256`; sem prova, a marca de sem valor fiscal | `tests/test_contrato_v2_pdf.py` |
-| 060 | `certificado.vencendo` (30/15/7/1 dia, tarefa diária do worker), `servico.degradado`, reprocessar entrega pelo `/v2` | `tests/test_contrato_v2_avisos.py` |
+| 051 | PDF (DANFE A4/simplificado, DANFCe) do XML, determinístico (data do documento, sem `/ID` aleatório), `ETag`/`X-Sha256` estáveis e `304` com `If-None-Match`; marca própria de simulação; sem prova, a marca de sem valor fiscal | `tests/test_contrato_v2_pdf.py`, `tests/test_pdf_deterministico.py` |
+| 060 | `certificado.vencendo` (30/15/7/1 dia, tarefa diária do worker), `servico.degradado`, reprocessar entrega pelo `/v2`; rotação do segredo com dois segredos válidos por 72 h (ou até confirmar) | `tests/test_contrato_v2_avisos.py`, `tests/test_webhook_rotacao.py` |
 | 073, 074 | CSC/idToken da NFC-e no cofre (só metadados na leitura); escopos `eventos`, `recebidos`, `producao`; produção só com escopo **e** habilitação do operador | `tests/test_contrato_v2_credenciais.py` |
 | 071 | inventário BOLA cobre todas as rotas `/v2` com identificador | `tests/test_seguranca_bola.py` |
 | 013 (CRT) | CRT 1/4 × CST, CRT 2/3 × CSOSN e MEI (CSOSN e CFOP) recusados com a regra da NT 2024.001 v1.20 | `tests/test_contrato_v2_crt.py` |
@@ -61,11 +61,10 @@ segredo. **Não envia nada.**
 | Prioridade | ONB | Falta |
 |---|---|---|
 | P0 (resto) | 043, 104, 112 | **transmissão** de contingência: SVC-AN/SVC-RS, EPEC 110140 e regularização da NFC-e offline. O `/v2` só expõe o que o motor faz localmente (`GET /v2/{modelo}/contingencia`); estado `em_contingencia` e avisos `contingencia.entrou/saiu` dependem disso |
-| P0 (resto) | 060 | rotação de segredo com dois segredos válidos na janela; aviso `recebido.novo` (depende de `/v2/recebidos`) |
+| P0 (resto) | 060 | aviso `recebido.novo` (depende de `/v2/recebidos`) |
 | P0 (resto) | 070, 106 | transmissão em produção pelo `/v2` (hoje `409 CAPACIDADE_INDISPONIVEL` mesmo com escopo e habilitação) — depende da homologação real |
 | P0 (resto) | 073 | credenciais de outros modelos (RNTRC do CT-e, credencial municipal no `/v2`) |
 | P0 (resto) | 042 | data do fim da inutilização da NFC-e/NF-e (NT 2023.002) em `/v2/capacidades` — a nota não está em `nfe/notas-tecnicas` desta máquina |
-| P0 (resto) | 051 | faixa "SIMULAÇÃO" própria no PDF (hoje vale a marca de homologação/sem valor fiscal do gerador, que o `/v2` não altera) |
 | P0 (resto) | 090, 091 | leiaute escolhido pela data de emissão; atualizar pacotes (PL 010i, NFS-e v1.02) |
 | P1 | 100–106 | NF-e completa: ST, FCP, DIFAL, IPI, II, IBS/CBS/IS, frete rateado, pagamento, referências, CNPJ alfanumérico, **homologação real** |
 | P1 | 110–114 | NFC-e: pagamento completo, consumidor não identificado, contingência offline transmitida |
