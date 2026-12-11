@@ -370,6 +370,14 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `CAPACIDADE_INDISPONIVEL` | 409 | contrato v2 (`/v2`): o modelo tem esta capacidade na fonte oficial, mas o serviço ainda não a faz |
 | `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | contrato v2 (`/v2`): as 8 primeiras posições do CNPJ do certificado diferem das do emitente (MOC 7.0, Anexo I, regra 213); também nas consultas do MDF-e (não encerrados e distribuição DF-e) com `cnpj` de outra base |
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | contrato v2 (`/v2`): o documento não tem XML com prova da autoridade |
+| `NFSE_ROTA_INDEFINIDA` | 422 | NFS-e municipal (ABRASF 2.04): a rota nacional/municipal não pôde ser decidida para o município |
+| `NFSE_MUNICIPIO_SEM_REGISTRO` | 422 | NFS-e de rota municipal (não aderente ao Emissor Nacional) e o município não está em `municipios_nfse`; nada foi enviado — `pendencia` no corpo |
+| `NFSE_PROVEDOR_MUNICIPAL_SEM_DRIVER` | 422 | município registrado com provedor sem driver (só o ABRASF 2.04 genérico existe) |
+| `NFSE_REGISTRO_MUNICIPAL_INCOMPLETO` | 422 | registro do município sem URL de webservice utilizável para o ambiente |
+| `NFSE_REGISTRO_MUNICIPAL_INCOMPATIVEL` | 422 | versão, encoding ou namespace do registro diferente do ABRASF 2.04 |
+| `NFSE_MUNICIPIO_NAO_HOMOLOGADO` | 422 | produção pedida para município ainda não homologado no registro |
+| `NFSE_CREDENCIAL_MUNICIPAL_AUSENTE` | 422 | município exige credencial de webservice e o tenant não tem uma ativa |
+| `NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO` | 422 | município exige credencial de webservice e o padrão 2.04 não define como enviá-la; nada foi enviado |
 | `ENTREGA_NAO_ENCONTRADA` | 404 | contrato v2 (`/v2`): não há entrega de webhook com este identificador para este tenant |
 | `EVENTO_FORA_DO_PRAZO` | 409 | contrato v2 (`/v2`): o prazo da fonte oficial para este evento venceu |
 | `EVENTO_INEXISTENTE_NO_MODELO` | 422 | contrato v2 (`/v2`): a fonte oficial não define este evento para o modelo |
@@ -446,7 +454,7 @@ razoável esperar que este software substitua, sem trabalho seu, um gateway fisc
 | **Nenhuma emissão em Produção foi feita** | o caminho existe e assina, mas ninguém o exercitou contra a SEFAZ de produção. A primeira emissão real será a primeira — trate-a como operação assistida |
 | **Credenciamento é seu, por emitente e por UF** | NF-e/CT-e/MDF-e exigem credenciamento na SEFAZ da UF; sem ele, transmissão é `BLOCKED` |
 | **NFC-e não emite** | geração fixa `mod="55"`; falta CSC/`idToken`, QR Code e contingência definidos pela UF |
-| **NFS-e municipal é `[A VALIDAR]`** | não há cliente SOAP municipal; município que não aderiu ao padrão nacional não é atendido |
+| **NFS-e municipal é `[A VALIDAR]`** | a rota ABRASF 2.04 está ligada à emissão, mas o cadastro de municípios está vazio (nenhum endpoint confirmado em fonte oficial) e nenhuma prefeitura foi exercitada: hoje o município não aderente recusa com `NFSE_MUNICIPIO_SEM_REGISTRO` ([detalhes](docs/NFSE-MUNICIPAL-ABRASF.md)) |
 | **Sem pentest e sem carga concorrente** | isolamento e idempotência têm teste, mas foram verificados com um processo por vez |
 | **Representação por procuração é `BLOCKED`** | o modelo não guarda CNPJ do emitente nem vínculo de procurador; não libere emissão por representação |
 
@@ -658,6 +666,7 @@ Para quem vai integrar agora:
 
 - [Escopo e limites](docs/ESCOPO.md)
 - [Documentos fiscais e etiquetas](docs/DOCUMENTOS-FISCAIS.md)
+- [NFS-e municipal pelo ABRASF 2.04](docs/NFSE-MUNICIPAL-ABRASF.md) — quando a rota é municipal, o que configurar, cadastro versionado de municípios e o que não é suportado
 - [Arquitetura](docs/ARQUITETURA.md)
 - [Decisões (ADRs)](docs/DECISOES.md)
 - [Referências e etiquetas de confiança](docs/REFERENCIAS.md)

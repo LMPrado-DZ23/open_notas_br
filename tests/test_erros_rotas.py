@@ -61,7 +61,20 @@ class TestLista:
                     "LOTE_DFE_INCONSISTENTE",
                 },
             ),
-            ("MUNICIPIO", {"MUNICIPIO_NAO_ADERENTE"}),
+            (
+                "MUNICIPIO",
+                {
+                    "MUNICIPIO_NAO_ADERENTE",
+                    "NFSE_ROTA_INDEFINIDA",
+                    "NFSE_MUNICIPIO_SEM_REGISTRO",
+                    "NFSE_PROVEDOR_MUNICIPAL_SEM_DRIVER",
+                    "NFSE_REGISTRO_MUNICIPAL_INCOMPLETO",
+                    "NFSE_REGISTRO_MUNICIPAL_INCOMPATIVEL",
+                    "NFSE_MUNICIPIO_NAO_HOMOLOGADO",
+                    "NFSE_CREDENCIAL_MUNICIPAL_AUSENTE",
+                    "NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO",
+                },
+            ),
             (
                 "INTERNO",
                 {

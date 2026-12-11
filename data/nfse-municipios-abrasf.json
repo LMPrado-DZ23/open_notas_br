@@ -1,0 +1,6 @@
+{
+  "descricao": "Cadastro versionado dos municípios atendidos pelo driver ABRASF 2.04 (rota municipal da NFS-e). Aplicado em municipios_nfse por `python -m scripts.registrar_municipios_abrasf`.",
+  "regra": "Só entra município com URL de webservice confirmada por ambiente em fonte oficial registrada em sources/manifest.yaml (fonte_id); o host da URL tem de ser o da fonte. URL sem fonte, ou fonte que não diz o ambiente, não entra.",
+  "situacao": "Vazio de propósito em 2026-12-11: nenhuma fonte versionada confirma endpoint ABRASF 2.04 por ambiente para município não aderente ao Emissor Nacional. O único WSDL municipal versionado (Goiânia, F-GOIANIA-WSDL-ABRASF204) não diz o ambiente, e Goiânia é aderente ao Emissor Nacional (data/municipios-nfse.json), então a rota de Goiânia é a nacional.",
+  "municipios": []
+}

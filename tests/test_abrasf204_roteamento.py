@@ -109,8 +109,8 @@ async def _resolver(
         sessao,
         decisao=decisao(codigo, ambiente, decisao_rota),
         tenant_id=tenant.id,
-        transporte=extra.pop("transporte", TransporteFalso(b"")),
         cofre=cofre,
+        credencial_suportada=extra.pop("credencial_suportada", True),
         **extra,
     )
 
@@ -125,7 +125,9 @@ class TestNacional:
     async def test_aderente_vai_para_o_nacional(self, sessao_db, tenant, cofre) -> None:
         emissor = await _resolver(sessao_db, tenant, cofre, "9999910", decisao_rota=NACIONAL)
         assert emissor.rota == "nacional"
-        assert emissor.driver is None
+        assert emissor.configuracao is None
+        with pytest.raises(ValueError, match="nacional"):
+            emissor.montar_driver(transporte=TransporteFalso(b""))
 
     async def test_aderente_continua_nacional_mesmo_com_registro_abrasf(
         self, sessao_db, tenant, cofre
@@ -186,10 +188,12 @@ class TestRegistro:
         homologacao = await _resolver(sessao_db, tenant, cofre, "9999917")
         producao = await _resolver(sessao_db, tenant, cofre, "9999917", ambiente="producao")
         assert homologacao.rota == producao.rota == "abrasf_2_04"
-        assert isinstance(homologacao.driver, DriverAbrasf204)
-        assert homologacao.driver._conf.url == URL_FICTICIA
-        assert producao.driver._conf.url == URL_PRODUCAO
-        assert homologacao.driver._conf.assina_lote is False
+        assert isinstance(
+            homologacao.montar_driver(transporte=TransporteFalso(b"")), DriverAbrasf204
+        )
+        assert homologacao.configuracao.url == URL_FICTICIA
+        assert producao.configuracao.url == URL_PRODUCAO
+        assert homologacao.configuracao.assina_lote is False
         assert FONTE_FICTICIA in homologacao.motivo
 
     async def test_driver_resolvido_emite_pelo_transporte_injetado(
@@ -206,15 +210,11 @@ class TestRegistro:
                 resposta("GerarNfseResposta", f"<ListaNfse>{comp_nfse()}</ListaNfse>"),
             )
         )
-        emissor = await _resolver(
-            sessao_db,
-            tenant,
-            cofre,
-            "9999918",
-            transporte=transporte,
-            certificado=CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode()),
+        emissor = await _resolver(sessao_db, tenant, cofre, "9999918")
+        driver = emissor.montar_driver(
+            transporte=transporte, certificado=CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
         )
-        resultado = await emissor.driver.gerar_nfse(rps_exemplo())
+        resultado = await driver.gerar_nfse(rps_exemplo())
         assert resultado.sucesso is True
         assert transporte.envios[0]["url"] == URL_FICTICIA
         assert transporte.envios[0]["credencial"] is None
@@ -268,19 +268,36 @@ class TestCredencial:
             envelope_soap(Operacao.GERAR_NFSE, resposta("GerarNfseResposta", ""))
         )
         with caplog.at_level(logging.DEBUG):
-            emissor = await _resolver(sessao_db, tenant, cofre, "9999923", transporte=transporte)
-            resultado = await emissor.driver.gerar_nfse(rps_exemplo())
+            emissor = await _resolver(sessao_db, tenant, cofre, "9999923")
+            driver = emissor.montar_driver(transporte=transporte)
+            resultado = await driver.gerar_nfse(rps_exemplo())
 
         assert emissor.inscricao_municipal == "777"
-        credencial = emissor.driver._credencial
+        credencial = driver._credencial
         assert (credencial.usuario, credencial.senha) == (USUARIO_WS, SENHA_WS)
         assert SENHA_WS not in repr(emissor)
+        assert SENHA_WS not in repr(driver._credencial)
         assert resultado.sucesso is False, "sem certificado: recusa local, nada sai"
         textos = " ".join(f"{r.getMessage()} {r.__dict__}" for r in caplog.records) + repr(
             resultado
         )
         assert SENHA_WS not in textos
         assert USUARIO_WS not in textos
+
+    async def test_exigida_sem_mecanismo_recusa_antes_do_cofre(
+        self, sessao_db, tenant, cofre, monkeypatch
+    ) -> None:
+        """Transporte que não sabe enviar credencial: recusa antes de pedir ao tenant uma credencial inútil."""
+        await registrar(sessao_db, "9999925", exige_credencial_municipal=True)
+
+        def nao_abrir(*_args, **_kwargs):
+            raise AssertionError("o cofre não pode ser aberto quando a credencial não tem uso")
+
+        monkeypatch.setattr(credenciais, "por_municipio", nao_abrir)
+        erro = await _erro(sessao_db, tenant, cofre, "9999925", credencial_suportada=False)
+        assert erro.codigo is CodigoRotaMunicipal.CREDENCIAL_SEM_MECANISMO
+        assert erro.codigo.value == "NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO"
+        assert "2.04" in erro.motivo
 
     async def test_nao_exigida_devolve_so_a_inscricao(self, sessao_db, tenant, cofre) -> None:
         await registrar(sessao_db, "9999924")
@@ -295,7 +312,7 @@ class TestCredencial:
         )
         emissor = await _resolver(sessao_db, tenant, cofre, "9999924")
         assert emissor.inscricao_municipal == "888"
-        assert emissor.driver._credencial is None
+        assert emissor.credencial is None
 
 
 class TestContraprovaRegistro:
@@ -339,19 +356,19 @@ class TestContraprovaRegistro:
             sessao_db,
             decisao=amarrada,
             tenant_id=tenant.id,
-            transporte=TransporteFalso(b""),
             cofre=cofre,
+            credencial_suportada=False,
         )
-        assert emissor.driver._conf.codigo_ibge == "9999933"
-        assert emissor.driver._conf.url == URL_FICTICIA
+        assert emissor.configuracao.codigo_ibge == "9999933"
+        assert emissor.configuracao.url == URL_FICTICIA
         with pytest.raises(TypeError):
             await resolver_emissor(  # type: ignore[call-arg]
                 sessao_db,
                 decisao=amarrada,
                 codigo_ibge="9999934",
                 tenant_id=tenant.id,
-                transporte=TransporteFalso(b""),
                 cofre=cofre,
+                credencial_suportada=False,
             )
 
     @pytest.mark.parametrize(("codigo", "ambiente"), [("123", "homologacao"), ("9999935", "teste")])
@@ -364,3 +381,13 @@ class TestContraprovaRegistro:
         erro = await _erro(sessao_db, tenant, cofre, "9999936")
         assert erro.codigo is CodigoRotaMunicipal.REGISTRO_INCOMPLETO
         assert "interno" in erro.motivo
+
+
+def test_todo_codigo_de_rota_existe_no_catalogo_http() -> None:
+    """O handler de `ErroRotaMunicipal` converte por valor: código sem par no catálogo viraria 500."""
+    from app.core.catalogo_erros import CodigoErro, definicao
+
+    for codigo in CodigoRotaMunicipal:
+        item = definicao(CodigoErro(codigo.value))
+        assert item.status == 422, codigo
+        assert item.retryable is False, codigo
