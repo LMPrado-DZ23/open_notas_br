@@ -394,3 +394,57 @@ class TestConsultaBordas:
             headers=tenant_pronto["cabecalho"],
         )
         assert resposta.status_code == 200, resposta.text
+
+
+class TestLoteInconsistente:
+    async def test_ultnsu_absurdo_e_recusado_e_nada_e_gravado(
+        self, cliente, sessao_db, tenant_pronto, endpoints_an, transporte_dfe
+    ) -> None:
+        """Resposta com `ultNSU` 999999999999999 para `ult_nsu` 0: o lote inteiro volta, sem gravar."""
+        from app.db.models.invoice import DfeDocumento
+        from sqlalchemy import func
+
+        absurdo = (
+            _retorno_dfe()
+            .replace(b"<ultNSU>000000000000011</ultNSU>", b"<ultNSU>999999999999999</ultNSU>")
+            .replace(b"<maxNSU>000000000000011</maxNSU>", b"<maxNSU>999999999999999</maxNSU>")
+        )
+        assert b"<ultNSU>999999999999999</ultNSU>" in absurdo
+        transporte_dfe["resposta"] = absurdo
+
+        resposta = await cliente.post(
+            "/v1/nfe/dfe/consultar", json={"ult_nsu": "0"}, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert resposta.status_code == 504, resposta.text
+        corpo = resposta.json()
+        assert corpo["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert "excede o limite de 50" in corpo["detail"]
+
+        tenant = await _tenant_da_resposta(sessao_db, tenant_pronto)
+        documentos = await sessao_db.scalar(
+            select(func.count())
+            .select_from(DfeDocumento)
+            .where(DfeDocumento.tenant_id == tenant.id)
+        )
+        assert documentos == 0
+        controle = await sessao_db.scalar(
+            select(DfeControle).where(DfeControle.tenant_id == tenant.id)
+        )
+        assert controle is None
+
+    async def test_controle_com_max_absurdo_responde_com_teto(
+        self, cliente, sessao_db, tenant_pronto
+    ) -> None:
+        """`GET /controle` não enumera 10^15 NSUs: devolve no máximo um lote de pendentes."""
+        tenant = await _tenant_da_resposta(sessao_db, tenant_pronto)
+        sessao_db.add(
+            DfeControle(
+                tenant_id=tenant.id, ultimo_nsu="000000000000000", max_nsu="999999999999999"
+            )
+        )
+        await sessao_db.commit()
+
+        resposta = await cliente.get("/v1/nfe/dfe/controle", headers=tenant_pronto["cabecalho"])
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.json()["lacunas"] == [str(n) for n in range(1, 51)]

@@ -21,7 +21,9 @@ from __future__ import annotations
 import base64
 import binascii
 import zlib
+from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import islice
 
 from lxml import etree
 
@@ -36,6 +38,27 @@ CSTAT_CONSUMO_INDEVIDO = "656"
 #: Tetos de segurança do `docZip` — operacionais deste motor, não do leiaute.
 MAX_DOCZIP_B64 = 8 * 1024 * 1024
 MAX_DOCZIP_BYTES = 4 * 1024 * 1024
+#: Documentos por lote do `distNSU`: NT 2014.002 v1.40, §3.5 ("Quantidade máxima de documentos no lote:
+#: 50 documentos"), e o leiaute — `loteDistDFeInt` em `retDistDFeInt_v1.01.xsd` é `<xs:sequence
+#: maxOccurs="50">`. Como o Ambiente Nacional gera NSU sem lacuna (§3.6), um lote consistente nunca deixa
+#: mais que isso de NSUs faltando no intervalo que cobre; é também o teto de qualquer lista de lacunas.
+MAX_DOCUMENTOS_POR_LOTE = 50
+
+
+class LoteDFeInconsistente(ErroValidacaoNFe):
+    """O lote deixaria mais NSUs faltando do que um lote do leiaute comporta: resposta inconsistente.
+
+    Recusar o lote inteiro é o que impede o controle de saltar para um `ultNSU` absurdo (e perder tudo entre
+    o NSU pedido e ele) e impede a enumeração de um intervalo de até 15 dígitos.
+    """
+
+    def __init__(self, *, tamanho: int, limite: int, inicio: int, fim: int) -> None:
+        self.tamanho = tamanho
+        self.limite = limite
+        super().__init__(
+            f"lote DF-e inconsistente: {tamanho} NSUs faltando entre {inicio} e {fim} excede o limite de "
+            f"{limite} documentos por lote (NT 2014.002 §3.5); nada foi gravado"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,33 +263,97 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoDistDFe:
     )
 
 
-def lacunas(*, recebidos: tuple[str, ...], ultimo_nsu: str, max_nsu: str) -> tuple[str, ...]:
-    """NSUs faltantes entre `ultimo_nsu` e `max_nsu`, fora os recebidos.
+def _intervalo(inicio: str, fim: str) -> tuple[int, int] | None:
+    try:
+        return int(inicio), int(fim)
+    except ValueError:
+        return None
+
+
+def _presentes(recebidos: Iterable[str]) -> set[int]:
+    # `isascii`: "²".isdigit() é verdadeiro e `int("²")` explode — NSU vem de atributo do XML de terceiro.
+    return {int(item) for item in recebidos if item.isascii() and item.isdigit()}
+
+
+def tamanho_lacuna(*, recebidos: tuple[str, ...], ultimo_nsu: str, max_nsu: str) -> int:
+    """Quantos NSUs de `(ultimo_nsu, max_nsu]` não chegaram — **pela conta**, sem percorrer o intervalo.
+
+    O intervalo pode ter 15 dígitos; o custo aqui é o do número de documentos recebidos, nunca o do intervalo.
+    """
+    limites = _intervalo(ultimo_nsu, max_nsu)
+    if limites is None or limites[1] <= limites[0]:
+        return 0
+    inicio, fim = limites
+    dentro = sum(1 for nsu in _presentes(recebidos) if inicio < nsu <= fim)
+    return (fim - inicio) - dentro
+
+
+def lacunas(
+    *,
+    recebidos: tuple[str, ...],
+    ultimo_nsu: str,
+    max_nsu: str,
+    limite: int = MAX_DOCUMENTOS_POR_LOTE,
+) -> tuple[str, ...]:
+    """NSUs faltantes entre `ultimo_nsu` e `max_nsu`, fora os recebidos — **no máximo `limite`**, do menor.
 
     Serve para o controle de NSU **sem lacuna**: depois de uma consulta, o que ficou de fora é pedido um a um com
-    `consNSU`.
+    `consNSU`. O percurso é preguiçoso e para no teto: o trabalho é limitado a `limite + len(recebidos)` passos,
+    qualquer que seja o tamanho do intervalo.
     """
-    try:
-        inicio = int(ultimo_nsu)
-        fim = int(max_nsu)
-    except ValueError:
+    limites = _intervalo(ultimo_nsu, max_nsu)
+    if limites is None:
         return ()
-    presentes = {int(item) for item in recebidos if item.isdigit()}
-    return tuple(str(nsu) for nsu in range(inicio + 1, fim + 1) if nsu not in presentes)
+    inicio, fim = limites
+    presentes = _presentes(recebidos)
+    faltantes = (nsu for nsu in range(inicio + 1, fim + 1) if nsu not in presentes)
+    return tuple(str(nsu) for nsu in islice(faltantes, limite))
+
+
+def lacunas_do_lote(
+    *, recebidos: tuple[str, ...], nsu_pedido: str, ultimo_nsu: str
+) -> tuple[str, ...]:
+    """Lacunas do intervalo que o lote cobre, `(nsu_pedido, ultNSU]`; recusa o lote se forem mais que um lote.
+
+    O tamanho é calculado pela conta **antes** de qualquer lista. Acima de `MAX_DOCUMENTOS_POR_LOTE` a resposta
+    é inconsistente (o AN não gera NSU com lacuna e entrega no máximo 50 documentos) e o lote inteiro é recusado
+    com `LoteDFeInconsistente`.
+
+    Exceção da NT 2014.002 §3.5: NSU pedido anterior ao primeiro disponível faz o AN começar pelo mais antigo dos
+    últimos 90 dias. O trecho antes do primeiro documento entregue não é lacuna — não há o que pedir com
+    `consNSU` — e contá-lo recusaria a primeira sincronização de quem tem histórico.
+    """
+    limites = _intervalo(nsu_pedido, ultimo_nsu)
+    if limites is None:
+        return ()
+    inicio, fim = limites
+    presentes = _presentes(recebidos)
+    if presentes:
+        inicio = max(inicio, min(presentes) - 1)
+    tamanho = tamanho_lacuna(recebidos=recebidos, ultimo_nsu=str(inicio), max_nsu=str(fim))
+    if tamanho > MAX_DOCUMENTOS_POR_LOTE:
+        raise LoteDFeInconsistente(
+            tamanho=tamanho, limite=MAX_DOCUMENTOS_POR_LOTE, inicio=inicio, fim=fim
+        )
+    return lacunas(recebidos=recebidos, ultimo_nsu=str(inicio), max_nsu=str(fim))
 
 
 __all__ = [
     "CSTAT_COM_DOCUMENTO",
     "CSTAT_CONSUMO_INDEVIDO",
     "CSTAT_SEM_DOCUMENTO",
+    "MAX_DOCUMENTOS_POR_LOTE",
     "MAX_DOCZIP_B64",
     "MAX_DOCZIP_BYTES",
     "DocumentoDFe",
+    "LoteDFeInconsistente",
     "ResultadoDistDFe",
     "descomprimir_doc_zip",
     "interpretar_retorno",
     "lacunas",
+    "lacunas_do_lote",
     "montar_cons_chave",
     "montar_cons_nsu",
     "montar_dist_nsu",
+    "tamanho_lacuna",
 ]

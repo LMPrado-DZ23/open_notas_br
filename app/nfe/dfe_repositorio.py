@@ -6,7 +6,10 @@ Duas regras do aceite de F19 dependem deste módulo:
    autorizador, e o `UNIQUE (tenant_id, nsu)` faz o banco recusar a segunda cópia. A inserção é idempotente:
    reprocessar não duplica nem falha;
 2. **sem lacuna** — `ultNSU` gravado é o que o autorizador devolveu, não "o maior NSU que chegou". É com ele que
-   a próxima consulta continua, e é a diferença entre ele e o `maxNSU` que revela o que faltou.
+   a próxima consulta continua, e é a diferença entre ele e o `maxNSU` que revela o que faltou;
+3. **lote inconsistente é recusado inteiro** — se o lote deixaria mais NSUs faltando entre o NSU pedido e o
+   `ultNSU` do que um lote do leiaute comporta (50, NT 2014.002 §3.5), nada é gravado: nem documento, nem
+   controle. A conta é feita antes de qualquer lista e antes de qualquer escrita.
 
 O módulo não fala com a rede: recebe `ResultadoDistDFe` já interpretado. Isso o torna testável sem autorizador e
 mantém a fronteira de responsabilidade clara.
@@ -22,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.idempotencia import travar
 from app.db.models.invoice import DfeControle, DfeDocumento
-from app.nfe.dfe import ResultadoDistDFe, lacunas
+from app.nfe.dfe import ResultadoDistDFe, lacunas, lacunas_do_lote
 
 NSU_INICIAL = "000000000000000"
 
@@ -93,14 +96,30 @@ async def guardar(
     *,
     tenant_id: uuid.UUID,
     resultado: ResultadoDistDFe,
+    nsu_pedido: str | None = None,
 ) -> ResumoPersistencia:
-    """Grava os documentos do lote e atualiza o controle — idempotente por NSU."""
+    """Grava os documentos do lote e atualiza o controle — idempotente por NSU.
+
+    `nsu_pedido` é o `ultNSU` enviado no `distNSU`; sem ele (consulta pontual), vale o controle gravado. O lote
+    que deixaria mais NSUs faltando do que o leiaute permite levanta `LoteDFeInconsistente` **antes** de
+    qualquer escrita: quem chama desfaz a transação e nada fica gravado.
+    """
     # Duas consultas simultâneas do mesmo intervalo não veem a linha uma da outra (READ COMMITTED) e
     # colidem na unicidade ao inserir o mesmo NSU. Serializa por tenant, como a emissão faz com a
     # Idempotency-Key; a trava é liberada no commit/rollback de quem chamou.
     await travar(db, tenant_id, "dfe:consulta")
-    controle = await controle_do_tenant(db, tenant_id)
     recebidos = tuple(documento.nsu for documento in resultado.documentos)
+
+    # Conferência do lote primeiro, com o controle só lido: a recusa não pode deixar nem a linha de controle
+    # nova para trás.
+    atual = await controle_do_tenant(db, tenant_id, persistir=False)
+    faltando_no_lote = lacunas_do_lote(
+        recebidos=recebidos,
+        nsu_pedido=atual.ultimo_nsu if nsu_pedido is None else _normalizar(nsu_pedido),
+        ultimo_nsu=_normalizar(resultado.ultimo_nsu),
+    )
+
+    controle = await controle_do_tenant(db, tenant_id)
 
     existentes = set(
         (
@@ -139,11 +158,13 @@ async def guardar(
     if int(_normalizar(resultado.max_nsu)) >= int(controle.max_nsu):
         controle.max_nsu = _normalizar(resultado.max_nsu)
 
-    faltando = lacunas(
+    # Pendentes entre o `ultNSU` e o `maxNSU`: a lista tem o teto de um lote, nunca o tamanho do intervalo.
+    pendentes = lacunas(
         recebidos=recebidos,
         ultimo_nsu=controle.ultimo_nsu,
         max_nsu=controle.max_nsu,
     )
+    faltando = tuple(sorted(set(faltando_no_lote) | set(pendentes), key=int))
     await db.flush()
     return ResumoPersistencia(
         novos=novos,

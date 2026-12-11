@@ -23,6 +23,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
+from app.nfe.dfe import LoteDFeInconsistente
 from app.nfe.dfe_repositorio import controle_do_tenant, documentos_do_tenant
 from app.nfe.dfe_servico import ConsultaDFeInvalida, PedidoDFe, consultar
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
@@ -59,7 +60,10 @@ class ControleOut(BaseModel):
     ultimo_nsu: str
     max_nsu: str
     lacunas: list[str] = Field(
-        description="NSUs faltantes entre ultimo_nsu e max_nsu — pedir cada um com consNSU"
+        description=(
+            "NSUs faltantes entre ultimo_nsu e max_nsu — pedir cada um com consNSU. "
+            "No máximo 50 por resposta (um lote, NT 2014.002 §3.5), do menor NSU"
+        )
     )
 
 
@@ -181,6 +185,10 @@ async def consultar_dfe(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"falha de transporte no DF-e: {exc}"
         ) from exc
+    except LoteDFeInconsistente as exc:
+        # Resposta fora do que o leiaute permite é falha do autorizador, como a resposta fora do leiaute na
+        # consulta de situação: erro mapeado e retentável, nunca 500. A sessão é desfeita e nada fica gravado.
+        raise ErroDeCliente(CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=str(exc)) from exc
 
     return ConsultaOut(
         cstat=resumo.resultado.cstat,

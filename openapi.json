@@ -11504,7 +11504,7 @@
             },
             "type": "array",
             "title": "Lacunas",
-            "description": "NSUs faltantes entre ultimo_nsu e max_nsu — pedir cada um com consNSU"
+            "description": "NSUs faltantes entre ultimo_nsu e max_nsu — pedir cada um com consNSU. No máximo 50 por resposta (um lote, NT 2014.002 §3.5), do menor NSU"
           }
         },
         "type": "object",

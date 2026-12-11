@@ -16,7 +16,7 @@ import base64
 import gzip
 
 import pytest
-from app.db.models.invoice import DfeControle
+from app.db.models.invoice import DfeControle, DfeDocumento
 from app.db.models.tenant import Tenant
 from app.nfe.dfe import DocumentoDFe, ResultadoDistDFe, interpretar_retorno
 from app.nfe.dfe_repositorio import (
@@ -26,7 +26,7 @@ from app.nfe.dfe_repositorio import (
     documentos_do_tenant,
     guardar,
 )
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 CHAVE = "52261211222333000181550010000000011000000019"
@@ -251,3 +251,139 @@ def test_normalizacao_aceita_variacoes(nsu: str) -> None:
     from app.nfe.dfe_repositorio import _normalizar
 
     assert _normalizar(nsu) == "000000000000001"
+
+
+NSU_ABSURDO = "999999999999999"
+
+
+async def _contagens(sessao_db, tenant_id) -> tuple[int, DfeControle | None]:
+    documentos = await sessao_db.scalar(
+        select(func.count()).select_from(DfeDocumento).where(DfeDocumento.tenant_id == tenant_id)
+    )
+    controle = await sessao_db.scalar(select(DfeControle).where(DfeControle.tenant_id == tenant_id))
+    return documentos, controle
+
+
+def _lote(*nsus: int, ult: str, max_nsu: str | None = None) -> ResultadoDistDFe:
+    return ResultadoDistDFe(
+        cstat="138",
+        motivo="ok",
+        ultimo_nsu=ult,
+        max_nsu=max_nsu or ult,
+        documentos=tuple(
+            DocumentoDFe(nsu=f"{nsu:015d}", schema="resNFe", xml=res_nfe()) for nsu in nsus
+        ),
+    )
+
+
+class TestLoteInconsistente:
+    async def test_ultnsu_absurdo_recusa_o_lote_inteiro_sem_gravar(self, sessao_db) -> None:
+        """Salto de 10^15 entre o NSU pedido e o `ultNSU`: recusa na hora, sem documento nem controle."""
+        import time
+
+        from app.nfe.dfe import LoteDFeInconsistente
+
+        tenant = await _tenant(sessao_db)
+        tenant_id = tenant.id  # o rollback expira o objeto; o id fica guardado antes
+        inicio = time.perf_counter()
+        with pytest.raises(LoteDFeInconsistente):
+            await guardar(
+                sessao_db,
+                tenant_id=tenant_id,
+                resultado=_lote(1, 2, ult=NSU_ABSURDO),
+                nsu_pedido=NSU_INICIAL,
+            )
+        assert time.perf_counter() - inicio < 2.0
+        await sessao_db.rollback()
+
+        documentos, controle = await _contagens(sessao_db, tenant_id)
+        assert documentos == 0
+        assert controle is None
+
+    async def test_recusa_nao_mexe_no_controle_existente(self, sessao_db) -> None:
+        from app.nfe.dfe import LoteDFeInconsistente
+
+        tenant = await _tenant(sessao_db)
+        tenant_id = tenant.id  # o rollback expira o objeto; o id fica guardado antes
+        await guardar(sessao_db, tenant_id=tenant_id, resultado=_lote(1, 2, ult="000000000000002"))
+        await sessao_db.commit()
+
+        with pytest.raises(LoteDFeInconsistente):
+            await guardar(sessao_db, tenant_id=tenant_id, resultado=_lote(3, ult=NSU_ABSURDO))
+        await sessao_db.rollback()
+
+        documentos, controle = await _contagens(sessao_db, tenant_id)
+        assert documentos == 2
+        assert controle is not None
+        assert controle.ultimo_nsu == "000000000000002"
+        assert controle.max_nsu == "000000000000002"
+
+    async def test_max_nsu_absurdo_nao_trava_e_a_lista_tem_teto(self, sessao_db) -> None:
+        """`maxNSU` é o que ainda falta buscar: aceito, mas a lista de pendentes para no teto do lote."""
+        tenant = await _tenant(sessao_db)
+        tenant_id = tenant.id  # o rollback expira o objeto; o id fica guardado antes
+        resumo = await guardar(
+            sessao_db,
+            tenant_id=tenant_id,
+            resultado=_lote(1, ult="000000000000001", max_nsu=NSU_ABSURDO),
+            nsu_pedido=NSU_INICIAL,
+        )
+        assert resumo.novos == 1
+        assert resumo.max_nsu == NSU_ABSURDO
+        assert resumo.lacunas == tuple(str(n) for n in range(2, 52))
+
+
+class TestLacunaLegitima:
+    async def test_lacuna_dentro_do_limite_grava_e_aponta_o_nsu(self, sessao_db) -> None:
+        tenant = await _tenant(sessao_db)
+        tenant_id = tenant.id  # o rollback expira o objeto; o id fica guardado antes
+        resumo = await guardar(
+            sessao_db,
+            tenant_id=tenant_id,
+            resultado=_lote(1, 2, 4, 5, ult="000000000000005"),
+            nsu_pedido=NSU_INICIAL,
+        )
+        assert resumo.novos == 4
+        assert resumo.ultimo_nsu == "000000000000005"
+        assert resumo.lacunas == ("3",)
+
+    async def test_retomada_apos_falha_no_meio_do_lote(self, sessao_db, monkeypatch) -> None:
+        """Falha no meio da gravação desfaz o lote; repetir o mesmo lote grava tudo, e o `consNSU` fecha o buraco."""
+        from app.nfe import dfe_repositorio
+
+        tenant = await _tenant(sessao_db)
+        tenant_id = tenant.id  # o rollback expira o objeto; o id fica guardado antes
+        original = dfe_repositorio.chave_do_xml
+        chamadas = {"n": 0}
+
+        def falha_no_segundo(xml: bytes) -> str | None:
+            chamadas["n"] += 1
+            if chamadas["n"] == 2:
+                raise RuntimeError("queda no meio do lote")
+            return original(xml)
+
+        monkeypatch.setattr(dfe_repositorio, "chave_do_xml", falha_no_segundo)
+        lote = _lote(1, 2, 4, ult="000000000000004")
+        with pytest.raises(RuntimeError, match="meio do lote"):
+            await guardar(sessao_db, tenant_id=tenant_id, resultado=lote, nsu_pedido=NSU_INICIAL)
+        await sessao_db.rollback()
+        assert await _contagens(sessao_db, tenant_id) == (0, None)
+
+        monkeypatch.setattr(dfe_repositorio, "chave_do_xml", original)
+        resumo = await guardar(
+            sessao_db, tenant_id=tenant_id, resultado=lote, nsu_pedido=NSU_INICIAL
+        )
+        await sessao_db.commit()
+        assert resumo.novos == 3
+        assert resumo.lacunas == ("3",)
+
+        # `consNSU` do buraco: a resposta pontual não recua o controle e não abre lacuna nova.
+        fechado = await guardar(
+            sessao_db, tenant_id=tenant_id, resultado=_lote(3, ult="000000000000003")
+        )
+        await sessao_db.commit()
+        assert fechado.novos == 1
+        assert fechado.lacunas == ()
+        assert fechado.ultimo_nsu == "000000000000004"
+        documentos, _ = await _contagens(sessao_db, tenant_id)
+        assert documentos == 4
