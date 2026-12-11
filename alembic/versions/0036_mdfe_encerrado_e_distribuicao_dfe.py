@@ -9,7 +9,7 @@ Duas coisas do MDF-e, numa migration só (regra E4: uma por vez):
 1. `fiscal_documents.encerrado_em` — o evento de encerramento (110112) já era gravado em `nfe_eventos`, mas o
    documento não tinha estado de encerrado. Mesma forma de `cancelado_em`: data, nula até o aceite. As linhas
    que já têm encerramento aceito (134/135/136, ou 631 — evento único, MOC 3.00b §6.2.1) recebem a data do
-   evento aqui, para o estado não depender de quando a migration rodou;
+   primeiro encerramento aceito (determinístico mesmo com mais de um), com `updated_at` atualizado;
 2. `dfe_distribuicao_controle` e `dfe_distribuicao_documentos` — distribuição DF-e do MDF-e (NT 2015.002) com
    escopo tenant + documento + CNPJ interessado + ambiente. As tabelas da NF-e (0020) são por tenant só e não
    comportam um segundo NSU (ver `app.db.models.distribuicao_dfe`).
@@ -56,15 +56,23 @@ def upgrade() -> None:
     op.add_column(
         "fiscal_documents", sa.Column("encerrado_em", sa.DateTime(timezone=True), nullable=True)
     )
+    # Um documento pode ter mais de uma linha de encerramento aceita (o 631 de uma repetição, por exemplo):
+    # `UPDATE ... FROM` com JOIN direto escolheria uma delas ao acaso. Vale a **primeira** aceita (MIN), e a
+    # linha marcada tem `updated_at = now()`, como o `onupdate` do ORM (`MixinTimestamps`) faria.
     op.execute(
         """
         UPDATE fiscal_documents AS documento
-           SET encerrado_em = evento.created_at
-          FROM nfe_eventos AS evento
-         WHERE evento.fiscal_document_id = documento.id
+           SET encerrado_em = primeiro.encerrado_em,
+               updated_at = now()
+          FROM (
+                SELECT evento.fiscal_document_id, MIN(evento.created_at) AS encerrado_em
+                  FROM nfe_eventos AS evento
+                 WHERE evento.tipo_evento = '110112'
+                   AND evento.cstat IN ('134', '135', '136', '631')
+                 GROUP BY evento.fiscal_document_id
+               ) AS primeiro
+         WHERE primeiro.fiscal_document_id = documento.id
            AND documento.tipo_documento = 'mdfe'
-           AND evento.tipo_evento = '110112'
-           AND evento.cstat IN ('134', '135', '136', '631')
         """
     )
 

@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 import asyncpg
@@ -162,6 +163,10 @@ _DOCUMENTOS_0036 = {
 }
 
 
+_DOCUMENTO_DOIS_ENCERRAMENTOS = "00000000-0000-0000-0000-0000000036a5"
+_ATUALIZADO_ANTES = datetime(2026, 1, 1, tzinfo=UTC)
+
+
 async def _semear_0036() -> None:
     """MDF-e com encerramento aceito, duplicado (631), rejeitado, e um CT-e com o mesmo código de evento."""
     conexao = await asyncpg.connect(_url_banco_dedicado().replace("+asyncpg", ""))
@@ -192,6 +197,48 @@ async def _semear_0036() -> None:
                 uuid.UUID(documento_id),
                 cstat,
             )
+        # Dois encerramentos aceitos no mesmo MDF-e (o 631 gravado em sequência posterior, mas o 135 é o mais
+        # antigo): a data tem de ser a do primeiro aceito, sempre — não a de uma linha qualquer do JOIN.
+        await conexao.execute(
+            "insert into fiscal_documents (id, tenant_id, tipo_documento, chave) values ($1, $2, 'mdfe', $3)",
+            uuid.UUID(_DOCUMENTO_DOIS_ENCERRAMENTOS),
+            uuid.UUID(_TENANT_0036),
+            f"{99:044d}",
+        )
+        for sequencia, cstat, quando in (
+            (1, "631", datetime(2026, 12, 4, 12, 0, tzinfo=UTC)),
+            (2, "135", datetime(2026, 12, 3, 11, 0, tzinfo=UTC)),
+        ):
+            await conexao.execute(
+                "insert into nfe_eventos (id, tenant_id, fiscal_document_id, tipo_evento, sequencia, cstat, "
+                "created_at) values ($1, $2, $3, '110112', $4, $5, $6)",
+                uuid.uuid4(),
+                uuid.UUID(_TENANT_0036),
+                uuid.UUID(_DOCUMENTO_DOIS_ENCERRAMENTOS),
+                sequencia,
+                cstat,
+                quando,
+            )
+        await conexao.execute(
+            "update fiscal_documents set updated_at = $2 where tenant_id = $1",
+            uuid.UUID(_TENANT_0036),
+            _ATUALIZADO_ANTES,
+        )
+    finally:
+        await conexao.close()
+
+
+async def _datas_0036() -> dict[str, tuple[object, object]]:
+    """(encerrado_em, updated_at) de cada documento semeado."""
+    conexao = await asyncpg.connect(_url_banco_dedicado().replace("+asyncpg", ""))
+    try:
+        return {
+            str(linha["id"]): (linha["encerrado_em"], linha["updated_at"])
+            for linha in await conexao.fetch(
+                "select id, encerrado_em, updated_at from fiscal_documents where tenant_id = $1",
+                uuid.UUID(_TENANT_0036),
+            )
+        }
     finally:
         await conexao.close()
 
@@ -250,7 +297,17 @@ def test_migration_0036_e_reversivel_e_marca_encerrados_existentes() -> None:
         "00000000-0000-0000-0000-0000000036a2": True,
         "00000000-0000-0000-0000-0000000036a3": False,
         "00000000-0000-0000-0000-0000000036a4": False,
+        _DOCUMENTO_DOIS_ENCERRAMENTOS: True,
     }
+    datas = _rodar(_datas_0036())
+    # O primeiro encerramento aceito, não o último gravado: 2026-12-03 08:00 -03:00.
+    assert datas[_DOCUMENTO_DOIS_ENCERRAMENTOS][0] == datetime(2026, 12, 3, 11, 0, tzinfo=UTC)
+    # Linha marcada é linha atualizada (`updated_at = now()`, como o ORM faz); as outras não mudam.
+    for documento, (encerrado_em, atualizado_em) in datas.items():
+        if encerrado_em is None:
+            assert atualizado_em == _ATUALIZADO_ANTES, documento
+        else:
+            assert atualizado_em > _ATUALIZADO_ANTES, documento
 
     descida = _alembic("downgrade", "0035")
     assert descida.returncode == 0, descida.stderr
