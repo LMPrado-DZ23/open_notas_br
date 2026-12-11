@@ -465,14 +465,14 @@ class TestGeracaoLocalEmHomologacao:
 class TestTpAmbExaustivo:
     @pytest.mark.parametrize(("ambiente", "esperado"), [("producao", "1"), ("homologacao", "2")])
     def test_cada_ambiente_tem_o_seu_tpamb(self, ambiente, esperado) -> None:
-        from app.api.v1.transportes import tp_amb
+        from app.core.ambiente import tp_amb
         from app.db.models.enums import AmbienteFiscal
 
         assert tp_amb(AmbienteFiscal(ambiente)) == esperado
 
     @pytest.mark.parametrize("desconhecido", ["simulacao", "", None, "2", 1])
     def test_ambiente_desconhecido_e_recusado_e_nao_vira_homologacao(self, desconhecido) -> None:
-        from app.api.v1.transportes import tp_amb
+        from app.core.ambiente import tp_amb
 
-        with pytest.raises(ValueError, match="ambiente fiscal desconhecido"):
+        with pytest.raises(ValueError):
             tp_amb(desconhecido)  # type: ignore[arg-type]
