@@ -259,6 +259,14 @@ def _nfce(ctx: Contexto, registrar: Registrar) -> None:
             recebido=None,
             esperado="informado",
         )
+    if caminho(ctx.destinatario, "IE") is not None:
+        _regra(
+            registrar,
+            f"{MOC}, E17 (729): NFC-e com informação da IE do destinatário",
+            tag="dest/IE",
+            recebido="informado",
+            esperado="ausente",
+        )
     if ctx.destinatario is not None and caminho(ctx.destinatario, "indIEDest") != "9":
         _regra(
             registrar,
@@ -351,6 +359,7 @@ def _nfe_documento(ctx: Contexto, registrar: Registrar) -> None:
                 esperado="informado",
             )
         _uf_x_id_dest(ctx, dest, registrar)
+        _ie_do_destinatario(ctx, dest, registrar)
         estrangeiro = "idEstrangeiro" in dest
         if ide["idDest"] == "3" and not estrangeiro:
             _regra(
@@ -390,6 +399,36 @@ def _nfe_documento(ctx: Contexto, registrar: Registrar) -> None:
             recebido="informado",
         )
     _finalidade(ctx, registrar)
+
+
+def _ie_do_destinatario(ctx: Contexto, dest: Arvore, registrar: Registrar) -> None:
+    """E16a/E17 (728, 790, 791): coerência entre `indIEDest` e `IE` na NF-e."""
+    indicador = caminho(dest, "indIEDest")
+    tem_ie = caminho(dest, "IE") is not None
+    if indicador == "1" and not tem_ie:
+        _regra(
+            registrar,
+            f"{MOC}, E17 (728): NF-e sem informação da IE do destinatário",
+            tag="dest/IE",
+            recebido=None,
+            esperado="informado",
+        )
+    if indicador == "2" and tem_ie:
+        _regra(
+            registrar,
+            f"{MOC}, E17 (791): destinatário isento de IE com a informação da IE",
+            tag="dest/IE",
+            recebido="informado",
+            esperado="ausente",
+        )
+    if ctx.ide["idDest"] == "3" and indicador != "9":
+        _regra(
+            registrar,
+            f"{MOC}, E16a (790): operação com exterior para destinatário contribuinte de ICMS",
+            tag="dest/indIEDest",
+            recebido=indicador,
+            esperado="9",
+        )
 
 
 def _uf_x_id_dest(ctx: Contexto, dest: Arvore, registrar: Registrar) -> None:

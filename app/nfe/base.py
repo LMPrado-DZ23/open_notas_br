@@ -191,6 +191,10 @@ class NotaFiscal:
             recusar_sem_fonte()
         if not self.itens:
             raise ErroDeNFe("a nota precisa de ao menos um item")
+        if self.conteudo is not None and len(self.conteudo.det) != len(self.itens):
+            raise ErroDeNFe(
+                f"conteúdo pronto com {len(self.conteudo.det)} item(ns) para {len(self.itens)} itens da nota"
+            )
         if not re.fullmatch(r"\d{14}", self.emitente.cnpj):
             raise ErroDeNFe("CNPJ do emitente deve ter 14 dígitos")
         if self.destinatario is None:

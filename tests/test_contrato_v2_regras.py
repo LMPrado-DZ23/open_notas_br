@@ -715,8 +715,9 @@ def test_campos_opcionais_do_item_e_do_documento_vao_para_o_xml():
     assert det["imposto"]["IPI"] == {"cEnq": "301", "IPINT": {"CST": "52"}}
 
 
-def test_nfce_com_item_sem_icms():
+def test_nfce_com_item_sem_icms_mas_com_ibs_cbs():
     corpo = c.nfce_pagamentos()
     corpo["itens"][0].pop("ICMS")
-    corpo["total"].update(vBC_cents=0, vICMS_cents=0)
+    corpo["itens"][0]["IBSCBS"] = {"CST": "410", "cClassTrib": "410001"}
+    corpo["total"].update(vBC_cents=0, vICMS_cents=0, IBSCBSTot={"vBCIBSCBS_cents": 0})
     _aceita(corpo, "65")

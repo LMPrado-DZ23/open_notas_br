@@ -25,10 +25,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
+from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
@@ -65,6 +66,7 @@ from app.nfe.pedido import EmitenteIn, ItemIn, PedidoNfceProntoIn, PedidoNfeIn, 
 from app.nfe.totais import calcular
 
 REFERENCIA = r"^[A-Za-z0-9]{32}$"
+FORMATO_DEC = re.compile(r"\d{1,15}(\.\d{1,10})?")
 CENTAVO = Decimal("0.01")
 
 #: Grupos do leiaute 4.00 que o motor **não** monta: o pedido que os traz recebe `409 CAPACIDADE_INDISPONIVEL`
@@ -395,14 +397,15 @@ def _valor(chave: str, valor: object, onde: str, erros: _Coletor) -> tuple[str, 
                 return None
             return chave[: -len(sufixo)], Decimal(valor).scaleb(-divisor)
     if chave.endswith("_dec"):
-        try:
-            numero = Decimal(str(valor)) if isinstance(valor, str) else None
-        except InvalidOperation:
-            numero = None
-        if numero is None or not numero.is_finite() or numero < 0:
-            erros.add(CodigoErro.PEDIDO_INVALIDO, campo=onde, esperado="texto decimal não negativo")
+        # Mesmo formato dos campos `_dec` modelados: sem expoente, até 15 inteiros e 10 casas.
+        if not isinstance(valor, str) or not FORMATO_DEC.fullmatch(valor):
+            erros.add(
+                CodigoErro.PEDIDO_INVALIDO,
+                campo=onde,
+                esperado="texto decimal 0-15 inteiros, 0-10 casas",
+            )
             return None
-        return chave[:-4], numero
+        return chave[:-4], Decimal(valor)
     if not isinstance(valor, str | Mapping | list):
         erros.add(CodigoErro.PEDIDO_INVALIDO, campo=onde, esperado="texto, grupo ou lista")
         return None
@@ -639,7 +642,12 @@ def _ide(pedido: PedidoV2In) -> dict[str, str]:
 def _id_dest_efetivo(pedido: PedidoV2In) -> str:
     if pedido.idDest is not None:
         return pedido.idDest
-    uf = pedido.destinatario.uf if pedido.destinatario else None
+    dest = pedido.destinatario
+    if dest is not None and dest.uf == "EX":
+        # Endereço no exterior (MOC 7.0, Anexo I, E12-40: UF "EX") é operação com o exterior. Só o
+        # `idEstrangeiro` não basta: o turista com passaporte na loja é operação interna (NFC-e).
+        return "3"
+    uf = dest.uf if dest else None
     return "1" if uf is None or uf == pedido.emitente.uf else "2"
 
 
@@ -820,6 +828,9 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         for k, v in (issqn_informado.items() if isinstance(issqn_informado, Mapping) else ())
         if k in {"dCompet", "cRegTrib"}
     }
+    if CodigoErro.PEDIDO_INVALIDO in erros.itens:
+        # Valor sem unidade ou de tipo errado não pode chegar à soma (que recusaria com TypeError, 500).
+        erros.levantar()
     totais = calcular(det, issqn=issqn_extra)
     icms_tot = totais.grupo["ICMSTot"]
     assert isinstance(icms_tot, dict)
