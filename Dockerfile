@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
-FROM python:3.15-slim AS base
+# A imagem roda a mesma versao de Python que o CI testa (3.12). Subir a base exige antes
+# passar a suite nessa versao: a imagem ja esteve em 3.15 sem que nenhum teste rodasse nela.
+FROM python:3.12-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
