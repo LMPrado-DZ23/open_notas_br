@@ -75,7 +75,7 @@ def cte(**extra) -> dict:
 
 class TestCTeIn:
     def test_converte_para_dominio(self) -> None:
-        dados = CTeIn(**cte()).para_dominio()
+        dados = CTeIn(**cte()).para_dominio(ambiente="2")
         assert dados.chave == CHAVE
         assert dados.papel_tomador is PapelTomador.DESTINATARIO
         assert dados.emitente.cnpj == "11222333000181"
@@ -118,7 +118,7 @@ class TestCTeIn:
     def test_numero_e_chave_podem_ser_omitidos_para_numeracao_do_motor(self) -> None:
         modelo = CTeIn(**cte(numero=None, chave=None))
         with pytest.raises(ValueError, match="preenchidos"):
-            modelo.para_dominio()
+            modelo.para_dominio(ambiente="2")
 
 
 class TestMDFeIn:
@@ -190,7 +190,7 @@ class TestRoundTripComGerador:
         from tests.test_fase2_certificado import SENHA, gerar_pfx
 
         cert = CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
-        dados = CTeIn(**cte(data_emissao=datetime(2026, 11, 26, 12, 0))).para_dominio()
+        dados = CTeIn(**cte(data_emissao=datetime(2026, 11, 26, 12, 0))).para_dominio(ambiente="2")
         xml = gerar_assinado(dados, cert)
         assert b"Signature" in xml
 

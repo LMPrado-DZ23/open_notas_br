@@ -44,6 +44,15 @@ router = APIRouter(prefix="/transportes", tags=["transporte"])
 MEDIA_XML = "application/xml"
 
 
+def tp_amb(ambiente: AmbienteFiscal) -> str:
+    """`tpAmb` do leiaute para o ambiente escolhido: "1" produção, "2" homologação.
+
+    Fonte única do código: o mesmo `AmbienteFiscal` escolhe o endpoint, vai para o banco e vira o `tpAmb`
+    do documento e do QR Code. Um literal em cada ponta é como produção sai declarando homologação.
+    """
+    return "1" if ambiente == AmbienteFiscal.PRODUCAO else "2"
+
+
 async def _identidade_documento(payload, *, tenant: Tenant, sessao: AsyncSession, modelo: int):
     """Reserva número por tenant/série/modelo e completa a chave quando omitida.
 
@@ -141,8 +150,10 @@ async def gerar_cte_assinado(
     payload = await _identidade_documento(
         payload, tenant=tenant, sessao=sessao, modelo=numeracao.MODELO_CTE
     )
+    # Geração local, sem transmissão: o documento sai e fica em homologação.
+    ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
-        xml = gerar_cte(payload.para_dominio(), certificado)
+        xml = gerar_cte(payload.para_dominio(ambiente=tp_amb(ambiente)), certificado)
     except ErroCTe as exc:
         # O schema recusou: é erro do cliente (dados), não do servidor.
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
@@ -153,7 +164,7 @@ async def gerar_cte_assinado(
         FiscalDocument(
             tenant_id=tenant.id,
             tipo_documento=TipoDocumento.CTE,
-            ambiente=AmbienteFiscal.HOMOLOGACAO,
+            ambiente=ambiente,
             chave=payload.chave,
             numero=str(payload.numero),
             serie=str(payload.serie),

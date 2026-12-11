@@ -15,9 +15,12 @@ O que este arquivo garante, e por que cada item importa:
 
 from __future__ import annotations
 
+import base64
+import gzip
 from uuid import UUID
 
 import pytest
+from lxml import etree
 
 from tests.test_transporte_schemas import cte
 
@@ -298,3 +301,162 @@ class TestIsolamento:
         ).scalar_one()
         assert isinstance(documento.tenant_id, UUID)
         assert str(documento.tenant_id) != outro.json()["id"]
+
+
+URL_CTE_HOMOLOGACAO = (
+    "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx"
+)
+URL_CTE_PRODUCAO = "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx"
+
+
+@pytest.fixture
+async def endpoints_cte_dois_ambientes(sessao_db):
+    """Os dois endpoints de GO, com URLs distintas: o teste prova qual deles recebeu o envio."""
+    from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+
+    for ambiente, url in (("2", URL_CTE_HOMOLOGACAO), ("1", URL_CTE_PRODUCAO)):
+        sessao_db.add(
+            WebserviceSefaz(
+                modelo="57",
+                uf="GO",
+                ambiente=ambiente,
+                servico=ServicoSefaz.CTE_RECEPCAO_SINC,
+                url=url,
+                versao_layout="4.00",
+                versao_soap="1.2",
+                fonte_url="https://www.cte.fazenda.gov.br/portal/listaConteudo.aspx",
+                autorizador="SVRS",
+            )
+        )
+    await sessao_db.commit()
+
+
+def _capturar_envios(transporte_falso) -> list[tuple[str, bytes]]:
+    """Guarda (url, CT-e descompactado do `cteDadosMsg`) de cada chamada ao autorizador."""
+    enviados: list[tuple[str, bytes]] = []
+
+    async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        dados = etree.fromstring(corpo).find(".//{*}cteDadosMsg")
+        enviados.append((url, gzip.decompress(base64.b64decode(dados.text))))
+        return ret_cte()
+
+    transporte_falso["impl"] = impl
+    return enviados
+
+
+def _tp_amb_e_qrcode(xml: bytes) -> tuple[str | None, str | None]:
+    raiz = etree.fromstring(xml)
+    tp_amb = raiz.findtext(f"{{{NS_CTE}}}infCte/{{{NS_CTE}}}ide/{{{NS_CTE}}}tpAmb")
+    qr = raiz.findtext(f"{{{NS_CTE}}}infCTeSupl/{{{NS_CTE}}}qrCodCTe")
+    return tp_amb, qr
+
+
+class TestAmbienteDeEmissao:
+    """`ide/tpAmb`, QR Code, endpoint e ambiente gravado saem do mesmo valor pedido."""
+
+    @pytest.mark.parametrize(
+        ("ambiente", "tp_amb", "url"),
+        [("producao", "1", URL_CTE_PRODUCAO), ("homologacao", "2", URL_CTE_HOMOLOGACAO)],
+    )
+    async def test_ambiente_pedido_e_o_mesmo_no_xml_no_qrcode_no_endpoint_e_no_banco(
+        self,
+        cliente,
+        tenant_pronto,
+        endpoints_cte_dois_ambientes,
+        transporte_falso,
+        sessao_db,
+        ambiente,
+        tp_amb,
+        url,
+    ) -> None:
+        from app.db.models.invoice import FiscalDocument
+        from sqlalchemy import select
+
+        enviados = _capturar_envios(transporte_falso)
+        resposta = await cliente.post(
+            "/v1/transportes/cte/emitir",
+            json={**cte(data_emissao="2026-11-26T12:00:00"), "ambiente": ambiente},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 200, resposta.text
+
+        assert len(enviados) == 1
+        url_usada, xml_enviado = enviados[0]
+        assert url_usada == url
+        tp_amb_enviado, qr_enviado = _tp_amb_e_qrcode(xml_enviado)
+        assert tp_amb_enviado == tp_amb
+        assert qr_enviado is not None and qr_enviado.endswith(f"&tpAmb={tp_amb}")
+
+        documento = (
+            await sessao_db.execute(
+                select(FiscalDocument).where(FiscalDocument.chave == cte()["chave"])
+            )
+        ).scalar_one()
+        assert documento.ambiente == ambiente
+        assert documento.xml_assinado == xml_enviado.decode("utf-8")
+        assert _tp_amb_e_qrcode(documento.xml_assinado.encode("utf-8"))[0] == tp_amb
+
+    async def test_sem_ambiente_no_pedido_vale_homologacao(
+        self, cliente, tenant_pronto, endpoints_cte_dois_ambientes, transporte_falso
+    ) -> None:
+        enviados = _capturar_envios(transporte_falso)
+        resposta = await cliente.post(
+            "/v1/transportes/cte/emitir",
+            json=cte(data_emissao="2026-11-26T12:00:00"),
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 200, resposta.text
+        assert [url for url, _ in enviados] == [URL_CTE_HOMOLOGACAO]
+        assert _tp_amb_e_qrcode(enviados[0][1])[0] == "2"
+
+    @pytest.mark.parametrize("ambiente", ["1", "2", "PRODUCAO", "teste", "", None])
+    async def test_ambiente_invalido_e_recusado_sem_transmitir_nem_gravar(
+        self,
+        cliente,
+        tenant_pronto,
+        endpoints_cte_dois_ambientes,
+        transporte_falso,
+        sessao_db,
+        ambiente,
+    ) -> None:
+        from app.db.models.invoice import FiscalDocument
+        from app.db.models.numeracao import NumeracaoNFe
+        from sqlalchemy import func, select
+
+        enviados = _capturar_envios(transporte_falso)
+        resposta = await cliente.post(
+            "/v1/transportes/cte/emitir",
+            json={**cte(data_emissao="2026-11-26T12:00:00"), "ambiente": ambiente},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 422, resposta.text
+        assert enviados == []
+        total = await sessao_db.scalar(select(func.count()).select_from(FiscalDocument))
+        assert total == 0
+        # Nenhuma sequência fiscal foi tocada: o número continua livre para o próximo pedido válido.
+        assert await sessao_db.scalar(select(func.count()).select_from(NumeracaoNFe)) == 0
+
+
+class TestGeracaoLocalEmHomologacao:
+    async def test_rota_de_geracao_grava_homologacao_e_tpamb_2(
+        self, cliente, tenant_pronto, sessao_db
+    ) -> None:
+        """`POST /cte` só gera localmente: o documento sai e fica em homologação, sem exceção."""
+        from app.db.models.invoice import FiscalDocument
+        from sqlalchemy import select
+
+        resposta = await cliente.post(
+            "/v1/transportes/cte",
+            json=cte(numero=None, chave=None, data_emissao="2026-11-26T12:00:00"),
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 200, resposta.text
+        tp_amb, qr = _tp_amb_e_qrcode(resposta.content)
+        assert tp_amb == "2"
+        assert qr is not None and qr.endswith("&tpAmb=2")
+        documento = (
+            await sessao_db.execute(
+                select(FiscalDocument).where(FiscalDocument.tipo_documento == "cte")
+            )
+        ).scalar_one()
+        assert documento.ambiente == "homologacao"
