@@ -25,9 +25,10 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
-from lxml import etree
 from reportlab.lib.utils import TimeStamp
 from reportlab.pdfgen import canvas
+
+from app.nfe.validacao import ErroValidacaoNFe, _parse_xml
 
 #: Ordem de preferência da data do documento (namespace qualquer: NF-e, CT-e, MDF-e, NFS-e).
 _CAMPOS_DE_DATA = (
@@ -38,16 +39,18 @@ _CAMPOS_DE_DATA = (
     ".//{*}dhEmi",
     ".//{*}dhEvento",
 )
-_PARSER = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
 
 _MOMENTO: ContextVar[datetime | None] = ContextVar("momento_do_documento", default=None)
 
 
 def momento_do_xml(xml: bytes | str) -> datetime | None:
     """A data que o PDF deve carregar, lida do XML. `None` se não houver data legível."""
+    # Parser seguro do projeto (sem DTD, sem entidades, sem rede; DOCTYPE recusado antes do parse).
     try:
-        raiz = etree.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml, _PARSER)
-    except etree.XMLSyntaxError:
+        raiz = _parse_xml(
+            xml.encode("utf-8") if isinstance(xml, str) else xml, contexto="representação"
+        )
+    except ErroValidacaoNFe:
         return None
     for caminho in _CAMPOS_DE_DATA:
         texto = (raiz.findtext(caminho) or "").strip()

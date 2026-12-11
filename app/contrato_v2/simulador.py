@@ -17,7 +17,8 @@ catalogado"), `denegar` (cStat 302, uso denegado) e `sem_resposta` (o envio esto
 a consulta posterior responde 217, "não consta").
 
 Inutilização (`inutNFe`) é sempre homologada (cStat 102, protocolo sintético) e o status do serviço
-(`consStatServ`) responde 107, "em operação".
+(`consStatServ`) responde 107, "em operação". `cenario` vale só para a autorização: as rotas de inutilização
+e de status não recebem cenário, e o simulador não finge desfecho que o pedido não pediu.
 
 O simulador não guarda estado: a consulta de situação sempre responde 217. Isso é coerente com os
 cenários, porque o único desfecho que pede reconsulta é `sem_resposta`, em que nada chegou à "autoridade".
@@ -84,9 +85,11 @@ class SefazSimulada:
         """Inutilização sempre homologada (cStat 102), com protocolo sintético."""
         inf = raiz.find(f".//{{{NS}}}infInut")
         assert inf is not None  # validado no XSD antes do envio
+        # Só os campos que o pedido trouxe: campo ausente não vira texto "None" no retorno.
         campos = "".join(
-            f"<{tag}>{inf.findtext(f'{{{NS}}}{tag}')}</{tag}>"
+            f"<{tag}>{valor}</{tag}>"
             for tag in ("cUF", "ano", "CNPJ", "mod", "serie", "nNFIni", "nNFFin")
+            if (valor := inf.findtext(f"{{{NS}}}{tag}")) is not None
         )
         return _envelope(
             f'<retInutNFe xmlns="{NS}" versao="4.00"><infInut><tpAmb>2</tpAmb>'

@@ -52,7 +52,7 @@ TEXTO_AMBIENTE_DESCONHECIDO = (
 TEXTO_SEM_PROTOCOLO = "DOCUMENTO SEM PROTOCOLO DE AUTORIZAÇÃO DE USO"
 #: Documento do ambiente `simulacao` do contrato v2: nunca foi à SEFAZ. Marca própria, distinta da de
 #: homologação (que diz que o documento passou por um autorizador de homologação de verdade).
-TEXTO_SIMULACAO = f"SIMULAÇÃO {TRAVESSAO} NÃO ENVIADO À SEFAZ {TRAVESSAO} SEM VALOR FISCAL"
+TEXTO_SIMULACAO = f"SIMULAÇÃO {TRAVESSAO} NÃO ENVIADO AO AUTORIZADOR {TRAVESSAO} SEM VALOR FISCAL"
 
 _SIMULACAO: ContextVar[bool] = ContextVar("representacao_de_simulacao", default=False)
 

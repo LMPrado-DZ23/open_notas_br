@@ -48,7 +48,7 @@ async def test_pdf_da_nfe_autorizada_e_danfe_com_etag(cliente, tenant_pronto):
     texto = " ".join(_texto(resposta.content).split())
     assert "DANFE" in texto
     # Ambiente `simulacao`: marca própria, não a de homologação.
-    assert "SIMULAÇÃO \u2013 NÃO ENVIADO À SEFAZ \u2013 SEM VALOR FISCAL" in texto
+    assert "SIMULAÇÃO \u2013 NÃO ENVIADO AO AUTORIZADOR \u2013 SEM VALOR FISCAL" in texto
     assert "AMBIENTE DE HOMOLOGAÇÃO" not in texto
 
 

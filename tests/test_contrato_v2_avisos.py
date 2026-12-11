@@ -232,3 +232,18 @@ async def test_reprocessar_entrega_inexistente_e_404(cliente, tenant_pronto):
     )
     assert resposta.status_code == 404
     assert resposta.json()["codigo"] == "ENTREGA_NAO_ENCONTRADA"
+
+
+async def test_job_repetido_no_mesmo_dia_nao_duplica_o_aviso(cliente, tenant_pronto, sessao_db):
+    """Contraprova DeepSeek [MÉDIO]: o aviso leva a chave do fato e a repetição do job não cria outra entrega."""
+    await _com_webhook(cliente, tenant_pronto)
+    certificado_id = str((await _vencendo_em(sessao_db, tenant_pronto, 7)).id)
+    for _ in range(3):
+        await avisos.avisar_certificados_vencendo(sessao_db, agora=AGORA)
+        await sessao_db.commit()
+
+    enviados = await _avisos(sessao_db, "certificado.vencendo")
+    assert len(enviados) == 1
+    assert enviados[0].chave_evento == (
+        f"certificado:{certificado_id}:7:certificado.vencendo:vencendo"
+    )

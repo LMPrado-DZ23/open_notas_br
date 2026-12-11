@@ -29,7 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.crypto import Cofre, aad_do_tenant
+from app.core.crypto import Cofre, ErroDeCriptografia, aad_do_tenant
 from app.db.models.enums import StatusWebhook
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
@@ -238,7 +238,13 @@ def obter_segredos(tenant: Tenant, *, agora: datetime | None = None) -> tuple[by
     momento = agora or _agora()
     if anterior is None or rotacionado is None or momento - rotacionado >= standard.JANELA_ROTACAO:
         return (atual,)
-    return (_cofre().abrir(anterior, aad=_aad(tenant.id)), atual)
+    try:
+        segredo_anterior = _cofre().abrir(anterior, aad=_aad(tenant.id))
+    except ErroDeCriptografia:
+        # O anterior ilegível não derruba a entrega: o atual assina, e o problema fica no log (sem o segredo).
+        logger.warning("webhook_segredo_anterior_ilegivel", extra={"tenant_id": str(tenant.id)})
+        return (atual,)
+    return (segredo_anterior, atual)
 
 
 def confirmar_rotacao(tenant: Tenant) -> bool:

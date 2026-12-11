@@ -167,3 +167,31 @@ def test_cabecalho_legado_aceita_qualquer_v1_e_recusa_sem_nenhum():
         assinatura.verificar(b"c", corpo, valor, agora=100)
     with pytest.raises(assinatura.AssinaturaInvalida):
         assinatura.verificar(b"a", corpo, "t=100", agora=100)
+
+
+async def test_segredo_anterior_ilegivel_nao_derruba_a_entrega(
+    cliente, tenant_pronto, sessao_db, relogio, caplog
+):
+    """Contraprova DeepSeek [ALTO]: anterior indecifrável na janela → assina com o atual e registra no log."""
+    import logging
+    import uuid
+
+    tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
+    await _configurar(cliente, tenant_pronto, rotacionar=False)
+    relogio["agora"] = ROTACAO
+    novo = await _configurar(cliente, tenant_pronto, rotacionar=True)
+    tenant = await sessao_db.get(Tenant, tenant_id)
+    tenant.webhook_secret_anterior_selado = b"lixo-que-nao-abre"
+    await sessao_db.commit()
+    caplog.set_level(logging.WARNING)
+
+    relogio["agora"] = ROTACAO + timedelta(hours=1)
+    requisicao = await _entregar(sessao_db, tenant_id)
+
+    assert _aceita(novo, requisicao, relogio["agora"]) == {"legado": True, "padrao": True}
+    assert requisicao.headers["X-Notasbr-Signature"].count("v1=") == 1
+    assert "webhook_segredo_anterior_ilegivel" in caplog.text
+    entrega = await sessao_db.scalar(
+        select(WebhookDelivery).order_by(WebhookDelivery.created_at.desc())
+    )
+    assert entrega.status.value == "delivered"
