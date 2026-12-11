@@ -14,6 +14,9 @@ Regras, conferidas **antes** de gravar qualquer linha (um erro recusa o arquivo 
 - pelo menos um ambiente.
 
 `homologado` nunca regride: linha já homologada continua homologada (o arquivo não desfaz emissão real).
+Linha existente com encoding diferente de UTF-8 ou namespace diferente do 2.04 **não** é sobrescrita: o
+arquivo inteiro é recusado, porque trocar o leiaute de um município registrado por outro provedor em
+silêncio quebraria a emissão dele.
 
 Uso:
 
@@ -155,10 +158,21 @@ def carregar(
     return validar(dados, fontes=_fontes(manifesto), ibge=_municipios_ibge(municipios_ibge))
 
 
+def _exigir_compativel(linha: Any, namespace_204: str) -> None:
+    """Recusa sobrescrever encoding/namespace de um município registrado com outro leiaute."""
+    encoding = getattr(linha.encoding, "value", linha.encoding)
+    if encoding != "UTF-8" or linha.namespace_xml not in (None, namespace_204):
+        raise CadastroInvalido(
+            f"{linha.codigo_ibge}: já registrado com encoding {encoding!r} e namespace "
+            f"{linha.namespace_xml!r}; o arquivo ABRASF 2.04 não sobrescreve outro leiaute"
+        )
+
+
 async def aplicar(registros: list[RegistroAbrasf], *, dry_run: bool) -> dict[str, int]:
     """Upsert por `codigo_ibge` dos campos do provedor. Preserva `homologado` verdadeiro."""
     from app.db.models.municipio import EncodingXML, MunicipioNFSe, ProvedorNFSe
     from app.db.session import obter_sessionmaker
+    from app.nfse.abrasf204.esquema import NS_NFSE
     from sqlalchemy import select
 
     inseridos = atualizados = 0
@@ -174,6 +188,7 @@ async def aplicar(registros: list[RegistroAbrasf], *, dry_run: bool) -> dict[str
                 linha = MunicipioNFSe(codigo_ibge=registro.codigo_ibge, homologado=False)
                 sessao.add(linha)
             else:
+                _exigir_compativel(linha, NS_NFSE)
                 atualizados += 1
             linha.nome = registro.nome
             linha.uf = registro.uf
@@ -181,7 +196,6 @@ async def aplicar(registros: list[RegistroAbrasf], *, dry_run: bool) -> dict[str
             linha.versao_layout = "2.04"
             linha.url_homologacao = registro.url_homologacao
             linha.url_producao = registro.url_producao
-            linha.namespace_xml = None
             linha.encoding = EncodingXML.UTF8
             linha.exige_credencial_municipal = registro.exige_credencial_municipal
             linha.assina_rps = registro.assina_rps
@@ -212,7 +226,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"municípios no cadastro ABRASF 2.04: {len(registros)}")
     if args.check:
         return 0
-    resultado = asyncio.run(aplicar(registros, dry_run=args.dry_run))
+    try:
+        resultado = asyncio.run(aplicar(registros, dry_run=args.dry_run))
+    except CadastroInvalido as exc:
+        print(f"erro: {exc}")
+        return 2
     rotulo = " (dry-run, nada gravado)" if args.dry_run else ""
     print(f"inseridos: {resultado['inseridos']} | atualizados: {resultado['atualizados']}{rotulo}")
     return 0
