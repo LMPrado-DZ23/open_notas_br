@@ -21,10 +21,13 @@ Uso::
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
+import stat
 import subprocess  # nosec B404 - chama git e go com argumentos fixos, sem shell
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -39,9 +42,13 @@ PACOTE = "cmd/open-notas-br-oraculo"
 
 
 def binario() -> Path:
-    """Caminho do executável do oráculo (pode ainda não existir)."""
-    nome = "danfse-oraculo.exe" if sys.platform == "win32" else "danfse-oraculo"
-    return CACHE / nome
+    """Caminho do executável do oráculo (pode ainda não existir).
+
+    O nome leva o hash do extrator: mudou o `main.go`, o binário antigo não é reaproveitado.
+    """
+    versao = hashlib.sha256(EXTRATOR.read_bytes()).hexdigest()[:12]
+    sufixo = ".exe" if sys.platform == "win32" else ""
+    return CACHE / f"danfse-oraculo-{versao}{sufixo}"
 
 
 def _rodar(*argumentos: str, cwd: Path | None = None) -> str:
@@ -51,9 +58,15 @@ def _rodar(*argumentos: str, cwd: Path | None = None) -> str:
     return resultado.stdout.strip()
 
 
+def _liberar(funcao: Callable[[str], object], alvo: str, _erro: BaseException) -> None:
+    """No Windows o git grava os pacotes como somente leitura; o `rmtree` precisa liberar."""
+    os.chmod(alvo, stat.S_IWRITE)
+    funcao(alvo)
+
+
 def _checkout(fonte: Path) -> None:
     if fonte.exists():
-        shutil.rmtree(fonte)
+        shutil.rmtree(fonte, onexc=_liberar)
     fonte.mkdir(parents=True)
     _rodar("git", "init", "--quiet", cwd=fonte)
     _rodar("git", "fetch", "--quiet", "--depth", "1", REPOSITORIO, SHA, cwd=fonte)
