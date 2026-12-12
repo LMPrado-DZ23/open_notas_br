@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   NFS-e SINTÉTICA para os oráculos do DANFSe (tests/danfse_oracle e tests/danfse_oracle_oficial).
-  Não é nota real: CNPJ/CPF de exemplo, nomes inventados, chave inventada.
+  Não é nota real: CNPJ/CPF de exemplo, nomes, endereços e chave inventados.
   Valida contra src/notasbr/schemas/nfse-1.01/NFSe_v1.01.xsd (tests/test_danfse_oraculo_oficial.py
   confere). A assinatura é só estrutura (valores fictícios): não assina nada.
+  Cobre, além do básico: Simples Nacional (opção e regime de apuração), destinatário (`infDPS/dest`, NT 009)
+  e intermediário com endereço, suspensão da exigibilidade, benefício municipal, ajuste da BC do ISSQN,
+  obra, informações complementares e totais aproximados de tributos em valor.
 -->
 <NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">
   <infNFSe Id="NFS35503081234567890123456789012345678901234567890123">
@@ -35,17 +38,21 @@
       <email>contato@barbearia.test</email>
     </emit>
     <valores>
-      <vBC>85.00</vBC>
+      <vCalcAjusteBCISSQN>5.00</vCalcAjusteBCISSQN>
+      <tpBM>3</tpBM>
+      <vCalcBM>10.00</vCalcBM>
+      <vBC>70.00</vBC>
       <pAliqAplic>5.00</pAliqAplic>
-      <vISSQN>4.25</vISSQN>
+      <vISSQN>3.50</vISSQN>
       <vTotalRet>1.28</vTotalRet>
       <vLiq>83.72</vLiq>
     </valores>
+    <xOutInf>Mensagem fictícia da administração tributária municipal.</xOutInf>
     <IBSCBS>
       <cLocalidadeIncid>3550308</cLocalidadeIncid>
       <xLocalidadeIncid>São Paulo</xLocalidadeIncid>
       <valores>
-        <vBC>80.75</vBC>
+        <vBC>81.50</vBC>
         <uf>
           <pIBSUF>0.05</pIBSUF>
           <pAliqEfetUF>0.05</pAliqEfetUF>
@@ -83,7 +90,8 @@
         <prest>
           <CNPJ>11222333000181</CNPJ>
           <regTrib>
-            <opSimpNac>1</opSimpNac>
+            <opSimpNac>3</opSimpNac>
+            <regApTribSN>2</regApTribSN>
             <regEspTrib>0</regEspTrib>
           </regTrib>
         </prest>
@@ -103,7 +111,39 @@
           <fone>11955554444</fone>
           <email>cliente@exemplo.test</email>
         </toma>
-        <indDest>0</indDest>
+        <indDest>1</indDest>
+        <dest>
+          <CNPJ>11222333000262</CNPJ>
+          <xNome>DESTINATARIO EXEMPLO LTDA</xNome>
+          <end>
+            <endNac>
+              <cMun>3304557</cMun>
+              <CEP>20040002</CEP>
+            </endNac>
+            <xLgr>Rua do Destino Exemplo</xLgr>
+            <nro>50</nro>
+            <xCpl>Loja 2</xCpl>
+            <xBairro>Centro</xBairro>
+          </end>
+          <fone>21977776666</fone>
+          <email>destino@exemplo.test</email>
+        </dest>
+        <interm>
+          <CPF>22255588846</CPF>
+          <IM>445566</IM>
+          <xNome>INTERMEDIARIO EXEMPLO DOS SANTOS</xNome>
+          <end>
+            <endNac>
+              <cMun>3106200</cMun>
+              <CEP>30130010</CEP>
+            </endNac>
+            <xLgr>Avenida do Intermediario Exemplo</xLgr>
+            <nro>1000</nro>
+            <xBairro>Funcionarios</xBairro>
+          </end>
+          <fone>31988887777</fone>
+          <email>interm@exemplo.test</email>
+        </interm>
         <serv>
           <locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest>
           <cServ>
@@ -111,17 +151,45 @@
             <cNBS>126021100</cNBS>
             <xDescServ>Corte de cabelo masculino</xDescServ>
           </cServ>
+          <obra>
+            <inscImobFisc>IMOB-0001</inscImobFisc>
+            <cObra>OBRA-42</cObra>
+          </obra>
+          <infoCompl>
+            <docRef>REF-2026-7</docRef>
+            <xPed>PED-123</xPed>
+            <gItemPed>
+              <xItemPed>1</xItemPed>
+              <xItemPed>2</xItemPed>
+            </gItemPed>
+            <xInfComp>Atendimento agendado pelo aplicativo.</xInfComp>
+          </infoCompl>
         </serv>
         <valores>
           <vServPrest><vServ>85.00</vServ></vServPrest>
+          <vAjusteBC><vAjusteBCISSQN>5.00</vAjusteBCISSQN></vAjusteBC>
           <trib>
             <tribMun>
               <tribISSQN>1</tribISSQN>
+              <exigSusp>
+                <tpSusp>2</tpSusp>
+                <nProcesso>123456789012345678901234567890</nProcesso>
+              </exigSusp>
+              <BM>
+                <nBM>35503080000001</nBM>
+                <vRedBCBM>10.00</vRedBCBM>
+              </BM>
               <tpRetISSQN>1</tpRetISSQN>
               <pAliq>5.00</pAliq>
             </tribMun>
             <tribFed><vRetIRRF>1.28</vRetIRRF></tribFed>
-            <totTrib><indTotTrib>0</indTotTrib></totTrib>
+            <totTrib>
+              <vTotTrib>
+                <vTotTribFed>5.10</vTotTribFed>
+                <vTotTribEst>0.00</vTotTribEst>
+                <vTotTribMun>3.50</vTotTribMun>
+              </vTotTrib>
+            </totTrib>
           </trib>
         </valores>
         <IBSCBS>

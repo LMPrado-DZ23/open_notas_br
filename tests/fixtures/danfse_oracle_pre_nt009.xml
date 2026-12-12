@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   NFS-e SINTÉTICA no leiaute 1.01 ANTERIOR à NT 009 (XSD de 09/02/2026), para o oráculo oficial do
-  DANFSe (tests/danfse_oracle_oficial). Não é nota real: documentos de exemplo, nomes e chave inventados.
-  Diferenças para tests/fixtures/danfse_oracle.xml (NT 009): `finNFSe` e `indDest` dentro de
-  `DPS/infDPS/IBSCBS`, e `CST`/`cClassTrib` em `IBSCBS/valores/trib/gIBSCBS`. Também cobre o que a
-  outra não tem: nota sem tomador, descontos e retenções federais.
+  DANFSe (tests/danfse_oracle_oficial). Não é nota real: documentos de exemplo, nomes, endereços e chaves
+  inventados.
+  Diferenças para tests/fixtures/danfse_oracle.xml (NT 009): `finNFSe`, `indDest` e `dest` dentro de
+  `DPS/infDPS/IBSCBS`, `CST`/`cClassTrib` em `IBSCBS/valores/trib/gIBSCBS` e deduções em `vDedRed`.
+  Também cobre o que a outra não tem: nota sem tomador, descontos, retenções federais, PIS/COFINS próprios,
+  imunidade do ISSQN, código e descrição municipais de tributação, redução de alíquota do IBS/CBS,
+  substituição, evento, documento técnico e totais aproximados de tributos em percentual.
   Valida contra sources/oficiais/esquemas-xsd-v1.01-20260209.zip (Schemas/1.01/NFSe_v1.01.xsd).
   A assinatura é só estrutura (valores fictícios): não assina nada.
 -->
@@ -15,7 +18,8 @@
     <nNFSe>7</nNFSe>
     <cLocIncid>3550308</cLocIncid>
     <xLocIncid>São Paulo</xLocIncid>
-    <xTribNac>Suporte técnico em informática.</xTribNac>
+    <xTribNac>Instrução, treinamento, orientação pedagógica e educacional, avaliação de conhecimentos de qualquer natureza.</xTribNac>
+    <xTribMun>Cursos livres de capacitação profissional.</xTribMun>
     <verAplic>SefinNac_1.0.0</verAplic>
     <ambGer>2</ambGer>
     <tpEmis>1</tpEmis>
@@ -24,7 +28,7 @@
     <nDFSe>70</nDFSe>
     <emit>
       <CNPJ>11444777000161</CNPJ>
-      <xNome>SUPORTE EXEMPLO SERVICOS LTDA</xNome>
+      <xNome>ASSOCIACAO EXEMPLO DE ENSINO</xNome>
       <enderNac>
         <xLgr>Avenida Exemplo</xLgr>
         <nro>2000</nro>
@@ -35,12 +39,10 @@
         <CEP>01310100</CEP>
       </enderNac>
       <fone>11987654321</fone>
-      <email>fiscal@suporte.test</email>
+      <email>fiscal@ensino.test</email>
     </emit>
     <valores>
-      <vBC>190.00</vBC>
-      <pAliqAplic>2.00</pAliqAplic>
-      <vISSQN>3.80</vISSQN>
+      <vCalcDR>20.00</vCalcDR>
       <vTotalRet>26.90</vTotalRet>
       <vLiq>158.10</vLiq>
     </valores>
@@ -48,28 +50,31 @@
       <cLocalidadeIncid>3550308</cLocalidadeIncid>
       <xLocalidadeIncid>São Paulo</xLocalidadeIncid>
       <valores>
-        <vBC>186.20</vBC>
+        <vBC>163.06</vBC>
         <uf>
           <pIBSUF>0.10</pIBSUF>
-          <pAliqEfetUF>0.10</pAliqEfetUF>
+          <pRedAliqUF>60.00</pRedAliqUF>
+          <pAliqEfetUF>0.04</pAliqEfetUF>
         </uf>
         <mun>
           <pIBSMun>0.00</pIBSMun>
+          <pRedAliqMun>60.00</pRedAliqMun>
           <pAliqEfetMun>0.00</pAliqEfetMun>
         </mun>
         <fed>
           <pCBS>0.90</pCBS>
-          <pAliqEfetCBS>0.90</pAliqEfetCBS>
+          <pRedAliqCBS>60.00</pRedAliqCBS>
+          <pAliqEfetCBS>0.36</pAliqEfetCBS>
         </fed>
       </valores>
       <totCIBS>
-        <vTotNF>159.97</vTotNF>
+        <vTotNF>158.76</vTotNF>
         <gIBS>
-          <vIBSTot>0.19</vIBSTot>
-          <gIBSUFTot><vIBSUF>0.19</vIBSUF></gIBSUFTot>
+          <vIBSTot>0.07</vIBSTot>
+          <gIBSUFTot><vIBSUF>0.07</vIBSUF></gIBSUFTot>
           <gIBSMunTot><vIBSMun>0.00</vIBSMun></gIBSMunTot>
         </gIBS>
-        <gCBS><vCBS>1.68</vCBS></gCBS>
+        <gCBS><vCBS>0.59</vCBS></gCBS>
       </totCIBS>
     </IBSCBS>
     <DPS versao="1.01">
@@ -82,6 +87,10 @@
         <dCompet>2026-11-10</dCompet>
         <tpEmit>1</tpEmit>
         <cLocEmi>3550308</cLocEmi>
+        <subst>
+          <chSubstda>35503082114447770001610000000000000000000000000006</chSubstda>
+          <cMotivo>03</cMotivo>
+        </subst>
         <prest>
           <CNPJ>11444777000161</CNPJ>
           <regTrib>
@@ -89,13 +98,39 @@
             <regEspTrib>0</regEspTrib>
           </regTrib>
         </prest>
+        <interm>
+          <CNPJ>11444777000242</CNPJ>
+          <IM>778899</IM>
+          <xNome>AGENCIA EXEMPLO DE CURSOS LTDA</xNome>
+          <end>
+            <endNac>
+              <cMun>4106902</cMun>
+              <CEP>80010000</CEP>
+            </endNac>
+            <xLgr>Rua da Agencia Exemplo</xLgr>
+            <nro>700</nro>
+            <xCpl>Sala 3</xCpl>
+            <xBairro>Centro</xBairro>
+          </end>
+          <fone>4133332222</fone>
+          <email>agencia@exemplo.test</email>
+        </interm>
         <serv>
           <locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest>
           <cServ>
-            <cTribNac>010701</cTribNac>
-            <xDescServ>Suporte técnico remoto, novembro de 2026</xDescServ>
-            <cNBS>115013000</cNBS>
+            <cTribNac>080201</cTribNac>
+            <cTribMun>001</cTribMun>
+            <xDescServ>Curso de capacitação técnica, novembro de 2026</xDescServ>
           </cServ>
+          <atvEvento>
+            <xNome>Semana de capacitação exemplo</xNome>
+            <dtIni>2026-11-09</dtIni>
+            <dtFim>2026-11-13</dtFim>
+            <idAtvEvt>EVT-2026-11</idAtvEvt>
+          </atvEvento>
+          <infoCompl>
+            <idDocTec>DOC-TEC-55</idDocTec>
+          </infoCompl>
         </serv>
         <valores>
           <vServPrest><vServ>200.00</vServ></vServPrest>
@@ -103,28 +138,60 @@
             <vDescIncond>10.00</vDescIncond>
             <vDescCond>5.00</vDescCond>
           </vDescCondIncond>
+          <vDedRed><vDR>20.00</vDR></vDedRed>
           <trib>
             <tribMun>
-              <tribISSQN>1</tribISSQN>
+              <tribISSQN>2</tribISSQN>
+              <tpImunidade>3</tpImunidade>
               <tpRetISSQN>1</tpRetISSQN>
             </tribMun>
             <tribFed>
+              <piscofins>
+                <CST>01</CST>
+                <vBCPisCofins>190.00</vBCPisCofins>
+                <pAliqPis>0.65</pAliqPis>
+                <pAliqCofins>3.00</pAliqCofins>
+                <vPis>1.24</vPis>
+                <vCofins>5.70</vCofins>
+                <tpRetPisCofins>2</tpRetPisCofins>
+              </piscofins>
               <vRetCP>22.00</vRetCP>
               <vRetIRRF>3.00</vRetIRRF>
               <vRetCSLL>1.90</vRetCSLL>
             </tribFed>
-            <totTrib><indTotTrib>0</indTotTrib></totTrib>
+            <totTrib>
+              <pTotTrib>
+                <pTotTribFed>16.45</pTotTribFed>
+                <pTotTribEst>0.00</pTotTribEst>
+                <pTotTribMun>0.00</pTotTribMun>
+              </pTotTrib>
+            </totTrib>
           </trib>
         </valores>
         <IBSCBS>
           <finNFSe>0</finNFSe>
           <cIndOp>100301</cIndOp>
-          <indDest>0</indDest>
+          <indDest>1</indDest>
+          <dest>
+            <CPF>33366699957</CPF>
+            <xNome>ALUNO EXEMPLO DE SOUZA</xNome>
+            <end>
+              <endNac>
+                <cMun>3509502</cMun>
+                <CEP>13010000</CEP>
+              </endNac>
+              <xLgr>Rua do Aluno Exemplo</xLgr>
+              <nro>900</nro>
+              <xBairro>Centro</xBairro>
+            </end>
+            <fone>19966665555</fone>
+            <email>aluno@exemplo.test</email>
+          </dest>
           <valores>
             <trib>
               <gIBSCBS>
-                <CST>000</CST>
-                <cClassTrib>000001</cClassTrib>
+                <CST>200</CST>
+                <cClassTrib>200028</cClassTrib>
               </gIBSCBS>
             </trib>
           </valores>

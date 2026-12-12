@@ -9,134 +9,127 @@ fixas — o modelo de canvas do ReportLab encaixa melhor que HTML/CSS.
 Regras do produto:
 
 - **Toda informação vem do XML.** Nenhum campo é recalculado aqui; se o XML não
-  tem o dado, o PDF mostra vazio e o rodapé lista o que faltou.
+  tem o dado, a célula mostra traço (NT 008, nota 12) e o rodapé lista o que faltou.
 - **O XML prevalece sobre o PDF.** Se divergirem, vale o autorizado.
-- Nota sem IBS/CBS imprime o bloco com "não sujeito", em vez de omitir a seção —
+- Nota sem IBS/CBS imprime o bloco com "não informado", em vez de omitir a seção —
   a NT 008 v2 prevê a seção, e seção ausente é ambígua para quem confere.
+
+Leiaute: blocos da NT 008 (identificação, prestador, tomador, destinatário,
+intermediário, serviço, ISSQN, federal, IBS/CBS, totais, informações complementares),
+em linhas de células com o rótulo sobre o valor. Linha sem nenhum valor é suprimida
+(NT 008, nota 5). Valor maior que a célula quebra linha dentro dela — dado de
+documento fiscal nunca é cortado; reticências só em rótulo. Conteúdo que não cabe na
+página continua na seguinte, que abre com "DANFSe — continuação", a chave de acesso e,
+em homologação, o aviso de sem validade; com mais de uma página, todas são numeradas.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from io import BytesIO
 
+from reportlab.graphics import renderPDF
 from reportlab.graphics.barcode import code128
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
 from app.danfe.deterministico import novo_canvas
-from app.danfse.model import DanfseData
+from app.danfse.model import DanfseData, Pessoa
 
 LARGURA, ALTURA = A4
 MARGEM = 12 * mm
+LARGURA_UTIL = LARGURA - 2 * MARGEM
+#: Abaixo disto fica o rodapé: conteúdo que passar daqui vai para a página seguinte.
+LIMITE_INFERIOR = MARGEM + 13 * mm
+ALTURA_CELULA = 5.0 * mm
+ALTURA_LINHA_TEXTO = 3.0 * mm
+TAMANHO_QR = 20 * mm
 CINZA = colors.HexColor("#e8e8e8")
 ESCURO = colors.HexColor("#222222")
 LINHA = colors.HexColor("#999999")
+ROTULO = colors.HexColor("#555555")
+VERMELHO = colors.HexColor("#cc0000")
+
+FONTE_ROTULO = ("Helvetica", 5.2)
+FONTE_VALOR = ("Helvetica-Bold", 6.8)
+TRACO = "-"
+RETICENCIAS = "..."
+
+#: Textos fixos da NT 008 (quadro do QR code e notas 2 e 3).
+TEXTO_QR = (
+    "A autenticidade desta NFS-e pode ser verificada",
+    "pela leitura deste código QR ou pela consulta da",
+    "chave de acesso no portal nacional da NFS-e",
+)
+TOMADOR_NAO_IDENTIFICADO = "TOMADOR/ADQUIRENTE DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e"
+DESTINATARIO_NAO_IDENTIFICADO = "DESTINATÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e"
+DESTINATARIO_E_TOMADOR = "O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO"
+INTERMEDIARIO_NAO_IDENTIFICADO = "INTERMEDIÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e"
+SEM_VALIDADE = "NFS-e SEM VALIDADE JURÍDICA"
+#: `tpAmb` de homologação (produção restrita): o cabeçalho leva o aviso acima (NT 008, 2.4.3).
+TIPO_AMBIENTE_HOMOLOGACAO = "2"
+
+#: (rótulo, valor, fração da largura útil)
+Celula = tuple[str, str, float]
+
+#: Altura do título de bloco; `titulo` reserva e consome exatamente isto (mais uma linha de células).
+ALTURA_TITULO = 4.8 * mm
+#: Cada linha a mais de um valor que quebrou dentro da célula.
+ALTURA_LINHA_CELULA = 2.7 * mm
+#: Faixa do topo das páginas de continuação.
+ALTURA_CONTINUACAO = 10 * mm
+FONTE_TEXTO_LONGO = ("Helvetica-Bold", 6.8)
 
 
-class _Desenhista:
-    """Acumula o desenho do PDF com controle de posição vertical."""
-
-    def __init__(self, canvas_pdf: canvas.Canvas) -> None:
-        self.pdf = canvas_pdf
-        self.y = ALTURA - MARGEM
-
-    def titulo(self, texto: str) -> None:
-        self.pdf.setFont("Helvetica-Bold", 9)
-        self.pdf.setFillColor(ESCURO)
-        self.pdf.setStrokeColor(LINHA)
-        self.pdf.setFillColor(CINZA)
-        self.pdf.rect(MARGEM, self.y - 4.6 * mm, LARGURA - 2 * MARGEM, 5.2 * mm, fill=1, stroke=0)
-        self.pdf.setFillColor(ESCURO)
-        self.pdf.drawString(MARGEM + 2 * mm, self.y - 3.4 * mm, texto)
-        self.y -= 6.6 * mm
-
-    def linha(self, rotulo: str, valor: str, largura_valor: float | None = None) -> None:
-        if not valor:
-            return
-        self.pdf.setFont("Helvetica", 6.6)
-        self.pdf.setFillColor(colors.HexColor("#555555"))
-        self.pdf.drawString(MARGEM + 1 * mm, self.y, rotulo)
-        self.pdf.setFont("Helvetica-Bold", 7.4)
-        self.pdf.setFillColor(ESCURO)
-        self.pdf.drawString(MARGEM + 34 * mm, self.y, valor[:110])
-        self.y -= 3.5 * mm
-
-    def par(self, esquerda: tuple[str, str], direita: tuple[str, str]) -> None:
-        """Duas colunas na mesma linha."""
-        if not esquerda[1] and not direita[1]:
-            return
-        self.pdf.setFont("Helvetica", 6.6)
-        self.pdf.setFillColor(colors.HexColor("#555555"))
-        self.pdf.drawString(MARGEM + 1 * mm, self.y, esquerda[0])
-        self.pdf.drawString(MARGEM + 96 * mm, self.y, direita[0])
-        self.pdf.setFont("Helvetica-Bold", 7.4)
-        self.pdf.setFillColor(ESCURO)
-        self.pdf.drawString(MARGEM + 34 * mm, self.y, esquerda[1][:60])
-        self.pdf.drawString(MARGEM + 122 * mm, self.y, direita[1][:60])
-        self.y -= 3.5 * mm
-
-    def texto_longo(self, rotulo: str, valor: str) -> None:
-        if not valor:
-            return
-        self.pdf.setFont("Helvetica", 6.6)
-        self.pdf.setFillColor(colors.HexColor("#555555"))
-        self.pdf.drawString(MARGEM + 1 * mm, self.y, rotulo)
-        self.y -= 3.2 * mm
-        self.pdf.setFont("Helvetica-Bold", 7.2)
-        self.pdf.setFillColor(ESCURO)
-        for parte in _quebrar(valor, 120):
-            self.pdf.drawString(MARGEM + 1 * mm, self.y, parte)
-            self.y -= 3.2 * mm
-
-    def espaco(self, pontos: float = 2.0) -> None:
-        self.y -= pontos * mm
+def _caber(texto: str, fonte: tuple[str, float], largura: float) -> str:
+    """Corta o **rótulo** com reticências para caber na largura. Valor nunca passa por aqui."""
+    nome, tamanho = fonte
+    if stringWidth(texto, nome, tamanho) <= largura:
+        return texto
+    while texto and stringWidth(texto + RETICENCIAS, nome, tamanho) > largura:
+        texto = texto[:-1]
+    return texto.rstrip() + RETICENCIAS
 
 
-def _quebrar(texto: str, largura: int) -> list[str]:
-    """Quebra texto em linhas de até `largura` caracteres, sem cortar palavra."""
+def _linhas(texto: str, fonte: tuple[str, float], largura: float) -> list[str]:
+    """Quebra o texto em linhas que cabem na largura, sem perder nada.
+
+    Quebra entre palavras; palavra que sozinha não cabe (e-mail, URL) quebra por caractere.
+    """
+    nome, tamanho = fonte
+
+    def cabe(trecho: str) -> bool:
+        return stringWidth(trecho, nome, tamanho) <= largura
+
     linhas: list[str] = []
     atual = ""
     for palavra in texto.split():
-        if len(atual) + len(palavra) + 1 > largura:
-            if atual:
-                linhas.append(atual)
-            atual = palavra
-        else:
-            atual = f"{atual} {palavra}".strip()
+        candidato = f"{atual} {palavra}" if atual else palavra
+        if cabe(candidato):
+            atual = candidato
+            continue
+        if atual:
+            linhas.append(atual)
+        while not cabe(palavra):
+            corte = next((i for i in range(len(palavra) - 1, 1, -1) if cabe(palavra[:i])), 1)
+            linhas.append(palavra[:corte])
+            palavra = palavra[corte:]
+        atual = palavra
     if atual:
         linhas.append(atual)
     return linhas or [""]
 
 
-def _cabecalho(desenho: _Desenhista, dados: DanfseData) -> None:
-    pdf = desenho.pdf
-    pdf.setFont("Helvetica-Bold", 11)
-    pdf.setFillColor(ESCURO)
-    pdf.drawString(MARGEM, desenho.y, "DANFSe v2.0")
-    pdf.setFont("Helvetica", 7)
-    pdf.drawString(
-        MARGEM,
-        desenho.y - 4 * mm,
-        "Documento Auxiliar da NFS-e — representação do XML autorizado (NT 008/2026)",
-    )
-    pdf.setFont("Helvetica", 6.4)
-    pdf.setFillColor(colors.HexColor("#555555"))
-    pdf.drawRightString(LARGURA - MARGEM, desenho.y, f"Layout {dados.versao_layout or 'n/d'}")
-    desenho.y -= 9 * mm
-
-    pdf.setFont("Helvetica", 6.6)
-    pdf.setFillColor(colors.HexColor("#555555"))
-    pdf.drawString(MARGEM, desenho.y, "CHAVE DE ACESSO")
-    desenho.y -= 4.5 * mm
-    if dados.chave_acesso:
-        codigo = code128.Code128(dados.chave_acesso, barHeight=11 * mm, barWidth=0.28)
-        codigo.drawOn(pdf, MARGEM, desenho.y - 11 * mm)
-        pdf.setFont("Helvetica", 7)
-        pdf.setFillColor(ESCURO)
-        pdf.drawString(MARGEM, desenho.y - 14.5 * mm, _formatar_chave(dados.chave_acesso))
-        desenho.y -= 18 * mm
+def _juntar(*partes: str) -> str:
+    """Valores compostos da NT 008 ("Município / UF"); traço na parte ausente, vazio se nenhuma."""
+    if not any(partes):
+        return ""
+    return " / ".join(parte or TRACO for parte in partes)
 
 
 def _formatar_chave(chave: str) -> str:
@@ -144,130 +137,445 @@ def _formatar_chave(chave: str) -> str:
     return " ".join(chave[i : i + 4] for i in range(0, len(chave), 4))
 
 
+class _Desenhista:
+    """Acumula o desenho do PDF com controle de posição vertical e de página.
+
+    `total_paginas` só é conhecido depois de uma primeira passada (ver `gerar_danfse`); com ele,
+    toda página recebe "Página X de Y" quando o documento tem mais de uma.
+    """
+
+    def __init__(
+        self, canvas_pdf: canvas.Canvas, dados: DanfseData, total_paginas: int | None = None
+    ) -> None:
+        self.pdf = canvas_pdf
+        self.dados = dados
+        self.total_paginas = total_paginas
+        self.pagina = 1
+        self.y = ALTURA - MARGEM
+
+    def numerar(self) -> None:
+        """ "Página X de Y" no rodapé, só quando o documento tem mais de uma página."""
+        if self.total_paginas and self.total_paginas > 1:
+            self.pdf.setFont("Helvetica", 6)
+            self.pdf.setFillColor(ROTULO)
+            self.pdf.drawRightString(
+                LARGURA - MARGEM,
+                MARGEM + 10 * mm,
+                f"Página {self.pagina} de {self.total_paginas}",
+            )
+
+    def _nova_pagina(self) -> None:
+        """Fecha a página e abre a de continuação com o que liga a folha ao documento."""
+        self.numerar()
+        self.pdf.showPage()
+        self.pagina += 1
+        topo = ALTURA - MARGEM
+        self.pdf.setFont("Helvetica-Bold", 9)
+        self.pdf.setFillColor(ESCURO)
+        self.pdf.drawString(MARGEM, topo, "DANFSe — continuação")
+        self.pdf.setFont("Helvetica", 7)
+        self.pdf.drawString(
+            MARGEM, topo - 3.6 * mm, f"Chave de acesso: {_formatar_chave(self.dados.chave_acesso)}"
+        )
+        if self.dados.tipo_ambiente == TIPO_AMBIENTE_HOMOLOGACAO:
+            self.pdf.setFont("Helvetica-Bold", 8)
+            self.pdf.setFillColor(VERMELHO)
+            self.pdf.drawRightString(LARGURA - MARGEM, topo, SEM_VALIDADE)
+        self.y = topo - ALTURA_CONTINUACAO
+
+    def _garantir(self, altura: float) -> None:
+        if self.y - altura < LIMITE_INFERIOR:
+            self._nova_pagina()
+
+    def titulo(self, texto: str) -> None:
+        # O título não fica sozinho no pé da página: leva junto espaço para uma linha.
+        self._garantir(ALTURA_TITULO + ALTURA_CELULA)
+        self.pdf.setFillColor(CINZA)
+        self.pdf.rect(MARGEM, self.y - 4.0 * mm, LARGURA_UTIL, 4.2 * mm, fill=1, stroke=0)
+        self.pdf.setFont("Helvetica-Bold", 7.6)
+        self.pdf.setFillColor(ESCURO)
+        self.pdf.drawString(MARGEM + 2 * mm, self.y - 2.9 * mm, texto)
+        self.y -= ALTURA_TITULO
+
+    def celulas(self, itens: Sequence[Celula]) -> None:
+        """Uma linha de células, rótulo sobre valor. Linha sem nenhum valor não sai (NT 008, nota 5).
+
+        Valor maior que a célula quebra em mais linhas dentro dela (a linha toda cresce): dado de
+        documento fiscal não é cortado. Só o rótulo, que é texto fixo nosso, leva reticências.
+        """
+        if not any(valor for _, valor, _ in itens):
+            return
+        celulas = [
+            (rotulo, _linhas(valor or TRACO, FONTE_VALOR, LARGURA_UTIL * fracao - 1.5 * mm), fracao)
+            for rotulo, valor, fracao in itens
+        ]
+        extras = max(len(linhas) for rotulo, linhas, _ in celulas if rotulo) - 1
+        altura = ALTURA_CELULA + extras * ALTURA_LINHA_CELULA
+        self._garantir(altura)
+        x = MARGEM
+        for rotulo, linhas, fracao in celulas:
+            if rotulo:  # sem rótulo: célula de preenchimento, só ocupa espaço
+                largura = LARGURA_UTIL * fracao - 1.5 * mm
+                self.pdf.setFont(*FONTE_ROTULO)
+                self.pdf.setFillColor(ROTULO)
+                self.pdf.drawString(
+                    x + 1 * mm, self.y - 1.9 * mm, _caber(rotulo, FONTE_ROTULO, largura)
+                )
+                self.pdf.setFont(*FONTE_VALOR)
+                self.pdf.setFillColor(ESCURO)
+                for i, linha in enumerate(linhas):
+                    self.pdf.drawString(
+                        x + 1 * mm, self.y - 4.4 * mm - i * ALTURA_LINHA_CELULA, linha
+                    )
+            x += LARGURA_UTIL * fracao
+        self.y -= altura
+
+    def mensagem(self, texto: str) -> None:
+        """Bloco com uma frase só (NT 008, notas 2 a 4)."""
+        self._garantir(ALTURA_LINHA_TEXTO + 1 * mm)
+        self.pdf.setFont("Helvetica-Bold", 7)
+        self.pdf.setFillColor(ESCURO)
+        self.pdf.drawString(MARGEM + 1 * mm, self.y - 3.0 * mm, texto)
+        self.y -= ALTURA_LINHA_TEXTO + 1 * mm
+
+    def texto_longo(self, rotulo: str, valor: str) -> None:
+        if not valor:
+            return
+        if rotulo:
+            self._garantir(ALTURA_LINHA_TEXTO * 2)
+            self.pdf.setFont(*FONTE_ROTULO)
+            self.pdf.setFillColor(ROTULO)
+            self.pdf.drawString(MARGEM + 1 * mm, self.y - 2.0 * mm, rotulo)
+            self.y -= 2.4 * mm
+        for parte in _linhas(valor, FONTE_TEXTO_LONGO, LARGURA_UTIL - 2 * mm):
+            self._garantir(ALTURA_LINHA_TEXTO)
+            self.pdf.setFont(*FONTE_TEXTO_LONGO)
+            self.pdf.setFillColor(ESCURO)
+            self.pdf.drawString(MARGEM + 1 * mm, self.y - 2.6 * mm, parte)
+            self.y -= ALTURA_LINHA_TEXTO
+
+    def espaco(self, pontos: float = 1.0) -> None:
+        self.y -= pontos * mm
+
+
+def _qr_code(pdf: canvas.Canvas, conteudo: str, x: float, y: float) -> None:
+    widget = QrCodeWidget(conteudo)
+    esquerda, baixo, direita, cima = widget.getBounds()
+    desenho = Drawing(
+        TAMANHO_QR,
+        TAMANHO_QR,
+        transform=[TAMANHO_QR / (direita - esquerda), 0, 0, TAMANHO_QR / (cima - baixo), 0, 0],
+    )
+    desenho.add(widget)
+    renderPDF.draw(desenho, pdf, x, y)
+
+
+def _cabecalho(desenho: _Desenhista, dados: DanfseData) -> None:
+    pdf = desenho.pdf
+    topo = desenho.y
+    pdf.setFont("Helvetica-Bold", 11)
+    pdf.setFillColor(ESCURO)
+    pdf.drawString(MARGEM, topo, "DANFSe v2.0")
+    pdf.setFont("Helvetica", 7)
+    pdf.drawString(
+        MARGEM,
+        topo - 4 * mm,
+        "Documento Auxiliar da NFS-e — representação do XML autorizado (NT 008/2026)",
+    )
+    if dados.tipo_ambiente == TIPO_AMBIENTE_HOMOLOGACAO:
+        pdf.setFont("Helvetica-Bold", 9)
+        pdf.setFillColor(VERMELHO)
+        pdf.drawString(MARGEM, topo - 8 * mm, SEM_VALIDADE)
+    pdf.setFont("Helvetica", 6.4)
+    pdf.setFillColor(ROTULO)
+    pdf.drawRightString(LARGURA - MARGEM, topo, f"Layout {dados.versao_layout or 'n/d'}")
+    pdf.setFont("Helvetica-Bold", 7)
+    pdf.setFillColor(ESCURO)
+    pdf.drawRightString(
+        LARGURA - MARGEM,
+        topo - 4 * mm,
+        f"Município: {_juntar(dados.local_emissao, dados.prestador.uf) or TRACO}",
+    )
+
+    # Chave de acesso (Code 128) à esquerda; QR code da consulta pública à direita (NT 008).
+    pdf.setFont("Helvetica", 6.6)
+    pdf.setFillColor(ROTULO)
+    pdf.drawString(MARGEM, topo - 12 * mm, "CHAVE DE ACESSO")
+    if dados.chave_acesso:
+        codigo = code128.Code128(dados.chave_acesso, barHeight=10 * mm, barWidth=0.28)
+        codigo.drawOn(pdf, MARGEM, topo - 23.5 * mm)
+        pdf.setFont("Helvetica", 7)
+        pdf.setFillColor(ESCURO)
+        pdf.drawString(MARGEM, topo - 27 * mm, _formatar_chave(dados.chave_acesso))
+    if dados.qr_code_url:
+        x_qr = LARGURA - MARGEM - TAMANHO_QR
+        _qr_code(pdf, dados.qr_code_url, x_qr, topo - 7 * mm - TAMANHO_QR)
+        pdf.setFont("Helvetica", 5.6)
+        pdf.setFillColor(ROTULO)
+        for i, linha in enumerate(TEXTO_QR):
+            pdf.drawRightString(x_qr - 2 * mm, topo - (14 + 2.6 * i) * mm, linha)
+        pdf.setFont("Helvetica", 5.8)
+        pdf.drawString(MARGEM, topo - 30.5 * mm, f"Consulta pública: {dados.qr_code_url}")
+    desenho.y = topo - 33 * mm
+
+
+def _bloco_pessoa(desenho: _Desenhista, pessoa: Pessoa, *, prestador: bool = False) -> None:
+    desenho.celulas(
+        (
+            ("CNPJ / CPF / NIF", pessoa.documento, 0.24),
+            ("Inscrição municipal", pessoa.inscricao_municipal, 0.18),
+            ("Telefone", pessoa.telefone, 0.18),
+            ("E-mail", pessoa.email, 0.40),
+        )
+    )
+    desenho.celulas(
+        (
+            ("Nome / Nome empresarial", pessoa.nome, 0.50),
+            ("Município / UF", _juntar(pessoa.municipio, pessoa.uf), 0.25),
+            ("Código IBGE / CEP", _juntar(pessoa.codigo_municipio, pessoa.cep), 0.25),
+        )
+    )
+    if prestador:
+        desenho.celulas(
+            (
+                ("Endereço", pessoa.endereco, 0.60),
+                ("Simples Nacional (opSimpNac)", pessoa.opcao_simples, 0.20),
+                ("Regime de apuração SN", pessoa.regime_simples, 0.20),
+            )
+        )
+    else:
+        desenho.celulas((("Endereço", pessoa.endereco, 1.0),))
+
+
 def gerar_danfse(dados: DanfseData) -> bytes:
-    """Gera o PDF do DANFSe e devolve os bytes."""
+    """Gera o PDF do DANFSe e devolve os bytes.
+
+    "Página X de Y" precisa do total, que só se sabe desenhando: a primeira passada conta as
+    páginas e, se houver mais de uma, a segunda desenha de novo com a numeração. O número fica no
+    rodapé, fora da área de conteúdo, então a segunda passada quebra as páginas nos mesmos pontos.
+    """
+    pdf, paginas = _desenhar(dados, None)
+    if paginas > 1:
+        pdf, _ = _desenhar(dados, paginas)
+    return pdf
+
+
+def _desenhar(dados: DanfseData, total_paginas: int | None) -> tuple[bytes, int]:
     buffer = BytesIO()
     pdf = novo_canvas(buffer, pagesize=A4)
     pdf.setTitle(f"DANFSe {dados.chave_acesso or dados.numero}")
     pdf.setAuthor(dados.prestador.nome or "open_notas_br")
     pdf.setSubject("DANFSe v2.0")
 
-    desenho = _Desenhista(pdf)
+    desenho = _Desenhista(pdf, dados, total_paginas)
     _cabecalho(desenho, dados)
 
     # --- Identificação -------------------------------------------------
     desenho.titulo("IDENTIFICAÇÃO DA NFS-e")
-    desenho.par(("Número", dados.numero), ("Competência", dados.competencia))
-    desenho.par(
-        ("Emissão da DPS", dados.data_emissao_dps), ("Processamento", dados.data_processamento)
-    )
-    desenho.par(("Série da DPS", dados.serie_dps), ("Número da DPS", dados.numero_dps))
-    desenho.par(("Emitente", dados.emitente), ("Situação", dados.situacao))
-    desenho.par(("Finalidade", dados.finalidade), ("Ambiente", dados.ambiente))
-    desenho.espaco()
-
-    # --- Prestador -----------------------------------------------------
-    desenho.titulo("PRESTADOR DE SERVIÇOS")
-    desenho.par(
-        ("CNPJ/CPF", dados.prestador.documento),
-        ("Inscrição municipal", dados.prestador.inscricao_municipal),
-    )
-    desenho.linha("Nome / Razão social", dados.prestador.nome)
-    desenho.par(("Telefone", dados.prestador.telefone), ("E-mail", dados.prestador.email))
-    desenho.linha("Endereço", dados.prestador.endereco)
-    desenho.par(
-        ("Simples Nacional", dados.prestador.opcao_simples),
-        ("Regime", dados.prestador.regime_simples),
-    )
-    desenho.espaco()
-
-    # --- Tomador --------------------------------------------------------
-    desenho.titulo("TOMADOR DE SERVIÇOS")
-    if dados.tomador is None:
-        desenho.linha("Tomador", "NÃO IDENTIFICADO NA NFS-e")
-    else:
-        desenho.par(
-            ("CNPJ/CPF", dados.tomador.documento),
-            ("Inscrição municipal", dados.tomador.inscricao_municipal),
+    desenho.celulas(
+        (
+            ("Número", dados.numero, 0.12),
+            ("Competência", dados.competencia, 0.13),
+            ("Processamento", dados.data_processamento, 0.25),
+            ("Série da DPS", dados.serie_dps, 0.12),
+            ("Número da DPS", dados.numero_dps, 0.13),
+            ("Situação", dados.situacao, 0.12),
+            ("Finalidade", dados.finalidade, 0.13),
         )
-        desenho.linha("Nome / Razão social", dados.tomador.nome)
-        desenho.linha("Endereço", dados.tomador.endereco)
-        desenho.par(("Telefone", dados.tomador.telefone), ("E-mail", dados.tomador.email))
+    )
+    desenho.celulas(
+        (
+            ("Emissão da DPS", dados.data_emissao_dps, 0.25),
+            ("Emitente (tpEmit)", dados.emitente, 0.15),
+            ("Ambiente gerador", dados.ambiente, 0.15),
+            ("Tipo de ambiente", dados.tipo_ambiente, 0.15),
+            ("", "", 0.30),
+        )
+    )
+    desenho.espaco()
+
+    # --- Partes ---------------------------------------------------------
+    desenho.titulo("PRESTADOR / FORNECEDOR")
+    _bloco_pessoa(desenho, dados.prestador, prestador=True)
+    desenho.espaco()
+
+    desenho.titulo("TOMADOR / ADQUIRENTE")
+    if dados.tomador is None:
+        desenho.mensagem(TOMADOR_NAO_IDENTIFICADO)
+    else:
+        _bloco_pessoa(desenho, dados.tomador)
+    desenho.espaco()
+
+    desenho.titulo("DESTINATÁRIO DA OPERAÇÃO")
+    if dados.destinatario is not None:
+        _bloco_pessoa(desenho, dados.destinatario)
+    elif dados.destinatario_e_tomador:
+        desenho.mensagem(DESTINATARIO_E_TOMADOR)
+    else:
+        desenho.mensagem(DESTINATARIO_NAO_IDENTIFICADO)
+    desenho.espaco()
+
+    desenho.titulo("INTERMEDIÁRIO DA OPERAÇÃO")
+    if dados.intermediario is None:
+        desenho.mensagem(INTERMEDIARIO_NAO_IDENTIFICADO)
+    else:
+        _bloco_pessoa(desenho, dados.intermediario)
     desenho.espaco()
 
     # --- Serviço --------------------------------------------------------
     desenho.titulo("SERVIÇO PRESTADO")
-    desenho.par(("Código de tributação", dados.codigo_tributacao), ("Código NBS", dados.codigo_nbs))
-    desenho.linha("Local da prestação", dados.local_prestacao)
+    desenho.celulas(
+        (
+            ("Código de tributação nacional", dados.codigo_tributacao, 0.22),
+            ("Código de tributação municipal", dados.codigo_tributacao_municipal, 0.22),
+            ("Código NBS", dados.codigo_nbs, 0.16),
+            (
+                "Local da prestação / UF / país",
+                _juntar(
+                    dados.local_prestacao_nome, dados.local_prestacao_uf, dados.local_prestacao_pais
+                ),
+                0.40,
+            ),
+        )
+    )
+    desenho.texto_longo("Descrição do código de tributação", dados.descricao_tributacao)
     desenho.texto_longo("Descrição do serviço", dados.descricao_servico)
     desenho.espaco()
 
     # --- ISSQN ----------------------------------------------------------
+    issqn = dados.issqn
     desenho.titulo("TRIBUTAÇÃO MUNICIPAL (ISSQN)")
-    if dados.issqn.nao_sujeito:
-        desenho.linha("ISSQN", "NÃO SUJEITO — operação sem incidência de ISSQN")
+    if issqn.nao_sujeito:
+        desenho.mensagem("ISSQN NÃO SUJEITO — operação sem incidência de ISSQN")
     else:
-        desenho.par(
-            ("Tributação do ISSQN", dados.issqn.trib_issqn), ("Retenção", dados.issqn.retencao)
+        desenho.celulas(
+            (
+                ("Tributação do ISSQN", issqn.trib_issqn, 0.14),
+                (
+                    "Município / UF / país de incidência",
+                    _juntar(issqn.municipio_incidencia, issqn.uf_incidencia, issqn.pais_incidencia),
+                    0.30,
+                ),
+                ("Regime especial", issqn.regime_especial, 0.14),
+                ("Retenção", issqn.retencao, 0.14),
+                ("Imunidade", issqn.tipo_imunidade, 0.14),
+                ("Suspensão", issqn.tipo_suspensao, 0.14),
+            )
         )
-        desenho.par(
-            ("Alíquota", dados.issqn.aliquota), ("Base de cálculo", dados.issqn.base_calculo)
+        desenho.celulas(
+            (
+                ("Processo da suspensão", issqn.processo_suspensao, 0.30),
+                ("Benefício municipal", issqn.beneficio_municipal, 0.14),
+                ("Cálculo do BM", issqn.calculo_bm, 0.14),
+                ("Deduções / reduções", issqn.total_deducoes, 0.14),
+                ("Desconto incondicionado", dados.totais.desconto_incondicionado, 0.14),
+                ("Base de cálculo", issqn.base_calculo, 0.14),
+            )
         )
-        desenho.par(
-            ("Regime especial", dados.issqn.regime_especial),
-            ("Benefício municipal", dados.issqn.beneficio_municipal),
+        desenho.celulas(
+            (
+                ("Alíquota aplicada", issqn.aliquota, 0.14),
+                ("ISSQN apurado", issqn.valor, 0.14),
+                ("", "", 0.72),
+            )
         )
-        desenho.linha("ISSQN apurado", dados.issqn.valor)
     desenho.espaco()
 
     # --- Federal --------------------------------------------------------
-    desenho.titulo("TRIBUTAÇÃO FEDERAL (exceto CBS)")
-    desenho.par(
-        ("IRRF", dados.federal.ret_irrf), ("Contribuição previdenciária", dados.federal.ret_cp)
-    )
-    desenho.par(
-        ("CSLL", dados.federal.ret_csll), ("Retenção PIS/COFINS", dados.federal.ret_pis_cofins)
+    federal = dados.federal
+    if federal.pis_cofins_retidos:
+        pis = ("PIS retido", federal.pis_retido, 0.13)
+        cofins = ("COFINS retido", federal.cofins_retido, 0.13)
+    else:
+        pis = ("PIS débito próprio", federal.pis_debito, 0.13)
+        cofins = ("COFINS débito próprio", federal.cofins_debito, 0.13)
+    desenho.titulo("TRIBUTAÇÃO FEDERAL (EXCETO CBS)")
+    desenho.celulas(
+        (
+            ("IRRF", federal.ret_irrf, 0.13),
+            ("Contribuição previdenciária retida", federal.ret_cp, 0.22),
+            ("CSLL retida", federal.ret_csll, 0.13),
+            pis,
+            cofins,
+            ("Retenção PIS/COFINS (tpRetPisCofins)", federal.ret_pis_cofins, 0.26),
+        )
     )
     desenho.espaco()
 
     # --- IBS/CBS --------------------------------------------------------
+    ibscbs = dados.ibscbs
     desenho.titulo("TRIBUTAÇÃO IBS / CBS")
     if dados.tem_ibscbs():
-        desenho.par(
-            ("CST / classificação", dados.ibscbs.cst_class),
-            ("Base de cálculo", dados.ibscbs.base_calculo),
+        desenho.celulas(
+            (
+                ("CST / classificação", ibscbs.cst_class, 0.16),
+                ("Indicador de operação", ibscbs.indicador_operacao, 0.16),
+                (
+                    "Localidade de incidência (IBGE / município / UF)",
+                    _juntar(
+                        ibscbs.codigo_localidade_incidencia,
+                        ibscbs.nome_localidade_incidencia,
+                        ibscbs.uf_localidade_incidencia,
+                    ),
+                    0.38,
+                ),
+                ("Base de cálculo", ibscbs.base_calculo, 0.15),
+                ("Total IBS", ibscbs.total_ibs, 0.15),
+            )
         )
-        desenho.par(
-            ("Alíquota IBS UF", dados.ibscbs.aliquota_ibs_uf),
-            ("Alíquota IBS Município", dados.ibscbs.aliquota_ibs_mun),
+        desenho.celulas(
+            (
+                ("Alíquota IBS UF", ibscbs.aliquota_ibs_uf, 0.125),
+                ("Redução IBS UF", ibscbs.reducao_aliquota_uf, 0.125),
+                ("Alíq. efetiva IBS UF", ibscbs.aliquota_efetiva_uf, 0.125),
+                ("Valor IBS UF", ibscbs.valor_ibs_uf, 0.125),
+                ("Alíquota IBS Município", ibscbs.aliquota_ibs_mun, 0.125),
+                ("Redução IBS Município", ibscbs.reducao_aliquota_mun, 0.125),
+                ("Alíq. efetiva IBS Mun.", ibscbs.aliquota_efetiva_mun, 0.125),
+                ("Valor IBS Município", ibscbs.valor_ibs_mun, 0.125),
+            )
         )
-        desenho.par(
-            ("Valor IBS UF", dados.ibscbs.valor_ibs_uf),
-            ("Valor IBS Município", dados.ibscbs.valor_ibs_mun),
+        desenho.celulas(
+            (
+                ("Alíquota CBS", ibscbs.aliquota_cbs, 0.125),
+                ("Redução CBS", ibscbs.reducao_aliquota_cbs, 0.125),
+                ("Alíq. efetiva CBS", ibscbs.aliquota_efetiva_cbs, 0.125),
+                ("Valor CBS", ibscbs.valor_cbs, 0.125),
+                ("", "", 0.5),
+            )
         )
-        desenho.par(
-            ("Total IBS", dados.ibscbs.total_ibs), ("Alíquota CBS", dados.ibscbs.aliquota_cbs)
-        )
-        desenho.linha("Valor CBS", dados.ibscbs.valor_cbs)
     else:
-        desenho.linha(
-            "IBS/CBS",
-            "NÃO INFORMADO NA NFS-e — nota sem grupo IBSCBS (competência anterior ou regime não sujeito)",
+        desenho.mensagem(
+            "IBS/CBS NÃO INFORMADO NA NFS-e — nota sem grupo IBSCBS "
+            "(competência anterior ou regime não sujeito)"
         )
     desenho.espaco()
 
     # --- Totais ---------------------------------------------------------
+    totais = dados.totais
     desenho.titulo("VALOR TOTAL DA NFS-e")
-    desenho.par(
-        ("Valor do serviço", dados.totais.valor_servico),
-        ("Desconto incondicionado", dados.totais.desconto_incondicionado),
+    desenho.celulas(
+        (
+            ("Valor do serviço", totais.valor_servico, 1 / 6),
+            ("Desconto incondicionado", totais.desconto_incondicionado, 1 / 6),
+            ("Desconto condicionado", totais.desconto_condicionado, 1 / 6),
+            ("Retenções", totais.total_retencoes, 1 / 6),
+            ("Valor líquido", totais.valor_liquido, 1 / 6),
+            ("Líquido + IBS/CBS", totais.valor_liquido_mais_ibs_cbs, 1 / 6),
+        )
     )
-    desenho.par(
-        ("Desconto condicionado", dados.totais.desconto_condicionado),
-        ("Retenções", dados.totais.total_retencoes),
+    desenho.espaco()
+
+    # --- Informações complementares ---------------------------------------
+    aproximados = dados.tributos_aproximados
+    linha_tributos = (
+        "Totais aproximados dos tributos cfe. Lei nº 12.741/2012: "
+        f"Federais: {aproximados.federal or TRACO}; "
+        f"Estaduais: {aproximados.estadual or TRACO}; "
+        f"Municipais: {aproximados.municipal or TRACO};"
     )
-    desenho.linha("Valor líquido", dados.totais.valor_liquido)
-    desenho.linha("Líquido + IBS/CBS", dados.totais.valor_liquido_mais_ibs_cbs)
+    desenho.titulo("INFORMAÇÕES COMPLEMENTARES")
+    desenho.texto_longo("", " | ".join([*dados.informacoes_complementares, linha_tributos]))
 
     # --- Rodapé ---------------------------------------------------------
     pdf.setFont("Helvetica", 5.8)
@@ -290,7 +598,8 @@ def gerar_danfse(dados: DanfseData) -> bytes:
             f"Campos não encontrados no XML: {', '.join(dados.ausentes[:8])}"
             + ("…" if len(dados.ausentes) > 8 else ""),
         )
+    desenho.numerar()
 
     pdf.showPage()
     pdf.save()
-    return buffer.getvalue()
+    return buffer.getvalue(), desenho.pagina

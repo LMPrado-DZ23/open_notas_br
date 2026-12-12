@@ -41,7 +41,7 @@ from app.cte.consulta_situacao import consultar_situacao
 from app.cte.gerador import Parte, _endereco, gerar, gerar_assinado
 from app.danfse.model import DanfseData, TributacaoIssqn
 from app.danfse.parser import extrair_chave, parse_danfse
-from app.danfse.render import _formatar_chave, _quebrar, gerar_danfse
+from app.danfse.render import _formatar_chave, _linhas, gerar_danfse
 from app.db.models.credencial_municipal import CredencialMunicipalTenant
 from app.db.models.enums import AmbienteFiscal
 from app.mdfe import ErroMDFe
@@ -75,6 +75,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption,
 from cryptography.x509.oid import NameOID
 from lxml import etree
 from pypdf import PdfReader
+from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from tests.test_cte_gerador import dados as dados_cte
 from tests.test_fase2_certificado import SENHA, gerar_pfx
@@ -797,13 +798,18 @@ class TestParserDoDANFSe:
 
 
 class TestRenderizadorDoDANFSe:
-    def test_palavra_maior_que_a_largura_nao_e_cortada(self) -> None:
-        # `_quebrar` NÃO parte palavra: uma palavra de 130 caracteres vira uma linha só,
-        # mesmo passando da largura — cortar palavra é pior que estourar a coluna.
-        assert _quebrar("X" * 130, 120) == ["X" * 130]
+    def test_palavra_maior_que_a_largura_nao_perde_nada(self) -> None:
+        # `_linhas` parte a palavra por caractere em vez de estourar a coluna: nenhum pedaço
+        # passa da largura e, juntos, os pedaços são a palavra inteira.
+        fonte, largura = ("Helvetica", 10.0), stringWidth("X" * 40, "Helvetica", 10.0)
+        linhas = _linhas("X" * 130, fonte, largura)
+        assert "".join(linhas) == "X" * 130
+        assert all(stringWidth(linha, *fonte) <= largura for linha in linhas)
 
     def test_quebra_entre_palavras_respeita_a_largura(self) -> None:
-        assert _quebrar("A" * 100 + " " + "B" * 30, 120) == ["A" * 100, "B" * 30]
+        fonte = ("Helvetica", 10.0)
+        largura = stringWidth("A" * 100, *fonte)
+        assert _linhas("A" * 100 + " " + "B" * 30, fonte, largura) == ["A" * 100, "B" * 30]
 
     def test_chave_e_agrupada_de_quatro_em_quatro(self) -> None:
         assert _formatar_chave("12345678") == "1234 5678"
