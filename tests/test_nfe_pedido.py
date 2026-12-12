@@ -385,7 +385,7 @@ class TestRotaNfce:
                 "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode",
                 "url_consulta": "https://nfce.exemplo.gov.br/nfce/consulta",
                 "tipo_emissao": "9",
-                "assinatura_qrcode": "assinatura-local-de-teste",
+                "assinatura_qrcode": "YXNzaW5hdHVyYQ==",
             },
             headers=pronto,
         )
@@ -396,7 +396,7 @@ class TestRotaNfce:
         dia_emissao = raiz.findtext(f"{NS}infNFe/{NS}ide/{NS}dhEmi")
         assert dia_emissao is not None
         dia = dia_emissao[8:10]
-        assert f"|3|2|{dia}|100.00|1|11144477735|assinatura-local-de-teste" in xml
+        assert f"|3|2|{dia}|100.00|1|11144477735|YXNzaW5hdHVyYQ==" in xml
 
     async def test_nfce_reserva_numero_por_serie_e_modelo(self, cliente, pronto) -> None:
         pedido = {
