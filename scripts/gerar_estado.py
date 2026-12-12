@@ -85,8 +85,9 @@ TABELAS: dict[str, tuple[Celula, str]] = {
         "1.004 distintos / 1.207 linhas — Convênio ICMS 142/2018, sha `ae6540b1…`, revogado marcado",
     ),
     "cClassTrib (IBS/CBS)": (
-        Celula(PASS, "tests/test_tax_rtc.py"),
-        "168 linhas / 155 códigos, vigências 2026 e 2027 — calculadora RTC da Receita",
+        Celula(PASS, "tests/test_classificacoes.py"),
+        "202 linhas / 187 códigos, vigências 2026 e 2027 — calculadora RTC 1.7.3 "
+        "(B0001 + migrações até V0074, commit `0d4b073`)",
     ),
     "Municípios (IBGE)": (
         Celula(PASS, "tests/test_ufs_e_municipios.py"),
