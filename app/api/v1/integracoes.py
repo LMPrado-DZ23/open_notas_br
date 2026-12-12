@@ -138,6 +138,15 @@ async def _processar(
     except emissao_service.CertificadoAusente as exc:
         await db.rollback()
         raise ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE, detalhe=str(exc)) from exc
+    except emissao_service.IndicadorOperacaoRecusado as exc:
+        await db.rollback()
+        raise ErroDeCliente(
+            CodigoErro.NFSE_CINDOP_INVALIDO,
+            detalhe=str(exc),
+            situacao=exc.situacao,
+            c_ind_op=exc.c_ind_op,
+            data_referencia=exc.data.isoformat(),
+        ) from exc
     except emissao_service.ConfiguracaoFiscalAusente as exc:
         await db.rollback()
         raise HTTPException(

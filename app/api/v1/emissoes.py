@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.assessment.service import competencia_de
 from app.certificates.service import CertificadoAmbiguo
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
 from app.core.metrics import registro
@@ -66,6 +67,7 @@ from app.nfse.servico import (
     CertificadoAusente,
     ConfiguracaoFiscalAusente,
     ErroDeEmissao,
+    IndicadorOperacaoRecusado,
     RepresentacaoNaoAutorizada,
 )
 from app.tax import auditoria_service, integracao_emissao
@@ -187,7 +189,12 @@ async def _documento_da_fatura(db: AsyncSession, invoice: Invoice) -> FiscalDocu
     summary="Emite a NFS-e de um serviço (idempotente por idempotency_key)",
     responses={
         200: {"description": "A idempotency_key já havia sido processada"},
-        422: {"description": "Configuração fiscal ou certificado ausente"},
+        422: {
+            "description": (
+                "Configuração fiscal ou certificado ausente, ou NFSE_CINDOP_INVALIDO (`c_ind_op` fora "
+                "do catálogo do Anexo VII ou fora de vigência na data da DPS)"
+            )
+        },
         502: {"description": "A SEFIN recusou ou está indisponível"},
     },
 )
@@ -360,6 +367,18 @@ async def emitir(
             status_code=HTTP_409,
             detail=f"representação bloqueada ({exc.situacao}): {exc}",
             headers={"X-Codigo-Erro": "REPRESENTACAO_BLOQUEADA"},
+        ) from exc
+    # Também herda de `ErroDeEmissao`: vem antes do genérico para sair com o código do catálogo e a
+    # `situacao` (inexistente ou fora de vigência), não com 422 sem código.
+    except IndicadorOperacaoRecusado as exc:
+        await db.commit()  # a fatura fica registrada como PENDENTE, como nas outras recusas locais
+        registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
+        raise ErroDeCliente(
+            CodigoErro.NFSE_CINDOP_INVALIDO,
+            detalhe=str(exc),
+            situacao=exc.situacao,
+            c_ind_op=exc.c_ind_op,
+            data_referencia=exc.data.isoformat(),
         ) from exc
     except (ConfiguracaoFiscalAusente, CertificadoAusente, ErroDeEmissao) as exc:
         await db.commit()  # preserva o evento de erro registrado

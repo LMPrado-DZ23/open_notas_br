@@ -115,6 +115,9 @@ class CodigoErro(StrEnum):
     NFSE_MUNICIPIO_NAO_HOMOLOGADO = "NFSE_MUNICIPIO_NAO_HOMOLOGADO"
     NFSE_CREDENCIAL_MUNICIPAL_AUSENTE = "NFSE_CREDENCIAL_MUNICIPAL_AUSENTE"
     NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO = "NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO"
+    #: NFS-e nacional com `c_ind_op` fora do catálogo do indicador de operação (Anexo VII) ou fora de
+    #: vigência na data da DPS. `situacao` (`inexistente` | `fora_de_vigencia`) vai no corpo.
+    NFSE_CINDOP_INVALIDO = "NFSE_CINDOP_INVALIDO"
 
 
 @dataclass(frozen=True, slots=True)
@@ -587,6 +590,20 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao=(
             "não repita o pedido: o mecanismo precisa ser documentado com fonte oficial do município e "
             "implementado no transporte"
+        ),
+    ),
+    CodigoErro.NFSE_CINDOP_INVALIDO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Indicador de operação (cIndOp) inválido",
+        mensagem=(
+            "o `c_ind_op` da configuração fiscal não existe no catálogo do Anexo VII ou não está em "
+            "vigência na data da DPS; nada foi assinado nem enviado"
+        ),
+        proxima_acao=(
+            "leia `situacao` e `data_referencia`; troque `c_ind_op` em PUT /v1/me/config-fiscal por um "
+            "código vigente do Anexo VII (a tabela antiga vale até 2026-12-06 e a nova desde 2026-12-07). "
+            "Repetir o pedido sem mudar a configuração devolve a mesma recusa"
         ),
     ),
 }

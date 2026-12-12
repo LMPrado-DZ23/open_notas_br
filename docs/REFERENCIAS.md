@@ -482,6 +482,109 @@ Ressalva: os dados vêm do SQL da calculadora, não de um endpoint oficial de
 catálogo. Se a Receita publicar uma lista canônica diferente, esta deve passar a
 ser a fonte.
 
+A reconstrução do banco (ordem das migrações, transação por script, `PRAGMA foreign_key_check`) e a
+procedência ficam em `scripts/calculadora_rtc.py`, compartilhadas por `extrair_classificacoes`,
+`extrair_indicadores_operacao` e `contraprova_calculadora`.
+
+### 9.4 Catálogo do indicador de operação (`cIndOp`) — [CONFIRMADO] em duas fontes oficiais
+
+Extraído de `INDICADOR_OPERACAO_IBS_CBS` no estado final do banco da calculadora (a tabela não existe no
+B0001: nasce na `V0020` e muda de vigência na `V0043`, `V0054`, `V0058`, `V0065` e `V0074`):
+
+```
+python -m scripts.extrair_indicadores_operacao <clone-da-calculadora> app/tax/data/indicadores_operacao_ibscbs.json
+```
+
+Resultado com a calculadora 1.7.3 (commit `0d4b073`, até `V0074`): **66 linhas, 44 códigos**. São duas
+tabelas do Anexo VII com data-fim explícita: a antiga (26 códigos, 2026-01-01 a 2026-12-06) e a nova (40
+códigos, desde 2026-12-07). Há código só na antiga (`030103`, `030104`, `050103`, `050104`), código só na
+nova (`010101`, `020102`, `020202`...) e código nas duas com outro local de incidência (`030102`: endereço do
+tomador na antiga, local da prestação na nova). O extrator e a carga recusam duas linhas com o mesmo
+(código, início) e vigências sobrepostas do mesmo código; a consulta é a da calculadora
+(`:data BETWEEN IOIC_INICIO_VIGENCIA AND COALESCE(IOIC_FIM_VIGENCIA, :data)`, `IndicadorOperacaoRepository`).
+
+Contraprova: os 40 códigos vigentes desde 2026-12-07 são **exatamente** os 40 do Anexo VII v1.03.00
+(`F-ANEXO-VII-INDOp-1.03.00`, já em `sources/`) — teste `TestContraprovaAnexoVii`, que roda no CI. O local de
+incidência difere só em notação (`-` no anexo, `NÃO DEFINIDO` na calculadora, em 10 códigos; detalhe entre
+parênteses no anexo para `060101`, `070102` e `080101`) e o tipo de operação de `020101` difere em redação.
+
+**Na emissão:** a NFS-e nacional recusa `c_ind_op` inexistente no catálogo ou fora de vigência na data da
+DPS (a de `dhEmi`, que também vai em `dCompet`) com **422 `NFSE_CINDOP_INVALIDO`** (`situacao`, `c_ind_op` e
+`data_referencia` no corpo), **antes** de abrir o certificado, reservar número, montar e assinar. A rota
+municipal ABRASF não leva cIndOp e não é conferida. Antes, só se conferia que o código tinha 6 dígitos.
+
+Ressalvas:
+
+- a data de troca da tabela mudou quatro vezes na calculadora (2026-09-01 → 2026-10-01 na `V0043`/`V0054`
+  → 2026-11-03 na `V0058` → 2026-12-01 na `V0065` → 2026-12-07 na `V0074`); o cronograma da NT-009
+  recolhido em `sources/` fala em 01/11/2026 na Produção Restrita. Vale o estado final da calculadora;
+  versão nova dela exige reextrair;
+- o Anexo VII marca 11 dos 40 códigos sem `indNFSe`/`indNFSe Via` (`010104`, `010105`, `010201`, `010202`,
+  `090101`, `090102`, `110101`, `110201`, `120101`, `130101`, `130201`). A emissão **não** recusa por isso:
+  a calculadora não traz a marca e a regra de negócio que a aplicaria não foi localizada.
+
+### 9.5 Correlação NBS × cIndOp × item da LC 116 — **não** usada para recusar
+
+`CLASSIF_NBS_INDOP_LC` (3.280 linhas: 1.677 da tabela antiga, 1.603 da nova) liga item da LC 116, NBS,
+cIndOp e cClassTrib. A calculadora a consulta (`validarCombinacaoExiste`) só para responder "válido ou não"
+num endpoint de consulta; não rejeita cálculo por ela. Conferida em 2026-12-12, ela **não é confiável o
+bastante para recusar emissão**:
+
+| Medida (data de referência 2026-12-12) | Valor |
+|---|---|
+| NBS vigentes na tabela `NBS` da calculadora | 1.237 |
+| NBS cobertos pela correlação | 731 (59%) |
+| cIndOp vigentes / com alguma linha na correlação | 40 / 24 |
+| cIndOp vigentes sem nenhuma linha | 16 — inclusive `100302`, `100401`, `100502`, `100601` (destinatário e não onerosos) |
+| linhas com `CNIL_IN_PS_ONEROSA = 1` e `CNIL_IN_ADQ_EXTERIOR = 0` | 3.280 de 3.280 |
+| linhas com item da LC 116 em 3 níveis (`x.yy.zz`) | 192; as outras 3.088 têm 2 níveis (`x.yy`) |
+
+Recusar pela correlação rejeitaria operação legítima: toda operação não onerosa e toda operação com o
+destinatário diferente do tomador (nenhuma linha), 41% das NBS vigentes (sem linha alguma) e, com o
+`cTribNac` de 6 dígitos que a DPS carrega, o próprio filtro da calculadora (`formatarCTribNac` gera
+`1.01.01`) não casa com as linhas de 2 níveis. O Anexo VIII oficial (`F-ANEXO-VIII-1.02.00`) traz o aviso
+de que está em desenvolvimento e sem regras de negócio baseadas nele no Piloto RTC nem em Produção. A
+correlação fica de fora do repositório até haver fonte que a torne regra.
+
+### 9.6 Contraprova de NBS, NCM e municípios contra a calculadora (2026-12-12)
+
+```
+python -m scripts.contraprova_calculadora <clone-da-calculadora> 2026-12-12
+```
+
+O script reconstrói o banco, compara com `app/tax/data/nbs.json.gz` (Anexo B v1.01), `app/tax/data/ncm.json.gz`
+(Siscomex, vigente em 01/12/2026) e `data/ibge_municipios.json` (IBGE) e imprime JSON. Não troca fonte. Não
+roda no CI (sem a cópia da calculadora); os testes dele usam uma calculadora em miniatura.
+
+Resultado com a calculadora 1.7.3 (commit `0d4b073`), referência 2026-12-12:
+
+| Tabela | Calculadora | Nossa | Só na calculadora | Só na nossa | Vigência diferente | Texto diferente |
+|---|---|---|---|---|---|---|
+| NBS, todos os níveis | 1.237 | 1.208 | 29 (26 de 3 dígitos + 3 de 9) | 0 | — (Anexo B não versiona) | 59 |
+| NBS, 9 dígitos (`cNBS`) | 920 | 917 | 3 | 0 | — | 48 |
+| NCM, todos os níveis | 15.162 | 15.157 | 5 | 0 | 2 | 986 |
+| NCM, 8 dígitos | 10.521 | 10.516 | 5 | 0 | 2 | 716 |
+| Municípios (IBGE) | 5.573 | 5.571 | 2 | 0 | — (IBGE sem vigência) | 6 |
+
+Vigentes na data em um lado e não no outro: NBS 29 só na calculadora (os mesmos 29); NCM 0; municípios 1
+(`9999999`). Texto diferente é quase todo pontuação e convenção de redação (vírgula antes de "não
+classificados", hífen inicial dos desdobramentos da NCM) e não decide aceite.
+
+Nenhuma divergência é defeito nosso confirmado pela nossa fonte oficial, então **nenhuma tabela mudou**:
+
+- **NBS `104022900`, `104032900` e `109044000`** estão na calculadora e não no Anexo B v1.01 (a planilha
+  oficial em `sources/` não os traz; `109044000` aparece também nos anexos da tabela de cClassTrib da SVRS).
+  As duas fontes oficiais discordam: relatado, sem mexer. Hoje a emissão não valida NBS contra a tabela.
+- **NCM `39139050` e `84129080`**: o início de vigência difere (calculadora 2026-02-01 e 2022-04-01; Siscomex
+  2026-10-01 e 2026-02-01, Res. Gecex 926/2026 e 812/2025). A nossa extração confere com o JSON do Siscomex,
+  que dá o início da redação vigente, não a primeira aparição do código. Fontes discordam: relatado.
+- **NCM extintos em 2026-01-31** (`59039000`, `65061000`, `73063000`, `74061000`, `84129020`) estão na
+  calculadora com data-fim e não na nossa tabela, que só traz vigentes: nenhum código extinto é aceito.
+- **Municípios:** a calculadora tem `9999999` (EXTERIOR, código de convenção, não município) e `353950910`
+  (Ibitiúva, extinto em 2000, com 9 dígitos); a nossa base IBGE não tem os dois, corretamente. Seis nomes
+  diferem em grafia (por exemplo, `2104552` "Ribeirãozinho do Maranhão" no IBGE e "Governador Edison Lobão"
+  na calculadora); nome não é critério de aceite.
+
 ---
 
 ## 11. SEFIN/ADN com certificado A1 ICP-Brasil real — o que ficou CONFIRMADO

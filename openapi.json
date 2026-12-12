@@ -2324,7 +2324,7 @@
             "description": "A idempotency_key já havia sido processada"
           },
           "422": {
-            "description": "Configuração fiscal ou certificado ausente"
+            "description": "Configuração fiscal ou certificado ausente, ou NFSE_CINDOP_INVALIDO (`c_ind_op` fora do catálogo do Anexo VII ou fora de vigência na data da DPS)"
           },
           "502": {
             "description": "A SEFIN recusou ou está indisponível"
