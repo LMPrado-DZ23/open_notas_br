@@ -1,6 +1,7 @@
 """Testes golden das representações impressas: DANFE A4, DANFE NFC-e, DACTE e DAMDFE.
 
-O DANFSe tem oráculo próprio em `tests/danfse_oracle/` e não entra aqui.
+O DANFSe tem oráculos próprios (`tests/danfse_oracle/` e o gerador oficial da Receita em
+`tests/test_danfse_oraculo_oficial.py`) e não entra aqui.
 
 O que cada teste prova
 ----------------------

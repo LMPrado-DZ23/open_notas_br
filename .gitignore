@@ -129,6 +129,8 @@ clients/typescript/dist/
 # Artefatos de segurança gerados em CI/build (ADR 0006).
 sbom.json
 .cache/pip-audit/
+# Checkout fixado e binário do oráculo oficial do DANFSe (scripts/oraculo_danfse_oficial.py).
+.cache/danfse-oficial/
 
 # Artefatos de trabalho local (downloads, extracoes, rascunhos de analise).
 # Historico (03/12/2026): 43 arquivos temporarios entraram no PR #110 porque o `git add -A` nao tinha regra

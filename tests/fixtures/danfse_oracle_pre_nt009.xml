@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  NFS-e SINTÉTICA no leiaute 1.01 ANTERIOR à NT 009 (XSD de 09/02/2026), para o oráculo oficial do
+  DANFSe (tests/danfse_oracle_oficial). Não é nota real: documentos de exemplo, nomes e chave inventados.
+  Diferenças para tests/fixtures/danfse_oracle.xml (NT 009): `finNFSe` e `indDest` dentro de
+  `DPS/infDPS/IBSCBS`, e `CST`/`cClassTrib` em `IBSCBS/valores/trib/gIBSCBS`. Também cobre o que a
+  outra não tem: nota sem tomador, descontos e retenções federais.
+  Valida contra sources/oficiais/esquemas-xsd-v1.01-20260209.zip (Schemas/1.01/NFSe_v1.01.xsd).
+  A assinatura é só estrutura (valores fictícios): não assina nada.
+-->
+<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">
+  <infNFSe Id="NFS35503082114447770001610000000000000000000000000007">
+    <xLocEmi>São Paulo</xLocEmi>
+    <xLocPrestacao>São Paulo</xLocPrestacao>
+    <nNFSe>7</nNFSe>
+    <cLocIncid>3550308</cLocIncid>
+    <xLocIncid>São Paulo</xLocIncid>
+    <xTribNac>Suporte técnico em informática.</xTribNac>
+    <verAplic>SefinNac_1.0.0</verAplic>
+    <ambGer>2</ambGer>
+    <tpEmis>1</tpEmis>
+    <cStat>100</cStat>
+    <dhProc>2026-11-10T09:30:05-03:00</dhProc>
+    <nDFSe>70</nDFSe>
+    <emit>
+      <CNPJ>11444777000161</CNPJ>
+      <xNome>SUPORTE EXEMPLO SERVICOS LTDA</xNome>
+      <enderNac>
+        <xLgr>Avenida Exemplo</xLgr>
+        <nro>2000</nro>
+        <xCpl>Sala 12</xCpl>
+        <xBairro>Bela Vista</xBairro>
+        <cMun>3550308</cMun>
+        <UF>SP</UF>
+        <CEP>01310100</CEP>
+      </enderNac>
+      <fone>11987654321</fone>
+      <email>fiscal@suporte.test</email>
+    </emit>
+    <valores>
+      <vBC>190.00</vBC>
+      <pAliqAplic>2.00</pAliqAplic>
+      <vISSQN>3.80</vISSQN>
+      <vTotalRet>26.90</vTotalRet>
+      <vLiq>158.10</vLiq>
+    </valores>
+    <IBSCBS>
+      <cLocalidadeIncid>3550308</cLocalidadeIncid>
+      <xLocalidadeIncid>São Paulo</xLocalidadeIncid>
+      <valores>
+        <vBC>186.20</vBC>
+        <uf>
+          <pIBSUF>0.10</pIBSUF>
+          <pAliqEfetUF>0.10</pAliqEfetUF>
+        </uf>
+        <mun>
+          <pIBSMun>0.00</pIBSMun>
+          <pAliqEfetMun>0.00</pAliqEfetMun>
+        </mun>
+        <fed>
+          <pCBS>0.90</pCBS>
+          <pAliqEfetCBS>0.90</pAliqEfetCBS>
+        </fed>
+      </valores>
+      <totCIBS>
+        <vTotNF>159.97</vTotNF>
+        <gIBS>
+          <vIBSTot>0.19</vIBSTot>
+          <gIBSUFTot><vIBSUF>0.19</vIBSUF></gIBSUFTot>
+          <gIBSMunTot><vIBSMun>0.00</vIBSMun></gIBSMunTot>
+        </gIBS>
+        <gCBS><vCBS>1.68</vCBS></gCBS>
+      </totCIBS>
+    </IBSCBS>
+    <DPS versao="1.01">
+      <infDPS Id="DPS355030821144477700016100001000000000000007">
+        <tpAmb>2</tpAmb>
+        <dhEmi>2026-11-10T09:30:00-03:00</dhEmi>
+        <verAplic>open_notas_br</verAplic>
+        <serie>1</serie>
+        <nDPS>7</nDPS>
+        <dCompet>2026-11-10</dCompet>
+        <tpEmit>1</tpEmit>
+        <cLocEmi>3550308</cLocEmi>
+        <prest>
+          <CNPJ>11444777000161</CNPJ>
+          <regTrib>
+            <opSimpNac>1</opSimpNac>
+            <regEspTrib>0</regEspTrib>
+          </regTrib>
+        </prest>
+        <serv>
+          <locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest>
+          <cServ>
+            <cTribNac>010701</cTribNac>
+            <xDescServ>Suporte técnico remoto, novembro de 2026</xDescServ>
+            <cNBS>115013000</cNBS>
+          </cServ>
+        </serv>
+        <valores>
+          <vServPrest><vServ>200.00</vServ></vServPrest>
+          <vDescCondIncond>
+            <vDescIncond>10.00</vDescIncond>
+            <vDescCond>5.00</vDescCond>
+          </vDescCondIncond>
+          <trib>
+            <tribMun>
+              <tribISSQN>1</tribISSQN>
+              <tpRetISSQN>1</tpRetISSQN>
+            </tribMun>
+            <tribFed>
+              <vRetCP>22.00</vRetCP>
+              <vRetIRRF>3.00</vRetIRRF>
+              <vRetCSLL>1.90</vRetCSLL>
+            </tribFed>
+            <totTrib><indTotTrib>0</indTotTrib></totTrib>
+          </trib>
+        </valores>
+        <IBSCBS>
+          <finNFSe>0</finNFSe>
+          <cIndOp>100301</cIndOp>
+          <indDest>0</indDest>
+          <valores>
+            <trib>
+              <gIBSCBS>
+                <CST>000</CST>
+                <cClassTrib>000001</cClassTrib>
+              </gIBSCBS>
+            </trib>
+          </valores>
+        </IBSCBS>
+      </infDPS>
+    </DPS>
+  </infNFSe>
+  <Signature xmlns="http://www.w3.org/2000/09/xmldsig#">
+    <SignedInfo>
+      <CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>
+      <SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>
+      <Reference URI="#NFS35503082114447770001610000000000000000000000000007">
+        <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
+        <DigestValue>AAAA</DigestValue>
+      </Reference>
+    </SignedInfo>
+    <SignatureValue>AAAA</SignatureValue>
+  </Signature>
+</NFSe>
