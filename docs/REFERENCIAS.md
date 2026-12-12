@@ -377,7 +377,7 @@ também 2027 (CBS 8,40%, IBS 0,05% UF + 0,05% município), lido só do B0001. A 
 `V0053__ajustes_aliquotas.sql` (2026-08-28) apagou todas as vigências de CBS/IBS
 posteriores a 2026-12-31 — inclusive essas. A calculadora oficial não tem mais
 referência para 2027, e o produto deixou de afirmar uma: 2027 exige alíquota
-explícita, pelo mesmo caminho de qualquer ano fora da tabela. A CBS de 2027 em diante
+explícita, pelo mesmo caminho de qualquer ano fora da tabela (`POST /v1/tax/simular` responde 422 `ALIQUOTA_REFERENCIA_AUSENTE`; a apuração registra aviso por fatura e não soma tributo sem fonte). A CBS de 2027 em diante
 é delegada pela lei à alíquota de referência; o que a lei fixa está em
 `app/tributario/reforma.py`. O teste `tests/test_tax_rtc.py` fixa 2026 contra o estado
 final documentado aqui.
@@ -455,6 +455,8 @@ excluído; `200450`, `220004`, `510002`, `810002`, `810003` e `810004` renumerad
 exemplo `810002` virou `811001`), 72 linhas em comum com código, descrição ou vigência
 diferente, e os três primeiros códigos com data-fim (`220001` a `220003`, vigência só em
 2026-01-01). Código removido não está no JSON e por isso não vale em data nenhuma.
+
+A data-fim é **inclusiva**: a `V0036` grava `CLTR_FIM_VIGENCIA = '2026-01-01'` para os ids 64, 65 e 66, a tabela da SVRS publica `DthFimVig` 2026-01-01 para os mesmos códigos, e a calculadora consulta `:data BETWEEN CLTR_INICIO_VIGENCIA AND COALESCE(CLTR_FIM_VIGENCIA, :data)` (`ClassificacaoTributariaRepository`). O extrator e a carga recusam duas linhas com o mesmo (código, início), para a escolha por vigência nunca depender de desempate.
 
 **Achado que mudou o modelo de dados:** o catálogo oficial **reusa códigos entre
 vigências**. O código `000001` existe duas vezes:
