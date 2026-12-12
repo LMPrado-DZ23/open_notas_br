@@ -363,6 +363,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `LIMITADOR_INDISPONIVEL` | 503 | não foi possível contar a cota; política *fail-closed* — `retryable: true` |
 | `SIMPLES_NAO_SUPORTADO` | 422 | prévia do Simples sem regra extraída (teto, faixa sem percentual, ISS > 5%, fator R, sublimite, ST, monofásico); `motivo` e `fonte_faltante` no corpo |
 | `SIMPLES_SEM_TABELA_VIGENTE` | 422 | prévia do Simples para competência fora de [2018-01, 2027-01) |
+| `ALIQUOTA_REFERENCIA_AUSENTE` | 422 | `POST /v1/tax/simular` para ano sem alíquota de referência na calculadora oficial (hoje, fora de 2026) e sem `aliquota_cbs`/`aliquota_ibs` informadas |
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | contrato v2 (`/v2`): o tenant não tem produção habilitada para este modelo |
 | `AUTORIZADOR_TIMEOUT` | 504 | contrato v2 (`/v2`): o pedido saiu e o autorizador não respondeu: o documento pode ter sido processado |
 | `LOTE_DFE_INCONSISTENTE` | 422 | distribuição DF-e da NF-e: o lote devolvido deixaria mais NSUs faltando do que um lote comporta (50, NT 2014.002 §3.5); nada do lote é gravado — `retryable: false`, o mesmo pedido devolve o mesmo lote; respeitar o intervalo mínimo |

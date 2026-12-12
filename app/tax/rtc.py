@@ -46,6 +46,10 @@ class ErroCalculoTributario(Exception):
     """Entrada inválida para cálculo."""
 
 
+class SemAliquotaDeReferencia(ErroCalculoTributario):
+    """Ano sem alíquota de referência e sem alíquota informada: não há número com fonte."""
+
+
 def _q(valor: Decimal) -> Decimal:
     return valor.quantize(CENTAVO, rounding=ROUND_HALF_UP)
 
@@ -220,7 +224,7 @@ def calcular_ibscbs(
         aliquota_ibs_uf, aliquota_ibs_mun = referencia.ibs_uf, referencia.ibs_mun
         fonte = referencia.fonte
     else:
-        raise ErroCalculoTributario(
+        raise SemAliquotaDeReferencia(
             f"não há alíquota de referência para {ano_fato_gerador}; "
             "informe aliquota_cbs e aliquota_ibs explicitamente"
         )

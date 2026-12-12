@@ -3061,7 +3061,7 @@
             }
           },
           "422": {
-            "description": "Parâmetro inválido ou base negativa"
+            "description": "Parâmetro inválido, base negativa ou ALIQUOTA_REFERENCIA_AUSENTE (ano sem alíquota de referência e sem `aliquota_cbs`/`aliquota_ibs` informadas)"
           }
         }
       }

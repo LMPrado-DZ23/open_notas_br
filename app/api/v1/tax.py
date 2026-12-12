@@ -11,11 +11,13 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import tenant_atual
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.tax import classificacoes
 from app.tax.rtc import (
     TABELA_ALIQUOTAS,
     BaseCalculoNfse,
     ErroCalculoTributario,
+    SemAliquotaDeReferencia,
     aliquotas_do_ano,
     calcular_ibscbs,
 )
@@ -56,7 +58,14 @@ async def listar_aliquotas() -> list[AliquotaOut]:
     "/tax/simular",
     response_model=SimulacaoOut,
     summary="Simula CBS e IBS de uma NFS-e com parâmetros explícitos",
-    responses={422: {"description": "Parâmetro inválido ou base negativa"}},
+    responses={
+        422: {
+            "description": (
+                "Parâmetro inválido, base negativa ou ALIQUOTA_REFERENCIA_AUSENTE (ano sem alíquota "
+                "de referência e sem `aliquota_cbs`/`aliquota_ibs` informadas)"
+            )
+        }
+    },
 )
 async def simular(dados: SimulacaoIn) -> SimulacaoOut:
     base = BaseCalculoNfse(
@@ -77,6 +86,8 @@ async def simular(dados: SimulacaoIn) -> SimulacaoOut:
             mei=dados.mei,
             optante_pendente=dados.optante_pendente,
         )
+    except SemAliquotaDeReferencia as exc:
+        raise ErroDeCliente(CodigoErro.ALIQUOTA_REFERENCIA_AUSENTE, detalhe=str(exc)) from exc
     except ErroCalculoTributario as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 

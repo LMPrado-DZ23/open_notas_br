@@ -11,6 +11,7 @@ from decimal import Decimal
 
 import pytest
 from app.api.v1 import tax as rota
+from app.core.catalogo_erros import CATALOGO, CodigoErro, ErroDeCliente
 from app.tax.rtc import TABELA_ALIQUOTAS
 from app.tax.schemas import SimulacaoIn
 from fastapi import HTTPException
@@ -62,11 +63,65 @@ class TestSimulacao:
         assert "erros" in erro.value.detail
         assert "base_calculo" in erro.value.detail
 
-    async def test_ano_sem_tabela_vira_422(self) -> None:
-        with pytest.raises(HTTPException) as erro:
-            await rota.simular(_simulacao(ano_fato_gerador=2100))
+    @pytest.mark.parametrize("ano", [2027, 2100])
+    async def test_ano_sem_tabela_e_erro_do_catalogo(self, ano: int) -> None:
+        # 2027 saiu da calculadora (V0053): nada de alíquota "padrão" no lugar.
+        with pytest.raises(ErroDeCliente) as erro:
+            await rota.simular(_simulacao(ano_fato_gerador=ano))
 
-        assert erro.value.status_code == 422
+        assert erro.value.codigo is CodigoErro.ALIQUOTA_REFERENCIA_AUSENTE
+        assert str(ano) in str(erro.value)
+        definicao = CATALOGO[CodigoErro.ALIQUOTA_REFERENCIA_AUSENTE]
+        assert (definicao.status, definicao.retryable) == (422, False)
+
+    async def test_ano_sem_tabela_com_aliquota_informada_calcula(self) -> None:
+        saida = await rota.simular(
+            _simulacao(
+                ano_fato_gerador=2027,
+                aliquota_cbs=Decimal("0.088"),
+                aliquota_ibs=Decimal("0.001"),
+            )
+        )
+
+        assert saida.valido is True
+        assert saida.fonte_aliquota == "parâmetro explícito"
+        assert Decimal(saida.valor_total) == Decimal("8.90")
+        assert saida.aliquota_ibs_uf is None and saida.aliquota_ibs_mun is None
+
+
+class TestSimulacaoHttp:
+    """De ponta a ponta: o corpo do erro é o do catálogo, não um 422 genérico."""
+
+    async def test_2027_sem_aliquota_devolve_codigo_do_catalogo(
+        self, cliente, tenant_pronto
+    ) -> None:
+        resposta = await cliente.post(
+            "/v1/tax/simular",
+            json={"valor_servico": "1000.00", "ano_fato_gerador": 2027},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert resposta.status_code == 422, resposta.text
+        corpo = resposta.json()
+        assert corpo["codigo"] == "ALIQUOTA_REFERENCIA_AUSENTE"
+        assert corpo["retryable"] is False
+        assert "2027" in corpo["detail"]
+        assert resposta.headers["content-type"].startswith("application/problem+json")
+
+    async def test_2027_com_aliquota_calcula(self, cliente, tenant_pronto) -> None:
+        resposta = await cliente.post(
+            "/v1/tax/simular",
+            json={
+                "valor_servico": "1000.00",
+                "ano_fato_gerador": 2027,
+                "aliquota_cbs": "0.088",
+                "aliquota_ibs": "0.001",
+            },
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.json()["valor_total"] == "89.00"
 
 
 class TestClassificacoes:
