@@ -74,6 +74,14 @@ class TestSimulacao:
         definicao = CATALOGO[CodigoErro.ALIQUOTA_REFERENCIA_AUSENTE]
         assert (definicao.status, definicao.retryable) == (422, False)
 
+    async def test_outro_erro_de_calculo_continua_422_generico(self) -> None:
+        # Só a falta de referência vira código de catálogo; entrada incoerente segue 422 com detail.
+        with pytest.raises(HTTPException) as erro:
+            await rota.simular(_simulacao(aliquota_cbs=Decimal("0.01")))
+
+        assert erro.value.status_code == 422
+        assert "informe as duas alíquotas" in erro.value.detail
+
     async def test_ano_sem_tabela_com_aliquota_informada_calcula(self) -> None:
         saida = await rota.simular(
             _simulacao(
