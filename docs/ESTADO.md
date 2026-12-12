@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `b3f9317` (b3f931716aafd71ba32b1879d906a20cb41f05aa) |
+| Commit | `142f429` (142f4292d9d975aa45b074029b02400b7733b588) |
 | Data da medição | 2026-12-12 |
-| Testes coletados | 7693 |
-| Rotas na API | 144 |
-| Tabelas ORM | 40 |
-| Migrations | 40 (head `0040`) |
-| Escopo fiscal universal V7 | 27.46%; 204 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 53/193, 11 N/A oficiais |
+| Testes coletados | 7785 |
+| Rotas na API | 151 |
+| Tabelas ORM | 41 |
+| Migrations | 41 (head `0041`) |
+| Escopo fiscal universal V7 | 27.98%; 204 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 54/193, 11 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -51,7 +51,7 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 | **CT-e OS (67)** | 17 | 7 | 0 | 10 | 0 |
 | **MDF-e (58)** | 17 | 11 | 0 | 4 | 0 |
 | **NFS-e municipal por padrão** | 3 | 0 | 0 | 3 | 0 |
-| **Recebidas e tomadas** | 7 | 0 | 0 | 7 | 0 |
+| **Recebidas e tomadas** | 7 | 1 | 2 | 4 | 0 |
 | **Motor tributário universal** | 48 | 0 | 0 | 48 | 0 |
 | **Multiconsumidor** | 14 | 0 | 0 | 14 | 0 |
 | **Capacidades de backend (V7 §10)** | 10 | 0 | 0 | 10 | 0 |
