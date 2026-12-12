@@ -59,6 +59,7 @@ class TestLista:
                     "DISTRIBUICAO_EM_ESPERA",
                     "EVENTO_SEQUENCIA_EM_USO",
                     "LOTE_DFE_INCONSISTENTE",
+                    "MANIFESTACAO_RECUSADA",
                 },
             ),
             (
