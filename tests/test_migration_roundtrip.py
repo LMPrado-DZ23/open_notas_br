@@ -426,3 +426,81 @@ def test_migration_0038_e_reversivel_com_dados() -> None:
     assert _rodar(_sql(_existe("credenciais_nfce"))) == 1
     assert _rodar(_sql(_existe("tenants", "producao_modelos"))) == 1
     assert _rodar(_sql(_existe("tenants", "webhook_secret_rotacionado_em"))) == 1
+
+
+_TRIBUTOS_ACEITA_NULO = (
+    "select is_nullable from information_schema.columns "
+    "where table_name = 'tax_assessments' and column_name = 'total_tributos'"
+)
+# Com default 0 no banco, o ORM omite o `None` no INSERT e a pendente ganharia o zero falso.
+_TRIBUTOS_DEFAULT = (
+    "select column_default from information_schema.columns "
+    "where table_name = 'tax_assessments' and column_name = 'total_tributos'"
+)
+_CHECK_PENDENTE = (
+    "select count(*) from pg_constraint "
+    "where conname = 'ck_tax_assessments_total_tributos_pendente'"
+)
+
+
+def _apuracao_sql(tenant: uuid.UUID, competencia: str, status: str, total: str) -> str:
+    return (
+        "insert into tax_assessments (id, tenant_id, competencia, status, total_tributos) "
+        f"values ('{uuid.uuid4()}', '{tenant}', '{competencia}', '{status}', {total})"
+    )
+
+
+async def _recusa_check(comando: str) -> bool:
+    """Roda o comando numa transação desfeita; devolve se o CHECK recusou."""
+    conexao = await asyncpg.connect(_url_banco_dedicado().replace("+asyncpg", ""))
+    try:
+        transacao = conexao.transaction()
+        await transacao.start()
+        try:
+            await conexao.execute(comando)
+        except asyncpg.CheckViolationError:
+            return True
+        finally:
+            await transacao.rollback()
+        return False
+    finally:
+        await conexao.close()
+
+
+def test_migration_0039_e_reversivel_e_nao_desce_com_pendente() -> None:
+    """0039: `total_tributos` nulo só na apuração pendente; o downgrade não inventa zero para ela."""
+    _preparar_banco()
+    assert _alembic("upgrade", "head").returncode == 0
+    assert _rodar(_sql(_TRIBUTOS_ACEITA_NULO)) == "YES"
+    assert _rodar(_sql(_TRIBUTOS_DEFAULT)) is None
+    assert _rodar(_sql(_CHECK_PENDENTE)) == 1
+
+    tenant = uuid.uuid4()
+    _rodar(
+        _sql(
+            _TENANT.format(id=tenant),
+            _apuracao_sql(tenant, "2027-01", "pending", "null"),
+            "select count(*) from tax_assessments where status = 'pending'",
+        )
+    )
+    # O CHECK amarra os dois lados: pendente sem total, e só pendente sem total.
+    assert _rodar(_recusa_check(_apuracao_sql(tenant, "2027-02", "closed", "null"))) is True
+    assert _rodar(_recusa_check(_apuracao_sql(tenant, "2027-03", "pending", "0"))) is True
+    assert _rodar(_recusa_check(_apuracao_sql(tenant, "2026-11", "closed", "1.44"))) is False
+
+    recusada = _alembic("downgrade", "0038")
+    assert recusada.returncode != 0, "downgrade com apuração pendente tem de recusar"
+    assert "pendente" in recusada.stderr
+    assert _rodar(_sql(_TRIBUTOS_ACEITA_NULO)) == "YES", "a recusa não pode deixar meia migration"
+
+    _rodar(_sql(f"delete from tax_assessments where tenant_id = '{tenant}'", "select 1"))
+    descida = _alembic("downgrade", "0038")
+    assert descida.returncode == 0, descida.stderr
+    assert _rodar(_sql(_TRIBUTOS_ACEITA_NULO)) == "NO"
+    assert _rodar(_sql(_TRIBUTOS_DEFAULT)) == "0"
+    assert _rodar(_sql(_CHECK_PENDENTE)) == 0
+
+    subida = _alembic("upgrade", "head")
+    assert subida.returncode == 0, subida.stderr
+    assert _rodar(_sql(_TRIBUTOS_ACEITA_NULO)) == "YES"
+    assert _rodar(_sql(_CHECK_PENDENTE)) == 1
