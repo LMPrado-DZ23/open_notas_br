@@ -15,20 +15,31 @@ UF/ambiente sem linha recusa com `TRANSMISSAO_NAO_DISPONIVEL` (501) antes de qua
 erro estável de quando falta endpoint para o CT-e 57.
 
 O tenant vem da API key. Não há `tenant_id` no corpo.
+
+**Depois da emissão** (ciclo de vida, MOC CT-e 4.00):
+
+- `POST /cte-os/{chave}/cancelar` (110111) e `POST /cte-os/{chave}/carta-correcao` (110110) — eventos pelo
+  serviço `app.cteos.evento_servico`, com o mesmo XML, assinatura e envio do CT-e 57 (§3.7.1 define os dois
+  eventos para os modelos 57 e 67);
+- `GET /cte-os/{chave}` e `GET /cte-os/{chave}/xml` — o CT-e OS gravado, lido por chave **e tenant**: situação
+  com os eventos, e o XML guardado (`cteOSProc` quando autorizado; o assinado quando não);
+- a consulta por chave no autorizador é a rota comum `GET /v1/transportes/consulta?documento=cteos`.
 """
 
 from __future__ import annotations
 
 import logging
+from dataclasses import asdict
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import Field
+from fastapi import APIRouter, Depends, HTTPException, Path, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
-from app.api.v1.nfe_emissao import obter_transporte
+from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
 from app.api.v1.transportes import (
     MEDIA_XML,
     _certificado_do_tenant,
@@ -36,16 +47,19 @@ from app.api.v1.transportes import (
     exigir_certificado_do_emitente,
     recusa_de_leiaute,
 )
+from app.api.v1.transportes_eventos import CancelamentoIn, CartaCorrecaoIn
 from app.api.v1.transportes_transmissao import DocumentoEmitidoOut, _ambiente, _fluxo, _Perfil
 from app.core.ambiente import tp_amb
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
-from app.cteos import MODELO, REGRA_XSD, ErroCTeOS
+from app.cte import evento as evento_cte
+from app.cteos import MODELO, REGRA_XSD, ErroCTeOS, evento_servico
 from app.cteos import autorizacao as cteos_autorizacao
 from app.cteos.gerador import gerar_assinado
 from app.cteos.schemas import CTeOSIn
 from app.cteos.transmissao import enviar
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
-from app.db.models.invoice import FiscalDocument
+from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe.transporte import TransporteSOAP
@@ -162,6 +176,253 @@ async def emitir_cteos(
         montar_proc=lambda resultado, assinado: resultado.proc(assinado),
         validar_proc=cteos_autorizacao.validar_proc,
     )
+
+
+#: Chave de acesso do CT-e OS no caminho (44 dígitos, como na emissão).
+ChaveCTeOS = Annotated[
+    str, Path(pattern=r"^\d{44}$", description="chave de acesso do CT-e OS (44 dígitos)")
+]
+
+
+class EventoCTeOSOut(BaseModel):
+    chave: str
+    tipo_evento: str
+    sequencia: int
+    cstat: str
+    motivo: str | None = None
+    protocolo: str | None = None
+    aceito: bool = Field(
+        description=(
+            "true para 135, 134 e 136 (registrado) e para 631 (duplicidade) quando ele responde ao pedido: "
+            "cancelamento, que é único, ou repetição de tentativa pendente de mesmo conteúdo"
+        )
+    )
+    duplicado: bool = Field(
+        default=False,
+        description="true quando o evento já existia: 631 do autorizador ou evento igual já aceito aqui",
+    )
+    comprovado: bool = Field(
+        default=False,
+        description="true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
+    )
+
+
+async def _registrar_evento(
+    *,
+    chave: str,
+    pedido: evento_servico.Pedido,
+    ambiente: str | None,
+    tenant: Tenant,
+    db: AsyncSession,
+    transporte: TransporteSOAP,
+) -> EventoCTeOSOut:
+    _exigir_escopo_de_transmissao(tenant)
+    try:
+        resultado = await evento_servico.registrar(
+            db, tenant=tenant, transporte=transporte, chave=chave, pedido=pedido, ambiente=ambiente
+        )
+    except evento_cte.ErroLeiauteEventoCTe as exc:
+        # Fora do XSD do evento: nada foi gravado nem transmitido.
+        raise recusa_de_leiaute(exc, regra=evento_cte.REGRA_XSD) from exc
+    return EventoCTeOSOut(**asdict(resultado))
+
+
+@router.post(
+    "/cte-os/{chave}/cancelar",
+    response_model=EventoCTeOSOut,
+    summary="Cancela um CT-e OS autorizado (evento 110111)",
+)
+async def cancelar_cteos(
+    chave: ChaveCTeOS,
+    pedido: CancelamentoIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoCTeOSOut:
+    return await _registrar_evento(
+        chave=chave,
+        pedido=evento_servico.Cancelamento(justificativa=pedido.justificativa),
+        ambiente=pedido.ambiente,
+        tenant=tenant,
+        db=db,
+        transporte=transporte,
+    )
+
+
+@router.post(
+    "/cte-os/{chave}/carta-correcao",
+    response_model=EventoCTeOSOut,
+    summary="Registra carta de correção de um CT-e OS autorizado (evento 110110)",
+)
+async def carta_correcao_cteos(
+    chave: ChaveCTeOS,
+    pedido: CartaCorrecaoIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoCTeOSOut:
+    return await _registrar_evento(
+        chave=chave,
+        pedido=evento_servico.CartaCorrecao(
+            correcoes=tuple(
+                evento_cte.Correcao(
+                    grupo=item.grupo, campo=item.campo, valor=item.valor, item=item.item
+                )
+                for item in pedido.correcoes
+            )
+        ),
+        ambiente=pedido.ambiente,
+        tenant=tenant,
+        db=db,
+        transporte=transporte,
+    )
+
+
+SituacaoCTeOS = Literal["gerado", "sem_confirmacao", "autorizado", "nao_autorizado", "cancelado"]
+SituacaoEvento = Literal["registrado", "duplicado", "recusado", "pendente"]
+
+
+class EventoGravadoOut(BaseModel):
+    tipo_evento: str
+    sequencia: int
+    situacao: SituacaoEvento = Field(
+        description=(
+            "registrado (135/134/136), duplicado (631), recusado (outro cStat) ou pendente (enviado sem "
+            "desfecho conhecido)"
+        )
+    )
+    cstat: str | None = None
+    motivo: str | None = None
+    protocolo: str | None = None
+    comprovado: bool = Field(description="há procEventoCTe gravado")
+
+
+class CTeOSGravadoOut(BaseModel):
+    chave: str
+    numero: str | None = None
+    serie: str | None = None
+    ambiente: str
+    situacao: SituacaoCTeOS = Field(
+        description=(
+            "gerado (assinado, não transmitido), sem_confirmacao (enviado sem resposta), autorizado, "
+            "nao_autorizado (rejeitado ou sem autorização na consulta) ou cancelado"
+        )
+    )
+    cstat: str | None = None
+    motivo: str | None = None
+    protocolo: str | None = None
+    autorizado: bool = Field(description="true só com protocolo e cteOSProc gravados")
+    cancelado_em: datetime | None = None
+    eventos: list[EventoGravadoOut]
+
+
+async def _gravado(db: AsyncSession, *, tenant: Tenant, chave: str) -> FiscalDocument:
+    documento = await db.scalar(
+        select(FiscalDocument).where(
+            FiscalDocument.tenant_id == tenant.id,
+            FiscalDocument.tipo_documento == TipoDocumento.CTE_OS,
+            FiscalDocument.chave == chave,
+        )
+    )
+    if documento is None:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe=f"CT-e OS {chave} não encontrado para este tenant",
+        )
+    return documento
+
+
+def _situacao(documento: FiscalDocument) -> SituacaoCTeOS:
+    if documento.cancelado_em is not None:
+        return "cancelado"
+    if documento.protocolo and documento.xml_autorizado:
+        return "autorizado"
+    if documento.codigo_status is None:
+        return "gerado"
+    if documento.codigo_status == "SEM_CONF":
+        return "sem_confirmacao"
+    return "nao_autorizado"
+
+
+def _situacao_evento(evento: NfeEvento) -> SituacaoEvento:
+    if evento.cstat is None:
+        return "pendente"
+    if evento.cstat in evento_servico.CSTAT_REGISTRADO:
+        return "registrado"
+    if evento.cstat in evento_servico.CSTAT_DUPLICADO:
+        return "duplicado"
+    return "recusado"
+
+
+@router.get(
+    "/cte-os/{chave}",
+    response_model=CTeOSGravadoOut,
+    summary="Situação do CT-e OS gravado neste tenant, com os eventos",
+)
+async def obter_cteos(
+    chave: ChaveCTeOS,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> CTeOSGravadoOut:
+    documento = await _gravado(db, tenant=tenant, chave=chave)
+    eventos = (
+        (
+            await db.execute(
+                select(NfeEvento)
+                .where(NfeEvento.fiscal_document_id == documento.id)
+                .order_by(NfeEvento.tipo_evento, NfeEvento.sequencia)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return CTeOSGravadoOut(
+        chave=chave,
+        numero=documento.numero,
+        serie=documento.serie,
+        ambiente=AmbienteFiscal(documento.ambiente).value,
+        situacao=_situacao(documento),
+        cstat=documento.codigo_status,
+        motivo=documento.mensagem_status,
+        protocolo=documento.protocolo,
+        autorizado=bool(documento.protocolo and documento.xml_autorizado),
+        cancelado_em=documento.cancelado_em,
+        eventos=[
+            EventoGravadoOut(
+                tipo_evento=evento.tipo_evento,
+                sequencia=evento.sequencia,
+                situacao=_situacao_evento(evento),
+                cstat=evento.cstat,
+                motivo=evento.motivo,
+                protocolo=evento.protocolo_evento,
+                comprovado=evento.proc_evento is not None,
+            )
+            for evento in eventos
+        ],
+    )
+
+
+@router.get(
+    "/cte-os/{chave}/xml",
+    response_class=Response,
+    summary="XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)",
+    responses={
+        200: {
+            "content": {MEDIA_XML: {}},
+            "description": "cteOSProc (CT-e OS assinado + protCTe) quando autorizado; senão, o CT-e OS assinado",
+        },
+        404: {"description": "chave sem CT-e OS neste tenant (`DOCUMENTO_NAO_ENCONTRADO`)"},
+    },
+)
+async def xml_cteos(
+    chave: ChaveCTeOS,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> Response:
+    documento = await _gravado(db, tenant=tenant, chave=chave)
+    # O guardado, byte a byte: o autorizado quando há prova, senão o assinado que foi gerado ou enviado.
+    conteudo = documento.xml_autorizado or documento.xml_assinado or ""
+    return Response(content=conteudo.encode("utf-8"), media_type=MEDIA_XML)
 
 
 __all__ = ["PERFIL_CTE_OS", "router"]
