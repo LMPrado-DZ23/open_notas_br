@@ -21076,7 +21076,7 @@
           "completo": {
             "type": "boolean",
             "title": "Completo",
-            "description": "true só sem lacuna e sem NSU a buscar (ultimo_nsu = max_nsu) em todo controle do filtro"
+            "description": "true só com ao menos um controle de NSU no filtro e, em todos eles, sem lacuna e sem NSU a buscar (ultimo_nsu = max_nsu); sem sincronização nenhuma é false"
           }
         },
         "type": "object",

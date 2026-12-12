@@ -132,7 +132,10 @@ class ListaRecebidosOut(BaseModel):
         description="NSUs pendentes: peça cada um com `nsu` em /sincronizar"
     )
     completo: bool = Field(
-        description="true só sem lacuna e sem NSU a buscar (ultimo_nsu = max_nsu) em todo controle do filtro"
+        description=(
+            "true só com ao menos um controle de NSU no filtro e, em todos eles, sem lacuna e sem NSU a "
+            "buscar (ultimo_nsu = max_nsu); sem sincronização nenhuma é false"
+        )
     )
 
 
@@ -538,7 +541,8 @@ async def listar(
             for controle in controles
             for nsu in controle.lacunas
         ],
-        completo=all(_completo(controle) for controle in controles),
+        # Sem controle nenhum (nunca sincronizou) nada prova a lista: `all([])` seria verdadeiro por vacuidade.
+        completo=bool(controles) and all(_completo(controle) for controle in controles),
     )
 
 

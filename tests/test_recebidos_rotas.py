@@ -504,8 +504,8 @@ class TestListagem:
             segunda["itens"][0]["ambiente"] == "producao"
             and segunda["itens"][0]["valor_cents"] is None
         )
-        assert primeira["completo"] is True and primeira["lacunas"] == [], (
-            "sem controle, nada pendente"
+        assert primeira["completo"] is False and primeira["lacunas"] == [], (
+            "linhas gravadas à mão, sem controle de NSU: nada prova que a lista está completa"
         )
 
         casos = [
@@ -530,7 +530,7 @@ class TestListagem:
 
         outro = await tenant_com_escopo(cliente)
         vazio = (await cliente.get("/v2/recebidos", headers=outro["cabecalho"])).json()
-        assert vazio == {"itens": [], "proximo_cursor": None, "lacunas": [], "completo": True}
+        assert vazio == {"itens": [], "proximo_cursor": None, "lacunas": [], "completo": False}
 
     @pytest.mark.parametrize(
         "params",
@@ -801,6 +801,12 @@ class TestManifestacao:
         sem_certificado = await self._manifestar(cliente, tenant_pronto, chave_nfe, tipo="ciencia")
         assert sem_certificado.json()["codigo"] == "CERTIFICADO_AUSENTE"
         assert an.chamadas(URL_EVENTO_HOMOLOGACAO) == 0
+
+
+async def test_sem_sincronizacao_nao_e_completo(cliente, tenant_pronto) -> None:
+    """Nenhum controle (nunca sincronizou) não prova nada: `completo` é falso, não verdadeiro por vacuidade."""
+    corpo = (await cliente.get("/v2/recebidos", headers=tenant_pronto["cabecalho"])).json()
+    assert corpo == {"itens": [], "proximo_cursor": None, "lacunas": [], "completo": False}
 
 
 def test_centavos() -> None:
