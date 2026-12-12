@@ -12,10 +12,11 @@ caminho único. Motivo concreto:
    impresso como aviso no rodapé — falha visível, nunca silenciosa.
 
 Os caminhos seguem o XSD oficial da NFS-e 1.01 nos dois leiautes em uso — o
-anterior à NT 009 (`finNFSe` e CST/cClassTrib dentro de `IBSCBS` da DPS) e o da
-NT 009 — e são conferidos contra o gerador oficial da Receita
-(`tests/test_danfse_oraculo_oficial.py`). Seguem **[A VALIDAR]** contra uma nota
-autorizada real: as fixtures validam no XSD, mas são sintéticas.
+anterior à NT 009 (`finNFSe`, `indDest`, `dest` e CST/cClassTrib dentro de `IBSCBS`
+da DPS, deduções em `vDedRed`) e o da NT 009 (`finNFSe`, `indDest` e `dest` em
+`infDPS`, ajuste da BC em `vAjusteBC`) — e são conferidos contra o gerador oficial
+da Receita (`tests/test_danfse_oraculo_oficial.py`). Seguem **[A VALIDAR]** contra
+uma nota autorizada real: as fixtures validam no XSD, mas são sintéticas.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from __future__ import annotations
 import re
 from decimal import Decimal, InvalidOperation
 
+from app.danfse import localidades
 from app.danfse.model import (
     DanfseData,
     Pessoa,
@@ -30,77 +32,134 @@ from app.danfse.model import (
     TributacaoFederal,
     TributacaoIbsCbs,
     TributacaoIssqn,
+    TributosAproximados,
 )
 from notasbr.xml_util import local, parse_seguro, texto
 
 NS_NFSE = "http://www.sped.fazenda.gov.br/nfse"
 
+#: Endereço da consulta pública que o QR code do DANFSe aponta (NT 008, item 2.4.3).
+URL_CONSULTA_PUBLICA = "https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave="
+
+_DPS = "infNFSe/DPS/infDPS"
+_TRIB_MUN = f"{_DPS}/valores/trib/tribMun"
+_TRIB_FED = f"{_DPS}/valores/trib/tribFed"
+_SERV = f"{_DPS}/serv"
+
+
+def _documento(*bases: str) -> tuple[str, ...]:
+    return tuple(f"{base}/{tipo}" for base in bases for tipo in ("CNPJ", "CPF", "NIF"))
+
+
 #: Caminhos candidatos por campo. A ordem é a de preferência.
 CAMINHOS: dict[str, tuple[str, ...]] = {
     "numero": ("infNFSe/nNFSe", "NFSe/infNFSe/nNFSe"),
-    "competencia": ("infNFSe/DPS/infDPS/dCompet", "infNFSe/infDPS/dCompet"),
+    "competencia": (f"{_DPS}/dCompet", "infNFSe/infDPS/dCompet"),
     "data_processamento": ("infNFSe/dhProc",),
-    "numero_dps": ("infNFSe/DPS/infDPS/nDPS", "infNFSe/infDPS/nDPS"),
-    "serie_dps": ("infNFSe/DPS/infDPS/serie", "infNFSe/infDPS/serie"),
-    "data_emissao_dps": ("infNFSe/DPS/infDPS/dhEmi", "infNFSe/infDPS/dhEmi"),
+    "numero_dps": (f"{_DPS}/nDPS", "infNFSe/infDPS/nDPS"),
+    "serie_dps": (f"{_DPS}/serie", "infNFSe/infDPS/serie"),
+    "data_emissao_dps": (f"{_DPS}/dhEmi", "infNFSe/infDPS/dhEmi"),
     "situacao": ("infNFSe/cStat",),
     # NT 009 em `infDPS`; no leiaute anterior, dentro de `infDPS/IBSCBS`.
-    "finalidade": ("infNFSe/DPS/infDPS/finNFSe", "infNFSe/DPS/infDPS/IBSCBS/finNFSe"),
-    "ambiente": ("infNFSe/ambGer", "infNFSe/DPS/infDPS/tpAmb"),
+    "finalidade": (f"{_DPS}/finNFSe", f"{_DPS}/IBSCBS/finNFSe"),
+    "ambiente": ("infNFSe/ambGer", f"{_DPS}/tpAmb"),
     "municipio": ("infNFSe/cLocIncid",),
+    "local_emissao": ("infNFSe/xLocEmi",),
+    "tipo_ambiente": (f"{_DPS}/tpAmb",),
+    "emitente": (f"{_DPS}/tpEmit",),
+    # O emitente da NFS-e (`emit`) não tem NIF; o prestador da DPS pode ter.
     "prestador_doc": (
         "infNFSe/emit/CNPJ",
         "infNFSe/emit/CPF",
-        "infNFSe/DPS/infDPS/prest/CNPJ",
-        "infNFSe/DPS/infDPS/prest/CPF",
+        *_documento(f"{_DPS}/prest"),
     ),
-    "prestador_nome": ("infNFSe/emit/xNome", "infNFSe/DPS/infDPS/prest/xNome"),
-    "prestador_im": ("infNFSe/emit/IM", "infNFSe/DPS/infDPS/prest/IM"),
-    "prestador_telefone": ("infNFSe/emit/fone", "infNFSe/DPS/infDPS/prest/fone"),
-    "prestador_email": ("infNFSe/emit/email", "infNFSe/DPS/infDPS/prest/email"),
-    "tomador_doc": ("infNFSe/DPS/infDPS/toma/CNPJ", "infNFSe/DPS/infDPS/toma/CPF"),
-    "tomador_nome": ("infNFSe/DPS/infDPS/toma/xNome",),
-    "tomador_im": ("infNFSe/DPS/infDPS/toma/IM",),
-    "tomador_telefone": ("infNFSe/DPS/infDPS/toma/fone",),
-    "tomador_email": ("infNFSe/DPS/infDPS/toma/email",),
-    "servico_codigo": ("infNFSe/DPS/infDPS/serv/cServ/cTribNac",),
-    "servico_nbs": ("infNFSe/DPS/infDPS/serv/cServ/cNBS",),
-    "servico_descricao": ("infNFSe/DPS/infDPS/serv/cServ/xDescServ",),
-    "local_prestacao": ("infNFSe/DPS/infDPS/serv/locPrest/cLocPrestacao",),
-    "issqn_trib": ("infNFSe/DPS/infDPS/valores/trib/tribMun/tribISSQN",),
-    "issqn_ret": ("infNFSe/DPS/infDPS/valores/trib/tribMun/tpRetISSQN",),
+    "prestador_nome": ("infNFSe/emit/xNome", f"{_DPS}/prest/xNome"),
+    "prestador_im": ("infNFSe/emit/IM", f"{_DPS}/prest/IM"),
+    "prestador_telefone": ("infNFSe/emit/fone", f"{_DPS}/prest/fone"),
+    "prestador_email": ("infNFSe/emit/email", f"{_DPS}/prest/email"),
+    "prestador_opcao_simples": (f"{_DPS}/prest/regTrib/opSimpNac",),
+    "prestador_regime_simples": (f"{_DPS}/prest/regTrib/regApTribSN",),
+    "tomador_doc": _documento(f"{_DPS}/toma"),
+    "tomador_nome": (f"{_DPS}/toma/xNome",),
+    "tomador_im": (f"{_DPS}/toma/IM",),
+    "tomador_telefone": (f"{_DPS}/toma/fone",),
+    "tomador_email": (f"{_DPS}/toma/email",),
+    # NT 009 em `infDPS/dest`; no leiaute anterior, em `infDPS/IBSCBS/dest`. Não tem IM.
+    "destinatario_doc": _documento(f"{_DPS}/dest", f"{_DPS}/IBSCBS/dest"),
+    "destinatario_nome": (f"{_DPS}/dest/xNome", f"{_DPS}/IBSCBS/dest/xNome"),
+    "destinatario_telefone": (f"{_DPS}/dest/fone", f"{_DPS}/IBSCBS/dest/fone"),
+    "destinatario_email": (f"{_DPS}/dest/email", f"{_DPS}/IBSCBS/dest/email"),
+    "indicador_destinatario": (f"{_DPS}/indDest", f"{_DPS}/IBSCBS/indDest"),
+    "intermediario_doc": _documento(f"{_DPS}/interm"),
+    "intermediario_nome": (f"{_DPS}/interm/xNome",),
+    "intermediario_im": (f"{_DPS}/interm/IM",),
+    "intermediario_telefone": (f"{_DPS}/interm/fone",),
+    "intermediario_email": (f"{_DPS}/interm/email",),
+    "servico_codigo": (f"{_SERV}/cServ/cTribNac",),
+    "servico_codigo_municipal": (f"{_SERV}/cServ/cTribMun",),
+    # NT 008: descrição municipal se houver, senão a nacional.
+    "servico_descricao_tributacao": ("infNFSe/xTribMun", "infNFSe/xTribNac"),
+    "servico_nbs": (f"{_SERV}/cServ/cNBS",),
+    "servico_descricao": (f"{_SERV}/cServ/xDescServ",),
+    "local_prestacao": (f"{_SERV}/locPrest/cLocPrestacao",),
+    "local_prestacao_nome": ("infNFSe/xLocPrestacao",),
+    "local_prestacao_pais": (f"{_SERV}/locPrest/cPaisPrestacao",),
+    "issqn_trib": (f"{_TRIB_MUN}/tribISSQN",),
+    "issqn_ret": (f"{_TRIB_MUN}/tpRetISSQN",),
+    "issqn_municipio_incidencia": ("infNFSe/xLocIncid",),
+    "issqn_pais_incidencia": (f"{_TRIB_MUN}/cPaisResult",),
+    "issqn_regime_especial": (f"{_DPS}/prest/regTrib/regEspTrib",),
+    "issqn_imunidade": (f"{_TRIB_MUN}/tpImunidade",),
+    "issqn_suspensao": (f"{_TRIB_MUN}/exigSusp/tpSusp",),
+    "issqn_processo_suspensao": (f"{_TRIB_MUN}/exigSusp/nProcesso",),
+    "issqn_beneficio": ("infNFSe/valores/tpBM",),
+    # O valor apurado pela SEFIN prevalece sobre o informado na DPS.
+    "issqn_calculo_bm": ("infNFSe/valores/vCalcBM", f"{_TRIB_MUN}/BM/vRedBCBM"),
+    # Leiaute anterior: `vDedRed/vDR` (SEFIN: `vCalcDR`). NT 009: `vAjusteBC` (`vCalcAjusteBCISSQN`).
+    "issqn_deducoes": (
+        "infNFSe/valores/vCalcDR",
+        "infNFSe/valores/vCalcAjusteBCISSQN",
+        f"{_DPS}/valores/vDedRed/vDR",
+        f"{_DPS}/valores/vAjusteBC/vAjusteBCISSQN",
+    ),
     # A alíquota aplicada pela SEFIN prevalece sobre a informada na DPS (opcional).
-    "issqn_aliq": (
-        "infNFSe/valores/pAliqAplic",
-        "infNFSe/DPS/infDPS/valores/trib/tribMun/pAliq",
-    ),
+    "issqn_aliq": ("infNFSe/valores/pAliqAplic", f"{_TRIB_MUN}/pAliq"),
     "issqn_base": ("infNFSe/valores/vBC",),
     "issqn_valor": ("infNFSe/valores/vISSQN",),
-    "ret_irrf": ("infNFSe/DPS/infDPS/valores/trib/tribFed/vRetIRRF",),
-    "ret_cp": ("infNFSe/DPS/infDPS/valores/trib/tribFed/vRetCP",),
-    "ret_csll": ("infNFSe/DPS/infDPS/valores/trib/tribFed/vRetCSLL",),
-    "valor_servico": (
-        "infNFSe/DPS/infDPS/valores/vServPrest/vServ",
-        "infNFSe/valores/vServPrest/vServ",
-    ),
-    "desconto_incond": ("infNFSe/DPS/infDPS/valores/vDescCondIncond/vDescIncond",),
-    "desconto_cond": ("infNFSe/DPS/infDPS/valores/vDescCondIncond/vDescCond",),
+    "ret_irrf": (f"{_TRIB_FED}/vRetIRRF",),
+    "ret_cp": (f"{_TRIB_FED}/vRetCP",),
+    "ret_csll": (f"{_TRIB_FED}/vRetCSLL",),
+    "pis": (f"{_TRIB_FED}/piscofins/vPis",),
+    "cofins": (f"{_TRIB_FED}/piscofins/vCofins",),
+    "ret_pis_cofins": (f"{_TRIB_FED}/piscofins/tpRetPisCofins",),
+    "valor_servico": (f"{_DPS}/valores/vServPrest/vServ", "infNFSe/valores/vServPrest/vServ"),
+    "desconto_incond": (f"{_DPS}/valores/vDescCondIncond/vDescIncond",),
+    "desconto_cond": (f"{_DPS}/valores/vDescCondIncond/vDescCond",),
     "valor_liquido": ("infNFSe/valores/vLiq", "infNFSe/valores/vLiqNfse"),
     "total_retencoes": ("infNFSe/valores/vTotalRet",),
     # IBS/CBS: classificação vem da DPS (NT 009 em `trib`; antes, em `trib/gIBSCBS`);
     # base, alíquotas e valores vêm da SEFIN, em `infNFSe/IBSCBS`.
     "ibs_cst": (
-        "infNFSe/DPS/infDPS/IBSCBS/valores/trib/CST",
-        "infNFSe/DPS/infDPS/IBSCBS/valores/trib/gIBSCBS/CST",
+        f"{_DPS}/IBSCBS/valores/trib/CST",
+        f"{_DPS}/IBSCBS/valores/trib/gIBSCBS/CST",
     ),
     "ibs_class": (
-        "infNFSe/DPS/infDPS/IBSCBS/valores/trib/cClassTrib",
-        "infNFSe/DPS/infDPS/IBSCBS/valores/trib/gIBSCBS/cClassTrib",
+        f"{_DPS}/IBSCBS/valores/trib/cClassTrib",
+        f"{_DPS}/IBSCBS/valores/trib/gIBSCBS/cClassTrib",
     ),
+    "ibs_indicador_operacao": (f"{_DPS}/IBSCBS/cIndOp",),
+    "ibs_localidade": ("infNFSe/IBSCBS/cLocalidadeIncid",),
+    "ibs_localidade_nome": ("infNFSe/IBSCBS/xLocalidadeIncid",),
     "ibs_base": ("infNFSe/IBSCBS/valores/vBC",),
     "p_ibs_uf": ("infNFSe/IBSCBS/valores/uf/pIBSUF",),
+    "p_red_ibs_uf": ("infNFSe/IBSCBS/valores/uf/pRedAliqUF",),
+    "p_efet_ibs_uf": ("infNFSe/IBSCBS/valores/uf/pAliqEfetUF",),
     "p_ibs_mun": ("infNFSe/IBSCBS/valores/mun/pIBSMun",),
+    "p_red_ibs_mun": ("infNFSe/IBSCBS/valores/mun/pRedAliqMun",),
+    "p_efet_ibs_mun": ("infNFSe/IBSCBS/valores/mun/pAliqEfetMun",),
     "p_cbs": ("infNFSe/IBSCBS/valores/fed/pCBS",),
+    "p_red_cbs": ("infNFSe/IBSCBS/valores/fed/pRedAliqCBS",),
+    "p_efet_cbs": ("infNFSe/IBSCBS/valores/fed/pAliqEfetCBS",),
     "ibs_total": ("infNFSe/IBSCBS/totCIBS/gIBS/vIBSTot",),
     "ibs_uf": ("infNFSe/IBSCBS/totCIBS/gIBS/gIBSUFTot/vIBSUF",),
     "ibs_mun": ("infNFSe/IBSCBS/totCIBS/gIBS/gIBSMunTot/vIBSMun",),
@@ -108,6 +167,24 @@ CAMINHOS: dict[str, tuple[str, ...]] = {
     # Valor total da NFS-e com IBS/CBS (líquido + tributos), informado pela SEFIN.
     "valor_total_nf": ("infNFSe/IBSCBS/totCIBS/vTotNF",),
 }
+
+#: Informações complementares na ordem e com os rótulos da NT 008 (bloco "Informações
+#: complementares"). O último elemento de cada caminho pode repetir (`xItemPed`, até 99).
+#: `xOutInf` fica em `infNFSe` nos dois leiautes, não em `serv/infoCompl`.
+INFORMACOES_COMPLEMENTARES: tuple[tuple[str, str], ...] = (
+    ("Inf. Cont.:", f"{_SERV}/infoCompl/xInfComp"),
+    ("NFS-e Subst.:", f"{_DPS}/subst/chSubstda"),
+    ("Doc. Ref.:", f"{_SERV}/infoCompl/docRef"),
+    ("Cod. Obra:", f"{_SERV}/obra/cObra"),
+    ("Insc. Imob.:", f"{_SERV}/obra/inscImobFisc"),
+    ("Cod. Evt.:", f"{_SERV}/atvEvento/idAtvEvt"),
+    ("Doc. Tec.:", f"{_SERV}/infoCompl/idDocTec"),
+    ("Núm. Ped.:", f"{_SERV}/infoCompl/xPed"),
+    ("Item Ped.:", f"{_SERV}/infoCompl/gItemPed/xItemPed"),
+    ("Inf. A. T. Mun.:", "infNFSe/xOutInf"),
+)
+
+_TOT_TRIB = f"{_DPS}/valores/trib/totTrib"
 
 
 #: Nome do campo extraído -> atributo em `DanfseData`.
@@ -121,26 +198,39 @@ MAPA_MODELO: dict[str, str] = {
 }
 
 
+def _no(raiz, caminho: str):
+    """Primeiro elemento que casa com o caminho (nome local por nível), ou `None`."""
+    atual = raiz
+    for parte in caminho.split("/"):
+        proximo = None
+        for filho in atual:
+            if local(filho.tag) == parte:
+                proximo = filho
+                break
+        if proximo is None:
+            return None
+        atual = proximo
+    return atual
+
+
 def _procurar(raiz, caminhos: tuple[str, ...]) -> str | None:
     """Primeiro valor não vazio entre os caminhos candidatos."""
     for caminho in caminhos:
-        atual = raiz
-        achou = True
-        for parte in caminho.split("/"):
-            proximo = None
-            for filho in atual:
-                if local(filho.tag) == parte:
-                    proximo = filho
-                    break
-            if proximo is None:
-                achou = False
-                break
-            atual = proximo
-        if achou:
-            valor = texto(atual)
+        elemento = _no(raiz, caminho)
+        if elemento is not None:
+            valor = texto(elemento)
             if valor:
                 return valor
     return None
+
+
+def _todos(raiz, caminho: str) -> list[str]:
+    """Valores não vazios de todos os irmãos que casam com o último nível do caminho."""
+    pai, _, nome = caminho.rpartition("/")
+    elemento = _no(raiz, pai)
+    if elemento is None:
+        return []
+    return [valor for filho in elemento if local(filho.tag) == nome if (valor := texto(filho))]
 
 
 def _pessoa(raiz, prefixo: str) -> Pessoa | None:
@@ -150,21 +240,25 @@ def _pessoa(raiz, prefixo: str) -> Pessoa | None:
     if not documento and not nome:
         return None
 
-    # O endereço fica no PAI do campo de documento. Na DPS (`toma`, `prest`), os
-    # campos de logradouro ficam em `end`, IRMÃOS de `endNac` (que só carrega
-    # cMun/CEP). O emitente da NFS-e (`emit`) não tem `end`: traz tudo em `enderNac`.
+    # O endereço fica no PAI do campo de documento. Na DPS (`toma`, `prest`, `dest`, `interm`), os
+    # campos de logradouro ficam em `end`, IRMÃOS de `endNac` (que só carrega cMun/CEP). O emitente
+    # da NFS-e (`emit`) não tem `end`: traz tudo em `enderNac`, inclusive a UF.
     # Alguns leiautes trazem o endereço sem grupo nenhum.
-    bases = tuple(caminho.rsplit("/", 1)[0] for caminho in CAMINHOS.get(f"{prefixo}_doc", ()))
+    bases = tuple(
+        dict.fromkeys(caminho.rsplit("/", 1)[0] for caminho in CAMINHOS[f"{prefixo}_doc"])
+    )
+
+    def candidatos(*sufixos: str) -> tuple[str, ...]:
+        return tuple(f"{base}/{sufixo}" for base in bases for sufixo in sufixos)
+
     endereco_partes: list[str] = []
     for sufixo in ("xLgr", "nro", "xCpl", "xBairro"):
-        candidatos: list[str] = []
-        for base in bases:
-            candidatos.extend(
-                (f"{base}/end/{sufixo}", f"{base}/enderNac/{sufixo}", f"{base}/{sufixo}")
-            )
-        valor = _procurar(raiz, tuple(candidatos))
+        valor = _procurar(raiz, candidatos(f"end/{sufixo}", f"enderNac/{sufixo}", sufixo))
         if valor:
             endereco_partes.append(valor)
+
+    codigo_municipio = _procurar(raiz, candidatos("enderNac/cMun", "end/endNac/cMun")) or ""
+    nome_municipio, uf_tabela = localidades.municipio(codigo_municipio) or ("", "")
 
     return Pessoa(
         documento=documento,
@@ -173,6 +267,11 @@ def _pessoa(raiz, prefixo: str) -> Pessoa | None:
         telefone=_procurar(raiz, CAMINHOS.get(f"{prefixo}_telefone", ())) or "",
         email=_procurar(raiz, CAMINHOS.get(f"{prefixo}_email", ())) or "",
         endereco=", ".join(endereco_partes),
+        codigo_municipio=codigo_municipio,
+        municipio=nome_municipio,
+        # A UF do XML (só o emitente tem) prevalece sobre a da tabela.
+        uf=_procurar(raiz, candidatos("enderNac/UF")) or uf_tabela,
+        cep=_procurar(raiz, candidatos("enderNac/CEP", "end/endNac/CEP")) or "",
     )
 
 
@@ -184,6 +283,34 @@ def _moeda(valor: str | None) -> str:
         return f"{Decimal(valor):.2f}".replace(".", ",")
     except (InvalidOperation, ValueError):
         return valor
+
+
+def _uf_do_municipio(codigo: str | None) -> str:
+    achado = localidades.municipio(codigo or "")
+    return achado[1] if achado else ""
+
+
+def _pais(codigo_pais: str | None, codigo_municipio: str | None) -> str:
+    """País ISO do XML; sem ele, um município IBGE informado significa Brasil (NT 008: "Ex.: BR")."""
+    if codigo_pais:
+        return codigo_pais.upper()
+    return "BR" if codigo_municipio else ""
+
+
+def _tributos_aproximados(raiz) -> TributosAproximados:
+    """Lei 12.741/2012: valor (`vTotTrib`) ou percentual (`pTotTrib`), o que a DPS trouxer."""
+    for grupo, sufixo in (("vTotTrib", ""), ("pTotTrib", "%")):
+        valores = [
+            _procurar(raiz, (f"{_TOT_TRIB}/{grupo}/{grupo}{esfera}",))
+            for esfera in ("Fed", "Est", "Mun")
+        ]
+        if any(valores):
+            prefixo = "R$ " if grupo == "vTotTrib" else ""
+            federal, estadual, municipal = (
+                f"{prefixo}{_moeda(valor)}{sufixo}" if valor else "" for valor in valores
+            )
+            return TributosAproximados(federal=federal, estadual=estadual, municipal=municipal)
+    return TributosAproximados()
 
 
 _RE_CHAVE = re.compile(r"^NFS(.+)$")
@@ -207,8 +334,13 @@ def parse_danfse(xml: bytes | str) -> DanfseData:
     dados_bytes = xml.encode("utf-8") if isinstance(xml, str) else xml
     raiz = parse_seguro(dados_bytes)
 
+    def valor(campo: str) -> str:
+        return _procurar(raiz, CAMINHOS[campo]) or ""
+
     dados = DanfseData()
     dados.chave_acesso = extrair_chave(raiz)
+    if dados.chave_acesso:
+        dados.qr_code_url = f"{URL_CONSULTA_PUBLICA}{dados.chave_acesso}"
 
     for campo in (
         "numero",
@@ -226,60 +358,103 @@ def parse_danfse(xml: bytes | str) -> DanfseData:
         "servico_descricao",
         "local_prestacao",
     ):
-        valor = _procurar(raiz, CAMINHOS[campo])
+        achado = _procurar(raiz, CAMINHOS[campo])
         atributo = MAPA_MODELO.get(campo, campo)
-        if valor:
-            setattr(dados, atributo, valor)
+        if achado:
+            setattr(dados, atributo, achado)
         else:
             dados.ausentes.append(campo)
 
-    dados.prestador = _pessoa(raiz, "prestador") or Pessoa()
-    dados.tomador = _pessoa(raiz, "tomador")
+    dados.local_emissao = valor("local_emissao")
+    dados.tipo_ambiente = valor("tipo_ambiente")
+    dados.emitente = valor("emitente")
 
+    dados.prestador = _pessoa(raiz, "prestador") or Pessoa()
+    dados.prestador.opcao_simples = valor("prestador_opcao_simples")
+    dados.prestador.regime_simples = valor("prestador_regime_simples")
+    dados.tomador = _pessoa(raiz, "tomador")
+    dados.intermediario = _pessoa(raiz, "intermediario")
+    dados.destinatario = _pessoa(raiz, "destinatario")
+    # NT 008, nota 3: destinatário que é o próprio tomador sai só como mensagem. Vale para o
+    # `indDest = 0` (o leiaute nem traz `dest`) e para um `dest` com o documento do tomador.
+    if dados.destinatario is None:
+        dados.destinatario_e_tomador = valor("indicador_destinatario") == "0"
+    elif dados.tomador is not None and dados.destinatario.documento == dados.tomador.documento:
+        dados.destinatario = None
+        dados.destinatario_e_tomador = True
+
+    dados.codigo_tributacao_municipal = valor("servico_codigo_municipal")
+    dados.descricao_tributacao = valor("servico_descricao_tributacao")
+    dados.local_prestacao_nome = valor("local_prestacao_nome")
+    dados.local_prestacao_uf = _uf_do_municipio(dados.local_prestacao)
+    dados.local_prestacao_pais = _pais(valor("local_prestacao_pais"), dados.local_prestacao)
+
+    trib_issqn = valor("issqn_trib")
     dados.issqn = TributacaoIssqn(
-        trib_issqn=_procurar(raiz, CAMINHOS["issqn_trib"]) or "",
-        retencao=_procurar(raiz, CAMINHOS["issqn_ret"]) or "",
-        aliquota=_procurar(raiz, CAMINHOS["issqn_aliq"]) or "",
-        base_calculo=_moeda(_procurar(raiz, CAMINHOS["issqn_base"])),
-        valor=_moeda(_procurar(raiz, CAMINHOS["issqn_valor"])),
-        nao_sujeito=(_procurar(raiz, CAMINHOS["issqn_trib"]) or "") == "4",
+        trib_issqn=trib_issqn,
+        municipio_incidencia=valor("issqn_municipio_incidencia"),
+        uf_incidencia=_uf_do_municipio(dados.municipio),
+        pais_incidencia=_pais(valor("issqn_pais_incidencia"), dados.municipio),
+        regime_especial=valor("issqn_regime_especial"),
+        tipo_imunidade=valor("issqn_imunidade"),
+        tipo_suspensao=valor("issqn_suspensao"),
+        processo_suspensao=valor("issqn_processo_suspensao"),
+        beneficio_municipal=valor("issqn_beneficio"),
+        calculo_bm=_moeda(valor("issqn_calculo_bm")),
+        total_deducoes=_moeda(valor("issqn_deducoes")),
+        retencao=valor("issqn_ret"),
+        aliquota=valor("issqn_aliq"),
+        base_calculo=_moeda(valor("issqn_base")),
+        valor=_moeda(valor("issqn_valor")),
+        nao_sujeito=trib_issqn == "4",
     )
     dados.federal = TributacaoFederal(
-        ret_irrf=_moeda(_procurar(raiz, CAMINHOS["ret_irrf"])),
-        ret_cp=_moeda(_procurar(raiz, CAMINHOS["ret_cp"])),
-        ret_csll=_moeda(_procurar(raiz, CAMINHOS["ret_csll"])),
+        ret_irrf=_moeda(valor("ret_irrf")),
+        ret_cp=_moeda(valor("ret_cp")),
+        ret_csll=_moeda(valor("ret_csll")),
+        pis=_moeda(valor("pis")),
+        cofins=_moeda(valor("cofins")),
+        ret_pis_cofins=valor("ret_pis_cofins"),
     )
 
-    valor_servico = _procurar(raiz, CAMINHOS["valor_servico"])
-    valor_liquido = _procurar(raiz, CAMINHOS["valor_liquido"])
     dados.totais = Totais(
-        valor_servico=_moeda(valor_servico),
-        desconto_incondicionado=_moeda(_procurar(raiz, CAMINHOS["desconto_incond"])),
-        desconto_condicionado=_moeda(_procurar(raiz, CAMINHOS["desconto_cond"])),
-        total_retencoes=_moeda(_procurar(raiz, CAMINHOS["total_retencoes"])),
-        valor_liquido=_moeda(valor_liquido),
-        valor_liquido_mais_ibs_cbs=_moeda(_procurar(raiz, CAMINHOS["valor_total_nf"])),
+        valor_servico=_moeda(valor("valor_servico")),
+        desconto_incondicionado=_moeda(valor("desconto_incond")),
+        desconto_condicionado=_moeda(valor("desconto_cond")),
+        total_retencoes=_moeda(valor("total_retencoes")),
+        valor_liquido=_moeda(valor("valor_liquido")),
+        valor_liquido_mais_ibs_cbs=_moeda(valor("valor_total_nf")),
     )
 
+    localidade = valor("ibs_localidade")
     dados.ibscbs = TributacaoIbsCbs(
-        cst_class=" / ".join(
-            filter(
-                None,
-                [
-                    _procurar(raiz, CAMINHOS["ibs_cst"]),
-                    _procurar(raiz, CAMINHOS["ibs_class"]),
-                ],
-            )
-        ),
-        base_calculo=_moeda(_procurar(raiz, CAMINHOS["ibs_base"])),
-        aliquota_ibs_uf=_procurar(raiz, CAMINHOS["p_ibs_uf"]) or "",
-        aliquota_ibs_mun=_procurar(raiz, CAMINHOS["p_ibs_mun"]) or "",
-        valor_ibs_uf=_moeda(_procurar(raiz, CAMINHOS["ibs_uf"])),
-        valor_ibs_mun=_moeda(_procurar(raiz, CAMINHOS["ibs_mun"])),
-        total_ibs=_moeda(_procurar(raiz, CAMINHOS["ibs_total"])),
-        aliquota_cbs=_procurar(raiz, CAMINHOS["p_cbs"]) or "",
-        valor_cbs=_moeda(_procurar(raiz, CAMINHOS["cbs_valor"])),
+        cst_class=" / ".join(filter(None, [valor("ibs_cst"), valor("ibs_class")])),
+        indicador_operacao=valor("ibs_indicador_operacao"),
+        codigo_localidade_incidencia=localidade,
+        nome_localidade_incidencia=valor("ibs_localidade_nome"),
+        uf_localidade_incidencia=_uf_do_municipio(localidade),
+        base_calculo=_moeda(valor("ibs_base")),
+        reducao_aliquota_uf=valor("p_red_ibs_uf"),
+        reducao_aliquota_mun=valor("p_red_ibs_mun"),
+        reducao_aliquota_cbs=valor("p_red_cbs"),
+        aliquota_ibs_uf=valor("p_ibs_uf"),
+        aliquota_ibs_mun=valor("p_ibs_mun"),
+        aliquota_efetiva_uf=valor("p_efet_ibs_uf"),
+        aliquota_efetiva_mun=valor("p_efet_ibs_mun"),
+        valor_ibs_uf=_moeda(valor("ibs_uf")),
+        valor_ibs_mun=_moeda(valor("ibs_mun")),
+        total_ibs=_moeda(valor("ibs_total")),
+        aliquota_cbs=valor("p_cbs"),
+        aliquota_efetiva_cbs=valor("p_efet_cbs"),
+        valor_cbs=_moeda(valor("cbs_valor")),
     )
+
+    dados.informacoes_complementares = [
+        f"{rotulo} {', '.join(valores)}"
+        for rotulo, caminho in INFORMACOES_COMPLEMENTARES
+        if (valores := _todos(raiz, caminho))
+    ]
+    dados.tributos_aproximados = _tributos_aproximados(raiz)
 
     dados.versao_layout = raiz.get("versao") or ""
 
