@@ -17,8 +17,10 @@ Regras do produto:
 Leiaute: blocos da NT 008 (identificação, prestador, tomador, destinatário,
 intermediário, serviço, ISSQN, federal, IBS/CBS, totais, informações complementares),
 em linhas de células com o rótulo sobre o valor. Linha sem nenhum valor é suprimida
-(NT 008, nota 5). Valor maior que a célula termina em reticências, como a NT pede;
-descrições longas quebram linha. Conteúdo que não cabe na página continua na seguinte.
+(NT 008, nota 5). Valor maior que a célula quebra linha dentro dela — dado de
+documento fiscal nunca é cortado; reticências só em rótulo. Conteúdo que não cabe na
+página continua na seguinte, que abre com "DANFSe — continuação", a chave de acesso e,
+em homologação, o aviso de sem validade; com mais de uma página, todas são numeradas.
 """
 
 from __future__ import annotations
@@ -75,15 +77,52 @@ TIPO_AMBIENTE_HOMOLOGACAO = "2"
 #: (rótulo, valor, fração da largura útil)
 Celula = tuple[str, str, float]
 
+#: Altura do título de bloco; `titulo` reserva e consome exatamente isto (mais uma linha de células).
+ALTURA_TITULO = 4.8 * mm
+#: Cada linha a mais de um valor que quebrou dentro da célula.
+ALTURA_LINHA_CELULA = 2.7 * mm
+#: Faixa do topo das páginas de continuação.
+ALTURA_CONTINUACAO = 10 * mm
+FONTE_TEXTO_LONGO = ("Helvetica-Bold", 6.8)
+
 
 def _caber(texto: str, fonte: tuple[str, float], largura: float) -> str:
-    """Corta o texto com reticências para caber na largura, como a NT 008 pede."""
+    """Corta o **rótulo** com reticências para caber na largura. Valor nunca passa por aqui."""
     nome, tamanho = fonte
     if stringWidth(texto, nome, tamanho) <= largura:
         return texto
     while texto and stringWidth(texto + RETICENCIAS, nome, tamanho) > largura:
         texto = texto[:-1]
     return texto.rstrip() + RETICENCIAS
+
+
+def _linhas(texto: str, fonte: tuple[str, float], largura: float) -> list[str]:
+    """Quebra o texto em linhas que cabem na largura, sem perder nada.
+
+    Quebra entre palavras; palavra que sozinha não cabe (e-mail, URL) quebra por caractere.
+    """
+    nome, tamanho = fonte
+
+    def cabe(trecho: str) -> bool:
+        return stringWidth(trecho, nome, tamanho) <= largura
+
+    linhas: list[str] = []
+    atual = ""
+    for palavra in texto.split():
+        candidato = f"{atual} {palavra}" if atual else palavra
+        if cabe(candidato):
+            atual = candidato
+            continue
+        if atual:
+            linhas.append(atual)
+        while not cabe(palavra):
+            corte = next((i for i in range(len(palavra) - 1, 1, -1) if cabe(palavra[:i])), 1)
+            linhas.append(palavra[:corte])
+            palavra = palavra[corte:]
+        atual = palavra
+    if atual:
+        linhas.append(atual)
+    return linhas or [""]
 
 
 def _juntar(*partes: str) -> str:
@@ -93,51 +132,103 @@ def _juntar(*partes: str) -> str:
     return " / ".join(parte or TRACO for parte in partes)
 
 
-class _Desenhista:
-    """Acumula o desenho do PDF com controle de posição vertical e de página."""
+def _formatar_chave(chave: str) -> str:
+    """Agrupa a chave em blocos de 4 para leitura humana."""
+    return " ".join(chave[i : i + 4] for i in range(0, len(chave), 4))
 
-    def __init__(self, canvas_pdf: canvas.Canvas) -> None:
+
+class _Desenhista:
+    """Acumula o desenho do PDF com controle de posição vertical e de página.
+
+    `total_paginas` só é conhecido depois de uma primeira passada (ver `gerar_danfse`); com ele,
+    toda página recebe "Página X de Y" quando o documento tem mais de uma.
+    """
+
+    def __init__(
+        self, canvas_pdf: canvas.Canvas, dados: DanfseData, total_paginas: int | None = None
+    ) -> None:
         self.pdf = canvas_pdf
+        self.dados = dados
+        self.total_paginas = total_paginas
+        self.pagina = 1
         self.y = ALTURA - MARGEM
+
+    def numerar(self) -> None:
+        """ "Página X de Y" no rodapé, só quando o documento tem mais de uma página."""
+        if self.total_paginas and self.total_paginas > 1:
+            self.pdf.setFont("Helvetica", 6)
+            self.pdf.setFillColor(ROTULO)
+            self.pdf.drawRightString(
+                LARGURA - MARGEM,
+                MARGEM + 10 * mm,
+                f"Página {self.pagina} de {self.total_paginas}",
+            )
+
+    def _nova_pagina(self) -> None:
+        """Fecha a página e abre a de continuação com o que liga a folha ao documento."""
+        self.numerar()
+        self.pdf.showPage()
+        self.pagina += 1
+        topo = ALTURA - MARGEM
+        self.pdf.setFont("Helvetica-Bold", 9)
+        self.pdf.setFillColor(ESCURO)
+        self.pdf.drawString(MARGEM, topo, "DANFSe — continuação")
+        self.pdf.setFont("Helvetica", 7)
+        self.pdf.drawString(
+            MARGEM, topo - 3.6 * mm, f"Chave de acesso: {_formatar_chave(self.dados.chave_acesso)}"
+        )
+        if self.dados.tipo_ambiente == TIPO_AMBIENTE_HOMOLOGACAO:
+            self.pdf.setFont("Helvetica-Bold", 8)
+            self.pdf.setFillColor(VERMELHO)
+            self.pdf.drawRightString(LARGURA - MARGEM, topo, SEM_VALIDADE)
+        self.y = topo - ALTURA_CONTINUACAO
 
     def _garantir(self, altura: float) -> None:
         if self.y - altura < LIMITE_INFERIOR:
-            self.pdf.showPage()
-            self.y = ALTURA - MARGEM
+            self._nova_pagina()
 
     def titulo(self, texto: str) -> None:
         # O título não fica sozinho no pé da página: leva junto espaço para uma linha.
-        self._garantir(4.6 * mm + ALTURA_CELULA)
+        self._garantir(ALTURA_TITULO + ALTURA_CELULA)
         self.pdf.setFillColor(CINZA)
         self.pdf.rect(MARGEM, self.y - 4.0 * mm, LARGURA_UTIL, 4.2 * mm, fill=1, stroke=0)
         self.pdf.setFont("Helvetica-Bold", 7.6)
         self.pdf.setFillColor(ESCURO)
         self.pdf.drawString(MARGEM + 2 * mm, self.y - 2.9 * mm, texto)
-        self.y -= 4.8 * mm
+        self.y -= ALTURA_TITULO
 
     def celulas(self, itens: Sequence[Celula]) -> None:
-        """Uma linha de células, rótulo sobre valor. Linha sem nenhum valor não sai (NT 008, nota 5)."""
+        """Uma linha de células, rótulo sobre valor. Linha sem nenhum valor não sai (NT 008, nota 5).
+
+        Valor maior que a célula quebra em mais linhas dentro dela (a linha toda cresce): dado de
+        documento fiscal não é cortado. Só o rótulo, que é texto fixo nosso, leva reticências.
+        """
         if not any(valor for _, valor, _ in itens):
             return
-        self._garantir(ALTURA_CELULA)
+        celulas = [
+            (rotulo, _linhas(valor or TRACO, FONTE_VALOR, LARGURA_UTIL * fracao - 1.5 * mm), fracao)
+            for rotulo, valor, fracao in itens
+        ]
+        extras = max(len(linhas) for rotulo, linhas, _ in celulas if rotulo) - 1
+        altura = ALTURA_CELULA + extras * ALTURA_LINHA_CELULA
+        self._garantir(altura)
         x = MARGEM
-        for rotulo, valor, fracao in itens:
-            if not rotulo:  # célula de preenchimento, só ocupa espaço
-                x += LARGURA_UTIL * fracao
-                continue
-            largura = LARGURA_UTIL * fracao - 1.5 * mm
-            self.pdf.setFont(*FONTE_ROTULO)
-            self.pdf.setFillColor(ROTULO)
-            self.pdf.drawString(
-                x + 1 * mm, self.y - 1.9 * mm, _caber(rotulo, FONTE_ROTULO, largura)
-            )
-            self.pdf.setFont(*FONTE_VALOR)
-            self.pdf.setFillColor(ESCURO)
-            self.pdf.drawString(
-                x + 1 * mm, self.y - 4.4 * mm, _caber(valor or TRACO, FONTE_VALOR, largura)
-            )
+        for rotulo, linhas, fracao in celulas:
+            if rotulo:  # sem rótulo: célula de preenchimento, só ocupa espaço
+                largura = LARGURA_UTIL * fracao - 1.5 * mm
+                self.pdf.setFont(*FONTE_ROTULO)
+                self.pdf.setFillColor(ROTULO)
+                self.pdf.drawString(
+                    x + 1 * mm, self.y - 1.9 * mm, _caber(rotulo, FONTE_ROTULO, largura)
+                )
+                self.pdf.setFont(*FONTE_VALOR)
+                self.pdf.setFillColor(ESCURO)
+                for i, linha in enumerate(linhas):
+                    self.pdf.drawString(
+                        x + 1 * mm, self.y - 4.4 * mm - i * ALTURA_LINHA_CELULA, linha
+                    )
             x += LARGURA_UTIL * fracao
-        self.y -= ALTURA_CELULA
+        self.y -= altura
 
     def mensagem(self, texto: str) -> None:
         """Bloco com uma frase só (NT 008, notas 2 a 4)."""
@@ -156,31 +247,15 @@ class _Desenhista:
             self.pdf.setFillColor(ROTULO)
             self.pdf.drawString(MARGEM + 1 * mm, self.y - 2.0 * mm, rotulo)
             self.y -= 2.4 * mm
-        for parte in _quebrar(valor, 125):
+        for parte in _linhas(valor, FONTE_TEXTO_LONGO, LARGURA_UTIL - 2 * mm):
             self._garantir(ALTURA_LINHA_TEXTO)
-            self.pdf.setFont("Helvetica-Bold", 6.8)
+            self.pdf.setFont(*FONTE_TEXTO_LONGO)
             self.pdf.setFillColor(ESCURO)
             self.pdf.drawString(MARGEM + 1 * mm, self.y - 2.6 * mm, parte)
             self.y -= ALTURA_LINHA_TEXTO
 
     def espaco(self, pontos: float = 1.0) -> None:
         self.y -= pontos * mm
-
-
-def _quebrar(texto: str, largura: int) -> list[str]:
-    """Quebra texto em linhas de até `largura` caracteres, sem cortar palavra."""
-    linhas: list[str] = []
-    atual = ""
-    for palavra in texto.split():
-        if len(atual) + len(palavra) + 1 > largura:
-            if atual:
-                linhas.append(atual)
-            atual = palavra
-        else:
-            atual = f"{atual} {palavra}".strip()
-    if atual:
-        linhas.append(atual)
-    return linhas or [""]
 
 
 def _qr_code(pdf: canvas.Canvas, conteudo: str, x: float, y: float) -> None:
@@ -244,11 +319,6 @@ def _cabecalho(desenho: _Desenhista, dados: DanfseData) -> None:
     desenho.y = topo - 33 * mm
 
 
-def _formatar_chave(chave: str) -> str:
-    """Agrupa a chave em blocos de 4 para leitura humana."""
-    return " ".join(chave[i : i + 4] for i in range(0, len(chave), 4))
-
-
 def _bloco_pessoa(desenho: _Desenhista, pessoa: Pessoa, *, prestador: bool = False) -> None:
     desenho.celulas(
         (
@@ -278,14 +348,26 @@ def _bloco_pessoa(desenho: _Desenhista, pessoa: Pessoa, *, prestador: bool = Fal
 
 
 def gerar_danfse(dados: DanfseData) -> bytes:
-    """Gera o PDF do DANFSe e devolve os bytes."""
+    """Gera o PDF do DANFSe e devolve os bytes.
+
+    "Página X de Y" precisa do total, que só se sabe desenhando: a primeira passada conta as
+    páginas e, se houver mais de uma, a segunda desenha de novo com a numeração. O número fica no
+    rodapé, fora da área de conteúdo, então a segunda passada quebra as páginas nos mesmos pontos.
+    """
+    pdf, paginas = _desenhar(dados, None)
+    if paginas > 1:
+        pdf, _ = _desenhar(dados, paginas)
+    return pdf
+
+
+def _desenhar(dados: DanfseData, total_paginas: int | None) -> tuple[bytes, int]:
     buffer = BytesIO()
     pdf = novo_canvas(buffer, pagesize=A4)
     pdf.setTitle(f"DANFSe {dados.chave_acesso or dados.numero}")
     pdf.setAuthor(dados.prestador.nome or "open_notas_br")
     pdf.setSubject("DANFSe v2.0")
 
-    desenho = _Desenhista(pdf)
+    desenho = _Desenhista(pdf, dados, total_paginas)
     _cabecalho(desenho, dados)
 
     # --- Identificação -------------------------------------------------
@@ -516,7 +598,8 @@ def gerar_danfse(dados: DanfseData) -> bytes:
             f"Campos não encontrados no XML: {', '.join(dados.ausentes[:8])}"
             + ("…" if len(dados.ausentes) > 8 else ""),
         )
+    desenho.numerar()
 
     pdf.showPage()
     pdf.save()
-    return buffer.getvalue()
+    return buffer.getvalue(), desenho.pagina
