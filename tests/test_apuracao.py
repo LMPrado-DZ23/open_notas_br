@@ -107,6 +107,10 @@ class TestConsolidacao:
         # ISS 5% sobre 150
         assert corpo["total_iss"] == "7.50"
         assert corpo["status"] == "closed"
+        # 2026 tem alíquota de referência (CBS 0,90% + IBS 0,10%), arredondada por fatura:
+        # base 95,00 -> 0,86 + 0,10; base 47,50 -> 0,43 + 0,05. Total 1,44.
+        assert corpo["total_tributos"] == "1.44"
+        assert corpo["pendencias"] == []
 
     async def test_nao_soma_fatura_rejeitada(
         self, cliente, tenant, adapter_mock, sessao_db
@@ -273,6 +277,78 @@ class TestGuia:
             f"/v1/apuracoes/{criada.json()['id']}", headers=cabecalho(tenant)
         )
         assert detalhe.json()["status"] == "failed"
+
+
+class TestApuracaoPendente:
+    """Competência sem alíquota de referência de IBS/CBS (hoje, 2027): pendência, não fechamento."""
+
+    async def _consolidar_2027(self, cliente, tenant, provedor: str) -> dict[str, Any]:
+        await preparar(cliente, tenant)
+        resposta = await cliente.post(
+            "/v1/emissoes",
+            json={
+                "idempotency_key": f"apuracao-2027-{provedor}",
+                "valor": "1000.00",
+                "descricao": "Serviço prestado",
+                "competencia": "2027-01",
+            },
+            headers=cabecalho(tenant),
+        )
+        assert resposta.status_code == 201, resposta.text
+        consolidada = await cliente.post(
+            "/v1/apuracoes",
+            json={"competencia": "2027-01", "provedor": provedor},
+            headers=cabecalho(tenant),
+        )
+        assert consolidada.status_code == 200, consolidada.text
+        return consolidada.json()
+
+    async def test_consolida_como_pendente_sem_total_de_tributos(
+        self, cliente, tenant, adapter_mock
+    ) -> None:
+        corpo = await self._consolidar_2027(cliente, tenant, "man")
+
+        assert corpo["status"] == "pending"
+        assert corpo["total_tributos"] is None
+        assert corpo["total_iss"] == "50.00"
+        assert corpo["quantidade_documentos"] == 1
+        [pendencia] = corpo["pendencias"]
+        assert pendencia["codigo"] == "ALIQUOTA_REFERENCIA_AUSENTE"
+        assert "2027" in pendencia["detalhe"]
+        uuid.UUID(pendencia["fatura_id"])
+
+        listagem = await cliente.get("/v1/apuracoes", headers=cabecalho(tenant))
+        [item] = listagem.json()
+        assert (item["status"], item["total_tributos"]) == ("pending", None)
+        assert item["pendencias"] == corpo["pendencias"]
+
+        detalhe = await cliente.get(f"/v1/apuracoes/{corpo['id']}", headers=cabecalho(tenant))
+        assert detalhe.json()["payload"]["pendencias"] == corpo["pendencias"]
+
+    @pytest.mark.parametrize("provedor", ["man", "das", "municipal"])
+    async def test_guia_de_apuracao_pendente_e_recusada(
+        self, cliente, tenant, adapter_mock, provedor: str
+    ) -> None:
+        from app.core.catalogo_erros import CATALOGO, CodigoErro
+
+        corpo = await self._consolidar_2027(cliente, tenant, provedor)
+
+        resposta = await cliente.post(
+            f"/v1/apuracoes/{corpo['id']}/guia", headers=cabecalho(tenant)
+        )
+
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.headers["content-type"].startswith("application/problem+json")
+        erro = resposta.json()
+        assert erro["codigo"] == "APURACAO_PENDENTE"
+        assert erro["retryable"] is False
+        assert erro["proxima_acao"] == CATALOGO[CodigoErro.APURACAO_PENDENTE].proxima_acao
+        assert erro["pendencias"] == corpo["pendencias"]
+
+        depois = await cliente.get(f"/v1/apuracoes/{corpo['id']}", headers=cabecalho(tenant))
+        assert depois.json()["status"] == "pending", "recusa não pode virar FALHOU nem ABERTA"
+        assert depois.json()["guia_numero"] is None
+        assert depois.json()["linha_digitavel"] is None
 
 
 class TestProvedores:

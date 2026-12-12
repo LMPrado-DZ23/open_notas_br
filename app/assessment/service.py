@@ -7,6 +7,11 @@ entra na apuração, e isso é verificado no filtro, não presumido.
 ISS usa a alíquota configurada no município do tenant; IBS/CBS usa o motor
 tributário com a tabela do ano da competência. As duas fontes são declaradas na
 resposta para que a conferência seja possível sem abrir o banco.
+
+Fatura cujo IBS/CBS não tem alíquota de referência (hoje, competência fora de 2026)
+deixa a apuração **pendente**, não fechada: `total_tributos` fica nulo (zero seria
+lido como valor apurado), cada fatura vira uma pendência com o código do catálogo, e
+nenhuma guia sai dela.
 """
 
 from __future__ import annotations
@@ -25,6 +30,7 @@ from app.assessment.providers import (
     Guia,
     obter_provedor,
 )
+from app.core.catalogo_erros import CodigoErro
 from app.core.idempotencia import travar
 from app.db.models.enums import (
     AmbienteFiscal,
@@ -36,7 +42,12 @@ from app.db.models.enums import (
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.ops import TaxAssessment
 from app.db.models.tenant import TenantFiscalConfig
-from app.tax.rtc import BaseCalculoNfse, ErroCalculoTributario, calcular_ibscbs
+from app.tax.rtc import (
+    BaseCalculoNfse,
+    ErroCalculoTributario,
+    SemAliquotaDeReferencia,
+    calcular_ibscbs,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +56,17 @@ FORMATO_COMPETENCIA = 7  # AAAA-MM
 
 class ApuracaoComGuia(Exception):
     """A apuração já tem guia emitida: reconsolidar deixaria a guia sem lastro."""
+
+
+class ApuracaoPendente(Exception):
+    """Guia pedida para apuração pendente: o total de tributos não foi apurado.
+
+    Não herda de `ErroDeApuracao` de propósito: a rota traduz aquela em 404, e isto é 409.
+    """
+
+    def __init__(self, mensagem: str, pendencias: list[dict[str, str]]) -> None:
+        super().__init__(mensagem)
+        self.pendencias = pendencias
 
 
 class ErroDeApuracao(Exception):
@@ -126,6 +148,7 @@ async def consolidar(
     total_iss = Decimal("0.00")
     total_tributos = Decimal("0.00")
     avisos: list[str] = []
+    pendencias: list[dict[str, str]] = []
     if aliquota_iss is None and faturas:
         avisos.append("alíquota de ISS não configurada no município: o total de ISS ficou zerado")
 
@@ -148,6 +171,16 @@ async def consolidar(
                 ano_fato_gerador=ano,
             )
             total_tributos += calculo.valor_total
+        except SemAliquotaDeReferencia as exc:
+            # O aviso fica (quem já lia `avisos` continua vendo); a pendência é o que impede fechar.
+            avisos.append(f"fatura {fatura.id}: {exc}")
+            pendencias.append(
+                {
+                    "fatura_id": str(fatura.id),
+                    "codigo": CodigoErro.ALIQUOTA_REFERENCIA_AUSENTE.value,
+                    "detalhe": str(exc),
+                }
+            )
         except ErroCalculoTributario as exc:
             avisos.append(f"fatura {fatura.id}: {exc}")
 
@@ -173,12 +206,15 @@ async def consolidar(
 
     apuracao.total_servicos = total_servicos
     apuracao.total_iss = total_iss
-    apuracao.total_tributos = total_tributos
+    # Uma fatura sem tributo calculável basta: a soma das outras seria um total incompleto com cara de
+    # total apurado. Nulo, não zero — e o CHECK do banco amarra nulo a `pending`.
+    apuracao.total_tributos = None if pendencias else total_tributos
     apuracao.quantidade_documentos = len(faturas)
-    apuracao.status = StatusApuracao.FECHADA
+    apuracao.status = StatusApuracao.PENDENTE if pendencias else StatusApuracao.FECHADA
     apuracao.erro = None
     apuracao.payload = {
         "avisos": avisos,
+        "pendencias": pendencias,
         "aliquota_iss": str(aliquota_iss) if aliquota_iss is not None else None,
         "ambiente": ambiente.value,
         "ano_fato_gerador": ano,
@@ -188,8 +224,25 @@ async def consolidar(
     return apuracao
 
 
+def pendencias_de(apuracao: TaxAssessment) -> list[dict[str, str]]:
+    """Pendências gravadas na consolidação (vazio para apuração anterior ao estado pendente)."""
+    return list((apuracao.payload or {}).get("pendencias", []))
+
+
 async def gerar_guia(sessao: AsyncSession, apuracao: TaxAssessment) -> Guia:
-    """Gera a guia da apuração com o provedor configurado."""
+    """Gera a guia da apuração com o provedor configurado.
+
+    Apuração pendente é recusada antes do provedor, para **qualquer** provedor (inclusive o MAN, que só
+    olha o ISS): a competência não está fechada. A recusa não grava nada — não é falha do provedor.
+    """
+    if apuracao.status == StatusApuracao.PENDENTE:
+        pendencias = pendencias_de(apuracao)
+        raise ApuracaoPendente(
+            f"a apuração {apuracao.competencia}/{apuracao.provedor.value} está pendente: "
+            f"{len(pendencias)} fatura(s) sem tributo apurado; nenhuma guia sai de apuração pendente",
+            pendencias,
+        )
+    assert apuracao.total_tributos is not None  # CHECK do banco: total nulo só em `pending`
     dados = DadosApuracao(
         tenant_id=str(apuracao.tenant_id),
         competencia=apuracao.competencia,

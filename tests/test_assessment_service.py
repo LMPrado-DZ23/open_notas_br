@@ -185,8 +185,10 @@ class TestConsolidar:
             ambiente=AmbienteFiscal.HOMOLOGACAO,
         )
 
+        # Erro de cálculo que não é falta de referência segue aviso: não vira pendência.
         assert apuracao.status == StatusApuracao.FECHADA
         assert any("tabela do ano ausente" in aviso for aviso in apuracao.payload["avisos"])
+        assert apuracao.payload["pendencias"] == []
 
     async def test_competencia_2027_registra_pendencia_sem_inventar_tributo(self) -> None:
         # Sem monkeypatch: o motor real, com a tabela que a calculadora oficial tem hoje (só 2026).
@@ -200,13 +202,88 @@ class TestConsolidar:
             ambiente=AmbienteFiscal.HOMOLOGACAO,
         )
 
-        assert apuracao.total_tributos == Decimal("0.00")
+        # Sem alíquota de referência a apuração NÃO fecha: zero de tributo leria como valor apurado.
+        assert apuracao.status == StatusApuracao.PENDENTE
+        assert apuracao.total_tributos is None
         assert apuracao.total_iss == Decimal("50.00")
         assert apuracao.payload["ano_fato_gerador"] == 2027
-        assert apuracao.payload["avisos"] == [
-            f"fatura {fatura.id}: não há alíquota de referência para 2027; "
+        detalhe = (
+            "não há alíquota de referência para 2027; "
             "informe aliquota_cbs e aliquota_ibs explicitamente"
+        )
+        assert apuracao.payload["pendencias"] == [
+            {
+                "fatura_id": str(fatura.id),
+                "codigo": "ALIQUOTA_REFERENCIA_AUSENTE",
+                "detalhe": detalhe,
+            }
         ]
+        assert apuracao.payload["avisos"] == [f"fatura {fatura.id}: {detalhe}"]
+
+    async def test_uma_fatura_pendente_basta_e_soma_parcial_nao_aparece(self, monkeypatch) -> None:
+        from app.tax.rtc import SemAliquotaDeReferencia
+
+        calculada, sem_referencia = _fatura("100.00"), _fatura("200.00")
+
+        def calcular(base, ano_fato_gerador):
+            if base.valor_servico == Decimal("200.00"):
+                raise SemAliquotaDeReferencia("não há alíquota de referência para 2027")
+            return SimpleNamespace(valor_total=Decimal("9.99"))
+
+        monkeypatch.setattr(service, "calcular_ibscbs", calcular)
+        sessao = SessaoFila([calculada, sem_referencia], [], [])
+
+        apuracao = await service.consolidar(
+            sessao,
+            uuid.uuid4(),
+            "2027-01",
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+        )
+
+        assert apuracao.status == StatusApuracao.PENDENTE
+        assert apuracao.total_tributos is None, "9,99 de uma fatura só seria total incompleto"
+        assert [p["fatura_id"] for p in apuracao.payload["pendencias"]] == [str(sem_referencia.id)]
+
+    async def test_competencia_2026_com_motor_real_fecha_como_antes(self) -> None:
+        # Sem monkeypatch: a tabela de 2026 existe, então nada de pendência.
+        fatura = _fatura("1000.00")
+        sessao = SessaoFila([fatura], [SimpleNamespace(aliquota_iss="0.05")], [])
+
+        apuracao = await service.consolidar(
+            sessao,
+            uuid.uuid4(),
+            "2026-11",
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+        )
+
+        assert apuracao.status == StatusApuracao.FECHADA
+        # Base 950,00 (1000 - ISS 50): CBS 0,90% = 8,55 e IBS 0,10% = 0,95.
+        assert apuracao.total_tributos == Decimal("9.50")
+        assert apuracao.total_iss == Decimal("50.00")
+        assert apuracao.payload["avisos"] == []
+        assert apuracao.payload["pendencias"] == []
+        assert service.pendencias_de(apuracao) == []
+
+    async def test_reconsolidar_pendente_que_ganhou_calculo_fecha(self, monkeypatch) -> None:
+        existente = _apuracao()
+        existente.status = StatusApuracao.PENDENTE
+        existente.total_tributos = None
+        existente.payload = {"pendencias": [{"fatura_id": "x", "codigo": "Y", "detalhe": "z"}]}
+        sessao = SessaoFila([_fatura()], [], [existente])
+        monkeypatch.setattr(
+            service,
+            "calcular_ibscbs",
+            lambda base, ano_fato_gerador: SimpleNamespace(valor_total=Decimal("1.00")),
+        )
+
+        apuracao = await service.consolidar(
+            sessao, existente.tenant_id, "2026-11", ambiente=AmbienteFiscal.HOMOLOGACAO
+        )
+
+        assert apuracao is existente
+        assert apuracao.status == StatusApuracao.FECHADA
+        assert apuracao.total_tributos == Decimal("1.00")
+        assert apuracao.payload["pendencias"] == []
 
     async def test_apuracao_existente_e_atualizada_e_nao_duplicada(self, monkeypatch) -> None:
         existente = _apuracao()
@@ -279,6 +356,49 @@ class TestGerarGuia:
         assert apuracao.status == StatusApuracao.FALHOU
         assert apuracao.erro == "município sem convênio"
         assert sessao.flushes == 1
+
+    @pytest.mark.parametrize("provedor", list(ProvedorGuia))
+    async def test_apuracao_pendente_nao_gera_guia(self, monkeypatch, provedor) -> None:
+        apuracao = _apuracao()
+        apuracao.provedor = provedor
+        apuracao.competencia = "2027-01"
+        apuracao.status = StatusApuracao.PENDENTE
+        apuracao.total_tributos = None
+        pendencia = {
+            "fatura_id": str(uuid.uuid4()),
+            "codigo": "ALIQUOTA_REFERENCIA_AUSENTE",
+            "detalhe": "não há alíquota de referência para 2027",
+        }
+        apuracao.payload = {"pendencias": [pendencia]}
+
+        def nao_pode_chamar(_provedor):
+            raise AssertionError("provedor de guia chamado para apuração pendente")
+
+        monkeypatch.setattr(service, "obter_provedor", nao_pode_chamar)
+        sessao = SessaoFila()
+
+        with pytest.raises(service.ApuracaoPendente) as erro:
+            await service.gerar_guia(sessao, apuracao)
+
+        assert "1 fatura" in str(erro.value)
+        assert erro.value.pendencias == [pendencia]
+        # Recusa não é falha do provedor: a apuração segue pendente, sem guia e sem escrita.
+        assert apuracao.status == StatusApuracao.PENDENTE
+        assert apuracao.guia_numero is None
+        assert apuracao.erro is None
+        assert sessao.flushes == 0
+
+
+class TestPendenciasDe:
+    def test_payload_ausente_nao_tem_pendencia(self) -> None:
+        apuracao = _apuracao()
+        apuracao.payload = None
+
+        assert service.pendencias_de(apuracao) == []
+
+    def test_payload_anterior_sem_chave_nao_tem_pendencia(self) -> None:
+        # Apuração gravada antes do estado pendente existir: payload sem `pendencias`.
+        assert service.pendencias_de(_apuracao()) == []
 
 
 class TestConsultas:

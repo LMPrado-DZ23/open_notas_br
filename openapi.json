@@ -6789,6 +6789,7 @@
           "apuracao"
         ],
         "summary": "Consolida a competência (só documentos autorizados)",
+        "description": "Apuração com fatura sem IBS/CBS calculável (ano sem alíquota de referência) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento.",
         "operationId": "consolidar_v1_apuracoes_post",
         "parameters": [
           {
@@ -7021,6 +7022,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "APURACAO_PENDENTE: apuração pendente não gera guia (`pendencias` no corpo)"
           },
           "422": {
             "description": "Provedor não conseguiu gerar (ex.: municipal sem layout)"
@@ -10474,12 +10478,28 @@
             "title": "Total Iss"
           },
           "total_tributos": {
-            "type": "string",
-            "title": "Total Tributos"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Tributos",
+            "description": "Nulo quando `status` é `pending`: alguma fatura ficou sem IBS/CBS apurado (ver `pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar."
           },
           "quantidade_documentos": {
             "type": "integer",
             "title": "Quantidade Documentos"
+          },
+          "pendencias": {
+            "items": {
+              "$ref": "#/components/schemas/PendenciaApuracaoOut"
+            },
+            "type": "array",
+            "title": "Pendencias",
+            "description": "Faturas que impedem o fechamento. Vazia em apuração fechada."
           },
           "guia_numero": {
             "anyOf": [
@@ -10618,12 +10638,28 @@
             "title": "Total Iss"
           },
           "total_tributos": {
-            "type": "string",
-            "title": "Total Tributos"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Tributos",
+            "description": "Nulo quando `status` é `pending`: alguma fatura ficou sem IBS/CBS apurado (ver `pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar."
           },
           "quantidade_documentos": {
             "type": "integer",
             "title": "Quantidade Documentos"
+          },
+          "pendencias": {
+            "items": {
+              "$ref": "#/components/schemas/PendenciaApuracaoOut"
+            },
+            "type": "array",
+            "title": "Pendencias",
+            "description": "Faturas que impedem o fechamento. Vazia em apuração fechada."
           },
           "guia_numero": {
             "anyOf": [
@@ -21527,6 +21563,32 @@
         "title": "PedidoV2NumeradoIn",
         "description": "Pedido v2 com número explícito opcional (ONB-023). Emissão normal não manda número."
       },
+      "PendenciaApuracaoOut": {
+        "properties": {
+          "fatura_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Fatura Id"
+          },
+          "codigo": {
+            "type": "string",
+            "title": "Codigo",
+            "description": "Código do catálogo de erros (ex.: ALIQUOTA_REFERENCIA_AUSENTE)."
+          },
+          "detalhe": {
+            "type": "string",
+            "title": "Detalhe"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fatura_id",
+          "codigo",
+          "detalhe"
+        ],
+        "title": "PendenciaApuracaoOut",
+        "description": "Fatura cujo tributo não pôde ser apurado — o motivo de a apuração estar `pending`."
+      },
       "PisIn": {
         "properties": {
           "CST": {
@@ -23111,7 +23173,8 @@
           "open",
           "closed",
           "paid",
-          "failed"
+          "failed",
+          "pending"
         ],
         "title": "StatusApuracao"
       },

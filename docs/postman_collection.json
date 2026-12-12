@@ -151,7 +151,7 @@
                 "apuracoes"
               ]
             },
-            "description": "",
+            "description": "Apuração com fatura sem IBS/CBS calculável (ano sem alíquota de referência) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"competencia\": \"2026-11\",\n  \"provedor\": \"man\",\n  \"ambiente\": \"homologacao\"\n}",

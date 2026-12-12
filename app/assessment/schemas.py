@@ -35,6 +35,16 @@ class GuiaOut(BaseModel):
     dados: dict = Field(default_factory=dict)
 
 
+class PendenciaApuracaoOut(BaseModel):
+    """Fatura cujo tributo não pôde ser apurado — o motivo de a apuração estar `pending`."""
+
+    fatura_id: uuid.UUID
+    codigo: str = Field(
+        ..., description="Código do catálogo de erros (ex.: ALIQUOTA_REFERENCIA_AUSENTE)."
+    )
+    detalhe: str
+
+
 class ApuracaoOut(BaseModel):
     """Apuração consolidada."""
 
@@ -46,8 +56,18 @@ class ApuracaoOut(BaseModel):
     status: StatusApuracao
     total_servicos: str
     total_iss: str
-    total_tributos: str
+    total_tributos: str | None = Field(
+        ...,
+        description=(
+            "Nulo quando `status` é `pending`: alguma fatura ficou sem IBS/CBS apurado (ver "
+            "`pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar."
+        ),
+    )
     quantidade_documentos: int
+    pendencias: list[PendenciaApuracaoOut] = Field(
+        default_factory=list,
+        description="Faturas que impedem o fechamento. Vazia em apuração fechada.",
+    )
     guia_numero: str | None = None
     vencimento: date | None = None
     linha_digitavel: str | None = None

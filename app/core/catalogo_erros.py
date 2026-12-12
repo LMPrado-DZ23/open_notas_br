@@ -73,6 +73,8 @@ class CodigoErro(StrEnum):
     #: Simulação IBS/CBS para ano sem alíquota de referência na calculadora oficial (hoje, tudo fora de
     #: 2026) e sem alíquota informada.
     ALIQUOTA_REFERENCIA_AUSENTE = "ALIQUOTA_REFERENCIA_AUSENTE"
+    #: Guia pedida para apuração pendente (fatura sem tributo calculável); `pendencias` no corpo diz quais.
+    APURACAO_PENDENTE = "APURACAO_PENDENTE"
     #: O autorizador acusou duplicidade numa sequência de evento que este sistema não tem como provar que é sua.
     EVENTO_SEQUENCIA_EM_USO = "EVENTO_SEQUENCIA_EM_USO"
     #: Contrato v2 (ONB-080).
@@ -323,6 +325,19 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao=(
             "informe `aliquota_cbs` e `aliquota_ibs` explicitamente; a calculadora oficial só tem "
             "referência para 2026 e o motor não usa alíquota padrão no lugar"
+        ),
+    ),
+    CodigoErro.APURACAO_PENDENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Apuração pendente",
+        mensagem=(
+            "a apuração tem fatura sem tributo apurado e não está fechada; nenhuma guia sai dela"
+        ),
+        proxima_acao=(
+            "leia `pendencias` (fatura e código de cada uma), resolva a causa e consolide de novo em "
+            "POST /v1/apuracoes. Para ALIQUOTA_REFERENCIA_AUSENTE a apuração ainda não aceita alíquota "
+            "informada: apure o IBS/CBS da competência fora do serviço"
         ),
     ),
     CodigoErro.IDEMPOTENCIA_CONFLITO: Definicao(
