@@ -244,6 +244,53 @@ class TestValidacaoNoSchema:
         with pytest.raises(ErroEventoCTe, match="recusado pelo schema"):
             assinar(invalido, certificado)
 
+    def test_cce_com_item_fora_do_padrao_do_schema_especifico(self, certificado) -> None:
+        """`eventoCTe` pula o `detEvento` (`processContents="skip"`); o `evCCeCTe_v4.00.xsd` não.
+
+        `nroItemAlterado` é `[1-9][0-9]|0?[1-9]` (MOC 4.00 §6.4.1, regra O03: de 01 a 99): 100 passa no
+        genérico e só é pego no schema do evento.
+        """
+        from app.cte.evento import ErroLeiauteEventoCTe
+
+        bruto = montar_carta_correcao(
+            chave=CHAVE,
+            cnpj=CNPJ,
+            correcoes=(Correcao(grupo="infQ", campo="qCarga", valor="2", item=100),),
+            ambiente="2",
+        )
+        with pytest.raises(ErroLeiauteEventoCTe, match="nroItemAlterado"):
+            assinar(bruto, certificado)
+
+    def test_cancelamento_com_protocolo_fora_do_schema_especifico(self, certificado) -> None:
+        from app.cte.evento import ErroLeiauteEventoCTe
+
+        bruto = montar_cancelamento(
+            chave=CHAVE, cnpj=CNPJ, protocolo="123", justificativa="x" * 20, ambiente="2"
+        )
+        with pytest.raises(ErroLeiauteEventoCTe, match="nProt"):
+            assinar(bruto, certificado)
+
+    def test_detalhe_canonico_ignora_data_e_sequencia(self) -> None:
+        from app.cte.evento import detalhe_canonico
+
+        def cce(valor: str, *, n_seq: int, dh: str) -> bytes:
+            return montar_carta_correcao(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                correcoes=(Correcao(grupo="compl", campo="xObs", valor=valor),),
+                ambiente="2",
+                n_seq=n_seq,
+                dh_evento=dh,
+            )
+
+        primeira = cce("A", n_seq=1, dh="2026-12-01T10:00:00-03:00")
+        assert detalhe_canonico(primeira) == detalhe_canonico(
+            cce("A", n_seq=2, dh="2026-12-02T10:00:00-03:00").decode("utf-8")
+        )
+        assert detalhe_canonico(primeira) != detalhe_canonico(
+            cce("B", n_seq=1, dh="2026-12-01T10:00:00-03:00")
+        )
+
     async def test_envio_assinado_chama_o_transporte(self) -> None:
         """Com assinatura presente, o evento vai para o transporte — e a URL é a recebida."""
         from app.cte.evento import enviar_evento

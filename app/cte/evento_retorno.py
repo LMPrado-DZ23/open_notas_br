@@ -9,6 +9,9 @@ O leiaute separa dois níveis, e confundir os dois é o erro clássico:
   para sempre.
 
 `135` e `573` são sucesso, com significados diferentes; o resto é recusa, e o motivo vem no `xMotivo`.
+
+O `procEventoCTe` (`procEventoCTe_v4.00.xsd`, `TProcEvento`) é o par evento assinado + retorno: é ele que prova
+o registro, e só existe depois de passar no XSD.
 """
 
 from __future__ import annotations
@@ -17,9 +20,12 @@ from dataclasses import dataclass
 
 from lxml import etree
 
+from app.core.schemas import raiz_schemas
 from app.nfe.validacao import ErroValidacaoNFe
 
 NS = "http://www.portalfiscal.inf.br/cte"
+VERSAO = "4.00"
+SCHEMA_PROC = raiz_schemas() / "cte-4.00" / "procEventoCTe_v4.00.xsd"
 CSTAT_REGISTRADO = {"135"}
 CSTAT_DUPLICADO = {"573"}
 
@@ -34,6 +40,8 @@ class ResultadoEventoCTe:
     protocolo: str | None
     registrado: bool
     duplicado: bool
+    #: `tpAmb` do retorno, para conferir que o autorizador respondeu sobre o ambiente do evento enviado.
+    ambiente: str | None = None
 
     @property
     def aceito(self) -> bool:
@@ -78,12 +86,33 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoEventoCTe:
         protocolo=primeiro("./cte:infEvento/cte:nProt"),
         registrado=cstat in CSTAT_REGISTRADO,
         duplicado=cstat in CSTAT_DUPLICADO,
+        ambiente=primeiro("./cte:infEvento/cte:tpAmb"),
     )
+
+
+def montar_proc(evento_assinado: bytes, retorno: bytes | etree._Element) -> bytes:
+    """Junta evento assinado e `retEventoCTe` no `procEventoCTe`, na ordem do `TProcEvento`."""
+    proc = etree.Element(f"{{{NS}}}procEventoCTe", nsmap={None: NS}, versao=VERSAO)
+    proc.append(etree.fromstring(evento_assinado))
+    # Reparsear solta o retorno do envelope SOAP: sem isso os prefixos do envelope viajam junto no `proc`.
+    proc.append(etree.fromstring(etree.tostring(_raiz(retorno))))
+    return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(proc, encoding="utf-8")
+
+
+def validar_proc(xml: bytes) -> None:
+    """Valida o `procEventoCTe` no XSD oficial; fora do leiaute não é prova de registro."""
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    schema = etree.XMLSchema(etree.parse(str(SCHEMA_PROC), parser))
+    if not schema.validate(etree.fromstring(xml, parser)):
+        raise ErroValidacaoNFe(f"procEventoCTe fora do leiaute: {schema.error_log.last_error}")
 
 
 __all__ = [
     "CSTAT_DUPLICADO",
     "CSTAT_REGISTRADO",
+    "SCHEMA_PROC",
     "ResultadoEventoCTe",
     "interpretar_retorno",
+    "montar_proc",
+    "validar_proc",
 ]

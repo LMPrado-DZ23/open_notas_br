@@ -13,15 +13,20 @@ Medido: com chave fictícia o SVRS responde `236 — Chave de Acesso inválida`,
 mensagem foi aceita e chegou à validação fiscal** — que é o que se quer provar sem uma nota real.
 
 Diferença em relação ao status: a consulta exige `chCTe` (a chave), e `cUF` **não** entra.
+
+O mesmo `consSitCTe` serve ao CT-e (57) e ao CT-e OS (67). Antes de sair, o pedido passa no
+`consSitCTe_v4.00.xsd`: `str.isdigit()` aceita dígitos de outros alfabetos, e o `TChDFe` do schema só `[0-9]`.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cache
 
 from lxml import etree
 
 from app.core import servicos_soap
+from app.core.schemas import raiz_schemas
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
 
 NS_CTE = "http://www.portalfiscal.inf.br/cte"
@@ -29,6 +34,13 @@ NS_CTE = "http://www.portalfiscal.inf.br/cte"
 SERVICO = servicos_soap.CTE_CONSULTA
 VERSAO = "4.00"
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
+SCHEMA_PEDIDO = raiz_schemas() / "cte-4.00" / "consSitCTe_v4.00.xsd"
+
+
+@cache
+def _schema_pedido() -> etree.XMLSchema:
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    return etree.XMLSchema(etree.parse(str(SCHEMA_PEDIDO), parser))
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +73,9 @@ def montar_cons_sit_cte(*, chave: str, ambiente: str) -> bytes:
     etree.SubElement(raiz, f"{{{NS_CTE}}}tpAmb").text = ambiente
     etree.SubElement(raiz, f"{{{NS_CTE}}}xServ").text = "CONSULTAR"
     etree.SubElement(raiz, f"{{{NS_CTE}}}chCTe").text = chave
+    schema = _schema_pedido()
+    if not schema.validate(raiz):
+        raise ValueError(f"consSitCTe fora do leiaute: {schema.error_log.last_error}")
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
 
 
@@ -128,6 +143,7 @@ def interpretar_retorno(dados: bytes | etree._Element, *, chave: str) -> Situaca
 
 __all__ = [
     "CSTAT_AUTORIZADA",
+    "SCHEMA_PEDIDO",
     "SERVICO",
     "SituacaoCTe",
     "interpretar_retorno",
