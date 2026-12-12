@@ -23,7 +23,13 @@ from app.assessment.schemas import (
     ApuracaoOut,
     GuiaOut,
 )
-from app.assessment.service import ApuracaoComGuia, CompetenciaInvalida, ErroDeApuracao
+from app.assessment.service import (
+    ApuracaoComGuia,
+    ApuracaoPendente,
+    CompetenciaInvalida,
+    ErroDeApuracao,
+)
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 
@@ -41,8 +47,12 @@ def _saida(apuracao) -> ApuracaoOut:
         status=apuracao.status,
         total_servicos=str(Decimal(apuracao.total_servicos).quantize(Decimal("0.01"))),
         total_iss=str(Decimal(apuracao.total_iss).quantize(Decimal("0.01"))),
-        total_tributos=str(Decimal(apuracao.total_tributos).quantize(Decimal("0.01"))),
+        # Pendente: nulo, nunca "0.00" — zero seria lido como tributo apurado.
+        total_tributos=None
+        if apuracao.total_tributos is None
+        else str(Decimal(apuracao.total_tributos).quantize(Decimal("0.01"))),
         quantidade_documentos=apuracao.quantidade_documentos,
+        pendencias=service.pendencias_de(apuracao),
         guia_numero=apuracao.guia_numero,
         vencimento=apuracao.vencimento,
         linha_digitavel=apuracao.linha_digitavel,
@@ -56,6 +66,12 @@ def _saida(apuracao) -> ApuracaoOut:
     "/apuracoes",
     response_model=ApuracaoOut,
     summary="Consolida a competência (só documentos autorizados)",
+    description=(
+        "Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota de referência: "
+        "ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor: CALCULO_TRIBUTARIO_INVALIDO) sai "
+        "com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é "
+        "fechamento."
+    ),
     responses={422: {"description": "Competência inválida"}},
 )
 async def consolidar(
@@ -121,7 +137,12 @@ async def detalhar(
     "/apuracoes/{apuracao_id}/guia",
     response_model=GuiaOut,
     summary="Gera a guia da apuração com o provedor configurado",
-    responses={422: {"description": "Provedor não conseguiu gerar (ex.: municipal sem layout)"}},
+    responses={
+        409: {
+            "description": "APURACAO_PENDENTE: apuração pendente não gera guia (`pendencias` no corpo)"
+        },
+        422: {"description": "Provedor não conseguiu gerar (ex.: municipal sem layout)"},
+    },
 )
 async def gerar_guia(
     apuracao_id: uuid.UUID,
@@ -136,6 +157,10 @@ async def gerar_guia(
     try:
         guia = await service.gerar_guia(db, apuracao)
         await db.commit()
+    except ApuracaoPendente as exc:
+        raise ErroDeCliente(
+            CodigoErro.APURACAO_PENDENTE, detalhe=str(exc), pendencias=exc.pendencias
+        ) from exc
     except ErroDeGuia as exc:
         await db.commit()  # preserva status FALHOU e o motivo
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc

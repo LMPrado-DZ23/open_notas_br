@@ -133,6 +133,9 @@ class StatusApuracao(enum.StrEnum):
     FECHADA = "closed"
     PAGA = "paid"
     FALHOU = "failed"
+    #: Consolidada com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota de referência ou outra
+    #: recusa do motor). Não é fechamento: `total_tributos` fica nulo e nenhuma guia sai dela.
+    PENDENTE = "pending"
 
 
 class ProvedorGuia(enum.StrEnum):
