@@ -1,136 +1,214 @@
 """Extrai o catálogo de classificação tributária do IBS/CBS da calculadora oficial.
 
-Fonte: `calculadora-rtc-regime-regular` (SERPRO/Receita Federal), arquivo
-`flyway/sql/criacao/B0001__sistema_tributario_completo.sql`, tabela
-`CLASSIFICACAO_TRIBUTARIA`.
+Fonte: `calculadora-rtc-regime-regular` (Receita Federal, licença MIT), tabela
+`CLASSIFICACAO_TRIBUTARIA` **no estado final do banco**.
 
-Por que um script e não dados digitados à mão: o catálogo tem centenas de linhas e
-muda por migração da calculadora. Com o script, atualizar é rodar de novo contra a
-versão nova — e a procedência fica registrada.
+O arquivo-base `flyway/sql/criacao/B0001__sistema_tributario_completo.sql` é só o
+ponto de partida: as migrações `flyway/sql/manutencao/V*.sql` incluem, renumeram,
+excluem e reabrem classificações. Ler só o arquivo-base devolvia um catálogo
+parado em setembro de 2025 — com códigos que a Receita já excluiu e sem os que ela
+criou depois. Por isso o script **reconstrói o banco** como o Flyway da calculadora
+faz, em SQLite em memória, e lê a tabela no fim:
 
-O SQL oficial traz um comentário `-- CLTR_COLUNA` antes de cada valor, o que
-permite mapear coluna por valor sem heurística frágil de posição.
+1. `beforeMigrate.sql`, `B0001`, cada `V*.sql` em ordem de versão e `afterMigrate.sql`;
+2. conexão com `foreign_keys=ON`, como a URL JDBC de `flyway/flyway-pro.conf`;
+3. cada script roda numa transação própria, exceto os que mexem em
+   `PRAGMA foreign_keys` (o Flyway, em modo `mixed`, roda esses fora de transação —
+   e dentro de uma transação o pragma não teria efeito). É a transação que dá
+   sentido ao `PRAGMA defer_foreign_keys` de algumas migrações;
+4. no fim, `PRAGMA foreign_key_check` precisa sair vazio: chave órfã indica que a
+   reconstrução divergiu da oficial, e o script recusa gravar.
+
+A saída registra a procedência (repositório, commit, versão do `pom.xml` e última
+migração aplicada), para que qualquer um refaça a extração e chegue ao mesmo arquivo.
 
 Uso::
 
-    python -m scripts.extrair_classificacoes <caminho-do-sql> <saida.json>
+    python -m scripts.extrair_classificacoes <raiz-da-calculadora> <saida.json>
 """
 
 from __future__ import annotations
 
 import json
 import re
+import sqlite3
+import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
+from typing import Any
 
-MARCA = "INSERT INTO CLASSIFICACAO_TRIBUTARIA"
-RE_COLUNA = re.compile(r"--\s*(CLTR_[A-Z_]+)")
+REPOSITORIO = "https://github.com/ReceitaFederal/calculadora-rtc-regime-regular"
+TABELA = "CLASSIFICACAO_TRIBUTARIA"
 
-#: Colunas que interessam ao produto. As demais (memória de cálculo completa,
-#: indicadores de monofasia) ficam de fora nesta versão para não inflar o arquivo.
-COLUNAS = (
-    "CLTR_ID",
-    "CLTR_CD",
-    "CLTR_DESCRICAO",
-    "CLTR_TIPO_ALIQUOTA",
-    "CLTR_NOMENCLATURA",
-    "CLTR_SITR_ID",
-    "CLTR_INICIO_VIGENCIA",
-    "CLTR_FIM_VIGENCIA",
-    "CLTR_ANEXO",
-)
+RE_MIGRACAO = re.compile(r"^V(\d+)__.+\.sql$")
+RE_PRAGMA_FK = re.compile(r"PRAGMA\s+foreign_keys\s*=", re.IGNORECASE)
+RE_DATA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+RE_CODIGO = re.compile(r"^\d{6}$")
 
-
-def _limpar(valor: str) -> str:
-    """Normaliza um valor SQL: corta o fechamento da linha, aspas e NULL.
-
-    O último valor de cada tupla carrega o `\n)` que fecha o registro, e campos
-    ausentes vêm como `NULL` literal. Sem esse corte, `fim_vigencia` virava
-    `"NULL\n)"` e a checagem de vigência passava a mentir.
-    """
-    texto = valor.split("\n)")[0].strip()
-    texto = texto.rstrip(",").strip()
-    if texto.upper() == "NULL":
-        return ""
-    if texto.startswith("'") and texto.endswith("'"):
-        texto = texto[1:-1]
-    return texto.replace("''", "'").strip()
+#: Coluna do banco -> campo do JSON. As demais colunas (memória de cálculo,
+#: indicadores de monofasia e de grupos) ficam de fora para não inflar o arquivo.
+COLUNAS = {
+    "CLTR_ID": "id",
+    "CLTR_CD": "codigo",
+    "CLTR_DESCRICAO": "descricao",
+    "CLTR_TIPO_ALIQUOTA": "tipo_aliquota",
+    "CLTR_NOMENCLATURA": "nomenclatura",
+    "CLTR_SITR_ID": "situacao_tributaria_id",
+    "CLTR_INICIO_VIGENCIA": "inicio_vigencia",
+    "CLTR_FIM_VIGENCIA": "fim_vigencia",
+    "CLTR_ANEXO": "anexo",
+}
 
 
-def extrair(sql: str) -> list[dict[str, str]]:
-    """Devolve a lista de classificações encontradas no SQL."""
-    inicio = sql.find(MARCA)
-    if inicio == -1:
-        raise SystemExit(f"marca não encontrada no SQL: {MARCA}")
-    corpo = sql[inicio:]
-    corpo = corpo[corpo.find("VALUES") + len("VALUES") :]
+class ErroExtracao(Exception):
+    """A calculadora não pôde ser reconstruída ou lida de forma confiável."""
 
-    # Cada linha de dados começa com "(" em uma linha própria.
+
+def migracoes(raiz: Path) -> list[Path]:
+    """Scripts `V*.sql` de manutenção, na ordem numérica de versão do Flyway."""
+    pasta = raiz / "flyway" / "sql" / "manutencao"
+    numeradas: list[tuple[int, Path]] = []
+    for script in pasta.glob("V*.sql"):
+        achado = RE_MIGRACAO.match(script.name)
+        if achado:
+            numeradas.append((int(achado.group(1)), script))
+    return [script for _, script in sorted(numeradas)]
+
+
+def _executar(conexao: sqlite3.Connection, script: Path) -> None:
+    texto = script.read_text(encoding="utf-8")
+    if RE_PRAGMA_FK.search(texto):
+        conexao.executescript(texto)
+    else:
+        conexao.executescript(f"BEGIN;\n{texto}\nCOMMIT;")
+
+
+def reconstruir(raiz: Path) -> tuple[sqlite3.Connection, list[Path]]:
+    """Recria o banco da calculadora em memória e devolve a conexão e as migrações aplicadas."""
+    criacao = raiz / "flyway" / "sql" / "criacao"
+    base = criacao / "B0001__sistema_tributario_completo.sql"
+    if not base.is_file():
+        raise ErroExtracao(f"arquivo-base não encontrado: {base}")
+    aplicadas = migracoes(raiz)
+
+    conexao = sqlite3.connect(":memory:", isolation_level=None)
+    conexao.execute("PRAGMA foreign_keys = ON")
+    roteiro = [criacao / "beforeMigrate.sql", base, *aplicadas, criacao / "afterMigrate.sql"]
+    for script in roteiro:
+        if not script.is_file():
+            continue  # os callbacks do Flyway são opcionais; B0001 já foi exigido acima
+        try:
+            _executar(conexao, script)
+        except sqlite3.Error as exc:
+            raise ErroExtracao(f"{script.name}: {exc}") from exc
+
+    orfas = conexao.execute("PRAGMA foreign_key_check").fetchall()
+    if orfas:
+        raise ErroExtracao(f"chave estrangeira órfã após as migrações: {orfas[:5]}")
+    return conexao, aplicadas
+
+
+def _texto(valor: Any) -> str:
+    return "" if valor is None else str(valor).strip()
+
+
+def extrair(conexao: sqlite3.Connection) -> list[dict[str, str]]:
+    """Lê a tabela final, já com todas as migrações aplicadas."""
+    colunas = ", ".join(COLUNAS)
+    linhas = conexao.execute(f"SELECT {colunas} FROM {TABELA}").fetchall()
     registros: list[dict[str, str]] = []
-    for bruto in re.split(r"\n\s*\(\s*\n", corpo):
-        if "CLTR_CD" not in bruto:
-            continue
-        # Quebra o bloco nos marcadores de coluna e associa marcador -> valor.
-        partes = RE_COLUNA.split(bruto)
-        # partes = [lixo, COLUNA, valor, COLUNA, valor, ...]
-        campos: dict[str, str] = {}
-        for i in range(1, len(partes) - 1, 2):
-            coluna = partes[i]
-            valor = partes[i + 1]
-            if coluna in COLUNAS:
-                campos[coluna] = _limpar(valor)
-
-        codigo = campos.get("CLTR_CD", "")
-        if not re.fullmatch(r"\d{6}", codigo):
-            continue
-        registros.append(
-            {
-                "id": campos.get("CLTR_ID", ""),
-                "codigo": codigo,
-                "descricao": campos.get("CLTR_DESCRICAO", ""),
-                "tipo_aliquota": campos.get("CLTR_TIPO_ALIQUOTA", ""),
-                "nomenclatura": campos.get("CLTR_NOMENCLATURA", ""),
-                "situacao_tributaria_id": campos.get("CLTR_SITR_ID", ""),
-                "inicio_vigencia": campos.get("CLTR_INICIO_VIGENCIA", ""),
-                "fim_vigencia": campos.get("CLTR_FIM_VIGENCIA", ""),
-                "anexo": campos.get("CLTR_ANEXO", ""),
-            }
-        )
+    for linha in linhas:
+        registro = {
+            campo: _texto(valor) for campo, valor in zip(COLUNAS.values(), linha, strict=True)
+        }
+        if not RE_CODIGO.match(registro["codigo"]):
+            raise ErroExtracao(f"código fora do padrão de 6 dígitos: {registro}")
+        for campo in ("inicio_vigencia", "fim_vigencia"):
+            valor = registro[campo]
+            if valor and not RE_DATA.match(valor):
+                # O catálogo compara vigência como texto ISO; outro formato mentiria em silêncio.
+                raise ErroExtracao(f"{campo} fora do formato AAAA-MM-DD: {registro}")
+        registros.append(registro)
 
     # NÃO deduplicar por código: o catálogo oficial é versionado e REUSA códigos
     # entre versões (000001 existe com descrição diferente em 2026 e em 2027).
-    # Deduplicar apagaria a versão vigente para uma competência e faria o sistema
-    # validar a nota contra a classificação errada.
-    return sorted(registros, key=lambda r: (r["codigo"], r["inicio_vigencia"]))
+    return sorted(registros, key=lambda r: (r["codigo"], r["inicio_vigencia"], int(r["id"])))
+
+
+def _commit(raiz: Path) -> str:
+    resultado = subprocess.run(
+        ["git", "-C", str(raiz), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    commit = resultado.stdout.strip()
+    if resultado.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ErroExtracao(f"não consegui ler o commit da calculadora em {raiz}")
+    return commit
+
+
+def _versao(raiz: Path) -> str:
+    pom = raiz / "pom.xml"
+    if not pom.is_file():
+        raise ErroExtracao(f"pom.xml não encontrado em {raiz}")
+    raiz_xml = ET.parse(pom).getroot()
+    versao = raiz_xml.find("{http://maven.apache.org/POM/4.0.0}version")
+    if versao is None or not (versao.text or "").strip():
+        raise ErroExtracao("pom.xml sem <version> do projeto")
+    return (versao.text or "").strip()
+
+
+def procedencia(raiz: Path, aplicadas: list[Path]) -> dict[str, Any]:
+    """De onde veio o catálogo: repositório, commit, versão e migrações aplicadas."""
+    return {
+        "repositorio": REPOSITORIO,
+        "licenca": "MIT",
+        "commit": _commit(raiz),
+        "versao": _versao(raiz),
+        "arquivo_base": "flyway/sql/criacao/B0001__sistema_tributario_completo.sql",
+        "migracoes_aplicadas": len(aplicadas),
+        "ultima_migracao": aplicadas[-1].name if aplicadas else "",
+    }
 
 
 def principal(argv: list[str]) -> int:
     if len(argv) != 3:
         print(__doc__)
         return 2
-    origem = Path(argv[1])
+    raiz = Path(argv[1])
     destino = Path(argv[2])
 
-    sql = origem.read_text(encoding="utf-8", errors="replace")
-    registros = extrair(sql)
+    try:
+        conexao, aplicadas = reconstruir(raiz)
+        registros = extrair(conexao)
+        origem = procedencia(raiz, aplicadas)
+    except ErroExtracao as exc:
+        print(f"extração recusada: {exc}", file=sys.stderr)
+        return 1
     if not registros:
-        print("nenhuma classificação extraída: verifique a versão do SQL", file=sys.stderr)
+        print("nenhuma classificação extraída: verifique a versão da calculadora", file=sys.stderr)
         return 1
 
     conteudo = {
-        "fonte": "calculadora-rtc-regime-regular — CLASSIFICACAO_TRIBUTARIA",
+        "fonte": "calculadora-rtc-regime-regular — CLASSIFICACAO_TRIBUTARIA (B0001 + migrações V*)",
         "gerado_por": "scripts/extrair_classificacoes.py",
         "aviso": (
-            "Dados de referência oficial, extraídos do SQL da calculadora publicada "
-            "pela Receita/SERPRO. Alterações na calculadora exigem reexecutar o script."
+            "Dados de referência oficial: estado final da tabela depois de aplicar o arquivo-base e "
+            "todas as migrações da calculadora publicada pela Receita. Versão nova da calculadora "
+            "exige reexecutar o script."
         ),
+        "procedencia": origem,
         "total": len(registros),
         "codigos_distintos": len({r["codigo"] for r in registros}),
         "classificacoes": registros,
     }
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps(conteudo, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print(f"{len(registros)} classificações -> {destino}")
+    print(
+        f"{len(registros)} classificações ({origem['versao']}, {origem['commit'][:7]}) -> {destino}"
+    )
     return 0
 
 
