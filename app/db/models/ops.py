@@ -12,6 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -172,9 +173,9 @@ class TaxAssessment(Base, MixinId, MixinTimestamps):
     total_iss: Mapped[Decimal] = mapped_column(
         Numeric(15, 2), nullable=False, default=Decimal("0.00"), server_default=text("0")
     )
-    total_tributos: Mapped[Decimal] = mapped_column(
-        Numeric(15, 2), nullable=False, default=Decimal("0.00"), server_default=text("0")
-    )
+    #: Nulo **só** na apuração pendente (CHECK abaixo): zero seria lido como tributo apurado. Sem default de
+    #: propósito: com `server_default`, o ORM omite o `None` no INSERT e o banco grava 0 — o zero falso.
+    total_tributos: Mapped[Decimal | None] = mapped_column(Numeric(15, 2), nullable=True)
     quantidade_documentos: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
     )
@@ -193,4 +194,7 @@ class TaxAssessment(Base, MixinId, MixinTimestamps):
             name="uq_tax_assessments_tenant_competencia_provedor",
         ),
         Index("ix_tax_assessments_tenant_competencia", "tenant_id", "competencia"),
+        CheckConstraint(
+            "(status = 'pending') = (total_tributos IS NULL)", name="total_tributos_pendente"
+        ),
     )

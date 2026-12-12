@@ -8,6 +8,7 @@ tributo sobre nota que não existe.
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -107,6 +108,10 @@ class TestConsolidacao:
         # ISS 5% sobre 150
         assert corpo["total_iss"] == "7.50"
         assert corpo["status"] == "closed"
+        # 2026 tem alíquota de referência (CBS 0,90% + IBS 0,10%), arredondada por fatura:
+        # base 95,00 -> 0,86 + 0,10; base 47,50 -> 0,43 + 0,05. Total 1,44.
+        assert corpo["total_tributos"] == "1.44"
+        assert corpo["pendencias"] == []
 
     async def test_nao_soma_fatura_rejeitada(
         self, cliente, tenant, adapter_mock, sessao_db
@@ -273,6 +278,147 @@ class TestGuia:
             f"/v1/apuracoes/{criada.json()['id']}", headers=cabecalho(tenant)
         )
         assert detalhe.json()["status"] == "failed"
+
+
+class TestApuracaoPendente:
+    """Competência sem alíquota de referência de IBS/CBS (hoje, 2027): pendência, não fechamento."""
+
+    async def _consolidar_2027(self, cliente, tenant, provedor: str) -> dict[str, Any]:
+        await preparar(cliente, tenant)
+        resposta = await cliente.post(
+            "/v1/emissoes",
+            json={
+                "idempotency_key": f"apuracao-2027-{provedor}",
+                "valor": "1000.00",
+                "descricao": "Serviço prestado",
+                "competencia": "2027-01",
+            },
+            headers=cabecalho(tenant),
+        )
+        assert resposta.status_code == 201, resposta.text
+        consolidada = await cliente.post(
+            "/v1/apuracoes",
+            json={"competencia": "2027-01", "provedor": provedor},
+            headers=cabecalho(tenant),
+        )
+        assert consolidada.status_code == 200, consolidada.text
+        return consolidada.json()
+
+    async def test_consolida_como_pendente_sem_total_de_tributos(
+        self, cliente, tenant, adapter_mock
+    ) -> None:
+        corpo = await self._consolidar_2027(cliente, tenant, "man")
+
+        assert corpo["status"] == "pending"
+        assert corpo["total_tributos"] is None
+        assert corpo["total_iss"] == "50.00"
+        assert corpo["quantidade_documentos"] == 1
+        [pendencia] = corpo["pendencias"]
+        assert pendencia["codigo"] == "ALIQUOTA_REFERENCIA_AUSENTE"
+        assert "2027" in pendencia["detalhe"]
+        uuid.UUID(pendencia["fatura_id"])
+
+        listagem = await cliente.get("/v1/apuracoes", headers=cabecalho(tenant))
+        [item] = listagem.json()
+        assert (item["status"], item["total_tributos"]) == ("pending", None)
+        assert item["pendencias"] == corpo["pendencias"]
+
+        detalhe = await cliente.get(f"/v1/apuracoes/{corpo['id']}", headers=cabecalho(tenant))
+        assert detalhe.json()["payload"]["pendencias"] == corpo["pendencias"]
+
+    @pytest.mark.parametrize("provedor", ["man", "das", "municipal"])
+    async def test_guia_de_apuracao_pendente_e_recusada(
+        self, cliente, tenant, adapter_mock, provedor: str
+    ) -> None:
+        from app.core.catalogo_erros import CATALOGO, CodigoErro
+
+        corpo = await self._consolidar_2027(cliente, tenant, provedor)
+
+        resposta = await cliente.post(
+            f"/v1/apuracoes/{corpo['id']}/guia", headers=cabecalho(tenant)
+        )
+
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.headers["content-type"].startswith("application/problem+json")
+        erro = resposta.json()
+        assert erro["codigo"] == "APURACAO_PENDENTE"
+        assert erro["retryable"] is False
+        assert erro["proxima_acao"] == CATALOGO[CodigoErro.APURACAO_PENDENTE].proxima_acao
+        assert erro["pendencias"] == corpo["pendencias"]
+
+        depois = await cliente.get(f"/v1/apuracoes/{corpo['id']}", headers=cabecalho(tenant))
+        assert depois.json()["status"] == "pending", "recusa não pode virar FALHOU nem ABERTA"
+        assert depois.json()["guia_numero"] is None
+        assert depois.json()["linha_digitavel"] is None
+
+    @pytest.mark.parametrize("com_fatura_boa", [False, True])
+    async def test_base_negativa_fica_pendente_e_recusa_guia(
+        self, cliente, tenant, adapter_mock, sessao_db, com_fatura_boa: bool
+    ) -> None:
+        """Desconto acima do valor: o motor real devolve `valido=False` e zero, sem exceção."""
+        from app.db.models.invoice import Invoice
+        from sqlalchemy import update
+
+        await preparar(cliente, tenant)
+        await emitir(cliente, tenant, "apuracao-base-negativa", "100.00")
+        if com_fatura_boa:
+            await emitir(cliente, tenant, "apuracao-base-boa", "100.00")
+        await sessao_db.execute(
+            update(Invoice)
+            .where(Invoice.idempotency_key == "apuracao-base-negativa")
+            .values(valor_desconto=Decimal("130.00"))
+        )
+        await sessao_db.commit()
+
+        consolidada = await cliente.post(
+            "/v1/apuracoes",
+            json={"competencia": COMPETENCIA, "provedor": "das"},
+            headers=cabecalho(tenant),
+        )
+        assert consolidada.status_code == 200, consolidada.text
+        corpo = consolidada.json()
+        assert (corpo["status"], corpo["total_tributos"]) == ("pending", None)
+        [pendencia] = corpo["pendencias"]
+        assert pendencia["codigo"] == "CALCULO_TRIBUTARIO_INVALIDO"
+        assert pendencia["detalhe"].startswith("BASE-NEGATIVA:")
+
+        guia = await cliente.post(f"/v1/apuracoes/{corpo['id']}/guia", headers=cabecalho(tenant))
+        assert guia.status_code == 409, guia.text
+        assert guia.json()["codigo"] == "APURACAO_PENDENTE"
+
+    async def test_erro_generico_de_calculo_em_2026_tambem_fica_pendente(
+        self, cliente, tenant, adapter_mock, monkeypatch
+    ) -> None:
+        """Fatura boa + fatura com erro de cálculo que não é falta de referência: nada de total."""
+        from app.tax import rtc
+
+        await preparar(cliente, tenant)
+        await emitir(cliente, tenant, "apuracao-erro-boa", "100.00")
+        await emitir(cliente, tenant, "apuracao-erro-ruim", "250.00")
+
+        def calcular(base, *, ano_fato_gerador):
+            if base.valor_servico == Decimal("250.00"):
+                raise rtc.ErroCalculoTributario("alíquota de IBS fora da faixa 0..1: 1.5")
+            return rtc.calcular_ibscbs(base, ano_fato_gerador=ano_fato_gerador)
+
+        monkeypatch.setattr(apuracao_service, "calcular_ibscbs", calcular)
+
+        consolidada = await cliente.post(
+            "/v1/apuracoes",
+            json={"competencia": COMPETENCIA, "provedor": "das"},
+            headers=cabecalho(tenant),
+        )
+        assert consolidada.status_code == 200, consolidada.text
+        corpo = consolidada.json()
+        assert (corpo["status"], corpo["total_tributos"]) == ("pending", None)
+        [pendencia] = corpo["pendencias"]
+        assert pendencia["codigo"] == "CALCULO_TRIBUTARIO_INVALIDO"
+        assert "fora da faixa" in pendencia["detalhe"]
+
+        guia = await cliente.post(f"/v1/apuracoes/{corpo['id']}/guia", headers=cabecalho(tenant))
+        assert guia.status_code == 409, guia.text
+        assert guia.json()["codigo"] == "APURACAO_PENDENTE"
+        assert guia.json()["pendencias"] == corpo["pendencias"]
 
 
 class TestProvedores:
