@@ -78,6 +78,10 @@ class CodigoErro(StrEnum):
     CALCULO_TRIBUTARIO_INVALIDO = "CALCULO_TRIBUTARIO_INVALIDO"
     #: Guia pedida para apuração pendente (fatura cujo IBS/CBS não foi calculado); `pendencias` diz quais.
     APURACAO_PENDENTE = "APURACAO_PENDENTE"
+    #: Alíquota de IBS/CBS informada para ano que tem referência oficial: a tabela oficial vence e não é sobreposta.
+    ALIQUOTA_REFERENCIA_OFICIAL_VIGENTE = "ALIQUOTA_REFERENCIA_OFICIAL_VIGENTE"
+    #: O tenant não tem alíquota de IBS/CBS informada para o ano consultado ou removido.
+    ALIQUOTA_INFORMADA_NAO_ENCONTRADA = "ALIQUOTA_INFORMADA_NAO_ENCONTRADA"
     #: O autorizador acusou duplicidade numa sequência de evento que este sistema não tem como provar que é sua.
     EVENTO_SEQUENCIA_EM_USO = "EVENTO_SEQUENCIA_EM_USO"
     #: Contrato v2 (ONB-080).
@@ -329,8 +333,10 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Ano sem alíquota de referência",
         mensagem="não há alíquota de referência de CBS/IBS para o ano informado",
         proxima_acao=(
-            "informe `aliquota_cbs` e `aliquota_ibs` explicitamente; a calculadora oficial só tem "
-            "referência para 2026 e o motor não usa alíquota padrão no lugar"
+            "em POST /v1/tax/simular, informe `aliquota_cbs` e `aliquota_ibs` explicitamente; na apuração, "
+            "grave as alíquotas do ano com o ato que as sustenta em PUT /v1/me/aliquotas-ibscbs/{ano} e "
+            "consolide de novo. A calculadora oficial só tem referência para 2026 e o motor não usa "
+            "alíquota padrão no lugar"
         ),
     ),
     CodigoErro.CALCULO_TRIBUTARIO_INVALIDO: Definicao(
@@ -356,9 +362,33 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         ),
         proxima_acao=(
             "leia `pendencias` (fatura, código e detalhe de cada uma), resolva a causa e consolide de "
-            "novo em POST /v1/apuracoes. ALIQUOTA_REFERENCIA_AUSENTE: a apuração ainda não aceita "
-            "alíquota informada, apure o IBS/CBS fora do serviço; CALCULO_TRIBUTARIO_INVALIDO: corrija "
-            "a entrada da fatura citada"
+            "novo em POST /v1/apuracoes. ALIQUOTA_REFERENCIA_AUSENTE: grave as alíquotas de CBS e IBS do "
+            "ano, com o ato que as sustenta, em PUT /v1/me/aliquotas-ibscbs/{ano}; "
+            "CALCULO_TRIBUTARIO_INVALIDO: corrija a entrada da fatura citada"
+        ),
+    ),
+    CodigoErro.ALIQUOTA_REFERENCIA_OFICIAL_VIGENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Ano com alíquota de referência oficial",
+        mensagem=(
+            "o ano tem alíquota de referência oficial de CBS/IBS, que sempre prevalece; alíquota "
+            "informada não a substitui e nada foi gravado"
+        ),
+        proxima_acao=(
+            "não grave alíquota para este ano: a apuração usa a referência oficial (GET "
+            "/v1/tax/aliquotas/{ano}). Para comparar com outra alíquota, use POST /v1/tax/simular com "
+            "`aliquota_cbs` e `aliquota_ibs`"
+        ),
+    ),
+    CodigoErro.ALIQUOTA_INFORMADA_NAO_ENCONTRADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=404,
+        titulo="Alíquota informada não encontrada",
+        mensagem="o tenant não tem alíquota de IBS/CBS informada para o ano",
+        proxima_acao=(
+            "grave com PUT /v1/me/aliquotas-ibscbs/{ano} informando `aliquota_cbs`, `aliquota_ibs` "
+            "(frações de 0 a 1) e `fonte_ato`"
         ),
     ),
     CodigoErro.IDEMPOTENCIA_CONFLITO: Definicao(
