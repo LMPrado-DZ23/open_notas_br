@@ -394,7 +394,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `IDEMPOTENCIA_CONFLITO` | 409 | contrato v2 (`/v2`): a mesma referência já existe com corpo diferente; nada foi alterado |
 | `NUMERO_EM_USO` | 409 | contrato v2 (`/v2`): o número explícito (regularização/migração) já tem documento na série ou está numa faixa inutilizada |
 | `MODELO_SEM_MOTOR` | 501 | contrato v2 (`/v2`): este modelo ainda não é emitido pelo contrato v2 |
-| `REGRA_LEIAUTE` | 422 | contrato v2 (`/v2`): o pedido viola uma regra do leiaute que dá para conferir sem a autoridade |
+| `REGRA_LEIAUTE` | 422 | contrato v2 (`/v2`): o pedido viola uma regra do leiaute que dá para conferir sem a autoridade; também nas rotas v1 de NF-e/NFC-e, CT-e, CT-e OS e MDF-e (geração e emissão) quando o XSD do documento ou do modal recusa o XML montado, ou quando uma regra do MOC do modal rodoviário do MDF-e é violada — `detalhes[].regra` diz qual; nada é gravado nem transmitido e o número reservado não é consumido |
 | `TENTATIVA_ANTERIOR_NAO_FINAL` | 409 | contrato v2 (`/v2`): `substitui_referencia` só vale para documento rejeitado ou com erro de envio |
 | `TOTAL_DIVERGENTE` | 422 | contrato v2 (`/v2`): um total do pedido não é a soma exata dos itens |
 | `TRIBUTO_INCONSISTENTE` | 422 | contrato v2 (`/v2`): um valor de tributo não é base x alíquota arredondado pela ABNT NBR 5891 (empate para o par) |
@@ -625,7 +625,11 @@ por **homologação** (`ambiente: "homologacao"`).
   data e ambiente.
 - **Lista de municípios com `aderenteEmissorNacional = 1`** não verificada.
 - **Cota e contrato da API Serpro** não exercitados.
-- **MDF-e** tem rota de geração/assinatura (`POST /v1/transportes/mdfe`); **etiquetas de volume** prontas; **NFP-e** fora do escopo.
+- **MDF-e** tem rota de geração/assinatura (`POST /v1/transportes/mdfe`) e de emissão (`/mdfe/emitir`); **etiquetas de volume** prontas; **NFP-e** fora do escopo.
+- **Mudança não aditiva no MDF-e:** o pedido de `POST /v1/transportes/mdfe` e `/mdfe/emitir` passou a exigir
+  `modal_rodoviario` (veículo de tração com placa, tara, tipo de rodado e de carroceria e de 1 a 10 condutores;
+  opcionais: `antt`, `reboques`, `codigo_agendamento_porto`, `lacres`). Sem ele o MDF-e saía com `<rodo/>` vazio,
+  que o XSD oficial do modal e o autorizador recusam; pedido antigo agora recebe 422.
 
 ### Para emitir de verdade, você precisa de
 

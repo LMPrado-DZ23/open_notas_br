@@ -39,6 +39,18 @@ SUBMODELOS_SEM_AMBIENTE = {
     ("app/mdfe/schemas.py", "self.emitente"),
     ("app/mdfe/schemas.py", "m"),
     ("app/mdfe/schemas.py", "d"),
+    # Modal rodoviário do MDF-e: submodelos sem ambiente (o `tpAmb` é do `ide`, não do modal).
+    ("app/mdfe/schemas.py", "self.modal_rodoviario"),
+    ("app/mdfe/schemas.py", "self.veiculo_tracao"),
+    ("app/mdfe/schemas.py", "self.antt"),
+    ("app/mdfe/schemas.py", "self.proprietario"),
+    ("app/mdfe/schemas.py", "self.contrato"),
+    ("app/mdfe/schemas.py", "self.vale_pedagio"),
+    ("app/mdfe/schemas.py", "c"),
+    ("app/mdfe/schemas.py", "p"),
+    ("app/mdfe/schemas.py", "r"),
+    ("tests/test_mdfe_gerador.py", "ModalRodoviarioIn(**modal_minimo())"),
+    ("tests/test_mdfe_rodoviario.py", "ModalRodoviarioIn(**modal)"),
     ("tests/test_cteos_schemas.py", "tomador"),
     # A prova negativa deste arquivo: omitir o ambiente tem de falhar.
     ("tests/test_cte_ambiente_inventario.py", "CTeIn(**cte())"),

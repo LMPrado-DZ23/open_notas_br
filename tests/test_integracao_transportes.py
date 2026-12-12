@@ -6,7 +6,7 @@ documento, prova-se:
 - **geração**: pedido pela API → XML conferido campo a campo contra o pedido;
 - **validação XSD**: o XML que saiu validado no XSD oficial versionado (documento e modal rodoviário, que o
   leiaute valida à parte), carregado pelo próprio teste; um pedido que gera XML fora do leiaute é recusado
-  com 422 antes de gravar e sem consumir número;
+  com 422 `REGRA_LEIAUTE` antes de gravar e sem consumir número;
 - **assinatura**: verificação independente (`tests/verificacao_xmldsig.py`) com a chave pública do A1 de TESTE
   gerado aqui; um byte adulterado invalida;
 - **armazenamento** (CT-e e MDF-e): XML relido depois de descartar o pool, byte a byte igual à resposta, e o
@@ -79,10 +79,9 @@ PERFIS: dict[str, dict[str, Any]] = {
         "prefixo": "MDFe",
         "modelo": "58",
         "xsd": "mdfe-3.00/mdfe_v3.00.xsd",
-        # Sem conferência do modal: o gerador escreve `<rodo/>` vazio, que o mdfeModalRodoviario_v3.00.xsd
-        # recusa (`veicTracao` é obrigatório) e que nenhum ponto do código valida. Por isso a geração e a
-        # validação XSD do MDF-e **não** sobem na matriz; aqui só se prova o documento principal.
-        "modal": None,
+        # O pedido-base leva o modal mínimo do XSD (veículo de tração com um condutor); o pedido com todos os
+        # grupos do modal é provado em tests/test_mdfe_modal_rodoviario.py.
+        "modal": ("rodo", "mdfe-3.00/mdfeModalRodoviario_v3.00.xsd"),
     },
 }
 
@@ -357,6 +356,8 @@ class TestXsdEAssinatura:
         )
         assert resposta.status_code == 422, resposta.text
         assert resposta.headers["content-type"].startswith("application/problem+json")
+        assert resposta.json()["codigo"] == "REGRA_LEIAUTE"
+        assert resposta.json()["detalhes"][0]["regra"].startswith("XSD oficial")
         assert "xNome" in resposta.json()["detail"]
         sessao_db.expire_all()
         assert await sessao_db.scalar(select(func.count()).select_from(FiscalDocument)) == 0

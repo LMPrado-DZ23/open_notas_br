@@ -34,11 +34,12 @@ from app.api.v1.transportes import (
     _certificado_do_tenant,
     _identidade_documento,
     exigir_certificado_do_emitente,
+    recusa_de_leiaute,
 )
 from app.api.v1.transportes_transmissao import DocumentoEmitidoOut, _ambiente, _fluxo, _Perfil
 from app.core.ambiente import tp_amb
 from app.core.config import Settings, get_settings
-from app.cteos import MODELO, ErroCTeOS
+from app.cteos import MODELO, REGRA_XSD, ErroCTeOS
 from app.cteos import autorizacao as cteos_autorizacao
 from app.cteos.gerador import gerar_assinado
 from app.cteos.schemas import CTeOSIn
@@ -59,7 +60,9 @@ PERFIL_CTE_OS = _Perfil(
     modelo=str(MODELO),
     servico=ServicoSefaz.CTE_RECEPCAO_OS,
     rotulo="CT-e OS",
-    erros_de_geracao=(ErroCTeOS, ValueError),
+    erros_de_leiaute=(ErroCTeOS,),
+    regra_leiaute=REGRA_XSD,
+    erros_de_geracao=(ValueError,),
 )
 
 
@@ -80,7 +83,10 @@ class CTeOSTransmissaoIn(CTeOSIn):
     responses={
         200: {"content": {MEDIA_XML: {}}, "description": "XML do CT-e OS assinado e validado"},
         HTTP_422: {
-            "description": "Dados inválidos, certificado ausente ou XML recusado pelo schema"
+            "description": (
+                "Dados inválidos, certificado ausente ou CT-e OS fora do leiaute (`REGRA_LEIAUTE`: XSD do "
+                "documento ou do modal rodoviário)"
+            )
         },
     },
 )
@@ -98,8 +104,11 @@ async def gerar_cteos_assinado(
     ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
         xml = gerar_assinado(payload.para_dominio(ambiente=tp_amb(ambiente)), certificado)
-    except (ErroCTeOS, ValueError) as exc:
-        # Regra local ou schema recusou: é erro do pedido, e o número reservado volta com o rollback.
+    except ErroCTeOS as exc:
+        # XSD do documento ou do modal recusou: `REGRA_LEIAUTE`, e o número reservado volta com o rollback.
+        raise recusa_de_leiaute(exc, regra=REGRA_XSD) from exc
+    except ValueError as exc:
+        # Regra local recusou: é erro do pedido, e o número reservado volta com o rollback.
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
     sessao.add(

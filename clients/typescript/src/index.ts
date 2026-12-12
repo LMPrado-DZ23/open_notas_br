@@ -1043,7 +1043,13 @@ export class ClienteNotas {
     });
   }
 
-  /** `POST /v1/transportes/mdfe/emitir` — transmite o MDF-e (`MDFeTransmissaoIn`). */
+  /**
+   * `POST /v1/transportes/mdfe/emitir` — transmite o MDF-e (`MDFeTransmissaoIn`).
+   *
+   * Mudança não aditiva: o corpo exige `modal_rodoviario` (veículo de tração com placa, tara, tipo de rodado e
+   * de carroceria e de 1 a 10 condutores; opcionais `antt`, `reboques`, `codigo_agendamento_porto`, `lacres`).
+   * MDF-e fora do leiaute volta 422 `REGRA_LEIAUTE`, sem transmitir.
+   */
   emitirMdfe(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
     return this.pedir<DocumentoTransporte>("/v1/transportes/mdfe/emitir", {
       method: "POST",

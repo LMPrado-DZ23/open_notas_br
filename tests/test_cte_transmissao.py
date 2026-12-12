@@ -237,7 +237,7 @@ class TestFalhasDoCaminho:
     async def test_gerador_recusando_vira_422(
         self, cliente, tenant_pronto, endpoint_cte, transporte_falso, monkeypatch
     ) -> None:
-        """Dado que passa no Pydantic e explode no gerador é erro do cliente, não 500."""
+        """Dado que passa no Pydantic e o schema recusa é erro do cliente (`REGRA_LEIAUTE`), não 500."""
         from app.api.v1 import transportes_transmissao
         from app.cte import ErroCTe
 
@@ -252,7 +252,8 @@ class TestFalhasDoCaminho:
             headers=tenant_pronto["cabecalho"],
         )
         assert resposta.status_code == 422, resposta.text
-        assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert resposta.json()["codigo"] == "REGRA_LEIAUTE"
+        assert resposta.json()["detalhes"][0]["regra"].startswith("XSD oficial do CT-e 4.00")
 
     async def test_circuito_aberto_e_504(
         self, cliente, tenant_pronto, endpoint_cte, transporte_falso, monkeypatch
