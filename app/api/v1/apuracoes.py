@@ -39,6 +39,10 @@ HTTP_422 = 422
 router = APIRouter(tags=["apuracao"])
 
 
+def _valor(total: Decimal | None) -> str | None:
+    return None if total is None else str(Decimal(total).quantize(Decimal("0.01")))
+
+
 def _saida(apuracao) -> ApuracaoOut:
     return ApuracaoOut(
         id=apuracao.id,
@@ -46,11 +50,9 @@ def _saida(apuracao) -> ApuracaoOut:
         provedor=apuracao.provedor,
         status=apuracao.status,
         total_servicos=str(Decimal(apuracao.total_servicos).quantize(Decimal("0.01"))),
-        total_iss=str(Decimal(apuracao.total_iss).quantize(Decimal("0.01"))),
-        # Pendente: nulo, nunca "0.00" — zero seria lido como tributo apurado.
-        total_tributos=None
-        if apuracao.total_tributos is None
-        else str(Decimal(apuracao.total_tributos).quantize(Decimal("0.01"))),
+        # Pendente: nulo, nunca "0.00" — zero seria lido como valor apurado.
+        total_iss=_valor(apuracao.total_iss),
+        total_tributos=_valor(apuracao.total_tributos),
         quantidade_documentos=apuracao.quantidade_documentos,
         pendencias=service.pendencias_de(apuracao),
         guia_numero=apuracao.guia_numero,

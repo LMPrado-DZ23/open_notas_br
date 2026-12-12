@@ -58,7 +58,14 @@ class ApuracaoOut(BaseModel):
     provedor: ProvedorGuia
     status: StatusApuracao
     total_servicos: str
-    total_iss: str
+    total_iss: str | None = Field(
+        ...,
+        description=(
+            "Nulo quando `status` é `pending` e alguma fatura tem ISS indeterminado (desconto acima do valor "
+            "do serviço: base de ISS negativa, ver `pendencias`). Somar o ISS negativo dela reduziria o das "
+            "outras; nunca 0,00 no lugar."
+        ),
+    )
     total_tributos: str | None = Field(
         ...,
         description=(

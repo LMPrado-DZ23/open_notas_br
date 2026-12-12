@@ -265,7 +265,8 @@ async def gerar_guia(sessao: AsyncSession, apuracao: TaxAssessment) -> Guia:
             f"{len(pendencias)} fatura(s) sem tributo apurado; nenhuma guia sai de apuração pendente",
             pendencias,
         )
-    assert apuracao.total_tributos is not None  # CHECK do banco: total nulo só em `pending`
+    # CHECK do banco: total nulo só em `pending`.
+    assert apuracao.total_tributos is not None and apuracao.total_iss is not None
     dados = DadosApuracao(
         tenant_id=str(apuracao.tenant_id),
         competencia=apuracao.competencia,
