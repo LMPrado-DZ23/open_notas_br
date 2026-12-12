@@ -304,13 +304,24 @@ def _validar_mapeamento_escopo(celula: Celula) -> list[str]:
     return erros
 
 
+#: Provas de integração pela rota real com PostgreSQL real e transporte falso (nada sai da máquina): geração
+#: conferida campo a campo, XSD oficial carregado pelo teste, assinatura verificada sem `signxml` contra o
+#: certificado de TESTE e armazenamento relido depois de descartar o pool, com isolamento entre tenants.
+_EVIDENCIA_INTEGRACAO_NFSE = "tests/test_integracao_nfse_nacional.py"
+_EVIDENCIA_INTEGRACAO_NFE = "tests/test_integracao_nfe_nfce.py"
+_EVIDENCIA_INTEGRACAO_TRANSPORTES = "tests/test_integracao_transportes.py"
+
 _CELULAS_NFSE_NACIONAL = (
     _c(
         "NFS-e nacional",
         "geração",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_fase3_emissao.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_INTEGRACAO_NFSE,
+        nota=(
+            "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e "
+            "configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura"
+        ),
     ),
     _c(
         "NFS-e nacional",
@@ -410,16 +421,23 @@ _CELULAS_NFSE_NACIONAL = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
-        evidencia="tests/test_nfe_danfe.py",
-        nota="GET /v1/nfe/{chave}/danfe: só documento com protocolo, procNFe validado no XSD antes de virar "
-        "papel, PDF real e no-store; nota não autorizada recusa",
+        evidencia=_EVIDENCIA_INTEGRACAO_NFSE,
+        nota=(
+            "GET /v1/emissoes/{id}/danfse desenha o PDF do XML gravado (texto do PDF com chave, prestador, "
+            "descrição e valor do pedido; outro tenant recebe 404); fidelidade campo a campo contra o gerador "
+            "oficial da Receita em tests/test_danfse_oraculo_oficial.py. A evidência antiga citava o DANFE da NF-e"
+        ),
     ),
     _c(
         "NFS-e nacional",
         "armazenamento",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_fase3_emissao.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_INTEGRACAO_NFSE,
+        nota=(
+            "DPS gravada byte a byte igual à que saiu, relida depois de descartar o pool; XML autorizado de "
+            "GET /v1/emissoes/{id} igual ao gravado; outro tenant recebe 404"
+        ),
     ),
     _c(
         "NFS-e nacional",
@@ -604,28 +622,36 @@ _CELULAS_NFE = (
         "NF-e (55)",
         "geração",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_nfe_reforma.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_INTEGRACAO_NFE,
         nota=(
-            "inclui os grupos IBS/CBS da reforma quando o item traz CST/cClassTrib: o XML assinado passa no "
-            "nfe_v4.00.xsd oficial (teste). Sem esses codigos o grupo nao e gerado, e o motor nao os escolhe. "
-            "Eventos RTC do emitente (112110-112150) tambem gerados e validados: tests/test_nfe_eventos_rtc.py"
+            "POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, "
+            "itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; "
+            "eventos RTC (112110-112150) em tests/test_nfe_eventos_rtc.py"
         ),
     ),
     _c(
         "NF-e (55)",
         "validação XSD",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_nfe_pedido.py",
-        nota="XSD 4.00 versionado, validado no teste",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_INTEGRACAO_NFE,
+        nota=(
+            "XML da rota e envelope enviado validados no nfe_v4.00.xsd/enviNFe_v4.00.xsd oficiais carregados pelo "
+            "teste; XML fora do leiaute recusado com REGRA_LEIAUTE, sem envio, sem gravar e sem consumir número "
+            "(tests/test_nfe_rotas_v1_leiaute.py)"
+        ),
     ),
     _c(
         "NF-e (55)",
         "assinatura",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_nfe_pedido.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_INTEGRACAO_NFE,
+        nota=(
+            "DigestValue e SignatureValue recalculados sem signxml com a chave pública do A1 de teste do tenant, "
+            "no XML da rota e no gravado; um byte adulterado ou outro certificado invalida"
+        ),
     ),
     _c(
         "NF-e (55)",
@@ -761,8 +787,13 @@ _CELULAS_NFE = (
         "NF-e (55)",
         "armazenamento",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_fase3_emissao.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_INTEGRACAO_NFE,
+        nota=(
+            "POST /v1/nfe/emitir com transporte falso: NF-e gravada canonicamente igual à que saiu no envelope e "
+            "procNFe igual ao devolvido, relidos depois de descartar o pool; outro tenant não lista nem alcança "
+            "(404). A evidência antiga citava o teste da NFS-e"
+        ),
     ),
     _c(
         "NF-e (55)",
@@ -770,9 +801,10 @@ _CELULAS_NFE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
-        evidencia="tests/test_nfe_emissao_servico.py",
-        nota="reserva atômica chamada por servico.emitir(); a sequência avança 1, 2 e o número é consumido "
-        "mesmo quando o envio fica sem confirmação",
+        evidencia="tests/test_nfe_emitir_rota.py",
+        nota="reserva atômica por tenant+série+modelo chamada pela rota; dois clientes simultâneos em "
+        "POST /v1/nfe/emitir recebem 1 e 2; sequência e número consumido sem confirmação em "
+        "tests/test_nfe_emissao_servico.py",
     ),
 )
 
@@ -781,24 +813,35 @@ _CELULAS_NFCE = (
         "NFC-e (65)",
         "geração",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
-        evidencia="tests/test_nfe_pedido.py",
-        nota="núcleo local e POST /v1/nfce/gerar montam/assinam mod=65, persistem o XML e geram QR Code v3; sem transmissão",
+        evidencia=_EVIDENCIA_INTEGRACAO_NFE,
+        nota=(
+            "POST /v1/nfce/gerar: mod=65 conferido campo a campo contra o pedido, número reservado na chave, "
+            "QR Code v3 (?p=chave|3|tpAmb) e urlChave; sem transmissão"
+        ),
     ),
     _c(
         "NFC-e (65)",
         "validação XSD",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_nfce_gerador.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_INTEGRACAO_NFE,
+        nota=(
+            "XML da rota validado no nfe_v4.00.xsd oficial carregado pelo teste; XML fora do leiaute recusado "
+            "com REGRA_LEIAUTE, sem gravar e sem consumir número (tests/test_nfe_rotas_v1_leiaute.py)"
+        ),
     ),
     _c(
         "NFC-e (65)",
         "assinatura",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_nfce_gerador.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_INTEGRACAO_NFE,
+        nota=(
+            "DigestValue e SignatureValue recalculados sem signxml com a chave pública do A1 de teste do tenant; "
+            "um byte adulterado ou outro certificado invalida"
+        ),
     ),
     _c(
         "NFC-e (65)",
@@ -924,19 +967,43 @@ _CELULAS_NFCE = (
         "NFC-e (65)",
         "armazenamento",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_nfe_pedido.py",
-        nota="XML assinado persistido em FiscalDocument sem protocolo, pois a rota é local-only",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_INTEGRACAO_NFE,
+        nota=(
+            "XML assinado gravado sem protocolo (rota local), relido depois de descartar o pool byte a byte igual "
+            "à resposta; outro tenant recebe 404 na rota que lê o documento pela chave"
+        ),
     ),
     _c(
         "NFC-e (65)",
         "numeração",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
-        evidencia="tests/test_nfe_pedido.py",
-        nota="reserva por tenant + série + modelo, com chamadas sequenciais sem chave repetida",
+        evidencia=_EVIDENCIA_INTEGRACAO_NFE,
+        nota=(
+            "reserva por tenant + série + modelo; cinco POST /v1/nfce/gerar simultâneos, cada um com app, cliente "
+            "e sessão próprios, recebem 1 a 5 sem repetir nem pular, e o contador termina em 6"
+        ),
     ),
+)
+
+_NOTA_GERACAO_TRANSPORTE = "{rota}: XML conferido campo a campo contra o pedido, número reservado na chave; sem transmissão"
+_NOTA_XSD_TRANSPORTE = (
+    "XML da rota validado em {xsd} e o modal em {modal}, carregados pelo teste; XML fora do leiaute recusado "
+    "com 422 sem gravar e sem consumir número"
+)
+_NOTA_ASSINATURA_TRANSPORTE = (
+    "DigestValue e SignatureValue recalculados sem signxml com a chave pública do A1 de teste do tenant; "
+    "um byte adulterado ou outro certificado invalida"
+)
+_NOTA_ARMAZENAMENTO_TRANSPORTE = (
+    "XML assinado gravado sem protocolo (rota local), relido depois de descartar o pool byte a byte igual à "
+    "resposta; a rota de evento acha o documento do tenant e devolve 404 a outro tenant, sem transmitir"
+)
+_NOTA_NUMERACAO_TRANSPORTE = (
+    "reserva atômica por tenant+série+modelo; cinco requisições simultâneas, cada uma com app, cliente e sessão "
+    "próprios, recebem 1 a 5 sem repetir nem pular; chave composta quando a identidade é omitida"
 )
 
 _CELULAS_CTE = (
@@ -944,22 +1011,25 @@ _CELULAS_CTE = (
         "CT-e (57)",
         "geração",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_transporte_rotas.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_INTEGRACAO_TRANSPORTES,
+        nota=_NOTA_GERACAO_TRANSPORTE.format(rota="POST /v1/transportes/cte"),
     ),
     _c(
         "CT-e (57)",
         "validação XSD",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_transporte_rotas.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_INTEGRACAO_TRANSPORTES,
+        nota=_NOTA_XSD_TRANSPORTE.format(xsd="cte_v4.00.xsd", modal="cteModalRodoviario_v4.00.xsd"),
     ),
     _c(
         "CT-e (57)",
         "assinatura",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_transporte_rotas.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_INTEGRACAO_TRANSPORTES,
+        nota=_NOTA_ASSINATURA_TRANSPORTE,
     ),
     _c(
         "CT-e (57)",
@@ -1061,9 +1131,9 @@ _CELULAS_CTE = (
         "CT-e (57)",
         "armazenamento",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_transporte_emissao_rota.py",
-        nota="XML assinado da rota local persistido sem protocolo, pois não há transmissão",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_INTEGRACAO_TRANSPORTES,
+        nota=_NOTA_ARMAZENAMENTO_TRANSPORTE,
     ),
     _c(
         "CT-e (57)",
@@ -1071,8 +1141,9 @@ _CELULAS_CTE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
-        evidencia="tests/test_transporte_emissao_rota.py",
-        nota="reserva atômica por tenant+série+modelo; chave é composta quando identidade é omitida",
+        evidencia=_EVIDENCIA_INTEGRACAO_TRANSPORTES,
+        nota=_NOTA_NUMERACAO_TRANSPORTE
+        + ". A evidência antiga (tests/test_transporte_emissao_rota.py) só tinha reserva sequencial",
     ),
 )
 
@@ -1084,8 +1155,10 @@ _CELULAS_MDFE = (
         Validacao.TESTED_LOCAL,
         evidencia="tests/test_mdfe_qrcode.py",
         nota=(
-            "modal rodoviário; infMDFeSupl/qrCodMDFe (F114) com a URL de QR Code da página oficial da SVRS, "
-            "validado no XSD; chave de contingência recusada (o sign do QR Code não é gerado)"
+            "infMDFeSupl/qrCodMDFe (F114) com a URL da página oficial da SVRS; chave de contingência recusada. "
+            "Não sobe: o modal sai como <rodo/> vazio, que o mdfeModalRodoviario_v3.00.xsd recusa (veicTracao "
+            "obrigatório) — o pedido não tem veículo. Campos do documento principal conferidos pela rota em "
+            "tests/test_integracao_transportes.py"
         ),
     ),
     _c(
@@ -1094,13 +1167,19 @@ _CELULAS_MDFE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_LOCAL,
         evidencia="tests/test_transporte_rotas.py",
+        nota=(
+            "valida só o mdfe_v3.00.xsd (documento principal, provado pela rota em "
+            "tests/test_integracao_transportes.py); o mdfeModalRodoviario_v3.00.xsd nunca é aplicado e recusa o "
+            "<rodo/> vazio gerado. Não sobe enquanto o modal não for gerado e validado"
+        ),
     ),
     _c(
         "MDF-e (58)",
         "assinatura",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_transporte_rotas.py",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_INTEGRACAO_TRANSPORTES,
+        nota=_NOTA_ASSINATURA_TRANSPORTE,
     ),
     _c(
         "MDF-e (58)",
@@ -1215,9 +1294,9 @@ _CELULAS_MDFE = (
         "MDF-e (58)",
         "armazenamento",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia="tests/test_transporte_emissao_rota.py",
-        nota="XML assinado da rota local persistido sem protocolo, pois não há transmissão",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_INTEGRACAO_TRANSPORTES,
+        nota=_NOTA_ARMAZENAMENTO_TRANSPORTE,
     ),
     _c(
         "MDF-e (58)",
@@ -1225,8 +1304,9 @@ _CELULAS_MDFE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
-        evidencia="tests/test_transporte_emissao_rota.py",
-        nota="reserva atômica por tenant+série+modelo; chave é composta quando identidade é omitida",
+        evidencia=_EVIDENCIA_INTEGRACAO_TRANSPORTES,
+        nota=_NOTA_NUMERACAO_TRANSPORTE
+        + ". A evidência antiga (tests/test_transporte_emissao_rota.py) só tinha reserva sequencial",
     ),
 )
 
@@ -1234,25 +1314,26 @@ _CELULAS_MDFE = (
 _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] = {
     "geração": (
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
-        "tests/test_cteos_gerador.py",
-        "tpServ 6, 7 e 8 no modal rodoviário; infCTeSupl/qrCodCTe (H128) com URL da página oficial da SVRS; "
+        _EVIDENCIA_INTEGRACAO_TRANSPORTES,
+        _NOTA_GERACAO_TRANSPORTE.format(rota="POST /v1/transportes/cte-os")
+        + "; tpServ 6, 7 e 8 no modal rodoviário e infCTeSupl/qrCodCTe (H128) em tests/test_cteos_gerador.py; "
         "sem complementar, substituição, GTV-e e IBS/CBS",
     ),
     "validação XSD": (
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
-        "tests/test_cteos_schemas.py",
-        "cteOS_v4.00.xsd e cteModalRodoviarioOS_v4.00.xsd (o modal é validado à parte)",
+        _EVIDENCIA_INTEGRACAO_TRANSPORTES,
+        _NOTA_XSD_TRANSPORTE.format(xsd="cteOS_v4.00.xsd", modal="cteModalRodoviarioOS_v4.00.xsd"),
     ),
     "assinatura": (
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
-        "tests/test_cteos_gerador.py",
-        "",
+        _EVIDENCIA_INTEGRACAO_TRANSPORTES,
+        _NOTA_ASSINATURA_TRANSPORTE,
     ),
     "transmissão": (
         Implementacao.IMPLEMENTED,
@@ -1275,7 +1356,8 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         Validacao.TESTED_LOCAL,
         Dependencia.NONE,
         "tests/test_cteos_rotas.py",
-        "",
+        "XML assinado gravado; sem rota que leia o CT-e OS gravado por chave e tenant (não há consulta nem "
+        "evento do modelo 67), o isolamento entre tenants não é exercitável pela aplicação",
     ),
     "numeração": (
         Implementacao.IMPLEMENTED,
