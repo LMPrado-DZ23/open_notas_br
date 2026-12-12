@@ -1365,13 +1365,61 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "tests/test_cteos_autorizacao.py",
         "retCTeOS sintético autorizado e rejeitado; cteOSProc validado em procCTeOS_v4.00.xsd; sem SEFAZ real",
     ),
+    "consulta por chave/situação": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_cteos_consulta.py",
+        "GET /v1/transportes/consulta?documento=cteos: consSitCTe 4.00 validado no XSD em produção e no "
+        "teste, para o endpoint de modelo 67 da tabela; retConsSitCTe sintético validado no XSD; CT-e OS "
+        "SEM_CONF reconciliado vira autorizado com cteOSProc validado em procCTeOS_v4.00.xsd; sem "
+        "degradar autorizado, recusa protocolo de outra chave; 404 para outro tenant e para o CT-e 57 de "
+        "mesma chave; transporte falso, sem SEFAZ real",
+    ),
+    "cancelamento": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_cteos_eventos.py",
+        "POST /v1/transportes/cte-os/{chave}/cancelar: evento 110111 (MOC 4.00 §3.7.1, modelos 57 e 67) "
+        "validado em eventoCTe e evCancCTe 4.00, nSeqEvento 1 (§6.2.1 O01), 135/134/136 gravam o "
+        "procEventoCTe validado no XSD, 631 aceita sem prova (§5 N16); repetido não retransmite; vedado com "
+        "CC-e registrada (O14) sem chamar o autorizador; queda é 504 retentável com tentativa pendente; "
+        "outro tenant 404; retEventoCTe sintético validado no XSD; sem SEFAZ real",
+    ),
+    "carta de correção": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_cteos_eventos.py",
+        "POST /v1/transportes/cte-os/{chave}/carta-correcao: evento 110110 validado em eventoCTe e "
+        "evCCeCTe 4.00 (xCondUso do XSD), nSeqEvento de 1 a 20 (§6.4.1 O01) sem consumir sequência na "
+        "rejeição; igual à última registrada não retransmite; pendente repetida sai na mesma sequência; 631 "
+        "sem pendente nossa é 409 EVENTO_SEQUENCIA_EM_USO; fora do XSD é 422 REGRA_LEIAUTE sem gravar nem "
+        "transmitir; CT-e OS cancelado recusado sem chamar o autorizador (218); sem SEFAZ real",
+    ),
+    "representação (PDF)": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        "tests/test_golden_representacoes.py",
+        "DACTE OS (formato dacte_os de POST /v1/representacoes): golden conferido contra o Anexo II do MOC "
+        "4.00, item 4 (correlação XML do CT-e OS x DACTE OS: emitente, modal, tipo do CT-e e do serviço, "
+        "CFOP, início/percurso/término, tomador, serviço e quantidade, componentes, ICMS, observações, "
+        "seguro, modal rodoviário com TAF, veículo e proprietário, uso livre), chave em 11 blocos, "
+        "protocolo com data, folhas numeradas, QR Code do qrCodCTe e marca de homologação; ponta a ponta a "
+        "partir do cteOSProc guardado em tests/test_cteos_armazenamento.py; fora: medidas exatas dos "
+        "quadros (o anexo só tem figura)",
+    ),
     "armazenamento": (
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
-        "tests/test_cteos_rotas.py",
-        "XML assinado gravado; sem rota que leia o CT-e OS gravado por chave e tenant (não há consulta nem "
-        "evento do modelo 67), o isolamento entre tenants não é exercitável pela aplicação",
+        "tests/test_cteos_armazenamento.py",
+        "GET /v1/transportes/cte-os/{chave}/xml devolve o guardado byte a byte (relido depois de descartar "
+        "o pool): cteOSProc validado no XSD quando autorizado, o CT-e OS assinado quando não; GET "
+        "/v1/transportes/cte-os/{chave} dá a situação e os eventos; 404 para outro tenant e para o CT-e 57 "
+        "de mesma chave",
     ),
     "numeração": (
         Implementacao.IMPLEMENTED,

@@ -1181,6 +1181,38 @@
     ],
     "resposta": "#/components/schemas/TransporteConsultaOut"
   },
+  "GET /v1/transportes/cte-os/{chave}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/CTeOSGravadoOut"
+  },
+  "GET /v1/transportes/cte-os/{chave}/xml": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
   "GET /v1/transportes/mdfe/distribuicao/controle": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -2089,6 +2121,42 @@
       ]
     ],
     "resposta": "#/components/schemas/DocumentoEmitidoOut"
+  },
+  "POST /v1/transportes/cte-os/{chave}/cancelar": {
+    "corpo_obrigatorio": [
+      "justificativa"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoCTeOSOut"
+  },
+  "POST /v1/transportes/cte-os/{chave}/carta-correcao": {
+    "corpo_obrigatorio": [
+      "correcoes"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoCTeOSOut"
   },
   "POST /v1/transportes/cte/emitir": {
     "corpo_obrigatorio": [

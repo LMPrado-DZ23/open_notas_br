@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **204 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 75/193 células concluídas** (38.86%); 11 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 80/189 células concluídas** (42.33%); 15 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -15,20 +15,20 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| implementacao | `IMPLEMENTED` | 81 |
+| implementacao | `IMPLEMENTED` | 85 |
 | implementacao | `IN_PROGRESS` | 4 |
-| implementacao | `NOT_APPLICABLE` | 11 |
-| implementacao | `NOT_STARTED` | 108 |
+| implementacao | `NOT_APPLICABLE` | 15 |
+| implementacao | `NOT_STARTED` | 100 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 119 |
-| validacao | `TESTED_INTEGRATION` | 69 |
-| validacao | `TESTED_LOCAL` | 10 |
+| validacao | `NONE` | 115 |
+| validacao | `TESTED_INTEGRATION` | 74 |
+| validacao | `TESTED_LOCAL` | 9 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 5 |
 | dependencia | `CERTIFICADO_A1` | 5 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
-| dependencia | `CREDENCIAMENTO` | 28 |
+| dependencia | `CREDENCIAMENTO` | 31 |
 | dependencia | `CSC` | 1 |
-| dependencia | `NONE` | 151 |
+| dependencia | `NONE` | 148 |
 
 ## 2. Células
 
@@ -154,17 +154,17 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_transportes.py`](../tests/test_integracao_transportes.py) | DigestValue e SignatureValue recalculados sem signxml com a chave pública do A1 de teste do tenant; um byte adulterado ou outro certificado invalida |
 | transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cteos_transmissao.py`](../tests/test_cteos_transmissao.py) | CTeRecepcaoOSV4 com área de dados em GZip + Base64 (MOC 4.00 §3.4.1), transporte falso; endpoints da página oficial da SVRS em MG, MS, MT, PR, SP e RS e do catálogo de terceiro (ACBr) nas demais UFs; namespace do WSDL não lido (exige certificado de cliente) |
 | autorização síncrona | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cteos_autorizacao.py`](../tests/test_cteos_autorizacao.py) | retCTeOS sintético autorizado e rejeitado; cteOSProc validado em procCTeOS_v4.00.xsd; sem SEFAZ real |
-| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_cteos_nao_aplicavel.py`](../tests/test_cteos_nao_aplicavel.py) | MOC CT-e 4.00, Visão Geral, p. 7 (histórico 4.00a: 'Eliminação do Serviço de Autorização Assíncrono') e §3.3 (processamento síncrono); vale para o CT-e OS (item 1: 'CTe / CTe OS'), cuja recepção é o CTeRecepcaoOSV4 síncrono (§4.3) |
+| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_cteos_nao_aplicavel.py`](../tests/test_cteos_nao_aplicavel.py) | MOC CT-e 4.00, Visão Geral, p. 7 (histórico 4.00a: 'Eliminação do Serviço de Autorização Assíncrono') e §3.3 (processamento síncrono); vale para o CT-e OS (item 1: 'CTe / CTe OS'), cuja recepção é o CTeRecepcaoOSV4 síncrono (§4.3); sem lote não há recibo, e o PL 4.00 (NT 2026.001 v1.01) não tem consReciCTe nem retConsReciCTe |
+| consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cteos_consulta.py`](../tests/test_cteos_consulta.py) | GET /v1/transportes/consulta?documento=cteos: consSitCTe 4.00 validado no XSD em produção e no teste, para o endpoint de modelo 67 da tabela; retConsSitCTe sintético validado no XSD; CT-e OS SEM_CONF reconciliado vira autorizado com cteOSProc validado em procCTeOS_v4.00.xsd; sem degradar autorizado, recusa protocolo de outra chave; 404 para outro tenant e para o CT-e 57 de mesma chave; transporte falso, sem SEFAZ real |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cteos_eventos.py`](../tests/test_cteos_eventos.py) | POST /v1/transportes/cte-os/{chave}/cancelar: evento 110111 (MOC 4.00 §3.7.1, modelos 57 e 67) validado em eventoCTe e evCancCTe 4.00, nSeqEvento 1 (§6.2.1 O01), 135/134/136 gravam o procEventoCTe validado no XSD, 631 aceita sem prova (§5 N16); repetido não retransmite; vedado com CC-e registrada (O14) sem chamar o autorizador; queda é 504 retentável com tentativa pendente; outro tenant 404; retEventoCTe sintético validado no XSD; sem SEFAZ real |
+| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_cteos_eventos.py`](../tests/test_cteos_eventos.py) | POST /v1/transportes/cte-os/{chave}/carta-correcao: evento 110110 validado em eventoCTe e evCCeCTe 4.00 (xCondUso do XSD), nSeqEvento de 1 a 20 (§6.4.1 O01) sem consumir sequência na rejeição; igual à última registrada não retransmite; pendente repetida sai na mesma sequência; 631 sem pendente nossa é 409 EVENTO_SEQUENCIA_EM_USO; fora do XSD é 422 REGRA_LEIAUTE sem gravar nem transmitir; CT-e OS cancelado recusado sem chamar o autorizador (218); sem SEFAZ real |
+| inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_cteos_nao_aplicavel.py`](../tests/test_cteos_nao_aplicavel.py) | MOC CT-e 4.00, Visão Geral, p. 7 (histórico 4.00a: 'Eliminação do serviço de Inutilização') e NT CT-e 2023.001 v1.03 §2 ('O Webservice de Inutilização deixa de existir', para CTe, CTeOS e GTVe); o PL 4.00 (NT 2026.001 v1.01) não tem inutCTe |
+| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_cteos_nao_aplicavel.py`](../tests/test_cteos_nao_aplicavel.py) | MOC CT-e 4.00, Visão Geral, §3.7.1 (relação dos tipos de evento): para o modelo 67 só 110110, 110111, 110170, 240130, 240131, 240140, 240170, 610110 e 610111; o tomador tem a prestação em desacordo (610110), e manifestação do destinatário não existe no CT-e OS |
 | distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
 | contingência | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_cteos_rotas.py`](../tests/test_cteos_rotas.py) | XML assinado gravado; sem rota que leia o CT-e OS gravado por chave e tenant (não há consulta nem evento do modelo 67), o isolamento entre tenants não é exercitável pela aplicação |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_golden_representacoes.py`](../tests/test_golden_representacoes.py) | DACTE OS (formato dacte_os de POST /v1/representacoes): golden conferido contra o Anexo II do MOC 4.00, item 4 (correlação XML do CT-e OS x DACTE OS: emitente, modal, tipo do CT-e e do serviço, CFOP, início/percurso/término, tomador, serviço e quantidade, componentes, ICMS, observações, seguro, modal rodoviário com TAF, veículo e proprietário, uso livre), chave em 11 blocos, protocolo com data, folhas numeradas, QR Code do qrCodCTe e marca de homologação; ponta a ponta a partir do cteOSProc guardado em tests/test_cteos_armazenamento.py; fora: medidas exatas dos quadros (o anexo só tem figura) |
+| armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_cteos_armazenamento.py`](../tests/test_cteos_armazenamento.py) | GET /v1/transportes/cte-os/{chave}/xml devolve o guardado byte a byte (relido depois de descartar o pool): cteOSProc validado no XSD quando autorizado, o CT-e OS assinado quando não; GET /v1/transportes/cte-os/{chave} dá a situação e os eventos; 404 para outro tenant e para o CT-e 57 de mesma chave |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_cteos_rotas.py`](../tests/test_cteos_rotas.py) | reserva por tenant, série e modelo 67, separada do CT-e 57; sem duplicidade sob 5 requisições simultâneas |
 
 ### MDF-e (58)

@@ -25,13 +25,20 @@ from pathlib import Path
 
 import pytest
 from pypdf import PdfReader
-
 from scripts import matriz
 
 RAIZ = Path(__file__).resolve().parent.parent
-MOC = RAIZ / "sources/oficiais/insumos-2026-12-03/cte/manuais/CTe-MOC-CT-e-Viso-Geral-Verso-4.0-fevereiro-2023.pdf"
-NT_2023_001 = RAIZ / "sources/oficiais/insumos-2026-12-06/cte/notas-tecnicas/CT-e-NT-2023.001-v1.03.pdf"
-PL_400 = RAIZ / "sources/oficiais/insumos-2026-12-06/cte/esquemas/PL_CTe_400_NT2026.001_v1.01_corrigido.zip"
+MOC = (
+    RAIZ
+    / "sources/oficiais/insumos-2026-12-03/cte/manuais/CTe-MOC-CT-e-Viso-Geral-Verso-4.0-fevereiro-2023.pdf"
+)
+NT_2023_001 = (
+    RAIZ / "sources/oficiais/insumos-2026-12-06/cte/notas-tecnicas/CT-e-NT-2023.001-v1.03.pdf"
+)
+PL_400 = (
+    RAIZ
+    / "sources/oficiais/insumos-2026-12-06/cte/esquemas/PL_CTe_400_NT2026.001_v1.01_corrigido.zip"
+)
 SCHEMAS = RAIZ / "src/notasbr/schemas/cte-4.00"
 EVIDENCIA = "tests/test_cteos_nao_aplicavel.py"
 
@@ -48,7 +55,9 @@ def _sha256_do_manifesto(arquivo: Path) -> str:
     """SHA-256 registrado em `sources/manifest.yaml` para o arquivo (a primeira entrada que o cita)."""
     relativo = arquivo.relative_to(RAIZ).as_posix()
     texto = (RAIZ / "sources/manifest.yaml").read_text(encoding="utf-8")
-    achado = re.search(rf"arquivo: {re.escape(relativo)}\n(?:\s+\w+: .*\n)*?\s+sha256: (\w+)", texto)
+    achado = re.search(
+        rf"arquivo: {re.escape(relativo)}\n(?:\s+\w+: .*\n)*?\s+sha256: (\w+)", texto
+    )
     assert achado is not None, f"{relativo} não está no manifesto de fontes"
     return achado.group(1)
 
@@ -59,7 +68,9 @@ def _paginas(arquivo: Path) -> tuple[str, ...]:
     return tuple(" ".join((p.extract_text() or "").split()) for p in PdfReader(arquivo).pages)
 
 
-@pytest.mark.parametrize("arquivo", [MOC, NT_2023_001, PL_400], ids=["moc", "nt-2023-001", "pl-400"])
+@pytest.mark.parametrize(
+    "arquivo", [MOC, NT_2023_001, PL_400], ids=["moc", "nt-2023-001", "pl-400"]
+)
 def test_bytes_oficiais_sao_os_do_manifesto(arquivo: Path) -> None:
     assert hashlib.sha256(arquivo.read_bytes()).hexdigest() == _sha256_do_manifesto(arquivo)
 
