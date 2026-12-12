@@ -188,6 +188,10 @@ ROTAS_COM_METODO = {
         "consultarTransporte",
         "/v1/transportes/consulta",
     ),
+    "/v1/me/aliquotas-ibscbs/{ano}": (
+        "definirAliquotaIbsCbs",
+        "/v1/me/aliquotas-ibscbs/${encodeURIComponent(ano)}",
+    ),
     "/v1/transportes/cte": ("gerarCte", "/v1/transportes/cte"),
     "/v1/transportes/mdfe": ("gerarMdfe", "/v1/transportes/mdfe"),
 }

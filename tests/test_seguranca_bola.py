@@ -225,6 +225,7 @@ class TestAtaque:
             ("apuracao", lambda i: f"/v1/apuracoes/{i}"),
             ("lote", lambda i: f"/v1/lotes/{i}"),
             ("laudo", lambda i: f"/v1/tax/audit/{i}"),
+            ("aliquota_ano", lambda i: f"/v1/me/aliquotas-ibscbs/{i}"),
             ("nfce", lambda i: f"/v1/nfce/{i}/regularizacao"),
             ("nfce", lambda i: f"/v1/nfce/{i}/cancelamento"),
             ("nfce", lambda i: f"/v1/nfce/{i}/recibo"),

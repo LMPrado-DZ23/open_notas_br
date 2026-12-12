@@ -356,6 +356,27 @@ export interface ConfigFiscal {
   simples_nacional?: boolean;
 }
 
+/** Alíquotas de IBS/CBS que o contribuinte informa para um ano sem referência oficial (frações 0..1). */
+export interface AliquotaIbsCbsIn {
+  aliquota_cbs: string | number;
+  aliquota_ibs: string | number;
+  /** Ato ou norma que sustenta as alíquotas. Obrigatório. */
+  fonte_ato: string;
+}
+
+export interface AliquotaIbsCbs {
+  ano: number;
+  aliquota_cbs: string;
+  aliquota_ibs: string;
+  fonte_ato: string;
+  /** Prefixo da API key que gravou por último. */
+  informado_por: string;
+  /** O ano ganhou referência oficial depois da gravação: a apuração usa a oficial. */
+  ignorada_pela_referencia_oficial: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Certificado {
   id: string;
   apelido?: string | null;
@@ -631,6 +652,30 @@ export class ClienteNotas {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(config),
+    });
+  }
+
+  /**
+   * `PUT /v1/me/aliquotas-ibscbs/{ano}` — idempotente. Ano com referência oficial devolve 409
+   * `ALIQUOTA_REFERENCIA_OFICIAL_VIGENTE`. Apuração já consolidada só muda ao reconsolidar.
+   */
+  definirAliquotaIbsCbs(ano: number, dados: AliquotaIbsCbsIn): Promise<AliquotaIbsCbs> {
+    return this.pedir<AliquotaIbsCbs>(`/v1/me/aliquotas-ibscbs/${encodeURIComponent(ano)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(dados),
+    });
+  }
+
+  /** `GET /v1/me/aliquotas-ibscbs/{ano}` — 404 `ALIQUOTA_INFORMADA_NAO_ENCONTRADA` sem registro. */
+  aliquotaIbsCbs(ano: number): Promise<AliquotaIbsCbs> {
+    return this.pedir<AliquotaIbsCbs>(`/v1/me/aliquotas-ibscbs/${encodeURIComponent(ano)}`);
+  }
+
+  /** `DELETE /v1/me/aliquotas-ibscbs/{ano}` */
+  removerAliquotaIbsCbs(ano: number): Promise<void> {
+    return this.pedir<void>(`/v1/me/aliquotas-ibscbs/${encodeURIComponent(ano)}`, {
+      method: "DELETE",
     });
   }
 

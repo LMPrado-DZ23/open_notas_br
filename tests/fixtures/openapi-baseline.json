@@ -26,6 +26,22 @@
     ],
     "resposta": "object"
   },
+  "DELETE /v1/me/aliquotas-ibscbs/{ano}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ano",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
   "DELETE /v1/me/certificados/{certificado_id}": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -472,6 +488,22 @@
     ],
     "resposta": "#/components/schemas/TenantOut"
   },
+  "GET /v1/me/aliquotas-ibscbs/{ano}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ano",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/AliquotaIbsCbsOut"
+  },
   "GET /v1/me/certificados": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -678,6 +710,11 @@
         false
       ],
       [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
         "chave",
         "path",
         true
@@ -818,6 +855,11 @@
       [
         "X-API-Key",
         "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
         false
       ],
       [
@@ -1138,6 +1180,74 @@
       ]
     ],
     "resposta": "#/components/schemas/TransporteConsultaOut"
+  },
+  "GET /v1/transportes/mdfe/distribuicao/controle": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ControlesMDFeOut"
+  },
+  "GET /v1/transportes/mdfe/distribuicao/recebidos": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
+        "cnpj",
+        "query",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/RecebidosMDFeOut"
+  },
+  "GET /v1/transportes/mdfe/nao-encerrados": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
+        "cnpj",
+        "query",
+        false
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/NaoEncerradosOut"
   },
   "GET /v1/transportes/status": {
     "corpo_obrigatorio": [],
@@ -1732,6 +1842,11 @@
         false
       ],
       [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
         "recibo",
         "path",
         true
@@ -2056,6 +2171,19 @@
     ],
     "resposta": ""
   },
+  "POST /v1/transportes/mdfe/distribuicao/consultar": {
+    "corpo_obrigatorio": [
+      "uf"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsultaDistribuicaoOut"
+  },
   "POST /v1/transportes/mdfe/emitir": {
     "corpo_obrigatorio": [
       "chave",
@@ -2216,6 +2344,26 @@
       ]
     ],
     "resposta": "object"
+  },
+  "PUT /v1/me/aliquotas-ibscbs/{ano}": {
+    "corpo_obrigatorio": [
+      "aliquota_cbs",
+      "aliquota_ibs",
+      "fonte_ato"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ano",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/AliquotaIbsCbsOut"
   },
   "PUT /v1/me/config-fiscal": {
     "corpo_obrigatorio": [

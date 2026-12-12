@@ -151,7 +151,7 @@
                 "apuracoes"
               ]
             },
-            "description": "Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota de referência: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento.",
+            "description": "IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT /v1/me/aliquotas-ibscbs/{ano}, e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado).",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"competencia\": \"2026-11\",\n  \"provedor\": \"man\",\n  \"ambiente\": \"homologacao\"\n}",
@@ -4894,6 +4894,105 @@
     {
       "name": "tributacao",
       "item": [
+        {
+          "name": "Grava as alíquotas de IBS/CBS de um ano sem referência oficial (idempotente)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/aliquotas-ibscbs/{ano}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "aliquotas-ibscbs",
+                "{ano}"
+              ]
+            },
+            "description": "A apuração do ano passa a fechar com estas alíquotas, e declara a origem em `fonte_aliquota_ibscbs`. Repetir o mesmo corpo não muda nada. Apuração já consolidada não muda: reconsolide em POST /v1/apuracoes (com guia emitida continua 409).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aliquota_cbs\": \"0.088\",\n  \"aliquota_ibs\": \"0.001\",\n  \"fonte_ato\": \"LC 214/2025, art. 294, III, a\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Alíquotas de IBS/CBS informadas pelo tenant para o ano",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/aliquotas-ibscbs/{ano}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "aliquotas-ibscbs",
+                "{ano}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Apaga as alíquotas de IBS/CBS informadas para o ano",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/aliquotas-ibscbs/{ano}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "aliquotas-ibscbs",
+                "{ano}"
+              ]
+            },
+            "description": "Apuração já consolidada não muda; reconsolidar sem alíquota deixa a competência pendente (ALIQUOTA_REFERENCIA_AUSENTE)."
+          }
+        },
         {
           "name": "Alíquotas de referência de IBS/CBS por ano",
           "request": {
