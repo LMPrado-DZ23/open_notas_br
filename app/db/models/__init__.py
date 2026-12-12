@@ -48,7 +48,7 @@ from app.db.models.rbac import (
     Usuario,
     UsuarioPapel,
 )
-from app.db.models.tax import CalculoAudit
+from app.db.models.tax import CalculoAudit, TenantAliquotaIbsCbs
 from app.db.models.tenant import Tenant, TenantCertificate, TenantFiscalConfig
 from app.db.models.webservice_sefaz import WebserviceSefaz
 
@@ -92,6 +92,7 @@ __all__ = [
     "StatusWebhook",
     "TaxAssessment",
     "Tenant",
+    "TenantAliquotaIbsCbs",
     "TenantCertificate",
     "TenantFiscalConfig",
     "TipoDocumento",

@@ -8,13 +8,20 @@ ISS usa a alíquota configurada no município do tenant; IBS/CBS usa o motor
 tributário com a tabela do ano da competência. As duas fontes são declaradas na
 resposta para que a conferência seja possível sem abrir o banco.
 
+A alíquota de IBS/CBS do ano vem da tabela oficial; sem ela, da alíquota que o contribuinte informou com o
+ato que a sustenta (`app/assessment/aliquotas.py`). A origem vai no payload (`fonte_aliquota_ibscbs`), copiada:
+mudar a alíquota depois não altera a apuração gravada, só reconsolidar.
+
 Fatura cujo IBS/CBS não pôde ser calculado deixa a apuração **pendente**, não
 fechada: `total_tributos` fica nulo (zero, ou a soma das outras faturas, seria lido
 como valor apurado), cada fatura vira uma pendência com o código do catálogo, e
-nenhuma guia sai dela. Duas causas, dois códigos: sem alíquota de referência (hoje,
-competência fora de 2026) é `ALIQUOTA_REFERENCIA_AUSENTE`; qualquer outra recusa do
-motor (`ErroCalculoTributario`, ou resultado com `valido=False`, como a base negativa) é
-`CALCULO_TRIBUTARIO_INVALIDO`.
+nenhuma guia sai dela. Duas causas, dois códigos: sem alíquota (nem oficial, hoje só
+2026, nem informada) é `ALIQUOTA_REFERENCIA_AUSENTE`; qualquer outra recusa do
+motor (`ErroCalculoTributario`, ou resultado com `valido=False`) é `CALCULO_TRIBUTARIO_INVALIDO`.
+
+Fatura com desconto acima do valor do serviço tem base de ISS negativa: o ISS dela é indeterminado. Ela vira
+pendência `CALCULO_TRIBUTARIO_INVALIDO` antes do motor, e `total_iss` fica nulo pelo mesmo motivo de
+`total_tributos` — o ISS negativo reduziria o das outras faturas, e zero no lugar seria total incompleto.
 """
 
 from __future__ import annotations
@@ -22,11 +29,12 @@ from __future__ import annotations
 import logging
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, TypedDict
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.assessment import aliquotas
 from app.assessment.providers import (
     DadosApuracao,
     ErroDeGuia,
@@ -55,6 +63,13 @@ from app.tax.rtc import (
 logger = logging.getLogger(__name__)
 
 FORMATO_COMPETENCIA = 7  # AAAA-MM
+
+
+class _AliquotasExplicitas(TypedDict, total=False):
+    """Parâmetros de alíquota repassados ao motor quando a alíquota do ano é a informada."""
+
+    aliquota_cbs: Decimal
+    aliquota_ibs: Decimal
 
 
 class ApuracaoComGuia(Exception):
@@ -146,9 +161,18 @@ async def consolidar(
     faturas = list(resultado.scalars().all())
 
     aliquota_iss = await _aliquota_iss(sessao, tenant_id, ambiente)
+    # Oficial vence; sem oficial, a informada pelo tenant; sem nenhuma, o motor recusa e a fatura vira pendência.
+    fonte_aliquota = await aliquotas.resolver(sessao, tenant_id, ano)
+    # Só a informada vai ao motor como parâmetro; a oficial ele lê da própria tabela (com a repartição do IBS).
+    aliquotas_informadas: _AliquotasExplicitas = (
+        {"aliquota_cbs": fonte_aliquota.aliquota_cbs, "aliquota_ibs": fonte_aliquota.aliquota_ibs}
+        if fonte_aliquota is not None and fonte_aliquota.informada
+        else {}
+    )
 
     total_servicos = Decimal("0.00")
     total_iss = Decimal("0.00")
+    iss_indeterminado = False
     total_tributos = Decimal("0.00")
     avisos: list[str] = []
     pendencias: list[dict[str, str]] = []
@@ -161,6 +185,28 @@ async def consolidar(
         base = valor - desconto
         total_servicos += valor
 
+        if base < 0:
+            # Desconto acima do valor: a base do ISS (e a do IBS/CBS) seria negativa. O ISS da fatura não é
+            # zero nem negativo, é indeterminado — somar o negativo reduziria o das outras, somar zero deixaria
+            # o total incompleto. A fatura vira pendência e o total de ISS fica nulo. O motor não é consultado:
+            # o dado é inválido com qualquer alíquota, e num ano sem alíquota ele esconderia isto atrás de
+            # ALIQUOTA_REFERENCIA_AUSENTE.
+            iss_indeterminado = True
+            detalhe = (
+                "BASE-NEGATIVA: o desconto supera o valor do serviço; as bases do ISS e do IBS/CBS não "
+                f"podem ser negativas e o ISS da fatura é indeterminado (valor do serviço {valor:.2f}, "
+                f"desconto {desconto:.2f})"
+            )
+            avisos.append(f"fatura {fatura.id}: {detalhe}")
+            pendencias.append(
+                {
+                    "fatura_id": str(fatura.id),
+                    "codigo": CodigoErro.CALCULO_TRIBUTARIO_INVALIDO.value,
+                    "detalhe": detalhe,
+                }
+            )
+            continue
+
         iss_fatura = (
             (base * aliquota_iss).quantize(Decimal("0.01")) if aliquota_iss else Decimal("0.00")
         )
@@ -172,23 +218,29 @@ async def consolidar(
                     valor_servico=valor, desconto_incondicional=desconto, iss=iss_fatura
                 ),
                 ano_fato_gerador=ano,
+                **aliquotas_informadas,
             )
         except ErroCalculoTributario as exc:
             # Fatura fora da soma é total subdeclarado: toda recusa do motor vira pendência. O aviso fica
             # (quem já lia `avisos` continua vendo); a pendência é o que impede fechar.
-            codigo = (
-                CodigoErro.ALIQUOTA_REFERENCIA_AUSENTE
-                if isinstance(exc, SemAliquotaDeReferencia)
-                else CodigoErro.CALCULO_TRIBUTARIO_INVALIDO
-            )
-            avisos.append(f"fatura {fatura.id}: {exc}")
+            if isinstance(exc, SemAliquotaDeReferencia):
+                # A mensagem do motor fala do parâmetro do simulador; na apuração o caminho é outro.
+                codigo = CodigoErro.ALIQUOTA_REFERENCIA_AUSENTE
+                detalhe = (
+                    f"não há alíquota de referência oficial nem alíquota informada pelo contribuinte para "
+                    f"{ano}; grave-as com o ato que as sustenta em PUT /v1/me/aliquotas-ibscbs/{ano} e "
+                    "consolide de novo"
+                )
+            else:
+                codigo, detalhe = CodigoErro.CALCULO_TRIBUTARIO_INVALIDO, str(exc)
+            avisos.append(f"fatura {fatura.id}: {detalhe}")
             pendencias.append(
-                {"fatura_id": str(fatura.id), "codigo": codigo.value, "detalhe": str(exc)}
+                {"fatura_id": str(fatura.id), "codigo": codigo.value, "detalhe": detalhe}
             )
             continue
 
         if not calculo.valido:
-            # Base negativa não levanta exceção: o motor devolve `valido=False` com valor zero. Somar esse
+            # Resultado inválido não levanta exceção: o motor devolve `valido=False` com valor zero. Somar esse
             # zero seria o mesmo total subdeclarado — vira pendência com o motivo e os valores da fatura.
             motivo = "; ".join(e.strip() for e in calculo.erros if e.strip())
             valores = f"valor do serviço {valor:.2f}, desconto {desconto:.2f}, ISS {iss_fatura:.2f}"
@@ -228,7 +280,8 @@ async def consolidar(
         sessao.add(apuracao)
 
     apuracao.total_servicos = total_servicos
-    apuracao.total_iss = total_iss
+    # Nulo só com fatura de ISS indeterminado, que já é pendência: o CHECK do banco amarra nulo a `pending`.
+    apuracao.total_iss = None if iss_indeterminado else total_iss
     # Uma fatura sem tributo calculável basta: a soma das outras seria um total incompleto com cara de
     # total apurado. Nulo, não zero — e o CHECK do banco amarra nulo a `pending`.
     apuracao.total_tributos = None if pendencias else total_tributos
@@ -241,6 +294,8 @@ async def consolidar(
         "aliquota_iss": str(aliquota_iss) if aliquota_iss is not None else None,
         "ambiente": ambiente.value,
         "ano_fato_gerador": ano,
+        # Cópia da alíquota usada: mudar ou apagar a informada depois não altera esta apuração.
+        "fonte_aliquota_ibscbs": fonte_aliquota.para_payload() if fonte_aliquota else None,
         "faturas": [str(f.id) for f in faturas],
     }
     await sessao.flush()
@@ -265,7 +320,8 @@ async def gerar_guia(sessao: AsyncSession, apuracao: TaxAssessment) -> Guia:
             f"{len(pendencias)} fatura(s) sem tributo apurado; nenhuma guia sai de apuração pendente",
             pendencias,
         )
-    assert apuracao.total_tributos is not None  # CHECK do banco: total nulo só em `pending`
+    # CHECK do banco: total nulo só em `pending`.
+    assert apuracao.total_tributos is not None and apuracao.total_iss is not None
     dados = DadosApuracao(
         tenant_id=str(apuracao.tenant_id),
         competencia=apuracao.competencia,

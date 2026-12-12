@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -48,6 +50,83 @@ class PendenciaApuracaoOut(BaseModel):
     detalhe: str
 
 
+class FonteAliquotaIbsCbsOut(BaseModel):
+    """De onde veio a alíquota de IBS/CBS usada na consolidação — copiada no momento em que ela rodou."""
+
+    origem: Literal["oficial", "informada_pelo_contribuinte"] = Field(
+        ...,
+        description=(
+            "`oficial`: tabela de referência da calculadora da Receita para o ano. "
+            "`informada_pelo_contribuinte`: alíquota gravada em PUT /v1/me/aliquotas-ibscbs/{ano}."
+        ),
+    )
+    ano: int
+    aliquota_cbs: str = Field(..., description="Fração (0.088 = 8,8%).")
+    aliquota_ibs: str = Field(..., description="Fração (0.001 = 0,1%).")
+    fonte: str = Field(..., description="Fonte legível: a da tabela oficial ou o ato informado.")
+    fonte_ato: str | None = Field(
+        None, description="Ato ou norma informado pelo contribuinte; nulo na origem oficial."
+    )
+    informado_por: str | None = Field(
+        None, description="Prefixo da API key que gravou a alíquota; nulo na origem oficial."
+    )
+    informada_em: datetime | None = Field(
+        None,
+        description="Última gravação da alíquota informada que a consolidação usou; nulo na origem oficial.",
+    )
+
+
+class AliquotaIbsCbsIn(BaseModel):
+    """Alíquotas de CBS e IBS de um ano sem referência oficial, com o ato que as sustenta."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    aliquota_cbs: Decimal = Field(
+        ...,
+        ge=0,
+        le=1,
+        max_digits=7,
+        decimal_places=6,
+        description="Fração de 0 a 1 (0.088 = 8,8%), até 6 casas.",
+        examples=["0.088"],
+    )
+    aliquota_ibs: Decimal = Field(
+        ...,
+        ge=0,
+        le=1,
+        max_digits=7,
+        decimal_places=6,
+        description="Fração de 0 a 1 (0.001 = 0,1%), até 6 casas. IBS consolidado (UF + município).",
+        examples=["0.001"],
+    )
+    fonte_ato: str = Field(
+        ...,
+        min_length=1,
+        max_length=500,
+        description="Ato ou norma que sustenta as alíquotas (lei, resolução, ato do Senado). Obrigatório.",
+        examples=["LC 214/2025, art. 294, III, a"],
+    )
+
+
+class AliquotaIbsCbsOut(BaseModel):
+    """Alíquota de IBS/CBS informada pelo tenant para um ano."""
+
+    ano: int
+    aliquota_cbs: str
+    aliquota_ibs: str
+    fonte_ato: str
+    informado_por: str = Field(..., description="Prefixo da API key que gravou por último.")
+    ignorada_pela_referencia_oficial: bool = Field(
+        ...,
+        description=(
+            "Verdadeiro quando o ano passou a ter referência oficial depois da gravação: a apuração usa a "
+            "oficial e este registro fica sem efeito."
+        ),
+    )
+    created_at: datetime
+    updated_at: datetime
+
+
 class ApuracaoOut(BaseModel):
     """Apuração consolidada."""
 
@@ -58,7 +137,14 @@ class ApuracaoOut(BaseModel):
     provedor: ProvedorGuia
     status: StatusApuracao
     total_servicos: str
-    total_iss: str
+    total_iss: str | None = Field(
+        ...,
+        description=(
+            "Nulo quando `status` é `pending` e alguma fatura tem ISS indeterminado (desconto acima do valor "
+            "do serviço: base de ISS negativa, ver `pendencias`). Somar o ISS negativo dela reduziria o das "
+            "outras; nunca 0,00 no lugar."
+        ),
+    )
     total_tributos: str | None = Field(
         ...,
         description=(
@@ -70,6 +156,14 @@ class ApuracaoOut(BaseModel):
     pendencias: list[PendenciaApuracaoOut] = Field(
         default_factory=list,
         description="Faturas que impedem o fechamento. Vazia em apuração fechada.",
+    )
+    fonte_aliquota_ibscbs: FonteAliquotaIbsCbsOut | None = Field(
+        None,
+        description=(
+            "Origem da alíquota de IBS/CBS usada na consolidação (oficial ou informada pelo contribuinte, com "
+            "o ato). Nula quando não havia alíquota para o ano (apuração pendente) ou na apuração consolidada "
+            "antes deste campo existir. Mudar a alíquota depois não altera este registro: só reconsolidar."
+        ),
     )
     guia_numero: str | None = None
     vencimento: date | None = None

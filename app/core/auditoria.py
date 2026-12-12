@@ -42,6 +42,11 @@ CHAVES_PERMITIDAS = frozenset(
         # públicos do leiaute, não dado de cliente: a trilha precisa deles para dizer QUAL evento foi registrado.
         "tipo_evento",
         "aceito",
+        # Alíquota de IBS/CBS informada pelo contribuinte: ano e frações são parâmetros fiscais, não dado de
+        # cliente. O texto livre de `fonte_ato` fica fora: vai na tabela e no payload da apuração que o usou.
+        "ano",
+        "aliquota_cbs",
+        "aliquota_ibs",
     }
 )
 
