@@ -49,14 +49,40 @@ class TestCalculo:
         assert referencia.ibs_mun == Decimal("0.000")
         assert referencia.ibs == Decimal("0.001")
 
-    def test_aliquotas_de_2027(self) -> None:
-        # 2027: CBS 8,40% | IBS UF 0,05% | Mun 0,05%
-        referencia = aliquotas_do_ano(2027)
-        assert referencia is not None
-        assert referencia.cbs == Decimal("0.084")
-        assert referencia.ibs_uf == Decimal("0.0005")
-        assert referencia.ibs_mun == Decimal("0.0005")
-        assert referencia.ibs == Decimal("0.001")
+    def test_2027_nao_tem_referencia_na_calculadora(self) -> None:
+        # A V0053 da calculadora (2026-08-28) apagou as vigências de CBS/IBS posteriores a
+        # 2026-12-31 — inclusive os 8,40% / 0,05% / 0,05% de 2027 que o B0001 trazia. Sem
+        # referência oficial, 2027 exige alíquota explícita, como qualquer ano fora da tabela.
+        assert aliquotas_do_ano(2027) is None
+        base = BaseCalculoNfse(valor_servico=Decimal("1000.00"))
+        with pytest.raises(ErroCalculoTributario, match="informe aliquota_cbs e aliquota_ibs"):
+            calcular_ibscbs(base, ano_fato_gerador=2027)
+
+        explicito = calcular_ibscbs(
+            base,
+            ano_fato_gerador=2027,
+            aliquota_cbs=Decimal("0.088"),
+            aliquota_ibs=Decimal("0.001"),
+        )
+        assert explicito.fonte_aliquota == "parâmetro explícito"
+        assert explicito.valor_total == Decimal("89.00")
+
+    def test_tabela_igual_ao_estado_final_da_calculadora(self) -> None:
+        # Fixado de ALIQUOTA_REFERENCIA depois de B0001 + V0002..V0074 (calculadora 1.7.3,
+        # commit 0d4b073), em pontos percentuais. A V0053 fechou 2026 em 2026-12-31 e removeu
+        # os anos seguintes; TRIBUTO: 2 = CBS, 3 = IBS UF, 4 = IBS Município.
+        estado_final = {
+            (2, "2026-01-01", "2026-12-31"): Decimal("0.90"),
+            (3, "2026-01-01", "2026-12-31"): Decimal("0.10"),
+            (4, "2026-01-01", "2026-12-31"): Decimal("0.00"),
+        }
+        anos = {int(inicio[:4]) for _, inicio, fim in estado_final if inicio[:4] == fim[:4]}
+        assert set(TABELA_ALIQUOTAS) == anos == {2026}
+        tabela = TABELA_ALIQUOTAS[2026]
+        pct = Decimal("0.01")
+        assert tabela.cbs == estado_final[(2, "2026-01-01", "2026-12-31")] * pct
+        assert tabela.ibs_uf == estado_final[(3, "2026-01-01", "2026-12-31")] * pct
+        assert tabela.ibs_mun == estado_final[(4, "2026-01-01", "2026-12-31")] * pct
 
     def test_reparticao_do_ibs_no_resultado(self) -> None:
         resultado = calcular_ibscbs(
@@ -173,7 +199,7 @@ class TestRegras:
         assert any("ressalva" in aviso for aviso in resultado.avisos)
 
     def test_tabela_e_versionada_por_ano(self) -> None:
-        assert set(TABELA_ALIQUOTAS) == {2026, 2027}
+        assert set(TABELA_ALIQUOTAS) == {2026}
         assert isinstance(TABELA_ALIQUOTAS[2026], AliquotaReferencia)
         assert TABELA_ALIQUOTAS[2026].fonte
 
