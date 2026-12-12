@@ -64,6 +64,10 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/api/v1/transportes_mdfe_dfe.py", "ambiente: Literal['1', '2'] = Field(default='2'"): (
         "padrão público da distribuição DF-e do MDF-e"
     ),
+    ("app/api/v2/recebidos.py", "ambiente: AmbienteV2 = 'homologacao'"): (
+        "padrão público da sincronização de recebidos (/v2/recebidos); produção exige pedido explícito "
+        "e passa pela trava do envelope de emissão"
+    ),
     ("app/api/v1/transportes_consulta.py", "ambiente: Annotated[Literal['1', '2']"): (
         "padrão público da consulta de CT-e/MDF-e"
     ),

@@ -25,7 +25,7 @@ import hashlib
 import re
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
@@ -44,6 +44,7 @@ from app.danfe import gerar as gerar_representacao
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.db.models.distribuicao_dfe import DistribuicaoDfeControle
 from app.db.models.documento_recebido import DocumentoRecebido
+from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
@@ -249,7 +250,8 @@ def _codigo(ambiente: AmbienteV2 | None) -> str | None:
 
 
 def _nome_ambiente(codigo: str) -> AmbienteV2:
-    return "producao" if ambiente_fiscal(codigo).value == "producao" else "homologacao"
+    # O vocabulário do v2 para recebidos é o próprio `AmbienteFiscal` (sem `simulacao`).
+    return cast(AmbienteV2, ambiente_fiscal(codigo).value)
 
 
 def centavos(valor: Decimal | None) -> int | None:
@@ -698,7 +700,7 @@ async def manifestar(
     interessado: InteressadoDaChave = None,
 ) -> ManifestacaoRecebidoOut:
     linha = await _linha(sessao, tenant, chave, ambiente=ambiente, interessado=interessado)
-    if _nome_ambiente(linha.ambiente) == "producao":
+    if ambiente_fiscal(linha.ambiente) is AmbienteFiscal.PRODUCAO:
         _exigir_producao(tenant, ModeloV2.NFE)
     registro = await certificados.ativo(sessao, tenant.id)
     if registro is None:
