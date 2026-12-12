@@ -599,3 +599,65 @@ def test_migration_0040_e_reversivel_e_nao_desce_com_iss_indeterminado() -> None
     assert _rodar(_sql(_existe("tenant_aliquotas_ibscbs"))) == 1
     assert _rodar(_sql(_ISS_ACEITA_NULO)) == "YES"
     assert _rodar(_sql(_CHECK_ISS)) == 1
+
+
+def _distribuicao_nfe_sql(tenant: uuid.UUID) -> str:
+    return (
+        "insert into dfe_distribuicao_controle (id, tenant_id, documento, cnpj, ambiente) values "
+        f"('{uuid.uuid4()}', '{tenant}', 'nfe', '11222333000181', '2')"
+    )
+
+
+def _recebido_sql(tenant: uuid.UUID) -> str:
+    return (
+        "insert into documentos_recebidos (id, tenant_id, modelo, direcao, cnpj, ambiente, chave, nsu, "
+        f"tipo, situacao, xml_resumo) values ('{uuid.uuid4()}', '{tenant}', 'nfe', 'recebido', "
+        f"'11222333000181', '2', '{'5' * 44}', '000000000000001', 'resumo', 'autorizada', '<resNFe/>')"
+    )
+
+
+def test_migration_0041_e_reversivel_e_nao_desce_com_recebidos() -> None:
+    """0041: `documentos_recebidos` e a NF-e nas tabelas de distribuição; com XML recebido, o downgrade recusa."""
+    _preparar_banco()
+    assert _alembic("upgrade", "head").returncode == 0
+    assert _rodar(_sql(_existe("documentos_recebidos"))) == 1
+
+    tenant = uuid.uuid4()
+    _rodar(
+        _sql(
+            _TENANT.format(id=tenant),
+            _distribuicao_nfe_sql(tenant),
+            _recebido_sql(tenant),
+            "select count(*) from documentos_recebidos",
+        )
+    )
+    checagem = asyncpg.CheckViolationError
+    # Uma linha por chave no escopo; o conteúdo do tipo é obrigatório; modelo fora da lista é recusado.
+    assert _rodar(_recusa(_recebido_sql(tenant), asyncpg.UniqueViolationError)) is True
+    sem_conteudo = _recebido_sql(uuid.uuid4()).replace("'<resNFe/>'", "null")
+    assert _rodar(_recusa(sem_conteudo, checagem)) is True
+    outro_modelo = _recebido_sql(tenant).replace("'nfe', 'recebido'", "'nfce', 'recebido'")
+    assert _rodar(_recusa(outro_modelo, checagem)) is True
+
+    recusada = _alembic("downgrade", "0040")
+    assert recusada.returncode != 0, "downgrade com documento recebido gravado tem de recusar"
+    assert "XML fiscal de terceiro" in recusada.stderr
+    assert _rodar(_sql(_existe("documentos_recebidos"))) == 1, "a recusa não pode deixar meia migration"
+
+    _rodar(_sql(f"delete from documentos_recebidos where tenant_id = '{tenant}'", "select 1"))
+    ainda = _alembic("downgrade", "0040")
+    assert ainda.returncode != 0
+    assert "0 documento(s) recebido(s) e 1 linha(s) de distribuição da NF-e" in ainda.stderr
+
+    _rodar(_sql(f"delete from dfe_distribuicao_controle where tenant_id = '{tenant}'", "select 1"))
+    descida = _alembic("downgrade", "0040")
+    assert descida.returncode == 0, descida.stderr
+    assert _rodar(_sql(_existe("documentos_recebidos"))) == 0
+    # De volta ao CHECK da 0036: só MDF-e na distribuição.
+    assert _rodar(_recusa(_distribuicao_nfe_sql(tenant), checagem)) is True
+
+    subida = _alembic("upgrade", "head")
+    assert subida.returncode == 0, subida.stderr
+    assert _rodar(_sql(_existe("documentos_recebidos"))) == 1
+    assert _rodar(_recusa(_distribuicao_nfe_sql(tenant), checagem)) is False
+    _rodar(_sql(f"delete from tenants where id = '{tenant}'", "select 1"))
