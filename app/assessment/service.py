@@ -22,6 +22,11 @@ motor (`ErroCalculoTributario`, ou resultado com `valido=False`) é `CALCULO_TRI
 Fatura com desconto acima do valor do serviço tem base de ISS negativa: o ISS dela é indeterminado. Ela vira
 pendência `CALCULO_TRIBUTARIO_INVALIDO` antes do motor, e `total_iss` fica nulo pelo mesmo motivo de
 `total_tributos` — o ISS negativo reduziria o das outras faturas, e zero no lugar seria total incompleto.
+
+Sem alíquota de ISS configurada no município do tenant (`TenantFiscalConfig.aliquota_iss` nula, ou nenhuma
+configuração no ambiente), o ISS de cada fatura também é indeterminado: ela vira pendência `ALIQUOTA_ISS_AUSENTE`,
+`total_iss` fica nulo e o motor de IBS/CBS não é chamado, porque o ISS entra na base dele. Alíquota configurada
+como zero é valor, não ausência: calcula ISS zero e a apuração fecha.
 """
 
 from __future__ import annotations
@@ -176,8 +181,6 @@ async def consolidar(
     total_tributos = Decimal("0.00")
     avisos: list[str] = []
     pendencias: list[dict[str, str]] = []
-    if aliquota_iss is None and faturas:
-        avisos.append("alíquota de ISS não configurada no município: o total de ISS ficou zerado")
 
     for fatura in faturas:
         valor = Decimal(fatura.valor_servico)
@@ -207,9 +210,27 @@ async def consolidar(
             )
             continue
 
-        iss_fatura = (
-            (base * aliquota_iss).quantize(Decimal("0.01")) if aliquota_iss else Decimal("0.00")
-        )
+        if aliquota_iss is None:
+            # Sem alíquota configurada o ISS da fatura é indeterminado, não zero: somar 0,00 fecharia a apuração com
+            # ISS falso e liberaria guia. O IBS/CBS fica de fora pelo mesmo motivo — o ISS entra na base dele, e
+            # calculá-lo com ISS zero daria valor errado com cara de apurado. Zero configurado não passa por aqui.
+            iss_indeterminado = True
+            detalhe = (
+                "alíquota de ISS não configurada para o município do tenant no ambiente "
+                f"{ambiente.value}: o ISS da fatura é indeterminado, e o IBS/CBS (que tem o ISS na base) não foi "
+                "calculado; informe `aliquota_iss` em PUT /v1/me/config-fiscal e consolide de novo"
+            )
+            avisos.append(f"fatura {fatura.id}: {detalhe}")
+            pendencias.append(
+                {
+                    "fatura_id": str(fatura.id),
+                    "codigo": CodigoErro.ALIQUOTA_ISS_AUSENTE.value,
+                    "detalhe": detalhe,
+                }
+            )
+            continue
+
+        iss_fatura = (base * aliquota_iss).quantize(Decimal("0.01"))
         total_iss += iss_fatura
 
         try:
