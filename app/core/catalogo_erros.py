@@ -73,7 +73,10 @@ class CodigoErro(StrEnum):
     #: Simulação IBS/CBS para ano sem alíquota de referência na calculadora oficial (hoje, tudo fora de
     #: 2026) e sem alíquota informada.
     ALIQUOTA_REFERENCIA_AUSENTE = "ALIQUOTA_REFERENCIA_AUSENTE"
-    #: Guia pedida para apuração pendente (fatura sem tributo calculável); `pendencias` no corpo diz quais.
+    #: O motor de IBS/CBS recusou a entrada de uma fatura (valor de serviço não positivo, alíquota fora de 0..1,
+    #: só uma das duas alíquotas). Aparece em `pendencias` da apuração, por fatura.
+    CALCULO_TRIBUTARIO_INVALIDO = "CALCULO_TRIBUTARIO_INVALIDO"
+    #: Guia pedida para apuração pendente (fatura cujo IBS/CBS não foi calculado); `pendencias` diz quais.
     APURACAO_PENDENTE = "APURACAO_PENDENTE"
     #: O autorizador acusou duplicidade numa sequência de evento que este sistema não tem como provar que é sua.
     EVENTO_SEQUENCIA_EM_USO = "EVENTO_SEQUENCIA_EM_USO"
@@ -327,17 +330,32 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "referência para 2026 e o motor não usa alíquota padrão no lugar"
         ),
     ),
+    CodigoErro.CALCULO_TRIBUTARIO_INVALIDO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Cálculo de IBS/CBS recusado",
+        mensagem=(
+            "o motor de IBS/CBS recusou a entrada da fatura (valor de serviço não positivo, alíquota "
+            "fora de 0..1 ou só uma das duas alíquotas)"
+        ),
+        proxima_acao=(
+            "confira a fatura citada em `pendencias` (o `detalhe` diz qual entrada foi recusada); "
+            "corrija o dado de origem e consolide a competência de novo. Não há valor zero no lugar"
+        ),
+    ),
     CodigoErro.APURACAO_PENDENTE: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=409,
         titulo="Apuração pendente",
         mensagem=(
-            "a apuração tem fatura sem tributo apurado e não está fechada; nenhuma guia sai dela"
+            "a apuração tem fatura cujo tributo não pôde ser calculado e não está fechada; nenhuma "
+            "guia sai dela"
         ),
         proxima_acao=(
-            "leia `pendencias` (fatura e código de cada uma), resolva a causa e consolide de novo em "
-            "POST /v1/apuracoes. Para ALIQUOTA_REFERENCIA_AUSENTE a apuração ainda não aceita alíquota "
-            "informada: apure o IBS/CBS da competência fora do serviço"
+            "leia `pendencias` (fatura, código e detalhe de cada uma), resolva a causa e consolide de "
+            "novo em POST /v1/apuracoes. ALIQUOTA_REFERENCIA_AUSENTE: a apuração ainda não aceita "
+            "alíquota informada, apure o IBS/CBS fora do serviço; CALCULO_TRIBUTARIO_INVALIDO: corrija "
+            "a entrada da fatura citada"
         ),
     ),
     CodigoErro.IDEMPOTENCIA_CONFLITO: Definicao(

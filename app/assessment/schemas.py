@@ -40,7 +40,10 @@ class PendenciaApuracaoOut(BaseModel):
 
     fatura_id: uuid.UUID
     codigo: str = Field(
-        ..., description="Código do catálogo de erros (ex.: ALIQUOTA_REFERENCIA_AUSENTE)."
+        ...,
+        description=(
+            "Código do catálogo de erros: ALIQUOTA_REFERENCIA_AUSENTE ou CALCULO_TRIBUTARIO_INVALIDO."
+        ),
     )
     detalhe: str
 
@@ -59,7 +62,7 @@ class ApuracaoOut(BaseModel):
     total_tributos: str | None = Field(
         ...,
         description=(
-            "Nulo quando `status` é `pending`: alguma fatura ficou sem IBS/CBS apurado (ver "
+            "Nulo quando `status` é `pending`: o IBS/CBS de alguma fatura não pôde ser calculado (ver "
             "`pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar."
         ),
     )

@@ -364,7 +364,8 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `SIMPLES_NAO_SUPORTADO` | 422 | prévia do Simples sem regra extraída (teto, faixa sem percentual, ISS > 5%, fator R, sublimite, ST, monofásico); `motivo` e `fonte_faltante` no corpo |
 | `SIMPLES_SEM_TABELA_VIGENTE` | 422 | prévia do Simples para competência fora de [2018-01, 2027-01) |
 | `ALIQUOTA_REFERENCIA_AUSENTE` | 422 | `POST /v1/tax/simular` para ano sem alíquota de referência na calculadora oficial (hoje, fora de 2026) e sem `aliquota_cbs`/`aliquota_ibs` informadas; na apuração, o mesmo código marca cada fatura em `pendencias` |
-| `APURACAO_PENDENTE` | 409 | `POST /v1/apuracoes/{id}/guia` para apuração `pending` (fatura sem IBS/CBS apurado, ex.: competência sem alíquota de referência); nenhuma guia sai dela, para nenhum provedor — `pendencias` no corpo, `retryable: false` |
+| `CALCULO_TRIBUTARIO_INVALIDO` | 422 | apuração: o motor de IBS/CBS recusou a entrada de uma fatura (valor de serviço não positivo, alíquota fora de 0..1, só uma das duas alíquotas); marca a fatura em `pendencias` e deixa a apuração `pending` |
+| `APURACAO_PENDENTE` | 409 | `POST /v1/apuracoes/{id}/guia` para apuração `pending` (fatura cujo IBS/CBS não foi calculado: `ALIQUOTA_REFERENCIA_AUSENTE` ou `CALCULO_TRIBUTARIO_INVALIDO`); nenhuma guia sai dela, para nenhum provedor — `pendencias` no corpo, `retryable: false` |
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | contrato v2 (`/v2`): o tenant não tem produção habilitada para este modelo |
 | `AUTORIZADOR_TIMEOUT` | 504 | contrato v2 (`/v2`): o pedido saiu e o autorizador não respondeu: o documento pode ter sido processado |
 | `LOTE_DFE_INCONSISTENTE` | 422 | distribuição DF-e da NF-e: o lote devolvido deixaria mais NSUs faltando do que um lote comporta (50, NT 2014.002 §3.5); nada do lote é gravado — `retryable: false`, o mesmo pedido devolve o mesmo lote; respeitar o intervalo mínimo |
@@ -556,7 +557,7 @@ DPS montada → assinada → enviada → XML autorizado persistido**.
 | Consulta de CNPJ com cache Redis e cadeia de fontes (404 ≠ 503) | **implementado**: `GET /v1/cnpj/{cnpj}`, `app/cnpj/service.py` |
 | Simulação IBS/CBS (RTC) com alíquotas por ano e catálogo `cClassTrib` | **implementado**: `POST /v1/tax/simular`, `GET /v1/tax/aliquotas`, `GET /v1/tax/classificacoes` |
 | DANFSe e documentos auxiliares (DANFE, cupom, DACTE, DAMDFE, etiquetas) | **implementado**: `POST /v1/representacoes` |
-| Apuração (SIMPLE/Presumido, guia) | **implementado**: `GET /v1/apuracoes`, `GET /v1/apuracoes/{id}/guia`. Competência sem alíquota de referência de IBS/CBS (hoje, fora de 2026) fica `pending` com `total_tributos: null` e a causa por fatura em `pendencias`; guia recusada com `APURACAO_PENDENTE` |
+| Apuração (SIMPLE/Presumido, guia) | **implementado**: `GET /v1/apuracoes`, `GET /v1/apuracoes/{id}/guia`. Fatura cujo IBS/CBS não pôde ser calculado (competência sem alíquota de referência, hoje fora de 2026, ou outra recusa do motor) deixa a apuração `pending` com `total_tributos: null` e a causa por fatura em `pendencias`; guia recusada com `APURACAO_PENDENTE` |
 | Lotes assíncronos via CSV | **implementado**: `POST /v1/lotes`, `GET /v1/lotes/{id}` |
 | Webhooks assinados (HMAC-SHA256) com retry, backoff e DLQ | **implementado**: `/v1/me/webhook` |
 | Conectores de parceiros (DZ23, Brizu) | **implementado**: `/v1/integracoes/*` |

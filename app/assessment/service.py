@@ -8,10 +8,12 @@ ISS usa a alíquota configurada no município do tenant; IBS/CBS usa o motor
 tributário com a tabela do ano da competência. As duas fontes são declaradas na
 resposta para que a conferência seja possível sem abrir o banco.
 
-Fatura cujo IBS/CBS não tem alíquota de referência (hoje, competência fora de 2026)
-deixa a apuração **pendente**, não fechada: `total_tributos` fica nulo (zero seria
-lido como valor apurado), cada fatura vira uma pendência com o código do catálogo, e
-nenhuma guia sai dela.
+Fatura cujo IBS/CBS não pôde ser calculado deixa a apuração **pendente**, não
+fechada: `total_tributos` fica nulo (zero, ou a soma das outras faturas, seria lido
+como valor apurado), cada fatura vira uma pendência com o código do catálogo, e
+nenhuma guia sai dela. Duas causas, dois códigos: sem alíquota de referência (hoje,
+competência fora de 2026) é `ALIQUOTA_REFERENCIA_AUSENTE`; qualquer outra recusa do
+motor (`ErroCalculoTributario`) é `CALCULO_TRIBUTARIO_INVALIDO`.
 """
 
 from __future__ import annotations
@@ -171,18 +173,18 @@ async def consolidar(
                 ano_fato_gerador=ano,
             )
             total_tributos += calculo.valor_total
-        except SemAliquotaDeReferencia as exc:
-            # O aviso fica (quem já lia `avisos` continua vendo); a pendência é o que impede fechar.
+        except ErroCalculoTributario as exc:
+            # Fatura fora da soma é total subdeclarado: toda recusa do motor vira pendência. O aviso fica
+            # (quem já lia `avisos` continua vendo); a pendência é o que impede fechar.
+            codigo = (
+                CodigoErro.ALIQUOTA_REFERENCIA_AUSENTE
+                if isinstance(exc, SemAliquotaDeReferencia)
+                else CodigoErro.CALCULO_TRIBUTARIO_INVALIDO
+            )
             avisos.append(f"fatura {fatura.id}: {exc}")
             pendencias.append(
-                {
-                    "fatura_id": str(fatura.id),
-                    "codigo": CodigoErro.ALIQUOTA_REFERENCIA_AUSENTE.value,
-                    "detalhe": str(exc),
-                }
+                {"fatura_id": str(fatura.id), "codigo": codigo.value, "detalhe": str(exc)}
             )
-        except ErroCalculoTributario as exc:
-            avisos.append(f"fatura {fatura.id}: {exc}")
 
     existente = await sessao.execute(
         select(TaxAssessment).where(

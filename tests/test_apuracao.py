@@ -8,6 +8,7 @@ tributo sobre nota que não existe.
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -349,6 +350,40 @@ class TestApuracaoPendente:
         assert depois.json()["status"] == "pending", "recusa não pode virar FALHOU nem ABERTA"
         assert depois.json()["guia_numero"] is None
         assert depois.json()["linha_digitavel"] is None
+
+    async def test_erro_generico_de_calculo_em_2026_tambem_fica_pendente(
+        self, cliente, tenant, adapter_mock, monkeypatch
+    ) -> None:
+        """Fatura boa + fatura com erro de cálculo que não é falta de referência: nada de total."""
+        from app.tax import rtc
+
+        await preparar(cliente, tenant)
+        await emitir(cliente, tenant, "apuracao-erro-boa", "100.00")
+        await emitir(cliente, tenant, "apuracao-erro-ruim", "250.00")
+
+        def calcular(base, *, ano_fato_gerador):
+            if base.valor_servico == Decimal("250.00"):
+                raise rtc.ErroCalculoTributario("alíquota de IBS fora da faixa 0..1: 1.5")
+            return rtc.calcular_ibscbs(base, ano_fato_gerador=ano_fato_gerador)
+
+        monkeypatch.setattr(apuracao_service, "calcular_ibscbs", calcular)
+
+        consolidada = await cliente.post(
+            "/v1/apuracoes",
+            json={"competencia": COMPETENCIA, "provedor": "das"},
+            headers=cabecalho(tenant),
+        )
+        assert consolidada.status_code == 200, consolidada.text
+        corpo = consolidada.json()
+        assert (corpo["status"], corpo["total_tributos"]) == ("pending", None)
+        [pendencia] = corpo["pendencias"]
+        assert pendencia["codigo"] == "CALCULO_TRIBUTARIO_INVALIDO"
+        assert "fora da faixa" in pendencia["detalhe"]
+
+        guia = await cliente.post(f"/v1/apuracoes/{corpo['id']}/guia", headers=cabecalho(tenant))
+        assert guia.status_code == 409, guia.text
+        assert guia.json()["codigo"] == "APURACAO_PENDENTE"
+        assert guia.json()["pendencias"] == corpo["pendencias"]
 
 
 class TestProvedores:

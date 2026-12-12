@@ -6789,7 +6789,7 @@
           "apuracao"
         ],
         "summary": "Consolida a competência (só documentos autorizados)",
-        "description": "Apuração com fatura sem IBS/CBS calculável (ano sem alíquota de referência) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento.",
+        "description": "Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota de referência: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento.",
         "operationId": "consolidar_v1_apuracoes_post",
         "parameters": [
           {
@@ -10487,7 +10487,7 @@
               }
             ],
             "title": "Total Tributos",
-            "description": "Nulo quando `status` é `pending`: alguma fatura ficou sem IBS/CBS apurado (ver `pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar."
+            "description": "Nulo quando `status` é `pending`: o IBS/CBS de alguma fatura não pôde ser calculado (ver `pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar."
           },
           "quantidade_documentos": {
             "type": "integer",
@@ -10647,7 +10647,7 @@
               }
             ],
             "title": "Total Tributos",
-            "description": "Nulo quando `status` é `pending`: alguma fatura ficou sem IBS/CBS apurado (ver `pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar."
+            "description": "Nulo quando `status` é `pending`: o IBS/CBS de alguma fatura não pôde ser calculado (ver `pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar."
           },
           "quantidade_documentos": {
             "type": "integer",
@@ -21573,7 +21573,7 @@
           "codigo": {
             "type": "string",
             "title": "Codigo",
-            "description": "Código do catálogo de erros (ex.: ALIQUOTA_REFERENCIA_AUSENTE)."
+            "description": "Código do catálogo de erros: ALIQUOTA_REFERENCIA_AUSENTE ou CALCULO_TRIBUTARIO_INVALIDO."
           },
           "detalhe": {
             "type": "string",

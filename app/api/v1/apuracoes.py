@@ -67,8 +67,10 @@ def _saida(apuracao) -> ApuracaoOut:
     response_model=ApuracaoOut,
     summary="Consolida a competência (só documentos autorizados)",
     description=(
-        "Apuração com fatura sem IBS/CBS calculável (ano sem alíquota de referência) sai com "
-        "`status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento."
+        "Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota de referência: "
+        "ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor: CALCULO_TRIBUTARIO_INVALIDO) sai "
+        "com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é "
+        "fechamento."
     ),
     responses={422: {"description": "Competência inválida"}},
 )
