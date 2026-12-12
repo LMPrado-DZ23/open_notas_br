@@ -642,7 +642,9 @@ def test_migration_0041_e_reversivel_e_nao_desce_com_recebidos() -> None:
     recusada = _alembic("downgrade", "0040")
     assert recusada.returncode != 0, "downgrade com documento recebido gravado tem de recusar"
     assert "XML fiscal de terceiro" in recusada.stderr
-    assert _rodar(_sql(_existe("documentos_recebidos"))) == 1, "a recusa não pode deixar meia migration"
+    assert _rodar(_sql(_existe("documentos_recebidos"))) == 1, (
+        "a recusa não pode deixar meia migration"
+    )
 
     _rodar(_sql(f"delete from documentos_recebidos where tenant_id = '{tenant}'", "select 1"))
     ainda = _alembic("downgrade", "0040")
