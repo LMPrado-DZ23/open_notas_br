@@ -40,7 +40,7 @@ def _retorno_epec(*, chave: str, cstat_evento: str = "135", tp_evento: str = TIP
 async def _gerar_offline(cliente, tenant_pronto) -> str:
     resposta = await cliente.post(
         "/v1/nfce/gerar",
-        json=_pedido_nfce(tipo_emissao="9", assinatura_qrcode="assinatura-local"),
+        json=_pedido_nfce(tipo_emissao="9", assinatura_qrcode="YXNzaW5hdHVyYQ=="),
         headers=tenant_pronto["cabecalho"],
     )
     assert resposta.status_code == 201, resposta.text
