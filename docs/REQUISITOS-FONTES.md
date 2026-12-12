@@ -26,7 +26,7 @@ Checagem por `grep` no código de produção e por consulta ao catálogo, para s
 |---|---|
 | `110019000`, `020201`, `99.05.01` em `app/` e `src/` | **0 ocorrências** — nenhum roteamento, rejeição ou fallback depende deles |
 | `condomin` / `99.05.01` em `app/` e `src/` | **0 ocorrências** — não há regra operacional de condomínio |
-| Catálogo `cClassTrib` (`app/tax/data/classificacoes_ibscbs.json`, 168 entradas) | `200046` **presente** ("Operações com bens imóveis", vigência 2026-01-01); `110019000` e `020201` **ausentes** |
+| Catálogo `cClassTrib` (`app/tax/data/classificacoes_ibscbs.json`, 202 entradas) | `200046` **presente** ("Operações com bens imóveis", vigência 2026-01-01); `110019000` e `020201` **ausentes** |
 | Uso de `200046` como regra | nenhum: o catálogo é dado de consulta (`GET /v1/tax/classificacoes`), não decide rota nem rejeita documento |
 
 **Conclusão:** os códigos do Anexo VIII permanecem **conteúdo informativo**. `200046` existir no catálogo
@@ -77,7 +77,7 @@ Checagem por `grep` no código de produção e por consulta ao catálogo, para s
 |---|---|
 | `110019000`, `020201`, `99.05.01` em `app/` e `src/` | **0 ocorrências** — nenhum roteamento, rejeição ou fallback depende deles |
 | `condomin` / `99.05.01` em `app/` e `src/` | **0 ocorrências** — não há regra operacional de condomínio |
-| Catálogo `cClassTrib` (`app/tax/data/classificacoes_ibscbs.json`, 168 entradas) | `200046` **presente** ("Operações com bens imóveis", vigência 2026-01-01); `110019000` e `020201` **ausentes** |
+| Catálogo `cClassTrib` (`app/tax/data/classificacoes_ibscbs.json`, 202 entradas) | `200046` **presente** ("Operações com bens imóveis", vigência 2026-01-01); `110019000` e `020201` **ausentes** |
 | Uso de `200046` como regra | nenhum: o catálogo é dado de consulta (`GET /v1/tax/classificacoes`), não decide rota nem rejeita documento |
 
 **Conclusão:** os códigos do Anexo VIII permanecem **conteúdo informativo**. `200046` existir no catálogo
