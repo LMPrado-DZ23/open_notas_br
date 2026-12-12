@@ -1382,12 +1382,46 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
     ),
 }
 
-_CELULAS_CTE_OS = tuple(
-    _c("CT-e OS (67)", capacidade, *_ESTADO_CTE_OS[capacidade])
-    if capacidade in _ESTADO_CTE_OS
-    else _c("CT-e OS (67)", capacidade, Implementacao.NOT_STARTED)
-    for capacidade in CAPACIDADES
+#: Capacidades que o leiaute 4.00 não tem para o modelo 67, com a fonte oficial; o teste citado em
+#: `evidencia` lê os bytes oficiais (SHA-256 do manifesto) e confere cada frase citada.
+_FONTE_SINCRONO_CTE_OS = (
+    "MOC CT-e 4.00, Visão Geral, p. 7 (histórico 4.00a: 'Eliminação do Serviço de Autorização Assíncrono') "
+    "e §3.3 (processamento síncrono); vale para o CT-e OS (item 1: 'CTe / CTe OS'), cuja recepção é o "
+    "CTeRecepcaoOSV4 síncrono (§4.3)"
 )
+_NAO_APLICAVEL_CTE_OS: dict[str, str] = {
+    "autorização assíncrona": _FONTE_SINCRONO_CTE_OS,
+    "consulta de recibo": _FONTE_SINCRONO_CTE_OS
+    + "; sem lote não há recibo, e o PL 4.00 (NT 2026.001 v1.01) não tem consReciCTe nem retConsReciCTe",
+    "inutilização": (
+        "MOC CT-e 4.00, Visão Geral, p. 7 (histórico 4.00a: 'Eliminação do serviço de Inutilização') e "
+        "NT CT-e 2023.001 v1.03 §2 ('O Webservice de Inutilização deixa de existir', para CTe, CTeOS e "
+        "GTVe); o PL 4.00 (NT 2026.001 v1.01) não tem inutCTe"
+    ),
+    "manifestação do destinatário": (
+        "MOC CT-e 4.00, Visão Geral, §3.7.1 (relação dos tipos de evento): para o modelo 67 só 110110, "
+        "110111, 110170, 240130, 240131, 240140, 240170, 610110 e 610111; o tomador tem a prestação em "
+        "desacordo (610110), e manifestação do destinatário não existe no CT-e OS"
+    ),
+}
+_EVIDENCIA_NAO_APLICAVEL_CTE_OS = "tests/test_cteos_nao_aplicavel.py"
+
+
+def _celula_cte_os(capacidade: str) -> Celula:
+    if capacidade in _ESTADO_CTE_OS:
+        return _c("CT-e OS (67)", capacidade, *_ESTADO_CTE_OS[capacidade])
+    if capacidade in _NAO_APLICAVEL_CTE_OS:
+        return _c(
+            "CT-e OS (67)",
+            capacidade,
+            Implementacao.NOT_APPLICABLE,
+            evidencia=_EVIDENCIA_NAO_APLICAVEL_CTE_OS,
+            fonte=_NAO_APLICAVEL_CTE_OS[capacidade],
+        )
+    return _c("CT-e OS (67)", capacidade, Implementacao.NOT_STARTED)
+
+
+_CELULAS_CTE_OS = tuple(_celula_cte_os(capacidade) for capacidade in CAPACIDADES)
 
 _REGIMES_TRIBUTARIOS = ("Simples Nacional", "MEI", "Lucro Presumido", "Lucro Real")
 _TRIBUTOS_UNIVERSAIS = (
