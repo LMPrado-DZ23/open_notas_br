@@ -242,6 +242,7 @@ export interface ListaDocumentos {
 /** Códigos estáveis do catálogo de erros. Comparar `codigo`, nunca `message`. */
 export type CodigoErro =
   | "ALIQUOTA_INFORMADA_NAO_ENCONTRADA"
+  | "ALIQUOTA_ISS_AUSENTE"
   | "ALIQUOTA_REFERENCIA_AUSENTE"
   | "ALIQUOTA_REFERENCIA_OFICIAL_VIGENTE"
   | "AMBIENTE_PRODUCAO_NAO_HABILITADO"

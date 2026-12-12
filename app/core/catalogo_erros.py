@@ -73,6 +73,9 @@ class CodigoErro(StrEnum):
     #: Simulação IBS/CBS para ano sem alíquota de referência na calculadora oficial (hoje, tudo fora de
     #: 2026) e sem alíquota informada.
     ALIQUOTA_REFERENCIA_AUSENTE = "ALIQUOTA_REFERENCIA_AUSENTE"
+    #: Apuração com fatura de município sem alíquota de ISS configurada: o ISS (e o IBS/CBS, que o tem na base) é
+    #: indeterminado. Aparece em `pendencias` da apuração, por fatura.
+    ALIQUOTA_ISS_AUSENTE = "ALIQUOTA_ISS_AUSENTE"
     #: O motor de IBS/CBS recusou a entrada de uma fatura (valor de serviço não positivo, base negativa, alíquota fora de 0..1,
     #: só uma das duas alíquotas). Aparece em `pendencias` da apuração, por fatura.
     CALCULO_TRIBUTARIO_INVALIDO = "CALCULO_TRIBUTARIO_INVALIDO"
@@ -344,6 +347,20 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "alíquota padrão no lugar"
         ),
     ),
+    CodigoErro.ALIQUOTA_ISS_AUSENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Alíquota de ISS não configurada",
+        mensagem=(
+            "o município do tenant não tem alíquota de ISS configurada no ambiente da apuração: o ISS da fatura "
+            "é indeterminado, e o IBS/CBS, que tem o ISS na base, não foi calculado"
+        ),
+        proxima_acao=(
+            "informe `aliquota_iss` (fração de 0 a 1; zero configurado é aceito e calcula ISS zero) em PUT "
+            "/v1/me/config-fiscal, no mesmo ambiente da apuração, e consolide de novo em POST /v1/apuracoes. "
+            "Não há valor zero no lugar da alíquota ausente"
+        ),
+    ),
     CodigoErro.CALCULO_TRIBUTARIO_INVALIDO: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=422,
@@ -369,7 +386,8 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "leia `pendencias` (fatura, código e detalhe de cada uma), resolva a causa e consolide de "
             "novo em POST /v1/apuracoes. ALIQUOTA_REFERENCIA_AUSENTE: grave as alíquotas de CBS e IBS do "
             "ano, com o ato que as sustenta, em PUT /v1/me/aliquotas-ibscbs/{ano}; "
-            "CALCULO_TRIBUTARIO_INVALIDO: corrija a entrada da fatura citada"
+            "ALIQUOTA_ISS_AUSENTE: informe `aliquota_iss` em PUT /v1/me/config-fiscal, no ambiente da "
+            "apuração; CALCULO_TRIBUTARIO_INVALIDO: corrija a entrada da fatura citada"
         ),
     ),
     CodigoErro.ALIQUOTA_REFERENCIA_OFICIAL_VIGENTE: Definicao(

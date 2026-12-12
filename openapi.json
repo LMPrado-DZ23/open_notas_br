@@ -6984,7 +6984,7 @@
           "apuracao"
         ],
         "summary": "Consolida a competência (só documentos autorizados)",
-        "description": "IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT /v1/me/aliquotas-ibscbs/{ano}, e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado).",
+        "description": "IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT /v1/me/aliquotas-ibscbs/{ano}, e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado). Município sem `aliquota_iss` configurada no ambiente: cada fatura vira ALIQUOTA_ISS_AUSENTE, com `total_iss=null` e `total_tributos=null` (o ISS entra na base do IBS/CBS); alíquota configurada como zero calcula e fecha.",
         "operationId": "consolidar_v1_apuracoes_post",
         "parameters": [
           {
@@ -11673,7 +11673,7 @@
               }
             ],
             "title": "Total Iss",
-            "description": "Nulo quando `status` é `pending` e alguma fatura tem ISS indeterminado (desconto acima do valor do serviço: base de ISS negativa, ver `pendencias`). Somar o ISS negativo dela reduziria o das outras; nunca 0,00 no lugar."
+            "description": "Nulo quando `status` é `pending` e alguma fatura tem ISS indeterminado (desconto acima do valor do serviço: base de ISS negativa; ou município sem alíquota de ISS configurada: ALIQUOTA_ISS_AUSENTE; ver `pendencias`). Somar o ISS negativo reduziria o das outras faturas, e o da alíquota ausente não é zero; nunca 0,00 no lugar."
           },
           "total_tributos": {
             "anyOf": [
@@ -11852,7 +11852,7 @@
               }
             ],
             "title": "Total Iss",
-            "description": "Nulo quando `status` é `pending` e alguma fatura tem ISS indeterminado (desconto acima do valor do serviço: base de ISS negativa, ver `pendencias`). Somar o ISS negativo dela reduziria o das outras; nunca 0,00 no lugar."
+            "description": "Nulo quando `status` é `pending` e alguma fatura tem ISS indeterminado (desconto acima do valor do serviço: base de ISS negativa; ou município sem alíquota de ISS configurada: ALIQUOTA_ISS_AUSENTE; ver `pendencias`). Somar o ISS negativo reduziria o das outras faturas, e o da alíquota ausente não é zero; nunca 0,00 no lugar."
           },
           "total_tributos": {
             "anyOf": [
@@ -23265,7 +23265,7 @@
           "codigo": {
             "type": "string",
             "title": "Codigo",
-            "description": "Código do catálogo de erros: ALIQUOTA_REFERENCIA_AUSENTE ou CALCULO_TRIBUTARIO_INVALIDO."
+            "description": "Código do catálogo de erros: ALIQUOTA_REFERENCIA_AUSENTE, ALIQUOTA_ISS_AUSENTE ou CALCULO_TRIBUTARIO_INVALIDO."
           },
           "detalhe": {
             "type": "string",

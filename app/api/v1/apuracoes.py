@@ -75,7 +75,9 @@ def _saida(apuracao) -> ApuracaoOut:
         "IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; "
         "qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com "
         "`status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. "
-        "Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado)."
+        "Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado). Município sem "
+        "`aliquota_iss` configurada no ambiente: cada fatura vira ALIQUOTA_ISS_AUSENTE, com `total_iss=null` e "
+        "`total_tributos=null` (o ISS entra na base do IBS/CBS); alíquota configurada como zero calcula e fecha."
     ),
     responses={422: {"description": "Competência inválida"}},
 )

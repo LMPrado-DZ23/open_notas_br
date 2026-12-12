@@ -423,6 +423,86 @@ class TestApuracaoPendente:
         assert guia.json()["pendencias"] == corpo["pendencias"]
 
 
+async def _configurar_iss(cliente, tenant: dict[str, Any], aliquota: float | None) -> None:
+    """Reescreve a configuração fiscal de `preparar` só com outra `aliquota_iss` (None = não configurada)."""
+    resposta = await cliente.put(
+        "/v1/me/config-fiscal",
+        json={
+            "municipio_ibge": "3550308",
+            "uf": "SP",
+            "ambiente": "homologacao",
+            "codigo_tributacao_nacional": "010701",
+            "serie_dps": "1",
+            "aliquota_iss": aliquota,
+        },
+        headers=cabecalho(tenant),
+    )
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json()["aliquota_iss"] == (None if aliquota is None else "0.0000")
+
+
+class TestAliquotaIssAusente:
+    """Município sem alíquota de ISS: o ISS é indeterminado e a apuração fica pendente, nunca 0,00 fechado."""
+
+    async def test_fica_pendente_recusa_guia_e_fecha_com_zero_configurado(
+        self, cliente, tenant, adapter_mock
+    ) -> None:
+        await preparar(cliente, tenant)
+        await emitir(cliente, tenant, "apuracao-iss-ausente", "100.00")
+        await _configurar_iss(cliente, tenant, None)
+
+        consolidada = await cliente.post(
+            "/v1/apuracoes",
+            json={"competencia": COMPETENCIA, "provedor": "das"},
+            headers=cabecalho(tenant),
+        )
+
+        assert consolidada.status_code == 200, consolidada.text
+        corpo = consolidada.json()
+        # Antes: `closed` com ISS 0,00 e IBS/CBS calculado sobre a base sem o ISS deduzido (1,00), guia liberada.
+        assert corpo["status"] == "pending"
+        assert (corpo["total_iss"], corpo["total_tributos"]) == (None, None)
+        assert corpo["total_servicos"] == "100.00"
+        [pendencia] = corpo["pendencias"]
+        assert pendencia["codigo"] == "ALIQUOTA_ISS_AUSENTE"
+        assert "PUT /v1/me/config-fiscal" in pendencia["detalhe"]
+        uuid.UUID(pendencia["fatura_id"])
+
+        guia = await cliente.post(f"/v1/apuracoes/{corpo['id']}/guia", headers=cabecalho(tenant))
+        assert guia.status_code == 409, guia.text
+        assert guia.json()["codigo"] == "APURACAO_PENDENTE"
+        assert guia.json()["pendencias"] == corpo["pendencias"]
+
+        # Zero configurado é isenção, não ausência: reconsolidar fecha, e o IBS/CBS sai sobre a base inteira.
+        await _configurar_iss(cliente, tenant, 0)
+        reconsolidada = await cliente.post(
+            "/v1/apuracoes",
+            json={"competencia": COMPETENCIA, "provedor": "das"},
+            headers=cabecalho(tenant),
+        )
+        fechada = reconsolidada.json()
+        assert fechada["id"] == corpo["id"]
+        assert fechada["status"] == "closed"
+        assert fechada["pendencias"] == []
+        assert fechada["total_iss"] == "0.00"
+        # Base 100,00: CBS 0,90% = 0,90 e IBS 0,10% = 0,10.
+        assert fechada["total_tributos"] == "1.00"
+        guia = await cliente.post(f"/v1/apuracoes/{corpo['id']}/guia", headers=cabecalho(tenant))
+        assert guia.status_code == 200, guia.text
+
+    def test_catalogo_aponta_a_configuracao_fiscal(self) -> None:
+        from app.core.catalogo_erros import CATALOGO, CodigoErro
+
+        definicao = CATALOGO[CodigoErro.ALIQUOTA_ISS_AUSENTE]
+        assert definicao.status == 422
+        assert definicao.retryable is False
+        assert "PUT /v1/me/config-fiscal" in definicao.proxima_acao
+        assert "aliquota_iss" in definicao.proxima_acao
+        proxima = CATALOGO[CodigoErro.APURACAO_PENDENTE].proxima_acao
+        assert "ALIQUOTA_ISS_AUSENTE" in proxima
+        assert "PUT /v1/me/config-fiscal" in proxima
+
+
 ALIQUOTA_2027 = {
     "aliquota_cbs": "0.088",
     "aliquota_ibs": "0.001",

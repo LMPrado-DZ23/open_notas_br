@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nfe.base import ConteudoPronto, Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
 from app.nfe.gerador import gerar_nfe
+from app.nfe.validacao import ErroValidacaoNFe, validar_xsd
 
 
 class _Endereco(BaseModel):
@@ -253,13 +254,33 @@ def montar_nota(
     return nota
 
 
-def gerar_assinado(pedido: PedidoNfeIn, certificado: object) -> tuple[str, str]:
-    """Monta, assina e devolve `(chave, xml)`. Sem rede, sem transmissão."""
+def erro_de_leiaute(exc: ErroValidacaoNFe) -> ErroDeCliente:
+    """XSD oficial recusou o XML montado: erro do pedido (`REGRA_LEIAUTE`, 422), o mesmo do contrato v2.
+
+    Sem isto as rotas v1 devolviam o XML inválido como se fosse bom (`/gerar`) ou estouravam 500 (`/emitir`).
+    """
+    return ErroDeCliente(
+        CodigoErro.REGRA_LEIAUTE,
+        detalhe=str(exc),
+        detalhes=[{"regra": "XSD oficial do leiaute 4.00", "recebido": str(exc)[:500]}],
+    )
+
+
+def _assinar_no_leiaute(nota: NotaFiscal, certificado: object) -> bytes:
+    """Gera, assina e confere no XSD 4.00 antes de o XML sair ou ser gravado."""
     from app.nfe.assinatura import assinar_nfe
 
-    nota = montar_nota(pedido)
-    xml = gerar_nfe(nota)
-    assinado = assinar_nfe(xml, certificado)  # type: ignore[arg-type]
+    assinado = assinar_nfe(gerar_nfe(nota), certificado)  # type: ignore[arg-type]
+    try:
+        validar_xsd(assinado)
+    except ErroValidacaoNFe as exc:
+        raise erro_de_leiaute(exc) from exc
+    return assinado
+
+
+def gerar_assinado(pedido: PedidoNfeIn, certificado: object) -> tuple[str, str]:
+    """Monta, assina, valida no XSD e devolve `(chave, xml)`. Sem rede, sem transmissão."""
+    assinado = _assinar_no_leiaute(montar_nota(pedido), certificado)
     chave = _extrair_chave(assinado)
     return chave, assinado.decode("utf-8")
 
@@ -271,17 +292,14 @@ def gerar_nfce_assinado(
     numero: int = 1,
     serie: int | None = None,
 ) -> tuple[str, str]:
-    """Monta e assina uma NFC-e para devolução local, sem rede."""
-    from app.nfe.assinatura import assinar_nfe
-
+    """Monta, assina e valida no XSD uma NFC-e para devolução local, sem rede."""
     nota = montar_nota(
         pedido,
         numero=numero,
         serie=pedido.serie if serie is None else serie,
         permitir_nfce=True,
     )
-    xml = gerar_nfe(nota)
-    assinado = assinar_nfe(xml, certificado)  # type: ignore[arg-type]
+    assinado = _assinar_no_leiaute(nota, certificado)
     chave = _extrair_chave(assinado)
     return chave, assinado.decode("utf-8")
 

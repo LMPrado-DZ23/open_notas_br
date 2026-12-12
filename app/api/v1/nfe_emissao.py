@@ -44,10 +44,11 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe import servico as emissao
-from app.nfe.pedido import PedidoNfeIn
+from app.nfe.pedido import PedidoNfeIn, erro_de_leiaute
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
+from app.nfe.validacao import ErroValidacaoNFe
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
@@ -278,6 +279,9 @@ async def emitir_nfe(
             ),
             erros_transitorios=(ErroTransporte,),
         )
+    except ErroValidacaoNFe as exc:
+        # XSD oficial recusou o XML montado antes do envio: nada saiu e a sessão é desfeita (número, fatura).
+        raise erro_de_leiaute(exc) from exc
     except CircuitoAberto as exc:
         # Circuito aberto = a UF está fora. Não chamamos o autorizador (evita queimar timeout) e dizemos
         # quanto falta — mas o documento pode ter sido recebido antes: a mensagem manda consultar.

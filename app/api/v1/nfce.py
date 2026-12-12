@@ -60,8 +60,9 @@ from app.nfe import (
 )
 from app.nfe import servico as emissao
 from app.nfe.consulta import montar_consSitNFe, validar_pedido
-from app.nfe.pedido import NfeGeradaOut, PedidoNfceIn, gerar_nfce_assinado
+from app.nfe.pedido import NfeGeradaOut, PedidoNfceIn, erro_de_leiaute, gerar_nfce_assinado
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
+from app.nfe.validacao import ErroValidacaoNFe
 
 router = APIRouter(prefix="/nfce", tags=["nfce"])
 
@@ -347,6 +348,9 @@ async def emitir_nfce(
             ),
             erros_transitorios=(ErroTransporte,),
         )
+    except ErroValidacaoNFe as exc:
+        # XSD oficial recusou o XML montado antes do envio: nada saiu e a sessão é desfeita (número, fatura).
+        raise erro_de_leiaute(exc) from exc
     except CircuitoAberto as exc:
         metricas.registrar_emissao(autorizador=pedido.emitente.uf.upper(), resultado="indisponivel")
         await auditoria.registrar(
