@@ -60,7 +60,7 @@ def _rodar(*argumentos: str, cwd: Path | None = None) -> str:
 
 def _liberar(funcao: Callable[[str], object], alvo: str, _erro: BaseException) -> None:
     """No Windows o git grava os pacotes como somente leitura; o `rmtree` precisa liberar."""
-    os.chmod(alvo, stat.S_IWRITE)
+    os.chmod(alvo, stat.S_IRWXU)
     funcao(alvo)
 
 
@@ -107,6 +107,10 @@ def main() -> int:
         caminho = construir()
     except (OSError, subprocess.CalledProcessError, RuntimeError) as erro:
         print(f"[FALHOU] oráculo oficial do DANFSe: {erro}")
+        # `_rodar` captura a saída do git: sem isto, "SHA não encontrado" e "sem rede" dão a mesma linha.
+        detalhe = (getattr(erro, "stderr", None) or "").strip()
+        if detalhe:
+            print(detalhe)
         return 1
     print(f"[OK] oráculo oficial do DANFSe ({SHA[:12]}): {caminho}")
     return 0
