@@ -56,6 +56,8 @@ from app.nfse.executor import em_thread
 from app.nfse.procuracao import ResultadoProcuracao, avaliar
 from app.nfse.roteamento import decidir_rota
 from app.nfse.signer import ErroAssinatura, assinar_dps
+from app.tax import indicadores_operacao
+from app.tax.indicadores_operacao import Situacao
 from notasbr.cadastros import normalizar_cnpj
 
 logger = logging.getLogger(__name__)
@@ -91,6 +93,20 @@ class ConfiguracaoFiscalAusente(ErroDeEmissao):
 
 class CertificadoAusente(ErroDeEmissao):
     """O tenant não tem certificado A1 ativo."""
+
+
+class IndicadorOperacaoRecusado(ErroDeEmissao):
+    """O `c_ind_op` da configuração não está no catálogo do Anexo VII ou não vale na data da DPS.
+
+    Carrega `situacao` (`inexistente` ou `fora_de_vigencia`), o código e a data conferida: "cIndOp
+    inválido" não diz ao operador se o código nunca existiu ou se a tabela que o trazia deixou de valer.
+    """
+
+    def __init__(self, motivo: str, *, situacao: str, c_ind_op: str, data: date) -> None:
+        super().__init__(motivo)
+        self.situacao = situacao
+        self.c_ind_op = c_ind_op
+        self.data = data
 
 
 class RepresentacaoNaoAutorizada(ErroDeEmissao):
@@ -281,6 +297,33 @@ def _ibscbs_da_config(config: TenantFiscalConfig) -> Ibscbs | None:
     )
 
 
+def _conferir_indicador_operacao(config: TenantFiscalConfig, quando: date) -> None:
+    """Recusa `c_ind_op` fora do catálogo do Anexo VII ou fora de vigência na data da DPS.
+
+    Roda antes de abrir certificado e de reservar número: a recusa é local e não gasta DPS. A data é a
+    da emissão, a mesma que vai em `dCompet` (e a que a calculadora oficial usa na consulta). Sem
+    `c_ind_op` na configuração não há grupo IBS/CBS a conferir — completude do grupo continua sendo
+    decidida em `_ibscbs_da_config`.
+    """
+    c_ind_op = str((config.extra or {}).get("c_ind_op") or "")
+    if not c_ind_op:
+        return
+    situacao = indicadores_operacao.situacao(c_ind_op, quando=quando)
+    if situacao is Situacao.VIGENTE:
+        return
+    if situacao is Situacao.INEXISTENTE:
+        motivo = (
+            f"cIndOp {c_ind_op!r} não existe no catálogo do indicador de operação (Anexo VII da "
+            "NFS-e, calculadora oficial da Receita)"
+        )
+    else:
+        motivo = (
+            f"cIndOp {c_ind_op!r} existe no catálogo do Anexo VII, mas não está em vigência em "
+            f"{quando.isoformat()} (data da DPS)"
+        )
+    raise IndicadorOperacaoRecusado(motivo, situacao=situacao.value, c_ind_op=c_ind_op, data=quando)
+
+
 def _montar_entrada(
     *,
     invoice: Invoice,
@@ -288,6 +331,7 @@ def _montar_entrada(
     numero_dps: int,
     certificado_cnpj: str | None,
     settings: Settings,
+    agora: datetime | None = None,
 ) -> DpsInput:
     """Converte fatura + configuração em `DpsInput`."""
     if not config.codigo_tributacao_nacional:
@@ -331,7 +375,9 @@ def _montar_entrada(
         c_mun_emissor=config.municipio_ibge,
         serie=int(config.serie_dps or 1),
         n_dps=numero_dps,
-        dh_emi=datetime.now(FUSO_BR),
+        # `agora` vem de `emitir`, que já conferiu a vigência do cIndOp nesta data: a DPS sai com o
+        # mesmo dia que foi validado, mesmo que a montagem passe da meia-noite.
+        dh_emi=agora or datetime.now(FUSO_BR),
         prestador=Prestador(
             documento=documento_prestador,
             op_simp_nac=op_simp_nac,
@@ -438,6 +484,19 @@ async def emitir(
             extra={"invoice_id": str(invoice.id), "motivo": decisao.motivo},
         )
 
+    # 1c) cIndOp contra o catálogo do Anexo VII, ANTES de abrir o certificado, reservar número e montar
+    # a DPS. Só a rota nacional leva o grupo IBS/CBS; o RPS ABRASF não tem cIndOp.
+    agora = datetime.now(FUSO_BR)
+    if emissor is None:
+        try:
+            _conferir_indicador_operacao(config, agora.date())
+        except IndicadorOperacaoRecusado as exc:
+            logger.warning(
+                "emissao_bloqueada_por_cindop",
+                extra={"invoice_id": str(invoice.id), "situacao": exc.situacao},
+            )
+            raise
+
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:
         raise CertificadoAusente(
@@ -513,6 +572,7 @@ async def emitir(
         numero_dps=numero_dps,
         certificado_cnpj=prestador_cnpj,
         settings=conf,
+        agora=agora,
     )
 
     try:
