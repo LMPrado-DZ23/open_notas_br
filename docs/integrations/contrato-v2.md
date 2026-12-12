@@ -137,6 +137,7 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 |---|---|---|---|
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | não | use `simulacao` ou `homologacao`; produção depende de habilitação do dono |
 | `AUTORIZADOR_INACESSIVEL` | 504 | sim | repita a MESMA requisição com a mesma Idempotency-Key; antes de reenviar, consulte a situação pelo identificador devolvido |
+| `AUTORIZADOR_RECUSOU` | 502 | não | não repita o mesmo pedido: confira `motivo` (o que o autorizador devolveu) e corrija a causa (certificado, CNPJ consultado, ambiente) antes de tentar de novo |
 | `AUTORIZADOR_TIMEOUT` | 504 | sim | não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida |
 | `CAPACIDADE_INDISPONIVEL` | 409 | não | consulte GET /v2/capacidades; não insista |
 | `CERTIFICADO_AUSENTE` | 422 | não | envie o A1 em POST /v1/me/certificados e ative com POST /v1/me/certificados/{id}/ativar |

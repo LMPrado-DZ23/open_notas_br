@@ -117,6 +117,9 @@ class CodigoErro(StrEnum):
     RECEBIDO_SEM_XML_COMPLETO = "RECEBIDO_SEM_XML_COMPLETO"
     #: O Ambiente Nacional recusou a manifestação do destinatário; `cstat` e `motivo` dele vão no corpo.
     MANIFESTACAO_RECUSADA = "MANIFESTACAO_RECUSADA"
+    #: O autorizador respondeu e recusou o pedido no envelope (SOAP Fault, `ErroSefazDefinitivo`): não é queda de
+    #: rede, repetir devolve a mesma recusa. Hoje só em `/v2/recebidos`.
+    AUTORIZADOR_RECUSOU = "AUTORIZADOR_RECUSOU"
     #: NFS-e de rota municipal (ABRASF 2.04) sem emissor utilizável. Mesmos valores de
     #: `app.nfse.abrasf204.roteamento.CodigoRotaMunicipal`; a `pendencia` vai no corpo.
     NFSE_ROTA_INDEFINIDA = "NFSE_ROTA_INDEFINIDA"
@@ -588,6 +591,17 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "leia `cstat` e `motivo`; corrija o pedido (tipo, justificativa, prazo) antes de repetir. "
             "Repetir o mesmo pedido devolve a mesma recusa"
         ),
+    ),
+    CodigoErro.AUTORIZADOR_RECUSOU: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=502,
+        titulo="Autorizador recusou o pedido",
+        mensagem="o autorizador respondeu e recusou o pedido; nada foi gravado",
+        proxima_acao=(
+            "não repita o mesmo pedido: confira `motivo` (o que o autorizador devolveu) e corrija a causa "
+            "(certificado, CNPJ consultado, ambiente) antes de tentar de novo"
+        ),
+        retryable=False,
     ),
     CodigoErro.NFSE_ROTA_INDEFINIDA: Definicao(
         origem=OrigemErro.MUNICIPIO,

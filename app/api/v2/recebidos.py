@@ -386,6 +386,18 @@ def _xml_completo(linha: DocumentoRecebido) -> str:
     return linha.xml_completo
 
 
+def _recusou(operacao: str, exc: ErroSefazDefinitivo) -> ErroDeCliente:
+    """Recusa definitiva do autorizador (SOAP Fault): não retentável, com o motivo que ele devolveu.
+
+    `ErroSefazDefinitivo` só traz a mensagem (código e razão do Fault); não há `cStat` num Fault.
+    """
+    return ErroDeCliente(
+        CodigoErro.AUTORIZADOR_RECUSOU,
+        detalhe=f"{operacao}: o autorizador recusou o pedido: {exc}",
+        motivo=str(exc),
+    )
+
+
 def _resposta_binaria(conteudo: bytes, media: str, if_none_match: str | None) -> Response:
     resumo = hashlib.sha256(conteudo).hexdigest()
     cabecalhos = {"ETag": f'"{resumo}"', "X-Sha256": resumo, "Cache-Control": "no-cache"}
@@ -434,7 +446,9 @@ async def sincronizar(
             proxima_consulta_em=exc.ate.isoformat(),
             motivo_espera=exc.motivo,
         ) from exc
-    except (ErroTransporte, ErroSefazDefinitivo) as exc:
+    except ErroSefazDefinitivo as exc:
+        raise _recusou("distribuição DF-e", exc) from exc
+    except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"distribuição DF-e: {exc}"
         ) from exc
@@ -743,7 +757,9 @@ async def manifestar(
             cstat=exc.cstat,
             motivo=exc.motivo,
         ) from exc
-    except (ErroTransporte, ErroSefazDefinitivo) as exc:
+    except ErroSefazDefinitivo as exc:
+        raise _recusou("manifestação", exc) from exc
+    except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"manifestação: {exc}"
         ) from exc

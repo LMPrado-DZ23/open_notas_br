@@ -52,6 +52,13 @@ from tests.recebidos_comum import (
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 AGORA = datetime(2026, 12, 12, 15, 0, tzinfo=UTC)
+#: SOAP Fault: o autorizador respondeu e recusou o pedido (`ErroSefazDefinitivo`), não é queda de rede.
+FAULT = (
+    b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+    b"<soap:Fault><soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
+    b'<soap:Reason><soap:Text xml:lang="pt">Rejeicao: CNPJ nao autorizado</soap:Text></soap:Reason>'
+    b"</soap:Fault></soap:Body></soap:Envelope>"
+)
 JUSTIFICATIVA = "Mercadoria nunca foi encomendada por esta empresa"
 
 
@@ -349,14 +356,7 @@ class TestSincronizarRecusas:
         ("resposta", "status", "codigo"),
         [
             (TimeoutError("sem resposta"), 504, "AUTORIZADOR_INACESSIVEL"),
-            (
-                b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
-                b"<soap:Fault><soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
-                b'<soap:Reason><soap:Text xml:lang="pt">erro</soap:Text></soap:Reason></soap:Fault>'
-                b"</soap:Body></soap:Envelope>",
-                504,
-                "AUTORIZADOR_INACESSIVEL",
-            ),
+            (FAULT, 502, "AUTORIZADOR_RECUSOU"),
             (
                 envelope(f'<retDistDFeInt xmlns="{NS}" versao="1.01"/>'.encode()),
                 504,
@@ -378,6 +378,25 @@ class TestSincronizarRecusas:
         assert falha.json()["codigo"] == codigo
         controles = await cliente.get("/v2/recebidos/controle", headers=tenant_pronto["cabecalho"])
         assert controles.json() == {"controles": []}, "nada do pedido que falhou ficou gravado"
+
+    async def test_recusa_definitiva_nao_grava_nem_avanca_o_nsu(
+        self, cliente, tenant_pronto, endpoints_an, an
+    ) -> None:
+        cab = tenant_pronto["cabecalho"]
+        an.distribuicao.append(ret_dist("138", ult=1, maximo=5, docs=((1, res_nfe(chave(1))),)))
+        assert (await _sincronizar(cliente, cab)).status_code == 200
+        antes = (await cliente.get("/v2/recebidos/controle", headers=cab)).json()
+
+        an.distribuicao.append(FAULT)
+        recusada = await _sincronizar(cliente, cab)
+        assert recusada.status_code == 502, recusada.text
+        corpo = recusada.json()
+        assert (corpo["codigo"], corpo["retryable"]) == ("AUTORIZADOR_RECUSOU", False)
+        assert "CNPJ nao autorizado" in corpo["motivo"]
+        assert (await cliente.get("/v2/recebidos/controle", headers=cab)).json() == antes
+        assert antes["controles"][0]["ultimo_nsu"] == f"{1:015d}"
+        lista = (await cliente.get("/v2/recebidos", headers=cab)).json()
+        assert [item["chave"] for item in lista["itens"]] == [chave(1)]
 
     async def test_modelo_sem_motor_e_producao(self, cliente, tenant_pronto, an) -> None:
         cab = tenant_pronto["cabecalho"]
@@ -724,6 +743,14 @@ class TestManifestacao:
         an.eventos.append(TimeoutError("sem resposta"))
         caida = await self._manifestar(cliente, tenant_pronto, chave_nfe, tipo="ciencia")
         assert caida.status_code == 504 and caida.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+
+        an.eventos.append(FAULT)
+        recusada_no_envelope = await self._manifestar(
+            cliente, tenant_pronto, chave_nfe, tipo="ciencia"
+        )
+        assert recusada_no_envelope.status_code == 502, recusada_no_envelope.text
+        assert recusada_no_envelope.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        assert recusada_no_envelope.json()["retryable"] is False
         detalhe = (
             await cliente.get(f"/v2/recebidos/{chave_nfe}", headers=tenant_pronto["cabecalho"])
         ).json()

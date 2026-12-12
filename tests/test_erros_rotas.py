@@ -55,6 +55,7 @@ class TestLista:
                 "SEFAZ",
                 {
                     "AUTORIZADOR_INACESSIVEL",
+                    "AUTORIZADOR_RECUSOU",
                     "AUTORIZADOR_TIMEOUT",
                     "DISTRIBUICAO_EM_ESPERA",
                     "EVENTO_SEQUENCIA_EM_USO",

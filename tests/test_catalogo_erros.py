@@ -18,7 +18,8 @@ from app.core.catalogo_erros import CATALOGO, CodigoErro, ErroDeCliente, definic
 #: Status aceitos no catálogo. `504` entrou em F1 para autorizador inacessível (resultado de cliente
 #: documentado e retentável); `404` entrou com a consulta por chave, para chave de outro tenant —
 #: isolamento não é erro de servidor e não pode virar 500. `500` continua proibido.
-STATUS_ACEITOS = (403, 404, 409, 422, 429, 501, 503, 504)
+#: 502: o autorizador respondeu e recusou (`AUTORIZADOR_RECUSOU`), distinto do 504 de quem não respondeu.
+STATUS_ACEITOS = (403, 404, 409, 422, 429, 501, 502, 503, 504)
 
 
 def test_todo_codigo_tem_definicao_completa() -> None:
