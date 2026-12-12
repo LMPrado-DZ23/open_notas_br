@@ -11,9 +11,9 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `d2532e8` (d2532e8339817535406ec87ea7c0d1ca0419e75a) |
+| Commit | `b3f9317` (b3f931716aafd71ba32b1879d906a20cb41f05aa) |
 | Data da medição | 2026-12-12 |
-| Testes coletados | 7514 |
+| Testes coletados | 7693 |
 | Rotas na API | 144 |
 | Tabelas ORM | 40 |
 | Migrations | 40 (head `0040`) |
