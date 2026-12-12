@@ -109,6 +109,11 @@ class CodigoErro(StrEnum):
     #: Distribuição DF-e da NF-e: o lote devolvido deixaria mais NSUs faltando do que um lote do leiaute comporta
     #: (50, NT 2014.002 §3.5). Determinístico: o mesmo pedido devolve o mesmo lote, então não é retentável.
     LOTE_DFE_INCONSISTENTE = "LOTE_DFE_INCONSISTENTE"
+    #: Documento recebido só como resumo (`resNFe`): XML completo e PDF só depois da manifestação e da
+    #: distribuição seguinte (NT 2014.002 §2).
+    RECEBIDO_SEM_XML_COMPLETO = "RECEBIDO_SEM_XML_COMPLETO"
+    #: O Ambiente Nacional recusou a manifestação do destinatário; `cstat` e `motivo` dele vão no corpo.
+    MANIFESTACAO_RECUSADA = "MANIFESTACAO_RECUSADA"
     #: NFS-e de rota municipal (ABRASF 2.04) sem emissor utilizável. Mesmos valores de
     #: `app.nfse.abrasf204.roteamento.CodigoRotaMunicipal`; a `pendencia` vai no corpo.
     NFSE_ROTA_INDEFINIDA = "NFSE_ROTA_INDEFINIDA"
@@ -526,7 +531,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o autorizador mandou esperar antes de uma nova consulta de distribuição",
         proxima_acao=(
             "consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador "
-            "rejeita como consumo indevido (678)"
+            "rejeita como consumo indevido (656 na NF-e, 678 no MDF-e)"
         ),
         retryable=True,
     ),
@@ -544,6 +549,27 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "consNSU"
         ),
         retryable=False,
+    ),
+    CodigoErro.RECEBIDO_SEM_XML_COMPLETO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Documento recebido só como resumo",
+        mensagem="só o resumo do documento chegou pela distribuição; não há XML completo nem PDF",
+        proxima_acao=(
+            "manifeste ciência em POST /v2/recebidos/{chave}/manifestacao e sincronize de novo em "
+            "POST /v2/recebidos/sincronizar depois da espera; o Ambiente Nacional só entrega a NF-e "
+            "inteira ao destinatário depois da manifestação"
+        ),
+    ),
+    CodigoErro.MANIFESTACAO_RECUSADA: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=422,
+        titulo="Manifestação recusada pelo Ambiente Nacional",
+        mensagem="o Ambiente Nacional recusou a manifestação do destinatário",
+        proxima_acao=(
+            "leia `cstat` e `motivo`; corrija o pedido (tipo, justificativa, prazo) antes de repetir. "
+            "Repetir o mesmo pedido devolve a mesma recusa"
+        ),
     ),
     CodigoErro.NFSE_ROTA_INDEFINIDA: Definicao(
         origem=OrigemErro.MUNICIPIO,
