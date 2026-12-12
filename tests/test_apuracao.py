@@ -378,6 +378,8 @@ class TestApuracaoPendente:
         assert consolidada.status_code == 200, consolidada.text
         corpo = consolidada.json()
         assert (corpo["status"], corpo["total_tributos"]) == ("pending", None)
+        # ISS indeterminado: nulo, nunca a soma com o ISS negativo (-1,50) nem só o da fatura boa (5,00).
+        assert corpo["total_iss"] is None
         [pendencia] = corpo["pendencias"]
         assert pendencia["codigo"] == "CALCULO_TRIBUTARIO_INVALIDO"
         assert pendencia["detalhe"].startswith("BASE-NEGATIVA:")

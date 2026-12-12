@@ -321,6 +321,73 @@ class TestConsolidar:
         assert apuracao.total_tributos is None
         assert [p["fatura_id"] for p in apuracao.payload["pendencias"]] == [str(negativa.id)]
 
+    async def test_base_de_iss_negativa_nao_reduz_e_anula_total_iss(self) -> None:
+        # Desconto acima do valor: o ISS da fatura seria -1,00 e levaria o total de 5,00 para 4,00.
+        boa, negativa = _fatura("100.00"), _fatura("100.00", "120.00")
+        sessao = SessaoFila([boa, negativa], [SimpleNamespace(aliquota_iss="0.05")], [])
+
+        apuracao = await service.consolidar(
+            sessao, uuid.uuid4(), "2026-11", ambiente=AmbienteFiscal.HOMOLOGACAO
+        )
+
+        # Nem 4,00 (o negativo reduzindo a fatura boa) nem 5,00 (total sem a fatura indeterminada).
+        assert apuracao.total_iss is None
+        assert apuracao.status == StatusApuracao.PENDENTE
+        assert apuracao.total_servicos == Decimal("200.00")
+        [pendencia] = apuracao.payload["pendencias"]
+        assert pendencia["fatura_id"] == str(negativa.id)
+        assert pendencia["codigo"] == "CALCULO_TRIBUTARIO_INVALIDO"
+        assert "ISS" in pendencia["detalhe"]
+        assert "ISS -" not in pendencia["detalhe"], "nenhum ISS negativo exibido no detalhe"
+        assert "indeterminado" in pendencia["detalhe"]
+
+    async def test_base_de_iss_negativa_nao_chama_o_motor(self, monkeypatch) -> None:
+        # O dado da fatura é inválido qualquer que seja a alíquota: o motor não é consultado.
+        def nao_pode_chamar(base, ano_fato_gerador):
+            raise AssertionError("motor chamado para fatura com base de ISS negativa")
+
+        monkeypatch.setattr(service, "calcular_ibscbs", nao_pode_chamar)
+        sessao = SessaoFila(
+            [_fatura("100.00", "100.01")], [SimpleNamespace(aliquota_iss="0.05")], []
+        )
+
+        apuracao = await service.consolidar(
+            sessao, uuid.uuid4(), "2026-11", ambiente=AmbienteFiscal.HOMOLOGACAO
+        )
+
+        assert apuracao.total_iss is None
+        assert apuracao.payload["pendencias"][0]["codigo"] == "CALCULO_TRIBUTARIO_INVALIDO"
+
+    async def test_base_de_iss_negativa_em_ano_sem_aliquota_aponta_o_dado(self) -> None:
+        # Sem a checagem do ISS, o motor real de 2027 diria ALIQUOTA_REFERENCIA_AUSENTE e esconderia o erro
+        # do dado: informar a alíquota e reconsolidar só então revelaria a base negativa.
+        fatura = _fatura("100.00", "150.00")
+        sessao = SessaoFila([fatura], [SimpleNamespace(aliquota_iss="0.05")], [], [])
+
+        apuracao = await service.consolidar(
+            sessao, uuid.uuid4(), "2027-01", ambiente=AmbienteFiscal.HOMOLOGACAO
+        )
+
+        [pendencia] = apuracao.payload["pendencias"]
+        assert pendencia["codigo"] == "CALCULO_TRIBUTARIO_INVALIDO"
+        assert apuracao.total_iss is None
+
+    async def test_base_de_iss_zero_nao_e_indeterminada(self, monkeypatch) -> None:
+        # Desconto igual ao valor: ISS zero de verdade, não indeterminado.
+        monkeypatch.setattr(
+            service, "calcular_ibscbs", lambda base, ano_fato_gerador: _calculo(Decimal("0.00"))
+        )
+        sessao = SessaoFila(
+            [_fatura("100.00", "100.00")], [SimpleNamespace(aliquota_iss="0.05")], []
+        )
+
+        apuracao = await service.consolidar(
+            sessao, uuid.uuid4(), "2026-11", ambiente=AmbienteFiscal.HOMOLOGACAO
+        )
+
+        assert apuracao.total_iss == Decimal("0.00")
+        assert apuracao.status == StatusApuracao.FECHADA
+
     async def test_resultado_invalido_sem_motivo_ainda_explica(self, monkeypatch) -> None:
         # Dublê de resultado inválido sem texto de erro legível: o detalhe usa os valores da fatura.
         monkeypatch.setattr(

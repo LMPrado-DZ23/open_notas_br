@@ -13,8 +13,11 @@ fechada: `total_tributos` fica nulo (zero, ou a soma das outras faturas, seria l
 como valor apurado), cada fatura vira uma pendência com o código do catálogo, e
 nenhuma guia sai dela. Duas causas, dois códigos: sem alíquota de referência (hoje,
 competência fora de 2026) é `ALIQUOTA_REFERENCIA_AUSENTE`; qualquer outra recusa do
-motor (`ErroCalculoTributario`, ou resultado com `valido=False`, como a base negativa) é
-`CALCULO_TRIBUTARIO_INVALIDO`.
+motor (`ErroCalculoTributario`, ou resultado com `valido=False`) é `CALCULO_TRIBUTARIO_INVALIDO`.
+
+Fatura com desconto acima do valor do serviço tem base de ISS negativa: o ISS dela é indeterminado. Ela vira
+pendência `CALCULO_TRIBUTARIO_INVALIDO` antes do motor, e `total_iss` fica nulo pelo mesmo motivo de
+`total_tributos` — o ISS negativo reduziria o das outras faturas, e zero no lugar seria total incompleto.
 """
 
 from __future__ import annotations
@@ -149,6 +152,7 @@ async def consolidar(
 
     total_servicos = Decimal("0.00")
     total_iss = Decimal("0.00")
+    iss_indeterminado = False
     total_tributos = Decimal("0.00")
     avisos: list[str] = []
     pendencias: list[dict[str, str]] = []
@@ -160,6 +164,28 @@ async def consolidar(
         desconto = Decimal(fatura.valor_desconto or 0)
         base = valor - desconto
         total_servicos += valor
+
+        if base < 0:
+            # Desconto acima do valor: a base do ISS (e a do IBS/CBS) seria negativa. O ISS da fatura não é
+            # zero nem negativo, é indeterminado — somar o negativo reduziria o das outras, somar zero deixaria
+            # o total incompleto. A fatura vira pendência e o total de ISS fica nulo. O motor não é consultado:
+            # o dado é inválido com qualquer alíquota, e num ano sem alíquota ele esconderia isto atrás de
+            # ALIQUOTA_REFERENCIA_AUSENTE.
+            iss_indeterminado = True
+            detalhe = (
+                "BASE-NEGATIVA: o desconto supera o valor do serviço; as bases do ISS e do IBS/CBS não "
+                f"podem ser negativas e o ISS da fatura é indeterminado (valor do serviço {valor:.2f}, "
+                f"desconto {desconto:.2f})"
+            )
+            avisos.append(f"fatura {fatura.id}: {detalhe}")
+            pendencias.append(
+                {
+                    "fatura_id": str(fatura.id),
+                    "codigo": CodigoErro.CALCULO_TRIBUTARIO_INVALIDO.value,
+                    "detalhe": detalhe,
+                }
+            )
+            continue
 
         iss_fatura = (
             (base * aliquota_iss).quantize(Decimal("0.01")) if aliquota_iss else Decimal("0.00")
@@ -188,7 +214,7 @@ async def consolidar(
             continue
 
         if not calculo.valido:
-            # Base negativa não levanta exceção: o motor devolve `valido=False` com valor zero. Somar esse
+            # Resultado inválido não levanta exceção: o motor devolve `valido=False` com valor zero. Somar esse
             # zero seria o mesmo total subdeclarado — vira pendência com o motivo e os valores da fatura.
             motivo = "; ".join(e.strip() for e in calculo.erros if e.strip())
             valores = f"valor do serviço {valor:.2f}, desconto {desconto:.2f}, ISS {iss_fatura:.2f}"
@@ -228,7 +254,8 @@ async def consolidar(
         sessao.add(apuracao)
 
     apuracao.total_servicos = total_servicos
-    apuracao.total_iss = total_iss
+    # Nulo só com fatura de ISS indeterminado, que já é pendência: o CHECK do banco amarra nulo a `pending`.
+    apuracao.total_iss = None if iss_indeterminado else total_iss
     # Uma fatura sem tributo calculável basta: a soma das outras seria um total incompleto com cara de
     # total apurado. Nulo, não zero — e o CHECK do banco amarra nulo a `pending`.
     apuracao.total_tributos = None if pendencias else total_tributos
