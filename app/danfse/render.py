@@ -217,6 +217,7 @@ def gerar_danfse(dados: DanfseData) -> bytes:
             ("Regime especial", dados.issqn.regime_especial),
             ("Benefício municipal", dados.issqn.beneficio_municipal),
         )
+        desenho.linha("ISSQN apurado", dados.issqn.valor)
     desenho.espaco()
 
     # --- Federal --------------------------------------------------------
@@ -247,9 +248,7 @@ def gerar_danfse(dados: DanfseData) -> bytes:
         desenho.par(
             ("Total IBS", dados.ibscbs.total_ibs), ("Alíquota CBS", dados.ibscbs.aliquota_cbs)
         )
-        desenho.par(
-            ("Valor CBS", dados.ibscbs.valor_cbs), ("Total IBS + CBS", dados.ibscbs.total_ibs_cbs)
-        )
+        desenho.linha("Valor CBS", dados.ibscbs.valor_cbs)
     else:
         desenho.linha(
             "IBS/CBS",
@@ -267,10 +266,7 @@ def gerar_danfse(dados: DanfseData) -> bytes:
         ("Desconto condicionado", dados.totais.desconto_condicionado),
         ("Retenções", dados.totais.total_retencoes),
     )
-    desenho.par(
-        ("Valor líquido", dados.totais.valor_liquido),
-        ("Total IBS + CBS", dados.totais.total_ibs_cbs),
-    )
+    desenho.linha("Valor líquido", dados.totais.valor_liquido)
     desenho.linha("Líquido + IBS/CBS", dados.totais.valor_liquido_mais_ibs_cbs)
 
     # --- Rodapé ---------------------------------------------------------

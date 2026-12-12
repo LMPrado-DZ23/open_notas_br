@@ -1,46 +1,114 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  NFS-e SINTÉTICA para os oráculos do DANFSe (tests/danfse_oracle e tests/danfse_oracle_oficial).
+  Não é nota real: CNPJ/CPF de exemplo, nomes inventados, chave inventada.
+  Valida contra src/notasbr/schemas/nfse-1.01/NFSe_v1.01.xsd (tests/test_danfse_oraculo_oficial.py
+  confere). A assinatura é só estrutura (valores fictícios): não assina nada.
+-->
 <NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">
   <infNFSe Id="NFS35503081234567890123456789012345678901234567890123">
+    <xLocEmi>São Paulo</xLocEmi>
+    <xLocPrestacao>São Paulo</xLocPrestacao>
     <nNFSe>152</nNFSe>
+    <cLocIncid>3550308</cLocIncid>
+    <xLocIncid>São Paulo</xLocIncid>
+    <xTribNac>Barbearia, cabeleireiros e congêneres.</xTribNac>
+    <verAplic>SefinNac_Pre_1.0.0</verAplic>
+    <ambGer>2</ambGer>
+    <tpEmis>1</tpEmis>
     <cStat>100</cStat>
     <dhProc>2026-11-25T13:12:43-03:00</dhProc>
-    <ambGer>2</ambGer>
-    <finNFSe>0</finNFSe>
+    <nDFSe>1520</nDFSe>
     <emit>
       <CNPJ>11222333000181</CNPJ>
-      <xNome>BARBEARIA CENTRO LTDA</xNome>
       <IM>123456</IM>
-      <fone>1133334444</fone>
-      <email>contato@barbearia.test</email>
-      <end>
-        <endNac><CEP>01001000</CEP></endNac>
+      <xNome>BARBEARIA CENTRO LTDA</xNome>
+      <enderNac>
         <xLgr>Rua da Barbearia</xLgr>
         <nro>100</nro>
         <xBairro>Centro</xBairro>
-      </end>
+        <cMun>3550308</cMun>
+        <UF>SP</UF>
+        <CEP>01001000</CEP>
+      </enderNac>
+      <fone>1133334444</fone>
+      <email>contato@barbearia.test</email>
     </emit>
-    <DPS>
-      <infDPS>
+    <valores>
+      <vBC>85.00</vBC>
+      <pAliqAplic>5.00</pAliqAplic>
+      <vISSQN>4.25</vISSQN>
+      <vTotalRet>1.28</vTotalRet>
+      <vLiq>83.72</vLiq>
+    </valores>
+    <IBSCBS>
+      <cLocalidadeIncid>3550308</cLocalidadeIncid>
+      <xLocalidadeIncid>São Paulo</xLocalidadeIncid>
+      <valores>
+        <vBC>80.75</vBC>
+        <uf>
+          <pIBSUF>0.05</pIBSUF>
+          <pAliqEfetUF>0.05</pAliqEfetUF>
+        </uf>
+        <mun>
+          <pIBSMun>0.05</pIBSMun>
+          <pAliqEfetMun>0.05</pAliqEfetMun>
+        </mun>
+        <fed>
+          <pCBS>0.90</pCBS>
+          <pAliqEfetCBS>0.90</pAliqEfetCBS>
+        </fed>
+      </valores>
+      <totCIBS>
+        <vTotNF>84.53</vTotNF>
+        <gIBS>
+          <vIBSTot>0.08</vIBSTot>
+          <gIBSUFTot><vIBSUF>0.04</vIBSUF></gIBSUFTot>
+          <gIBSMunTot><vIBSMun>0.04</vIBSMun></gIBSMunTot>
+        </gIBS>
+        <gCBS><vCBS>0.73</vCBS></gCBS>
+      </totCIBS>
+    </IBSCBS>
+    <DPS versao="1.01">
+      <infDPS Id="DPS355030821122233300018100001000000000000042">
+        <tpAmb>2</tpAmb>
+        <dhEmi>2026-11-25T13:12:40-03:00</dhEmi>
+        <verAplic>open_notas_br</verAplic>
         <serie>1</serie>
         <nDPS>42</nDPS>
         <dCompet>2026-11-25</dCompet>
-        <dhEmi>2026-11-25T13:12:40-03:00</dhEmi>
+        <tpEmit>1</tpEmit>
+        <finNFSe>0</finNFSe>
+        <cLocEmi>3550308</cLocEmi>
+        <prest>
+          <CNPJ>11222333000181</CNPJ>
+          <regTrib>
+            <opSimpNac>1</opSimpNac>
+            <regEspTrib>0</regEspTrib>
+          </regTrib>
+        </prest>
         <toma>
           <CPF>11144477735</CPF>
+          <IM>998877</IM>
           <xNome>CLIENTE EXEMPLO DA SILVA</xNome>
-          <email>cliente@exemplo.test</email>
           <end>
-            <endNac><CEP>04180112</CEP></endNac>
+            <endNac>
+              <cMun>3550308</cMun>
+              <CEP>04180112</CEP>
+            </endNac>
             <xLgr>Travessa 19 de Agosto</xLgr>
             <nro>123</nro>
             <xBairro>Jardim Maria Estela</xBairro>
           </end>
+          <fone>11955554444</fone>
+          <email>cliente@exemplo.test</email>
         </toma>
+        <indDest>0</indDest>
         <serv>
           <locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest>
           <cServ>
-            <cTribNac>010701</cTribNac>
-            <cNBS>123456789</cNBS>
+            <cTribNac>060101</cTribNac>
+            <cNBS>126021100</cNBS>
             <xDescServ>Corte de cabelo masculino</xDescServ>
           </cServ>
         </serv>
@@ -50,31 +118,33 @@
             <tribMun>
               <tribISSQN>1</tribISSQN>
               <tpRetISSQN>1</tpRetISSQN>
-              <pAliq>0.0500</pAliq>
+              <pAliq>5.00</pAliq>
             </tribMun>
             <tribFed><vRetIRRF>1.28</vRetIRRF></tribFed>
+            <totTrib><indTotTrib>0</indTotTrib></totTrib>
           </trib>
         </valores>
+        <IBSCBS>
+          <cIndOp>100301</cIndOp>
+          <valores>
+            <trib>
+              <CST>000</CST>
+              <cClassTrib>000001</cClassTrib>
+            </trib>
+          </valores>
+        </IBSCBS>
       </infDPS>
     </DPS>
-    <valores>
-      <vLiq>83.72</vLiq>
-    </valores>
-    <IBSCBS>
-      <valores>
-        <trib>
-          <gIBSCBS>
-            <CST>000</CST>
-            <cClassTrib>000001</cClassTrib>
-            <vBC>85.00</vBC>
-            <vIBSTot>0.09</vIBSTot>
-            <gIBSUF><vIBSUF>0.04</vIBSUF></gIBSUF>
-            <gIBSMun><vIBSMun>0.05</vIBSMun></gIBSMun>
-            <gCBS><vCBS>0.77</vCBS></gCBS>
-          </gIBSCBS>
-        </trib>
-        <vTotIBSCBS>0.86</vTotIBSCBS>
-      </valores>
-    </IBSCBS>
   </infNFSe>
+  <Signature xmlns="http://www.w3.org/2000/09/xmldsig#">
+    <SignedInfo>
+      <CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>
+      <SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>
+      <Reference URI="#NFS35503081234567890123456789012345678901234567890123">
+        <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
+        <DigestValue>AAAA</DigestValue>
+      </Reference>
+    </SignedInfo>
+    <SignatureValue>AAAA</SignatureValue>
+  </Signature>
 </NFSe>
