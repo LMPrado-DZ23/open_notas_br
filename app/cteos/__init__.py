@@ -40,6 +40,8 @@ SCHEMA_PROC = DIR_SCHEMAS / "procCTeOS_v4.00.xsd"
 #: Único modal implementado: rodoviário (`modal=01`). Os demais (aéreo, aquaviário, ferroviário) existem no
 #: leiaute, mas não têm XSD de modal próprio para outros serviços no pacote e ficam fora.
 TAG_MODAL_RODOVIARIO = f"{{{NS}}}rodoOS"
+#: `detalhes[].regra` da recusa de leiaute (`REGRA_LEIAUTE`) nas rotas.
+REGRA_XSD = "XSD oficial do CT-e OS 4.00 (cteOS_v4.00.xsd e cteModalRodoviarioOS_v4.00.xsd)"
 
 
 class ErroCTeOS(Exception):
@@ -111,6 +113,7 @@ __all__ = [
     "DIR_SCHEMAS",
     "MODELO",
     "NS",
+    "REGRA_XSD",
     "SCHEMA_CTEOS",
     "SCHEMA_MODAL_RODOVIARIO_OS",
     "SCHEMA_PROC",

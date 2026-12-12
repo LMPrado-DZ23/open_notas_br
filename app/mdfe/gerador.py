@@ -7,6 +7,10 @@ Escopo: modal rodoviário (`rodo`), emissão normal, carga própria. Contingênc
 ficam para quando houver caso real: chave de contingência é recusada pelo QR Code (`app.mdfe.qrcode`), antes
 de assinar.
 
+O modal sai completo (`app.mdfe.rodoviario`): veículo de tração com condutores, reboques, `infANTT` e lacres, tudo
+do pedido, conferido nas regras do MOC antes de montar e validado no `mdfeModalRodoviario_v3.00.xsd` depois de
+assinar (`app.mdfe.validar`). O `mdfe_v3.00.xsd` sozinho não desce no modal.
+
 `infMDFeSupl/qrCodMDFe` (regra F114, rejeição 480; MOC 3.00b §9.2.1 e §9.4) entra depois de `infMDFe` e antes
 da assinatura, com a URL da página oficial da SVRS e o mesmo `tpAmb` do `ide`.
 
@@ -27,7 +31,7 @@ from decimal import Decimal
 from lxml import etree
 
 from app.core.fiscal import dh_emi
-from app.mdfe import qrcode, validar
+from app.mdfe import qrcode, rodoviario, validar
 from notasbr.chave import ChaveAcesso
 from notasbr.erros import ChaveInvalida
 
@@ -86,6 +90,8 @@ class DadosMDFe:
     descargas: tuple[Descarga, ...]
     #: `tpAmb`: "1" produção, "2" homologação. Vai no `ide` e no QR Code.
     ambiente: str
+    #: `infModal/rodo`: veículo de tração e condutores são obrigatórios no leiaute; nada tem valor padrão.
+    modal_rodoviario: rodoviario.ModalRodoviario
 
 
 def gerar(dados: DadosMDFe) -> etree._Element:
@@ -111,6 +117,13 @@ def gerar(dados: DadosMDFe) -> etree._Element:
         raise ValueError("MDF-e exige ao menos uma chave de NF-e em infDoc")
     if not dados.municipios_carregamento:
         raise ValueError("MDF-e exige ao menos um município de carregamento")
+    rodoviario.conferir(
+        dados.modal_rodoviario,
+        cnpj_emitente=dados.emitente.cnpj,
+        uf_inicio=dados.uf_inicio,
+        uf_fim=dados.uf_fim,
+        data_emissao=dados.data_emissao.date(),
+    )
 
     raiz = etree.Element("MDFe", nsmap={None: NS})
     inf = _sub(raiz, "infMDFe")
@@ -152,7 +165,7 @@ def gerar(dados: DadosMDFe) -> etree._Element:
 
     inf_modal = _sub(inf, "infModal")
     inf_modal.set("versaoModal", VERSAO)
-    _sub(inf_modal, "rodo")
+    rodoviario.montar(inf_modal, dados.modal_rodoviario)
 
     inf_doc = _sub(inf, "infDoc")
     for descarga in dados.descargas:
