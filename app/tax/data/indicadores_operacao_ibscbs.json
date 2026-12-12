@@ -1,0 +1,546 @@
+{
+ "fonte": "calculadora-rtc-regime-regular — INDICADOR_OPERACAO_IBS_CBS (B0001 + migrações V*)",
+ "gerado_por": "scripts/extrair_indicadores_operacao.py",
+ "aviso": "Dados de referência oficial: estado final da tabela do indicador de operação (cIndOp, Anexo VII da NFS-e) depois de aplicar o arquivo-base e todas as migrações da calculadora publicada pela Receita. Versão nova da calculadora exige reexecutar o script.",
+ "procedencia": {
+  "repositorio": "https://github.com/ReceitaFederal/calculadora-rtc-regime-regular",
+  "licenca": "MIT",
+  "commit": "0d4b073da96db8d015e50736d1552bbc7623224e",
+  "versao": "1.7.3",
+  "arquivo_base": "flyway/sql/criacao/B0001__sistema_tributario_completo.sql",
+  "migracoes_aplicadas": 73,
+  "ultima_migracao": "V0074__ajustes_vigencia_cindop.sql"
+ },
+ "total": 66,
+ "codigos_distintos": 44,
+ "indicadores": [
+  {
+   "id": "27",
+   "codigo": "010101",
+   "tipo_operacao": "Bem Móvel Material",
+   "local_incidencia": "Estabelecimento do Prestador/Fornecedor",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "28",
+   "codigo": "010102",
+   "tipo_operacao": "Bem Móvel Material",
+   "local_incidencia": "Local da Prestação",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "29",
+   "codigo": "010103",
+   "tipo_operacao": "Bem Móvel Material",
+   "local_incidencia": "Endereço do Destinatário",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "30",
+   "codigo": "010104",
+   "tipo_operacao": "Bem Móvel Material",
+   "local_incidencia": "NÃO DEFINIDO",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "31",
+   "codigo": "010105",
+   "tipo_operacao": "Bem Móvel Material",
+   "local_incidencia": "NÃO DEFINIDO",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "32",
+   "codigo": "010106",
+   "tipo_operacao": "Bem Móvel Material",
+   "local_incidencia": "Endereço do Tomador/Adquirente",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "33",
+   "codigo": "010201",
+   "tipo_operacao": "Aquisição de veículo automotor terrestre, aquático ou aéreo",
+   "local_incidencia": "NÃO DEFINIDO",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "34",
+   "codigo": "010202",
+   "tipo_operacao": "Aquisição de veículo automotor em licitação promovida pelo poder público de bem apreendido ou abandonado ou leilão judicial",
+   "local_incidencia": "NÃO DEFINIDO",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "1",
+   "codigo": "020101",
+   "tipo_operacao": "Operação com bem imóvel, bem imaterial, inclusive direito,  relacionada a bem imóvel",
+   "local_incidencia": "Localidade do Imóvel",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "35",
+   "codigo": "020101",
+   "tipo_operacao": "Operação com bem imóvel, bem imaterial, inclusive direito, relacionada a bem imóvel",
+   "local_incidencia": "Localidade do Imóvel",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "66",
+   "codigo": "020102",
+   "tipo_operacao": "Operação com bem imóvel, bem móvel imaterial, inclusive direito, relacionada a Bem Imóvel de Características Especiais (BICE)",
+   "local_incidencia": "Localidade do Imóvel",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "2",
+   "codigo": "020201",
+   "tipo_operacao": "Serviço prestado fisicamente sobre bem imóvel",
+   "local_incidencia": "Localidade do Imóvel",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "36",
+   "codigo": "020201",
+   "tipo_operacao": "Serviço prestado fisicamente sobre bem imóvel",
+   "local_incidencia": "Localidade do Imóvel",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "37",
+   "codigo": "020202",
+   "tipo_operacao": "Serviço prestado fisicamente sobre bem imóvel",
+   "local_incidencia": "Localidade do Imóvel",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "3",
+   "codigo": "020301",
+   "tipo_operacao": "Serviço de administração e intermediação de bem imóvel",
+   "local_incidencia": "Localidade do Imóvel",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "38",
+   "codigo": "020301",
+   "tipo_operacao": "Serviço de administração e intermediação de bem imóvel",
+   "local_incidencia": "Localidade do Imóvel",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "39",
+   "codigo": "020401",
+   "tipo_operacao": "Serviços de locação, sublocação, arrendamento, direito de passagem ou permissão de uso, compartilhado ou não, de ferrovia, rodovia, postes, cabos, dutos e condutos de qualquer natureza (quando caracterize operação tributável pelo ISSQN)",
+   "local_incidencia": "Localidade do Imóvel",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "4",
+   "codigo": "030101",
+   "tipo_operacao": "Serviço prestado fisicamente sobre a pessoa ou fruído presencialmente por pessoa física",
+   "local_incidencia": "Estabelecimento do Prestador/Fornecedor",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "40",
+   "codigo": "030101",
+   "tipo_operacao": "Serviço prestado fisicamente sobre a pessoa ou fruído presencialmente por pessoa física",
+   "local_incidencia": "Estabelecimento do Prestador/Fornecedor",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "5",
+   "codigo": "030102",
+   "tipo_operacao": "Serviço prestado fisicamente sobre a pessoa ou fruído presencialmente por pessoa física",
+   "local_incidencia": "Endereço do Tomador/Adquirente",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "41",
+   "codigo": "030102",
+   "tipo_operacao": "Serviço prestado fisicamente sobre a pessoa ou fruído presencialmente por pessoa física",
+   "local_incidencia": "Local da Prestação",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "6",
+   "codigo": "030103",
+   "tipo_operacao": "Serviço prestado fisicamente sobre a pessoa ou fruído presencialmente por pessoa física",
+   "local_incidencia": "Endereço do Destinatário",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "7",
+   "codigo": "030104",
+   "tipo_operacao": "Serviço prestado fisicamente sobre a pessoa ou fruído presencialmente por pessoa física",
+   "local_incidencia": "Local da Prestação",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "8",
+   "codigo": "040101",
+   "tipo_operacao": "Serviço de planejamento, organização e administração de feiras, exposições, congressos, espetáculos, exibições e congêneres",
+   "local_incidencia": "Local do Evento",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "42",
+   "codigo": "040101",
+   "tipo_operacao": "Serviço de planejamento, organização e administração de feiras, exposições, congressos, espetáculos, exibições e congêneres",
+   "local_incidencia": "Local do Evento",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "9",
+   "codigo": "050101",
+   "tipo_operacao": "Serviço prestado fisicamente sobre bem móvel material",
+   "local_incidencia": "Estabelecimento do Prestador/Fornecedor",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "43",
+   "codigo": "050101",
+   "tipo_operacao": "Serviço prestado fisicamente sobre bem móvel material",
+   "local_incidencia": "Estabelecimento do Prestador/Fornecedor",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "10",
+   "codigo": "050102",
+   "tipo_operacao": "Serviço prestado fisicamente sobre bem móvel material",
+   "local_incidencia": "Endereço do Tomador/Adquirente",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "44",
+   "codigo": "050102",
+   "tipo_operacao": "Serviço prestado fisicamente sobre bem móvel material",
+   "local_incidencia": "Local da Prestação",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "11",
+   "codigo": "050103",
+   "tipo_operacao": "Serviço prestado fisicamente sobre bem móvel material",
+   "local_incidencia": "Endereço do Destinatário",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "12",
+   "codigo": "050104",
+   "tipo_operacao": "Serviço prestado fisicamente sobre bem móvel material",
+   "local_incidencia": "Local da Prestação",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "13",
+   "codigo": "050201",
+   "tipo_operacao": "Serviços portuários",
+   "local_incidencia": "Local da Prestação",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "45",
+   "codigo": "050201",
+   "tipo_operacao": "Serviços portuários",
+   "local_incidencia": "Local da Prestação",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "14",
+   "codigo": "060101",
+   "tipo_operacao": "Serviço de transporte de passageiros",
+   "local_incidencia": "Local da Prestação",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "46",
+   "codigo": "060101",
+   "tipo_operacao": "Serviço de transporte de passageiros",
+   "local_incidencia": "Local da Prestação",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "15",
+   "codigo": "070101",
+   "tipo_operacao": "Serviço de transporte de carga",
+   "local_incidencia": "Local da Prestação",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "47",
+   "codigo": "070101",
+   "tipo_operacao": "Serviço de transporte de carga",
+   "local_incidencia": "Local da Prestação",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "16",
+   "codigo": "070102",
+   "tipo_operacao": "Serviço de transporte de carga",
+   "local_incidencia": "Local da Prestação",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "48",
+   "codigo": "070102",
+   "tipo_operacao": "Serviço de transporte de carga",
+   "local_incidencia": "Local da Prestação",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "17",
+   "codigo": "080101",
+   "tipo_operacao": "Serviço de exploração de via",
+   "local_incidencia": "Localização do Trecho",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "49",
+   "codigo": "080101",
+   "tipo_operacao": "Serviço de exploração de via",
+   "local_incidencia": "Localização do Trecho",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "50",
+   "codigo": "090101",
+   "tipo_operacao": "Serviço de telefonia fixa e demais serviços de comunicação prestados por meio de cabos, fios, fibras e meios similares",
+   "local_incidencia": "NÃO DEFINIDO",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "51",
+   "codigo": "090102",
+   "tipo_operacao": "Serviço de telefonia fixa e demais serviços de comunicação prestados por meio de cabos, fios, fibras e meios similares",
+   "local_incidencia": "NÃO DEFINIDO",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "18",
+   "codigo": "100101",
+   "tipo_operacao": "Cessão de espaço para prestação de serviços publicitários, em operações onerosas",
+   "local_incidencia": "Endereço do Tomador/Adquirente",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "52",
+   "codigo": "100101",
+   "tipo_operacao": "Cessão de espaço para prestação de serviços publicitários, em operações onerosas",
+   "local_incidencia": "Endereço do Tomador/Adquirente",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "19",
+   "codigo": "100102",
+   "tipo_operacao": "Cessão de espaço para prestação de serviços publicitários, em operações onerosas",
+   "local_incidencia": "Endereço do Destinatário",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "53",
+   "codigo": "100102",
+   "tipo_operacao": "Cessão de espaço para prestação de serviços publicitários, em operações onerosas",
+   "local_incidencia": "Endereço do Destinatário",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "20",
+   "codigo": "100201",
+   "tipo_operacao": "Cessão de espaço para prestação de serviços publicitários, em operações não onerosas",
+   "local_incidencia": "Endereço do Destinatário",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "54",
+   "codigo": "100201",
+   "tipo_operacao": "Cessão de espaço para prestação de serviços publicitários, em operações não onerosas",
+   "local_incidencia": "Endereço do Destinatário",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "21",
+   "codigo": "100301",
+   "tipo_operacao": "Demais serviços, em operações onerosas",
+   "local_incidencia": "Endereço do Tomador/Adquirente",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "55",
+   "codigo": "100301",
+   "tipo_operacao": "Demais serviços, em operações onerosas",
+   "local_incidencia": "Endereço do Tomador/Adquirente",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "22",
+   "codigo": "100302",
+   "tipo_operacao": "Demais serviços, em operações onerosas",
+   "local_incidencia": "Endereço do Destinatário",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "56",
+   "codigo": "100302",
+   "tipo_operacao": "Demais serviços, em operações onerosas",
+   "local_incidencia": "Endereço do Destinatário",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "23",
+   "codigo": "100401",
+   "tipo_operacao": "Demais serviços, em operações não onerosas",
+   "local_incidencia": "Endereço do Destinatário",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "57",
+   "codigo": "100401",
+   "tipo_operacao": "Demais serviços, em operações não onerosas",
+   "local_incidencia": "Endereço do Destinatário",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "24",
+   "codigo": "100501",
+   "tipo_operacao": "Demais bens móveis imateriais, inclusive direitos, em operações onerosas",
+   "local_incidencia": "Endereço do Tomador/Adquirente",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "58",
+   "codigo": "100501",
+   "tipo_operacao": "Demais bens, em operações onerosas",
+   "local_incidencia": "Endereço do Tomador/Adquirente",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "25",
+   "codigo": "100502",
+   "tipo_operacao": "Demais bens móveis imateriais, inclusive direitos, em operações onerosas",
+   "local_incidencia": "Endereço do Destinatário",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "59",
+   "codigo": "100502",
+   "tipo_operacao": "Demais bens, em operações onerosas",
+   "local_incidencia": "Endereço do Destinatário",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "26",
+   "codigo": "100601",
+   "tipo_operacao": "Demais bens móveis imateriais, inclusive direitos, em operações não onerosas",
+   "local_incidencia": "Endereço do Destinatário",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-12-06"
+  },
+  {
+   "id": "60",
+   "codigo": "100601",
+   "tipo_operacao": "Demais bens, em operações não onerosas",
+   "local_incidencia": "Endereço do Destinatário",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "61",
+   "codigo": "110101",
+   "tipo_operacao": "Operações com abastecimento de água, gás canalizado e energia elétrica",
+   "local_incidencia": "NÃO DEFINIDO",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "62",
+   "codigo": "110201",
+   "tipo_operacao": "Operações com abastecimento de água, gás canalizado e energia elétrica",
+   "local_incidencia": "NÃO DEFINIDO",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "63",
+   "codigo": "120101",
+   "tipo_operacao": "Nas aquisições de energia elétrica realizadas de forma multilateral",
+   "local_incidencia": "NÃO DEFINIDO",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "64",
+   "codigo": "130101",
+   "tipo_operacao": "Operações de transporte dutoviário de gás natural",
+   "local_incidencia": "NÃO DEFINIDO",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  },
+  {
+   "id": "65",
+   "codigo": "130201",
+   "tipo_operacao": "Operações de transporte dutoviário de gás natural",
+   "local_incidencia": "NÃO DEFINIDO",
+   "inicio_vigencia": "2026-12-07",
+   "fim_vigencia": ""
+  }
+ ]
+}
