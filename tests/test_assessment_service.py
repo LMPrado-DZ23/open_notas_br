@@ -110,6 +110,12 @@ def _fatura(valor: str = "100.00", desconto: str | None = None) -> SimpleNamespa
     return SimpleNamespace(id=uuid.uuid4(), valor_servico=valor, valor_desconto=desconto)
 
 
+def _calculo(valor_total: Decimal, erros: list[str] | None = None) -> SimpleNamespace:
+    """Dublê do `ResultadoIbsCbs`: o que a apuração lê dele (total, validade e motivo)."""
+    erros = erros or []
+    return SimpleNamespace(valor_total=valor_total, valido=not erros, erros=erros)
+
+
 def _apuracao() -> TaxAssessment:
     return TaxAssessment(
         id=uuid.uuid4(),
@@ -134,7 +140,7 @@ class TestConsolidar:
         monkeypatch.setattr(
             service,
             "calcular_ibscbs",
-            lambda base, ano_fato_gerador: SimpleNamespace(valor_total=Decimal("1.00")),
+            lambda base, ano_fato_gerador: _calculo(Decimal("1.00")),
         )
 
         apuracao = await service.consolidar(
@@ -156,7 +162,7 @@ class TestConsolidar:
         monkeypatch.setattr(
             service,
             "calcular_ibscbs",
-            lambda base, ano_fato_gerador: SimpleNamespace(valor_total=Decimal("0")),
+            lambda base, ano_fato_gerador: _calculo(Decimal("0")),
         )
 
         apuracao = await service.consolidar(
@@ -262,7 +268,7 @@ class TestConsolidar:
                 raise SemAliquotaDeReferencia("não há alíquota de referência para 2027")
             if base.valor_servico == Decimal("1"):
                 raise ErroCalculoTributario("informe as duas alíquotas (CBS e IBS) ou nenhuma")
-            return SimpleNamespace(valor_total=Decimal("9.99"))
+            return _calculo(Decimal("9.99"))
 
         monkeypatch.setattr(service, "calcular_ibscbs", calcular)
         sessao = SessaoFila([calculada, sem_referencia, invalida], [], [])
@@ -281,6 +287,59 @@ class TestConsolidar:
             (str(sem_referencia.id), "ALIQUOTA_REFERENCIA_AUSENTE"),
             (str(invalida.id), "CALCULO_TRIBUTARIO_INVALIDO"),
         ]
+
+    async def test_base_negativa_com_motor_real_deixa_pendente(self) -> None:
+        # Desconto acima do valor: o motor devolve `valido=False` com valor zero, sem exceção.
+        fatura = _fatura("100.00", "120.00")
+        sessao = SessaoFila([fatura], [SimpleNamespace(aliquota_iss="0.05")], [])
+
+        apuracao = await service.consolidar(
+            sessao, uuid.uuid4(), "2026-11", ambiente=AmbienteFiscal.HOMOLOGACAO
+        )
+
+        assert apuracao.status == StatusApuracao.PENDENTE
+        assert apuracao.total_tributos is None, "o zero do resultado inválido não é tributo"
+        [pendencia] = apuracao.payload["pendencias"]
+        assert pendencia["fatura_id"] == str(fatura.id)
+        assert pendencia["codigo"] == "CALCULO_TRIBUTARIO_INVALIDO"
+        # Motivo do motor e os valores que tornaram a base negativa.
+        assert pendencia["detalhe"].startswith("BASE-NEGATIVA:")
+        assert "valor do serviço 100.00" in pendencia["detalhe"]
+        assert "desconto 120.00" in pendencia["detalhe"]
+        assert f"fatura {fatura.id}: {pendencia['detalhe']}" in apuracao.payload["avisos"]
+
+    async def test_base_negativa_misturada_com_fatura_boa_deixa_pendente(self) -> None:
+        boa, negativa = _fatura("100.00"), _fatura("100.00", "150.00")
+        sessao = SessaoFila([boa, negativa], [SimpleNamespace(aliquota_iss="0.05")], [])
+
+        apuracao = await service.consolidar(
+            sessao, uuid.uuid4(), "2026-11", ambiente=AmbienteFiscal.HOMOLOGACAO
+        )
+
+        # A boa daria 0,96 em 2026; fechar com 0,96 seria total subdeclarado.
+        assert apuracao.status == StatusApuracao.PENDENTE
+        assert apuracao.total_tributos is None
+        assert [p["fatura_id"] for p in apuracao.payload["pendencias"]] == [str(negativa.id)]
+
+    async def test_resultado_invalido_sem_motivo_ainda_explica(self, monkeypatch) -> None:
+        # Dublê de resultado inválido sem texto de erro legível: o detalhe usa os valores da fatura.
+        monkeypatch.setattr(
+            service,
+            "calcular_ibscbs",
+            lambda base, ano_fato_gerador: SimpleNamespace(
+                valor_total=Decimal("0"), valido=False, erros=[" "]
+            ),
+        )
+        sessao = SessaoFila([_fatura("100.00", "10.00")], [], [])
+
+        apuracao = await service.consolidar(
+            sessao, uuid.uuid4(), "2026-11", ambiente=AmbienteFiscal.HOMOLOGACAO
+        )
+
+        [pendencia] = apuracao.payload["pendencias"]
+        assert pendencia["detalhe"] == (
+            "cálculo de IBS/CBS inválido (valor do serviço 100.00, desconto 10.00, ISS 0.00)"
+        )
 
     async def test_competencia_2026_com_motor_real_fecha_como_antes(self) -> None:
         # Sem monkeypatch: a tabela de 2026 existe, então nada de pendência.
@@ -311,7 +370,7 @@ class TestConsolidar:
         monkeypatch.setattr(
             service,
             "calcular_ibscbs",
-            lambda base, ano_fato_gerador: SimpleNamespace(valor_total=Decimal("1.00")),
+            lambda base, ano_fato_gerador: _calculo(Decimal("1.00")),
         )
 
         apuracao = await service.consolidar(
@@ -330,7 +389,7 @@ class TestConsolidar:
         monkeypatch.setattr(
             service,
             "calcular_ibscbs",
-            lambda base, ano_fato_gerador: SimpleNamespace(valor_total=Decimal("0")),
+            lambda base, ano_fato_gerador: _calculo(Decimal("0")),
         )
 
         apuracao = await service.consolidar(

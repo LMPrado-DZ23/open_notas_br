@@ -364,7 +364,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `SIMPLES_NAO_SUPORTADO` | 422 | prévia do Simples sem regra extraída (teto, faixa sem percentual, ISS > 5%, fator R, sublimite, ST, monofásico); `motivo` e `fonte_faltante` no corpo |
 | `SIMPLES_SEM_TABELA_VIGENTE` | 422 | prévia do Simples para competência fora de [2018-01, 2027-01) |
 | `ALIQUOTA_REFERENCIA_AUSENTE` | 422 | `POST /v1/tax/simular` para ano sem alíquota de referência na calculadora oficial (hoje, fora de 2026) e sem `aliquota_cbs`/`aliquota_ibs` informadas; na apuração, o mesmo código marca cada fatura em `pendencias` |
-| `CALCULO_TRIBUTARIO_INVALIDO` | 422 | apuração: o motor de IBS/CBS recusou a entrada de uma fatura (valor de serviço não positivo, alíquota fora de 0..1, só uma das duas alíquotas); marca a fatura em `pendencias` e deixa a apuração `pending` |
+| `CALCULO_TRIBUTARIO_INVALIDO` | 422 | apuração: o motor de IBS/CBS recusou a entrada de uma fatura (valor de serviço não positivo, base negativa porque desconto e ISS superam o valor, alíquota fora de 0..1, só uma das duas alíquotas); marca a fatura em `pendencias` e deixa a apuração `pending` |
 | `APURACAO_PENDENTE` | 409 | `POST /v1/apuracoes/{id}/guia` para apuração `pending` (fatura cujo IBS/CBS não foi calculado: `ALIQUOTA_REFERENCIA_AUSENTE` ou `CALCULO_TRIBUTARIO_INVALIDO`); nenhuma guia sai dela, para nenhum provedor — `pendencias` no corpo, `retryable: false` |
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | contrato v2 (`/v2`): o tenant não tem produção habilitada para este modelo |
 | `AUTORIZADOR_TIMEOUT` | 504 | contrato v2 (`/v2`): o pedido saiu e o autorizador não respondeu: o documento pode ter sido processado |

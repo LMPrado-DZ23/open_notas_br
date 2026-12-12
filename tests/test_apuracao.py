@@ -351,6 +351,41 @@ class TestApuracaoPendente:
         assert depois.json()["guia_numero"] is None
         assert depois.json()["linha_digitavel"] is None
 
+    @pytest.mark.parametrize("com_fatura_boa", [False, True])
+    async def test_base_negativa_fica_pendente_e_recusa_guia(
+        self, cliente, tenant, adapter_mock, sessao_db, com_fatura_boa: bool
+    ) -> None:
+        """Desconto acima do valor: o motor real devolve `valido=False` e zero, sem exceção."""
+        from app.db.models.invoice import Invoice
+        from sqlalchemy import update
+
+        await preparar(cliente, tenant)
+        await emitir(cliente, tenant, "apuracao-base-negativa", "100.00")
+        if com_fatura_boa:
+            await emitir(cliente, tenant, "apuracao-base-boa", "100.00")
+        await sessao_db.execute(
+            update(Invoice)
+            .where(Invoice.idempotency_key == "apuracao-base-negativa")
+            .values(valor_desconto=Decimal("130.00"))
+        )
+        await sessao_db.commit()
+
+        consolidada = await cliente.post(
+            "/v1/apuracoes",
+            json={"competencia": COMPETENCIA, "provedor": "das"},
+            headers=cabecalho(tenant),
+        )
+        assert consolidada.status_code == 200, consolidada.text
+        corpo = consolidada.json()
+        assert (corpo["status"], corpo["total_tributos"]) == ("pending", None)
+        [pendencia] = corpo["pendencias"]
+        assert pendencia["codigo"] == "CALCULO_TRIBUTARIO_INVALIDO"
+        assert pendencia["detalhe"].startswith("BASE-NEGATIVA:")
+
+        guia = await cliente.post(f"/v1/apuracoes/{corpo['id']}/guia", headers=cabecalho(tenant))
+        assert guia.status_code == 409, guia.text
+        assert guia.json()["codigo"] == "APURACAO_PENDENTE"
+
     async def test_erro_generico_de_calculo_em_2026_tambem_fica_pendente(
         self, cliente, tenant, adapter_mock, monkeypatch
     ) -> None:

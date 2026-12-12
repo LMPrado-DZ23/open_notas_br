@@ -73,7 +73,7 @@ class CodigoErro(StrEnum):
     #: Simulação IBS/CBS para ano sem alíquota de referência na calculadora oficial (hoje, tudo fora de
     #: 2026) e sem alíquota informada.
     ALIQUOTA_REFERENCIA_AUSENTE = "ALIQUOTA_REFERENCIA_AUSENTE"
-    #: O motor de IBS/CBS recusou a entrada de uma fatura (valor de serviço não positivo, alíquota fora de 0..1,
+    #: O motor de IBS/CBS recusou a entrada de uma fatura (valor de serviço não positivo, base negativa, alíquota fora de 0..1,
     #: só uma das duas alíquotas). Aparece em `pendencias` da apuração, por fatura.
     CALCULO_TRIBUTARIO_INVALIDO = "CALCULO_TRIBUTARIO_INVALIDO"
     #: Guia pedida para apuração pendente (fatura cujo IBS/CBS não foi calculado); `pendencias` diz quais.
@@ -335,7 +335,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         status=422,
         titulo="Cálculo de IBS/CBS recusado",
         mensagem=(
-            "o motor de IBS/CBS recusou a entrada da fatura (valor de serviço não positivo, alíquota "
+            "o motor de IBS/CBS recusou a entrada da fatura (valor de serviço não positivo, base negativa, alíquota "
             "fora de 0..1 ou só uma das duas alíquotas)"
         ),
         proxima_acao=(

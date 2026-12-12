@@ -13,7 +13,8 @@ fechada: `total_tributos` fica nulo (zero, ou a soma das outras faturas, seria l
 como valor apurado), cada fatura vira uma pendência com o código do catálogo, e
 nenhuma guia sai dela. Duas causas, dois códigos: sem alíquota de referência (hoje,
 competência fora de 2026) é `ALIQUOTA_REFERENCIA_AUSENTE`; qualquer outra recusa do
-motor (`ErroCalculoTributario`) é `CALCULO_TRIBUTARIO_INVALIDO`.
+motor (`ErroCalculoTributario`, ou resultado com `valido=False`, como a base negativa) é
+`CALCULO_TRIBUTARIO_INVALIDO`.
 """
 
 from __future__ import annotations
@@ -172,7 +173,6 @@ async def consolidar(
                 ),
                 ano_fato_gerador=ano,
             )
-            total_tributos += calculo.valor_total
         except ErroCalculoTributario as exc:
             # Fatura fora da soma é total subdeclarado: toda recusa do motor vira pendência. O aviso fica
             # (quem já lia `avisos` continua vendo); a pendência é o que impede fechar.
@@ -185,6 +185,27 @@ async def consolidar(
             pendencias.append(
                 {"fatura_id": str(fatura.id), "codigo": codigo.value, "detalhe": str(exc)}
             )
+            continue
+
+        if not calculo.valido:
+            # Base negativa não levanta exceção: o motor devolve `valido=False` com valor zero. Somar esse
+            # zero seria o mesmo total subdeclarado — vira pendência com o motivo e os valores da fatura.
+            motivo = "; ".join(e.strip() for e in calculo.erros if e.strip())
+            valores = f"valor do serviço {valor:.2f}, desconto {desconto:.2f}, ISS {iss_fatura:.2f}"
+            detalhe = (
+                f"{motivo} ({valores})" if motivo else f"cálculo de IBS/CBS inválido ({valores})"
+            )
+            avisos.append(f"fatura {fatura.id}: {detalhe}")
+            pendencias.append(
+                {
+                    "fatura_id": str(fatura.id),
+                    "codigo": CodigoErro.CALCULO_TRIBUTARIO_INVALIDO.value,
+                    "detalhe": detalhe,
+                }
+            )
+            continue
+
+        total_tributos += calculo.valor_total
 
     existente = await sessao.execute(
         select(TaxAssessment).where(
