@@ -56,13 +56,19 @@ def resposta_situacao(
 
 class TestLeiaute:
     def test_pedido_valida_no_xsd_oficial(self) -> None:
-        xml = montar_consSitNFe(chave=CHAVE)
+        xml = montar_consSitNFe(
+            chave=CHAVE,
+            ambiente="2",
+        )
         validar_pedido(xml)
         assert CHAVE.encode() in xml
 
     def test_chave_invalida_recusa(self) -> None:
         with pytest.raises(ErroValidacaoNFe, match="chave"):
-            montar_consSitNFe(chave="123")
+            montar_consSitNFe(
+                chave="123",
+                ambiente="2",
+            )
 
     def test_217_e_resposta_legitima(self) -> None:
         situacao = interpretar_retorno(
@@ -175,6 +181,7 @@ class TestReconciliacao:
                 chave=CHAVE,
                 transporte=transporte,
                 url="https://homologacao.sefaz.invalida/nfe/ws",
+                ambiente="2",
             )
 
         assert transporte.chamadas == 0
@@ -194,6 +201,7 @@ class TestReconciliacao:
                 chave=CHAVE,
                 transporte=transporte,
                 url="https://homologacao.sefaz.invalida/nfe/ws",
+                ambiente="2",
             )
 
         atualizado = await sessao_db.get(FiscalDocument, documento.id)
@@ -214,6 +222,7 @@ class TestReconciliacao:
             chave=CHAVE,
             transporte=transporte,
             url="https://homologacao.sefaz.invalida/nfe/ws",
+            ambiente="2",
         )
 
         assert resultado.autorizada is False
@@ -234,6 +243,7 @@ class TestReconciliacao:
             chave=CHAVE,
             transporte=transporte,
             url="https://homologacao.sefaz.invalida/nfe/ws",
+            ambiente="2",
         )
 
         assert resultado.autorizada is False
@@ -248,6 +258,7 @@ class TestReconciliacao:
                 chave=CHAVE,
                 transporte=transporte,
                 url="https://homologacao.sefaz.invalida/nfe/ws",
+                ambiente="2",
             )
 
 

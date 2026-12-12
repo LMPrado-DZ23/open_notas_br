@@ -62,6 +62,7 @@ class TestCancelamento:
             protocolo=PROTOCOLO,
             justificativa="Cliente desistiu da compra antes da entrega",
             quando=QUANDO,
+            tp_amb="2",
         )
         xml = montar_evento(evento)
 
@@ -74,7 +75,12 @@ class TestCancelamento:
 
     def test_id_segue_a_regra_do_schema(self) -> None:
         evento = cancelamento(
-            chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa="x" * 15, quando=QUANDO
+            chave=CHAVE,
+            cnpj=CNPJ,
+            protocolo=PROTOCOLO,
+            justificativa="x" * 15,
+            quando=QUANDO,
+            tp_amb="2",
         )
         assert evento.id == f"ID110111{CHAVE}01"
         assert etree.fromstring(montar_evento(evento)).get("versao") == "1.00"
@@ -82,7 +88,12 @@ class TestCancelamento:
     def test_corgao_e_a_uf_da_chave(self) -> None:
         """Fixar 91 (ambiente nacional) seria errado: o evento é recebido pela UF do emitente."""
         evento = cancelamento(
-            chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa="x" * 15, quando=QUANDO
+            chave=CHAVE,
+            cnpj=CNPJ,
+            protocolo=PROTOCOLO,
+            justificativa="x" * 15,
+            quando=QUANDO,
+            tp_amb="2",
         )
         assert _texto(montar_evento(evento), ".//nfe:cOrgao") == "52"
 
@@ -92,31 +103,41 @@ class TestCancelamento:
             cnpj=CNPJ,
             protocolo=PROTOCOLO,
             justificativa="x" * 15,
-            quando=datetime(2026, 12, 2, 12, 0),  # sem tzinfo
+            quando=datetime(2026, 12, 2, 12, 0),
+            tp_amb="2",  # sem tzinfo
         )
         assert _texto(montar_evento(evento), ".//nfe:dhEvento") == "2026-12-02T12:00:00+00:00"
 
     def test_data_em_utc(self) -> None:
         evento = cancelamento(
-            chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa="x" * 15, quando=QUANDO
+            chave=CHAVE,
+            cnpj=CNPJ,
+            protocolo=PROTOCOLO,
+            justificativa="x" * 15,
+            quando=QUANDO,
+            tp_amb="2",
         )
         assert _texto(montar_evento(evento), ".//nfe:dhEvento") == "2026-12-02T12:00:00+00:00"
 
     @pytest.mark.parametrize("tamanho", [MIN_JUSTIFICATIVA - 1, MAX_JUSTIFICATIVA + 1])
     def test_justificativa_fora_da_faixa_recusa(self, tamanho: int) -> None:
         with pytest.raises(ErroValidacaoNFe, match="justificativa"):
-            cancelamento(chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa="x" * tamanho)
+            cancelamento(
+                chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa="x" * tamanho, tp_amb="2"
+            )
 
     def test_justificativa_nos_limites_e_aceita(self) -> None:
         for tamanho in (MIN_JUSTIFICATIVA, MAX_JUSTIFICATIVA):
             evento = cancelamento(
-                chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa="x" * tamanho
+                chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa="x" * tamanho, tp_amb="2"
             )
             assert len(evento.detalhe["xJust"]) == tamanho
 
     def test_protocolo_invalido_recusa(self) -> None:
         with pytest.raises(ErroValidacaoNFe, match="protocolo"):
-            cancelamento(chave=CHAVE, cnpj=CNPJ, protocolo="abc", justificativa="x" * 15)
+            cancelamento(
+                chave=CHAVE, cnpj=CNPJ, protocolo="abc", justificativa="x" * 15, tp_amb="2"
+            )
 
 
 class TestCartaCorrecao:
@@ -127,6 +148,7 @@ class TestCartaCorrecao:
             cnpj=CNPJ,
             correcao="Corrigir o endereco de entrega para Rua B, 200",
             quando=QUANDO,
+            tp_amb="2",
         )
         xml = montar_evento(evento)
 
@@ -144,17 +166,21 @@ class TestCartaCorrecao:
     @pytest.mark.parametrize("tamanho", [MIN_CORRECAO - 1, MAX_CORRECAO + 1])
     def test_correcao_fora_da_faixa_recusa(self, tamanho: int) -> None:
         with pytest.raises(ErroValidacaoNFe, match="correção"):
-            carta_correcao(chave=CHAVE, cnpj=CNPJ, correcao="x" * tamanho)
+            carta_correcao(chave=CHAVE, cnpj=CNPJ, correcao="x" * tamanho, tp_amb="2")
 
 
 class TestComum:
     def test_chave_invalida_recusa(self) -> None:
         with pytest.raises(ErroValidacaoNFe, match="chave"):
-            cancelamento(chave="123", cnpj=CNPJ, protocolo=PROTOCOLO, justificativa="x" * 15)
+            cancelamento(
+                chave="123", cnpj=CNPJ, protocolo=PROTOCOLO, justificativa="x" * 15, tp_amb="2"
+            )
 
     def test_cnpj_invalido_recusa(self) -> None:
         with pytest.raises(ErroValidacaoNFe, match="CNPJ"):
-            cancelamento(chave=CHAVE, cnpj="123", protocolo=PROTOCOLO, justificativa="x" * 15)
+            cancelamento(
+                chave=CHAVE, cnpj="123", protocolo=PROTOCOLO, justificativa="x" * 15, tp_amb="2"
+            )
 
     @pytest.mark.parametrize("sequencia", [0, MAX_SEQUENCIA + 1])
     def test_sequencia_fora_da_faixa_recusa(self, sequencia: int) -> None:
@@ -165,6 +191,7 @@ class TestComum:
                 protocolo=PROTOCOLO,
                 justificativa="x" * 15,
                 sequencia=sequencia,
+                tp_amb="2",
             )
 
     def test_ambiente_invalido_recusa(self) -> None:
@@ -180,6 +207,7 @@ class TestComum:
                 cnpj=CNPJ,
                 protocolo=PROTOCOLO,
                 justificativa="x" * 15,
+                tp_amb="2",
             )
 
 
@@ -200,6 +228,7 @@ class TestEnvelope:
                     protocolo=PROTOCOLO,
                     justificativa="x" * 15,
                     sequencia=indice + 1,
+                    tp_amb="2",
                 )
             )
             for indice in range(quantos)
@@ -232,6 +261,7 @@ class TestEnvelope:
                     protocolo=PROTOCOLO,
                     justificativa="x" * 15,
                     sequencia=indice % MAX_SEQUENCIA + 1,
+                    tp_amb="2",
                 )
             )
             for indice in range(21)
@@ -246,7 +276,9 @@ class TestEnvelope:
     @pytest.mark.parametrize("id_lote", ["", "abc", "1" * 16])
     def test_recusa_idlote_invalido(self, id_lote: str) -> None:
         evento = montar_evento(
-            cancelamento(chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa="x" * 15)
+            cancelamento(
+                chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa="x" * 15, tp_amb="2"
+            )
         )
         with pytest.raises(ErroValidacaoNFe, match="idLote"):
             montar_env_evento([evento], id_lote=id_lote)

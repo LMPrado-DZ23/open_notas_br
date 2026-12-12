@@ -141,7 +141,7 @@ def _nsu(valor: str, *, rotulo: str) -> str:
 
 
 def montar_dist_nsu(
-    *, cnpj: str, ult_nsu: str = "0", ambiente: str = "2", uf: str | None = None
+    *, cnpj: str, ult_nsu: str = "0", ambiente: str, uf: str | None = None
 ) -> bytes:
     """Pedido `distNSU`: a partir do último NSU recebido."""
     raiz = _base(cnpj=cnpj, ambiente=ambiente, uf=uf)
@@ -150,7 +150,7 @@ def montar_dist_nsu(
     return _montar(raiz)
 
 
-def montar_cons_nsu(*, cnpj: str, nsu: str, ambiente: str = "2", uf: str | None = None) -> bytes:
+def montar_cons_nsu(*, cnpj: str, nsu: str, ambiente: str, uf: str | None = None) -> bytes:
     """Pedido `consNSU`: um NSU específico — é como se fecha lacuna."""
     raiz = _base(cnpj=cnpj, ambiente=ambiente, uf=uf)
     grupo = etree.SubElement(raiz, f"{{{NS}}}consNSU")
@@ -158,9 +158,7 @@ def montar_cons_nsu(*, cnpj: str, nsu: str, ambiente: str = "2", uf: str | None 
     return _montar(raiz)
 
 
-def montar_cons_chave(
-    *, cnpj: str, chave: str, ambiente: str = "2", uf: str | None = None
-) -> bytes:
+def montar_cons_chave(*, cnpj: str, chave: str, ambiente: str, uf: str | None = None) -> bytes:
     """Pedido `consChNFe`: uma NF-e pela chave de acesso."""
     if len(chave) != 44 or not chave.isdigit():
         raise ErroValidacaoNFe(f"chave da NF-e precisa ter 44 dígitos: {chave!r}")

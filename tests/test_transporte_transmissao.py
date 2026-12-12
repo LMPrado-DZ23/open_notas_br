@@ -124,8 +124,18 @@ class TestDemaisServicosSemCompactacao:
             _resposta(NS_CTE, "retEventoCTe"),
         )
         sefaz = ClienteSefaz(transporte)
-        await consulta.consultar_status(sefaz, url="https://exemplo/st", cuf="52")
-        await consulta_situacao.consultar_situacao(sefaz, url="https://exemplo/sit", chave=CHAVE)
+        await consulta.consultar_status(
+            sefaz,
+            url="https://exemplo/st",
+            cuf="52",
+            ambiente="2",
+        )
+        await consulta_situacao.consultar_situacao(
+            sefaz,
+            url="https://exemplo/sit",
+            chave=CHAVE,
+            ambiente="2",
+        )
         await evento.enviar_evento(
             sefaz,
             url="https://exemplo/ev",
@@ -146,9 +156,16 @@ class TestDemaisServicosSemCompactacao:
             _resposta(NS_MDFE, "retEventoMDFe"),
         )
         sefaz = ClienteSefaz(transporte)
-        await consulta.consultar_status(sefaz, url="https://exemplo/st")
+        await consulta.consultar_status(
+            sefaz,
+            url="https://exemplo/st",
+            ambiente="2",
+        )
         await consulta_situacao.consultar_situacao(
-            sefaz, url="https://exemplo/sit", chave=CHAVE.replace("57", "58", 1)
+            sefaz,
+            url="https://exemplo/sit",
+            chave=CHAVE.replace("57", "58", 1),
+            ambiente="2",
         )
         await evento.enviar_evento(
             sefaz,

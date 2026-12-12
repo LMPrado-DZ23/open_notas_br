@@ -62,19 +62,25 @@ class TestPedidos:
         assert entrada.elemento_dados == f"{documento}DadosMsg"
 
     def test_cte_valida_no_xsd(self) -> None:
-        xml = montar_cons_sit_cte(chave=CHAVE)
+        xml = montar_cons_sit_cte(
+            chave=CHAVE,
+            ambiente="2",
+        )
         schema = etree.XMLSchema(etree.parse("src/notasbr/schemas/cte-4.00/consSitCTe_v4.00.xsd"))
         assert schema.validate(etree.fromstring(xml))
 
     def test_mdfe_valida_no_xsd(self) -> None:
-        xml = montar_cons_sit_mdfe(chave=CHAVE)
+        xml = montar_cons_sit_mdfe(
+            chave=CHAVE,
+            ambiente="2",
+        )
         schema = etree.XMLSchema(etree.parse("src/notasbr/schemas/mdfe-3.00/consSitMDFe_v3.00.xsd"))
         assert schema.validate(etree.fromstring(xml))
 
     @pytest.mark.parametrize("func", [montar_cons_sit_cte, montar_cons_sit_mdfe])
     def test_chave_e_ambiente_invalidos(self, func) -> None:
         with pytest.raises(ValueError):
-            func(chave="1")
+            func(chave="1", ambiente="2")
         with pytest.raises(ValueError, match="ambiente"):
             func(chave=CHAVE, ambiente="9")
 

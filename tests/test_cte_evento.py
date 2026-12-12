@@ -87,6 +87,7 @@ class TestCancelamento:
             cnpj=CNPJ,
             protocolo=PROTOCOLO,
             justificativa="erro de digitacao no valor da prestacao",
+            ambiente="2",
         )
         raiz = etree.fromstring(xml)
         assert raiz.find(f".//{{{NS_CTE}}}nProt").text == PROTOCOLO  # type: ignore[union-attr]
@@ -96,14 +97,22 @@ class TestCancelamento:
     def test_id_usa_tres_digitos_de_sequencia(self) -> None:
         """O `pattern` do schema exige 53 caracteres depois de 'ID': só fecha com 3 dígitos."""
         xml = montar_cancelamento(
-            chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa="erro de digitacao no valor"
+            chave=CHAVE,
+            cnpj=CNPJ,
+            protocolo=PROTOCOLO,
+            justificativa="erro de digitacao no valor",
+            ambiente="2",
         )
         identificador = etree.fromstring(xml).find(f".//{{{NS_CTE}}}infEvento").get("Id")  # type: ignore[union-attr]
         assert len(identificador) == 2 + 6 + 44 + 3
 
     def test_assinado_passa_no_xsd(self, certificado) -> None:
         bruto = montar_cancelamento(
-            chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa="erro de digitacao no valor"
+            chave=CHAVE,
+            cnpj=CNPJ,
+            protocolo=PROTOCOLO,
+            justificativa="erro de digitacao no valor",
+            ambiente="2",
         )
         assinado = assinar(bruto, certificado)
         assert b"Signature" in assinado
@@ -112,7 +121,11 @@ class TestCancelamento:
     def test_justificativa_fora_da_faixa(self, justificativa: str) -> None:
         with pytest.raises(ErroEventoCTe, match="justificativa"):
             montar_cancelamento(
-                chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa=justificativa
+                chave=CHAVE,
+                cnpj=CNPJ,
+                protocolo=PROTOCOLO,
+                justificativa=justificativa,
+                ambiente="2",
             )
 
     def test_sem_protocolo(self) -> None:
@@ -122,6 +135,7 @@ class TestCancelamento:
                 cnpj=CNPJ,
                 protocolo="  ",
                 justificativa="erro de digitacao no valor",
+                ambiente="2",
             )
 
     def test_chave_invalida(self) -> None:
@@ -131,6 +145,7 @@ class TestCancelamento:
                 cnpj=CNPJ,
                 protocolo=PROTOCOLO,
                 justificativa="erro de digitacao no valor",
+                ambiente="2",
             )
 
     def test_cnpj_invalido(self) -> None:
@@ -140,6 +155,7 @@ class TestCancelamento:
                 cnpj="123",
                 protocolo=PROTOCOLO,
                 justificativa="erro de digitacao no valor",
+                ambiente="2",
             )
 
     @pytest.mark.parametrize("sequencia", [0, 1000])
@@ -151,6 +167,7 @@ class TestCancelamento:
                 protocolo=PROTOCOLO,
                 justificativa="erro de digitacao no valor",
                 n_seq=sequencia,
+                ambiente="2",
             )
 
 
@@ -160,6 +177,7 @@ class TestCartaCorrecao:
             chave=CHAVE,
             cnpj=CNPJ,
             correcoes=(Correcao(grupo="ide", campo="natOp", valor="PRESTACAO DE SERVICO"),),
+            ambiente="2",
         )
         raiz = etree.fromstring(xml)
         assert raiz.find(f".//{{{NS_CTE}}}grupoAlterado").text == "ide"  # type: ignore[union-attr]
@@ -171,6 +189,7 @@ class TestCartaCorrecao:
             chave=CHAVE,
             cnpj=CNPJ,
             correcoes=(Correcao(grupo="infCte", campo="nroItem", valor="2", item=2),),
+            ambiente="2",
         )
         assert etree.fromstring(xml).find(f".//{{{NS_CTE}}}nroItemAlterado") is not None
 
@@ -179,12 +198,18 @@ class TestCartaCorrecao:
             chave=CHAVE,
             cnpj=CNPJ,
             correcoes=(Correcao(grupo="ide", campo="natOp", valor="PRESTACAO"),),
+            ambiente="2",
         )
         assert b"Signature" in assinar(bruto, certificado)
 
     def test_sem_correcoes(self) -> None:
         with pytest.raises(ErroEventoCTe, match="ao menos uma correção"):
-            montar_carta_correcao(chave=CHAVE, cnpj=CNPJ, correcoes=())
+            montar_carta_correcao(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                correcoes=(),
+                ambiente="2",
+            )
 
     @pytest.mark.parametrize(
         "correcao",
@@ -198,7 +223,12 @@ class TestCartaCorrecao:
     )
     def test_correcao_invalida(self, correcao: Correcao) -> None:
         with pytest.raises(ErroEventoCTe):
-            montar_carta_correcao(chave=CHAVE, cnpj=CNPJ, correcoes=(correcao,))
+            montar_carta_correcao(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                correcoes=(correcao,),
+                ambiente="2",
+            )
 
 
 class TestValidacaoNoSchema:

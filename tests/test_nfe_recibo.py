@@ -77,13 +77,19 @@ class TransporteResposta:
 
 class TestLeiaute:
     def test_pedido_valida_no_xsd_oficial(self) -> None:
-        xml = montar_consReciNFe(recibo=RECIBO)
+        xml = montar_consReciNFe(
+            recibo=RECIBO,
+            ambiente="2",
+        )
         validar_pedido(xml)
         assert RECIBO.encode() in xml
 
     def test_recibo_invalido_recusa(self) -> None:
         with pytest.raises(ErroValidacaoNFe, match="recibo"):
-            montar_consReciNFe(recibo="abc")
+            montar_consReciNFe(
+                recibo="abc",
+                ambiente="2",
+            )
 
     def test_104_traz_desfecho_por_chave(self) -> None:
         resultado = interpretar_retorno(retorno())

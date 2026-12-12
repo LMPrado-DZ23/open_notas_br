@@ -26,7 +26,7 @@ SERVICO = servicos_soap.CTE_STATUS
 VERSAO = "4.00"
 
 
-def montar_cons_stat_serv_cte(*, cuf: str, ambiente: str = "2") -> bytes:
+def montar_cons_stat_serv_cte(*, cuf: str, ambiente: str) -> bytes:
     """Monta o `consStatServCTe`.
 
     O leiaute exige `cUF` (ao contrário do `consStatServ` de NF-e, que usa `xServ` sozinho) —
@@ -45,7 +45,7 @@ def montar_cons_stat_serv_cte(*, cuf: str, ambiente: str = "2") -> bytes:
 
 
 async def consultar_status(
-    sefaz: ClienteSefaz, *, url: str, cuf: str, ambiente: str = "2"
+    sefaz: ClienteSefaz, *, url: str, cuf: str, ambiente: str
 ) -> RespostaSefaz:
     """Consulta o status do serviço de CT-e. `url` vem do catálogo, nunca de literal aqui."""
     return await sefaz.chamar(

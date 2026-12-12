@@ -106,7 +106,8 @@ class PedidoCancelamento:
     cnpj_autor: str
     c_motivo: str
     x_motivo: str
-    ambiente: str = "2"  # 2 = homologação
+    #: `tpAmb` (1 produção, 2 homologação), sem padrão: vem do ambiente do documento (`app.core.ambiente`).
+    ambiente: str
     sequencia: int = 1
     dh_evento: datetime | None = None
     ver_aplic: str = "notasbr-1.0"

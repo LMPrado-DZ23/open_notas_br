@@ -75,7 +75,12 @@ class TestMapeamentoOficial:
 
 class TestEvento:
     def test_monta_ciencia(self) -> None:
-        evento = montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=TIPO_CIENCIA)
+        evento = montar_evento(
+            chave=CHAVE,
+            cnpj=CNPJ,
+            tipo=TIPO_CIENCIA,
+            ambiente="2",
+        )
         inf = evento.find(f"{{{NS}}}infEvento")
         assert inf is not None
         assert inf.find(f"{{{NS}}}tpEvento").text == "210210"  # type: ignore[union-attr]
@@ -84,13 +89,23 @@ class TestEvento:
         assert inf.find(f"{{{NS}}}detEvento/{{{NS}}}descEvento").text == DESCRICOES[TIPO_CIENCIA]  # type: ignore[union-attr]
 
     def test_id_do_evento(self) -> None:
-        evento = montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=TIPO_CIENCIA, sequencia=2)
+        evento = montar_evento(
+            chave=CHAVE,
+            cnpj=CNPJ,
+            tipo=TIPO_CIENCIA,
+            sequencia=2,
+            ambiente="2",
+        )
         identificador = evento.find(f"{{{NS}}}infEvento").get("Id")  # type: ignore[union-attr]
         assert identificador == f"ID{TIPO_CIENCIA}{CHAVE}02"
 
     def test_data_do_evento_no_fuso_de_brasilia(self) -> None:
         evento = montar_evento(
-            chave=CHAVE, cnpj=CNPJ, tipo=TIPO_CIENCIA, dh_evento="2026-12-03T10:00:00-03:00"
+            chave=CHAVE,
+            cnpj=CNPJ,
+            tipo=TIPO_CIENCIA,
+            dh_evento="2026-12-03T10:00:00-03:00",
+            ambiente="2",
         )
         assert (
             evento.find(f"{{{NS}}}infEvento/{{{NS}}}dhEvento").text  # type: ignore[union-attr]
@@ -100,11 +115,23 @@ class TestEvento:
     def test_ciencia_nao_aceita_justificativa(self) -> None:
         """`xJust` fora dos eventos que o preveem é recusado pelo XSD; recusar aqui dá erro claro."""
         with pytest.raises(ErroManifestacao, match="não aceita justificativa"):
-            montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=TIPO_CIENCIA, justificativa=JUSTIFICATIVA)
+            montar_evento(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                tipo=TIPO_CIENCIA,
+                justificativa=JUSTIFICATIVA,
+                ambiente="2",
+            )
 
     @pytest.mark.parametrize("tipo", [TIPO_DESCONHECIMENTO, TIPO_NAO_REALIZADA])
     def test_eventos_com_justificativa_obrigatoria(self, tipo: str) -> None:
-        evento = montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=tipo, justificativa=JUSTIFICATIVA)
+        evento = montar_evento(
+            chave=CHAVE,
+            cnpj=CNPJ,
+            tipo=tipo,
+            justificativa=JUSTIFICATIVA,
+            ambiente="2",
+        )
         assert (
             evento.find(f"{{{NS}}}infEvento/{{{NS}}}detEvento/{{{NS}}}xJust").text  # type: ignore[union-attr]
             == JUSTIFICATIVA
@@ -113,41 +140,85 @@ class TestEvento:
     @pytest.mark.parametrize("tipo", [TIPO_DESCONHECIMENTO, TIPO_NAO_REALIZADA])
     def test_justificativa_curta(self, tipo: str) -> None:
         with pytest.raises(ErroManifestacao, match="15 a 255"):
-            montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=tipo, justificativa="curta")
+            montar_evento(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                tipo=tipo,
+                justificativa="curta",
+                ambiente="2",
+            )
 
     def test_justificativa_longa(self) -> None:
         with pytest.raises(ErroManifestacao, match="15 a 255"):
-            montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=TIPO_NAO_REALIZADA, justificativa="x" * 256)
+            montar_evento(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                tipo=TIPO_NAO_REALIZADA,
+                justificativa="x" * 256,
+                ambiente="2",
+            )
 
     def test_tipo_invalido(self) -> None:
         with pytest.raises(ErroManifestacao, match="tipo de evento inválido"):
-            montar_evento(chave=CHAVE, cnpj=CNPJ, tipo="110111")
+            montar_evento(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                tipo="110111",
+                ambiente="2",
+            )
 
     def test_chave_invalida(self) -> None:
         with pytest.raises(ErroManifestacao, match="44 dígitos"):
-            montar_evento(chave="1", cnpj=CNPJ, tipo=TIPO_CIENCIA)
+            montar_evento(
+                chave="1",
+                cnpj=CNPJ,
+                tipo=TIPO_CIENCIA,
+                ambiente="2",
+            )
 
     def test_cnpj_invalido(self) -> None:
         with pytest.raises(ErroManifestacao, match="CNPJ"):
-            montar_evento(chave=CHAVE, cnpj="123", tipo=TIPO_CIENCIA)
+            montar_evento(
+                chave=CHAVE,
+                cnpj="123",
+                tipo=TIPO_CIENCIA,
+                ambiente="2",
+            )
 
     @pytest.mark.parametrize("sequencia", [0, 21])
     def test_sequencia_fora_da_faixa(self, sequencia: int) -> None:
         with pytest.raises(ErroManifestacao, match="1 a 20"):
-            montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=TIPO_CIENCIA, sequencia=sequencia)
+            montar_evento(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                tipo=TIPO_CIENCIA,
+                sequencia=sequencia,
+                ambiente="2",
+            )
 
     def test_ambiente_invalido(self) -> None:
         with pytest.raises(ErroManifestacao, match="ambiente"):
             montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=TIPO_CIENCIA, ambiente="3")
 
     def test_c_orgao_informado(self) -> None:
-        evento = montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=TIPO_CIENCIA, c_orgao="52")
+        evento = montar_evento(
+            chave=CHAVE,
+            cnpj=CNPJ,
+            tipo=TIPO_CIENCIA,
+            c_orgao="52",
+            ambiente="2",
+        )
         assert evento.find(f"{{{NS}}}infEvento/{{{NS}}}cOrgao").text == "52"  # type: ignore[union-attr]
 
 
 class TestLote:
     def test_monta_envelope(self) -> None:
-        evento = montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=TIPO_CIENCIA)
+        evento = montar_evento(
+            chave=CHAVE,
+            cnpj=CNPJ,
+            tipo=TIPO_CIENCIA,
+            ambiente="2",
+        )
         lote = montar_env_evento((evento,), id_lote="7")
         raiz = etree.fromstring(lote)
         assert raiz.find(f"{{{NS}}}idLote").text == "7"  # type: ignore[union-attr]
@@ -158,18 +229,33 @@ class TestLote:
             montar_env_evento((), id_lote="1")
 
     def test_lote_grande_demais(self) -> None:
-        evento = montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=TIPO_CIENCIA)
+        evento = montar_evento(
+            chave=CHAVE,
+            cnpj=CNPJ,
+            tipo=TIPO_CIENCIA,
+            ambiente="2",
+        )
         with pytest.raises(ErroManifestacao, match="no máximo 20"):
             montar_env_evento(tuple([evento] * 21), id_lote="1")
 
     @pytest.mark.parametrize("id_lote", ["", "abc", "1" * 16])
     def test_id_lote_invalido(self, id_lote: str) -> None:
-        evento = montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=TIPO_CIENCIA)
+        evento = montar_evento(
+            chave=CHAVE,
+            cnpj=CNPJ,
+            tipo=TIPO_CIENCIA,
+            ambiente="2",
+        )
         with pytest.raises(ErroManifestacao, match="idLote"):
             montar_env_evento((evento,), id_lote=id_lote)
 
     def test_assinado_passa_no_xsd(self, certificado) -> None:
-        evento = montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=TIPO_CIENCIA)
+        evento = montar_evento(
+            chave=CHAVE,
+            cnpj=CNPJ,
+            tipo=TIPO_CIENCIA,
+            ambiente="2",
+        )
         lote = montar_env_evento((evento,), id_lote="1")
         assinado = assinar_env_evento(lote, certificado)
         raiz = etree.fromstring(assinado)
@@ -179,7 +265,13 @@ class TestLote:
     def test_assinatura_e_por_evento(self, certificado) -> None:
         """Dois eventos, duas assinaturas: o schema pede `Signature` dentro de cada `infEvento`."""
         eventos = tuple(
-            montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=tipo, sequencia=indice)
+            montar_evento(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                tipo=tipo,
+                sequencia=indice,
+                ambiente="2",
+            )
             for indice, tipo in enumerate((TIPO_CIENCIA, TIPO_CONFIRMACAO), start=1)
         )
         lote = montar_env_evento(eventos, id_lote="1")

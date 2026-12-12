@@ -41,6 +41,7 @@ from app.contrato_v2.modelos import ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, hash_canonico
 from app.contrato_v2.simulador import SefazSimulada
 from app.core import auditoria, servicos_soap
+from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
@@ -255,6 +256,7 @@ async def inutilizar_faixa(
             numero_inicial=pedido.numero_inicial,
             numero_final=pedido.numero_final,
             justificativa=pedido.justificativa,
+            tp_amb=tp_amb_do_contrato_v2(pedido.ambiente),
         )
     except ErroValidacaoNFe as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
@@ -290,7 +292,7 @@ async def inutilizar_faixa(
                 url=url,
                 certificado=certificado,
                 transporte=_transporte(pedido.ambiente, transporte_real),
-                tp_amb="2",
+                tp_amb=tp_amb_do_contrato_v2(pedido.ambiente),
             ),
             erros_transitorios=(ErroTransporte,),
         )
@@ -502,7 +504,7 @@ async def status_servico(
         db, ambiente=ambiente, modelo=str(cfg.codigo), uf=uf, servico=ServicoSefaz.NFE_STATUS
     )
     circuito = _circuito(ambiente, uf.upper(), "status")
-    consulta = montar_consStatServ(uf=uf.upper(), ambiente="2")
+    consulta = montar_consStatServ(uf=uf.upper(), ambiente=tp_amb_do_contrato_v2(ambiente))
     transporte = _transporte(ambiente, transporte_real)
     try:
         resposta = await executar(

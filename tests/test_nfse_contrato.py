@@ -13,6 +13,7 @@ from datetime import datetime
 import app.nfse.adapter as adapter_module
 import httpx
 import pytest
+from app.core.ambiente import tp_amb
 from app.core.config import Settings
 from app.db.models.enums import AmbienteFiscal
 from app.nfse.adapter import (
@@ -31,7 +32,6 @@ from app.nfse.constants import (
     SEFIN_PRODUCAO,
     host_permitido,
     leiaute,
-    tp_amb,
 )
 from app.nfse.errors import (
     AVISO_HOMOLOGACAO,

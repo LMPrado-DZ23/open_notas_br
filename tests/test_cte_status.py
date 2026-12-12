@@ -19,13 +19,19 @@ SCHEMA = "src/notasbr/schemas/cte-4.00/consStatServCTe_v4.00.xsd"
 
 class TestMontagem:
     def test_valida_contra_o_xsd_oficial(self) -> None:
-        xml = montar_cons_stat_serv_cte(cuf="32")
+        xml = montar_cons_stat_serv_cte(
+            cuf="32",
+            ambiente="2",
+        )
         schema = etree.XMLSchema(etree.parse(SCHEMA))
         assert schema.validate(etree.fromstring(xml))
 
     def test_traz_cuf_que_o_leiaute_exige(self) -> None:
         # O `consStatServ` de NF-e não tem cUF; o de CT-e tem. Confundir dá 243.
-        xml = montar_cons_stat_serv_cte(cuf="32")
+        xml = montar_cons_stat_serv_cte(
+            cuf="32",
+            ambiente="2",
+        )
         assert b"<cUF>32</cUF>" in xml
 
     def test_ambiente_vai_no_tp_amb(self) -> None:
@@ -34,7 +40,10 @@ class TestMontagem:
 
     def test_cuf_invalido_recusa(self) -> None:
         with pytest.raises(ValueError, match="2 dígitos"):
-            montar_cons_stat_serv_cte(cuf="3")
+            montar_cons_stat_serv_cte(
+                cuf="3",
+                ambiente="2",
+            )
 
     def test_ambiente_invalido_recusa(self) -> None:
         with pytest.raises(ValueError, match="ambiente"):

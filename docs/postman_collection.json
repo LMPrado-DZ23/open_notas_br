@@ -4442,7 +4442,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"justificativa\": \"\",\n  \"ambiente\": \"homologacao\"\n}",
+              "raw": "{\n  \"justificativa\": \"\",\n  \"ambiente\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4482,7 +4482,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"correcoes\": [\n    {}\n  ],\n  \"ambiente\": \"homologacao\"\n}",
+              "raw": "{\n  \"correcoes\": [\n    {}\n  ],\n  \"ambiente\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

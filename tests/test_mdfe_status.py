@@ -14,15 +14,15 @@ SCHEMA = "src/notasbr/schemas/mdfe-3.00/consStatServMDFe_v3.00.xsd"
 
 class TestMontagem:
     def test_valida_contra_o_xsd_oficial(self) -> None:
-        xml = montar_cons_stat_serv_mdfe()
+        xml = montar_cons_stat_serv_mdfe(ambiente="2")
         assert etree.XMLSchema(etree.parse(SCHEMA)).validate(etree.fromstring(xml))
 
     def test_nao_tem_cuf(self) -> None:
         # Diferente do CT-e: o consStatServMDFe não leva cUF. Inventar um daria 215.
-        assert b"<cUF>" not in montar_cons_stat_serv_mdfe()
+        assert b"<cUF>" not in montar_cons_stat_serv_mdfe(ambiente="2")
 
     def test_versao_do_leiaute_e_3_00(self) -> None:
-        assert b'versao="3.00"' in montar_cons_stat_serv_mdfe()
+        assert b'versao="3.00"' in montar_cons_stat_serv_mdfe(ambiente="2")
 
     def test_ambiente_vai_no_tp_amb(self) -> None:
         assert b"<tpAmb>2</tpAmb>" in montar_cons_stat_serv_mdfe(ambiente="2")

@@ -59,6 +59,7 @@ def nota_xml() -> bytes:
                 )
             ],
             dh_emissao=datetime(2026, 11, 25, 12, 0),
+            ambiente="2",
         )
     )
 

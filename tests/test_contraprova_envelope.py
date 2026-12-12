@@ -444,7 +444,12 @@ def test_x_serv_de_nao_encerrados_e_o_valor_fixo_do_xsd() -> None:
 
     assert cne.X_SERV == "CONSULTAR NÃO ENCERRADOS"
     assert cne.SERVICO is servicos_soap.MDFE_CONS_NAO_ENC
-    pedido = etree.fromstring(cne.montar_cons_nao_enc(cnpj="11222333000181"))
+    pedido = etree.fromstring(
+        cne.montar_cons_nao_enc(
+            cnpj="11222333000181",
+            ambiente="2",
+        )
+    )
     assert pedido.findtext(f"{{{NS_MDFE}}}xServ") == cne.X_SERV
 
 

@@ -90,7 +90,14 @@ def nota(reforma: TributoReforma | None) -> NotaFiscal:
         cst="00",
         reforma=reforma,
     )
-    return NotaFiscal(numero=1, serie=1, emitente=EMITENTE, destinatario=DESTINATARIO, itens=[item])
+    return NotaFiscal(
+        numero=1,
+        serie=1,
+        emitente=EMITENTE,
+        destinatario=DESTINATARIO,
+        itens=[item],
+        ambiente="2",
+    )
 
 
 @pytest.fixture(scope="module")
@@ -178,7 +185,12 @@ class TestTotalizador:
             for i in (1, 2)
         ]
         nf = NotaFiscal(
-            numero=1, serie=1, emitente=EMITENTE, destinatario=DESTINATARIO, itens=itens
+            numero=1,
+            serie=1,
+            emitente=EMITENTE,
+            destinatario=DESTINATARIO,
+            itens=itens,
+            ambiente="2",
         )
         raiz = etree.fromstring(gerar_nfe(nf))
         total = raiz.find(f".//{{{NS}}}total/{{{NS}}}IBSCBSTot")

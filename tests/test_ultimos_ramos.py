@@ -324,6 +324,7 @@ class TestTetoEMinimoDoCatalogoDeEventos:
                 cnpj_autor="123",
                 campos={"cMotivo": "1", "xMotivo": MOTIVO_EVENTO},
                 dh_evento=DH_EVENTO,
+                ambiente="2",
             )
 
 

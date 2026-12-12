@@ -31,11 +31,15 @@ from datetime import UTC, datetime
 
 from lxml import etree
 
+from app.core.ambiente import tp_amb
 from app.core.fiscal import FUSO_BRASILIA
+from app.db.models.enums import AmbienteFiscal
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
 VER_APLIC = "SIMULADOR-ONB"
+#: O simulador só existe como homologação (prova sintética, nunca produção): o `tpAmb` vem da fonte única.
+TP_AMB = tp_amb(AmbienteFiscal.HOMOLOGACAO)
 URL_SIMULADOR = "https://simulador.sefaz.invalid/nfe"
 
 CENARIOS = {
@@ -92,7 +96,7 @@ class SefazSimulada:
             if (valor := inf.findtext(f"{{{NS}}}{tag}")) is not None
         )
         return _envelope(
-            f'<retInutNFe xmlns="{NS}" versao="4.00"><infInut><tpAmb>2</tpAmb>'
+            f'<retInutNFe xmlns="{NS}" versao="4.00"><infInut><tpAmb>{TP_AMB}</tpAmb>'
             f"<verAplic>{VER_APLIC}</verAplic><cStat>102</cStat>"
             "<xMotivo>SIMULACAO: Inutilizacao de numero homologado</xMotivo>"
             f"{campos}<dhRecbto>{_agora()}</dhRecbto>"
@@ -102,7 +106,7 @@ class SefazSimulada:
     def _status(self, raiz: etree._Element) -> bytes:
         cuf = raiz.findtext(f".//{{{NS}}}cUF") or ""
         return _envelope(
-            f'<retConsStatServ xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb>'
+            f'<retConsStatServ xmlns="{NS}" versao="4.00"><tpAmb>{TP_AMB}</tpAmb>'
             f"<verAplic>{VER_APLIC}</verAplic><cStat>107</cStat>"
             f"<xMotivo>SIMULACAO: Servico em Operacao</xMotivo><cUF>{cuf}</cUF>"
             f"<dhRecbto>{_agora()}</dhRecbto></retConsStatServ>"
@@ -119,11 +123,11 @@ class SefazSimulada:
         protocolo = "" if cstat == "999" else f"<nProt>{_protocolo(chave)}</nProt>"
         momento = _agora()
         return _envelope(
-            f'<retEnviNFe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb>'
+            f'<retEnviNFe xmlns="{NS}" versao="4.00"><tpAmb>{TP_AMB}</tpAmb>'
             f"<verAplic>{VER_APLIC}</verAplic><cStat>104</cStat>"
             f"<xMotivo>SIMULACAO: Lote processado</xMotivo><cUF>{chave[:2]}</cUF>"
             f"<dhRecbto>{momento}</dhRecbto>"
-            f'<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>{VER_APLIC}</verAplic>'
+            f'<protNFe versao="4.00"><infProt><tpAmb>{TP_AMB}</tpAmb><verAplic>{VER_APLIC}</verAplic>'
             f"<chNFe>{chave}</chNFe><dhRecbto>{momento}</dhRecbto>{protocolo}"
             f"<digVal>{digest}</digVal><cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo>"
             "</infProt></protNFe></retEnviNFe>"
@@ -137,10 +141,10 @@ class SefazSimulada:
         sequencia = inf.findtext(f"{{{NS}}}nSeqEvento") or "1"
         momento = _agora()
         return _envelope(
-            f'<retEnvEvento xmlns="{NS}" versao="1.00"><idLote>1</idLote><tpAmb>2</tpAmb>'
+            f'<retEnvEvento xmlns="{NS}" versao="1.00"><idLote>1</idLote><tpAmb>{TP_AMB}</tpAmb>'
             f"<verAplic>{VER_APLIC}</verAplic><cOrgao>{chave[:2]}</cOrgao><cStat>128</cStat>"
             "<xMotivo>SIMULACAO: Lote de evento processado</xMotivo>"
-            f'<retEvento versao="1.00"><infEvento><tpAmb>2</tpAmb><verAplic>{VER_APLIC}</verAplic>'
+            f'<retEvento versao="1.00"><infEvento><tpAmb>{TP_AMB}</tpAmb><verAplic>{VER_APLIC}</verAplic>'
             f"<cOrgao>{chave[:2]}</cOrgao><cStat>135</cStat>"
             "<xMotivo>SIMULACAO: Evento registrado e vinculado a NF-e</xMotivo>"
             f"<chNFe>{chave}</chNFe><tpEvento>{tipo}</tpEvento><nSeqEvento>{sequencia}</nSeqEvento>"
@@ -151,7 +155,7 @@ class SefazSimulada:
     def _consulta(self, raiz: etree._Element) -> bytes:
         chave = raiz.findtext(f".//{{{NS}}}chNFe") or ""
         return _envelope(
-            f'<retConsSitNFe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb>'
+            f'<retConsSitNFe xmlns="{NS}" versao="4.00"><tpAmb>{TP_AMB}</tpAmb>'
             f"<verAplic>{VER_APLIC}</verAplic><cStat>217</cStat>"
             "<xMotivo>SIMULACAO: Rejeição: NF-e não consta na base de dados da SEFAZ</xMotivo>"
             f"<cUF>{chave[:2]}</cUF><dhRecbto>{_agora()}</dhRecbto><chNFe>{chave}</chNFe>"

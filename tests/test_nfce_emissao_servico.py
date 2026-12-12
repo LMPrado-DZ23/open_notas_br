@@ -2,7 +2,7 @@
 
 import pytest
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.db.models.enums import TipoDocumento
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.nfe import numeracao
 from app.nfe.pedido import PedidoNfceIn, PedidoNfeIn
@@ -41,6 +41,7 @@ async def test_emissao_nfce_duas_consecutivas(sessao_db, certificado):
             certificado=certificado,
             transporte=transporte,
             url="https://sefaz.example.invalid/ws",
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
         )
         await sessao_db.commit()
         sessao_db.expire_all()
@@ -80,6 +81,7 @@ async def test_nfce_offline_recusa_antes_de_numerar(sessao_db, certificado):
             certificado=certificado,
             transporte=transporte,
             url="https://sefaz.example.invalid/ws",
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
         )
     assert erro.value.codigo is CodigoErro.PEDIDO_INVALIDO
     assert transporte.enviados == []
@@ -99,6 +101,7 @@ async def test_pedido_nfe_com_modelo65_continua_recusado(sessao_db, certificado)
             certificado=certificado,
             transporte=transporte,
             url="https://sefaz.example.invalid/ws",
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
         )
     assert erro.value.codigo is CodigoErro.NFCE_NAO_SUPORTADA
     assert transporte.enviados == []

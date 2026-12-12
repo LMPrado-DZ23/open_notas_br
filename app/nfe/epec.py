@@ -106,7 +106,7 @@ def montar_evento(
     valor_icms: str | int = "0.00",
     valor_st: str | int = "0.00",
     tp_nf: str = "1",
-    ambiente: str = "2",
+    ambiente: str,
     ver_aplic: str = "open_notas_br",
     sequencia: int = 1,
     dh_emi: str | None = None,

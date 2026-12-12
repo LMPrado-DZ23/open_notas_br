@@ -20,6 +20,7 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from xml.etree import ElementTree as ET
 
+from app.core.ambiente import tp_amb
 from app.db.models.enums import AmbienteFiscal
 from app.nfse.constants import (
     NS_NFSE,
@@ -27,7 +28,6 @@ from app.nfse.constants import (
     SERIE_API_MIN,
     VERSAO_LEIAUTE,
     leiaute,
-    tp_amb,
 )
 from notasbr.cadastros import apenas_digitos, normalizar_cnpj
 

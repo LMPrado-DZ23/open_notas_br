@@ -242,7 +242,7 @@ def montar_cancelamento(
     protocolo: str,
     justificativa: str,
     n_seq: int = 1,
-    ambiente: str = "2",
+    ambiente: str,
     dh_evento: str | None = None,
 ) -> bytes:
     """Monta o `eventoMDFe` de cancelamento (ainda **sem** assinatura)."""
@@ -274,7 +274,7 @@ def montar_encerramento(
     c_uf: str,
     c_mun: str,
     n_seq: int = 1,
-    ambiente: str = "2",
+    ambiente: str,
     dh_evento: str | None = None,
 ) -> bytes:
     """Monta o `eventoMDFe` de encerramento (ainda **sem** assinatura).
@@ -309,7 +309,7 @@ def montar_inclusao_condutor(
     nome: str,
     cpf: str,
     n_seq: int = 1,
-    ambiente: str = "2",
+    ambiente: str,
     dh_evento: str | None = None,
 ) -> bytes:
     """Monta o `eventoMDFe` de inclusão de condutor (ainda **sem** assinatura)."""
@@ -340,7 +340,7 @@ def montar_inclusao_dfe(
     x_mun_carrega: str,
     documentos: tuple[DocumentoIncluido, ...],
     n_seq: int = 1,
-    ambiente: str = "2",
+    ambiente: str,
     dh_evento: str | None = None,
 ) -> bytes:
     """Monta o `eventoMDFe` de inclusão de DF-e (ainda **sem** assinatura)."""
@@ -426,7 +426,7 @@ def montar(
     cnpj: str,
     protocolo: str,
     n_seq: int = 1,
-    ambiente: str = "2",
+    ambiente: str,
     dh_evento: str | None = None,
 ) -> bytes:
     """Monta o evento do pedido, qualquer que seja o tipo. É a porta que o serviço usa."""

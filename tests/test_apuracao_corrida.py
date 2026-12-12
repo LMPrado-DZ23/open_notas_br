@@ -17,6 +17,7 @@ import asyncio
 
 import pytest
 from app.assessment import service
+from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 from sqlalchemy import select
@@ -43,14 +44,22 @@ async def test_consolidacao_concorrente_nao_colide(cliente, tenant_apuracao) -> 
             tenant = await sessao.scalar(select(Tenant).where(Tenant.id == tenant_id))
             assert tenant is not None
             try:
-                await service.consolidar(sessao, tenant.id, "2026-11")
+                await service.consolidar(
+                    sessao,
+                    tenant.id,
+                    "2026-11",
+                    ambiente=AmbienteFiscal.HOMOLOGACAO,
+                )
                 await sessao.commit()
                 return "ok"
             except IntegrityError:
                 await sessao.rollback()
                 return "IntegrityError"
 
-    resultados = await asyncio.gather(consolidar(), consolidar())
+    resultados = await asyncio.gather(
+        consolidar(),
+        consolidar(),
+    )
 
     assert "IntegrityError" not in resultados, (
         f"duas consolidações simultâneas colidiram na constraint única: {resultados}"

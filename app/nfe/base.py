@@ -138,8 +138,8 @@ class NotaFiscal:
     #: 65 até que a rota NFC-e forneça os campos próprios do consumidor.
     modelo: str = "55"
     natureza_operacao: str = "VENDA DE MERCADORIA"
-    #: 1=produção, 2=homologação.
-    ambiente: str = "2"
+    #: `tpAmb`: 1=produção, 2=homologação. Sem padrão (só por nome): quem monta a nota decide o ambiente.
+    ambiente: str = field(kw_only=True)
     #: URL pública que compõe o QR Code da UF. Obrigatória somente para modelo 65.
     url_qrcode: str | None = None
     #: URL pública distinta para consulta da NFC-e pela chave de acesso.

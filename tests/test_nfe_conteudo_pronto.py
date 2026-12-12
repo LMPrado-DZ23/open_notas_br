@@ -86,6 +86,7 @@ def _nota(conteudo: ConteudoPronto | None, **extra) -> NotaFiscal:
         "itens": [_item()],
         "dh_emissao": datetime(2026, 12, 10, 13, 0, tzinfo=UTC),
         "conteudo": conteudo,
+        "ambiente": "2",
     }
     base.update(extra)
     return NotaFiscal(**base)

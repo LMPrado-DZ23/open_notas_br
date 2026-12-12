@@ -27,8 +27,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
+from app.core.ambiente import tp_amb
 from app.core.config import Settings, get_settings
-from app.db.models.enums import StatusFatura
+from app.db.models.enums import AmbienteFiscal, StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
@@ -94,8 +95,14 @@ def validar_motivo(c_motivo: str, x_motivo: str) -> None:
         aceitos = ", ".join(sorted(MOTIVOS_CANCELAMENTO))
         raise MotivoInvalido(f"cMotivo deve ser um de {aceitos}; recebeu {c_motivo!r}")
     try:
+        # Pedido descartável, só para a regra do motivo: o ambiente não entra nela, mas o campo não tem
+        # padrão — vai um valor válido da fonte única, e o pedido real usa o ambiente do documento.
         PedidoCancelamento(
-            chave="0" * 50, cnpj_autor="0" * 14, c_motivo=c_motivo, x_motivo=x_motivo
+            chave="0" * 50,
+            cnpj_autor="0" * 14,
+            c_motivo=c_motivo,
+            x_motivo=x_motivo,
+            ambiente=tp_amb(AmbienteFiscal.HOMOLOGACAO),
         ).validar()
     except ErroDeEvento as exc:
         raise MotivoInvalido(str(exc)) from exc
@@ -160,7 +167,7 @@ async def cancelar(
         cnpj_autor=certificado.cnpj,
         c_motivo=c_motivo,
         x_motivo=x_motivo,
-        ambiente="1" if documento.ambiente.value == "producao" else "2",
+        ambiente=tp_amb(documento.ambiente),
     )
     try:
         pedido_xml = construir_pedido_evento(pedido)

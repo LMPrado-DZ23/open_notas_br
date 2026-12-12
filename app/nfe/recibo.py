@@ -67,7 +67,7 @@ class ResultadoRecibo:
         return self.cstat == CSTAT_RECIBO_INEXISTENTE
 
 
-def montar_consReciNFe(*, recibo: str, ambiente: str = "2") -> bytes:
+def montar_consReciNFe(*, recibo: str, ambiente: str) -> bytes:
     """`consReciNFe`: pergunta o desfecho do lote cujo recibo foi devolvido."""
     if not recibo.isdigit() or not (1 <= len(recibo) <= 15):
         # O leiaute define `nRec` como 1..15 dígitos; validar aqui evita gastar chamada com erro nosso.

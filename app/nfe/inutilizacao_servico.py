@@ -112,7 +112,7 @@ async def inutilizar(
     url: str,
     certificado,
     transporte: TransporteSOAP,
-    tp_amb: str = "2",
+    tp_amb: str,
 ) -> ResultadoInutilizacaoRegistrada:
     """Valida, assina, transmite e persiste a inutilização."""
     pedido: Inutilizacao = montar_inutilizacao(

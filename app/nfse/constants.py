@@ -76,19 +76,20 @@ def _fuso_brasil() -> tzinfo:
 FUSO_BR = _fuso_brasil()
 
 
-def tp_amb(ambiente: AmbienteFiscal) -> str:
-    """``tpAmb`` da DPS: 1 = produção, 2 = homologação (Produção Restrita)."""
-    return "1" if ambiente is AmbienteFiscal.PRODUCAO else "2"
+# O ``tpAmb`` da DPS e dos eventos (``TSTipoAmbiente``: 1 = produção, 2 = homologação/Produção Restrita) é o
+# mesmo domínio dos DF-e: vem de ``app.core.ambiente.tp_amb``, sem cópia local.
+_SEFIN = {AmbienteFiscal.PRODUCAO: SEFIN_PRODUCAO, AmbienteFiscal.HOMOLOGACAO: SEFIN_HOMOLOGACAO}
+_ADN = {AmbienteFiscal.PRODUCAO: ADN_PRODUCAO, AmbienteFiscal.HOMOLOGACAO: ADN_HOMOLOGACAO}
 
 
 def sefin_url(ambiente: AmbienteFiscal) -> str:
-    """URL base da SEFIN Nacional para o ambiente."""
-    return SEFIN_PRODUCAO if ambiente is AmbienteFiscal.PRODUCAO else SEFIN_HOMOLOGACAO
+    """URL base da SEFIN Nacional para o ambiente; `ValueError` fora do enum (nunca homologação por omissão)."""
+    return _SEFIN[AmbienteFiscal(ambiente)]
 
 
 def adn_url(ambiente: AmbienteFiscal) -> str:
-    """URL base do ADN para o ambiente."""
-    return ADN_PRODUCAO if ambiente is AmbienteFiscal.PRODUCAO else ADN_HOMOLOGACAO
+    """URL base do ADN para o ambiente; `ValueError` fora do enum (nunca homologação por omissão)."""
+    return _ADN[AmbienteFiscal(ambiente)]
 
 
 def host_permitido(

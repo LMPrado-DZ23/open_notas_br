@@ -48,7 +48,8 @@ class Inutilizacao:
     numero_inicial: str
     numero_final: str
     justificativa: str
-    tp_amb: str = "2"
+    #: `tpAmb` (1 produção, 2 homologação), sem padrão: quem pede decide (`app.core.ambiente.tp_amb`).
+    tp_amb: str
 
     @property
     def id(self) -> str:
@@ -69,7 +70,7 @@ def montar_inutilizacao(
     numero_inicial: str | int,
     numero_final: str | int,
     justificativa: str,
-    tp_amb: str = "2",
+    tp_amb: str,
 ) -> Inutilizacao:
     """Valida os limites da MOC/XSD e devolve o pedido pronto para virar XML."""
     cuf_txt = str(cuf)
