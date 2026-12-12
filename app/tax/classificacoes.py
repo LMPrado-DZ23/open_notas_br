@@ -69,12 +69,27 @@ class Classificacao:
         }
 
 
+class CatalogoInvalido(Exception):
+    """O arquivo do catálogo viola uma regra que a consulta por vigência pressupõe."""
+
+
 @lru_cache(maxsize=1)
 def _carregar() -> tuple[Classificacao, ...]:
     if not CAMINHO_DADOS.exists():  # pragma: no cover - pacote mal montado
         return ()
     bruto = json.loads(CAMINHO_DADOS.read_text(encoding="utf-8"))
-    return tuple(Classificacao(**item) for item in bruto["classificacoes"])
+    carregadas = tuple(Classificacao(**item) for item in bruto["classificacoes"])
+    # `_versao_na_data` escolhe a versão pelo maior início de vigência. Duas linhas com o mesmo
+    # (código, início) não têm ordem entre si: em vez de desempatar por acaso, a carga recusa.
+    vistas: set[tuple[str, str]] = set()
+    for classificacao in carregadas:
+        chave = (classificacao.codigo, classificacao.inicio_vigencia)
+        if chave in vistas:
+            raise CatalogoInvalido(
+                f"código {chave[0]} com início de vigência {chave[1]} em mais de uma linha"
+            )
+        vistas.add(chave)
+    return carregadas
 
 
 def metadados() -> dict[str, Any]:
@@ -102,6 +117,9 @@ def _versao_na_data(candidatas: list[Classificacao], quando: date) -> Classifica
     data-fim nelas. Só depois de escolhida é que a data-fim conta: se a versão que
     substituiu foi encerrada, o código deixa de valer, e a anterior **não** volta.
     Filtrar pelo fim antes de escolher ressuscitaria a versão substituída.
+
+    O fim é inclusivo, como na calculadora (`:data BETWEEN inicio AND fim`). Não há empate no
+    `max()`: a carga recusa duas versões com o mesmo (código, início).
     """
     momento = quando.isoformat()
     iniciadas = [c for c in candidatas if not c.inicio_vigencia or c.inicio_vigencia <= momento]

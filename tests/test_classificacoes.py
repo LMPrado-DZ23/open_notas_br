@@ -125,6 +125,17 @@ class TestCatalogoAtualizado:
         procedencia = bruto["procedencia"]
         assert {k: procedencia[k] for k in PROCEDENCIA_ESPERADA} == PROCEDENCIA_ESPERADA
 
+    def test_metadados_batem_com_o_conteudo(self) -> None:
+        bruto = json.loads(classificacoes.CAMINHO_DADOS.read_text(encoding="utf-8"))
+        linhas = bruto["classificacoes"]
+        assert bruto["total"] == len(linhas)
+        assert bruto["codigos_distintos"] == len({r["codigo"] for r in linhas})
+
+    def test_nao_ha_duas_versoes_com_mesmo_codigo_e_inicio(self) -> None:
+        # `_versao_na_data` escolhe por início de vigência; empate não teria ordem.
+        chaves = [(c.codigo, c.inicio_vigencia) for c in classificacoes.todas()]
+        assert len(chaves) == len(set(chaves))
+
     def test_totais_do_estado_final(self) -> None:
         meta = classificacoes.metadados()
         assert (meta["total"], meta["codigos_distintos"]) == (202, 187)
@@ -142,7 +153,11 @@ class TestCatalogoAtualizado:
 
     @pytest.mark.parametrize("codigo", ["220001", "220002", "220003"])
     def test_codigo_encerrado_nao_vale_depois_do_fim(self, codigo: str) -> None:
-        # Vigência oficial 2026-01-01 a 2026-01-01: vale só no primeiro dia.
+        # Vigência oficial 2026-01-01 a 2026-01-01: vale só no primeiro dia. Fonte: V0036 da
+        # calculadora (`SET CLTR_FIM_VIGENCIA = '2026-01-01' WHERE CLTR_ID IN (64, 65, 66)`) e a
+        # tabela SVRS (`DthFimVig` 2026-01-01T00:00:00). O fim é inclusivo: a própria calculadora
+        # consulta `:data BETWEEN CLTR_INICIO_VIGENCIA AND COALESCE(CLTR_FIM_VIGENCIA, :data)`
+        # (ClassificacaoTributariaRepository), e BETWEEN inclui as duas pontas.
         assert classificacoes.buscar(codigo, quando=date(2026, 1, 1)) is not None
         assert classificacoes.buscar(codigo, quando=date(2026, 1, 2)) is None
         assert codigo not in {c.codigo for c in classificacoes.vigentes_em(date(2026, 6, 1))}
@@ -185,6 +200,32 @@ class TestContraprovaSvrs:
         assert encerrados == {
             c.codigo: c.fim_vigencia for c in classificacoes.todas() if c.fim_vigencia
         }
+
+
+class TestCargaRecusaDuplicidade:
+    def test_mesmo_codigo_e_inicio_duas_vezes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        linha = {"codigo": "000001", "inicio_vigencia": "2026-01-01"}
+        arquivo = tmp_path / "catalogo.json"
+        arquivo.write_text(
+            json.dumps(
+                {
+                    "classificacoes": [
+                        {**linha, "id": "1", "descricao": "uma"},
+                        {**linha, "id": "2", "descricao": "outra"},
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(classificacoes, "CAMINHO_DADOS", arquivo)
+        classificacoes._carregar.cache_clear()
+        try:
+            with pytest.raises(classificacoes.CatalogoInvalido, match=r"000001.*2026-01-01"):
+                classificacoes.todas()
+        finally:
+            classificacoes._carregar.cache_clear()
 
 
 class TestSubstituicaoComFim:
