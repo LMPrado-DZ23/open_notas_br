@@ -2,12 +2,15 @@
 
 Os campos seguem o mapeamento da Nota Técnica nº 008 usado pela implementação de
 referência (`notaas-danfse/src/types.ts`), na versão que ela declara: **v1.01,
-30/06/2026**. O briefing cita v1.02 (14/07/2026); a divergência está registrada em
-`docs/REFERENCIAS.md` e o conjunto de campos aqui é o que consigo justificar.
+30/06/2026**, e o leiaute que o gerador oficial da Receita imprime (NT 008 v1.02,
+conferido em `tests/test_danfse_oraculo_oficial.py`). A divergência entre v1.01 e v1.02
+está registrada em `docs/REFERENCIAS.md`.
 
 Regra do produto que o modelo respeita: **o XML autorizado prevalece sobre o
 PDF**. Todo campo aqui é derivado do XML; nada é calculado a partir de outro
-campo do PDF, para que conferência seja possível.
+campo do PDF, para que conferência seja possível. Códigos ficam como estão no XML
+(o PDF imprime o código); a única decodificação é a do código IBGE do município
+para nome e UF, que a NT 008 exige (`app/danfse/localidades.py`).
 """
 
 from __future__ import annotations
@@ -24,10 +27,13 @@ class Pessoa:
     inscricao_municipal: str = ""
     telefone: str = ""
     email: str = ""
-    municipio_uf: str = ""
     endereco: str = ""
+    #: `cMun` do endereço nacional; nome e UF vêm da tabela do IBGE (a UF do emitente vem do XML).
+    codigo_municipio: str = ""
+    municipio: str = ""
+    uf: str = ""
     cep: str = ""
-    #: Campos tributários só usados no prestador.
+    #: Campos tributários só usados no prestador: `opSimpNac` e `regApTribSN`.
     opcao_simples: str = ""
     regime_simples: str = ""
 
@@ -37,18 +43,27 @@ class TributacaoIssqn:
     """Bloco ISSQN (§5.8)."""
 
     trib_issqn: str = ""
-    local_incidencia: str = ""
+    #: Município (`xLocIncid`), UF (tabela do IBGE) e país (`cPaisResult`, ou BR) de incidência.
+    municipio_incidencia: str = ""
+    uf_incidencia: str = ""
+    pais_incidencia: str = ""
     regime_especial: str = ""
     tipo_imunidade: str = ""
     tipo_suspensao: str = ""
     processo_suspensao: str = ""
+    #: `tpBM` e o valor do benefício (`vCalcBM` da SEFIN, senão `BM/vRedBCBM` da DPS).
     beneficio_municipal: str = ""
+    calculo_bm: str = ""
     total_deducoes: str = ""
     base_calculo: str = ""
     aliquota: str = ""
     retencao: str = ""
     valor: str = ""
     nao_sujeito: bool = False
+
+
+#: `tpRetPisCofins` em que a NT 008 manda tratar PIS e COFINS como retidos, não como débito próprio.
+PIS_COFINS_RETIDOS = "1"
 
 
 @dataclass(slots=True)
@@ -62,6 +77,27 @@ class TributacaoFederal:
     cofins: str = ""
     ret_pis_cofins: str = ""
 
+    @property
+    def pis_cofins_retidos(self) -> bool:
+        return self.ret_pis_cofins == PIS_COFINS_RETIDOS
+
+    @property
+    def pis_debito(self) -> str:
+        """PIS de apuração própria; vazio quando retido (NT 008: o débito próprio é zero)."""
+        return "" if self.pis_cofins_retidos else self.pis
+
+    @property
+    def cofins_debito(self) -> str:
+        return "" if self.pis_cofins_retidos else self.cofins
+
+    @property
+    def pis_retido(self) -> str:
+        return self.pis if self.pis_cofins_retidos else ""
+
+    @property
+    def cofins_retido(self) -> str:
+        return self.cofins if self.pis_cofins_retidos else ""
+
 
 @dataclass(slots=True)
 class TributacaoIbsCbs:
@@ -69,15 +105,23 @@ class TributacaoIbsCbs:
 
     cst_class: str = ""
     indicador_operacao: str = ""
-    exclusoes_reducoes_bc: str = ""
+    #: Localidade de incidência: código, nome (`xLocalidadeIncid`) e UF (tabela do IBGE).
+    codigo_localidade_incidencia: str = ""
+    nome_localidade_incidencia: str = ""
+    uf_localidade_incidencia: str = ""
     base_calculo: str = ""
-    reducao_aliquota: str = ""
+    reducao_aliquota_uf: str = ""
+    reducao_aliquota_mun: str = ""
+    reducao_aliquota_cbs: str = ""
     aliquota_ibs_uf: str = ""
     aliquota_ibs_mun: str = ""
+    aliquota_efetiva_uf: str = ""
+    aliquota_efetiva_mun: str = ""
     valor_ibs_uf: str = ""
     valor_ibs_mun: str = ""
     total_ibs: str = ""
     aliquota_cbs: str = ""
+    aliquota_efetiva_cbs: str = ""
     valor_cbs: str = ""
 
     @property
@@ -104,12 +148,29 @@ class Totais:
 
 
 @dataclass(slots=True)
+class TributosAproximados:
+    """Totais aproximados de tributos da Lei 12.741/2012 (`totTrib`), já com `R$` ou `%`.
+
+    Vazio quando a DPS não informa valor (`indTotTrib`, `pTotTribSN`): o PDF imprime traço, como a
+    NT 008 manda para campo sem informação no XML (nota 12), e não zero.
+    """
+
+    federal: str = ""
+    estadual: str = ""
+    municipal: str = ""
+
+
+@dataclass(slots=True)
 class DanfseData:
     """Tudo o que o renderizador precisa. Nada além do XML entra aqui."""
 
     # Cabeçalho
     municipio: str = ""
+    #: `xLocEmi`: município emissor, que a NT 008 põe no cabeçalho (com a UF do emitente).
+    local_emissao: str = ""
     ambiente: str = ""
+    #: `tpAmb` da DPS (2 = homologação: o cabeçalho avisa "NFS-e SEM VALIDADE JURÍDICA").
+    tipo_ambiente: str = ""
     chave_acesso: str = ""
     qr_code_url: str = ""
 
@@ -120,6 +181,7 @@ class DanfseData:
     numero_dps: str = ""
     serie_dps: str = ""
     data_emissao_dps: str = ""
+    #: `tpEmit` da DPS (1 prestador, 2 tomador, 3 intermediário).
     emitente: str = ""
     situacao: str = ""
     finalidade: str = ""
@@ -128,12 +190,21 @@ class DanfseData:
     prestador: Pessoa = field(default_factory=Pessoa)
     tomador: Pessoa | None = None
     destinatario: Pessoa | None = None
+    #: O destinatário é o próprio tomador (`indDest = 0`, ou `dest` com o documento do tomador).
+    destinatario_e_tomador: bool = False
     intermediario: Pessoa | None = None
 
     # Serviço
     codigo_tributacao: str = ""
+    codigo_tributacao_municipal: str = ""
+    #: `xTribMun` se houver, senão `xTribNac` (NT 008).
+    descricao_tributacao: str = ""
     codigo_nbs: str = ""
     local_prestacao: str = ""
+    #: Local da prestação por extenso: `xLocPrestacao`, UF (tabela do IBGE) e país.
+    local_prestacao_nome: str = ""
+    local_prestacao_uf: str = ""
+    local_prestacao_pais: str = ""
     descricao_servico: str = ""
 
     # Tributação
@@ -141,6 +212,10 @@ class DanfseData:
     federal: TributacaoFederal = field(default_factory=TributacaoFederal)
     ibscbs: TributacaoIbsCbs = field(default_factory=TributacaoIbsCbs)
     totais: Totais = field(default_factory=Totais)
+
+    #: Itens rotulados da NT 008 ("Inf. Cont.: ...", "NFS-e Subst.: ..."), na ordem da NT.
+    informacoes_complementares: list[str] = field(default_factory=list)
+    tributos_aproximados: TributosAproximados = field(default_factory=TributosAproximados)
 
     #: Campos do XML que não foram encontrados — vira aviso no PDF e no relatório.
     ausentes: list[str] = field(default_factory=list)

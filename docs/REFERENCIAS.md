@@ -128,14 +128,28 @@ desenha — e grava o PDF oficial. Nenhum script do repositório da Receita é e
 `tests/test_danfse_oraculo_oficial.py` compara campo a campo; só é pulado quando `go` não
 existe, e no CI (`CI=true`) reprova se o binário não foi construído.
 
-**O que se compara.** Valores fiscais, não pixels: identificação (chave, número, datas,
-DPS), prestador e tomador (documento, IM, telefone, nome, endereço, e-mail), serviço
-(código, NBS, descrição), ISSQN (base, alíquota aplicada, valor), retenções federais,
-IBS/CBS (base, alíquotas, valores por esfera, CBS) e totais. Formatação (máscara,
-`R$`, data `DD/MM/AAAA`) é normalizada antes de comparar. Os códigos que o nosso PDF
-imprime crus (cStat, ambGer, tribISSQN, tpRetISSQN, finNFSe) são conferidos contra a
-descrição oficial pela tabela da NT 008. Todo campo do documento oficial está
-classificado no teste; campo novo no oficial reprova até ser classificado.
+**O que se compara.** Valores fiscais, não pixels, e **todo** campo que o oficial
+imprime: cabeçalho (município emissor e UF, tipo de ambiente), identificação (chave,
+QR code da consulta pública, número, datas, DPS, tipo de emitente), as quatro partes —
+prestador, tomador, destinatário e intermediário — com documento, IM, telefone, nome,
+município/UF, código IBGE/CEP, endereço e e-mail, e Simples Nacional (opção e regime de
+apuração) do prestador; serviço (código nacional e municipal, NBS, local da prestação
+por extenso, descrição do código de tributação, descrição); ISSQN (incidência por
+extenso, regime especial, imunidade, suspensão e processo, benefício municipal e seu
+valor, deduções, base, alíquota aplicada, valor); federais (retenções, PIS/COFINS
+próprios e tipo de retenção); IBS/CBS (indicador de operação, localidade de incidência,
+base, alíquotas, reduções, alíquotas efetivas, valores por esfera, CBS); totais e
+informações complementares (itens rotulados da NT 008 e a linha da Lei 12.741/2012).
+Formatação (máscara, `R$`, data `DD/MM/AAAA`) é normalizada antes de comparar. Os
+códigos que o nosso PDF imprime crus (cStat, ambGer, tpAmb, tpEmit, opSimpNac,
+regApTribSN, tribISSQN, regEspTrib, tpImunidade, tpSusp, tpBM, tpRetISSQN,
+tpRetPisCofins, finNFSe) são conferidos contra a descrição oficial pela tabela da NT 008.
+Nome e UF de município saem do código IBGE pela tabela oficial já versionada
+(`data/ibge_municipios.json`), como a NT 008 manda ("utilizar a descrição destes
+códigos"); o município do cabeçalho é `xLocEmi`. Além de comparar o valor lido, o teste
+exige que cada valor comparado **apareça no texto do nosso PDF**. Todo campo do documento
+oficial está classificado no teste; campo novo no oficial reprova até ser classificado, e
+não há mais lista de campos não impressos.
 
 **Divergências encontradas na primeira execução (todas do nosso gerador, corrigidas com
 teste vermelho antes):** o parser lia caminhos que não existem no XSD 1.01.
@@ -154,18 +168,30 @@ O mock da SEFIN (`app/nfse/adapter.py`) passou a montar o XML nos mesmos caminho
 
 **Divergências que ficam, com motivo (listadas no teste, sem xfail nem skip):**
 
-- **Limitação do oficial (commit fixado):** ele lê `finNFSe` e `CST`/`cClassTrib` só nos
-  caminhos anteriores à NT 009. Num XML da NT 009 imprime "-". O teste exige "-" nessa
-  fixture (a correção dele vira falha aqui) e compara os dois campos na fixture do
-  leiaute anterior.
+- **Limitação do oficial (commit fixado):** ele lê `finNFSe`, `CST`/`cClassTrib`, o
+  destinatário (`IBSCBS/dest`) e as deduções (`vDedRed/vDR`) só nos caminhos anteriores à
+  NT 009, que moveu os três primeiros para `infDPS` e trocou `vDedRed` por `vAjusteBC`. Num
+  XML da NT 009 ele imprime vazio ou "-". O teste exige isso nessa fixture (a correção dele
+  vira falha aqui), exige que o nosso leia o valor, e compara na fixture do leiaute
+  anterior (`LIMITACOES_DO_OFICIAL`).
+- **Limitação do oficial nas informações complementares:** `xOutInf` ("Inf. A. T. Mun.")
+  fica em `infNFSe/xOutInf` no XSD; o oficial procura em `serv/infoCompl` e nunca mostra.
+  `gItemPed` traz até 99 `xItemPed`; o oficial fica só com o último. O nosso imprime os
+  dois; o teste item a item exige exatamente essa diferença.
 - **Escolha nossa:** "Total IBS/CBS" e "Exclusões/Reduções da BC" são somas que o oficial
   calcula; o nosso não recalcula nada (o XML prevalece) e imprime as parcelas.
-- **Lacuna de leiaute do nosso DANFSe (conhecida, não corrigida neste lote):** o nosso PDF
-  ainda não imprime município/UF e CEP das partes, Simples Nacional, destinatário e
-  intermediário, local da prestação por nome, descrição do código de tributação, QR code,
-  regime especial, imunidade, suspensão, benefício municipal, PIS/COFINS próprios,
-  indicador de operação, reduções e alíquotas efetivas do IBS/CBS e a linha da Lei
-  12.741. A lista exata é `NAO_IMPRESSOS` no teste.
+- **Escolha nossa, por regra da NT 008:** com `tpRetPisCofins = 1` o oficial soma CSLL +
+  PIS + COFINS em "Contribuições sociais retidas"; o nosso imprime PIS e COFINS como
+  retidos, ao lado da CSLL, e deixa o débito próprio vazio. Com `indTotTrib` (nenhum valor
+  de tributos aproximados) o oficial imprime "R$ 0,00"; o nosso imprime traço (NT 008,
+  nota 12). Os dois casos rodam o oficial sobre uma variante da fixture, e o teste exige a
+  diferença; destinatário igual ao tomador também roda, e aí os dois imprimem só a
+  mensagem da nota 3.
+- **Não coberto (nem pelo oficial):** endereço no exterior (`endExt`: `xCidade`,
+  `cEndPost`), que a NT 008 manda imprimir no lugar de município e CEP; percentual do
+  Simples (`pTotTribSN`) na linha da Lei 12.741, que a NT não define e sai com traço; a
+  regra da nota 6 (PIS/COFINS só até a competência de 2026), que o nosso não aplica: imprime
+  o que o XML trouxer.
 
 **NT 008.** O repositório oficial traz `docs/nt-008-se-cgnfse-danfse-20260714-v1-02.pdf` e
 cita a v1.02 no código: é evidência de que o gerador oficial segue a v1.02 de 14/07/2026
