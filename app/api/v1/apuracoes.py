@@ -39,6 +39,10 @@ HTTP_422 = 422
 router = APIRouter(tags=["apuracao"])
 
 
+def _valor(total: Decimal | None) -> str | None:
+    return None if total is None else str(Decimal(total).quantize(Decimal("0.01")))
+
+
 def _saida(apuracao) -> ApuracaoOut:
     return ApuracaoOut(
         id=apuracao.id,
@@ -46,13 +50,12 @@ def _saida(apuracao) -> ApuracaoOut:
         provedor=apuracao.provedor,
         status=apuracao.status,
         total_servicos=str(Decimal(apuracao.total_servicos).quantize(Decimal("0.01"))),
-        total_iss=str(Decimal(apuracao.total_iss).quantize(Decimal("0.01"))),
-        # Pendente: nulo, nunca "0.00" — zero seria lido como tributo apurado.
-        total_tributos=None
-        if apuracao.total_tributos is None
-        else str(Decimal(apuracao.total_tributos).quantize(Decimal("0.01"))),
+        # Pendente: nulo, nunca "0.00" — zero seria lido como valor apurado.
+        total_iss=_valor(apuracao.total_iss),
+        total_tributos=_valor(apuracao.total_tributos),
         quantidade_documentos=apuracao.quantidade_documentos,
         pendencias=service.pendencias_de(apuracao),
+        fonte_aliquota_ibscbs=(apuracao.payload or {}).get("fonte_aliquota_ibscbs"),
         guia_numero=apuracao.guia_numero,
         vencimento=apuracao.vencimento,
         linha_digitavel=apuracao.linha_digitavel,
@@ -67,10 +70,12 @@ def _saida(apuracao) -> ApuracaoOut:
     response_model=ApuracaoOut,
     summary="Consolida a competência (só documentos autorizados)",
     description=(
-        "Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota de referência: "
-        "ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor: CALCULO_TRIBUTARIO_INVALIDO) sai "
-        "com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é "
-        "fechamento."
+        "IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT "
+        "/v1/me/aliquotas-ibscbs/{ano}, e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo "
+        "IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; "
+        "qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com "
+        "`status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. "
+        "Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado)."
     ),
     responses={422: {"description": "Competência inválida"}},
 )

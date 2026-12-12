@@ -3359,6 +3359,201 @@
         }
       }
     },
+    "/v1/me/aliquotas-ibscbs/{ano}": {
+      "put": {
+        "tags": [
+          "tributacao"
+        ],
+        "summary": "Grava as alíquotas de IBS/CBS de um ano sem referência oficial (idempotente)",
+        "description": "A apuração do ano passa a fechar com estas alíquotas, e declara a origem em `fonte_aliquota_ibscbs`. Repetir o mesmo corpo não muda nada. Apuração já consolidada não muda: reconsolide em POST /v1/apuracoes (com guia emitida continua 409).",
+        "operationId": "definir_v1_me_aliquotas_ibscbs__ano__put",
+        "parameters": [
+          {
+            "name": "ano",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2026,
+              "description": "Ano do fato gerador. Antes de 2026 não há IBS/CBS (LC 214/2025, art. 346).",
+              "title": "Ano"
+            },
+            "description": "Ano do fato gerador. Antes de 2026 não há IBS/CBS (LC 214/2025, art. 346)."
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AliquotaIbsCbsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliquotaIbsCbsOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ALIQUOTA_REFERENCIA_OFICIAL_VIGENTE: o ano tem referência oficial"
+          },
+          "422": {
+            "description": "Ano fora de 2026..2100, alíquota fora de 0..1 ou `fonte_ato` vazio"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "tributacao"
+        ],
+        "summary": "Alíquotas de IBS/CBS informadas pelo tenant para o ano",
+        "operationId": "obter_v1_me_aliquotas_ibscbs__ano__get",
+        "parameters": [
+          {
+            "name": "ano",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2026,
+              "description": "Ano do fato gerador. Antes de 2026 não há IBS/CBS (LC 214/2025, art. 346).",
+              "title": "Ano"
+            },
+            "description": "Ano do fato gerador. Antes de 2026 não há IBS/CBS (LC 214/2025, art. 346)."
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliquotaIbsCbsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ALIQUOTA_INFORMADA_NAO_ENCONTRADA"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "tributacao"
+        ],
+        "summary": "Apaga as alíquotas de IBS/CBS informadas para o ano",
+        "description": "Apuração já consolidada não muda; reconsolidar sem alíquota deixa a competência pendente (ALIQUOTA_REFERENCIA_AUSENTE).",
+        "operationId": "remover_v1_me_aliquotas_ibscbs__ano__delete",
+        "parameters": [
+          {
+            "name": "ano",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2026,
+              "description": "Ano do fato gerador. Antes de 2026 não há IBS/CBS (LC 214/2025, art. 346).",
+              "title": "Ano"
+            },
+            "description": "Ano do fato gerador. Antes de 2026 não há IBS/CBS (LC 214/2025, art. 346)."
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "ALIQUOTA_INFORMADA_NAO_ENCONTRADA"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tabelas/ncm": {
       "get": {
         "tags": [
@@ -6789,7 +6984,7 @@
           "apuracao"
         ],
         "summary": "Consolida a competência (só documentos autorizados)",
-        "description": "Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota de referência: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento.",
+        "description": "IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT /v1/me/aliquotas-ibscbs/{ano}, e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado).",
         "operationId": "consolidar_v1_apuracoes_post",
         "parameters": [
           {
@@ -10405,6 +10600,115 @@
         ],
         "title": "AlcZfmCbsIn"
       },
+      "AliquotaIbsCbsIn": {
+        "properties": {
+          "aliquota_cbs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota Cbs",
+            "description": "Fração de 0 a 1 (0.088 = 8,8%), até 6 casas.",
+            "examples": [
+              "0.088"
+            ]
+          },
+          "aliquota_ibs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota Ibs",
+            "description": "Fração de 0 a 1 (0.001 = 0,1%), até 6 casas. IBS consolidado (UF + município).",
+            "examples": [
+              "0.001"
+            ]
+          },
+          "fonte_ato": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Fonte Ato",
+            "description": "Ato ou norma que sustenta as alíquotas (lei, resolução, ato do Senado). Obrigatório.",
+            "examples": [
+              "LC 214/2025, art. 294, III, a"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "aliquota_cbs",
+          "aliquota_ibs",
+          "fonte_ato"
+        ],
+        "title": "AliquotaIbsCbsIn",
+        "description": "Alíquotas de CBS e IBS de um ano sem referência oficial, com o ato que as sustenta."
+      },
+      "AliquotaIbsCbsOut": {
+        "properties": {
+          "ano": {
+            "type": "integer",
+            "title": "Ano"
+          },
+          "aliquota_cbs": {
+            "type": "string",
+            "title": "Aliquota Cbs"
+          },
+          "aliquota_ibs": {
+            "type": "string",
+            "title": "Aliquota Ibs"
+          },
+          "fonte_ato": {
+            "type": "string",
+            "title": "Fonte Ato"
+          },
+          "informado_por": {
+            "type": "string",
+            "title": "Informado Por",
+            "description": "Prefixo da API key que gravou por último."
+          },
+          "ignorada_pela_referencia_oficial": {
+            "type": "boolean",
+            "title": "Ignorada Pela Referencia Oficial",
+            "description": "Verdadeiro quando o ano passou a ter referência oficial depois da gravação: a apuração usa a oficial e este registro fica sem efeito."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ano",
+          "aliquota_cbs",
+          "aliquota_ibs",
+          "fonte_ato",
+          "informado_por",
+          "ignorada_pela_referencia_oficial",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AliquotaIbsCbsOut",
+        "description": "Alíquota de IBS/CBS informada pelo tenant para um ano."
+      },
       "AliquotaOut": {
         "properties": {
           "ano": {
@@ -10474,8 +10778,16 @@
             "title": "Total Servicos"
           },
           "total_iss": {
-            "type": "string",
-            "title": "Total Iss"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Iss",
+            "description": "Nulo quando `status` é `pending` e alguma fatura tem ISS indeterminado (desconto acima do valor do serviço: base de ISS negativa, ver `pendencias`). Somar o ISS negativo dela reduziria o das outras; nunca 0,00 no lugar."
           },
           "total_tributos": {
             "anyOf": [
@@ -10500,6 +10812,17 @@
             "type": "array",
             "title": "Pendencias",
             "description": "Faturas que impedem o fechamento. Vazia em apuração fechada."
+          },
+          "fonte_aliquota_ibscbs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FonteAliquotaIbsCbsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Origem da alíquota de IBS/CBS usada na consolidação (oficial ou informada pelo contribuinte, com o ato). Nula quando não havia alíquota para o ano (apuração pendente) ou na apuração consolidada antes deste campo existir. Mudar a alíquota depois não altera este registro: só reconsolidar."
           },
           "guia_numero": {
             "anyOf": [
@@ -10634,8 +10957,16 @@
             "title": "Total Servicos"
           },
           "total_iss": {
-            "type": "string",
-            "title": "Total Iss"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Iss",
+            "description": "Nulo quando `status` é `pending` e alguma fatura tem ISS indeterminado (desconto acima do valor do serviço: base de ISS negativa, ver `pendencias`). Somar o ISS negativo dela reduziria o das outras; nunca 0,00 no lugar."
           },
           "total_tributos": {
             "anyOf": [
@@ -10660,6 +10991,17 @@
             "type": "array",
             "title": "Pendencias",
             "description": "Faturas que impedem o fechamento. Vazia em apuração fechada."
+          },
+          "fonte_aliquota_ibscbs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FonteAliquotaIbsCbsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Origem da alíquota de IBS/CBS usada na consolidação (oficial ou informada pelo contribuinte, com o ato). Nula quando não havia alíquota para o ano (apuração pendente) ou na apuração consolidada antes deste campo existir. Mudar a alíquota depois não altera este registro: só reconsolidar."
           },
           "guia_numero": {
             "anyOf": [
@@ -15736,6 +16078,85 @@
           "texto_original"
         ],
         "title": "FaixaSimplesOut"
+      },
+      "FonteAliquotaIbsCbsOut": {
+        "properties": {
+          "origem": {
+            "type": "string",
+            "enum": [
+              "oficial",
+              "informada_pelo_contribuinte"
+            ],
+            "title": "Origem",
+            "description": "`oficial`: tabela de referência da calculadora da Receita para o ano. `informada_pelo_contribuinte`: alíquota gravada em PUT /v1/me/aliquotas-ibscbs/{ano}."
+          },
+          "ano": {
+            "type": "integer",
+            "title": "Ano"
+          },
+          "aliquota_cbs": {
+            "type": "string",
+            "title": "Aliquota Cbs",
+            "description": "Fração (0.088 = 8,8%)."
+          },
+          "aliquota_ibs": {
+            "type": "string",
+            "title": "Aliquota Ibs",
+            "description": "Fração (0.001 = 0,1%)."
+          },
+          "fonte": {
+            "type": "string",
+            "title": "Fonte",
+            "description": "Fonte legível: a da tabela oficial ou o ato informado."
+          },
+          "fonte_ato": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fonte Ato",
+            "description": "Ato ou norma informado pelo contribuinte; nulo na origem oficial."
+          },
+          "informado_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Informado Por",
+            "description": "Prefixo da API key que gravou a alíquota; nulo na origem oficial."
+          },
+          "informada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Informada Em",
+            "description": "Última gravação da alíquota informada que a consolidação usou; nulo na origem oficial."
+          }
+        },
+        "type": "object",
+        "required": [
+          "origem",
+          "ano",
+          "aliquota_cbs",
+          "aliquota_ibs",
+          "fonte"
+        ],
+        "title": "FonteAliquotaIbsCbsOut",
+        "description": "De onde veio a alíquota de IBS/CBS usada na consolidação — copiada no momento em que ela rodou."
       },
       "FonteOut": {
         "properties": {

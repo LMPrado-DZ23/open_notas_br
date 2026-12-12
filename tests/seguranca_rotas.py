@@ -105,6 +105,18 @@ CASOS: dict[str, Caso] = {
     "GET /v1/me/certificados/{certificado_id}/usos": Caso("certificado"),
     # Credencial municipal: o identificador é o município, a credencial é do tenant.
     "DELETE /v1/credenciais-municipais/{codigo_ibge}": Caso("credencial"),
+    # Alíquota de IBS/CBS informada: o identificador é o ano, a alíquota é do tenant (como a credencial
+    # municipal). GET e DELETE de B com o ano de A dão o mesmo 404 do ano inexistente.
+    "GET /v1/me/aliquotas-ibscbs/{ano}": Caso("aliquota_ano"),
+    "DELETE /v1/me/aliquotas-ibscbs/{ano}": Caso("aliquota_ano"),
+    # PUT com corpo válido grava no espaço do próprio B (2027 de B não é 2027 de A) e devolve datas próprias;
+    # aqui o corpo é recusado para comparar as respostas, e a foto do banco prova A intocado. A gravação
+    # válida e independente por tenant está em `tests/test_aliquotas_ibscbs.py::test_cada_tenant_tem_o_seu`.
+    "PUT /v1/me/aliquotas-ibscbs/{ano}": Caso(
+        "aliquota_ano",
+        espera_404=False,
+        json={"aliquota_cbs": "2", "aliquota_ibs": "0.001", "fonte_ato": "ato"},
+    ),
     # Apuração, lote, laudo
     "GET /v1/apuracoes/{apuracao_id}": Caso("apuracao"),
     "POST /v1/apuracoes/{apuracao_id}/guia": Caso("apuracao"),
@@ -318,6 +330,13 @@ async def cenario(cliente, app_teste, sessao_db):
 
     laudos = await cliente.get("/v1/tax/audit", params={"trace_id": invoice_id}, headers=cab_a)
     assert laudos.status_code == 200, laudos.text
+
+    aliquota = await cliente.put(
+        "/v1/me/aliquotas-ibscbs/2027",
+        json={"aliquota_cbs": "0.088", "aliquota_ibs": "0.001", "fonte_ato": "LC 214/2025"},
+        headers=cab_a,
+    )
+    assert aliquota.status_code == 200, aliquota.text
     assert laudos.json()["itens"], "a emissão de A precisa ter laudo para o ataque valer"
 
     credencial = await cliente.post(
@@ -440,6 +459,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "referencia_v2": (referencia_a, uuid.uuid4().hex),
             "serie_v2": ("41", "998"),
             "entrega_v2": (str(entrega_a.id), str(uuid.uuid4())),
+            "aliquota_ano": ("2027", "2028"),
         },
     }
     registro_padrao.resetar()

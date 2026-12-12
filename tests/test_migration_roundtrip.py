@@ -444,9 +444,10 @@ _CHECK_PENDENTE = (
 
 
 def _apuracao_sql(tenant: uuid.UUID, competencia: str, status: str, total: str) -> str:
+    # `total_iss` explícito: desde a 0040 ele não tem default no banco (ISS nulo só em pendente).
     return (
-        "insert into tax_assessments (id, tenant_id, competencia, status, total_tributos) "
-        f"values ('{uuid.uuid4()}', '{tenant}', '{competencia}', '{status}', {total})"
+        "insert into tax_assessments (id, tenant_id, competencia, status, total_iss, total_tributos) "
+        f"values ('{uuid.uuid4()}', '{tenant}', '{competencia}', '{status}', 0, {total})"
     )
 
 
@@ -504,3 +505,97 @@ def test_migration_0039_e_reversivel_e_nao_desce_com_pendente() -> None:
     assert subida.returncode == 0, subida.stderr
     assert _rodar(_sql(_TRIBUTOS_ACEITA_NULO)) == "YES"
     assert _rodar(_sql(_CHECK_PENDENTE)) == 1
+
+
+_ISS_ACEITA_NULO = _TRIBUTOS_ACEITA_NULO.replace("total_tributos", "total_iss")
+_ISS_DEFAULT = _TRIBUTOS_DEFAULT.replace("total_tributos", "total_iss")
+_CHECK_ISS = (
+    "select count(*) from pg_constraint where conname = 'ck_tax_assessments_total_iss_pendente'"
+)
+
+
+def _aliquota_sql(tenant: uuid.UUID, ano: int, cbs: str, ibs: str, fonte: str) -> str:
+    return (
+        "insert into tenant_aliquotas_ibscbs (id, tenant_id, ano, aliquota_cbs, aliquota_ibs, "
+        f"fonte_ato, informado_por) values ('{uuid.uuid4()}', '{tenant}', {ano}, {cbs}, {ibs}, "
+        f"'{fonte}', 'pref')"
+    )
+
+
+async def _recusa(comando: str, erro: type[Exception]) -> bool:
+    """Roda o comando numa transação desfeita; devolve se o banco recusou com o erro esperado."""
+    conexao = await asyncpg.connect(_url_banco_dedicado().replace("+asyncpg", ""))
+    try:
+        transacao = conexao.transaction()
+        await transacao.start()
+        try:
+            await conexao.execute(comando)
+        except erro:
+            return True
+        finally:
+            await transacao.rollback()
+        return False
+    finally:
+        await conexao.close()
+
+
+def test_migration_0040_e_reversivel_e_nao_desce_com_iss_indeterminado() -> None:
+    """0040: alíquotas informadas por `(tenant, ano)` com faixa e fonte; ISS nulo só em apuração pendente."""
+    _preparar_banco()
+    assert _alembic("upgrade", "head").returncode == 0
+    assert _rodar(_sql(_existe("tenant_aliquotas_ibscbs"))) == 1
+    assert _rodar(_sql(_ISS_ACEITA_NULO)) == "YES"
+    assert _rodar(_sql(_ISS_DEFAULT)) is None
+    assert _rodar(_sql(_CHECK_ISS)) == 1
+
+    tenant = uuid.uuid4()
+    _rodar(
+        _sql(
+            _TENANT.format(id=tenant),
+            _aliquota_sql(tenant, 2027, "0.0880", "0.0010", "LC 214/2025, art. 294, III, a"),
+            "select count(*) from tenant_aliquotas_ibscbs",
+        )
+    )
+    checagem = asyncpg.CheckViolationError
+    # Alíquota é fração 0..1; fonte é obrigatória e não pode ser só espaço; um registro por ano.
+    assert _rodar(_recusa(_aliquota_sql(tenant, 2028, "1.5", "0.001", "ato"), checagem)) is True
+    assert _rodar(_recusa(_aliquota_sql(tenant, 2028, "0.08", "-0.001", "ato"), checagem)) is True
+    assert _rodar(_recusa(_aliquota_sql(tenant, 2028, "0.08", "0.001", "   "), checagem)) is True
+    assert _rodar(_recusa(_aliquota_sql(tenant, 2028, "0.08", "0.001", "ato"), checagem)) is False
+    unica = asyncpg.UniqueViolationError
+    assert _rodar(_recusa(_aliquota_sql(tenant, 2027, "0.08", "0.001", "ato"), unica)) is True
+
+    # ISS nulo só em pendente; pendente com ISS continua válida (é o caso da falta de alíquota).
+    sem_iss_fechada = (
+        "insert into tax_assessments (id, tenant_id, competencia, status, total_iss, "
+        f"total_tributos) values ('{uuid.uuid4()}', '{tenant}', '2026-10', 'closed', null, 1)"
+    )
+    assert _rodar(_recusa(sem_iss_fechada, checagem)) is True
+    _rodar(
+        _sql(
+            "insert into tax_assessments (id, tenant_id, competencia, status, total_iss, "
+            f"total_tributos) values ('{uuid.uuid4()}', '{tenant}', '2026-11', 'pending', null, null)",
+            "select 1",
+        )
+    )
+
+    recusada = _alembic("downgrade", "0039")
+    assert recusada.returncode != 0, "downgrade com ISS indeterminado tem de recusar"
+    assert "ISS indeterminado" in recusada.stderr
+    assert _rodar(_sql(_ISS_ACEITA_NULO)) == "YES", "a recusa não pode deixar meia migration"
+
+    _rodar(_sql(f"delete from tax_assessments where tenant_id = '{tenant}'", "select 1"))
+    descida = _alembic("downgrade", "0039")
+    assert descida.returncode == 0, descida.stderr
+    assert _rodar(_sql(_existe("tenant_aliquotas_ibscbs"))) == 0
+    assert _rodar(_sql(_ISS_ACEITA_NULO)) == "NO"
+    assert _rodar(_sql(_ISS_DEFAULT)) == "0"
+    assert _rodar(_sql(_CHECK_ISS)) == 0
+    # A 0039 continua lá: descer a 0040 não desfaz a anterior.
+    assert _rodar(_sql(_CHECK_PENDENTE)) == 1
+
+    subida = _alembic("upgrade", "head")
+    assert subida.returncode == 0, subida.stderr
+    assert _rodar(_sql(_existe("tenant_aliquotas_ibscbs"))) == 1
+    assert _rodar(_sql(_ISS_ACEITA_NULO)) == "YES"
+    assert _rodar(_sql(_CHECK_ISS)) == 1

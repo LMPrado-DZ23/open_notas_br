@@ -378,6 +378,8 @@ class TestApuracaoPendente:
         assert consolidada.status_code == 200, consolidada.text
         corpo = consolidada.json()
         assert (corpo["status"], corpo["total_tributos"]) == ("pending", None)
+        # ISS indeterminado: nulo, nunca a soma com o ISS negativo (-1,50) nem só o da fatura boa (5,00).
+        assert corpo["total_iss"] is None
         [pendencia] = corpo["pendencias"]
         assert pendencia["codigo"] == "CALCULO_TRIBUTARIO_INVALIDO"
         assert pendencia["detalhe"].startswith("BASE-NEGATIVA:")
@@ -419,6 +421,159 @@ class TestApuracaoPendente:
         assert guia.status_code == 409, guia.text
         assert guia.json()["codigo"] == "APURACAO_PENDENTE"
         assert guia.json()["pendencias"] == corpo["pendencias"]
+
+
+ALIQUOTA_2027 = {
+    "aliquota_cbs": "0.088",
+    "aliquota_ibs": "0.001",
+    "fonte_ato": "LC 214/2025, art. 294, III, a (IBS 0,1%) e ato que fixar a referência da CBS",
+}
+
+
+async def _emitir_2027(cliente, tenant: dict[str, Any], chave: str) -> None:
+    resposta = await cliente.post(
+        "/v1/emissoes",
+        json={
+            "idempotency_key": chave,
+            "valor": "1000.00",
+            "descricao": "Serviço prestado",
+            "competencia": "2027-01",
+        },
+        headers=cabecalho(tenant),
+    )
+    assert resposta.status_code == 201, resposta.text
+
+
+async def _consolidar(cliente, tenant: dict[str, Any], competencia: str = "2027-01"):
+    return await cliente.post(
+        "/v1/apuracoes", json={"competencia": competencia}, headers=cabecalho(tenant)
+    )
+
+
+class TestAliquotaInformada:
+    """Ano sem referência oficial fecha com a alíquota que o contribuinte informou, e diz de onde veio."""
+
+    async def test_fecha_com_aliquota_informada_e_declara_a_fonte(
+        self, cliente, tenant, adapter_mock
+    ) -> None:
+        await preparar(cliente, tenant)
+        await _emitir_2027(cliente, tenant, "aliq-2027-1")
+        gravada = await cliente.put(
+            "/v1/me/aliquotas-ibscbs/2027", json=ALIQUOTA_2027, headers=cabecalho(tenant)
+        )
+        assert gravada.status_code == 200, gravada.text
+
+        resposta = await _consolidar(cliente, tenant)
+
+        assert resposta.status_code == 200, resposta.text
+        corpo = resposta.json()
+        assert corpo["status"] == "closed"
+        assert corpo["pendencias"] == []
+        assert corpo["total_iss"] == "50.00"
+        # Base 950,00: CBS 8,8% = 83,60 e IBS 0,1% = 0,95.
+        assert corpo["total_tributos"] == "84.55"
+        fonte = corpo["fonte_aliquota_ibscbs"]
+        assert fonte["origem"] == "informada_pelo_contribuinte"
+        assert fonte["fonte_ato"] == ALIQUOTA_2027["fonte_ato"]
+        assert (fonte["aliquota_cbs"], fonte["aliquota_ibs"]) == ("0.088", "0.001")
+        assert fonte["informado_por"] == tenant["api_key_prefix"]
+        assert fonte["informada_em"] == gravada.json()["updated_at"]
+
+    async def test_mudar_ou_apagar_nao_altera_apuracao_gravada(
+        self, cliente, tenant, adapter_mock
+    ) -> None:
+        await preparar(cliente, tenant)
+        await _emitir_2027(cliente, tenant, "aliq-2027-2")
+        rota = "/v1/me/aliquotas-ibscbs/2027"
+        await cliente.put(rota, json=ALIQUOTA_2027, headers=cabecalho(tenant))
+        primeira = (await _consolidar(cliente, tenant)).json()
+
+        await cliente.put(
+            rota, json={**ALIQUOTA_2027, "aliquota_cbs": "0.09"}, headers=cabecalho(tenant)
+        )
+        gravada = await cliente.get(f"/v1/apuracoes/{primeira['id']}", headers=cabecalho(tenant))
+        assert gravada.json()["total_tributos"] == "84.55", "a apuração guardada não muda sozinha"
+        assert gravada.json()["fonte_aliquota_ibscbs"] == primeira["fonte_aliquota_ibscbs"]
+
+        # Reconsolidar usa a nova: base 950,00 a 9% = 85,50, mais 0,95 de IBS.
+        segunda = (await _consolidar(cliente, tenant)).json()
+        assert segunda["id"] == primeira["id"]
+        assert segunda["total_tributos"] == "86.45"
+        assert segunda["fonte_aliquota_ibscbs"]["aliquota_cbs"] == "0.09"
+
+        assert (await cliente.delete(rota, headers=cabecalho(tenant))).status_code == 204
+        ainda = await cliente.get(f"/v1/apuracoes/{primeira['id']}", headers=cabecalho(tenant))
+        assert ainda.json()["total_tributos"] == "86.45"
+        terceira = (await _consolidar(cliente, tenant)).json()
+        assert (terceira["status"], terceira["total_tributos"]) == ("pending", None)
+        assert terceira["pendencias"][0]["codigo"] == "ALIQUOTA_REFERENCIA_AUSENTE"
+        assert terceira["fonte_aliquota_ibscbs"] is None
+
+    async def test_com_guia_emitida_mudar_a_aliquota_nao_reconsolida(
+        self, cliente, tenant, adapter_mock
+    ) -> None:
+        await preparar(cliente, tenant)
+        await _emitir_2027(cliente, tenant, "aliq-2027-guia")
+        rota = "/v1/me/aliquotas-ibscbs/2027"
+        await cliente.put(rota, json=ALIQUOTA_2027, headers=cabecalho(tenant))
+        apuracao = (await _consolidar(cliente, tenant)).json()
+        guia = await cliente.post(f"/v1/apuracoes/{apuracao['id']}/guia", headers=cabecalho(tenant))
+        assert guia.status_code == 200, guia.text
+
+        await cliente.put(
+            rota, json={**ALIQUOTA_2027, "aliquota_cbs": "0.09"}, headers=cabecalho(tenant)
+        )
+        recusada = await _consolidar(cliente, tenant)
+
+        assert recusada.status_code == 409, recusada.text
+        depois = await cliente.get(f"/v1/apuracoes/{apuracao['id']}", headers=cabecalho(tenant))
+        assert depois.json()["total_tributos"] == "84.55"
+        assert depois.json()["guia_numero"] == guia.json()["numero"]
+
+    async def test_aliquota_de_um_tenant_nao_fecha_a_apuracao_do_outro(
+        self, cliente, tenant, adapter_mock
+    ) -> None:
+        await cliente.put(
+            "/v1/me/aliquotas-ibscbs/2027", json=ALIQUOTA_2027, headers=cabecalho(tenant)
+        )
+        outro = (
+            await cliente.post("/v1/tenants", json={"slug": "outro-aliq", "nome": "Outro LTDA"})
+        ).json()
+        await preparar(cliente, outro)
+        await _emitir_2027(cliente, outro, "aliq-2027-outro")
+
+        corpo = (await _consolidar(cliente, outro)).json()
+
+        assert (corpo["status"], corpo["total_tributos"]) == ("pending", None)
+        assert corpo["pendencias"][0]["codigo"] == "ALIQUOTA_REFERENCIA_AUSENTE"
+        assert corpo["fonte_aliquota_ibscbs"] is None
+
+    async def test_2026_continua_com_a_tabela_oficial(self, cliente, tenant, adapter_mock) -> None:
+        await preparar(cliente, tenant)
+        await emitir(cliente, tenant, "aliq-2026-1", "100.00")
+        await emitir(cliente, tenant, "aliq-2026-2", "50.00")
+
+        corpo = (await _consolidar(cliente, tenant, COMPETENCIA)).json()
+
+        assert corpo["total_tributos"] == "1.44", "mesmo total de antes da alíquota informada"
+        assert corpo["fonte_aliquota_ibscbs"]["origem"] == "oficial"
+        assert corpo["fonte_aliquota_ibscbs"]["fonte_ato"] is None
+
+    async def test_pendencia_aponta_a_rota_da_aliquota(self, cliente, tenant, adapter_mock) -> None:
+        from app.core.catalogo_erros import CATALOGO, CodigoErro
+
+        await preparar(cliente, tenant)
+        await _emitir_2027(cliente, tenant, "aliq-2027-pendente")
+        corpo = (await _consolidar(cliente, tenant)).json()
+
+        [pendencia] = corpo["pendencias"]
+        assert "PUT /v1/me/aliquotas-ibscbs/2027" in pendencia["detalhe"]
+        proxima = CATALOGO[CodigoErro.APURACAO_PENDENTE].proxima_acao
+        assert "PUT /v1/me/aliquotas-ibscbs/{ano}" in proxima
+        assert "ainda não aceita" not in proxima
+        assert "PUT /v1/me/aliquotas-ibscbs/{ano}" in (
+            CATALOGO[CodigoErro.ALIQUOTA_REFERENCIA_AUSENTE].proxima_acao
+        )
 
 
 class TestProvedores:

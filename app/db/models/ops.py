@@ -170,9 +170,10 @@ class TaxAssessment(Base, MixinId, MixinTimestamps):
     total_servicos: Mapped[Decimal] = mapped_column(
         Numeric(15, 2), nullable=False, default=Decimal("0.00"), server_default=text("0")
     )
-    total_iss: Mapped[Decimal] = mapped_column(
-        Numeric(15, 2), nullable=False, default=Decimal("0.00"), server_default=text("0")
-    )
+    #: Nulo **só** na apuração pendente com fatura de ISS indeterminado (desconto acima do valor do serviço):
+    #: somar o ISS negativo dela reduziria o das outras, e somar zero no lugar seria total incompleto lido
+    #: como apurado. Sem `server_default` pelo mesmo motivo de `total_tributos` (CHECK abaixo).
+    total_iss: Mapped[Decimal | None] = mapped_column(Numeric(15, 2), nullable=True)
     #: Nulo **só** na apuração pendente (CHECK abaixo): zero seria lido como tributo apurado. Sem default de
     #: propósito: com `server_default`, o ORM omite o `None` no INSERT e o banco grava 0 — o zero falso.
     total_tributos: Mapped[Decimal | None] = mapped_column(Numeric(15, 2), nullable=True)
@@ -197,4 +198,5 @@ class TaxAssessment(Base, MixinId, MixinTimestamps):
         CheckConstraint(
             "(status = 'pending') = (total_tributos IS NULL)", name="total_tributos_pendente"
         ),
+        CheckConstraint("total_iss IS NOT NULL OR status = 'pending'", name="total_iss_pendente"),
     )

@@ -41,6 +41,12 @@ ECO_DE_DADO_CONSTANTE = {
 }
 
 
+#: Rota cujo parâmetro é o último segmento logo abaixo de outra rota GET real: com o payload `..`, o cliente HTTP
+#: remove o segmento de ponto antes de enviar (RFC 3986, §5.2.4) e o servidor recebe a rota-mãe, não `..`.
+#: A resposta é a da rota-mãe, conferida aqui pelo caminho que saiu e pelo corpo idêntico ao da chamada direta.
+SEGMENTO_DE_PONTO_RESOLVIDO = {("GET", "/v1/me/aliquotas-ibscbs/{ano}"): "/v1/me"}
+
+
 def _rotas_com_parametro() -> list[tuple[str, str]]:
     from app.main import criar_app
 
@@ -73,6 +79,12 @@ async def test_parametro_de_caminho_nao_vira_caminho_de_arquivo(
 
         for marca in MARCAS_DE_ARQUIVO:
             assert marca not in resposta.text, (metodo, caminho)
+        mae = SEGMENTO_DE_PONTO_RESOLVIDO.get((metodo, molde))
+        if mae is not None and payload == "..":
+            assert resposta.request.url.path == mae, (metodo, caminho, resposta.request.url.path)
+            direta = await cliente.get(mae, headers=tenant["cabecalho"])
+            assert (resposta.status_code, resposta.json()) == (200, direta.json()), caminho
+            continue
         if referencia is not None and resposta.status_code == 200:
             comum = await cliente.get(referencia, headers=tenant["cabecalho"])
             assert {**resposta.json(), "uf": "ZZ"} == comum.json(), caminho
