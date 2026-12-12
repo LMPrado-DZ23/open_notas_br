@@ -1,8 +1,10 @@
 """Catálogo de classificação tributária do IBS/CBS (cClassTrib).
 
-Dados extraídos do SQL da calculadora oficial da Receita por
-`scripts/extrair_classificacoes.py`. O arquivo vai no pacote porque é dado de
-referência estável — não é resultado de cálculo nem muda em runtime.
+Dados extraídos da calculadora oficial da Receita por
+`scripts/extrair_classificacoes.py`, que reaplica o arquivo-base e todas as
+migrações e lê a tabela no estado final (a procedência — commit e versão — fica no
+próprio JSON). O arquivo vai no pacote porque é dado de referência estável — não é
+resultado de cálculo nem muda em runtime.
 
 **Ponto que a extração revelou:** o catálogo é **versionado por vigência** e
 **reusa códigos entre versões**. O código `000001` existe com a descrição
@@ -93,23 +95,37 @@ def todas() -> tuple[Classificacao, ...]:
     return _carregar()
 
 
+def _versao_na_data(candidatas: list[Classificacao], quando: date) -> Classificacao | None:
+    """Versão de um código que vale na data, ou ``None``.
+
+    Vale a versão mais recente já iniciada — ela substitui as anteriores mesmo sem
+    data-fim nelas. Só depois de escolhida é que a data-fim conta: se a versão que
+    substituiu foi encerrada, o código deixa de valer, e a anterior **não** volta.
+    Filtrar pelo fim antes de escolher ressuscitaria a versão substituída.
+    """
+    momento = quando.isoformat()
+    iniciadas = [c for c in candidatas if not c.inicio_vigencia or c.inicio_vigencia <= momento]
+    if not iniciadas:
+        return None
+    atual = max(iniciadas, key=lambda c: c.inicio_vigencia)
+    if atual.fim_vigencia and momento > atual.fim_vigencia:
+        return None
+    return atual
+
+
 def vigentes_em(quando: date) -> tuple[Classificacao, ...]:
     """Classificações válidas na data, uma por código.
 
     Por código, vale a versão mais recente cujo início não seja futuro. Uma
     versão posterior substitui a anterior mesmo sem data-fim na anterior — é como
-    o catálogo oficial funciona e como a SEFIN espera.
+    o catálogo oficial funciona e como a SEFIN espera. Versão encerrada antes da
+    data tira o código da lista.
     """
-    por_codigo: dict[str, Classificacao] = {}
+    por_codigo: dict[str, list[Classificacao]] = {}
     for classificacao in _carregar():
-        if classificacao.inicio_vigencia and quando.isoformat() < classificacao.inicio_vigencia:
-            continue
-        if classificacao.fim_vigencia and quando.isoformat() > classificacao.fim_vigencia:
-            continue
-        atual = por_codigo.get(classificacao.codigo)
-        if atual is None or classificacao.inicio_vigencia > atual.inicio_vigencia:
-            por_codigo[classificacao.codigo] = classificacao
-    return tuple(sorted(por_codigo.values(), key=lambda c: c.codigo))
+        por_codigo.setdefault(classificacao.codigo, []).append(classificacao)
+    vigentes = (_versao_na_data(versoes, quando) for versoes in por_codigo.values())
+    return tuple(sorted((c for c in vigentes if c is not None), key=lambda c: c.codigo))
 
 
 def buscar(codigo: str, *, quando: date | None = None) -> Classificacao | None:
@@ -122,15 +138,7 @@ def buscar(codigo: str, *, quando: date | None = None) -> Classificacao | None:
     if not candidatas:
         return None
     if quando is not None:
-        aplicaveis = [
-            c
-            for c in candidatas
-            if (not c.inicio_vigencia or c.inicio_vigencia <= quando.isoformat())
-            and (not c.fim_vigencia or c.fim_vigencia >= quando.isoformat())
-        ]
-        if aplicaveis:
-            return max(aplicaveis, key=lambda c: c.inicio_vigencia)
-        return None
+        return _versao_na_data(candidatas, quando)
     return max(candidatas, key=lambda c: c.inicio_vigencia)
 
 

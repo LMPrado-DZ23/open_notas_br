@@ -7,6 +7,7 @@ validaria nota de 2026 contra a classificação de 2027 — erro silencioso.
 
 from __future__ import annotations
 
+import json
 from datetime import date
 
 import pytest
@@ -96,6 +97,88 @@ class TestBusca:
 
     def test_limite_e_respeitado(self) -> None:
         assert len(classificacoes.pesquisar("", limite=3)) == 3
+
+
+#: Estado final da calculadora 1.7.3 (commit 0d4b073, B0001 + V0002..V0074), medido em 2026-12-11
+#: reaplicando todas as migrações em SQLite. Antes o catálogo vinha só do B0001: 168/155.
+PROCEDENCIA_ESPERADA = {
+    "repositorio": "https://github.com/ReceitaFederal/calculadora-rtc-regime-regular",
+    "commit": "0d4b073da96db8d015e50736d1552bbc7623224e",
+    "versao": "1.7.3",
+    "ultima_migracao": "V0074__ajustes_vigencia_cindop.sql",
+    "migracoes_aplicadas": 73,
+}
+
+#: Códigos que as migrações excluíram (000011) ou renumeraram (os demais).
+REMOVIDOS = ("000011", "200450", "220004", "510002", "810002", "810003", "810004")
+
+#: Amostra dos 39 códigos que só existem depois das migrações.
+NOVOS = ("200050", "221002", "400002", "410037", "515001", "550029", "620007", "811001", "820009")
+
+
+class TestCatalogoAtualizado:
+    """O JSON precisa refletir o banco depois das migrações, não o arquivo-base."""
+
+    def test_procedencia_registrada(self) -> None:
+        bruto = json.loads(classificacoes.CAMINHO_DADOS.read_text(encoding="utf-8"))
+        procedencia = bruto["procedencia"]
+        assert {k: procedencia[k] for k in PROCEDENCIA_ESPERADA} == PROCEDENCIA_ESPERADA
+
+    def test_totais_do_estado_final(self) -> None:
+        meta = classificacoes.metadados()
+        assert (meta["total"], meta["codigos_distintos"]) == (202, 187)
+
+    @pytest.mark.parametrize("codigo", REMOVIDOS)
+    def test_codigo_removido_nao_vale_em_data_nenhuma(self, codigo: str) -> None:
+        assert classificacoes.buscar(codigo) is None
+        for quando in (date(2026, 6, 1), date(2027, 6, 1)):
+            assert classificacoes.buscar(codigo, quando=quando) is None
+            assert codigo not in {c.codigo for c in classificacoes.vigentes_em(quando)}
+
+    @pytest.mark.parametrize("codigo", NOVOS)
+    def test_codigo_novo_esta_no_catalogo(self, codigo: str) -> None:
+        assert classificacoes.buscar(codigo, quando=date(2026, 6, 1)) is not None
+
+    @pytest.mark.parametrize("codigo", ["220001", "220002", "220003"])
+    def test_codigo_encerrado_nao_vale_depois_do_fim(self, codigo: str) -> None:
+        # Vigência oficial 2026-01-01 a 2026-01-01: vale só no primeiro dia.
+        assert classificacoes.buscar(codigo, quando=date(2026, 1, 1)) is not None
+        assert classificacoes.buscar(codigo, quando=date(2026, 1, 2)) is None
+        assert codigo not in {c.codigo for c in classificacoes.vigentes_em(date(2026, 6, 1))}
+
+
+class TestSubstituicaoComFim:
+    """Versão nova que substitui a antiga e depois é encerrada não ressuscita a antiga.
+
+    No catálogo, a versão antiga não recebe data-fim quando a nova entra: a substituição é
+    implícita. Se a nova for encerrada, filtrar só por intervalo devolveria a antiga, sem
+    data-fim, como se ainda valesse — o código voltaria a ser aceito depois do fim.
+    """
+
+    @pytest.fixture
+    def catalogo(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        antiga = classificacoes.Classificacao(
+            id="1", codigo="123456", descricao="antiga", inicio_vigencia="2026-01-01"
+        )
+        nova = classificacoes.Classificacao(
+            id="2",
+            codigo="123456",
+            descricao="nova",
+            inicio_vigencia="2027-01-01",
+            fim_vigencia="2027-06-30",
+        )
+        monkeypatch.setattr(classificacoes, "_carregar", lambda: (antiga, nova))
+
+    @pytest.mark.usefixtures("catalogo")
+    def test_buscar_depois_do_fim_da_versao_nova(self) -> None:
+        assert classificacoes.buscar("123456", quando=date(2026, 6, 1)).descricao == "antiga"
+        assert classificacoes.buscar("123456", quando=date(2027, 3, 1)).descricao == "nova"
+        assert classificacoes.buscar("123456", quando=date(2027, 8, 1)) is None
+
+    @pytest.mark.usefixtures("catalogo")
+    def test_vigentes_em_depois_do_fim_da_versao_nova(self) -> None:
+        assert classificacoes.vigentes_em(date(2027, 8, 1)) == ()
+        assert [c.descricao for c in classificacoes.vigentes_em(date(2027, 3, 1))] == ["nova"]
 
 
 class TestEndpoints:
