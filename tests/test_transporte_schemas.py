@@ -17,6 +17,7 @@ from app.mdfe.schemas import MDFeIn
 from pydantic import ValidationError
 
 from notasbr.chave import montar_chave
+from tests.mdfe_comum import modal_minimo
 
 CHAVE = montar_chave(
     c_uf="52",
@@ -142,6 +143,7 @@ class TestMDFeIn:
             "peso": "10.00",
             "data_emissao": "2026-11-26T12:00:00",
             "descargas": [{"codigo_ibge": "5208707", "nome": "GOIANIA", "chaves_nfe": [CHAVE_DOC]}],
+            "modal_rodoviario": modal_minimo(),
         }
         dados.update(extra)
         return dados

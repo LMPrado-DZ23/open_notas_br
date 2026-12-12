@@ -7936,7 +7936,7 @@
             }
           },
           "422": {
-            "description": "Dados inválidos, certificado ausente ou XML recusado pelo schema"
+            "description": "Dados inválidos, certificado ausente ou CT-e fora do leiaute (`REGRA_LEIAUTE`: XSD do documento ou do modal rodoviário)"
           }
         }
       }
@@ -7986,7 +7986,7 @@
             }
           },
           "422": {
-            "description": "Dados inválidos, certificado ausente ou XML recusado pelo schema"
+            "description": "Dados inválidos, certificado ausente ou MDF-e fora do leiaute (`REGRA_LEIAUTE`: XSD do documento, XSD do modal rodoviário ou regra do MOC)"
           }
         }
       }
@@ -8590,7 +8590,7 @@
             }
           },
           "422": {
-            "description": "Dados inválidos, certificado ausente ou XML recusado pelo schema"
+            "description": "Dados inválidos, certificado ausente ou CT-e OS fora do leiaute (`REGRA_LEIAUTE`: XSD do documento ou do modal rodoviário)"
           }
         }
       }
@@ -11642,6 +11642,60 @@
         ],
         "title": "AmbienteFiscal"
       },
+      "AnttIn": {
+        "properties": {
+          "rntrc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rntrc"
+          },
+          "ciots": {
+            "items": {
+              "$ref": "#/components/schemas/CiotIn"
+            },
+            "type": "array",
+            "title": "Ciots",
+            "default": []
+          },
+          "vale_pedagio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValePedagioIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contratantes": {
+            "items": {
+              "$ref": "#/components/schemas/ContratanteIn"
+            },
+            "type": "array",
+            "title": "Contratantes",
+            "default": []
+          },
+          "pagamentos": {
+            "items": {
+              "$ref": "#/components/schemas/PagamentoIn"
+            },
+            "type": "array",
+            "title": "Pagamentos",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AnttIn",
+        "description": "`infANTT`. O RNTRC do emitente é exigido pelo MOC (F108) na operação interestadual."
+      },
       "ApuracaoDetalheOut": {
         "properties": {
           "id": {
@@ -11987,6 +12041,29 @@
           "escopos"
         ],
         "title": "AutorizacaoOut"
+      },
+      "BancoIn": {
+        "properties": {
+          "codigo_banco": {
+            "type": "string",
+            "maxLength": 5,
+            "minLength": 3,
+            "title": "Codigo Banco"
+          },
+          "codigo_agencia": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 1,
+            "title": "Codigo Agencia"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "codigo_banco",
+          "codigo_agencia"
+        ],
+        "title": "BancoIn"
       },
       "Body_criar_lote_v1_lotes_post": {
         "properties": {
@@ -13425,6 +13502,49 @@
         "title": "CertificadoOut",
         "description": "Metadados do certificado. Sem PFX, sem senha, sem chave privada."
       },
+      "CiotIn": {
+        "properties": {
+          "codigo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo"
+          },
+          "cpf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CiotIn"
+      },
       "ClassificacaoOut": {
         "properties": {
           "codigo": {
@@ -13701,6 +13821,76 @@
           "valor"
         ],
         "title": "ComponenteIn"
+      },
+      "ComponentePagamentoIn": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "99"
+            ],
+            "title": "Tipo",
+            "description": "tpComp: 01 vale-pedágio, 02 impostos/taxas, 03 despesas, 04 frete, 99 outros"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "descricao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descricao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo",
+          "valor"
+        ],
+        "title": "ComponentePagamentoIn"
+      },
+      "CondutorIn": {
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Nome"
+          },
+          "cpf": {
+            "type": "string",
+            "pattern": "^[0-9]{11}$",
+            "title": "Cpf"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nome",
+          "cpf"
+        ],
+        "title": "CondutorIn"
       },
       "CondutorMDFeIn": {
         "properties": {
@@ -14152,6 +14342,102 @@
           "modalidades"
         ],
         "title": "ContingenciaOut"
+      },
+      "ContratanteIn": {
+        "properties": {
+          "nome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome"
+          },
+          "cpf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "id_estrangeiro": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Estrangeiro"
+          },
+          "contrato": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContratoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ContratanteIn"
+      },
+      "ContratoIn": {
+        "properties": {
+          "numero": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 2,
+            "title": "Numero"
+          },
+          "valor_global": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Global"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numero",
+          "valor_global"
+        ],
+        "title": "ContratoIn"
       },
       "ControleMDFeOut": {
         "properties": {
@@ -15302,6 +15588,86 @@
           "vDif_cents"
         ],
         "title": "DifIn"
+      },
+      "DispositivoValePedagioIn": {
+        "properties": {
+          "cnpj_fornecedor": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{12}[0-9]{2}$",
+            "title": "Cnpj Fornecedor"
+          },
+          "cnpj_pagador": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj Pagador"
+          },
+          "cpf_pagador": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf Pagador"
+          },
+          "numero_compra": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero Compra"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "tipo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "01",
+                  "04"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo",
+            "description": "tpValePed: 01 TAG, 04 leitura de placa"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cnpj_fornecedor",
+          "valor"
+        ],
+        "title": "DispositivoValePedagioIn"
       },
       "DocumentoDFeIn": {
         "properties": {
@@ -21384,6 +21750,9 @@
             "type": "array",
             "minItems": 1,
             "title": "Descargas"
+          },
+          "modal_rodoviario": {
+            "$ref": "#/components/schemas/ModalRodoviarioIn"
           }
         },
         "type": "object",
@@ -21396,9 +21765,11 @@
           "valor_carga",
           "peso",
           "data_emissao",
-          "descargas"
+          "descargas",
+          "modal_rodoviario"
         ],
-        "title": "MDFeIn"
+        "title": "MDFeIn",
+        "description": "Pedido de MDF-e (modelo 58, modal rodoviário).\n\n**Mudança não aditiva:** `modal_rodoviario` é obrigatório. O `mdfeModalRodoviario_v3.00.xsd` exige o veículo\nde tração com placa, tara, de 1 a 10 condutores, tipo de rodado e tipo de carroceria; sem isso o MDF-e saía\ncom `<rodo/>` vazio, que o autorizador recusa. MDF-e fora do leiaute (XSD do documento, XSD do modal ou regra\ndo MOC conferível localmente) é recusado com `REGRA_LEIAUTE`, sem gravar nem transmitir."
       },
       "MDFeNaoEncerradoOut": {
         "properties": {
@@ -21499,6 +21870,9 @@
             "minItems": 1,
             "title": "Descargas"
           },
+          "modal_rodoviario": {
+            "$ref": "#/components/schemas/ModalRodoviarioIn"
+          },
           "ambiente": {
             "type": "string",
             "pattern": "^(homologacao|producao)$",
@@ -21519,7 +21893,8 @@
           "valor_carga",
           "peso",
           "data_emissao",
-          "descargas"
+          "descargas",
+          "modal_rodoviario"
         ],
         "title": "MDFeTransmissaoIn"
       },
@@ -21800,6 +22175,62 @@
           "registrada_em"
         ],
         "title": "ManifestacaoRegistradaOut"
+      },
+      "ModalRodoviarioIn": {
+        "properties": {
+          "antt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnttIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "veiculo_tracao": {
+            "$ref": "#/components/schemas/VeiculoTracaoIn"
+          },
+          "reboques": {
+            "items": {
+              "$ref": "#/components/schemas/ReboqueIn"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Reboques",
+            "default": []
+          },
+          "codigo_agendamento_porto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo Agendamento Porto"
+          },
+          "lacres": {
+            "items": {
+              "type": "string",
+              "maxLength": 20,
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Lacres",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "veiculo_tracao"
+        ],
+        "title": "ModalRodoviarioIn",
+        "description": "`infModal/rodo` do MDF-e 3.00."
       },
       "ModalRodoviarioOSIn": {
         "properties": {
@@ -22393,6 +22824,183 @@
         "title": "PagIn",
         "description": "Grupo `pag` (YA): formas de pagamento e troco."
       },
+      "PagamentoIn": {
+        "properties": {
+          "nome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome"
+          },
+          "cpf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "id_estrangeiro": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Estrangeiro"
+          },
+          "componentes": {
+            "items": {
+              "$ref": "#/components/schemas/ComponentePagamentoIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Componentes"
+          },
+          "valor_contrato": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Contrato"
+          },
+          "alto_desempenho": {
+            "type": "boolean",
+            "title": "Alto Desempenho",
+            "default": false
+          },
+          "forma_pagamento": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1"
+            ],
+            "title": "Forma Pagamento",
+            "description": "indPag: 0 à vista, 1 a prazo"
+          },
+          "valor_adiantamento": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Adiantamento"
+          },
+          "antecipa_adiantamento": {
+            "type": "boolean",
+            "title": "Antecipa Adiantamento",
+            "default": false
+          },
+          "parcelas": {
+            "items": {
+              "$ref": "#/components/schemas/ParcelaIn"
+            },
+            "type": "array",
+            "title": "Parcelas",
+            "default": []
+          },
+          "tipo_antecipacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "0",
+                  "1",
+                  "2"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Antecipacao",
+            "description": "tpAntecip: 0 não permite, 1 permite, 2 permite mediante confirmação"
+          },
+          "banco": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BancoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cnpj_ipef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj Ipef"
+          },
+          "pix": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pix"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "componentes",
+          "valor_contrato",
+          "forma_pagamento"
+        ],
+        "title": "PagamentoIn",
+        "description": "`infPag`. Dados bancários: `banco`, **ou** `cnpj_ipef`, **ou** `pix` — exatamente um."
+      },
       "PaginaTenants": {
         "properties": {
           "total": {
@@ -22467,6 +23075,42 @@
         ],
         "title": "PapelTomador",
         "description": "Código `toma` do leiaute: quem é o tomador do serviço.\n\nExiste para que o gerador **não escolha** o grupo de tomador por conta própria. Escolher\n`toma3` por omissão produz XML válido contra o schema e fiscalmente incorreto — o tomador\naparece como destinatário quando não é.\n\nOs valores são os do leiaute, não invenção nossa."
+      },
+      "ParcelaIn": {
+        "properties": {
+          "numero": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Numero",
+            "description": "nParcela, sai com três algarismos (001)"
+          },
+          "vencimento": {
+            "type": "string",
+            "format": "date",
+            "title": "Vencimento"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numero",
+          "vencimento",
+          "valor"
+        ],
+        "title": "ParcelaIn"
       },
       "ParteIn": {
         "properties": {
@@ -23694,6 +24338,117 @@
         "title": "ProducaoIn",
         "description": "Modelos do contrato v2 com produção habilitada (ONB-070). Lista vazia desliga a produção."
       },
+      "ProprietarioIn": {
+        "properties": {
+          "cpf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "rntrc": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$",
+            "title": "Rntrc"
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nome"
+          },
+          "ie": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9]{0,14}|ISENTO|PR[0-9]{4,8})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ie"
+          },
+          "uf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AC",
+                  "AL",
+                  "AM",
+                  "AP",
+                  "BA",
+                  "CE",
+                  "DF",
+                  "ES",
+                  "GO",
+                  "MA",
+                  "MG",
+                  "MS",
+                  "MT",
+                  "PA",
+                  "PB",
+                  "PE",
+                  "PI",
+                  "PR",
+                  "RJ",
+                  "RN",
+                  "RO",
+                  "RR",
+                  "RS",
+                  "SC",
+                  "SE",
+                  "SP",
+                  "TO",
+                  "EX"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uf"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1",
+              "2"
+            ],
+            "title": "Tipo",
+            "description": "tpProp: 0 TAC agregado, 1 TAC independente, 2 outros"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rntrc",
+          "nome",
+          "tipo"
+        ],
+        "title": "ProprietarioIn",
+        "description": "`prop`: só quando o veículo não pertence ao emitente."
+      },
       "ProvaEventoOut": {
         "properties": {
           "cStat": {
@@ -23974,6 +24729,137 @@
         ],
         "title": "ProvedorNFSe",
         "description": "Provedor/layout que responde pelo município."
+      },
+      "ReboqueIn": {
+        "properties": {
+          "codigo_interno": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo Interno"
+          },
+          "placa": {
+            "type": "string",
+            "pattern": "^([A-Z]{2,3}[0-9]{4}|[A-Z]{3,4}[0-9]{3}|[A-Z0-9]{7})$",
+            "title": "Placa"
+          },
+          "renavam": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{9,11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renavam"
+          },
+          "tara": {
+            "type": "integer",
+            "maximum": 999999.0,
+            "minimum": 0.0,
+            "title": "Tara"
+          },
+          "capacidade_kg": {
+            "type": "integer",
+            "maximum": 999999.0,
+            "minimum": 0.0,
+            "title": "Capacidade Kg"
+          },
+          "capacidade_m3": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 999.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacidade M3"
+          },
+          "proprietario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProprietarioIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tipo_carroceria": {
+            "type": "string",
+            "enum": [
+              "00",
+              "01",
+              "02",
+              "03",
+              "04",
+              "05"
+            ],
+            "title": "Tipo Carroceria"
+          },
+          "uf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AC",
+                  "AL",
+                  "AM",
+                  "AP",
+                  "BA",
+                  "CE",
+                  "DF",
+                  "ES",
+                  "GO",
+                  "MA",
+                  "MG",
+                  "MS",
+                  "MT",
+                  "PA",
+                  "PB",
+                  "PE",
+                  "PI",
+                  "PR",
+                  "RJ",
+                  "RN",
+                  "RO",
+                  "RR",
+                  "RS",
+                  "SC",
+                  "SE",
+                  "SP",
+                  "TO",
+                  "EX"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uf"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "placa",
+          "tara",
+          "capacidade_kg",
+          "tipo_carroceria"
+        ],
+        "title": "ReboqueIn"
       },
       "RecebidoDetalheOut": {
         "properties": {
@@ -27213,6 +28099,48 @@
         "title": "UsoCertificadoOut",
         "description": "Uma linha de auditoria de uso. Sem mensagem de erro, sem segredo, sem XML."
       },
+      "ValePedagioIn": {
+        "properties": {
+          "dispositivos": {
+            "items": {
+              "$ref": "#/components/schemas/DispositivoValePedagioIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Dispositivos"
+          },
+          "categoria_combinacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "02",
+                  "04",
+                  "06",
+                  "07",
+                  "08",
+                  "10",
+                  "11",
+                  "12",
+                  "13",
+                  "14"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Categoria Combinacao",
+            "description": "categCombVeic (número de eixos do veículo comercial)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dispositivos"
+        ],
+        "title": "ValePedagioIn"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -27276,6 +28204,167 @@
         ],
         "title": "ValoresIbsCbsIn",
         "description": "`gTransfCred`: valores do IBS e da CBS transferidos."
+      },
+      "VeiculoTracaoIn": {
+        "properties": {
+          "codigo_interno": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo Interno"
+          },
+          "placa": {
+            "type": "string",
+            "pattern": "^([A-Z]{2,3}[0-9]{4}|[A-Z]{3,4}[0-9]{3}|[A-Z0-9]{7})$",
+            "title": "Placa"
+          },
+          "renavam": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{9,11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renavam"
+          },
+          "tara": {
+            "type": "integer",
+            "maximum": 999999.0,
+            "minimum": 0.0,
+            "title": "Tara"
+          },
+          "capacidade_kg": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 999999.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacidade Kg"
+          },
+          "capacidade_m3": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 999.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacidade M3"
+          },
+          "proprietario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProprietarioIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "condutores": {
+            "items": {
+              "$ref": "#/components/schemas/CondutorIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Condutores"
+          },
+          "tipo_rodado": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "06"
+            ],
+            "title": "Tipo Rodado",
+            "description": "tpRod: 01 truck, 02 toco, 03 cavalo mecânico, 04 VAN, 05 utilitário, 06 outros"
+          },
+          "tipo_carroceria": {
+            "type": "string",
+            "enum": [
+              "00",
+              "01",
+              "02",
+              "03",
+              "04",
+              "05"
+            ],
+            "title": "Tipo Carroceria"
+          },
+          "uf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AC",
+                  "AL",
+                  "AM",
+                  "AP",
+                  "BA",
+                  "CE",
+                  "DF",
+                  "ES",
+                  "GO",
+                  "MA",
+                  "MG",
+                  "MS",
+                  "MT",
+                  "PA",
+                  "PB",
+                  "PE",
+                  "PI",
+                  "PR",
+                  "RJ",
+                  "RN",
+                  "RO",
+                  "RR",
+                  "RS",
+                  "SC",
+                  "SE",
+                  "SP",
+                  "TO",
+                  "EX"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uf"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "placa",
+          "tara",
+          "condutores",
+          "tipo_rodado",
+          "tipo_carroceria"
+        ],
+        "title": "VeiculoTracaoIn"
       },
       "VersaoOut": {
         "properties": {

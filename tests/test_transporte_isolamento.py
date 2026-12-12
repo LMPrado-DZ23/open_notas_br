@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from notasbr.chave import montar_chave
+from tests.mdfe_comum import modal_minimo
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 CHAVE_CTE = montar_chave(
@@ -121,6 +122,7 @@ def payload_mdfe() -> dict[str, Any]:
         "peso": "10.00",
         "data_emissao": datetime(2026, 11, 26, 12, 0).isoformat(),
         "descargas": [{"codigo_ibge": "5208707", "nome": "GOIANIA", "chaves_nfe": [CHAVE_DOC]}],
+        "modal_rodoviario": modal_minimo(),
     }
 
 

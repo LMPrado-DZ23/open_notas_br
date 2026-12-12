@@ -8,7 +8,8 @@ Ordem do fluxo, e por que ela importa:
 
 1. **escopo de transmissão** — emitir não é leitura;
 2. **certificado do tenant** — sem A1 não há assinatura, e sem assinatura o documento é inválido pelo schema;
-3. **gera e assina**, e o gerador já valida no XSD antes de sair;
+3. **gera e assina**, e o gerador já valida no XSD (documento e modal) antes de sair; fora do leiaute é
+   `REGRA_LEIAUTE`, sem gravar nem transmitir;
 4. **URL da tabela oficial** — por UF e ambiente; nenhum endereço literal no código;
 5. **circuito por UF** — autorizador de CT-e/MDF-e caindo não pode derrubar a NF-e;
 6. **interpreta** o retorno e **só marca autorizado com protocolo presente**; `103`/`105` são processamento;
@@ -32,7 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
-from app.api.v1.transportes import exigir_certificado_do_emitente
+from app.api.v1.transportes import exigir_certificado_do_emitente, recusa_de_leiaute
 from app.certificates import service as certificados
 from app.core import auditoria
 from app.core.ambiente import tp_amb
@@ -40,6 +41,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.cte import REGRA_XSD as REGRA_XSD_CTE
 from app.cte import ErroCTe
 from app.cte import autorizacao as cte_autorizacao
 from app.cte.gerador import gerar_assinado as gerar_cte
@@ -50,6 +52,7 @@ from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
+from app.mdfe import REGRA_XSD as REGRA_XSD_MDFE
 from app.mdfe import ErroMDFe
 from app.mdfe import autorizacao as mdfe_autorizacao
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
@@ -100,6 +103,11 @@ class _Perfil:
     modelo: str
     servico: ServicoSefaz
     rotulo: str
+    #: Leiaute (XSD do documento e do modal, regra do MOC conferível): `REGRA_LEIAUTE`.
+    erros_de_leiaute: tuple[type[Exception], ...]
+    #: Fonte citada em `detalhes[].regra` quando a exceção não traz a sua.
+    regra_leiaute: str
+    #: Demais recusas do gerador (regra local de montagem): `PEDIDO_INVALIDO`.
     erros_de_geracao: tuple[type[Exception], ...]
 
 
@@ -108,14 +116,18 @@ PERFIL_CTE = _Perfil(
     modelo=MODELO_CTE,
     servico=ServicoSefaz.CTE_RECEPCAO_SINC,
     rotulo="CT-e",
-    erros_de_geracao=(ErroCTe, ValueError),
+    erros_de_leiaute=(ErroCTe,),
+    regra_leiaute=REGRA_XSD_CTE,
+    erros_de_geracao=(ValueError,),
 )
 PERFIL_MDFE = _Perfil(
     tipo="mdfe",
     modelo=MODELO_MDFE,
     servico=ServicoSefaz.MDFE_RECEPCAO_SINC,
     rotulo="MDF-e",
-    erros_de_geracao=(ErroMDFe, ValueError),
+    erros_de_leiaute=(ErroMDFe,),
+    regra_leiaute=REGRA_XSD_MDFE,
+    erros_de_geracao=(ValueError,),
 )
 
 
@@ -209,6 +221,9 @@ async def _fluxo(
 
     try:
         assinado = assinar(para_dominio, certificado)
+    except perfil.erros_de_leiaute as exc:
+        # Fora do leiaute: nada é gravado nem transmitido.
+        raise recusa_de_leiaute(exc, regra=perfil.regra_leiaute) from exc
     except perfil.erros_de_geracao as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 

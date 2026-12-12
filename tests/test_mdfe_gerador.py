@@ -16,9 +16,11 @@ from app.mdfe.gerador import (
     gerar,
     gerar_assinado,
 )
+from app.mdfe.schemas import ModalRodoviarioIn
 from lxml import etree
 
 from notasbr.chave import montar_chave
+from tests.mdfe_comum import modal_minimo
 
 NS = "http://www.portalfiscal.inf.br/mdfe"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
@@ -62,6 +64,7 @@ def dados(**extra) -> DadosMDFe:
         "data_emissao": datetime(2026, 11, 26, 12, 0),
         "descargas": (Descarga("5208707", "GOIANIA", ("52" + "1" * 42,)),),
         "ambiente": "2",
+        "modal_rodoviario": ModalRodoviarioIn(**modal_minimo()).para_dominio(),
     }
     base.update(extra)
     return DadosMDFe(**base)

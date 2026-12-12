@@ -24,12 +24,14 @@ from app.certificates import service as certificados
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
+from app.cte import REGRA_XSD as REGRA_XSD_CTE
 from app.cte import ErroCTe
 from app.cte.gerador import gerar_assinado as gerar_cte
 from app.cte.schemas import CTeIn
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
+from app.mdfe import REGRA_XSD as REGRA_XSD_MDFE
 from app.mdfe import ErroMDFe
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
@@ -80,6 +82,20 @@ async def _identidade_documento(payload, *, tenant: Tenant, sessao: AsyncSession
     return payload.model_copy(update={"numero": numero, "chave": chave})
 
 
+def recusa_de_leiaute(exc: Exception, *, regra: str) -> ErroDeCliente:
+    """Leiaute recusou o documento montado: erro do pedido (`REGRA_LEIAUTE`, 422), o mesmo da NF-e v1 e do v2.
+
+    `regra` é a fonte que recusou (XSD do documento/modal ou regra do MOC); a exceção pode trazer a própria
+    (`ErroMDFe.regra`), que prevalece. Levantada **antes** de gravar e de transmitir: o `rollback` da sessão
+    devolve o número reservado.
+    """
+    return ErroDeCliente(
+        CodigoErro.REGRA_LEIAUTE,
+        detalhe=str(exc),
+        detalhes=[{"regra": getattr(exc, "regra", regra), "recebido": str(exc)[:500]}],
+    )
+
+
 def exigir_certificado_do_emitente(certificado: object, cnpj_emitente: str | None) -> None:
     """Recusa assinar CT-e, CT-e OS ou MDF-e com o A1 de outro CNPJ.
 
@@ -127,7 +143,10 @@ async def _certificado_do_tenant(sessao: AsyncSession, tenant: Tenant, conf: Set
     responses={
         200: {"content": {MEDIA_XML: {}}, "description": "XML do CT-e assinado e validado"},
         HTTP_422: {
-            "description": "Dados inválidos, certificado ausente ou XML recusado pelo schema"
+            "description": (
+                "Dados inválidos, certificado ausente ou CT-e fora do leiaute (`REGRA_LEIAUTE`: XSD do "
+                "documento ou do modal rodoviário)"
+            )
         },
     },
 )
@@ -148,8 +167,8 @@ async def gerar_cte_assinado(
     try:
         xml = gerar_cte(payload.para_dominio(ambiente=tp_amb(ambiente)), certificado)
     except ErroCTe as exc:
-        # O schema recusou: é erro do cliente (dados), não do servidor.
-        raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
+        # O schema (documento ou modal) recusou: é erro do cliente (dados), não do servidor.
+        raise recusa_de_leiaute(exc, regra=REGRA_XSD_CTE) from exc
     except ValueError as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
@@ -181,7 +200,10 @@ async def gerar_cte_assinado(
     responses={
         200: {"content": {MEDIA_XML: {}}, "description": "XML do MDF-e assinado e validado"},
         HTTP_422: {
-            "description": "Dados inválidos, certificado ausente ou XML recusado pelo schema"
+            "description": (
+                "Dados inválidos, certificado ausente ou MDF-e fora do leiaute (`REGRA_LEIAUTE`: XSD do "
+                "documento, XSD do modal rodoviário ou regra do MOC)"
+            )
         },
     },
 )
@@ -202,7 +224,8 @@ async def gerar_mdfe_assinado(
     try:
         xml = gerar_mdfe(payload.para_dominio(ambiente=tp_amb(ambiente)), certificado)
     except ErroMDFe as exc:
-        raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
+        # XSD do documento, XSD do modal ou regra do MOC: nada é gravado e o número volta com o rollback.
+        raise recusa_de_leiaute(exc, regra=REGRA_XSD_MDFE) from exc
     except ValueError as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
