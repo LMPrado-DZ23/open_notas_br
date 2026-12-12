@@ -1151,26 +1151,25 @@ _CELULAS_MDFE = (
     _c(
         "MDF-e (58)",
         "geração",
-        Implementacao.IMPLEMENTED,
+        Implementacao.IN_PROGRESS,
         Validacao.TESTED_LOCAL,
         evidencia="tests/test_mdfe_qrcode.py",
         nota=(
-            "infMDFeSupl/qrCodMDFe (F114) com a URL da página oficial da SVRS; chave de contingência recusada. "
-            "Não sobe: o modal sai como <rodo/> vazio, que o mdfeModalRodoviario_v3.00.xsd recusa (veicTracao "
-            "obrigatório) — o pedido não tem veículo. Campos do documento principal conferidos pela rota em "
-            "tests/test_integracao_transportes.py"
+            "falta o veículo de tração no pedido e o modal gerado e validado: o gerador escreve <rodo/> vazio, "
+            "que o mdfeModalRodoviario_v3.00.xsd oficial recusa (veicTracao obrigatório) — defeito fixado em "
+            "tests/test_mdfe_modal_rodoviario_defeito.py. Documento principal conferido pela rota em "
+            "tests/test_integracao_transportes.py; qrCodMDFe (F114) da página oficial da SVRS"
         ),
     ),
     _c(
         "MDF-e (58)",
         "validação XSD",
-        Implementacao.IMPLEMENTED,
+        Implementacao.IN_PROGRESS,
         Validacao.TESTED_LOCAL,
-        evidencia="tests/test_transporte_rotas.py",
+        evidencia="tests/test_mdfe_modal_rodoviario_defeito.py",
         nota=(
-            "valida só o mdfe_v3.00.xsd (documento principal, provado pela rota em "
-            "tests/test_integracao_transportes.py); o mdfeModalRodoviario_v3.00.xsd nunca é aplicado e recusa o "
-            "<rodo/> vazio gerado. Não sobe enquanto o modal não for gerado e validado"
+            "só o mdfe_v3.00.xsd é aplicado, e ele não desce no modal; o mdfeModalRodoviario_v3.00.xsd nunca é "
+            "aplicado e recusa o <rodo/> gerado. Falta validar o modal antes de devolver ou transmitir"
         ),
     ),
     _c(
@@ -1179,28 +1178,34 @@ _CELULAS_MDFE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia=_EVIDENCIA_INTEGRACAO_TRANSPORTES,
-        nota=_NOTA_ASSINATURA_TRANSPORTE,
+        nota=_NOTA_ASSINATURA_TRANSPORTE
+        + ". Prova o mecanismo (infMDFe assinado, digest e chave conferem); o documento assinado hoje tem o "
+        "modal vazio que o leiaute recusa, então a assinatura é de um XML que o autorizador não aceitaria",
     ),
     _c(
         "MDF-e (58)",
         "transmissão",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_INTEGRATION,
+        Validacao.TESTED_LOCAL,
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_mdfe_transmissao.py",
         nota=(
-            "POST /v1/transportes/mdfe/emitir: transporte falso; endpoints das 27 UFs pela página oficial da "
-            "SVRS (data/endpoints_mdfe_oficial.json); falta credenciamento para homologar (D2)"
+            "POST /v1/transportes/mdfe/emitir com transporte falso; endpoints das 27 UFs pela página oficial da "
+            "SVRS. Rebaixado: o XML entregue ao transporte tem <rodo/> vazio, recusado pelo XSD oficial do modal "
+            "(tests/test_mdfe_modal_rodoviario_defeito.py) — o pipeline provado transmite documento fora do leiaute"
         ),
     ),
     _c(
         "MDF-e (58)",
         "autorização síncrona",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_INTEGRATION,
+        Validacao.TESTED_LOCAL,
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_mdfe_transmissao.py",
-        nota="retMDFe 100/103/105 e persistência de mdfeProc; sem protocolo não autoriza",
+        nota=(
+            "retMDFe 100/103/105 e persistência de mdfeProc; sem protocolo não autoriza. Rebaixado: o MDF-e "
+            '"autorizado" pelo retorno sintético tem o modal vazio que o leiaute recusa'
+        ),
     ),
     _c(
         "MDF-e (58)",
@@ -1226,7 +1231,8 @@ _CELULAS_MDFE = (
         nota=(
             "rota /v1/transportes/consulta usa resposta sintética, parser retConsSitMDFe e reconciliação "
             "tenant/modelo/chave, com MDFeConsulta da página oficial da SVRS; não encerrados (MDFeConsNaoEnc) "
-            "em /v1/transportes/mdfe/nao-encerrados, validado no XSD; sem SEFAZ real"
+            "em /v1/transportes/mdfe/nao-encerrados, validado no XSD; sem SEFAZ real. Mantido: consSitMDFe e "
+            "retConsSitMDFe têm leiaute próprio, que não contém o modal do documento consultado"
         ),
     ),
     _c(
@@ -1240,7 +1246,9 @@ _CELULAS_MDFE = (
             "evento 110111 por rota, validado em evCancMDFe/eventoMDFe/retEventoMDFe/procEventoMDFe 3.00 com "
             "retorno sintético de registro e de rejeição; a mesma rota-base registra encerramento (110112, "
             "com estado encerrado_em), inclusão de condutor (110114) e de DF-e (110115); MDF-e encerrado "
-            "recusa novos eventos sem chamar o autorizador (609); sem SEFAZ real"
+            "recusa novos eventos sem chamar o autorizador (609); sem SEFAZ real. Mantido: o evento é validado "
+            "nos XSD de evento, que não contêm o modal; o MDF-e de origem do teste, emitido pela rota, tem o "
+            "<rodo/> vazio e não seria autorizado de verdade"
         ),
     ),
     _c(
@@ -1288,7 +1296,7 @@ _CELULAS_MDFE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DAMDFE conferido contra o anexo II do MOC 3.00b: chave, protocolo com data, RNTRC, veículo e condutores, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infMDFeSupl/qrCodMDFe; fora: modais aéreo, aquaviário e ferroviário",
+        nota="golden do DAMDFE conferido contra o anexo II do MOC 3.00b: chave, protocolo com data, RNTRC, veículo e condutores, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infMDFeSupl/qrCodMDFe; fora: modais aéreo, aquaviário e ferroviário. Mantido: o XML do golden é montado em tests/golden_documentos.py com rodo/infANTT e veicTracao com condutor (modal válido), não sai do gerador",
     ),
     _c(
         "MDF-e (58)",
@@ -1296,7 +1304,9 @@ _CELULAS_MDFE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia=_EVIDENCIA_INTEGRACAO_TRANSPORTES,
-        nota=_NOTA_ARMAZENAMENTO_TRANSPORTE,
+        nota=_NOTA_ARMAZENAMENTO_TRANSPORTE
+        + ". Prova a guarda fiel e isolada do que foi gerado; o que se guarda hoje é o MDF-e com o modal vazio "
+        "que o leiaute recusa",
     ),
     _c(
         "MDF-e (58)",
@@ -1318,8 +1328,9 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         Dependencia.NONE,
         _EVIDENCIA_INTEGRACAO_TRANSPORTES,
         _NOTA_GERACAO_TRANSPORTE.format(rota="POST /v1/transportes/cte-os")
-        + "; tpServ 6, 7 e 8 no modal rodoviário e infCTeSupl/qrCodCTe (H128) em tests/test_cteos_gerador.py; "
-        "sem complementar, substituição, GTV-e e IBS/CBS",
+        + "; tpServ 6 (pessoas, rodoOS com TAF), 7 (valores, sem modal) e 8 (excesso de bagagem, BP-e "
+        "referenciado) pela rota, cada um no XSD do documento e do modal, com infCTeSupl/qrCodCTe (H128) "
+        "conferido no XML que sai; sem complementar, substituição, GTV-e e IBS/CBS",
     ),
     "validação XSD": (
         Implementacao.IMPLEMENTED,
