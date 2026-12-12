@@ -104,6 +104,73 @@ implementar contra o contrato que consigo verificar (v1.01) e registrar a versã
 como parâmetro explícito no gerador, de modo que a migração para v1.02 seja troca
 de template, não reescrita. Precisa de validação humana qual versão vale.
 
+### 3.1 Oráculos do DANFSe (2026-12-12)
+
+Dois geradores de terceiros conferem o nosso DANFSe no CI, sobre as mesmas fixtures
+sintéticas (`tests/fixtures/danfse_oracle.xml`, leiaute da NT 009, e
+`tests/fixtures/danfse_oracle_pre_nt009.xml`, leiaute anterior). As duas **validam no XSD
+do próprio leiaute** (`src/notasbr/schemas/nfse-1.01/` e
+`sources/oficiais/esquemas-xsd-v1.01-20260209.zip`); o teste confere, e confere também
+que cada uma é recusada pelo XSD do outro leiaute.
+
+| Oráculo | Fonte fixada | Licença | Onde roda |
+|---|---|---|---|
+| `@notaas/danfse-viewer` (TypeScript) | npm `1.0.13`, `tests/danfse_oracle/package-lock.json` | MIT | job `danfse-oracle` |
+| Gerador oficial da Receita (Go) | `github.com/ReceitaFederal/calculadora-rtc-gerador-danfse`, commit `8d79e6b2f7fad6375340afcb51c85ed370c64a14` (tag 1.0.0, 22/10/2026) | MIT (Copyright 2026 Receita Federal do Brasil) | job `testes`, Go 1.27.4 |
+
+**Como o oficial roda.** `scripts/oraculo_danfse_oficial.py` busca o commit fixado
+(`git fetch --depth 1 <url> <sha>`, confere o HEAD), copia o nosso extrator
+(`tests/danfse_oracle_oficial/extrator/main.go`) para dentro do checkout e compila com
+`go build -trimpath -mod=readonly`, `GOTOOLCHAIN=local`. O extrator chama o preparador e o
+apresentador oficiais (sem rede, sem variável de ambiente; o catálogo de municípios é
+embutido) e imprime o `DocumentoDanfse` em JSON — o contrato que o renderizador oficial
+desenha — e grava o PDF oficial. Nenhum script do repositório da Receita é executado.
+`tests/test_danfse_oraculo_oficial.py` compara campo a campo; só é pulado quando `go` não
+existe, e no CI (`CI=true`) reprova se o binário não foi construído.
+
+**O que se compara.** Valores fiscais, não pixels: identificação (chave, número, datas,
+DPS), prestador e tomador (documento, IM, telefone, nome, endereço, e-mail), serviço
+(código, NBS, descrição), ISSQN (base, alíquota aplicada, valor), retenções federais,
+IBS/CBS (base, alíquotas, valores por esfera, CBS) e totais. Formatação (máscara,
+`R$`, data `DD/MM/AAAA`) é normalizada antes de comparar. Os códigos que o nosso PDF
+imprime crus (cStat, ambGer, tribISSQN, tpRetISSQN, finNFSe) são conferidos contra a
+descrição oficial pela tabela da NT 008. Todo campo do documento oficial está
+classificado no teste; campo novo no oficial reprova até ser classificado.
+
+**Divergências encontradas na primeira execução (todas do nosso gerador, corrigidas com
+teste vermelho antes):** o parser lia caminhos que não existem no XSD 1.01.
+
+| Divergência | Correção em `app/danfse/parser.py` |
+|---|---|
+| Bloco IBS/CBS inteiro vazio ("NÃO INFORMADO") numa nota com IBS/CBS | valores em `infNFSe/IBSCBS/valores` e `totCIBS`; CST/cClassTrib em `DPS/infDPS/IBSCBS/valores/trib` (NT 009) ou `trib/gIBSCBS` (anterior) |
+| Endereço do prestador vazio | `emit/enderNac` (o emitente não tem `end`) |
+| Base do ISSQN, ISSQN apurado e total de retenções vazios | `infNFSe/valores/vBC`, `vISSQN`, `vTotalRet`; "ISSQN apurado" passa a ser impresso |
+| Alíquota vazia quando a DPS não informa `pAliq` | prevalece `infNFSe/valores/pAliqAplic` |
+| Líquido + IBS/CBS vazio | `totCIBS/vTotNF` |
+| IM e telefone do tomador vazios | `toma/IM`, `toma/fone` |
+| `finNFSe` ausente no leiaute anterior à NT 009 | `DPS/infDPS/IBSCBS/finNFSe` |
+
+O mock da SEFIN (`app/nfse/adapter.py`) passou a montar o XML nos mesmos caminhos.
+
+**Divergências que ficam, com motivo (listadas no teste, sem xfail nem skip):**
+
+- **Limitação do oficial (commit fixado):** ele lê `finNFSe` e `CST`/`cClassTrib` só nos
+  caminhos anteriores à NT 009. Num XML da NT 009 imprime "-". O teste exige "-" nessa
+  fixture (a correção dele vira falha aqui) e compara os dois campos na fixture do
+  leiaute anterior.
+- **Escolha nossa:** "Total IBS/CBS" e "Exclusões/Reduções da BC" são somas que o oficial
+  calcula; o nosso não recalcula nada (o XML prevalece) e imprime as parcelas.
+- **Lacuna de leiaute do nosso DANFSe (conhecida, não corrigida neste lote):** o nosso PDF
+  ainda não imprime município/UF e CEP das partes, Simples Nacional, destinatário e
+  intermediário, local da prestação por nome, descrição do código de tributação, QR code,
+  regime especial, imunidade, suspensão, benefício municipal, PIS/COFINS próprios,
+  indicador de operação, reduções e alíquotas efetivas do IBS/CBS e a linha da Lei
+  12.741. A lista exata é `NAO_IMPRESSOS` no teste.
+
+**NT 008.** O repositório oficial traz `docs/nt-008-se-cgnfse-danfse-20260714-v1-02.pdf` e
+cita a v1.02 no código: é evidência de que o gerador oficial segue a v1.02 de 14/07/2026
+(a divergência v1.01 × v1.02 da tabela acima continua aberta para o nosso leiaute).
+
 ## 4. Reforma Tributária — calculadora RTC
 
 Fonte: `calculadora-rtc-regime-regular-main`.

@@ -119,6 +119,17 @@ jobs:
       - name: Integridade da tabela CNAE IBGE (manifesto SHA-256)
         run: python -m scripts.check_cnae_manifest
 
+      # Oráculo oficial do DANFSe: o gerador em Go da Receita Federal, no commit fixado em
+      # `scripts/oraculo_danfse_oficial.py`. Construído antes do pytest porque, com `CI=true`,
+      # `tests/test_danfse_oraculo_oficial.py` reprova se o binário faltar (nunca é pulado aqui).
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.4"
+          cache: false
+
+      - name: Construir o oráculo oficial do DANFSe
+        run: python -m scripts.oraculo_danfse_oficial
+
       - name: Testes com cobertura
         run: pytest --cov=app --cov=notasbr --cov-report=term-missing
 

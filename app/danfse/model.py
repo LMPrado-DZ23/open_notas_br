@@ -79,32 +79,27 @@ class TributacaoIbsCbs:
     total_ibs: str = ""
     aliquota_cbs: str = ""
     valor_cbs: str = ""
-    total_ibs_cbs: str = ""
 
     @property
     def vazio(self) -> bool:
         """True quando não há nada a renderizar (nota sem IBS/CBS)."""
-        return not any(
-            (
-                self.cst_class,
-                self.base_calculo,
-                self.total_ibs,
-                self.valor_cbs,
-                self.total_ibs_cbs,
-            )
-        )
+        return not any((self.cst_class, self.base_calculo, self.total_ibs, self.valor_cbs))
 
 
 @dataclass(slots=True)
 class Totais:
-    """Bloco de valor total (§5.11)."""
+    """Bloco de valor total (§5.11).
+
+    Não há "Total IBS + CBS": o XSD não traz esse valor, e somar `vIBSTot` + `vCBS`
+    seria recalcular (o gerador oficial soma; aqui o PDF mostra as duas parcelas).
+    """
 
     valor_servico: str = ""
     desconto_incondicionado: str = ""
     desconto_condicionado: str = ""
     total_retencoes: str = ""
     valor_liquido: str = ""
-    total_ibs_cbs: str = ""
+    #: `totCIBS/vTotNF`: valor líquido somado ao IBS e à CBS, como a SEFIN informa.
     valor_liquido_mais_ibs_cbs: str = ""
 
 
