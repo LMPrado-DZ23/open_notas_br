@@ -825,6 +825,229 @@
           }
         },
         {
+          "name": "Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/controle",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "controle"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/sincronizar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "sincronizar"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"modelo\": \"nfe\",\n  \"ambiente\": \"homologacao\",\n  \"interessado\": \"\",\n  \"nsu\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/{chave}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "{chave}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/{chave}/manifestacao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "{chave}",
+                "manifestacao"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"\",\n  \"justificativa\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "DANFE da NF-e recebida, gerado do XML completo; só resumo é 409 (nunca PDF em branco)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/{chave}/pdf",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "{chave}",
+                "pdf"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML completo (nfeProc) recebido, com ETag e X-Sha256; só resumo é 409",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/{chave}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "{chave}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Versão da API e do contrato",
           "request": {
             "method": "GET",

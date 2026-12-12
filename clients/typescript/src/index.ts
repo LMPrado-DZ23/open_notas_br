@@ -259,6 +259,8 @@ export type CodigoErro =
   | "COTA_EXCEDIDA"
   | "DISTRIBUICAO_EM_ESPERA"
   | "LOTE_DFE_INCONSISTENTE"
+  | "MANIFESTACAO_RECUSADA"
+  | "RECEBIDO_SEM_XML_COMPLETO"
   | "NFSE_ROTA_INDEFINIDA"
   | "NFSE_MUNICIPIO_SEM_REGISTRO"
   | "NFSE_PROVEDOR_MUNICIPAL_SEM_DRIVER"
@@ -296,6 +298,74 @@ export type CodigoErro =
   | "TOTAL_DIVERGENTE"
   | "TRANSMISSAO_NAO_DISPONIVEL"
   | "TRIBUTO_INCONSISTENTE";
+
+/** Ambiente do contrato v2 para documentos recebidos (não há simulação de distribuição). */
+export type AmbienteRecebido = "homologacao" | "producao";
+export type ManifestacaoRecebido = "ciencia" | "confirmacao" | "desconhecimento" | "nao_realizada";
+
+/** `RecebidoOut` — um documento recebido, um por chave (`GET /v2/recebidos`). */
+export interface Recebido {
+  modelo: string;
+  direcao: "recebido" | "tomado";
+  chave: string;
+  /** Último NSU que alterou o documento (resumo, nota completa ou evento). */
+  nsu: string;
+  ambiente: AmbienteRecebido;
+  interessado: string;
+  tipo: "resumo" | "completo";
+  situacao: "autorizada" | "denegada" | "cancelada";
+  emitente: { documento: string | null; nome: string | null };
+  emissao: string | null;
+  valor_cents: number | null;
+  protocolo: string | null;
+  autorizado_em: string | null;
+  manifestacao: ManifestacaoRecebido | null;
+  manifestacao_em: string | null;
+  /** XML e PDF só existem com `true` (depois da ciência e da sincronização seguinte). */
+  xml_completo: boolean;
+}
+
+/** `RecebidoDetalheOut` — o recebido com os eventos distribuídos para a chave. */
+export interface RecebidoDetalhe extends Recebido {
+  eventos: Array<{
+    nsu: string;
+    tipo_evento: string;
+    descricao: string | null;
+    sequencia: number;
+    autor: string;
+    ocorrido_em: string;
+    protocolo: string | null;
+    registrado: boolean;
+  }>;
+}
+
+/** `SincronizacaoOut` — o que um lote da distribuição gravou. */
+export interface SincronizacaoRecebidos {
+  modelo: string;
+  ambiente: AmbienteRecebido;
+  interessado: string;
+  modo: "distNSU" | "consNSU";
+  cstat: string;
+  motivo: string | null;
+  ultimo_nsu: string;
+  max_nsu: string;
+  nsus_gravados: number;
+  nsus_repetidos: number;
+  nsus_recusados: string[];
+  documentos_novos: number;
+  documentos_atualizados: number;
+  lacunas: string[];
+  /** Antes disto o Ambiente Nacional não deve ser consultado (429 `DISTRIBUICAO_EM_ESPERA`). */
+  proxima_consulta_em: string | null;
+  motivo_espera: "sem_documentos" | "consumo_indevido" | null;
+  deve_continuar: boolean;
+}
+
+/** Desambiguação de uma chave recebida em mais de um ambiente ou por mais de um CNPJ. */
+export interface EscopoRecebido {
+  ambiente?: AmbienteRecebido;
+  interessado?: string;
+}
 
 /** Corpo `application/problem+json` devolvido pela API. */
 export interface Problema {
@@ -1603,5 +1673,139 @@ export class ClienteNotas {
       throw new ErroApi(problema);
     }
     return resposta.arrayBuffer();
+  }
+
+  /**
+   * `POST /v2/recebidos/sincronizar` — um lote da distribuição DF-e: `distNSU` a partir do controle, ou `nsu`
+   * (consNSU) de uma lacuna. Na espera de uma hora gravada (NT 2014.002 §3.5/§3.11) vem 429
+   * `DISTRIBUICAO_EM_ESPERA` com `proxima_consulta_em`, sem consultar o Ambiente Nacional.
+   */
+  sincronizarRecebidos(
+    pedido: { modelo?: "nfe"; ambiente?: AmbienteRecebido; interessado?: string; nsu?: string } = {},
+  ): Promise<SincronizacaoRecebidos> {
+    return this.pedir<SincronizacaoRecebidos>("/v2/recebidos/sincronizar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v2/recebidos` — um item por chave, em ordem de NSU; siga `proximo_cursor` até `null`. */
+  recebidos(
+    filtros: {
+      modelo?: "nfe";
+      cursor?: string;
+      limite?: number;
+      ambiente?: AmbienteRecebido;
+      interessado?: string;
+      emitente?: string;
+      situacao?: Recebido["situacao"];
+      manifestacao?: ManifestacaoRecebido | "nenhuma";
+      tipo?: Recebido["tipo"];
+      emitido_de?: string;
+      emitido_ate?: string;
+    } = {},
+  ): Promise<{
+    itens: Recebido[];
+    proximo_cursor: string | null;
+    lacunas: Array<{ interessado: string; ambiente: AmbienteRecebido; nsu: string }>;
+    completo: boolean;
+  }> {
+    const parametros = new URLSearchParams();
+    for (const [nome, valor] of Object.entries(filtros)) {
+      if (valor !== undefined) parametros.set(nome, String(valor));
+    }
+    const sufixo = parametros.toString() ? `?${parametros.toString()}` : "";
+    return this.pedir(`/v2/recebidos${sufixo}`);
+  }
+
+  /** `GET /v2/recebidos/controle` — último NSU, maior NSU, lacunas e espera por interessado e ambiente. */
+  controleRecebidos(filtros: { modelo?: "nfe" } & EscopoRecebido = {}): Promise<{
+    controles: Array<{
+      interessado: string;
+      ambiente: AmbienteRecebido;
+      ultimo_nsu: string;
+      max_nsu: string;
+      lacunas: string[];
+      proxima_consulta_em: string | null;
+      motivo_espera: "sem_documentos" | "consumo_indevido" | null;
+      ultimo_cstat: string | null;
+      completo: boolean;
+    }>;
+  }> {
+    const parametros = new URLSearchParams(filtros as Record<string, string>);
+    const sufixo = parametros.toString() ? `?${parametros.toString()}` : "";
+    return this.pedir(`/v2/recebidos/controle${sufixo}`);
+  }
+
+  /** `GET /v2/recebidos/{chave}` — detalhe estruturado com os eventos distribuídos. */
+  recebido(chave: string, escopo: EscopoRecebido = {}): Promise<RecebidoDetalhe> {
+    const sufixo = this.escopoRecebido(escopo);
+    return this.pedir<RecebidoDetalhe>(`/v2/recebidos/${encodeURIComponent(chave)}${sufixo}`);
+  }
+
+  /** `GET /v2/recebidos/{chave}/xml` — `nfeProc` recebido; só resumo é 409 `RECEBIDO_SEM_XML_COMPLETO`. */
+  async xmlRecebido(chave: string, escopo: EscopoRecebido = {}): Promise<string> {
+    const caminho = `/v2/recebidos/${encodeURIComponent(chave)}/xml${this.escopoRecebido(escopo)}`;
+    const resposta = await this.obterBruto(caminho);
+    return resposta.text();
+  }
+
+  /** `GET /v2/recebidos/{chave}/pdf` — DANFE do recebido completo; só resumo é 409, nunca PDF em branco. */
+  async pdfRecebido(
+    chave: string,
+    opcoes: EscopoRecebido & { formato?: "a4" | "simplificado" } = {},
+  ): Promise<ArrayBuffer> {
+    const caminho = `/v2/recebidos/${encodeURIComponent(chave)}/pdf${this.escopoRecebido(opcoes)}`;
+    const resposta = await this.obterBruto(caminho);
+    return resposta.arrayBuffer();
+  }
+
+  /**
+   * `POST /v2/recebidos/{chave}/manifestacao` — ciência, confirmação, desconhecimento ou não realizada (estes
+   * dois exigem `justificativa` de 15 a 255). A mesma manifestação repetida não é transmitida de novo.
+   */
+  manifestarRecebido(
+    chave: string,
+    pedido: { tipo: ManifestacaoRecebido; justificativa?: string },
+    escopo: EscopoRecebido = {},
+  ): Promise<{
+    chave: string;
+    tipo: ManifestacaoRecebido;
+    tipo_evento: string;
+    descricao: string;
+    sequencia: number;
+    cstat: string;
+    motivo: string | null;
+    protocolo: string | null;
+    registrada_em: string;
+    ja_estava_registrada: boolean;
+    documento: Recebido;
+  }> {
+    const sufixo = this.escopoRecebido(escopo);
+    return this.pedir(`/v2/recebidos/${encodeURIComponent(chave)}/manifestacao${sufixo}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  private escopoRecebido(escopo: EscopoRecebido & { formato?: string }): string {
+    const parametros = new URLSearchParams(escopo as Record<string, string>);
+    return parametros.toString() ? `?${parametros.toString()}` : "";
+  }
+
+  private async obterBruto(caminho: string): Promise<Response> {
+    const resposta = await this.http(`${this.baseUrl}${caminho}`, { headers: this.cabecalhos() });
+    if (!resposta.ok) {
+      const problema = (await resposta.json().catch(() => ({
+        status: resposta.status,
+        title: resposta.statusText,
+        detail: resposta.statusText,
+        type: "about:blank",
+      }))) as Problema;
+      throw new ErroApi(problema);
+    }
+    return resposta;
   }
 }
