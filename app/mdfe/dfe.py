@@ -103,12 +103,12 @@ def _montar(*, cnpj: str, ambiente: str, grupo: str, campo: str, nsu: str) -> by
     return xml
 
 
-def montar_dist_nsu(*, cnpj: str, ult_nsu: str, ambiente: str = "2") -> bytes:
+def montar_dist_nsu(*, cnpj: str, ult_nsu: str, ambiente: str) -> bytes:
     """`distNSU`: o lote seguinte ao último NSU recebido (NT §3.5)."""
     return _montar(cnpj=cnpj, ambiente=ambiente, grupo="distNSU", campo="ultNSU", nsu=ult_nsu)
 
 
-def montar_cons_nsu(*, cnpj: str, nsu: str, ambiente: str = "2") -> bytes:
+def montar_cons_nsu(*, cnpj: str, nsu: str, ambiente: str) -> bytes:
     """`consNSU`: um NSU específico, para fechar lacuna (NT §3.6)."""
     return _montar(cnpj=cnpj, ambiente=ambiente, grupo="consNSU", campo="NSU", nsu=nsu)
 

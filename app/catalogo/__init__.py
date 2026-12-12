@@ -255,9 +255,7 @@ class Cobertura:
         return 100.0 * len(self.ufs_com_autorizacao) / total
 
 
-async def medir_cobertura(
-    sessao: AsyncSession, *, ambiente: str = "2", modelo: str = "55"
-) -> Cobertura:
+async def medir_cobertura(sessao: AsyncSession, *, ambiente: str, modelo: str = "55") -> Cobertura:
     """Quais UFs têm serviço de autorização cadastrado para (ambiente, modelo).
 
     `modelo` é obrigatório na prática: 55 e 65 têm conjuntos diferentes de UFs, e somar os

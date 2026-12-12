@@ -58,6 +58,7 @@ def _nota(**extra) -> NotaFiscal:
         "modelo": "65",
         "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode",
         "url_consulta": "https://nfce.exemplo.gov.br/nfce/consulta",
+        "ambiente": "2",
     }
     dados.update(extra)
     return NotaFiscal(**dados)

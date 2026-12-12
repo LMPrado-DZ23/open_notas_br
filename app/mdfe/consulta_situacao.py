@@ -33,7 +33,7 @@ class SituacaoMDFe:
         )
 
 
-def montar_cons_sit_mdfe(*, chave: str, ambiente: str = "2") -> bytes:
+def montar_cons_sit_mdfe(*, chave: str, ambiente: str) -> bytes:
     """Monta ``consSitMDFe`` conforme o XSD oficial do MDF-e 3.00."""
     if len(chave) != 44 or not chave.isdigit():
         raise ValueError(f"chave do MDF-e precisa ter 44 dígitos: {chave!r}")
@@ -47,7 +47,7 @@ def montar_cons_sit_mdfe(*, chave: str, ambiente: str = "2") -> bytes:
 
 
 async def consultar_situacao(
-    sefaz: ClienteSefaz, *, url: str, chave: str, ambiente: str = "2"
+    sefaz: ClienteSefaz, *, url: str, chave: str, ambiente: str
 ) -> RespostaSefaz:
     return await sefaz.chamar(
         url=url,

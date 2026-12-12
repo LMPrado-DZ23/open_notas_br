@@ -129,7 +129,10 @@ class TestBanco:
 
 class TestCobertura:
     async def test_banco_vazio_reporta_27_sem_cobertura(self, sessao_db) -> None:
-        cobertura = await medir_cobertura(sessao_db)
+        cobertura = await medir_cobertura(
+            sessao_db,
+            ambiente="2",
+        )
         assert len(cobertura.ufs_com_autorizacao) == 0
         assert len(cobertura.ufs_sem_autorizacao) == 27
         assert cobertura.percentual == 0.0
@@ -141,7 +144,10 @@ class TestCobertura:
         )
         await sessao_db.commit()
 
-        cobertura = await medir_cobertura(sessao_db)
+        cobertura = await medir_cobertura(
+            sessao_db,
+            ambiente="2",
+        )
         assert cobertura.ufs_com_autorizacao == ("GO",)
         assert len(cobertura.ufs_sem_autorizacao) == 26
         assert 3.5 < cobertura.percentual < 3.8

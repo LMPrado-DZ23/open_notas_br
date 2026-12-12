@@ -2,8 +2,9 @@
 
 Defeito real encontrado por `mypy` e confirmado por leitura: três módulos montavam
 `SefinNacionalClient(settings)`, passando `Settings` no parâmetro `ambiente`, que espera
-`AmbienteFiscal`. Como `sefin_url()` compara com `is AmbienteFiscal.PRODUCAO`, qualquer objeto
-que não seja o enum cai em **homologação** — sem exceção, sem log.
+`AmbienteFiscal`. Como `sefin_url()` comparava com `is AmbienteFiscal.PRODUCAO`, qualquer objeto
+que não fosse o enum caía em **homologação** — sem exceção, sem log. Hoje `sefin_url()`/`adn_url()` convertem
+pelo enum e recusam o resto com `ValueError`.
 
 Além do ambiente errado, o cliente montado assim ia sem certificado de cliente: a emissão em lote
 não conseguia mTLS. O caminho correto (serviço de emissão) monta o cliente com
@@ -17,7 +18,14 @@ import inspect
 import pytest
 from app.core.config import Settings
 from app.nfse.adapter import SefinMockAdapter
-from app.nfse.constants import SEFIN_HOMOLOGACAO, SEFIN_PRODUCAO, sefin_url
+from app.nfse.constants import (
+    ADN_HOMOLOGACAO,
+    ADN_PRODUCAO,
+    SEFIN_HOMOLOGACAO,
+    SEFIN_PRODUCAO,
+    adn_url,
+    sefin_url,
+)
 from app.nfse.factory import montar_adapter
 
 
@@ -38,8 +46,19 @@ class TestFabrica:
 class TestArmadilhaDoAmbiente:
     """Documenta por que passar `Settings` como `ambiente` é perigoso."""
 
-    def test_objeto_que_nao_e_o_enum_cai_em_homologacao(self) -> None:
-        assert sefin_url(_settings()) == SEFIN_HOMOLOGACAO  # type: ignore[arg-type]
+    @pytest.mark.parametrize("url", [sefin_url, adn_url])
+    @pytest.mark.parametrize("valor", ["Settings", "1", "2", "", "producao "])
+    def test_objeto_que_nao_e_o_ambiente_e_recusado(self, url, valor) -> None:
+        """Caía em homologação sem erro; agora é `ValueError`, nunca homologação por omissão."""
+        with pytest.raises(ValueError):
+            url(_settings() if valor == "Settings" else valor)
+
+    def test_nome_do_ambiente_em_texto_escolhe_o_mesmo_endereco(self) -> None:
+        """`"producao"` (texto, vindo de coluna ou JSON) é o mesmo ambiente do enum: antes caía em
+        homologação, porque a comparação era por identidade (`is`)."""
+        assert sefin_url("producao") == SEFIN_PRODUCAO  # type: ignore[arg-type]
+        assert adn_url("producao") == ADN_PRODUCAO  # type: ignore[arg-type]
+        assert adn_url("homologacao") == ADN_HOMOLOGACAO  # type: ignore[arg-type]
 
     def test_enum_correto_escolhe_producao(self) -> None:
         from app.db.models.enums import AmbienteFiscal

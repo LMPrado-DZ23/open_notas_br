@@ -27,6 +27,7 @@ from lxml import etree
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import servicos_soap
+from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument
@@ -100,7 +101,7 @@ async def emitir(
     certificado,
     transporte: TransporteSOAP,
     url: str,
-    ambiente: AmbienteFiscal = AmbienteFiscal.HOMOLOGACAO,
+    ambiente: AmbienteFiscal,
     serie: int = 1,
     ajustar_nota: Callable[[NotaFiscal], None] | None = None,
     ao_persistir: Callable[[FiscalDocument], None] | None = None,
@@ -122,8 +123,8 @@ async def emitir(
     numero = await numeracao.reservar(sessao, tenant_id, serie=serie, modelo=modelo)
 
     nota: NotaFiscal = montar_nota(pedido, numero=numero, serie=serie, permitir_nfce=eh_nfce)
-    # `tpAmb` do XML: 1=produção, 2=homologação. O enum da API usa palavra; o leiaute usa dígito.
-    nota.ambiente = "1" if ambiente == AmbienteFiscal.PRODUCAO else "2"
+    # `tpAmb` do XML pela fonte única: o enum da API usa palavra; o leiaute usa dígito.
+    nota.ambiente = tp_amb(ambiente)
     if ajustar_nota is not None:
         ajustar_nota(nota)
     assinada = assinar_nfe(gerar_nfe(nota), certificado)

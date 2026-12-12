@@ -41,7 +41,13 @@ def certificado():
 
 
 def evento(tipo: str, **extra: object) -> etree._Element:
-    base: dict[str, object] = {"tipo": tipo, "chave": CHAVE, "cnpj": CNPJ, "uf": "GO"}
+    base: dict[str, object] = {
+        "tipo": tipo,
+        "chave": CHAVE,
+        "cnpj": CNPJ,
+        "uf": "GO",
+        "ambiente": "2",
+    }
     if tipo in {"112120", "112130", "112140"}:
         base |= {"numero_item": "1", "quantidade": "1.0000", "unidade": "UN"}
     if tipo == "112150":
@@ -158,7 +164,13 @@ class TestRecusas:
 
     def test_112150_sem_data(self) -> None:
         with pytest.raises(ErroEventoRTC, match="previsão de entrega"):
-            montar_evento(tipo="112150", chave=CHAVE, cnpj=CNPJ, uf="GO")
+            montar_evento(
+                tipo="112150",
+                chave=CHAVE,
+                cnpj=CNPJ,
+                uf="GO",
+                ambiente="2",
+            )
 
     def test_sem_numero_item(self) -> None:
         with pytest.raises(ErroEventoRTC, match="nItem"):
@@ -169,12 +181,19 @@ class TestRecusas:
                 uf="GO",
                 quantidade="1",
                 unidade="UN",
+                ambiente="2",
             )
 
     def test_sem_quantidade(self) -> None:
         with pytest.raises(ErroEventoRTC, match="qtde"):
             montar_evento(
-                tipo="112120", chave=CHAVE, cnpj=CNPJ, uf="GO", numero_item="1", unidade="UN"
+                tipo="112120",
+                chave=CHAVE,
+                cnpj=CNPJ,
+                uf="GO",
+                numero_item="1",
+                unidade="UN",
+                ambiente="2",
             )
 
     def test_quantidade_zero(self) -> None:
@@ -187,6 +206,7 @@ class TestRecusas:
                 numero_item="1",
                 quantidade="0",
                 unidade="UN",
+                ambiente="2",
             )
 
     def test_quantidade_nao_numerica(self) -> None:
@@ -199,6 +219,7 @@ class TestRecusas:
                 numero_item="1",
                 quantidade="abc",
                 unidade="UN",
+                ambiente="2",
             )
 
     def test_sem_unidade(self) -> None:
@@ -210,6 +231,7 @@ class TestRecusas:
                 uf="GO",
                 numero_item="1",
                 quantidade="1",
+                ambiente="2",
             )
 
     def test_valor_nao_numerico(self) -> None:

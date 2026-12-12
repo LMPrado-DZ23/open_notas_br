@@ -106,6 +106,7 @@ def test_total_da_nfe_e_a_soma_dos_itens() -> None:
         emitente=EMITENTE,
         destinatario=DESTINATARIO,
         itens=[_item(f"SKU-{i}", valor) for i, valor in enumerate(valores, start=1)],
+        ambiente="2",
     )
     xml = etree.fromstring(gerar_nfe(nota))
     ns = "{http://www.portalfiscal.inf.br/nfe}"
@@ -150,6 +151,7 @@ def test_algoritmos_de_assinatura_sao_fixos_por_documento() -> None:
         emitente=EMITENTE,
         destinatario=DESTINATARIO,
         itens=[_item("SKU-1", Decimal("100.00"))],
+        ambiente="2",
     )
     nfe_assinada = etree.fromstring(assinar_nfe(gerar_nfe(nota), certificado))
     nfe_metodo = nfe_assinada.find(f".//{{{NS_DSIG}}}SignatureMethod")

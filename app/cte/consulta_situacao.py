@@ -50,7 +50,7 @@ class SituacaoCTe:
         )
 
 
-def montar_cons_sit_cte(*, chave: str, ambiente: str = "2") -> bytes:
+def montar_cons_sit_cte(*, chave: str, ambiente: str) -> bytes:
     """Monta o `consSitCTe` para uma chave de 44 dígitos."""
     if len(chave) != 44 or not chave.isdigit():
         raise ValueError(f"chave do CT-e precisa ter 44 dígitos: {chave!r}")
@@ -65,7 +65,7 @@ def montar_cons_sit_cte(*, chave: str, ambiente: str = "2") -> bytes:
 
 
 async def consultar_situacao(
-    sefaz: ClienteSefaz, *, url: str, chave: str, ambiente: str = "2"
+    sefaz: ClienteSefaz, *, url: str, chave: str, ambiente: str
 ) -> RespostaSefaz:
     """Consulta uma chave. `url` vem do catálogo, nunca de literal aqui."""
     return await sefaz.chamar(

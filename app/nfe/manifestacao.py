@@ -86,7 +86,7 @@ def montar_evento(
     cnpj: str,
     tipo: str,
     sequencia: int = 1,
-    ambiente: str = "2",
+    ambiente: str,
     justificativa: str | None = None,
     c_orgao: str | None = None,
     dh_evento: str | None = None,

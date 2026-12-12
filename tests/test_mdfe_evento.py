@@ -176,7 +176,12 @@ class TestIdentificador:
     @pytest.mark.parametrize("n_seq", [1, 99, 100, 999])
     def test_as_duas_larguras_passam_no_schema(self, certificado, n_seq: int) -> None:
         bruto = montar_inclusao_condutor(
-            chave=CHAVE, cnpj=CNPJ, nome="JOAO DA SILVA", cpf="12345678909", n_seq=n_seq
+            chave=CHAVE,
+            cnpj=CNPJ,
+            nome="JOAO DA SILVA",
+            cpf="12345678909",
+            n_seq=n_seq,
+            ambiente="2",
         )
         assinado = assinar(bruto, certificado)
         assert texto(assinado, "nSeqEvento") == str(n_seq)
@@ -185,7 +190,11 @@ class TestIdentificador:
 class TestCancelamento:
     def test_monta_na_ordem_do_xsd(self) -> None:
         xml = montar_cancelamento(
-            chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa=JUSTIFICATIVA
+            chave=CHAVE,
+            cnpj=CNPJ,
+            protocolo=PROTOCOLO,
+            justificativa=JUSTIFICATIVA,
+            ambiente="2",
         )
         dados = detalhe(xml)
         assert etree.QName(dados).localname == "evCancMDFe"
@@ -203,7 +212,11 @@ class TestCancelamento:
     def test_assinado_passa_no_xsd_do_evento(self, certificado) -> None:
         assinado = assinar(
             montar_cancelamento(
-                chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa=JUSTIFICATIVA
+                chave=CHAVE,
+                cnpj=CNPJ,
+                protocolo=PROTOCOLO,
+                justificativa=JUSTIFICATIVA,
+                ambiente="2",
             ),
             certificado,
         )
@@ -213,7 +226,11 @@ class TestCancelamento:
 
     def test_data_do_evento_tem_fuso(self) -> None:
         xml = montar_cancelamento(
-            chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa=JUSTIFICATIVA
+            chave=CHAVE,
+            cnpj=CNPJ,
+            protocolo=PROTOCOLO,
+            justificativa=JUSTIFICATIVA,
+            ambiente="2",
         )
         assert (texto(xml, "dhEvento") or "").endswith("-03:00")
 
@@ -224,6 +241,7 @@ class TestCancelamento:
             protocolo=PROTOCOLO,
             justificativa=JUSTIFICATIVA,
             dh_evento="2026-12-03T10:00:00-03:00",
+            ambiente="2",
         )
         assert texto(xml, "dhEvento") == "2026-12-03T10:00:00-03:00"
 
@@ -233,6 +251,7 @@ class TestCancelamento:
             cnpj=CNPJ,
             protocolo=PROTOCOLO,
             justificativa="  erro   de digitacao  no valor ",
+            ambiente="2",
         )
         assert texto(xml, "xJust") == "erro de digitacao no valor"
 
@@ -240,27 +259,43 @@ class TestCancelamento:
     def test_justificativa_fora_da_faixa(self, justificativa: str) -> None:
         with pytest.raises(ErroEventoMDFe, match="justificativa"):
             montar_cancelamento(
-                chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa=justificativa
+                chave=CHAVE,
+                cnpj=CNPJ,
+                protocolo=PROTOCOLO,
+                justificativa=justificativa,
+                ambiente="2",
             )
 
     @pytest.mark.parametrize("protocolo", ["  ", "123", "13526000000007A"])
     def test_protocolo_fora_do_formato(self, protocolo: str) -> None:
         with pytest.raises(ErroEventoMDFe, match="protocolo"):
             montar_cancelamento(
-                chave=CHAVE, cnpj=CNPJ, protocolo=protocolo, justificativa=JUSTIFICATIVA
+                chave=CHAVE,
+                cnpj=CNPJ,
+                protocolo=protocolo,
+                justificativa=JUSTIFICATIVA,
+                ambiente="2",
             )
 
     @pytest.mark.parametrize("chave", ["1", "A" * 44, CHAVE + "0"])
     def test_chave_invalida(self, chave: str) -> None:
         with pytest.raises(ErroEventoMDFe, match="chave do MDF-e"):
             montar_cancelamento(
-                chave=chave, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa=JUSTIFICATIVA
+                chave=chave,
+                cnpj=CNPJ,
+                protocolo=PROTOCOLO,
+                justificativa=JUSTIFICATIVA,
+                ambiente="2",
             )
 
     def test_cnpj_invalido(self) -> None:
         with pytest.raises(ErroEventoMDFe, match="CNPJ"):
             montar_cancelamento(
-                chave=CHAVE, cnpj="123", protocolo=PROTOCOLO, justificativa=JUSTIFICATIVA
+                chave=CHAVE,
+                cnpj="123",
+                protocolo=PROTOCOLO,
+                justificativa=JUSTIFICATIVA,
+                ambiente="2",
             )
 
     def test_ambiente_invalido(self) -> None:
@@ -282,6 +317,7 @@ class TestCancelamento:
                 protocolo=PROTOCOLO,
                 justificativa=JUSTIFICATIVA,
                 n_seq=n_seq,
+                ambiente="2",
             )
 
 
@@ -294,6 +330,7 @@ class TestEncerramento:
             "data": date(2026, 12, 3),
             "c_uf": "52",
             "c_mun": "5208707",
+            "ambiente": "2",
         }
         dados.update(extra)
         return montar_encerramento(**dados)
@@ -344,7 +381,12 @@ class TestEncerramento:
 class TestInclusaoDeCondutor:
     def test_monta_na_ordem_do_xsd(self) -> None:
         xml = montar_inclusao_condutor(
-            chave=CHAVE, cnpj=CNPJ, nome="  JOAO   DA SILVA ", cpf="12345678909", n_seq=2
+            chave=CHAVE,
+            cnpj=CNPJ,
+            nome="  JOAO   DA SILVA ",
+            cpf="12345678909",
+            n_seq=2,
+            ambiente="2",
         )
         dados = detalhe(xml)
         assert etree.QName(dados).localname == "evIncCondutorMDFe"
@@ -359,7 +401,11 @@ class TestInclusaoDeCondutor:
     def test_assinado_passa_nos_dois_schemas(self, certificado) -> None:
         assinado = assinar(
             montar_inclusao_condutor(
-                chave=CHAVE, cnpj=CNPJ, nome="JOAO DA SILVA", cpf="12345678909"
+                chave=CHAVE,
+                cnpj=CNPJ,
+                nome="JOAO DA SILVA",
+                cpf="12345678909",
+                ambiente="2",
             ),
             certificado,
         )
@@ -369,12 +415,24 @@ class TestInclusaoDeCondutor:
     @pytest.mark.parametrize("nome", ["J", "x" * 61])
     def test_nome_fora_da_faixa(self, nome: str) -> None:
         with pytest.raises(ErroEventoMDFe, match="nome do condutor"):
-            montar_inclusao_condutor(chave=CHAVE, cnpj=CNPJ, nome=nome, cpf="12345678909")
+            montar_inclusao_condutor(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                nome=nome,
+                cpf="12345678909",
+                ambiente="2",
+            )
 
     @pytest.mark.parametrize("cpf", ["123", "1234567890A", "123456789091"])
     def test_cpf_fora_do_formato(self, cpf: str) -> None:
         with pytest.raises(ErroEventoMDFe, match="CPF do condutor"):
-            montar_inclusao_condutor(chave=CHAVE, cnpj=CNPJ, nome="JOAO DA SILVA", cpf=cpf)
+            montar_inclusao_condutor(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                nome="JOAO DA SILVA",
+                cpf=cpf,
+                ambiente="2",
+            )
 
 
 class TestInclusaoDeDFe:
@@ -393,6 +451,7 @@ class TestInclusaoDeDFe:
             "c_mun_carrega": "5208707",
             "x_mun_carrega": "GOIANIA",
             "documentos": self.DOCUMENTOS,
+            "ambiente": "2",
         }
         dados.update(extra)
         return montar_inclusao_dfe(**dados)
@@ -483,7 +542,11 @@ class TestMontarPorPedido:
 class TestValidacao:
     def test_sem_assinatura_o_schema_recusa(self) -> None:
         bruto = montar_cancelamento(
-            chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa=JUSTIFICATIVA
+            chave=CHAVE,
+            cnpj=CNPJ,
+            protocolo=PROTOCOLO,
+            justificativa=JUSTIFICATIVA,
+            ambiente="2",
         )
         with pytest.raises(ErroEventoMDFe, match="evento recusado pelo schema"):
             construtor._validar(bruto)
@@ -502,7 +565,11 @@ class TestValidacao:
 class TestEnvio:
     async def test_recusa_evento_sem_assinatura(self) -> None:
         bruto = montar_cancelamento(
-            chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa=JUSTIFICATIVA
+            chave=CHAVE,
+            cnpj=CNPJ,
+            protocolo=PROTOCOLO,
+            justificativa=JUSTIFICATIVA,
+            ambiente="2",
         )
         with pytest.raises(ErroEventoMDFe, match="assinado"):
             await enviar_evento(None, url="https://exemplo.invalid", evento_assinado=bruto)  # type: ignore[arg-type]
@@ -523,7 +590,11 @@ class TestEnvio:
 
         assinado = assinar(
             montar_cancelamento(
-                chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa=JUSTIFICATIVA
+                chave=CHAVE,
+                cnpj=CNPJ,
+                protocolo=PROTOCOLO,
+                justificativa=JUSTIFICATIVA,
+                ambiente="2",
             ),
             certificado,
         )
@@ -633,6 +704,7 @@ class TestDetalheCanonico:
                 nome="JOAO DA SILVA",
                 cpf="12345678909",
                 dh_evento="2026-12-03T10:00:00-03:00",
+                ambiente="2",
             ),
             certificado,
         )
@@ -642,16 +714,25 @@ class TestDetalheCanonico:
             nome="JOAO DA SILVA",
             cpf="12345678909",
             dh_evento="2026-12-03T10:05:00-03:00",
+            ambiente="2",
         )
         assert primeiro != segundo
         assert construtor.detalhe_canonico(primeiro) == construtor.detalhe_canonico(segundo)
 
     def test_pedido_diferente_tem_detalhe_diferente(self) -> None:
         um = montar_inclusao_condutor(
-            chave=CHAVE, cnpj=CNPJ, nome="JOAO DA SILVA", cpf="12345678909"
+            chave=CHAVE,
+            cnpj=CNPJ,
+            nome="JOAO DA SILVA",
+            cpf="12345678909",
+            ambiente="2",
         )
         outro = montar_inclusao_condutor(
-            chave=CHAVE, cnpj=CNPJ, nome="MARIA DE SOUZA", cpf="98765432100"
+            chave=CHAVE,
+            cnpj=CNPJ,
+            nome="MARIA DE SOUZA",
+            cpf="98765432100",
+            ambiente="2",
         )
         assert construtor.detalhe_canonico(um) != construtor.detalhe_canonico(outro)
 
@@ -660,7 +741,11 @@ class TestProcEvento:
     def test_proc_passa_no_schema_oficial(self, certificado) -> None:
         assinado = assinar(
             montar_cancelamento(
-                chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa=JUSTIFICATIVA
+                chave=CHAVE,
+                cnpj=CNPJ,
+                protocolo=PROTOCOLO,
+                justificativa=JUSTIFICATIVA,
+                ambiente="2",
             ),
             certificado,
         )
@@ -675,7 +760,11 @@ class TestProcEvento:
     def test_proc_extrai_o_retorno_de_dentro_do_envelope(self, certificado) -> None:
         assinado = assinar(
             montar_cancelamento(
-                chave=CHAVE, cnpj=CNPJ, protocolo=PROTOCOLO, justificativa=JUSTIFICATIVA
+                chave=CHAVE,
+                cnpj=CNPJ,
+                protocolo=PROTOCOLO,
+                justificativa=JUSTIFICATIVA,
+                ambiente="2",
             ),
             certificado,
         )

@@ -337,7 +337,11 @@ class TestCatalogoRamos:
         )
         await sessao_db.commit()
 
-        cobertura = await medir_cobertura(sessao_db, modelo="55")
+        cobertura = await medir_cobertura(
+            sessao_db,
+            modelo="55",
+            ambiente="2",
+        )
         assert "MT" not in cobertura.ufs_com_autorizacao
         assert len(cobertura.ufs_sem_autorizacao) == 27
 

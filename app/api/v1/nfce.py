@@ -11,21 +11,27 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_consulta import (
+    AMBIENTE_CONSULTA,
     ReconciliacaoOut,
     SituacaoOut,
+    TpAmbConsulta,
     _protegido,
     _url_consulta,
     _validar_chave,
     _validar_resposta,
+    ambiente_da_consulta,
+    ambiente_gravado,
 )
 from app.api.v1.nfe_emissao import (
     NfeEmitidaOut,
+    _ambiente_do_pedido,
     _exigir_escopo_de_transmissao,
     obter_cota,
     obter_transporte,
 )
 from app.certificates import service as certificados
 from app.core import auditoria, servicos_soap
+from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
@@ -206,7 +212,7 @@ async def _url_do_autorizador_nfce(db: AsyncSession, *, uf: str, ambiente: Ambie
         select(WebserviceSefaz.url).where(
             WebserviceSefaz.modelo == MODELO_NFCE,
             WebserviceSefaz.uf == uf.upper(),
-            WebserviceSefaz.ambiente == ("1" if ambiente == AmbienteFiscal.PRODUCAO else "2"),
+            WebserviceSefaz.ambiente == tp_amb(ambiente),
             WebserviceSefaz.servico == ServicoSefaz.NFE_AUTORIZACAO,
         )
     )
@@ -305,7 +311,7 @@ async def emitir_nfce(
             detalhe="nenhum certificado A1 ativo: a NFC-e precisa ser assinada pelo emitente",
         )
 
-    ambiente = AmbienteFiscal.PRODUCAO if pedido.ambiente == "1" else AmbienteFiscal.HOMOLOGACAO
+    ambiente = _ambiente_do_pedido(pedido.ambiente)
     url = await _url_do_autorizador_nfce(db, uf=pedido.emitente.uf, ambiente=ambiente)
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
 
@@ -453,6 +459,8 @@ async def gerar_nfce_assinada(
     db: AsyncSession = Depends(get_session),
 ) -> NfeGeradaOut:
     """Devolve o XML NFC-e assinado; não há chamada a autorizador."""
+    # Antes de reservar número: ambiente fora do leiaute é 422, sem queimar a sequência.
+    ambiente = _ambiente_do_pedido(pedido.ambiente)
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(
@@ -465,9 +473,7 @@ async def gerar_nfce_assinada(
     documento = FiscalDocument(
         tenant_id=tenant.id,
         tipo_documento=TipoDocumento.NFCE,
-        ambiente=(
-            AmbienteFiscal.PRODUCAO if pedido.ambiente == "1" else AmbienteFiscal.HOMOLOGACAO
-        ),
+        ambiente=ambiente,
         chave=chave,
         numero=str(numero),
         serie=str(pedido.serie),
@@ -788,10 +794,21 @@ async def situacao_nfce(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
+    ambiente: TpAmbConsulta | None = AMBIENTE_CONSULTA,
 ) -> SituacaoOut:
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
-    url = await _url_consulta(db, uf=uf, ambiente=AmbienteFiscal.HOMOLOGACAO, modelo=MODELO_NFCE)
-    pedido = montar_consSitNFe(chave=chave, ambiente="2")
+    efetivo = ambiente_da_consulta(
+        tenant,
+        gravado=await ambiente_gravado(
+            db,
+            FiscalDocument.tenant_id == tenant.id,
+            FiscalDocument.chave == chave,
+            FiscalDocument.tipo_documento == TipoDocumento.NFCE,
+        ),
+        pedido=ambiente,
+    )
+    url = await _url_consulta(db, uf=uf, ambiente=efetivo, modelo=MODELO_NFCE)
+    pedido = montar_consSitNFe(chave=chave, ambiente=tp_amb(efetivo))
     validar_pedido(pedido)
     bruto = await _protegido(
         uf_circuito=uf,
@@ -826,15 +843,19 @@ async def reconciliar_nfce(
 ) -> ReconciliacaoOut:
     _exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
-    url = await _url_consulta(db, uf=uf, ambiente=AmbienteFiscal.HOMOLOGACAO, modelo=MODELO_NFCE)
     try:
+        # O ambiente é o do documento gravado: NFC-e de produção consulta produção.
+        ambiente = await reconciliacao.ambiente_do_documento(
+            db, tenant_id=tenant.id, chave=chave, modelo_esperado=MODELO_NFCE
+        )
+        url = await _url_consulta(db, uf=uf, ambiente=ambiente, modelo=MODELO_NFCE)
         resultado = await reconciliacao.reconciliar(
             db,
             tenant_id=tenant.id,
             chave=chave,
             transporte=transporte,
             url=url,
-            ambiente="2",
+            ambiente=tp_amb(ambiente),
             modelo_esperado=MODELO_NFCE,
         )
     except reconciliacao.DocumentoNaoEncontrado as exc:

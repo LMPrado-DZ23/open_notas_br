@@ -29,7 +29,7 @@ SERVICO = servicos_soap.MDFE_STATUS
 VERSAO = "3.00"
 
 
-def montar_cons_stat_serv_mdfe(*, ambiente: str = "2") -> bytes:
+def montar_cons_stat_serv_mdfe(*, ambiente: str) -> bytes:
     """Monta o `consStatServMDFe`.
 
     Sem `cUF`: o serviço de MDF-e é por autorizador, e o XSD não pede UF — diferente do CT-e.
@@ -43,7 +43,7 @@ def montar_cons_stat_serv_mdfe(*, ambiente: str = "2") -> bytes:
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
 
 
-async def consultar_status(sefaz: ClienteSefaz, *, url: str, ambiente: str = "2") -> RespostaSefaz:
+async def consultar_status(sefaz: ClienteSefaz, *, url: str, ambiente: str) -> RespostaSefaz:
     """Consulta o status do serviço de MDF-e. `url` vem do catálogo, nunca de literal aqui."""
     return await sefaz.chamar(
         url=url,

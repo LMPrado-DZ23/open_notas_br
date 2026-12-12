@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, Field
@@ -25,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
 from app.core import auditoria, servicos_soap
+from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import (
@@ -114,12 +116,21 @@ def _exigir_escopo_de_transmissao(tenant: Tenant) -> None:
         )
 
 
+def _ambiente_do_pedido(codigo: str) -> AmbienteFiscal:
+    """`ambiente` do pedido (`tpAmb` "1"/"2") → ambiente fiscal. Outro valor é 422 antes de reservar número ou
+    escolher endpoint — nunca homologação por omissão."""
+    try:
+        return ambiente_fiscal(codigo)
+    except ValueError as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+
+
 async def _url_do_autorizador(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) -> str:
     """Endpoint da tabela oficial. Sem linha, a transmissão não existe para essa UF/ambiente."""
     consulta = select(WebserviceSefaz.url).where(
         WebserviceSefaz.modelo == MODELO_NFE,
         WebserviceSefaz.uf == uf.upper(),
-        WebserviceSefaz.ambiente == ("1" if ambiente == AmbienteFiscal.PRODUCAO else "2"),
+        WebserviceSefaz.ambiente == tp_amb(ambiente),
         WebserviceSefaz.servico == ServicoSefaz.NFE_AUTORIZACAO,
     )
     url = (await db.execute(consulta)).scalar_one_or_none()
@@ -217,7 +228,7 @@ async def emitir_nfe(
             detalhe="nenhum certificado A1 ativo: a NF-e precisa ser assinada pelo emitente",
         )
 
-    ambiente = AmbienteFiscal.PRODUCAO if pedido.ambiente == "1" else AmbienteFiscal.HOMOLOGACAO
+    ambiente = _ambiente_do_pedido(pedido.ambiente)
     url = await _url_do_autorizador(db, uf=pedido.emitente.uf, ambiente=ambiente)
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
 
@@ -386,7 +397,7 @@ async def status_nfe(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
-    ambiente: str = "2",
+    ambiente: Literal["1", "2"] = "2",
 ) -> NfeStatusOut:
     from app.nfe.lote import montar_consStatServ
 
@@ -433,7 +444,7 @@ async def status_nfe(
 
     return NfeStatusOut(
         uf=uf.upper(),
-        ambiente=("producao" if ambiente == "1" else "homologacao"),
+        ambiente=ambiente_fiscal(ambiente).value,
         cstat=resposta.cstat or "",
         motivo=next(
             (

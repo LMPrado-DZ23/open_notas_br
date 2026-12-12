@@ -20,7 +20,7 @@ from app.assessment.providers import (
     obter_provedor,
 )
 from app.core.config import Settings, get_settings
-from app.db.models.enums import StatusFatura
+from app.db.models.enums import AmbienteFiscal, StatusFatura
 from sqlalchemy import select
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
@@ -182,7 +182,12 @@ class TestConsolidacao:
         await sessao_db.commit()
 
         with pytest.raises(ApuracaoComGuia):
-            await service.consolidar(sessao_db, uuid.UUID(tenant["id"]), COMPETENCIA)
+            await service.consolidar(
+                sessao_db,
+                uuid.UUID(tenant["id"]),
+                COMPETENCIA,
+                ambiente=AmbienteFiscal.HOMOLOGACAO,
+            )
         await sessao_db.rollback()
 
     async def test_rota_traduz_apuracao_com_guia_em_409(self, cliente, tenant, monkeypatch) -> None:

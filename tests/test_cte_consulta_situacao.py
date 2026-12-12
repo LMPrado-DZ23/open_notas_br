@@ -15,21 +15,33 @@ CHAVE = "52" + "9" * 42
 
 class TestMontagem:
     def test_valida_contra_o_xsd_oficial(self) -> None:
-        xml = montar_cons_sit_cte(chave=CHAVE)
+        xml = montar_cons_sit_cte(
+            chave=CHAVE,
+            ambiente="2",
+        )
         assert etree.XMLSchema(etree.parse(SCHEMA)).validate(etree.fromstring(xml))
 
     def test_traz_a_chave_e_xserv(self) -> None:
-        xml = montar_cons_sit_cte(chave=CHAVE)
+        xml = montar_cons_sit_cte(
+            chave=CHAVE,
+            ambiente="2",
+        )
         assert CHAVE.encode() in xml
         assert b"<xServ>CONSULTAR</xServ>" in xml
 
     def test_nao_tem_cuf(self) -> None:
         # Consulta difere do status: aqui não entra cUF.
-        assert b"<cUF>" not in montar_cons_sit_cte(chave=CHAVE)
+        assert b"<cUF>" not in montar_cons_sit_cte(
+            chave=CHAVE,
+            ambiente="2",
+        )
 
     def test_chave_curta_recusa(self) -> None:
         with pytest.raises(ValueError, match="44 dígitos"):
-            montar_cons_sit_cte(chave="123")
+            montar_cons_sit_cte(
+                chave="123",
+                ambiente="2",
+            )
 
     def test_ambiente_invalido_recusa(self) -> None:
         with pytest.raises(ValueError, match="ambiente"):

@@ -492,6 +492,7 @@ class TestGuardasDeAmbiente:
                 chave=CHAVE,
                 tipo_evento=TIPO_CANCELAMENTO,
                 justificativa=None,
+                ambiente=None,
             )
 
     async def test_servico_recusa_cce_sem_correcoes(self) -> None:
@@ -506,6 +507,7 @@ class TestGuardasDeAmbiente:
                 transporte=None,  # type: ignore[arg-type]
                 chave=CHAVE,
                 tipo_evento=TIPO_CARTA_CORRECAO,
+                ambiente=None,
             )
 
 

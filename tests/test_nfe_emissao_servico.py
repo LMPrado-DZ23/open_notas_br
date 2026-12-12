@@ -17,7 +17,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from app.db.models.enums import TipoDocumento
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.nfe import numeracao
@@ -157,7 +157,7 @@ async def _emitir(sessao, tenant_id, certificado, transporte, **kwargs):
         certificado=certificado,
         transporte=transporte,
         url=URL,
-        **kwargs,
+        **{"ambiente": AmbienteFiscal.HOMOLOGACAO, **kwargs},
     )
 
 

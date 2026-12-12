@@ -27,12 +27,15 @@ from app.nfe.transporte import TransporteSOAP
 router = APIRouter(prefix="/transportes", tags=["transporte"])
 
 
-def _ambiente() -> str:
-    """Campo comum: ambiente do evento. Produção exige autorização escrita do dono (A6)."""
+def _ambiente() -> str | None:
+    """Campo comum: o evento vai ao ambiente do CT-e gravado. Se vier, só confirma — divergente é 422."""
     return Field(
-        default="homologacao",
+        default=None,
         pattern="^(homologacao|producao)$",
-        description="produção exige autorização escrita do dono (A6)",
+        description=(
+            "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. "
+            "Produção exige autorização escrita do dono (A6)"
+        ),
     )
 
 
@@ -42,7 +45,7 @@ class CancelamentoIn(BaseModel):
         max_length=construtor.JUSTIFICATIVA_MAX,
         description="motivo do cancelamento, de 15 a 255 caracteres",
     )
-    ambiente: str = _ambiente()
+    ambiente: str | None = _ambiente()
 
 
 class CorrecaoIn(BaseModel):
@@ -54,7 +57,7 @@ class CorrecaoIn(BaseModel):
 
 class CartaCorrecaoIn(BaseModel):
     correcoes: list[CorrecaoIn] = Field(min_length=1, max_length=20)
-    ambiente: str = _ambiente()
+    ambiente: str | None = _ambiente()
 
 
 class EventoOut(BaseModel):

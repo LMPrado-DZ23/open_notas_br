@@ -25,6 +25,7 @@ PARAMS = dict(
     numero_inicial="10",
     numero_final="12",
     justificativa="Falha de numeracao na faixa reservada para testes",
+    tp_amb="2",
 )
 
 

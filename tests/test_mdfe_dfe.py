@@ -85,7 +85,11 @@ class TestLeiaute:
         assert raiz.find(f"{{{NS_MDFE}}}cUFAutor") is None
 
     def test_cons_nsu_valido_no_xsd(self) -> None:
-        xml = dfe.montar_cons_nsu(cnpj=CNPJ, nsu="42")
+        xml = dfe.montar_cons_nsu(
+            cnpj=CNPJ,
+            nsu="42",
+            ambiente="2",
+        )
         assert etree.fromstring(xml).findtext(f".//{{{NS_MDFE}}}NSU") == "000000000000042"
         dfe.validar(xml, arquivo=dfe.SCHEMA_PEDIDO)
 
@@ -93,9 +97,9 @@ class TestLeiaute:
         ("kwargs", "mensagem"),
         [
             ({"cnpj": CNPJ, "ult_nsu": "0", "ambiente": "3"}, "ambiente"),
-            ({"cnpj": CNPJ, "ult_nsu": "x"}, "ultNSU"),
-            ({"cnpj": CNPJ, "ult_nsu": "1" * 16}, "ultNSU"),
-            ({"cnpj": "123", "ult_nsu": "0"}, "distDFeInt"),
+            ({"cnpj": CNPJ, "ult_nsu": "x", "ambiente": "2"}, "ultNSU"),
+            ({"cnpj": CNPJ, "ult_nsu": "1" * 16, "ambiente": "2"}, "ultNSU"),
+            ({"cnpj": "123", "ult_nsu": "0", "ambiente": "2"}, "distDFeInt"),
         ],
     )
     def test_pedido_fora_do_leiaute(self, kwargs, mensagem) -> None:

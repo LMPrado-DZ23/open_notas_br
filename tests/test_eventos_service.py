@@ -14,7 +14,7 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
-from app.db.models.enums import StatusFatura
+from app.db.models.enums import AmbienteFiscal, StatusFatura
 from app.db.models.invoice import Invoice
 from app.nfse import eventos as servico
 from app.nfse.adapter import RespostaEvento
@@ -74,7 +74,7 @@ def _documento(ambiente: str = "homologacao") -> SimpleNamespace:
     return SimpleNamespace(
         id=uuid.uuid4(),
         chave="5200258" + "1" * 43,
-        ambiente=SimpleNamespace(value=ambiente),
+        ambiente=AmbienteFiscal(ambiente),
         # Nota do Emissor Nacional: sem a marca da rota municipal ABRASF.
         resposta_bruta=None,
     )

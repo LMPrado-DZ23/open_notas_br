@@ -11,9 +11,9 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `1bc2db9` (1bc2db9282a96428cc5a100b1da2ca9ffd9207a8) |
+| Commit | `d481243` (d4812430a4002ee44aa8544d0fb3c151b110ec74) |
 | Data da medição | 2026-12-11 |
-| Testes coletados | 7152 |
+| Testes coletados | 7199 |
 | Rotas na API | 143 |
 | Tabelas ORM | 39 |
 | Migrations | 38 (head `0038`) |
@@ -67,7 +67,7 @@ script de extração sobre arquivo oficial, com `sha256` da origem gravado no JS
 | **NCM (mercadoria)** | **PASS** — `tests/test_tabelas_fiscais.py` | 15.157 códigos — Siscomex, sha `7cfb1e78…`, Resolução Gecex 926/2026 |
 | **NBS (serviço)** | **PASS** — `tests/test_tabelas_fiscais.py` | 1.208 códigos — Anexo B NBS 2.0 v1.01, sha `1c07fd27…` |
 | **CEST (substituição tributária)** | **PASS** — `tests/test_tabelas_fiscais.py` | 1.004 distintos / 1.207 linhas — Convênio ICMS 142/2018, sha `ae6540b1…`, revogado marcado |
-| **cClassTrib (IBS/CBS)** | **PASS** — `tests/test_classificacoes.py` | 202 linhas / 187 códigos, vigências 2026 e 2027 — calculadora RTC 1.7.3 (B0001 + migrações até V0074, commit `0d4b073`) |
+| **cClassTrib (IBS/CBS)** | **PASS** — `tests/test_tax_rtc.py` | 168 linhas / 155 códigos, vigências 2026 e 2027 — calculadora RTC da Receita |
 | **Municípios (IBGE)** | **PASS** — `tests/test_ufs_e_municipios.py` | 5.571 municípios, 27 UFs — seed do IBGE |
 
 **Limite honesto do CEST:** não existe tabela CEST em formato de máquina publicada pelo governo —

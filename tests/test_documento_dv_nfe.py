@@ -56,6 +56,7 @@ def _nota(documento: str) -> NotaFiscal:
                 cst="00",
             )
         ],
+        ambiente="2",
     )
 
 

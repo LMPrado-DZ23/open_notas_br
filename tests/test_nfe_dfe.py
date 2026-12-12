@@ -64,53 +64,102 @@ def retorno(
 
 class TestPedido:
     def test_dist_nsu_passa_no_schema(self) -> None:
-        xml = montar_dist_nsu(cnpj=CNPJ, ult_nsu="10", uf="GO")
+        xml = montar_dist_nsu(
+            cnpj=CNPJ,
+            ult_nsu="10",
+            uf="GO",
+            ambiente="2",
+        )
         raiz = etree.fromstring(xml)
         assert raiz.find(f"{{{NS}}}distNSU/{{{NS}}}ultNSU").text == "000000000000010"  # type: ignore[union-attr]
 
     def test_nsu_vira_15_digitos(self) -> None:
         """`pattern="[0-9]{15}"`: '0' cru é recusado pelo XSD, então o builder completa com zeros."""
-        assert b"000000000000000" in montar_dist_nsu(cnpj=CNPJ)
+        assert b"000000000000000" in montar_dist_nsu(
+            cnpj=CNPJ,
+            ambiente="2",
+        )
 
     def test_nsu_grande_demais(self) -> None:
         with pytest.raises(ErroValidacaoNFe, match="15 dígitos"):
-            montar_dist_nsu(cnpj=CNPJ, ult_nsu="1" * 16)
+            montar_dist_nsu(
+                cnpj=CNPJ,
+                ult_nsu="1" * 16,
+                ambiente="2",
+            )
 
     def test_nsu_nao_numerico(self) -> None:
         with pytest.raises(ErroValidacaoNFe, match="15 dígitos"):
-            montar_cons_nsu(cnpj=CNPJ, nsu="abc")
+            montar_cons_nsu(
+                cnpj=CNPJ,
+                nsu="abc",
+                ambiente="2",
+            )
 
     def test_cufautor_e_codigo_ibge(self) -> None:
-        raiz = etree.fromstring(montar_dist_nsu(cnpj=CNPJ, uf="GO"))
+        raiz = etree.fromstring(
+            montar_dist_nsu(
+                cnpj=CNPJ,
+                uf="GO",
+                ambiente="2",
+            )
+        )
         assert raiz.find(f"{{{NS}}}cUFAutor").text == "52"  # type: ignore[union-attr]
 
     def test_sem_uf_omite_cufautor(self) -> None:
-        raiz = etree.fromstring(montar_dist_nsu(cnpj=CNPJ))
+        raiz = etree.fromstring(
+            montar_dist_nsu(
+                cnpj=CNPJ,
+                ambiente="2",
+            )
+        )
         assert raiz.find(f"{{{NS}}}cUFAutor") is None
 
     def test_cnpj_invalido(self) -> None:
         with pytest.raises(ErroValidacaoNFe, match="CNPJ"):
-            montar_dist_nsu(cnpj="123")
+            montar_dist_nsu(
+                cnpj="123",
+                ambiente="2",
+            )
 
     def test_ambiente_invalido(self) -> None:
         with pytest.raises(ErroValidacaoNFe, match="ambiente"):
             montar_dist_nsu(cnpj=CNPJ, ambiente="3")
 
     def test_cons_nsu(self) -> None:
-        raiz = etree.fromstring(montar_cons_nsu(cnpj=CNPJ, nsu="42"))
+        raiz = etree.fromstring(
+            montar_cons_nsu(
+                cnpj=CNPJ,
+                nsu="42",
+                ambiente="2",
+            )
+        )
         assert raiz.find(f"{{{NS}}}consNSU/{{{NS}}}NSU").text == "000000000000042"  # type: ignore[union-attr]
 
     def test_cons_chave(self) -> None:
-        raiz = etree.fromstring(montar_cons_chave(cnpj=CNPJ, chave=CHAVE))
+        raiz = etree.fromstring(
+            montar_cons_chave(
+                cnpj=CNPJ,
+                chave=CHAVE,
+                ambiente="2",
+            )
+        )
         assert raiz.find(f"{{{NS}}}consChNFe/{{{NS}}}chNFe").text == CHAVE  # type: ignore[union-attr]
 
     def test_chave_invalida(self) -> None:
         with pytest.raises(ErroValidacaoNFe, match="44 dígitos"):
-            montar_cons_chave(cnpj=CNPJ, chave="1")
+            montar_cons_chave(
+                cnpj=CNPJ,
+                chave="1",
+                ambiente="2",
+            )
 
     def test_pedido_nao_tem_assinatura(self) -> None:
         """O schema oficial não tem `ds:Signature`: a autenticação é o certificado no mTLS."""
-        assert b"Signature" not in montar_dist_nsu(cnpj=CNPJ)
+        assert b"Signature" not in montar_dist_nsu(
+            cnpj=CNPJ,
+            ambiente="2",
+        )
 
 
 class TestValidacaoDoPedido:

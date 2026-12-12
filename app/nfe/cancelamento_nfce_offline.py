@@ -12,7 +12,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models.enums import AmbienteFiscal, StatusCancelamentoNfce, TipoDocumento
+from app.core.ambiente import tp_amb
+from app.db.models.enums import StatusCancelamentoNfce, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.nfe.assinatura import ErroAssinatura
@@ -258,14 +259,13 @@ async def preparar_evento(
     cnpj = _cnpj_do_xml_assinado(documento.xml_assinado, chave)
     if not certificado.cnpj or certificado.cnpj != cnpj:
         raise CertificadoEmitenteDivergente("certificado ativo não corresponde ao emitente")
-    tp_amb = "1" if documento.ambiente == AmbienteFiscal.PRODUCAO else "2"
     try:
         evento = cancelamento(
             chave=chave,
             cnpj=cnpj,
             protocolo=documento.protocolo,
             justificativa=linha.justificativa,
-            tp_amb=tp_amb,
+            tp_amb=tp_amb(documento.ambiente),
             # Artefato local: não registra nem consome sequência no autorizador.
             sequencia=1,
         )

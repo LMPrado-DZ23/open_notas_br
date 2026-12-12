@@ -4685,6 +4685,28 @@
             }
           },
           {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "1",
+                    "2"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422",
+              "title": "Ambiente"
+            },
+            "description": "tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422"
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -4821,6 +4843,28 @@
               "type": "string",
               "title": "Uf"
             }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "1",
+                    "2"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422",
+              "title": "Ambiente"
+            },
+            "description": "tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422"
           },
           {
             "name": "X-API-Key",
@@ -6331,6 +6375,28 @@
             }
           },
           {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "1",
+                    "2"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422",
+              "title": "Ambiente"
+            },
+            "description": "tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422"
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -6472,6 +6538,10 @@
             "in": "query",
             "required": false,
             "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
               "type": "string",
               "default": "2",
               "title": "Ambiente"
@@ -25390,11 +25460,17 @@
             "description": "motivo do cancelamento, de 15 a 255 caracteres"
           },
           "ambiente": {
-            "type": "string",
-            "pattern": "^(homologacao|producao)$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(homologacao|producao)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Ambiente",
-            "description": "produção exige autorização escrita do dono (A6)",
-            "default": "homologacao"
+            "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
         "type": "object",
@@ -25415,11 +25491,17 @@
             "title": "Correcoes"
           },
           "ambiente": {
-            "type": "string",
-            "pattern": "^(homologacao|producao)$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(homologacao|producao)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Ambiente",
-            "description": "produção exige autorização escrita do dono (A6)",
-            "default": "homologacao"
+            "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
         "type": "object",

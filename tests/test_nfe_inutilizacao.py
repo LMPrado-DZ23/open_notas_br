@@ -43,6 +43,7 @@ def _pedido(**extra: object) -> Inutilizacao:
         "numero_inicial": "10",
         "numero_final": "12",
         "justificativa": "Falha de energia durante a emissao",
+        "tp_amb": "2",
     }
     base.update(extra)
     return montar_inutilizacao(**base)  # type: ignore[arg-type]
