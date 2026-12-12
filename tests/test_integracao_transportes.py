@@ -266,6 +266,73 @@ class TestGeracaoCampoACampo:
         assert (_t(inf, "ide/dhEmi", ns) or "").startswith("2026-11-26T12:00:00")
 
 
+_TIPOS_SERVICO_OS: dict[str, dict[str, Any]] = {
+    # Transporte de pessoas: o pedido-base de tests/cteos_comum.py (modal rodoOS com TAF e fretamento).
+    "6": {},
+    # Transporte de valores: sem modal (regra 829), sem percurso, com tomador (regra 757).
+    "7": {
+        "tipo_servico": "7",
+        "modal": None,
+        "inicio": None,
+        "fim": None,
+        "tributos_federais": None,
+        "cfop": "5357",
+        "natureza_operacao": "TRANSPORTE DE VALORES",
+    },
+    # Excesso de bagagem: modal obrigatório (798), BP-e referenciado obrigatório, tomador opcional.
+    "8": {
+        "tipo_servico": "8",
+        "tomador": None,
+        "inicio": None,
+        "fim": None,
+        "tributos_federais": None,
+        "modal": {"nro_reg_estadual": "1" * 25},
+        "documentos_referenciados": [{"chave_bpe": "5" * 44}],
+    },
+}
+
+
+@pytest.mark.parametrize("tp_serv", sorted(_TIPOS_SERVICO_OS))
+async def test_cteos_por_tipo_de_servico_sai_da_rota_no_leiaute_com_qrcode(
+    cliente, tenants, tp_serv: str
+) -> None:
+    """tpServ 6, 7 e 8 pela rota: campos próprios de cada tipo, XSD do documento e do modal, QR Code e assinatura."""
+    from app.cte.qrcode import url_consulta
+
+    pedido = {**PERFIS["cteos"]["pedido"](), **_TIPOS_SERVICO_OS[tp_serv]}
+    xml = await _gerar(cliente, tenants["a"], "cteos", pedido)
+    inf = _conferir_identificacao(xml, "cteos", numero=1)
+    ns = NS_CTE
+    chave = inf.get("Id", "").removeprefix("CTe")
+    raiz = etree.fromstring(xml)
+
+    assert _t(inf, "ide/tpServ", ns) == tp_serv
+    assert _t(inf, "ide/CFOP", ns) == pedido["cfop"]
+    assert _t(inf, "ide/natOp", ns) == pedido["natureza_operacao"]
+    modal = raiz.find(f".//{ns}infModal/{ns}rodoOS")
+    if tp_serv == "6":
+        assert modal is not None and _t(modal, "TAF", ns) == pedido["modal"]["taf"]
+        assert _t(inf, "toma/CNPJ", ns) == pedido["tomador"]["cnpj"]
+    elif tp_serv == "7":
+        assert raiz.find(f".//{ns}infModal") is None
+        assert inf.find(f"{ns}ide/{ns}cMunIni") is None
+        assert _t(inf, "toma/CNPJ", ns) == pedido["tomador"]["cnpj"]
+    else:
+        assert modal is not None and _t(modal, "NroRegEstadual", ns) == "1" * 25
+        assert inf.find(f"{ns}toma") is None
+        assert _t(inf, "infCTeNorm/infDocRef/chBPe", ns) == "5" * 44
+
+    # QR Code (H128): fora de `infCte`, `<url oficial da UF>?chCTe=<chave>&tpAmb=<tpAmb>` (MOC 4.00 §9.2.1).
+    qrcode = raiz.findtext(f"{ns}infCTeSupl/{ns}qrCodCTe") or ""
+    assert qrcode.startswith("https://")
+    assert qrcode == f"{url_consulta(uf='GO', ambiente='2')}?chCTe={chave}&tpAmb=2"
+
+    assert erros_xsd(xml, PERFIS["cteos"]["xsd"]) == []
+    if modal is not None:
+        assert erros_xsd(modal, "cte-4.00/cteModalRodoviarioOS_v4.00.xsd") == []
+    verificar_assinatura(xml, tenants["a"]["cert_der"])
+
+
 @pytest.mark.parametrize("perfil", ["cte", "cteos", "mdfe"])
 class TestXsdEAssinatura:
     async def test_xml_da_rota_passa_no_xsd_oficial_e_no_modal(
