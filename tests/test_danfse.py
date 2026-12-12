@@ -234,6 +234,17 @@ class TestLeiauteCompleto:
         dados = parse_danfse(igual)
         assert (dados.destinatario, dados.destinatario_e_tomador) == (None, True)
 
+    def test_dest_e_tomador_sem_documento_nao_sao_o_mesmo(self) -> None:
+        """Dois documentos vazios (`cNaoNIF`, ex.: no exterior) não provam que é a mesma pessoa."""
+        sem_documento = NFSE_XML.replace("<CPF>11144477735</CPF>", "<cNaoNIF>1</cNaoNIF>").replace(
+            "<CNPJ>11222333000262</CNPJ>", "<cNaoNIF>1</cNaoNIF>"
+        )
+        dados = parse_danfse(sem_documento)
+        assert dados.tomador is not None and dados.tomador.documento == ""
+        assert dados.destinatario is not None
+        assert dados.destinatario.nome == "DESTINATARIO EXEMPLO LTDA"
+        assert dados.destinatario_e_tomador is False
+
     def test_servico_e_incidencia_por_extenso(self) -> None:
         dados = parse_danfse(FIXTURE_PRE_NT009.read_text(encoding="utf-8"))
         assert dados.codigo_tributacao_municipal == "001"

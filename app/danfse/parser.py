@@ -377,9 +377,14 @@ def parse_danfse(xml: bytes | str) -> DanfseData:
     dados.destinatario = _pessoa(raiz, "destinatario")
     # NT 008, nota 3: destinatário que é o próprio tomador sai só como mensagem. Vale para o
     # `indDest = 0` (o leiaute nem traz `dest`) e para um `dest` com o documento do tomador.
+    # Documento vazio (`cNaoNIF`) não identifica ninguém: dois vazios não são a mesma pessoa.
     if dados.destinatario is None:
         dados.destinatario_e_tomador = valor("indicador_destinatario") == "0"
-    elif dados.tomador is not None and dados.destinatario.documento == dados.tomador.documento:
+    elif (
+        dados.tomador is not None
+        and dados.destinatario.documento
+        and dados.destinatario.documento == dados.tomador.documento
+    ):
         dados.destinatario = None
         dados.destinatario_e_tomador = True
 
