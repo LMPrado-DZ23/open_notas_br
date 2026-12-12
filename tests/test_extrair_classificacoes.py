@@ -11,6 +11,7 @@ quando a reconstrução não fecha.
 from __future__ import annotations
 
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -185,6 +186,56 @@ class TestRecusa:
         with pytest.raises(ex.ErroExtracao, match=trecho):
             ex.extrair(conexao)
 
+    def test_sem_nenhuma_migracao(self, tmp_path: Path) -> None:
+        raiz = _calculadora(tmp_path / "calc", {})
+        with pytest.raises(ex.ErroExtracao, match="nenhuma migração"):
+            ex.migracoes(raiz)
+
+    @pytest.mark.parametrize(
+        "nome", ["V2_sem_dois_sublinhados.sql", "V1.2__pontuada.sql", "Vx__a.sql"]
+    )
+    def test_migracao_com_nome_fora_do_padrao(self, tmp_path: Path, nome: str) -> None:
+        raiz = _calculadora(tmp_path / "calc", {"V2__ok.sql": "SELECT 1;", nome: "SELECT 1;"})
+        with pytest.raises(ex.ErroExtracao, match="fora do padrão"):
+            ex.migracoes(raiz)
+
+    def test_versao_de_migracao_duplicada(self, tmp_path: Path) -> None:
+        raiz = _calculadora(
+            tmp_path / "calc", {"V2__a.sql": "SELECT 1;", "V0002__b.sql": "SELECT 1;"}
+        )
+        with pytest.raises(ex.ErroExtracao, match="versão 2 duplicada"):
+            ex.migracoes(raiz)
+
+    def test_tabela_ausente_vira_erro_de_extracao(self) -> None:
+        conexao = sqlite3.connect(":memory:")
+        with pytest.raises(ex.ErroExtracao, match="leitura de CLASSIFICACAO_TRIBUTARIA"):
+            ex.extrair(conexao)
+
+    def test_id_nao_numerico(self) -> None:
+        # Hoje CLTR_ID é INTEGER PRIMARY KEY; se a calculadora mudar o tipo, a ordenação não estoura.
+        conexao = sqlite3.connect(":memory:")
+        conexao.executescript(
+            ESQUEMA.replace("CLTR_ID INTEGER PRIMARY KEY", "CLTR_ID TEXT PRIMARY KEY")
+            + "UPDATE CLASSIFICACAO_TRIBUTARIA SET CLTR_ID = 'x1' WHERE CLTR_ID = '1';"
+        )
+        with pytest.raises(ex.ErroExtracao, match="id não numérico"):
+            ex.extrair(conexao)
+
+    def test_mesmo_codigo_e_inicio_duas_vezes(self, tmp_path: Path) -> None:
+        # Duas versões do mesmo código com o mesmo início: o catálogo não teria como escolher.
+        raiz = _calculadora(
+            tmp_path / "calc",
+            {
+                "V2__dup.sql": (
+                    "INSERT INTO CLASSIFICACAO_TRIBUTARIA VALUES "
+                    "(7, '000001', 'Duplicada', 1, 'Padrão', 'NBS', '2026-01-01', NULL, NULL);"
+                )
+            },
+        )
+        conexao, _ = ex.reconstruir(raiz)
+        with pytest.raises(ex.ErroExtracao, match=r"000001.*2026-01-01.*mais de uma"):
+            ex.extrair(conexao)
+
 
 class TestProcedencia:
     def test_versao_vem_do_projeto_e_nao_do_parent(self, calculadora: Path) -> None:
@@ -199,6 +250,34 @@ class TestProcedencia:
         )
         with pytest.raises(ex.ErroExtracao, match="sem <version>"):
             ex._versao(tmp_path)
+
+    def test_pom_ilegivel_vira_erro_de_extracao(self, tmp_path: Path) -> None:
+        (tmp_path / "pom.xml").write_text("<project><version>1.0", encoding="utf-8")
+        with pytest.raises(ex.ErroExtracao, match=r"pom\.xml ilegível"):
+            ex._versao(tmp_path)
+
+    @pytest.mark.parametrize("versao", ["${revision}", "1.7.3-${sha1}", "@project.version@"])
+    def test_versao_nao_resolvida_e_recusada(self, tmp_path: Path, versao: str) -> None:
+        (tmp_path / "pom.xml").write_text(
+            f'<project xmlns="http://maven.apache.org/POM/4.0.0"><version>{versao}</version></project>',
+            encoding="utf-8",
+        )
+        with pytest.raises(ex.ErroExtracao, match="versão não resolvida"):
+            ex._versao(tmp_path)
+
+    def test_git_ausente_vira_erro_de_extracao(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def _sem_git(*_args: object, **_kwargs: object) -> None:
+            raise FileNotFoundError("git")
+
+        monkeypatch.setattr(ex.subprocess, "run", _sem_git)
+        with pytest.raises(ex.ErroExtracao, match="git indisponível"):
+            ex._commit(tmp_path)
+
+    def test_procedencia_sem_migracao_recusa(self, calculadora: Path) -> None:
+        with pytest.raises(ex.ErroExtracao, match="nenhuma migração"):
+            ex.procedencia(calculadora, [])
 
     def test_commit_de_um_clone_git(self) -> None:
         commit = ex._commit(RAIZ_PROJETO)
@@ -230,13 +309,15 @@ class TestPrincipal:
         chaves = [(r["codigo"], r["inicio_vigencia"]) for r in conteudo["classificacoes"]]
         assert chaves == sorted(chaves)
 
-    def test_sem_migracoes(self, tmp_path: Path) -> None:
+    def test_sem_migracoes_nao_grava(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        # Sem nenhuma V*.sql o resultado seria o B0001 puro — o defeito que este script corrige.
         raiz = _calculadora(tmp_path / "calc", {})
         destino = tmp_path / "c.json"
-        assert ex.principal(["x", str(raiz), str(destino)]) == 0
-        assert (
-            json.loads(destino.read_text(encoding="utf-8"))["procedencia"]["ultima_migracao"] == ""
-        )
+        assert ex.principal(["x", str(raiz), str(destino)]) == 1
+        assert "nenhuma migração" in capsys.readouterr().err
+        assert not destino.exists()
 
     def test_argumentos_errados(self, capsys: pytest.CaptureFixture[str]) -> None:
         assert ex.principal(["x"]) == 2
