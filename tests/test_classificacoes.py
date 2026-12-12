@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 from app.tax import classificacoes
@@ -145,6 +146,45 @@ class TestCatalogoAtualizado:
         assert classificacoes.buscar(codigo, quando=date(2026, 1, 1)) is not None
         assert classificacoes.buscar(codigo, quando=date(2026, 1, 2)) is None
         assert codigo not in {c.codigo for c in classificacoes.vigentes_em(date(2026, 6, 1))}
+
+
+#: Tabela cClassTrib do portal DF-e da SVRS, coletada em 2026-12-03 (sha256 em
+#: `sources/manifest.yaml`, id `F-INS-tabelas-e-informes-cclasstrib-cst-ibs-cbs-svrs`).
+TABELA_SVRS = (
+    Path(__file__).resolve().parents[1]
+    / "sources/oficiais/insumos-2026-12-03/tabelas-e-informes/tabelas/cClassTrib-CST-IBS-CBS-svrs.json"
+)
+
+
+@pytest.fixture(scope="module")
+def svrs() -> dict[str, str]:
+    """Código -> data-fim (AAAA-MM-DD ou vazio) na tabela da SVRS."""
+    dados = json.loads(TABELA_SVRS.read_text(encoding="utf-8"))
+    return {
+        item["CodClassTrib"]: (item.get("DthFimVig") or "")[:10]
+        for cst in dados
+        for item in cst["ClassificacoesTributarias"]
+    }
+
+
+class TestContraprovaSvrs:
+    """Segunda fonte oficial, independente da calculadora: a tabela publicada pela SVRS.
+
+    A calculadora tem códigos que a SVRS não lista (versões de 2027, por exemplo), então a
+    conferência é de inclusão: todo código da SVRS precisa existir no catálogo, com a mesma
+    data-fim. O catálogo lido só do B0001 falhava aqui em 39 códigos.
+    """
+
+    def test_todo_codigo_da_svrs_esta_no_catalogo(self, svrs: dict[str, str]) -> None:
+        catalogo = {c.codigo for c in classificacoes.todas()}
+        assert len(svrs) == 173
+        assert sorted(set(svrs) - catalogo) == []
+
+    def test_fim_de_vigencia_bate_com_a_svrs(self, svrs: dict[str, str]) -> None:
+        encerrados = {codigo: fim for codigo, fim in svrs.items() if fim}
+        assert encerrados == {
+            c.codigo: c.fim_vigencia for c in classificacoes.todas() if c.fim_vigencia
+        }
 
 
 class TestSubstituicaoComFim:
