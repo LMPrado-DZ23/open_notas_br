@@ -14,16 +14,19 @@ da própria calculadora**, incluindo o SQL que popula as tabelas.
 - Base negativa é erro (`BASE-NEGATIVA`).
 - Optante com opção pendente: cálculo com ressalva.
 
-[CONFIRMADO] na tabela `ALIQUOTA_REFERENCIA` (seed do SQL da calculadora),
-com `TRIBUTO`: id 2 = CBS, id 3 = IBS UF, id 4 = IBS Município:
+[CONFIRMADO] na tabela `ALIQUOTA_REFERENCIA` no **estado final** do banco da
+calculadora (B0001 + migrações até V0074, versão 1.7.3, commit 0d4b073), com
+`TRIBUTO`: id 2 = CBS, id 3 = IBS UF, id 4 = IBS Município:
 
 | Vigência | CBS | IBS UF | IBS Mun |
 |---|---|---|---|
 | 2026-01-01 a 2026-12-31 | 0,90% | 0,10% | 0,00% |
-| 2027-01-01 a 2027-12-31 | 8,40% | 0,05% | 0,05% |
 
-Isso resolve a repartição de IBS que antes estava [A VALIDAR]: em 2026 o IBS é
-**0,10% integralmente estadual**; em 2027 vira 0,05% UF + 0,05% município.
+Em 2026 o IBS é **0,10% integralmente estadual**. O B0001 trazia também 2027
+(8,40% / 0,05% / 0,05%), mas a migração V0053 (2026-08-28) apagou todas as
+vigências de CBS/IBS posteriores a 2026-12-31: a calculadora oficial não tem mais
+referência para 2027. Sem fonte, 2027 exige alíquota explícita — a lei delega a
+CBS de 2027 à alíquota de referência (ver `app/tributario/reforma.py`).
 Os valores do SQL estão em pontos percentuais (0.90 = 0,90%); aqui são
 convertidos para fração (0,009).
 """
@@ -41,6 +44,10 @@ _PCT = Decimal("0.01")
 
 class ErroCalculoTributario(Exception):
     """Entrada inválida para cálculo."""
+
+
+class SemAliquotaDeReferencia(ErroCalculoTributario):
+    """Ano sem alíquota de referência e sem alíquota informada: não há número com fonte."""
 
 
 def _q(valor: Decimal) -> Decimal:
@@ -66,7 +73,7 @@ class AliquotaReferencia:
         return self.ibs_uf + self.ibs_mun
 
 
-#: Tabela de referência extraída da calculadora oficial.
+#: Tabela de referência extraída da calculadora oficial (estado final do banco).
 #: Não é constante de cálculo: é dado versionado por vigência. Quando a Receita
 #: publicar novo ano, acrescentar aqui é a única mudança necessária.
 TABELA_ALIQUOTAS: dict[int, AliquotaReferencia] = {
@@ -75,12 +82,6 @@ TABELA_ALIQUOTAS: dict[int, AliquotaReferencia] = {
         cbs=Decimal("0.90") * _PCT,
         ibs_uf=Decimal("0.10") * _PCT,
         ibs_mun=Decimal("0.00") * _PCT,
-    ),
-    2027: AliquotaReferencia(
-        ano=2027,
-        cbs=Decimal("8.40") * _PCT,
-        ibs_uf=Decimal("0.05") * _PCT,
-        ibs_mun=Decimal("0.05") * _PCT,
     ),
 }
 
@@ -223,7 +224,7 @@ def calcular_ibscbs(
         aliquota_ibs_uf, aliquota_ibs_mun = referencia.ibs_uf, referencia.ibs_mun
         fonte = referencia.fonte
     else:
-        raise ErroCalculoTributario(
+        raise SemAliquotaDeReferencia(
             f"não há alíquota de referência para {ano_fato_gerador}; "
             "informe aliquota_cbs e aliquota_ibs explicitamente"
         )

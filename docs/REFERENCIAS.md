@@ -360,27 +360,34 @@ Regras confirmadas no código da calculadora:
 | Base negativa é erro (`BASE-NEGATIVA`) | erro no service |
 | Optante com opção pendente: cálculo com ressalva | aviso no service |
 
-### 9.1 Alíquotas de referência — [CONFIRMADO] no SQL da calculadora oficial
+### 9.1 Alíquotas de referência — [CONFIRMADO] no estado final do banco da calculadora
 
-Fonte: `flyway/sql/criacao/B0001__sistema_tributario_completo.sql`, tabelas
-`ALIQUOTA_REFERENCIA` e `TRIBUTO`. Mapeamento: `TBTO_ID` 2 = CBS, 3 = IBS UF,
-4 = IBS Município. Valores do SQL em pontos percentuais.
+Fonte: tabelas `ALIQUOTA_REFERENCIA` e `TRIBUTO` **depois** de aplicar o arquivo-base
+`flyway/sql/criacao/B0001__sistema_tributario_completo.sql` e as migrações
+`flyway/sql/manutencao/V0002..V0074` (calculadora 1.7.3, commit `0d4b073`, 2026-11-26).
+Mapeamento: `TBTO_ID` 2 = CBS, 3 = IBS UF, 4 = IBS Município. Valores do SQL em
+pontos percentuais.
 
 | Vigência | CBS | IBS UF | IBS Mun | IBS total |
 |---|---|---|---|---|
 | 2026-01-01 a 2026-12-31 | 0,90% | 0,10% | 0,00% | 0,10% |
-| 2027-01-01 a 2027-12-31 | 8,40% | 0,05% | 0,05% | 0,10% |
 
-Isso **resolve** o que antes estava [A VALIDAR]: em 2026 o IBS é integralmente
-estadual; em 2027 vira metade UF, metade município, e a CBS salta de 0,90% para
-8,40% — o início da transição de fato.
+Em 2026 o IBS é integralmente estadual. **Correção de 2026-12-11:** o produto tinha
+também 2027 (CBS 8,40%, IBS 0,05% UF + 0,05% município), lido só do B0001. A migração
+`V0053__ajustes_aliquotas.sql` (2026-08-28) apagou todas as vigências de CBS/IBS
+posteriores a 2026-12-31 — inclusive essas. A calculadora oficial não tem mais
+referência para 2027, e o produto deixou de afirmar uma: 2027 exige alíquota
+explícita, pelo mesmo caminho de qualquer ano fora da tabela (`POST /v1/tax/simular` responde 422 `ALIQUOTA_REFERENCIA_AUSENTE`; a apuração registra aviso por fatura e não soma tributo sem fonte). A CBS de 2027 em diante
+é delegada pela lei à alíquota de referência; o que a lei fixa está em
+`app/tributario/reforma.py`. O teste `tests/test_tax_rtc.py` fixa 2026 contra o estado
+final documentado aqui.
 
 O cálculo usa a tabela quando o chamador não informa alíquota, e devolve a
 repartição. Com alíquota explícita, a repartição fica `None` (não zero): sem
 tabela não há como afirmar como o IBS se divide, e chutar zero seria mentira.
 
-**Observação de desenho**: a tabela agora é dado versionado com dois anos e fonte
-citada. Acrescentar 2028 é uma linha, não uma mudança de lógica.
+**Observação de desenho**: a tabela é dado versionado por ano, com fonte citada.
+Acrescentar um ano é uma linha, não uma mudança de lógica.
 
 ### 9.2 Pendente
 
@@ -423,8 +430,33 @@ poluir banco, log e webhook com ruído que esconde o código real.
 ### 9.3 Catálogo de cClassTrib — [CONFIRMADO] com ressalva de versionamento
 
 Extraído de `CLASSIFICACAO_TRIBUTARIA` pelo script `scripts/extrair_classificacoes.py`
-(fica no repo para reprodutibilidade). Resultado: **168 registros, 155 códigos
-distintos** — a diferença prova o ponto abaixo.
+(fica no repo para reprodutibilidade):
+
+```
+python -m scripts.extrair_classificacoes <clone-da-calculadora> app/tax/data/classificacoes_ibscbs.json
+```
+
+O script **não** lê só o arquivo-base. Ele reconstrói o banco como o Flyway da
+calculadora faz, em SQLite em memória: `beforeMigrate.sql`, `B0001`, cada
+`flyway/sql/manutencao/V*.sql` em ordem numérica de versão e `afterMigrate.sql`, com
+`foreign_keys=ON` (a URL de `flyway/flyway-pro.conf`) e cada script numa transação —
+exceto os que mexem em `PRAGMA foreign_keys`, que o Flyway roda fora dela. No fim,
+`PRAGMA foreign_key_check` precisa sair vazio, senão o script recusa gravar. O JSON
+registra a procedência em `procedencia`: repositório, licença (MIT), commit, versão do
+`pom.xml`, quantidade de migrações e a última aplicada.
+
+Resultado com a calculadora 1.7.3 (commit `0d4b073`, até `V0074`): **202 registros,
+187 códigos distintos** — a diferença prova o ponto abaixo.
+
+**Correção de 2026-12-11:** até então o catálogo vinha só do B0001 (168 registros, 155
+códigos, parado em setembro de 2025). Das 73 migrações, 19 alteram
+`CLASSIFICACAO_TRIBUTARIA`. O estado final tem 39 códigos novos, 7 a menos (`000011`
+excluído; `200450`, `220004`, `510002`, `810002`, `810003` e `810004` renumerados — por
+exemplo `810002` virou `811001`), 72 linhas em comum com código, descrição ou vigência
+diferente, e os três primeiros códigos com data-fim (`220001` a `220003`, vigência só em
+2026-01-01). Código removido não está no JSON e por isso não vale em data nenhuma.
+
+A data-fim é **inclusiva**: a `V0036` grava `CLTR_FIM_VIGENCIA = '2026-01-01'` para os ids 64, 65 e 66, a tabela da SVRS publica `DthFimVig` 2026-01-01 para os mesmos códigos, e a calculadora consulta `:data BETWEEN CLTR_INICIO_VIGENCIA AND COALESCE(CLTR_FIM_VIGENCIA, :data)` (`ClassificacaoTributariaRepository`). O extrator e a carga recusam duas linhas com o mesmo (código, início), para a escolha por vigência nunca depender de desempate.
 
 **Achado que mudou o modelo de dados:** o catálogo oficial **reusa códigos entre
 vigências**. O código `000001` existe duas vezes:
@@ -442,7 +474,9 @@ recente e o comportamento está documentado.
 Segunda consequência: no SQL, a versão de 2026 não recebe data-fim quando a de
 2027 entra. A substituição é implícita. Modelar isso como intervalo simples
 (`inicio <= data <= fim`) faria a versão antiga parecer válida para sempre.
-`vigentes_em()` resolve escolhendo, por código, a versão mais recente já iniciada.
+`vigentes_em()` e `buscar(..., quando=)` resolvem escolhendo, por código, a versão mais
+recente já iniciada, e **só então** aplicam a data-fim dela: se a versão que substituiu
+foi encerrada, o código sai de vigor — a versão anterior não volta a valer.
 
 Ressalva: os dados vêm do SQL da calculadora, não de um endpoint oficial de
 catálogo. Se a Receita publicar uma lista canônica diferente, esta deve passar a

@@ -188,6 +188,26 @@ class TestConsolidar:
         assert apuracao.status == StatusApuracao.FECHADA
         assert any("tabela do ano ausente" in aviso for aviso in apuracao.payload["avisos"])
 
+    async def test_competencia_2027_registra_pendencia_sem_inventar_tributo(self) -> None:
+        # Sem monkeypatch: o motor real, com a tabela que a calculadora oficial tem hoje (só 2026).
+        fatura = _fatura("1000.00")
+        sessao = SessaoFila([fatura], [SimpleNamespace(aliquota_iss="0.05")], [])
+
+        apuracao = await service.consolidar(
+            sessao,
+            uuid.uuid4(),
+            "2027-01",
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+        )
+
+        assert apuracao.total_tributos == Decimal("0.00")
+        assert apuracao.total_iss == Decimal("50.00")
+        assert apuracao.payload["ano_fato_gerador"] == 2027
+        assert apuracao.payload["avisos"] == [
+            f"fatura {fatura.id}: não há alíquota de referência para 2027; "
+            "informe aliquota_cbs e aliquota_ibs explicitamente"
+        ]
+
     async def test_apuracao_existente_e_atualizada_e_nao_duplicada(self, monkeypatch) -> None:
         existente = _apuracao()
         sessao = SessaoFila([], [], [existente])

@@ -645,7 +645,7 @@ class TestAuditoriaPorDocumento:
 # ---------------------------------------------------------------------------
 @pytest.fixture
 def catalogo_sintetico(tmp_path: Path, monkeypatch) -> Path:
-    """Catálogo com uma versão *encerrada* — o arquivo real não tem `fim_vigencia`.
+    """Catálogo com uma versão *encerrada*, isolado do arquivo real para fixar o caso.
 
     O caso importa: uma versão com data-fim precisa sair de `vigentes_em` e fazer
     `buscar(..., quando=<depois do fim>)` devolver `None`, em vez de reaproveitar a

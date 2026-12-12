@@ -241,6 +241,7 @@ export interface ListaDocumentos {
 
 /** Códigos estáveis do catálogo de erros. Comparar `codigo`, nunca `message`. */
 export type CodigoErro =
+  | "ALIQUOTA_REFERENCIA_AUSENTE"
   | "AMBIENTE_PRODUCAO_NAO_HABILITADO"
   | "AUTORIZADOR_INACESSIVEL"
   | "AUTORIZADOR_TIMEOUT"

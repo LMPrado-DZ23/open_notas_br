@@ -22,6 +22,7 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import json
 import pathlib
 import re
 import subprocess
@@ -69,6 +70,35 @@ REFORMA: dict[str, Celula] = {
 }
 
 
+CATALOGO_CCLASSTRIB = RAIZ / "app" / "tax" / "data" / "classificacoes_ibscbs.json"
+
+
+def _milhar(numero: int) -> str:
+    return f"{numero:,}".replace(",", ".")
+
+
+def procedencia_cclasstrib(caminho: pathlib.Path = CATALOGO_CCLASSTRIB) -> str:
+    """Texto da linha do cClassTrib, derivado do JSON — nada escrito à mão.
+
+    Contagens, anos de início, versões encerradas, versão da calculadora, última migração e commit
+    saem do arquivo gerado por `scripts/extrair_classificacoes.py`. Regenerar o catálogo sem
+    regenerar o ESTADO faz `gerar_estado --check` falhar.
+    """
+    bruto = json.loads(caminho.read_text(encoding="utf-8"))
+    linhas = bruto["classificacoes"]
+    origem = bruto["procedencia"]
+    anos = sorted({linha["inicio_vigencia"][:4] for linha in linhas})
+    anos_texto = anos[0] if len(anos) == 1 else ", ".join(anos[:-1]) + " e " + anos[-1]
+    encerradas = sum(1 for linha in linhas if linha.get("fim_vigencia"))
+    migracao = origem["ultima_migracao"].split("__", 1)[0]
+    return (
+        f"{_milhar(bruto['total'])} linhas / {_milhar(bruto['codigos_distintos'])} códigos; "
+        f"versões com início em {anos_texto}, {encerradas} com fim de vigência — "
+        f"calculadora RTC {origem['versao']} (B0001 + migrações até {migracao}, "
+        f"commit `{origem['commit'][:7]}`)"
+    )
+
+
 #: Tabelas fiscais: dado de referência, não capacidade de documento. Cada linha cita o teste que
 #: sustenta o carregamento e a procedência registrada em `sources/manifest.yaml`.
 TABELAS: dict[str, tuple[Celula, str]] = {
@@ -85,8 +115,8 @@ TABELAS: dict[str, tuple[Celula, str]] = {
         "1.004 distintos / 1.207 linhas — Convênio ICMS 142/2018, sha `ae6540b1…`, revogado marcado",
     ),
     "cClassTrib (IBS/CBS)": (
-        Celula(PASS, "tests/test_tax_rtc.py"),
-        "168 linhas / 155 códigos, vigências 2026 e 2027 — calculadora RTC da Receita",
+        Celula(PASS, "tests/test_classificacoes.py"),
+        procedencia_cclasstrib(),
     ),
     "Municípios (IBGE)": (
         Celula(PASS, "tests/test_ufs_e_municipios.py"),

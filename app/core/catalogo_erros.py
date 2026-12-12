@@ -70,6 +70,9 @@ class CodigoErro(StrEnum):
     SIMPLES_NAO_SUPORTADO = "SIMPLES_NAO_SUPORTADO"
     #: Prévia do Simples para competência sem tabela carregada (antes de 2018-01 ou a partir da LC 214/2025).
     SIMPLES_SEM_TABELA_VIGENTE = "SIMPLES_SEM_TABELA_VIGENTE"
+    #: Simulação IBS/CBS para ano sem alíquota de referência na calculadora oficial (hoje, tudo fora de
+    #: 2026) e sem alíquota informada.
+    ALIQUOTA_REFERENCIA_AUSENTE = "ALIQUOTA_REFERENCIA_AUSENTE"
     #: O autorizador acusou duplicidade numa sequência de evento que este sistema não tem como provar que é sua.
     EVENTO_SEQUENCIA_EM_USO = "EVENTO_SEQUENCIA_EM_USO"
     #: Contrato v2 (ONB-080).
@@ -310,6 +313,16 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao=(
             "informe competência dentro da vigência devolvida em `detail`; a partir de 2027-01 os Anexos "
             "da LC 214/2025 ainda não foram extraídos"
+        ),
+    ),
+    CodigoErro.ALIQUOTA_REFERENCIA_AUSENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Ano sem alíquota de referência",
+        mensagem="não há alíquota de referência de CBS/IBS para o ano informado",
+        proxima_acao=(
+            "informe `aliquota_cbs` e `aliquota_ibs` explicitamente; a calculadora oficial só tem "
+            "referência para 2026 e o motor não usa alíquota padrão no lugar"
         ),
     ),
     CodigoErro.IDEMPOTENCIA_CONFLITO: Definicao(

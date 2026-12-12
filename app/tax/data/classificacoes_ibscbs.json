@@ -1,9 +1,18 @@
 {
- "fonte": "calculadora-rtc-regime-regular — CLASSIFICACAO_TRIBUTARIA",
+ "fonte": "calculadora-rtc-regime-regular — CLASSIFICACAO_TRIBUTARIA (B0001 + migrações V*)",
  "gerado_por": "scripts/extrair_classificacoes.py",
- "aviso": "Dados de referência oficial, extraídos do SQL da calculadora publicada pela Receita/SERPRO. Alterações na calculadora exigem reexecutar o script.",
- "total": 168,
- "codigos_distintos": 155,
+ "aviso": "Dados de referência oficial: estado final da tabela depois de aplicar o arquivo-base e todas as migrações da calculadora publicada pela Receita. Versão nova da calculadora exige reexecutar o script.",
+ "procedencia": {
+  "repositorio": "https://github.com/ReceitaFederal/calculadora-rtc-regime-regular",
+  "licenca": "MIT",
+  "commit": "0d4b073da96db8d015e50736d1552bbc7623224e",
+  "versao": "1.7.3",
+  "arquivo_base": "flyway/sql/criacao/B0001__sistema_tributario_completo.sql",
+  "migracoes_aplicadas": 73,
+  "ultima_migracao": "V0074__ajustes_vigencia_cindop.sql"
+ },
+ "total": 202,
+ "codigos_distintos": 187,
  "classificacoes": [
   {
    "id": "1",
@@ -22,7 +31,7 @@
    "descricao": "Primeiro fornecimento a qualquer título de bem",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "27",
+   "situacao_tributaria_id": "19",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -36,7 +45,7 @@
    "situacao_tributaria_id": "1",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "90111"
   },
   {
    "id": "140",
@@ -44,7 +53,7 @@
    "descricao": "Arrematação em leilão público",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "27",
+   "situacao_tributaria_id": "19",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -66,7 +75,7 @@
    "descricao": "Transferência não onerosa de bem produzido",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "27",
+   "situacao_tributaria_id": "19",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -88,8 +97,19 @@
    "descricao": "Incorporação do bem ao ativo imobilizado pelo fabricante",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "27",
+   "situacao_tributaria_id": "19",
    "inicio_vigencia": "2027-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "185",
+   "codigo": "000005",
+   "descricao": "Operação com EAC destinado à mistura com gasolina A, mas com saída do biocombustível com destinação diversa",
+   "tipo_aliquota": "Padrão",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "1",
+   "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
@@ -99,8 +119,19 @@
    "descricao": "Consumo do bem pelo fabricante",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "27",
+   "situacao_tributaria_id": "19",
    "inicio_vigencia": "2027-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "195",
+   "codigo": "000006",
+   "descricao": "Situações tributadas integralmente pelo IBS e CBS realizadas por autônomo",
+   "tipo_aliquota": "Padrão",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "1",
+   "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
@@ -110,7 +141,7 @@
    "descricao": "Venda direta pelo fabricante ao consumidor final",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "27",
+   "situacao_tributaria_id": "19",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -121,7 +152,7 @@
    "descricao": "Venda de produto enviado para terceiro para processamento/industrialização",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "27",
+   "situacao_tributaria_id": "19",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -132,7 +163,7 @@
    "descricao": "Venda efetiva de mercadoria remetida para venda fora do estabelecimento",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "27",
+   "situacao_tributaria_id": "19",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -143,7 +174,7 @@
    "descricao": "Importação de bens e serviços",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "27",
+   "situacao_tributaria_id": "19",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -154,18 +185,7 @@
    "descricao": "Primeiro fornecimento de bem mineral (venda no mercado interno ou exportação)",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "27",
-   "inicio_vigencia": "2027-01-01",
-   "fim_vigencia": "",
-   "anexo": ""
-  },
-  {
-   "id": "149",
-   "codigo": "000011",
-   "descricao": "Prognósticos, Apostas e Fantasy Game, classificados na NBS 2018: 1.2508.00.00",
-   "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "27",
+   "situacao_tributaria_id": "19",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -187,7 +207,7 @@
    "descricao": "Operações do serviço financeiro",
    "tipo_aliquota": "Uniforme setorial",
    "nomenclatura": "NBS",
-   "situacao_tributaria_id": "3",
+   "situacao_tributaria_id": "2",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -198,7 +218,7 @@
    "descricao": "Planos de assistência funerária.",
    "tipo_aliquota": "Uniforme nacional (referência)",
    "nomenclatura": "NBS",
-   "situacao_tributaria_id": "4",
+   "situacao_tributaria_id": "3",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -209,7 +229,7 @@
    "descricao": "Planos de assistência à saúde",
    "tipo_aliquota": "Uniforme nacional (referência)",
    "nomenclatura": "NBS",
-   "situacao_tributaria_id": "4",
+   "situacao_tributaria_id": "3",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -220,10 +240,10 @@
    "descricao": "Intermediação de planos de assistência à saúde",
    "tipo_aliquota": "Uniforme nacional (referência)",
    "nomenclatura": "NBS",
-   "situacao_tributaria_id": "4",
+   "situacao_tributaria_id": "3",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "92401"
   },
   {
    "id": "10",
@@ -231,7 +251,7 @@
    "descricao": "Concursos e prognósticos",
    "tipo_aliquota": "Uniforme nacional (referência)",
    "nomenclatura": "NBS",
-   "situacao_tributaria_id": "5",
+   "situacao_tributaria_id": "3",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -242,7 +262,7 @@
    "descricao": "Planos de assistência à saúde de animais domésticos",
    "tipo_aliquota": "Uniforme nacional (referência)",
    "nomenclatura": "NBS",
-   "situacao_tributaria_id": "6",
+   "situacao_tributaria_id": "3",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -253,7 +273,7 @@
    "descricao": "Exportações de bens e serviços",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "28",
+   "situacao_tributaria_id": "20",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -261,10 +281,10 @@
   {
    "id": "12",
    "codigo": "200001",
-   "descricao": "Aquisições realizadas entre empresas autorizadas a operar em zonas de processamento de exportação",
+   "descricao": "Serviços de transporte de bens até as zonas de processamento de exportação e bens exportados a partir das zonas de processamento de exportação",
    "tipo_aliquota": "Padrão",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "7",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -275,7 +295,7 @@
    "descricao": "Remessa para filial/depósito fechado",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "29",
+   "situacao_tributaria_id": "21",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -286,10 +306,10 @@
    "descricao": "Fornecimento ou importação para produtor rural não contribuinte ou TAC",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "81971"
   },
   {
    "id": "152",
@@ -297,7 +317,7 @@
    "descricao": "Remessa para terceiro para processamento e industrialização",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "29",
+   "situacao_tributaria_id": "21",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -308,10 +328,10 @@
    "descricao": "Vendas de produtos destinados à alimentação humana (Anexo I)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "1"
   },
   {
    "id": "153",
@@ -319,7 +339,7 @@
    "descricao": "Remessa para adquirente por conta e ordem do fabricante",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "29",
+   "situacao_tributaria_id": "21",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -327,13 +347,13 @@
   {
    "id": "15",
    "codigo": "200004",
-   "descricao": "Venda de dispositivos médicos (Anexo XII)",
+   "descricao": "Fornecimento de dispositivos médicos (Anexo XII)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "12"
   },
   {
    "id": "154",
@@ -341,7 +361,7 @@
    "descricao": "Remessa para venda fora do estabelecimento",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "29",
+   "situacao_tributaria_id": "21",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -349,13 +369,13 @@
   {
    "id": "16",
    "codigo": "200005",
-   "descricao": "Venda de dispositivos médicos adquiridos por órgãos da administração pública (Anexo IV)",
+   "descricao": "Fornecimento de dispositivos médicos para órgãos da administração pública e entidades de saúde imunes (Anexo IV)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "4"
   },
   {
    "id": "155",
@@ -363,7 +383,7 @@
    "descricao": "Retorno de mercadoria enviada para processamento/industrialização",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "29",
+   "situacao_tributaria_id": "21",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -371,13 +391,13 @@
   {
    "id": "17",
    "codigo": "200006",
-   "descricao": "Situação de emergência de saúde pública reconhecida pelo Poder público (Anexo XII)",
+   "descricao": "Situação de emergência de saúde pública reconhecida pelo Poder público",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "12"
   },
   {
    "id": "156",
@@ -385,7 +405,7 @@
    "descricao": "Retorno de remessa enviada para venda fora do estabelecimento",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "29",
+   "situacao_tributaria_id": "21",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -396,10 +416,10 @@
    "descricao": "Fornecimento dos dispositivos de acessibilidade próprios para pessoas com deficiência (Anexo XIII)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "13"
   },
   {
    "id": "157",
@@ -407,7 +427,7 @@
    "descricao": "Venda de bem ou serviço tributado pelo IS em operação anterior",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "29",
+   "situacao_tributaria_id": "21",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -418,10 +438,10 @@
    "descricao": "Fornecimento dos dispositivos de acessibilidade próprios para pessoas com deficiência adquiridos por órgãos da administração pública (Anexo V)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "5"
   },
   {
    "id": "158",
@@ -429,7 +449,7 @@
    "descricao": "Venda em embalagem não primária (não embalada para consumo imediato) de bebidas e fumo",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "29",
+   "situacao_tributaria_id": "21",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -437,10 +457,10 @@
   {
    "id": "20",
    "codigo": "200009",
-   "descricao": "Fornecimento de medicamentos (Anexo XIV)",
+   "descricao": "Fornecimento dos medicamentos registrados na Anvisa",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -451,7 +471,7 @@
    "descricao": "Fornecimento dos medicamentos registrados na Anvisa, adquiridos por órgãos da administração pública",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -462,21 +482,21 @@
    "descricao": "Fornecimento das composições para nutrição enteral e parenteral quando adquiridas por órgãos da administração pública (Anexo VI)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "6"
   },
   {
    "id": "23",
    "codigo": "200012",
-   "descricao": "Situação de emergência de saúde pública reconhecida pelo Poder público (Anexo XIV)",
+   "descricao": "Situação de emergência de saúde pública reconhecida pelo Poder público",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "12"
   },
   {
    "id": "24",
@@ -484,7 +504,7 @@
    "descricao": "Fornecimento de tampões higiênicos, absorventes higiênicos internos ou externos",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -495,10 +515,10 @@
    "descricao": "Fornecimento dos produtos hortícolas, frutas e ovos (Anexo XV)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "15"
   },
   {
    "id": "26",
@@ -506,7 +526,7 @@
    "descricao": "Venda de automóveis de passageiros de fabricação nacional adquiridos por motoristas profissionais ou pessoas com deficiência",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -517,10 +537,10 @@
    "descricao": "Prestação de serviços de pesquisa e desenvolvimento por Instituição Científica, Tecnológica e de Inovação (ICT)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "91561"
   },
   {
    "id": "28",
@@ -528,7 +548,7 @@
    "descricao": "Operações relacionadas ao FGTS",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -539,7 +559,7 @@
    "descricao": "Operações de resseguro e retrocessão",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -550,7 +570,7 @@
    "descricao": "Importador dos serviços financeiros contribuinte",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -561,7 +581,7 @@
    "descricao": "Operação praticada por sociedades cooperativas optantes por regime específico do IBS e CBS",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -572,7 +592,7 @@
    "descricao": "Serviços de transporte público coletivo de passageiros ferroviário e hidroviário",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -583,7 +603,7 @@
    "descricao": "Operação originada fora da ZFM que destine bem material industrializado a contribuinte estabelecido na ZFM",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -594,7 +614,7 @@
    "descricao": "Operação realizada por indústria incentivada que destine bem material intermediário para outra indústria incentivada na ZFM",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -605,7 +625,7 @@
    "descricao": "Operação originada fora das Áreas de Livre Comércio destinadas a contribuinte estabelecido nas Áreas de Livre Comércio",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "7",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -615,33 +635,33 @@
    "codigo": "200025",
    "descricao": "Fornecimento dos serviços de educação relacionados ao Programa Universidade para Todos (Prouni)",
    "tipo_aliquota": "Padrão",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "8",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "93081"
   },
   {
    "id": "37",
    "codigo": "200026",
    "descricao": "Locação de imóveis localizados nas zonas reabilitadas",
    "tipo_aliquota": "Padrão",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "9",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "91581"
   },
   {
    "id": "38",
    "codigo": "200027",
    "descricao": "Operações de locação, cessão onerosa e arrendamento de bens imóveis",
    "tipo_aliquota": "Padrão",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "10",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "92611"
   },
   {
    "id": "39",
@@ -649,10 +669,10 @@
    "descricao": "Fornecimento dos serviços de educação (Anexo II)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS",
-   "situacao_tributaria_id": "11",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "2"
   },
   {
    "id": "40",
@@ -660,21 +680,21 @@
    "descricao": "Fornecimento dos serviços de saúde humana (Anexo III)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS",
-   "situacao_tributaria_id": "11",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "3"
   },
   {
    "id": "41",
    "codigo": "200030",
-   "descricao": "Venda dos dispositivos médicos  (Anexo IV)",
+   "descricao": "Venda dos dispositivos médicos (Anexo IV)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "11",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "4"
   },
   {
    "id": "42",
@@ -682,10 +702,10 @@
    "descricao": "Fornecimento dos dispositivos de acessibilidade próprios para pessoas com deficiência (Anexo V)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "11",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "5"
   },
   {
    "id": "43",
@@ -693,7 +713,7 @@
    "descricao": "Fornecimento dos medicamentos registrados na Anvisa ou produzidos por farmácias de manipulação, ressalvados os medicamentos sujeitos à alíquota zero",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "11",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -704,10 +724,10 @@
    "descricao": "Fornecimento das composições para nutrição enteral e parenteral (Anexo VI)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "11",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "6"
   },
   {
    "id": "45",
@@ -715,10 +735,10 @@
    "descricao": "Fornecimento dos alimentos destinados ao consumo humano (Anexo VII)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "11",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "7"
   },
   {
    "id": "46",
@@ -726,10 +746,10 @@
    "descricao": "Fornecimento dos produtos de higiene pessoal e limpeza (Anexo VIII)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "11",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "8"
   },
   {
    "id": "47",
@@ -737,7 +757,7 @@
    "descricao": "Fornecimento de produtos agropecuários, aquícolas, pesqueiros, florestais e extrativistas vegetais in natura",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "11",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -748,7 +768,7 @@
    "descricao": "Fornecimento de serviços ambientais de conservação ou recuperação da vegetação nativa",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "11",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -759,29 +779,29 @@
    "descricao": "Fornecimento dos insumos agropecuários e aquícolas (Anexo IX)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "11",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "9"
   },
   {
    "id": "50",
    "codigo": "200039",
-   "descricao": "Fornecimento dos serviços e o licenciamento ou cessão dos direitos destinados às produções nacionais artísticas (Anexo X)",
+   "descricao": "Fornecimento dos bens e serviços relacionados com produções nacionais artísticas, culturais, de eventos, jornalísticas e audiovisuais (Anexo X)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "11",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "10"
   },
   {
    "id": "51",
    "codigo": "200040",
    "descricao": "Fornecimento de serviços de comunicação institucional à administração pública",
    "tipo_aliquota": "Padrão",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "11",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -791,8 +811,8 @@
    "codigo": "200041",
    "descricao": "Fornecimento de serviço de educação desportiva (art. 141. I)",
    "tipo_aliquota": "Padrão",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "11",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -800,10 +820,10 @@
   {
    "id": "53",
    "codigo": "200042",
-   "descricao": "Fornecimento de serviço de educação desportiva (art. 141. II)",
+   "descricao": "Fornecimento de serviço de gestão e exploração do desporto (art. 141. II)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "11",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -814,10 +834,10 @@
    "descricao": "Fornecimento à administração pública dos serviços e dos bens relativos à soberania (Anexo XI)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "11",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "11"
   },
   {
    "id": "55",
@@ -825,18 +845,18 @@
    "descricao": "Operações e prestações de serviços de segurança da informação e segurança cibernética desenvolvidos por sociedade que tenha sócio brasileiro (Anexo XI)",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "11",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "11"
   },
   {
    "id": "56",
    "codigo": "200045",
    "descricao": "Operações relacionadas a projetos de reabilitação urbana de zonas históricas e de áreas críticas de recuperação e reconversão urbanística",
    "tipo_aliquota": "Padrão",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "11",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -847,7 +867,7 @@
    "descricao": "Operações com bens imóveis",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "12",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -857,8 +877,8 @@
    "codigo": "200047",
    "descricao": "Bares e Restaurantes",
    "tipo_aliquota": "Padrão",
-   "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "13",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -869,18 +889,29 @@
    "descricao": "Hotelaria, Parques de Diversão e Parques Temáticos",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "13",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "92811"
   },
   {
    "id": "60",
    "codigo": "200049",
    "descricao": "Transporte coletivo de passageiros rodoviário, ferroviário e hidroviário",
    "tipo_aliquota": "Padrão",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "13",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "4",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "61",
+   "codigo": "200050",
+   "descricao": "Serviços de transporte aéreo regional coletivo de passageiros ou de carga",
+   "tipo_aliquota": "Padrão",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -890,8 +921,8 @@
    "codigo": "200051",
    "descricao": "Agências de Turismo",
    "tipo_aliquota": "Padrão",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "13",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -901,32 +932,65 @@
    "codigo": "200052",
    "descricao": "Prestação de serviços de profissões intelectuais",
    "tipo_aliquota": "Padrão",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "14",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "4",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": "91271"
+  },
+  {
+   "id": "176",
+   "codigo": "200053",
+   "descricao": "Fornecimento de medicamentos registrados na Anvisa, quando  classificados como soros ou vacinas",
+   "tipo_aliquota": "Padrão",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
-   "id": "61",
-   "codigo": "200450",
-   "descricao": "Serviços de transporte aéreo regional coletivo de passageiros ou de carga",
+   "id": "186",
+   "codigo": "200054",
+   "descricao": "Fornecimento de bem material pela cooperativa de produção agropecuária a associado não sujeito ao regime regular do IBS e da CBS",
    "tipo_aliquota": "Padrão",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "13",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "4",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
+  },
+  {
+   "id": "196",
+   "codigo": "200055",
+   "descricao": "Fornecimento dos serviços com redução de alíquota de 60% realizado por autônomo",
+   "tipo_aliquota": "Padrão",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "4",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "197",
+   "codigo": "200056",
+   "descricao": "Fornecimento dos serviços com redução de alíquota de 30% realizado por autônomo",
+   "tipo_aliquota": "Padrão",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "4",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": "91271"
   },
   {
    "id": "64",
    "codigo": "220001",
    "descricao": "Incorporação imobiliária submetida ao regime especial de tributação",
    "tipo_aliquota": "Fixa",
-   "nomenclatura": "CIB",
-   "situacao_tributaria_id": "15",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "5",
    "inicio_vigencia": "2026-01-01",
-   "fim_vigencia": "",
+   "fim_vigencia": "2026-01-01",
    "anexo": ""
   },
   {
@@ -934,10 +998,10 @@
    "codigo": "220002",
    "descricao": "Incorporação imobiliária submetida ao regime especial de tributação",
    "tipo_aliquota": "Fixa",
-   "nomenclatura": "CIB",
-   "situacao_tributaria_id": "15",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "5",
    "inicio_vigencia": "2026-01-01",
-   "fim_vigencia": "",
+   "fim_vigencia": "2026-01-01",
    "anexo": ""
   },
   {
@@ -945,41 +1009,63 @@
    "codigo": "220003",
    "descricao": "Alienação de imóvel decorrente de parcelamento do solo",
    "tipo_aliquota": "Fixa",
-   "nomenclatura": "CIB",
-   "situacao_tributaria_id": "15",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "5",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "2026-01-01",
+   "anexo": ""
+  },
+  {
+   "id": "67",
+   "codigo": "221001",
+   "descricao": "Locação, cessão onerosa ou arrendamento de bem imóvel com alíquota sobre a receita bruta",
+   "tipo_aliquota": "Fixa",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "6",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": "94871"
+  },
+  {
+   "id": "187",
+   "codigo": "221002",
+   "descricao": "Incorporação imobiliária submetida ao regime especial de tributação",
+   "tipo_aliquota": "Fixa",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "6",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
-   "id": "67",
-   "codigo": "220004",
-   "descricao": "Operações com bens e com serviços realizadas por Sociedade Anônima do Futebol - SAF",
+   "id": "188",
+   "codigo": "221003",
+   "descricao": "Incorporação imobiliária submetida ao regime especial de tributação",
    "tipo_aliquota": "Fixa",
-   "nomenclatura": "Não possui",
-   "situacao_tributaria_id": "15",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "6",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "189",
+   "codigo": "221004",
+   "descricao": "Alienação de imóvel decorrente de parcelamento do solo",
+   "tipo_aliquota": "Fixa",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "6",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "68",
-   "codigo": "221001",
-   "descricao": "Locação, cessão onerosa ou arrendamento de bem imóvel com alíquota sobre a receita bruta",
-   "tipo_aliquota": "Fixa",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "16",
-   "inicio_vigencia": "2026-01-01",
-   "fim_vigencia": "",
-   "anexo": ""
-  },
-  {
-   "id": "69",
    "codigo": "222001",
    "descricao": "Transporte internacional de passageiros, caso os trechos de ida e volta sejam vendidos em conjunto",
    "tipo_aliquota": "Padrão",
    "nomenclatura": "NBS",
-   "situacao_tributaria_id": "17",
+   "situacao_tributaria_id": "7",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -990,7 +1076,7 @@
    "descricao": "Devolução de bens com documento fiscal emitido pelo adquirente",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "30",
+   "situacao_tributaria_id": "22",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1001,18 +1087,18 @@
    "descricao": "Devolução de bens com documento fiscal emitido pelo fornecedor",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "30",
+   "situacao_tributaria_id": "22",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
-   "id": "70",
+   "id": "69",
    "codigo": "400001",
    "descricao": "Fornecimento de serviços de transporte público coletivo de passageiros rodoviário e metroviário",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "18",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "8",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1023,304 +1109,458 @@
    "descricao": "Fornecimento de bens com o fim específico de exportação",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "31",
+   "situacao_tributaria_id": "23",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
-   "id": "71",
+   "id": "177",
+   "codigo": "400002",
+   "descricao": "Fornecimento de serviços de transporte público coletivo de passageiros rodoviário e metroviário com medição por quilômetro rodado",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "8",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "198",
+   "codigo": "400003",
+   "descricao": "Bagagens",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "8",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "199",
+   "codigo": "400004",
+   "descricao": "Remessas internacionais",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "8",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "70",
    "codigo": "410001",
    "descricao": "Fornecimento de bonificações quando constem no documento fiscal e que não dependam de evento posterior",
    "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "9",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "71",
+   "codigo": "410002",
+   "descricao": "Transferências entre estabelecimentos pertencentes ao mesmo contribuinte",
+   "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "19",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "72",
-   "codigo": "410002",
-   "descricao": "Transferências entre estabelecimentos pertencentes ao mesmo contribuinte",
+   "codigo": "410003",
+   "descricao": "Doações e amostras grátis sem contraprestação em benefício do doador",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NCM",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "73",
-   "codigo": "410003",
-   "descricao": "Doações sem contraprestação em benefício do doador",
+   "codigo": "410004",
+   "descricao": "Exportações de bens e serviços",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NCM",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "74",
-   "codigo": "410004",
-   "descricao": "Exportações de bens e serviços",
+   "codigo": "410005",
+   "descricao": "Fornecimentos realizados pela União, pelos Estados, pelo Distrito Federal e pelos Municípios",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "19",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "75",
-   "codigo": "410005",
-   "descricao": "Fornecimentos realizados pela União, pelos Estados, pelo Distrito Federal e pelos Municípios",
+   "codigo": "410006",
+   "descricao": "Fornecimentos realizados por entidades religiosas e templos de qualquer culto",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "19",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "76",
-   "codigo": "410006",
-   "descricao": "Fornecimentos realizados por entidades religiosas e templos de qualquer culto",
+   "codigo": "410007",
+   "descricao": "Fornecimentos realizados por partidos políticos, entidades sindicais e instituições de educação e de assistência social",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "19",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "77",
-   "codigo": "410007",
-   "descricao": "Fornecimentos realizados por partidos políticos",
+   "codigo": "410008",
+   "descricao": "Fornecimentos de livros, jornais, periódicos e do papel destinado a sua impressão",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "19",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "78",
-   "codigo": "410008",
-   "descricao": "Fornecimentos de livros, jornais, periódicos e do papel destinado a sua impressão",
+   "codigo": "410009",
+   "descricao": "Fornecimentos de fonogramas e videofonogramas musicais produzidos no Brasil",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NCM",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "79",
-   "codigo": "410009",
-   "descricao": "Fornecimentos de fonogramas e videofonogramas musicais produzidos no Brasil",
+   "codigo": "410010",
+   "descricao": "Fornecimentos de serviço de comunicação nas modalidades de radiodifusão sonora e de sons e imagens de recepção livre e gratuita",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NCM",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "80",
-   "codigo": "410010",
-   "descricao": "Fornecimentos de serviço de comunicação nas modalidades de radiodifusão sonora e de sons e imagens de recepção livre e gratuita",
+   "codigo": "410011",
+   "descricao": "Fornecimentos de ouro, quando definido em lei como ativo financeiro ou instrumento cambial",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "81",
-   "codigo": "410011",
-   "descricao": "Fornecimentos de ouro, quando definido em lei como ativo financeiro ou instrumento cambial",
+   "codigo": "410012",
+   "descricao": "Fornecimento de condomínio edilício não optante pelo regime regular",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NCM",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "82",
-   "codigo": "410012",
-   "descricao": "Fornecimento de condomínio edilício não optante pelo regime regular",
+   "codigo": "410013",
+   "descricao": "Exportações de combustíveis",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "83",
-   "codigo": "410013",
-   "descricao": "Exportações de combustíveis",
+   "codigo": "410014",
+   "descricao": "Fornecimento de produtor rural não contribuinte",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NCM",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "84",
-   "codigo": "410014",
-   "descricao": "Fornecimento de produtor rural não contribuinte",
+   "codigo": "410015",
+   "descricao": "Fornecimento por transportador autônomo não contribuinte",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "19",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "85",
-   "codigo": "410015",
-   "descricao": "Fornecimento por transportador autônomo não contribuinte",
+   "codigo": "410016",
+   "descricao": "Fornecimento ou aquisição de resíduos sólidos",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "86",
-   "codigo": "410016",
-   "descricao": "Fornecimento ou aquisição de resíduos sólidos",
+   "codigo": "410017",
+   "descricao": "Aquisição de bem móvel com crédito presumido sob condição de revenda realizada",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "19",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "87",
-   "codigo": "410017",
-   "descricao": "Aquisição de bem móvel com crédito presumido sob condição de revenda realizada",
+   "codigo": "410018",
+   "descricao": "Operações relacionadas aos fundos garantidores e executores de políticas públicas",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NCM",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "88",
-   "codigo": "410018",
-   "descricao": "Operações relacionadas aos fundos garantidores e executores de políticas públicas",
+   "codigo": "410019",
+   "descricao": "Exclusão da gorjeta na base de cálculo no fornecimento de alimentação",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "89",
-   "codigo": "410019",
-   "descricao": "Exclusão da gorjeta na base de cálculo no fornecimento de alimentação",
+   "codigo": "410020",
+   "descricao": "Exclusão do valor de intermediação na base de cálculo no fornecimento de alimentação",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "Não possui",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "90",
-   "codigo": "410020",
-   "descricao": "Exclusão do valor de intermediação na base de cálculo no fornecimento de alimentação",
+   "codigo": "410021",
+   "descricao": "Contribuição de que trata o art. 149-A da Constituição Federal",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "91",
-   "codigo": "410021",
-   "descricao": "Contribuição de que trata o art. 149-A da Constituição Federal",
+   "codigo": "410022",
+   "descricao": "Consolidação da propriedade do bem pelo credor",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "Não possui",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "92",
-   "codigo": "410022",
-   "descricao": "Consolidação da propriedade do bem pelo credor",
+   "codigo": "410023",
+   "descricao": "Alienação de bens móveis ou imóveis que tenham sido objeto de garantia em que o prestador da garantia não seja contribuinte",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "CIB",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "93",
-   "codigo": "410023",
-   "descricao": "Alienação de bens móveis ou imóveis que tenham sido objeto de garantia em que o prestador da garantia não seja contribuinte",
+   "codigo": "410024",
+   "descricao": "Consolidação da propriedade do bem pelo grupo de consórcio",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "CIB ou NCM",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "94",
-   "codigo": "410024",
-   "descricao": "Consolidação da propriedade do bem pelo grupo de consórcio",
+   "codigo": "410025",
+   "descricao": "Alienação de bem que tenha sido objeto de garantia em que o prestador da garantia não seja contribuinte",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "CIB ou NCM",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "95",
-   "codigo": "410025",
-   "descricao": "Alienação de bem que tenha sido objeto de garantia em que o prestador da garantia não seja contribuinte",
+   "codigo": "410026",
+   "descricao": "Doação e amostras grátis com anulação de crédito",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "CIB ou NCM",
-   "situacao_tributaria_id": "19",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "9",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "169",
+   "codigo": "410027",
+   "descricao": "Exportação de serviço ou de bem imaterial",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS",
+   "situacao_tributaria_id": "9",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "170",
+   "codigo": "410028",
+   "descricao": "Operações com bens imóveis realizadas por pessoas físicas não consideradas contribuintes",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS",
+   "situacao_tributaria_id": "9",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "171",
+   "codigo": "410029",
+   "descricao": "Operações acobertadas somente pelo ICMS",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "9",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "172",
+   "codigo": "410030",
+   "descricao": "Estorno de crédito por perecimento, deteriorização, roubo, furto ou extravio.",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "9",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "173",
+   "codigo": "410031",
+   "descricao": "Fornecimento em período anterior ao início de vigência de incidências de CBS e IBS",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "9",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "178",
+   "codigo": "410032",
+   "descricao": "Tributos incidentes na operação que não integram a base de cálculo do IBS e da CBS",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "9",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "179",
+   "codigo": "410033",
+   "descricao": "Operações de Fundos de Investimento Imobiliário (FII) e Fundos de Investimento nas Cadeias Produtivas do Agronegócio (Fiagro)",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "9",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "180",
+   "codigo": "410034",
+   "descricao": "Operações de fundos de investimento",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "9",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "181",
+   "codigo": "410035",
+   "descricao": "Fornecimento realizado por nanoempreendedor",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "9",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "190",
+   "codigo": "410036",
+   "descricao": "Descontos financeiros em nota fatura",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "9",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "191",
+   "codigo": "410037",
+   "descricao": "Importação os bens materiais sem incidência de IBS e CBS",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "96",
-   "codigo": "410026",
-   "descricao": "Cessão de direitos desportivos de atletas a residente ou domiciliado no exterior",
-   "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NBS",
-   "situacao_tributaria_id": "19",
-   "inicio_vigencia": "2026-01-01",
-   "fim_vigencia": "",
-   "anexo": ""
-  },
-  {
-   "id": "97",
    "codigo": "410999",
    "descricao": "Operações não onerosas sem previsão de tributação, não especificadas anteriormente",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "19",
+   "situacao_tributaria_id": "9",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1331,7 +1571,7 @@
    "descricao": "Venda de gás natural destinado à utilização como insumo em processo industrial e como combustível para fins de transporte, realizada por produtor extrativista",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "32",
+   "situacao_tributaria_id": "24",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1342,7 +1582,7 @@
    "descricao": "Venda de gás natural destinado à utilização como insumo em processo industrial e como combustível para fins de transporte, realizada por importador",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "32",
+   "situacao_tributaria_id": "24",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1353,7 +1593,7 @@
    "descricao": "Importação de gás natural destinado à utilização como insumo em processo industrial e como combustível para fins de transporte, realizada por importador distribuidor ou varejista",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "32",
+   "situacao_tributaria_id": "24",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1364,7 +1604,7 @@
    "descricao": "Venda de veículo nacional com alíquota zero para motorista de táxi com regime diferenciado reconhecido",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "32",
+   "situacao_tributaria_id": "24",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1375,249 +1615,348 @@
    "descricao": "Venda de veículo nacional com alíquota zero para pessoa com deficiência ou transtorno do espectro autista",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "32",
+   "situacao_tributaria_id": "24",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
-   "id": "98",
+   "id": "97",
    "codigo": "510001",
-   "descricao": "Operações, sujeitas a diferimento, com energia elétrica, relativas à geração, comercialização, distribuição e transmissão",
-   "tipo_aliquota": "Sem alíquota",
+   "descricao": "Operações, sujeitas a diferimento, com energia elétrica, relativas à importação, geração, comercialização, distribuição e transmissão",
+   "tipo_aliquota": "Padrão",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "20",
+   "situacao_tributaria_id": "10",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "90281"
+  },
+  {
+   "id": "98",
+   "codigo": "515001",
+   "descricao": "Operações, sujeitas a diferimento, com insumos agropecuários e aquícolas (Anexo IX)",
+   "tipo_aliquota": "Padrão",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "11",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": "9"
   },
   {
    "id": "99",
-   "codigo": "510002",
-   "descricao": "Operações, sujeitas a diferimento, com insumos agropecuários e aquícolas destinados a produtor rural contribuinte (Anexo IX)",
+   "codigo": "550001",
+   "descricao": "Exportações de bens materiais",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NBS ou NCM",
-   "situacao_tributaria_id": "20",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "100",
-   "codigo": "550001",
-   "descricao": "Exportações de bens materiais",
+   "codigo": "550002",
+   "descricao": "Regime de Trânsito",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "101",
-   "codigo": "550002",
-   "descricao": "Regime de Trânsito",
+   "codigo": "550003",
+   "descricao": "Regimes de Depósito (art. 85)",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "102",
-   "codigo": "550003",
-   "descricao": "Regimes de Depósito  (art. 85)",
+   "codigo": "550004",
+   "descricao": "Regimes de Depósito (art. 87)",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "103",
-   "codigo": "550004",
-   "descricao": "Regimes de Depósito (art. 87)",
+   "codigo": "550005",
+   "descricao": "Regimes de Depósito (art. 87, Parágrafo único)",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "104",
-   "codigo": "550005",
-   "descricao": "Regimes de Depósito (art. 87, Parágrafo único)",
+   "codigo": "550006",
+   "descricao": "Regimes de Permanência Temporária com suspensão total",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "105",
-   "codigo": "550006",
-   "descricao": "Regimes de Permanência Temporária",
+   "codigo": "550007",
+   "descricao": "Regimes de Aperfeiçoamento (Recof)",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "106",
-   "codigo": "550007",
-   "descricao": "Regimes de Aperfeiçoamento",
-   "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
-   "inicio_vigencia": "2026-01-01",
-   "fim_vigencia": "",
-   "anexo": ""
-  },
-  {
-   "id": "107",
    "codigo": "550008",
    "descricao": "Importação de bens para o Regime de Repetro-Temporário",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "81641"
   },
   {
-   "id": "108",
+   "id": "107",
    "codigo": "550009",
    "descricao": "GNL-Temporário",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "81642"
   },
   {
-   "id": "109",
+   "id": "108",
    "codigo": "550010",
    "descricao": "Repetro-Permanente",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "81643"
   },
   {
-   "id": "110",
+   "id": "109",
    "codigo": "550011",
    "descricao": "Repetro-Industrialização",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "81643"
   },
   {
-   "id": "111",
+   "id": "110",
    "codigo": "550012",
    "descricao": "Repetro-Nacional",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "81643"
   },
   {
-   "id": "112",
+   "id": "111",
    "codigo": "550013",
    "descricao": "Repetro-Entreposto",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": "81644"
+  },
+  {
+   "id": "112",
+   "codigo": "550014",
+   "descricao": "Zona de Processamento de Exportação",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "113",
-   "codigo": "550014",
-   "descricao": "Zona de Processamento de Exportação",
-   "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
-   "inicio_vigencia": "2026-01-01",
-   "fim_vigencia": "",
-   "anexo": ""
-  },
-  {
-   "id": "114",
    "codigo": "550015",
    "descricao": "Regime Tributário para Incentivo à Modernização e à Ampliação da Estrutura Portuária",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": "81861"
+  },
+  {
+   "id": "114",
+   "codigo": "550016",
+   "descricao": "Regime Especial de Incentivos para o Desenvolvimento da Infraestrutura",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "115",
-   "codigo": "550016",
-   "descricao": "Regime Especial de Incentivos para o Desenvolvimento da Infraestrutura",
+   "codigo": "550017",
+   "descricao": "Regime Tributário para Incentivo à Atividade Naval - Renaval (Art. 107, I)",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "116",
-   "codigo": "550017",
-   "descricao": "Regime Tributário para Incentivo à Atividade Econômica Naval",
-   "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
-   "inicio_vigencia": "2026-01-01",
-   "fim_vigencia": "",
-   "anexo": ""
-  },
-  {
-   "id": "117",
    "codigo": "550018",
    "descricao": "Desoneração da aquisição de bens de capital",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": "81961"
+  },
+  {
+   "id": "117",
+   "codigo": "550019",
+   "descricao": "Importação de bem material por indústria incentivada para utilização na ZFM",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "118",
-   "codigo": "550019",
-   "descricao": "Importação de bem material por indústria incentivada para utilização na ZFM",
+   "codigo": "550020",
+   "descricao": "Áreas de livre comércio",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "119",
-   "codigo": "550020",
-   "descricao": "Áreas de livre comércio",
+   "codigo": "550021",
+   "descricao": "Industrialização destinada a exportações",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "21",
+   "situacao_tributaria_id": "12",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "182",
+   "codigo": "550022",
+   "descricao": "Regime Especial de Incentivos para a Produção de Hidrogênio de Baixa Emissão de Carbono (Rehidro)",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "12",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "183",
+   "codigo": "550023",
+   "descricao": "Operações com hidrocarbonetos líquidos derivados de petróleo não combustíveis ou de gás natural, inclusive nafta",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "12",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "192",
+   "codigo": "550024",
+   "descricao": "Regime Tributário para Incentivo à Atividade Naval - Renaval (Art. 107, II)",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "12",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "193",
+   "codigo": "550025",
+   "descricao": "Regime Tributário para Incentivo à Atividade Naval - Renaval (Art. 107, III)",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "12",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "200",
+   "codigo": "550026",
+   "descricao": "Regimes de admissão temporária com suspensão total do pagamento dos tributos (ZFM)",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "12",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "201",
+   "codigo": "550027",
+   "descricao": "Regimes de Aperfeiçoamento (Drawback)",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "12",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "202",
+   "codigo": "550028",
+   "descricao": "Regimes de Aperfeiçoamento (Admissão temporária)",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "12",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "203",
+   "codigo": "550029",
+   "descricao": "Zona de Processamento de Exportação",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "12",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1628,7 +1967,7 @@
    "descricao": "Bagagens de viajantes e de tripulantes submetidas ao regime de tributação especial",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "33",
+   "situacao_tributaria_id": "25",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1639,7 +1978,7 @@
    "descricao": "Remessas internacionais submetidas ao regime de tributação simplificada",
    "tipo_aliquota": "Alíquotas Combinadas (Ad Valorem e Ad Rem)",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "33",
+   "situacao_tributaria_id": "25",
    "inicio_vigencia": "2027-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1650,10 +1989,10 @@
    "descricao": "Tributação monofásica sobre combustíveis",
    "tipo_aliquota": "Uniforme setorial",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "22",
+   "situacao_tributaria_id": "13",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "91721"
   },
   {
    "id": "121",
@@ -1661,21 +2000,21 @@
    "descricao": "Tributação monofásica com responsabilidade pela retenção sobre combustíveis",
    "tipo_aliquota": "Uniforme setorial",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "22",
+   "situacao_tributaria_id": "13",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "91722"
   },
   {
    "id": "122",
    "codigo": "620003",
-   "descricao": "Tributação monofásica com tributos retidos por responsabilidade sobre combustíveis",
+   "descricao": "Tributação monofásica com responsabilidade de retenção de tributos por terceiros",
    "tipo_aliquota": "Uniforme setorial",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "22",
+   "situacao_tributaria_id": "13",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "91723"
   },
   {
    "id": "123",
@@ -1683,10 +2022,10 @@
    "descricao": "Tributação monofásica sobre mistura de EAC com gasolina A em percentual superior ao obrigatório",
    "tipo_aliquota": "Uniforme setorial",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "22",
+   "situacao_tributaria_id": "13",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "91724"
   },
   {
    "id": "124",
@@ -1694,10 +2033,10 @@
    "descricao": "Tributação monofásica sobre mistura de EAC com gasolina A em percentual inferior ao obrigatório",
    "tipo_aliquota": "Uniforme setorial",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "22",
+   "situacao_tributaria_id": "13",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "91725"
   },
   {
    "id": "125",
@@ -1705,7 +2044,18 @@
    "descricao": "Tributação monofásica sobre combustíveis cobrada anteriormente",
    "tipo_aliquota": "Uniforme setorial",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "22",
+   "situacao_tributaria_id": "13",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": "91726"
+  },
+  {
+   "id": "194",
+   "codigo": "620007",
+   "descricao": "Perecimento, deteriorização, roubo, furto ou extravio no regime monofásico",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NCM",
+   "situacao_tributaria_id": "13",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1715,8 +2065,8 @@
    "codigo": "800001",
    "descricao": "Fusão, cisão ou incorporação",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "Não possui",
-   "situacao_tributaria_id": "23",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "14",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1726,8 +2076,8 @@
    "codigo": "800002",
    "descricao": "Transferência de crédito do associado, inclusive as cooperativas singulares",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "Não possui",
-   "situacao_tributaria_id": "23",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "14",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1735,43 +2085,43 @@
   {
    "id": "128",
    "codigo": "810001",
-   "descricao": "Crédito presumido sobre o valor apurado nos fornecimentos a partir da ZFM",
+   "descricao": "Crédito presumido de IBS sobre o valor apurado nos fornecimentos a partir da ZFM",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "NCM",
-   "situacao_tributaria_id": "24",
+   "nomenclatura": "Não possui",
+   "situacao_tributaria_id": "15",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "129",
-   "codigo": "810002",
+   "codigo": "811001",
    "descricao": "Anulação de Crédito por Saídas Imunes/Isentas",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "Não possui",
-   "situacao_tributaria_id": "24",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "16",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "130",
-   "codigo": "810003",
+   "codigo": "811002",
    "descricao": "Débitos de notas fiscais não processadas na apuração",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "Não possui",
-   "situacao_tributaria_id": "24",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "16",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
   },
   {
    "id": "131",
-   "codigo": "810004",
+   "codigo": "811003",
    "descricao": "Desenquadramento do Simples Nacional",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "Não possui",
-   "situacao_tributaria_id": "24",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "16",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1779,43 +2129,43 @@
   {
    "id": "132",
    "codigo": "820001",
-   "descricao": "Documento com informações de fornecimento de serviços de planos de assistência à saúde",
+   "descricao": "Documento com informações de fornecimento de serviços de planos de assistência à saúde elencados no art. 234 da Lei Complementar nº214, de 2025",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "Não possui",
-   "situacao_tributaria_id": "25",
+   "nomenclatura": "NBS",
+   "situacao_tributaria_id": "17",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "92341"
   },
   {
    "id": "133",
    "codigo": "820002",
    "descricao": "Documento com informações de fornecimento de serviços de planos de assistência funerária",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "Não possui",
-   "situacao_tributaria_id": "25",
+   "nomenclatura": "NBS",
+   "situacao_tributaria_id": "17",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "92361"
   },
   {
    "id": "134",
    "codigo": "820003",
    "descricao": "Documento com informações de fornecimento de serviços de planos de assistência à saúde de animais domésticos",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "Não possui",
-   "situacao_tributaria_id": "25",
+   "nomenclatura": "NBS",
+   "situacao_tributaria_id": "17",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
-   "anexo": ""
+   "anexo": "92431"
   },
   {
    "id": "135",
    "codigo": "820004",
    "descricao": "Documento com informações de prestação de serviços de consursos de prognósticos",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "Não possui",
-   "situacao_tributaria_id": "25",
+   "nomenclatura": "NBS",
+   "situacao_tributaria_id": "17",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1825,8 +2175,8 @@
    "codigo": "820005",
    "descricao": "Documento com informações de alienação de bens imóveis",
    "tipo_aliquota": "Sem alíquota",
-   "nomenclatura": "CIB",
-   "situacao_tributaria_id": "25",
+   "nomenclatura": "Não possui",
+   "situacao_tributaria_id": "17",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1837,7 +2187,40 @@
    "descricao": "Documento com informações de fornecimento de serviços de exploração de via",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NBS",
-   "situacao_tributaria_id": "25",
+   "situacao_tributaria_id": "17",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": "90111"
+  },
+  {
+   "id": "174",
+   "codigo": "820007",
+   "descricao": "Documento com informações de fornecimento de serviços financeiros",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS",
+   "situacao_tributaria_id": "17",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": "91811"
+  },
+  {
+   "id": "175",
+   "codigo": "820008",
+   "descricao": "Documento com informações de fornecimento de serviço continuado, mas com tributação realizada em fatura anterior",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "17",
+   "inicio_vigencia": "2026-01-01",
+   "fim_vigencia": "",
+   "anexo": ""
+  },
+  {
+   "id": "184",
+   "codigo": "820009",
+   "descricao": "Fornecimentos declarados e tributados em outro documento",
+   "tipo_aliquota": "Sem alíquota",
+   "nomenclatura": "NBS ou NCM",
+   "situacao_tributaria_id": "17",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""
@@ -1848,7 +2231,7 @@
    "descricao": "Documento com exclusão da BC da CBS e do IBS de energia elétrica fornecida pela distribuidora à UC",
    "tipo_aliquota": "Sem alíquota",
    "nomenclatura": "NCM",
-   "situacao_tributaria_id": "26",
+   "situacao_tributaria_id": "18",
    "inicio_vigencia": "2026-01-01",
    "fim_vigencia": "",
    "anexo": ""

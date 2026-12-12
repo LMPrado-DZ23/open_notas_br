@@ -130,7 +130,7 @@ cobrem o formato).
 
 **Entregue**: DANFSe v2 local em PDF (ReportLab) com seção IBS/CBS e teste de
 fidelidade XML → PDF; catálogo `cClassTrib` versionado extraído da calculadora
-oficial (168 registros, 155 códigos); adapter de representação impressa com
+oficial (202 registros, 187 códigos); adapter de representação impressa com
 registro por (documento, formato) e **DANFE Simplificado/Etiqueta** de NF-e;
 apuração por tenant/competência e guias com provedores MAN/DNA, DAS e municipal.
 
