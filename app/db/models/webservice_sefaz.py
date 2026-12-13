@@ -34,6 +34,9 @@ class ServicoSefaz(enum.StrEnum):
     #: Recepção do CT-e OS (modelo 67), MOC 4.00 item 4.3 (`CTeRecepcaoOSV4`). Linhas com `modelo='67'`
     #: (CHECK ampliado na migration 0035).
     CTE_RECEPCAO_OS = "CTeRecepcaoOS"
+    #: Distribuição de DF-e de interesse dos atores do CT-e (NT CT-e 2015.002 v1.00a, `CTeDistribuicaoDFe`), no
+    #: Ambiente Nacional (`uf='AN'`, `modelo='57'`). Sem migration: a coluna não tem CHECK de valores.
+    CTE_DISTRIBUICAO = "CTeDistribuicaoDFe"
     MDFE_RECEPCAO_SINC = "MDFeRecepcaoSinc"
     MDFE_RECEPCAO_EVENTO = "MDFeRecepcaoEvento"
     MDFE_STATUS = "MDFeStatusServico"

@@ -14,7 +14,9 @@ por interessado, e produção e homologação são bases diferentes).
   o mesmo lote não duplica.
 
 Desde a migration 0041 a NF-e (`NFeDistribuicaoDFe`, NT 2014.002) usa as mesmas tabelas pelo contrato
-`/v2/recebidos` (`app.recebidos`). As tabelas por tenant da 0020 continuam servindo só o `/v1/nfe/dfe`.
+`/v2/recebidos` (`app.recebidos`). As tabelas por tenant da 0020 continuam servindo só o `/v1/nfe/dfe`. Desde a
+0042 o CT-e (`CTeDistribuicaoDFe`, NT CT-e 2015.002) também: o NSU do Ambiente Nacional do CT-e é outra sequência
+por interessado (NT §2.4), e o CT-e OS (modelo 67) que vier na mesma distribuição fica com `documento = 'cte'`.
 """
 
 from __future__ import annotations
@@ -41,7 +43,7 @@ from app.db.base import Base, MixinId, MixinTimestamps
 
 NSU_ZERO = "000000000000000"
 #: Documentos com distribuição implementada sobre estas tabelas.
-DOCUMENTOS = ("mdfe", "nfe")
+DOCUMENTOS = ("cte", "mdfe", "nfe")
 MOTIVOS_ESPERA = ("sem_documentos", "consumo_indevido")
 
 
@@ -77,7 +79,7 @@ class DistribuicaoDfeControle(Base, MixinId, MixinTimestamps):
             "ambiente",
             name="uq_dfe_distribuicao_controle_escopo",
         ),
-        CheckConstraint("documento IN ('mdfe','nfe')", name="documento"),
+        CheckConstraint("documento IN ('cte','mdfe','nfe')", name="documento"),
         CheckConstraint("ambiente IN ('1','2')", name="ambiente"),
         CheckConstraint(
             "motivo_espera IS NULL OR motivo_espera IN ('sem_documentos','consumo_indevido')",
@@ -87,7 +89,7 @@ class DistribuicaoDfeControle(Base, MixinId, MixinTimestamps):
 
 
 class DistribuicaoDfeDocumento(Base, MixinId, MixinTimestamps):
-    """Um documento recebido por distribuição (MDF-e ou evento), já descompactado."""
+    """Um documento recebido por distribuição (documento ou evento), já descompactado."""
 
     __tablename__ = "dfe_distribuicao_documentos"
 
@@ -114,7 +116,7 @@ class DistribuicaoDfeDocumento(Base, MixinId, MixinTimestamps):
             name="uq_dfe_distribuicao_documentos_escopo_nsu",
         ),
         Index("ix_dfe_distribuicao_documentos_tenant_chave", "tenant_id", "documento", "chave"),
-        CheckConstraint("documento IN ('mdfe','nfe')", name="documento"),
+        CheckConstraint("documento IN ('cte','mdfe','nfe')", name="documento"),
         CheckConstraint("ambiente IN ('1','2')", name="ambiente"),
     )
 
