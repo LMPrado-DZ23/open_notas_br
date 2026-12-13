@@ -39,3 +39,6 @@ sources/oficiais/cte-distdfe-2026-12-13/* -text
 # Fontes oficiais da distribuição do ADN (manuais dos municípios, Anexo IV e a página de endereços das APIs): o sha256
 # em sources/manifest.yaml é dos bytes baixados. Mesma correção.
 sources/oficiais/adn-distribuicao-2026-12-13/* -text
+# Fontes oficiais da NF3e (MOC, NT, pacote de schemas e as páginas Serviços e Documentos do portal): o sha256 em
+# sources/manifest.yaml é dos bytes baixados. Mesma correção.
+sources/oficiais/nf3e-2026-12-13/* -text
