@@ -74,6 +74,27 @@
     ],
     "resposta": ""
   },
+  "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "id_csrt",
+        "path",
+        true
+      ],
+      [
+        "uf",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
   "DELETE /v1/me/vinculos/{vinculo_id}": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -791,6 +812,28 @@
       ]
     ],
     "resposta": "object"
+  },
+  "GET /v1/me/regras-documento": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/RegrasOut"
+  },
+  "GET /v1/me/responsavel-tecnico": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ResponsavelTecnicoOut"
   },
   "GET /v1/me/vinculos": {
     "corpo_obrigatorio": [],
@@ -2821,5 +2864,49 @@
       ]
     ],
     "resposta": "#/components/schemas/TenantFiscalConfigOut"
+  },
+  "PUT /v1/me/regras-documento": {
+    "corpo_obrigatorio": [
+      "regras"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/RegrasOut"
+  },
+  "PUT /v1/me/responsavel-tecnico": {
+    "corpo_obrigatorio": [
+      "cnpj",
+      "contato",
+      "email",
+      "fone"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ResponsavelTecnicoOut"
+  },
+  "PUT /v1/me/responsavel-tecnico/csrt": {
+    "corpo_obrigatorio": [
+      "csrt",
+      "id_csrt",
+      "uf"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/CsrtOut"
   }
 }
