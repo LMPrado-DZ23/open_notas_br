@@ -618,7 +618,11 @@ class Cliente:
         return self._json(self._pedir("POST", "/v1/transportes/cte/emitir", corpo=pedido))
 
     def emitir_mdfe(self, pedido: dict[str, Any]) -> dict[str, Any]:
-        """`POST /v1/transportes/mdfe/emitir` — transmite o MDF-e (`MDFeTransmissaoIn`)."""
+        """`POST /v1/transportes/mdfe/emitir` — transmite o MDF-e (`MDFeTransmissaoIn`).
+
+        O corpo exige `tipo_emitente` ("1" prestador com `descargas[].chaves_cte`, "2" carga própria ou "3" CT-e
+        globalizado com `chaves_nfe`). SOAP Fault do autorizador é 502 `AUTORIZADOR_RECUSOU`, não retentável.
+        """
         return self._json(self._pedir("POST", "/v1/transportes/mdfe/emitir", corpo=pedido))
 
     def gerar_cteos(self, pedido: dict[str, Any]) -> bytes:

@@ -381,7 +381,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `DISTRIBUICAO_EM_ESPERA` | 429 | distribuição DF-e do MDF-e e da NF-e (`POST /v2/recebidos/sincronizar`): o autorizador mandou esperar (uma hora sem documentos novos, NT MDF-e 2015.002 §3.5 e NT 2014.002 §3.5; consumo indevido 678 no MDF-e e 656 na NF-e) e a espera está gravada no banco; recusado sem chamar o autorizador — `retryable: true`, repetir depois de `proxima_consulta_em` (no corpo) |
 | `RECEBIDO_SEM_XML_COMPLETO` | 409 | `GET /v2/recebidos/{chave}/xml` e `/pdf` quando só o resumo (`resNFe`) chegou: manifeste ciência e sincronize de novo; nunca sai PDF em branco |
 | `MANIFESTACAO_RECUSADA` | 422 | `POST /v2/recebidos/{chave}/manifestacao`: o Ambiente Nacional recusou a manifestação — `cstat` e `motivo` dele no corpo, `retryable: false` |
-| `AUTORIZADOR_RECUSOU` | 502 | `POST /v2/recebidos/sincronizar` e `POST /v2/recebidos/{chave}/manifestacao`: o autorizador respondeu e recusou o pedido (SOAP Fault); nada é gravado nem o NSU anda — `motivo` no corpo, `retryable: false`, não repita o mesmo pedido; também nos eventos do CT-e OS (`/v1/transportes/cte-os/{chave}/cancelar` e `/carta-correcao`), onde a tentativa fica gravada sem aceite |
+| `AUTORIZADOR_RECUSOU` | 502 | `POST /v2/recebidos/sincronizar` e `POST /v2/recebidos/{chave}/manifestacao`: o autorizador respondeu e recusou o pedido (SOAP Fault); nada é gravado nem o NSU anda — `motivo` no corpo, `retryable: false`, não repita o mesmo pedido; também nos eventos do CT-e OS (`/v1/transportes/cte-os/{chave}/cancelar` e `/carta-correcao`), onde a tentativa fica gravada sem aceite; e no MDF-e: emissão (`/v1/transportes/mdfe/emitir`, nada gravado), eventos (`/v1/transportes/mdfe/{chave}/cancelar`, `/encerrar`, `/condutores` e `/dfe`, a tentativa fica gravada sem aceite), não encerrados e distribuição DF-e (`/v1/transportes/mdfe/nao-encerrados` e `/mdfe/distribuicao/consultar`, nada gravado nem o NSU anda). Falha de transporte continua 504 `AUTORIZADOR_INACESSIVEL` |
 | `CAPACIDADE_INDISPONIVEL` | 409 | contrato v2 (`/v2`): o modelo tem esta capacidade na fonte oficial, mas o serviço ainda não a faz |
 | `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | contrato v2 (`/v2`): as 8 primeiras posições do CNPJ do certificado diferem das do emitente (MOC 7.0, Anexo I, regra 213); também nas consultas do MDF-e (não encerrados e distribuição DF-e) com `cnpj` de outra base, e nos eventos do CT-e OS (`/v1/transportes/cte-os/{chave}/*`) com certificado ativo de outra base (MOC CT-e 4.00 §6.2 e §6.4) |
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | contrato v2 (`/v2`): o documento não tem XML com prova da autoridade |
@@ -403,7 +403,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `IDEMPOTENCIA_CONFLITO` | 409 | contrato v2 (`/v2`): a mesma referência já existe com corpo diferente; nada foi alterado |
 | `NUMERO_EM_USO` | 409 | contrato v2 (`/v2`): o número explícito (regularização/migração) já tem documento na série ou está numa faixa inutilizada |
 | `MODELO_SEM_MOTOR` | 501 | contrato v2 (`/v2`): este modelo ainda não é emitido pelo contrato v2 |
-| `REGRA_LEIAUTE` | 422 | contrato v2 (`/v2`): o pedido viola uma regra do leiaute que dá para conferir sem a autoridade; também nas rotas v1 de NF-e/NFC-e, CT-e, CT-e OS e MDF-e (geração e emissão) quando o XSD do documento ou do modal recusa o XML montado (nos eventos do CT-e OS, o XSD do evento), ou quando uma regra do MOC do modal rodoviário do MDF-e é violada — `detalhes[].regra` diz qual; nada é gravado nem transmitido e o número reservado não é consumido |
+| `REGRA_LEIAUTE` | 422 | contrato v2 (`/v2`): o pedido viola uma regra do leiaute que dá para conferir sem a autoridade; também nas rotas v1 de NF-e/NFC-e, CT-e, CT-e OS e MDF-e (geração e emissão) quando o XSD do documento ou do modal recusa o XML montado (nos eventos do CT-e OS, o XSD do evento), ou quando uma regra do MOC do MDF-e conferível localmente é violada (modal rodoviário, tipo de emitente × CT-e/NF-e, tipo de transportador, seguro, produto predominante, contratante e CIOT — MOC 3.00b Anexo I e NT 2024.001, 2025.001 e 2026.001) — `detalhes[].regra` diz qual; nada é gravado nem transmitido e o número reservado não é consumido |
 | `TENTATIVA_ANTERIOR_NAO_FINAL` | 409 | contrato v2 (`/v2`): `substitui_referencia` só vale para documento rejeitado ou com erro de envio |
 | `TOTAL_DIVERGENTE` | 422 | contrato v2 (`/v2`): um total do pedido não é a soma exata dos itens |
 | `TRIBUTO_INCONSISTENTE` | 422 | contrato v2 (`/v2`): um valor de tributo não é base x alíquota arredondado pela ABNT NBR 5891 (empate para o par) |
@@ -639,6 +639,18 @@ por **homologação** (`ambiente: "homologacao"`).
   `modal_rodoviario` (veículo de tração com placa, tara, tipo de rodado e de carroceria e de 1 a 10 condutores;
   opcionais: `antt`, `reboques`, `codigo_agendamento_porto`, `lacres`). Sem ele o MDF-e saía com `<rodo/>` vazio,
   que o XSD oficial do modal e o autorizador recusam; pedido antigo agora recebe 422.
+- **Mudança não aditiva no MDF-e (tipo de emitente):** o pedido passou a exigir `tipo_emitente` (`ide/tpEmit`: 1
+  prestador de serviço de transporte, 2 transportador de carga própria, 3 prestador que emitirá CT-e
+  globalizado), antes fixo em 1 — com NF-e, combinação que o autorizador recusa (MOC 3.00b, F14, rejeição 638).
+  Quem relacionava NF-e da própria carga manda `tipo_emitente: "2"`; a transportadora manda `"1"` com as chaves
+  em `descargas[].chaves_cte`. Grupos novos, opcionais no XSD e exigidos pelo MOC conforme o tipo:
+  `tipo_transportador` (com proprietário do veículo de tração, F18 a F20), `ufs_percurso`, `seguros` (tipo 1 e 3,
+  F91 a F93), `produto_predominante` (F54; na carga lotação também lotação, NCM e pagamento — F55, NT 2025.001
+  F55a/F55b), contratante ou responsável pelo CIOT/vale-pedágio (F94) e CIOT (NT 2026.001, rejeição 684). Também
+  passaram a recusar com `REGRA_LEIAUTE`: cavalo mecânico (`tipo_rodado` 03) sem reboque (NT 2024.001, F89c). Os
+  totalizadores `qCTe`/`qNFe` saem contados (F51). O DAMDFE lê `ide/modal` (o campo saía vazio) e imprime os
+  veículos com RNTRC e o vale-pedágio da figura 2.7.1 do Anexo II; seguro e produto predominante não constam
+  da figura e não são impressos.
 
 ### Para emitir de verdade, você precisa de
 

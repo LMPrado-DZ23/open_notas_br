@@ -21,6 +21,7 @@ from app.mdfe.schemas import (
     CiotIn,
     ContratanteIn,
     DispositivoValePedagioIn,
+    MDFeIn,
     ModalRodoviarioIn,
     PagamentoIn,
     ProprietarioIn,
@@ -33,11 +34,13 @@ from tests.mdfe_comum import (
     CNPJ_TERCEIRO,
     CPF_CONDUTOR,
     CPF_PAGADOR,
+    documento_prestador,
     modal_completo,
     modal_minimo,
     proprietario_da_tracao,
 )
 from tests.test_mdfe_gerador import dados
+from tests.test_transporte_schemas import TestMDFeIn
 from tests.verificacao_xmldsig import erros_xsd
 
 NS = "{http://www.portalfiscal.inf.br/mdfe}"
@@ -51,7 +54,23 @@ def certificado() -> CertificadoA1:
     return CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
 
 
-def _dados(modal: dict[str, Any], **extra: Any):
+def _dados(modal: dict[str, Any], *, prestador: bool = True, **extra: Any):
+    """MDF-e com o `modal`. Por padrão de prestador (`tpEmit` 1): é a condição das regras de pagamento (F52 a F63)
+    e do RNTRC interestadual (F108). Com proprietário do veículo de tração, o `tpTransp` que F18/F19 pedem."""
+    if prestador:
+        prestador_in = MDFeIn(
+            **{**TestMDFeIn().base(), **documento_prestador(modal_rodoviario=modal)}
+        )
+        extra = {
+            "tipo_emitente": "1",
+            "descargas": tuple(d.para_dominio() for d in prestador_in.descargas),
+            "seguros": tuple(s.para_dominio() for s in prestador_in.seguros),
+            "produto_predominante": prestador_in.produto_predominante.para_dominio(),
+            **extra,
+        }
+        proprietario = modal["veiculo_tracao"].get("proprietario")
+        if proprietario:
+            extra.setdefault("tipo_transportador", "2" if proprietario.get("cpf") else "1")
     return dados(modal_rodoviario=ModalRodoviarioIn(**modal).para_dominio(), **extra)
 
 
@@ -141,7 +160,7 @@ class TestXmlDoModal:
         modal = modal_minimo()
         modal["veiculo_tracao"]["placa"] = "AB1234"
         modal["antt"] = {"rntrc": "12345678"}
-        rodo = _rodo(gerar_assinado(_dados(modal, uf_fim="EX"), certificado))
+        rodo = _rodo(gerar_assinado(_dados(modal, prestador=False, uf_fim="EX"), certificado))
         assert rodo.findtext(f"{NS}veicTracao/{NS}placa") == "AB1234"
 
 
@@ -319,7 +338,9 @@ class TestValidadorDoModal:
     """`app.mdfe.validar` aplica o XSD do modal: o `mdfe_v3.00.xsd` sozinho aceitaria tudo isto."""
 
     def _assinado(self, certificado) -> etree._Element:
-        return etree.fromstring(gerar_assinado(_dados(modal_minimo()), certificado))
+        return etree.fromstring(
+            gerar_assinado(_dados(modal_minimo(), prestador=False), certificado)
+        )
 
     def test_versao_do_modal_diferente_recusa(self, certificado) -> None:
         raiz = self._assinado(certificado)

@@ -28,7 +28,8 @@ _MINIMO: dict[str, Any] = {
     "veiculo_tracao": {
         "placa": PLACA_TRACAO,
         "tara": 8500,
-        "tipo_rodado": "03",
+        # 01 truck: cavalo mecânico (03) sem reboque é recusado (NT MDF-e 2024.001, F89c, rejeição 523).
+        "tipo_rodado": "01",
         "tipo_carroceria": "02",
         "condutores": [{"nome": "CONDUTOR DE TESTE", "cpf": CPF_CONDUTOR}],
     }
@@ -171,4 +172,71 @@ def proprietario_da_tracao() -> dict[str, Any]:
         "ie": "123456789",
         "uf": "SP",
         "tipo": "0",
+    }
+
+
+def _chave_cte(numero: int) -> str:
+    from notasbr.chave import montar_chave
+
+    return montar_chave(
+        c_uf="52",
+        aamm="2611",
+        cnpj=CNPJ_EMITENTE,
+        modelo="57",
+        serie="1",
+        numero=str(numero),
+        tp_emis="1",
+        c_nf="12345678",
+    )
+
+
+#: Dois CT-e do próprio emitente (chave com dígito verificador certo): prestador relaciona CT-e (MOC, F14).
+CHAVES_CTE = (_chave_cte(101), _chave_cte(102))
+
+
+def seguro_completo(**extra: Any) -> dict[str, Any]:
+    """`seg` com tudo o que F92 confere: seguradora com CNPJ, apólice e averbação."""
+    return {
+        "responsavel": "1",
+        "seguradora": {"nome": "SEGURADORA DE TESTE", "cnpj": CNPJ_FORNECEDOR},
+        "apolice": "APOLICE-0001",
+        "averbacoes": ["AVERB-0001", "AVERB-0002"],
+        **extra,
+    }
+
+
+def produto_predominante(**extra: Any) -> dict[str, Any]:
+    """`prodPred` com NCM e GTIN; sem lotação (só exigida com um único DF-e, F55)."""
+    return {
+        "tipo_carga": "05",
+        "descricao": "ELETRONICOS DIVERSOS",
+        "gtin": "SEM GTIN",
+        "ncm": "85171300",
+        **extra,
+    }
+
+
+def lotacao() -> dict[str, Any]:
+    """`infLotacao`: carregamento por CEP, descarregamento por coordenadas (as duas formas do XSD)."""
+    return {
+        "carregamento": {"cep": "74000000"},
+        "descarregamento": {"latitude": "-16.686891", "longitude": "-49.264794"},
+    }
+
+
+def documento_prestador(**extra: Any) -> dict[str, Any]:
+    """Campos de `MDFeIn` de um prestador de serviço de transporte (`tipo_emitente` 1) que o MOC aceita.
+
+    Dois CT-e (não é carga lotação), seguro completo, produto predominante e o modal completo (CIOT, contratantes e
+    pagamento). Junte com `TestMDFeIn().base()`.
+    """
+    return {
+        "tipo_emitente": "1",
+        "descargas": [
+            {"codigo_ibge": "5208707", "nome": "GOIANIA", "chaves_cte": list(CHAVES_CTE)}
+        ],
+        "seguros": [seguro_completo()],
+        "produto_predominante": produto_predominante(),
+        "modal_rodoviario": modal_completo(),
+        **extra,
     }

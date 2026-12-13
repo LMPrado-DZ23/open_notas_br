@@ -123,6 +123,7 @@ def payload_mdfe() -> dict[str, Any]:
         "data_emissao": datetime(2026, 11, 26, 12, 0).isoformat(),
         "descargas": [{"codigo_ibge": "5208707", "nome": "GOIANIA", "chaves_nfe": [CHAVE_DOC]}],
         "modal_rodoviario": modal_minimo(),
+        "tipo_emitente": "2",
     }
 
 

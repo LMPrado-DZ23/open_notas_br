@@ -8,7 +8,8 @@ O que se prova, além do caminho feliz de cada evento:
   cancelamento e encerramento (itens 6.1.1 e 6.2.1), então a nova tentativa tem de sair com a mesma sequência;
 - **evento único já aceito é devolvido sem nova chamada** ao autorizador;
 - **chave de outro tenant é 404**, chave torta é 422, sem credencial é 401;
-- **timeout, SOAP Fault, circuito aberto e resposta ilegível são 504** e não gravam aceite;
+- **timeout, circuito aberto e resposta ilegível são 504** e não gravam aceite; **SOAP Fault é 502
+  `AUTORIZADOR_RECUSOU`** (não retentável), também sem aceite, nos quatro eventos;
 - **sem endpoint de `MDFeRecepcaoEvento` é 501**, com o que falta dito na mensagem;
 - **o ambiente é o do documento gravado**, não um campo do pedido.
 
@@ -387,9 +388,19 @@ class TestCancelamento:
         assert de_novo.json()["sequencia"] == 1
         assert de_novo.json()["aceito"] is True
 
-    async def test_soap_fault_e_504(
-        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
+    @pytest.mark.parametrize(
+        ("rota", "corpo"),
+        [
+            ("cancelar", {"justificativa": JUSTIFICATIVA}),
+            ("encerrar", ENCERRAMENTO),
+            ("condutores", CONDUTOR),
+            ("dfe", INCLUSAO_DFE),
+        ],
+    )
+    async def test_soap_fault_e_502_autorizador_recusou(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, rota, corpo
     ) -> None:
+        """SOAP Fault é recusa do autorizador (502, não retentável), não queda de transporte (504)."""
         transporte_falso["resposta"] = (
             b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
             b"<soap:Fault><soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
@@ -398,14 +409,18 @@ class TestCancelamento:
         )
 
         retorno = await cliente.post(
-            f"{BASE}/cancelar",
-            json={"justificativa": JUSTIFICATIVA},
-            headers=tenant_pronto["cabecalho"],
+            f"{BASE}/{rota}", json=corpo, headers=tenant_pronto["cabecalho"]
         )
 
-        assert retorno.status_code == 504, retorno.text
+        assert retorno.status_code == 502, retorno.text
+        assert retorno.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        assert retorno.json()["retryable"] is False
         assert "SOAP Fault" in retorno.json()["detail"]
+        # A tentativa fica gravada sem aceite, e o documento não muda.
         assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, None)]
+        documento = await _documento(sessao_db)
+        assert documento.cancelado_em is None
+        assert documento.encerrado_em is None
 
     async def test_circuito_aberto_e_504(
         self, cliente, tenant_pronto, documento_mdfe, transporte_falso, monkeypatch
