@@ -5646,7 +5646,7 @@
           }
         },
         {
-          "name": "Tributos do item no Lucro Presumido ou no Lucro Real, com memória, fundamento e fontes",
+          "name": "Tributos do item por regime (Presumido, Real, Simples e MEI), com memória, fundamento e fontes",
           "request": {
             "method": "POST",
             "header": [
@@ -5675,7 +5675,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"regime\": {},\n  \"tributos\": [\n    {}\n  ],\n  \"operacao\": {},\n  \"icms\": {},\n  \"icms_st\": {},\n  \"fcp\": {},\n  \"difal\": {},\n  \"ipi\": {},\n  \"pis_cofins\": {},\n  \"iss\": {}\n}",
+              "raw": "{\n  \"regime\": {},\n  \"tributos\": [\n    {}\n  ],\n  \"operacao\": {},\n  \"icms\": {},\n  \"icms_st\": {},\n  \"fcp\": {},\n  \"difal\": {},\n  \"ipi\": {},\n  \"pis_cofins\": {},\n  \"iss\": {},\n  \"simples\": {},\n  \"ibs_cbs\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
