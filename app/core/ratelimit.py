@@ -132,23 +132,41 @@ class Limitador:
             for _ in range(custo):
                 total = await self._armazenamento.incrementar(chave, self._janela_s)
         except Exception:
-            if self._falha_fechada:
-                return ResultadoLimite(
-                    permitido=False,
-                    total=self._limite,
-                    limite=self._limite,
-                    restante=0,
-                    retry_after_s=self._janela_s,
-                    indisponivel=True,
-                )
-            return ResultadoLimite(
-                permitido=True,
-                total=0,
-                limite=self._limite,
-                restante=self._limite,
-                retry_after_s=0,
-            )
+            return self._sem_armazenamento()
 
+        return self._decidir(total)
+
+    async def consultar(self, tenant_id: str) -> ResultadoLimite:
+        """Decide **sem contar**: permitido enquanto a janela ainda tem vaga para mais uma requisição.
+
+        Serve ao middleware para a requisição com chave, que só é contada depois, se não autenticar. Storage fora
+        segue a mesma política de `verificar`.
+        """
+        try:
+            total = await self._armazenamento.consultar(f"{self._prefixo}{tenant_id}")
+        except Exception:
+            return self._sem_armazenamento()
+        return self._decidir(total + 1)
+
+    def _sem_armazenamento(self) -> ResultadoLimite:
+        if self._falha_fechada:
+            return ResultadoLimite(
+                permitido=False,
+                total=self._limite,
+                limite=self._limite,
+                restante=0,
+                retry_after_s=self._janela_s,
+                indisponivel=True,
+            )
+        return ResultadoLimite(
+            permitido=True,
+            total=0,
+            limite=self._limite,
+            restante=self._limite,
+            retry_after_s=0,
+        )
+
+    def _decidir(self, total: int) -> ResultadoLimite:
         restante = self._limite - total
         if restante >= 0:
             return ResultadoLimite(
