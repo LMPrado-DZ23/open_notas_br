@@ -783,7 +783,6 @@ MDFE_DISTRIBUICAO_DFE = ServicoSoap(
 # ------------------------------------------------------------------------------------------------ NF3e
 _WSDL_NF3E = "http://www.portalfiscal.inf.br/nf3e/wsdl"
 _SCHEMAS_NF3E = "src/notasbr/schemas/nf3e-1.00"
-_MOC_NF3E = "sources/oficiais/nf3e-2026-12-13/MOC_NF3E_VisaoGeral_v1.00a.pdf"
 _SEM_WSDL_NF3E = (
     "o WSDL exige certificado de cliente (mTLS) e não foi lido; sondagem sem certificado em 2026-12-13: HTTP 403 "
     "no .asmx da SVRS, aperto de mão recusado em MG e conexão encerrada em MS (sources/manifest.yaml, "
@@ -794,13 +793,11 @@ _ENVELOPE_NF3E = Fonte(
     "MOC NF3e 1.00a, Visão Geral, §3.2 (SOAP 1.2, document/literal, campo nf3eDadosMsg, resposta em "
     "nf3eResultMsg) e §3.4.1 (XML sem compactação nos demais serviços; 'A área referente ao SOAP Header não "
     "deverá ser informada')",
-    arquivo=_MOC_NF3E,
 )
 _ENVELOPE_NF3E_RECEPCAO = Fonte(
     Procedencia.OFICIAL,
     "MOC NF3e 1.00a, Visão Geral, §3.2 (SOAP 1.2, nf3eDadosMsg) e §3.4.1 (recepção compactada em GZip "
     "convertido para Base64; sem SOAP Header)",
-    arquivo=_MOC_NF3E,
 )
 
 
@@ -810,7 +807,6 @@ def _servico_nf3e(servico_ws: str, metodo: str, secao: str) -> Fonte:
         f"MOC NF3e 1.00a, Visão Geral {secao}: 'Nome Serviço: {servico_ws}', 'Método: {metodo}' (oficial); o "
         f"namespace http://www.portalfiscal.inf.br/nf3e/wsdl/{servico_ws} segue a forma do exemplo do §3.4.1 "
         "(.../nf3e/wsdl/<NomeServiço>) e a action <namespace>/<método>, não o WSDL deste serviço",
-        arquivo=_MOC_NF3E,
         pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_NF3E}",
     )
 
@@ -821,7 +817,6 @@ def _retorno_nf3e(servico_ws: str, metodo: str) -> Fonte:
         f"nf3eResultMsg (MOC NF3e 1.00a, Visão Geral §3.2) ou {metodo}Result (padrão medido nos .asmx da SVRS "
         f"para CT-e, docs/auditoria_inicial.md §31) no namespace de {servico_ws}; a raiz fiscal e o namespace do "
         "serviço continuam conferidos à risca",
-        arquivo=_MOC_NF3E,
         pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_NF3E}",
     )
 
@@ -878,7 +873,6 @@ NF3E_RECEPCAO_EVENTO = ServicoSoap(
         "MOC NF3e 1.00a, Visão Geral §5: 'Nome Serviço: NF3eRecepcaoEvento', 'Método: nf3eRecepcaoEvento' "
         '(oficial); o namespace é o do exemplo do §3.4.1 (<nf3eDadosMsg xmlns=".../nf3e/wsdl/'
         'NF3eRecepcaoEvento">); a action <namespace>/<método> segue a forma dos demais serviços, sem WSDL lido',
-        arquivo=_MOC_NF3E,
         pendencia=f"WSDL do NF3eRecepcaoEvento — {_SEM_WSDL_NF3E}",
     ),
     fonte_retorno=_retorno_nf3e("NF3eRecepcaoEvento", "nf3eRecepcaoEvento"),
