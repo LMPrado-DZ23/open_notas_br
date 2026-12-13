@@ -103,7 +103,9 @@ def _credenciamento(modelo: str, uf: str | None) -> CredenciamentoOut | None:
     responses={422: {"description": "PEDIDO_INVALIDO: modelo, UF ou ambiente fora do catálogo"}},
 )
 async def listar_capacidades(
-    modelo: Annotated[str | None, Query(description="55, 65, 57, 67, 58, nfse-nacional, nfse-municipal")] = None,
+    modelo: Annotated[
+        str | None, Query(description="55, 65, 57, 67, 58, nfse-nacional, nfse-municipal")
+    ] = None,
     uf: Annotated[str | None, Query(min_length=2, max_length=2, description="sigla da UF")] = None,
     ambiente: Annotated[Literal["producao", "homologacao"] | None, Query()] = None,
     tenant: Tenant = Depends(tenant_atual),
