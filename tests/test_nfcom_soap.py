@@ -92,3 +92,14 @@ def test_retorno_do_evento_sem_protocolo_de_16_nao_e_registro() -> None:
 
     assert resultado.cstat == "135" and resultado.registrado is False
     assert (resultado.ambiente, resultado.tipo, resultado.sequencia) == ("2", "110111", "1")
+
+
+def test_nprot_de_15_digitos_nao_autoriza_nem_antes_do_xsd() -> None:
+    retorno = desenvelopar(
+        c.ret_nfcom(CHAVE, protocolo="343260000000012"), servicos_soap.NFCOM_RECEPCAO
+    )
+
+    resultado = interpretar_retorno(retorno)
+
+    assert resultado.cstat == "100" and resultado.protocolo_xml is not None
+    assert resultado.autorizada is False

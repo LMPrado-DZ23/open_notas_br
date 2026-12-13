@@ -495,3 +495,18 @@ class TestRotasGenericas:
             f"/v2/nfcom/documentos/{corpo['referencia']}/reconsultar", headers=tenant["cabecalho"]
         )
         assert reconsulta.json()["chave"] is None
+
+
+def test_onb_031_prova_exige_nprot_de_16_digitos() -> None:
+    from app.api.v2.nfcom import prova_completa
+
+    prova = {
+        "cStat": "100",
+        "nProt": c.PROTOCOLO,
+        "chave": "43261211222333000181620010000000011012345671",
+        "tpAmb": "2",
+        "dhRecbto": c.DH_RECEBIMENTO,
+    }
+    assert prova_completa(prova, tp_amb="2") is True
+    assert prova_completa({**prova, "nProt": c.PROTOCOLO[:15]}, tp_amb="2") is False
+    assert prova_completa({**prova, "chave": prova["chave"][:43] + "0"}, tp_amb="2") is False
