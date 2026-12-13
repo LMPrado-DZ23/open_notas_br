@@ -20,7 +20,9 @@ produto, nem deixar dois produtos atenderem a mesma empresa sem duplicar o A1 e 
    de identidade — sem cadastro mestre; o consumidor continua mandando os dados em cada operação.
 2. **Credencial de consumidor** (`nbc_...`) no mesmo header `X-API-Key`, guardada só como SHA-256 (como a chave de
    tenant), com escopo exigido **por rota** (`leitura`, `tenants`, `vinculos`, `credenciais`), várias por
-   consumidor (rotação sem janela), revogação, expiração e suspensão do consumidor. Ela só abre `/v1/consumidor`;
+   consumidor (rotação sem janela), revogação, expiração e suspensão do consumidor. Uma credencial só emite outra com escopos
+   que ela mesma tem (subconjunto; pedido a mais é `403 ESCOPO_INSUFICIENTE` e não cria nada); ampliar escopo é
+   operação de plataforma (`POST /v1/admin/consumidores/{id}/credenciais`). Ela só abre `/v1/consumidor`;
    chave de tenant lá é `401`, e vice-versa.
 3. **Alcance de tenant decidido em um lugar** (`service.tenant_acessivel`): dono **ou** vínculo ativo, filtrado
    no SQL. Fora disso, `404` com o mesmo corpo de recurso inexistente.
@@ -28,8 +30,12 @@ produto, nem deixar dois produtos atenderem a mesma empresa sem duplicar o A1 e 
    (`POST /v1/me/vinculos`, com escopos); o consumidor vinculado emite a **própria** credencial para o tenant
    (`POST /v1/consumidor/vinculos/{id}/credencial`). Essa credencial é chave de tenant (`nb_...`): opera as mesmas
    rotas, com o **mesmo** certificado e a **mesma** numeração, com o escopo do vínculo — nunca com o do dono.
-   Rotas que administram o tenant (`/v1/me/*`, credencial municipal, CSC, webhooks, OAuth de frete) recusam a
-   credencial de vínculo. Revogar o vínculo mata a credencial na hora.
+   Rotas que administram o tenant (`/v1/me` inteiro, credencial municipal, CSC, webhooks, OAuth de frete e a
+   situação dele, visões de RBAC em `/v1/admin`) recusam a credencial de vínculo. A lista de bloqueio é por
+   prefixo, mas fecha por inventário: `TestInventarioDoVinculado` classifica toda rota com chave de tenant como
+   operação ou administração, e rota nova sem classificação quebra a suíte. Revogar o vínculo mata a credencial
+   na hora. Emitir a credencial de novo invalida a anterior; a leitura do vínculo é `SELECT .. FOR UPDATE`, então
+   emissões simultâneas (ou emissão contra revogação) são serializadas.
 5. **Consumidor resolvido na autenticação.** A chave de tenant que não casa com nenhum tenant é procurada entre os
    vínculos ativos. Escopo e prefixo do vínculo valem só **naquela requisição** (`set_committed_value`: o objeto
    em memória muda, a linha do tenant não). O consumidor que agiu vai para a trilha de auditoria
@@ -38,7 +44,7 @@ produto, nem deixar dois produtos atenderem a mesma empresa sem duplicar o A1 e 
 
 ## Compatibilidade (expand-contract)
 
-- **Expand (0043):** o consumidor padrão (`00000000-0000-4000-8000-000000000001`, slug `padrao`) nasce na
+- **Expand (0043, desce para a 0042):** o consumidor padrão (`00000000-0000-4000-8000-000000000001`, slug `padrao`) nasce na
   migration; `tenants.consumidor_id` entra `NOT NULL DEFAULT` esse id — só metadado no PostgreSQL 11+, sem
   reescrever a tabela —, FK `NOT VALID` e depois `VALIDATE`. Todo tenant existente passa a ser do padrão sem
   `UPDATE`, e código antigo que insere tenant sem a coluna continua válido durante o deploy.

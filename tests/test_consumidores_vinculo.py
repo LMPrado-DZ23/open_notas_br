@@ -186,6 +186,9 @@ class TestLimitesDoVinculado:
             ("PUT", "/v1/me/config-fiscal", {"municipio_ibge": "5200258"}),
             ("GET", "/v1/me/exportacao", None),
             ("GET", "/v2/nfce/credenciais/csc", None),
+            ("GET", "/v1/me", None),
+            ("GET", "/v1/fretes/status", None),
+            ("GET", "/v1/admin/permissoes", None),
             ("DELETE", "/v1/credenciais-municipais/5200258", None),
             ("DELETE", "/v1/fretes/credencial", None),
         ],
@@ -205,14 +208,22 @@ class TestLimitesDoVinculado:
         # A chave do dono continua valendo depois da tentativa.
         assert (await cliente.get("/v1/me", headers=tenant["cab"])).status_code == 200
 
-    async def test_vinculado_ve_o_tenant_com_a_propria_credencial(self, cliente, cenario) -> None:
+    async def test_vinculado_nao_le_os_dados_do_tenant_em_v1_me(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        """`GET /v1/me` mostra o webhook e o prefixo da chave do dono: é configuração, não operação."""
         tenant = cenario["tenant"]
+        configurado = await cliente.post(
+            "/v1/me/webhook",
+            json={"url": "https://dono.exemplo.com.br/hook"},
+            headers=tenant["cab"],
+        )
+        assert configurado.status_code == 200, configurado.text
         vinculo = await vincular(cliente, tenant, cenario["vinculado"], ["leitura"])
-        dono = (await cliente.get("/v1/me", headers=tenant["cab"])).json()
-        visto = (await cliente.get("/v1/me", headers=vinculo["cab"])).json()
-        assert visto["id"] == dono["id"]
-        assert visto["api_key_prefix"] == vinculo["cab"]["X-API-Key"][:11]
-        assert visto["api_key_prefix"] != dono["api_key_prefix"]
+        visto = await cliente.get("/v1/me", headers=vinculo["cab"])
+        assert visto.status_code == 403
+        assert "dono.exemplo" not in visto.text
+        assert (await cliente.get("/v1/emissoes", headers=vinculo["cab"])).status_code == 200
 
     async def test_escopo_do_vinculo_vale_e_nao_herda_o_do_dono(self, cliente, cenario) -> None:
         tenant = cenario["tenant"]
@@ -234,7 +245,8 @@ class TestLimitesDoVinculado:
             .values(status=StatusTenant.SUSPENSO)
         )
         await sessao_db.commit()
-        assert (await cliente.get("/v1/me", headers=vinculo["cab"])).status_code == 403
+        suspenso = await cliente.get("/v1/emissoes", headers=vinculo["cab"])
+        assert suspenso.status_code == 403 and suspenso.json()["detail"] == "conta suspensa"
 
 
 class TestCicloDoVinculo:
@@ -258,13 +270,13 @@ class TestCicloDoVinculo:
             f"/v1/consumidor/vinculos/{vinculo['id']}/credencial", headers=vinculado["cab"]
         )
         assert reemitida.status_code == 200
-        assert (await cliente.get("/v1/me", headers=vinculo["cab"])).status_code == 401
+        assert (await cliente.get("/v1/emissoes", headers=vinculo["cab"])).status_code == 401
         cab_nova = {"X-API-Key": reemitida.json()["api_key"]}
-        assert (await cliente.get("/v1/me", headers=cab_nova)).status_code == 200
+        assert (await cliente.get("/v1/emissoes", headers=cab_nova)).status_code == 200
 
         revogado = await cliente.delete(f"/v1/me/vinculos/{vinculo['id']}", headers=tenant["cab"])
         assert revogado.status_code == 200 and revogado.json()["revogado_em"] is not None
-        assert (await cliente.get("/v1/me", headers=cab_nova)).status_code == 401
+        assert (await cliente.get("/v1/emissoes", headers=cab_nova)).status_code == 401
         sumiu = await cliente.get(
             f"/v1/consumidor/tenants/{tenant['id']}", headers=vinculado["cab"]
         )
@@ -299,6 +311,92 @@ class TestCicloDoVinculo:
             headers=tenant["cab"],
         )
         assert nova.status_code == 201
+
+    async def test_emissoes_simultaneas_deixam_valendo_so_a_chave_da_ultima(
+        self, cliente, app_teste, sessao_db, cenario
+    ) -> None:
+        """Duas emissões ao mesmo tempo: as duas respondem 200 com a própria chave (o contrato diz que emitir
+        de novo invalida a anterior); exatamente uma autentica — a que está gravada, da última a gravar."""
+        import asyncio
+
+        from app.core.security import hash_api_key
+        from httpx import ASGITransport, AsyncClient
+
+        tenant, vinculado = cenario["tenant"], cenario["vinculado"]
+        vinculo = await vincular(cliente, tenant, vinculado, ["leitura"])
+
+        async def emitir() -> tuple[int, str]:
+            async with AsyncClient(
+                transport=ASGITransport(app=app_teste), base_url="http://test"
+            ) as http:
+                resposta = await http.post(
+                    f"/v1/consumidor/vinculos/{vinculo['id']}/credencial", headers=vinculado["cab"]
+                )
+                return resposta.status_code, resposta.json()["api_key"]
+
+        respostas = await asyncio.gather(emitir(), emitir())
+        assert [s for s, _ in respostas] == [200, 200]
+        chaves = [c for _, c in respostas]
+        assert chaves[0] != chaves[1]
+
+        sessao_db.expire_all()
+        gravado = (
+            await sessao_db.execute(
+                select(VinculoConsumidor.chave_hash, VinculoConsumidor.chave_prefixo).where(
+                    VinculoConsumidor.id == uuid.UUID(vinculo["id"])
+                )
+            )
+        ).one()
+        valem = [
+            c
+            for c in chaves
+            if (await cliente.get("/v1/emissoes", headers={"X-API-Key": c})).status_code == 200
+        ]
+        assert len(valem) == 1, "uma e só uma das chaves emitidas em paralelo pode autenticar"
+        assert hash_api_key(valem[0]) == gravado.chave_hash
+        assert valem[0][:11] == gravado.chave_prefixo, "prefixo e hash vêm da mesma emissão"
+        perdedora = next(c for c in chaves if c != valem[0])
+        assert (
+            await cliente.get("/v1/emissoes", headers={"X-API-Key": perdedora})
+        ).status_code == 401
+
+    async def test_emissao_concorrente_com_revogacao_nao_entrega_chave_de_vinculo_revogado(
+        self, cliente, cenario
+    ) -> None:
+        """Prova no banco do `FOR UPDATE`: o tenant revoga (sem commit ainda) enquanto o consumidor emite. A
+        emissão espera a revogação gravar, relê a linha e recusa. Sem a trava, a emissão leria o vínculo ainda
+        ativo e devolveria 200 com uma chave para um vínculo revogado."""
+        import asyncio
+
+        from app.consumidores import service
+        from app.db.session import obter_sessionmaker
+
+        tenant, vinculado = cenario["tenant"], cenario["vinculado"]
+        vinculo = await vincular(cliente, tenant, vinculado, ["leitura"])
+        consumidor_id, vinculo_id = uuid.UUID(vinculado["id"]), uuid.UUID(vinculo["id"])
+        fabrica = obter_sessionmaker()
+
+        async with fabrica() as do_tenant, fabrica() as do_consumidor:
+            await service.revogar_vinculo(do_tenant, uuid.UUID(tenant["id"]), vinculo_id)
+            emissao = asyncio.create_task(
+                service.emitir_credencial_de_vinculo(do_consumidor, consumidor_id, vinculo_id)
+            )
+            await asyncio.sleep(0.5)
+            assert not emissao.done(), "a emissão leu o vínculo sem esperar a revogação gravar"
+            await do_tenant.commit()
+            with pytest.raises(service.RecursoNaoEncontrado):
+                await asyncio.wait_for(emissao, timeout=10)
+            await do_consumidor.rollback()
+
+        async with fabrica() as leitura:
+            linha = (
+                await leitura.execute(
+                    select(VinculoConsumidor.revogado_em, VinculoConsumidor.chave_hash).where(
+                        VinculoConsumidor.id == vinculo_id
+                    )
+                )
+            ).one()
+        assert linha.revogado_em is not None and linha.chave_hash is None
 
     async def test_autorizacoes_recusadas(self, cliente, cenario) -> None:
         tenant, dono, vinculado = cenario["tenant"], cenario["dono"], cenario["vinculado"]
@@ -358,7 +456,7 @@ class TestCicloDoVinculo:
             )
         ).scalar_one()
         assert hash_atual is not None
-        assert (await cliente.get("/v1/me", headers=vinculo["cab"])).status_code == 200
+        assert (await cliente.get("/v1/emissoes", headers=vinculo["cab"])).status_code == 200
 
 
 class TestTrilhaFiscal:
@@ -428,3 +526,252 @@ class TestTrilhaFiscal:
         assert chaves["vinculado"] in {e["recurso_id"] for e in trilha_do_vinculado}
         assert chaves["dono"] not in {e["recurso_id"] for e in trilha_do_vinculado}
         app_teste.dependency_overrides.pop(get_settings, None)
+
+
+# ---------------------------------------------------------------------------
+# Inventário: toda rota com chave de tenant tem decisão explícita para a credencial de vínculo
+# ---------------------------------------------------------------------------
+
+#: Grupo → decisão, com o motivo. A tabela abaixo usa estes nomes.
+OPERACAO = "operação de documento (vinculado pode)"
+ADMINISTRACAO = "administração do tenant (vinculado não pode)"
+
+#: Catálogos públicos (tabelas fiscais, erros, credenciamento, CNPJ, alíquotas legais): sem dado do tenant.
+_CATALOGOS = [
+    "GET /v1/cadastro/credenciamento",
+    "GET /v1/cadastro/credenciamento/{uf}",
+    "GET /v1/cadastro/nfse/cobertura",
+    "GET /v1/cadastro/nfse/municipios",
+    "GET /v1/erros",
+    "GET /v1/erros/{codigo}",
+    "GET /v1/cnpj/{cnpj}",
+    "GET /v1/tax/aliquotas",
+    "GET /v1/tax/aliquotas/{ano}",
+    "GET /v1/tax/classificacoes",
+    "GET /v1/tax/classificacoes/catalogo",
+    "GET /v1/tax/classificacoes/{codigo}",
+    "GET /v1/tabelas/ncm",
+    "GET /v1/tabelas/ncm/{codigo}",
+    "GET /v1/tabelas/nbs",
+    "GET /v1/tabelas/nbs/{codigo}",
+    "GET /v1/tabelas/cest",
+    "GET /v1/tabelas/cest/{codigo}",
+    "GET /v1/tributario/codigos/{grupo}",
+    "GET /v1/tributario/grupos",
+]
+
+#: Documento, evento, cálculo, apuração, recebidos e integração: é para isso que o vínculo existe. Usam o A1 e a
+#: numeração do tenant sem expor nenhum dos dois. `GET /v1/eu` só descreve a própria credencial (papel
+#: API_SERVICE), e `/v2/{modelo}/series/{serie}` mostra o próximo número, que quem emite precisa saber.
+_OPERACOES = [
+    "GET /v1/eu",
+    "POST /v1/fretes/cotacao",
+    "POST /v1/emissoes",
+    "GET /v1/emissoes",
+    "GET /v1/emissoes/{invoice_id}",
+    "POST /v1/emissoes/{invoice_id}/reconciliar",
+    "GET /v1/emissoes/{invoice_id}/danfse",
+    "GET /v1/emissoes/{invoice_id}/representacao",
+    "POST /v1/emissoes/{invoice_id}/cancelamento",
+    "POST /v1/emissoes/{invoice_id}/eventos",
+    "POST /v1/tax/simular",
+    "GET /v1/tax/audit",
+    "GET /v1/tax/audit/{registro_id}",
+    "GET /v1/tax/audit/{registro_id}/integridade",
+    "POST /v1/nfe/gerar",
+    "POST /v1/nfe/emitir",
+    "GET /v1/nfe/status",
+    "GET /v1/nfe/documentos",
+    "POST /v1/nfe/inutilizacao",
+    "POST /v1/nfe/recibos/{recibo}",
+    "GET /v1/nfe/{chave}/situacao",
+    "POST /v1/nfe/{chave}/reconciliar",
+    "GET /v1/nfe/{chave}/danfe",
+    "POST /v1/nfe/{chave}/manifestar",
+    "GET /v1/nfe/{chave}/manifestacoes",
+    "POST /v1/nfe/{chave}/eventos-rtc",
+    "GET /v1/nfe/{chave}/eventos-rtc",
+    "POST /v1/nfe/{chave}/cancelar",
+    "POST /v1/nfe/{chave}/carta-correcao",
+    "POST /v1/nfe/dfe/consultar",
+    "GET /v1/nfe/dfe/recebidos",
+    "GET /v1/nfe/dfe/controle",
+    "POST /v1/nfce/emitir",
+    "POST /v1/nfce/gerar",
+    "POST /v1/nfce/{chave}/regularizacao",
+    "GET /v1/nfce/{chave}/regularizacao",
+    "POST /v1/nfce/{chave}/regularizacao/simular",
+    "POST /v1/nfce/{chave}/cancelamento",
+    "GET /v1/nfce/{chave}/cancelamento",
+    "POST /v1/nfce/{chave}/cancelamento/preparar",
+    "POST /v1/nfce/{chave}/cancelamento/simular",
+    "POST /v1/nfce/{chave}/recibo",
+    "GET /v1/nfce/{chave}/recibo",
+    "POST /v1/nfce/{chave}/recibo/simular",
+    "GET /v1/nfce/{chave}/situacao",
+    "POST /v1/nfce/{chave}/reconciliar",
+    "POST /v1/tributario/simples/previa",
+    "POST /v1/tributario/calcular",
+    "POST /v1/tributario/simular",
+    "POST /v1/apuracoes",
+    "GET /v1/apuracoes",
+    "GET /v1/apuracoes/{apuracao_id}",
+    "POST /v1/apuracoes/{apuracao_id}/guia",
+    "POST /v1/lotes",
+    "GET /v1/lotes",
+    "GET /v1/lotes/{lote_id}",
+    "POST /v1/integracoes/dz23/vendas",
+    "POST /v1/integracoes/brizu/atendimentos",
+    "POST /v1/representacoes",
+    "POST /v1/transportes/cte",
+    "POST /v1/transportes/mdfe",
+    "POST /v1/transportes/cte/{chave}/cancelar",
+    "POST /v1/transportes/cte/{chave}/carta-correcao",
+    "POST /v1/transportes/mdfe/{chave}/cancelar",
+    "POST /v1/transportes/mdfe/{chave}/encerrar",
+    "POST /v1/transportes/mdfe/{chave}/condutores",
+    "POST /v1/transportes/mdfe/{chave}/dfe",
+    "POST /v1/transportes/cte/emitir",
+    "POST /v1/transportes/mdfe/emitir",
+    "POST /v1/transportes/cte-os",
+    "POST /v1/transportes/cte-os/emitir",
+    "POST /v1/transportes/cte-os/{chave}/cancelar",
+    "POST /v1/transportes/cte-os/{chave}/carta-correcao",
+    "GET /v1/transportes/cte-os/{chave}",
+    "GET /v1/transportes/cte-os/{chave}/xml",
+    "GET /v1/transportes/status",
+    "GET /v1/transportes/consulta",
+    "GET /v1/transportes/mdfe/nao-encerrados",
+    "POST /v1/transportes/mdfe/distribuicao/consultar",
+    "GET /v1/transportes/mdfe/distribuicao/recebidos",
+    "GET /v1/transportes/mdfe/distribuicao/controle",
+    "GET /v2/capacidades",
+    "POST /v2/{modelo}/documentos",
+    "GET /v2/{modelo}/documentos/{referencia}",
+    "POST /v2/{modelo}/documentos/{referencia}/reconsultar",
+    "GET /v2/{modelo}/documentos/{referencia}/xml",
+    "GET /v2/{modelo}/documentos/{referencia}/pdf",
+    "POST /v2/{modelo}/documentos/{referencia}/eventos",
+    "GET /v2/{modelo}/documentos/{referencia}/eventos",
+    "POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar",
+    "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+    "POST /v2/{modelo}/inutilizacoes",
+    "GET /v2/{modelo}/series/{serie}",
+    "GET /v2/{modelo}/status-servico",
+    "GET /v2/{modelo}/contingencia",
+    "POST /v2/recebidos/sincronizar",
+    "GET /v2/recebidos",
+    "GET /v2/recebidos/controle",
+    "GET /v2/recebidos/{chave}",
+    "GET /v2/recebidos/{chave}/xml",
+    "GET /v2/recebidos/{chave}/pdf",
+    "POST /v2/recebidos/{chave}/manifestacao",
+]
+
+#: Chave, cofre (A1, CSC, credencial municipal, OAuth de frete e a situação dela), webhook, configuração fiscal,
+#: alíquotas informadas, exportação (traz metadado de certificado e XML de tudo), vínculos e as visões de RBAC.
+#: `GET /v1/me` entra aqui porque devolve o webhook e o prefixo da chave do dono.
+_ADMINISTRACAO = [
+    "GET /v1/me",
+    "POST /v1/me/rotacionar-chave",
+    "PUT /v1/me/config-fiscal",
+    "GET /v1/me/config-fiscal",
+    "GET /v1/me/exportacao",
+    "POST /v1/me/vinculos",
+    "GET /v1/me/vinculos",
+    "DELETE /v1/me/vinculos/{vinculo_id}",
+    "POST /v1/me/certificados",
+    "GET /v1/me/certificados",
+    "GET /v1/me/certificados/saude",
+    "POST /v1/me/certificados/{certificado_id}/ativar",
+    "DELETE /v1/me/certificados/{certificado_id}",
+    "GET /v1/me/certificados/{certificado_id}/usos",
+    "PUT /v1/me/aliquotas-ibscbs/{ano}",
+    "GET /v1/me/aliquotas-ibscbs/{ano}",
+    "DELETE /v1/me/aliquotas-ibscbs/{ano}",
+    "POST /v1/me/webhook",
+    "GET /v1/me/webhook",
+    "POST /v1/me/webhook/confirmar-rotacao",
+    "GET /v1/me/webhook/entregas",
+    "GET /v1/credenciais-municipais",
+    "POST /v1/credenciais-municipais",
+    "DELETE /v1/credenciais-municipais/{codigo_ibge}",
+    "GET /v1/fretes/oauth/iniciar",
+    "GET /v1/fretes/status",
+    "DELETE /v1/fretes/credencial",
+    "GET /v1/admin/permissoes",
+    "GET /v1/admin/tenants-alvo",
+    "POST /v2/webhooks/entregas/{entrega_id}/reprocessar",
+    "PUT /v2/nfce/credenciais/csc",
+    "GET /v2/nfce/credenciais/csc",
+]
+
+CLASSIFICACAO_DO_VINCULADO: dict[str, str] = {
+    **dict.fromkeys(_CATALOGOS, OPERACAO),
+    **dict.fromkeys(_OPERACOES, OPERACAO),
+    **dict.fromkeys(_ADMINISTRACAO, ADMINISTRACAO),
+}
+
+
+def _rotas_com_chave_de_tenant() -> set[str]:
+    """Rotas do app vivo que autenticam por chave de tenant (`tenant_atual`, direto ou via `sujeito_atual`).
+
+    As duas dependências declaram o header `X-API-Key`; a credencial de consumidor também o declara, mas só nas
+    rotas `/v1/consumidor`, que recusam chave de tenant (`test_consumidores_isolamento.py::TestInventario`).
+    """
+    from app.main import criar_app
+
+    rotas: set[str] = set()
+    for caminho, operacoes in criar_app().openapi()["paths"].items():
+        if caminho.startswith("/v1/consumidor"):
+            continue
+        for metodo, operacao in operacoes.items():
+            if any(
+                p["in"] == "header" and p["name"] == "X-API-Key"
+                for p in operacao.get("parameters") or []
+            ):
+                rotas.add(f"{metodo.upper()} {caminho}")
+    return rotas
+
+
+def _so_do_dono(rota: str) -> bool:
+    from app.api.deps import ROTAS_SO_DO_DONO
+
+    caminho = rota.split(" ", 1)[1]
+    return any(padrao.match(caminho) for padrao in ROTAS_SO_DO_DONO)
+
+
+class TestInventarioDoVinculado:
+    def test_toda_rota_com_chave_de_tenant_tem_decisao_para_o_vinculado(self) -> None:
+        sem_decisao = sorted(_rotas_com_chave_de_tenant() - set(CLASSIFICACAO_DO_VINCULADO))
+        assert not sem_decisao, (
+            "rota com chave de tenant sem decisão para a credencial de vínculo: "
+            + ", ".join(sem_decisao)
+            + ". Classifique em tests/test_consumidores_vinculo.py::CLASSIFICACAO_DO_VINCULADO como "
+            "OPERACAO (documento, evento, cálculo, catálogo) ou ADMINISTRACAO (chave, cofre, webhook, "
+            "configuração, segredo); se for administração, inclua o caminho em app/api/deps.py::ROTAS_SO_DO_DONO."
+        )
+
+    def test_nenhuma_classificacao_aponta_para_rota_que_nao_existe(self) -> None:
+        orfas = sorted(set(CLASSIFICACAO_DO_VINCULADO) - _rotas_com_chave_de_tenant())
+        assert not orfas, "classificação sem rota (removida ou renomeada?): " + ", ".join(orfas)
+
+    def test_administracao_casa_com_a_lista_de_bloqueio_e_operacao_nao(self) -> None:
+        abertas = sorted(
+            r
+            for r, d in CLASSIFICACAO_DO_VINCULADO.items()
+            if d == ADMINISTRACAO and not _so_do_dono(r)
+        )
+        fechadas = sorted(
+            r for r, d in CLASSIFICACAO_DO_VINCULADO.items() if d == OPERACAO and _so_do_dono(r)
+        )
+        assert not abertas, "administração do tenant aberta à credencial de vínculo: " + ", ".join(
+            abertas
+        )
+        assert not fechadas, "operação bloqueada para a credencial de vínculo: " + ", ".join(
+            fechadas
+        )
+
+    def test_grupos_sao_disjuntos(self) -> None:
+        assert not (set(_CATALOGOS) & set(_OPERACOES))
+        assert not ((set(_CATALOGOS) | set(_OPERACOES)) & set(_ADMINISTRACAO))

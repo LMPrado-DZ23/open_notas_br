@@ -222,6 +222,72 @@ class TestCredenciais:
             await cliente.get("/v1/consumidor/tenants", headers=so_leitura["cab"])
         ).status_code == 200
 
+    async def test_credencial_nova_so_recebe_escopos_que_a_emissora_tem(
+        self, cliente, admin, sessao_db
+    ) -> None:
+        consumidor = await criar_consumidor(cliente, escopos=["credenciais", "leitura"])
+        cab = consumidor["cab"]
+
+        subconjunto = await cliente.post(
+            "/v1/consumidor/credenciais",
+            json={"nome": "so-leitura", "escopos": ["leitura"]},
+            headers=cab,
+        )
+        assert subconjunto.status_code == 201, subconjunto.text
+        iguais = await cliente.post(
+            "/v1/consumidor/credenciais",
+            json={"nome": "iguais", "escopos": ["credenciais", "leitura"]},
+            headers=cab,
+        )
+        assert iguais.status_code == 201
+
+        antes = (
+            (
+                await sessao_db.execute(
+                    select(CredencialConsumidor.id).where(
+                        CredencialConsumidor.consumidor_id == consumidor["id"]
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        escalada = await cliente.post(
+            "/v1/consumidor/credenciais",
+            json={"nome": "escalada", "escopos": ["leitura", "tenants", "vinculos"]},
+            headers=cab,
+        )
+        assert escalada.status_code == 403, escalada.text
+        assert escalada.json()["codigo"] == "ESCOPO_INSUFICIENTE"
+        assert escalada.json()["escopos_a_mais"] == ["tenants", "vinculos"]
+        sessao_db.expire_all()
+        depois = (
+            (
+                await sessao_db.execute(
+                    select(CredencialConsumidor.id).where(
+                        CredencialConsumidor.consumidor_id == consumidor["id"]
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert sorted(depois) == sorted(antes), "pedido recusado não pode criar credencial"
+
+        ampliada = await cliente.post(
+            f"/v1/admin/consumidores/{consumidor['id']}/credenciais",
+            json={"nome": "ampliada", "escopos": ["leitura", "tenants", "vinculos"]},
+            headers=CAB_ADMIN,
+        )
+        assert ampliada.status_code == 201, ampliada.text
+        cab_ampla = {"X-API-Key": ampliada.json()["chave"]}
+        criado = await cliente.post(
+            "/v1/consumidor/tenants",
+            json={"slug": "pela-ampliada", "nome": "Ampliada"},
+            headers=cab_ampla,
+        )
+        assert criado.status_code == 201
+
     async def test_lista_vazia_de_escopos_nega_tudo(self, cliente, admin) -> None:
         nenhum = await criar_consumidor(cliente, escopos=[])
         assert (await cliente.get("/v1/consumidor", headers=nenhum["cab"])).status_code == 403

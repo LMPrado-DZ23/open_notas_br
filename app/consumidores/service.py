@@ -457,13 +457,20 @@ async def listar_vinculos_do_consumidor(
 async def emitir_credencial_de_vinculo(
     sessao: AsyncSession, consumidor_id: uuid.UUID, vinculo_id: uuid.UUID
 ) -> tuple[VinculoConsumidor, str]:
-    """Credencial (chave de tenant `nb_`) do consumidor vinculado. Emitir de novo invalida a anterior."""
+    """Credencial (chave de tenant `nb_`) do consumidor vinculado. Emitir de novo invalida a anterior.
+
+    Leitura com `SELECT .. FOR UPDATE`: emissões concorrentes do mesmo vínculo são serializadas no banco.
+    """
     vinculo = await sessao.scalar(
-        select(VinculoConsumidor).where(
+        select(VinculoConsumidor)
+        .where(
             VinculoConsumidor.id == vinculo_id,
             VinculoConsumidor.consumidor_id == consumidor_id,
             VinculoConsumidor.revogado_em.is_(None),
         )
+        # Trava a linha até o commit da rota: duas emissões simultâneas viram uma fila, e a chave que fica
+        # valendo é a da última a gravar — a outra resposta traz uma chave já substituída, como o contrato diz.
+        .with_for_update()
     )
     if vinculo is None:
         raise RecursoNaoEncontrado("vínculo não encontrado")

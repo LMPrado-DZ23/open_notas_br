@@ -88,10 +88,14 @@ def _exigir_escopo(tenant: Tenant, metodo: str, caminho: str = "") -> None:
 #: credencial de vínculo (outro consumidor) opera documentos com o certificado e a numeração do tenant, mas não
 #: troca a chave do dono, não lê nem grava cofre, não muda para onde vão os webhooks e não autoriza um terceiro
 #: (ADR 0015). Lista de bloqueio por prefixo: rota nova debaixo destes caminhos já nasce protegida.
+#: `/v1/me` inteiro (inclusive o `GET /v1/me`, que mostra o webhook do dono), a situação da credencial de frete
+#: e as visões de administração de RBAC. A classificação de cada rota com chave de tenant está no inventário
+#: `tests/test_consumidores_vinculo.py::TestInventarioDoVinculado`, que falha para rota nova sem decisão.
 ROTAS_SO_DO_DONO: tuple[re.Pattern[str], ...] = (
-    re.compile(r"^/v1/me/"),
+    re.compile(r"^/v1/me(/|$)"),
+    re.compile(r"^/v1/admin/"),
     re.compile(r"^/v1/credenciais-municipais(/|$)"),
-    re.compile(r"^/v1/fretes/(oauth|credencial)(/|$)"),
+    re.compile(r"^/v1/fretes/(oauth|credencial|status)(/|$)"),
     re.compile(r"^/v2/nfce/credenciais(/|$)"),
     re.compile(r"^/v2/webhooks(/|$)"),
 )

@@ -130,6 +130,7 @@ async def criar_consumidor(
     response_model=CredencialConsumidorEmitidaOut,
     status_code=status.HTTP_201_CREATED,
     summary="Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)",
+    description="Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor.",
     dependencies=[Depends(exigir_chave_admin)],
 )
 async def emitir_credencial_admin(
@@ -183,13 +184,30 @@ async def listar_credenciais(
     "/credenciais",
     response_model=CredencialConsumidorEmitidaOut,
     status_code=status.HTTP_201_CREATED,
-    summary="Emite outra credencial do consumidor (rotação sem janela)",
+    summary="Emite outra credencial do consumidor (rotação sem janela), com escopos que a atual já tem",
+    description=(
+        "A credencial nova só recebe escopos que a credencial que a emite já tem (subconjunto). Pedir escopo a "
+        "mais responde `403 ESCOPO_INSUFICIENTE` e não cria credencial. Ampliar escopo é operação de plataforma: "
+        "`POST /v1/admin/consumidores/{consumidor_id}/credenciais`."
+    ),
 )
 async def emitir_credencial(
     dados: CredencialConsumidorIn,
     acesso: AcessoConsumidor = Depends(_credenciais),
     db: AsyncSession = Depends(get_session),
 ) -> CredencialConsumidorEmitidaOut:
+    a_mais = sorted(set(dados.escopos) - set(acesso.credencial.escopos))
+    if a_mais:
+        # Sem esta checagem, uma credencial só com `credenciais` emitia outra com `tenants` e `vinculos`.
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe=(
+                "a credencial nova só pode ter escopos que esta credencial já tem; ampliar escopo é operação "
+                f"de plataforma. Escopos a mais: {', '.join(a_mais)}"
+            ),
+            escopos_a_mais=a_mais,
+            escopos=sorted(acesso.credencial.escopos),
+        )
     credencial, chave = await service.emitir_credencial(
         db,
         acesso.consumidor.id,
@@ -460,6 +478,12 @@ async def listar_vinculos(
     "/vinculos/{vinculo_id}/credencial",
     response_model=VinculoCredencialOut,
     summary="Emite a credencial deste consumidor para o tenant do vínculo (uma única vez)",
+    description=(
+        "Devolve a chave de tenant (`X-API-Key`) deste consumidor para o tenant vinculado, exibida uma única vez. "
+        "**Emitir de novo invalida a anterior**: só a chave da última emissão autentica. Emissões simultâneas do "
+        "mesmo vínculo são serializadas; cada uma responde com a sua chave, e só a da última a gravar continua "
+        "valendo."
+    ),
 )
 async def emitir_credencial_de_vinculo(
     vinculo_id: uuid.UUID,
