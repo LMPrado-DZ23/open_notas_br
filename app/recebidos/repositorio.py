@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import binascii
 import uuid
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -26,9 +27,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.distribuicao_dfe import DistribuicaoDfeControle, DistribuicaoDfeDocumento
 from app.db.models.documento_recebido import DocumentoRecebido
-from app.recebidos.leitura_nfe import EventoRecebido, NotaRecebida, ler
+from app.recebidos import leitura_mdfe, leitura_nfe
+from app.recebidos.conteudo import EventoRecebido, NotaRecebida
 
 MODELO_NFE = "nfe"
+MODELO_MDFE = "mdfe"
+#: Leitor do conteúdo distribuído, por modelo: relê os eventos gravados para o detalhe.
+LEITORES: dict[str, Callable[[bytes], NotaRecebida | EventoRecebido]] = {
+    MODELO_NFE: leitura_nfe.ler,
+    MODELO_MDFE: leitura_mdfe.ler,
+}
 DIRECAO_RECEBIDO = "recebido"
 #: Filtro de manifestação que pede as linhas ainda sem manifestação.
 SEM_MANIFESTACAO = "nenhuma"
@@ -97,8 +105,9 @@ async def aplicar_nota(
     nota: NotaRecebida,
     xml: str,
     lote: dict[str, DocumentoRecebido],
-) -> bool:
-    """Cria a linha da chave ou atualiza a existente. Devolve `True` quando a linha é nova."""
+) -> DocumentoRecebido | None:
+    """Cria a linha da chave ou atualiza a existente. Devolve a linha quando ela é nova (`None` se mudou uma
+    existente): é o ponto em que nasce o aviso `recebido.novo`."""
     linha = await _linha(sessao, escopo, nota.chave, lote)
     if linha is None:
         linha = DocumentoRecebido(
@@ -117,7 +126,7 @@ async def aplicar_nota(
         _copiar(linha, nota)
         sessao.add(linha)
         lote[nota.chave] = linha
-        return True
+        return linha
 
     mais_nova = int(nsu) > int(linha.nsu)
     if nota.tipo == "completo":
@@ -131,7 +140,7 @@ async def aplicar_nota(
     if nota.situacao == "cancelada" or (mais_nova and linha.situacao != "cancelada"):
         linha.situacao = nota.situacao
     linha.nsu = max(linha.nsu, nsu)
-    return False
+    return None
 
 
 async def aplicar_evento(
@@ -221,14 +230,14 @@ async def da_chave(
     tenant_id: uuid.UUID,
     chave: str,
     *,
-    modelo: str,
+    modelos: Sequence[str],
     ambiente: str | None = None,
     interessado: str | None = None,
 ) -> list[DocumentoRecebido]:
-    """Linhas da chave no tenant (uma por interessado e ambiente), com os filtros que o cliente deu."""
+    """Linhas da chave no tenant (uma por modelo, interessado e ambiente), com os filtros que o cliente deu."""
     consulta = select(DocumentoRecebido).where(
         DocumentoRecebido.tenant_id == tenant_id,
-        DocumentoRecebido.modelo == modelo,
+        DocumentoRecebido.modelo.in_(modelos),
         DocumentoRecebido.chave == chave,
     )
     if ambiente is not None:
@@ -236,7 +245,9 @@ async def da_chave(
     if interessado is not None:
         consulta = consulta.where(DocumentoRecebido.cnpj == interessado)
     resultado = await sessao.execute(
-        consulta.order_by(DocumentoRecebido.ambiente, DocumentoRecebido.cnpj)
+        consulta.order_by(
+            DocumentoRecebido.modelo, DocumentoRecebido.ambiente, DocumentoRecebido.cnpj
+        )
     )
     return list(resultado.scalars().all())
 
@@ -256,6 +267,7 @@ async def eventos_da_chave(
         )
         .order_by(DistribuicaoDfeDocumento.nsu)
     )
+    ler = LEITORES[linha.modelo]
     eventos: list[tuple[str, EventoRecebido]] = []
     for nsu, xml in resultado.all():
         conteudo = ler(xml.encode("utf-8"))
@@ -288,6 +300,8 @@ async def controles(
 
 __all__ = [
     "DIRECAO_RECEBIDO",
+    "LEITORES",
+    "MODELO_MDFE",
     "MODELO_NFE",
     "SEM_MANIFESTACAO",
     "CursorInvalido",
