@@ -12,7 +12,9 @@ Ordem do fluxo, e por que ela importa:
    `REGRA_LEIAUTE`, sem gravar nem transmitir;
 4. **URL da tabela oficial** — por UF e ambiente; nenhum endereço literal no código;
 5. **circuito por UF** — autorizador de CT-e/MDF-e caindo não pode derrubar a NF-e;
-6. **interpreta** o retorno e **só marca autorizado com protocolo presente**; `103`/`105` são processamento;
+6. **interpreta** o retorno e **só marca autorizado com protocolo presente**; `103`/`105` são processamento.
+   Timeout é 504 `AUTORIZADOR_INACESSIVEL` (grava `SEM_CONF`); no MDF-e, SOAP Fault é 502 `AUTORIZADOR_RECUSOU`
+   (não retentável, nada gravado);
 7. **grava o `proc`** (documento assinado + protocolo) validado no schema, e audita.
 
 Sem retentativa automática: reenviar às cegas pode duplicar documento fiscal. Timeout depois do envio grava
@@ -58,7 +60,7 @@ from app.mdfe import autorizacao as mdfe_autorizacao
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
 from app.mdfe.transmissao import enviar as enviar_mdfe
-from app.nfe.transporte import ErroTransporte, RespostaSefaz, TransporteSOAP
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz, TransporteSOAP
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
 
@@ -109,6 +111,9 @@ class _Perfil:
     regra_leiaute: str
     #: Demais recusas do gerador (regra local de montagem): `PEDIDO_INVALIDO`.
     erros_de_geracao: tuple[type[Exception], ...]
+    #: Recusa definitiva do autorizador (SOAP Fault): 502 `AUTORIZADOR_RECUSOU`, não retentável, nada gravado.
+    #: Vazio, a exceção segue o caminho de antes (o CT-e fica como está neste lote).
+    erros_de_recusa: tuple[type[Exception], ...] = ()
 
 
 PERFIL_CTE = _Perfil(
@@ -128,6 +133,7 @@ PERFIL_MDFE = _Perfil(
     erros_de_leiaute=(ErroMDFe,),
     regra_leiaute=REGRA_XSD_MDFE,
     erros_de_geracao=(ValueError,),
+    erros_de_recusa=(ErroSefazDefinitivo,),
 )
 
 
@@ -243,6 +249,13 @@ async def _fluxo(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf.upper()}; tente em {exc.retry_after_s:.0f}s",
+        ) from exc
+    except perfil.erros_de_recusa as exc:
+        # SOAP Fault: o autorizador respondeu e recusou o envelope. Não houve recepção do documento, então não há
+        # desfecho desconhecido a gravar (diferente do timeout), e repetir o mesmo pedido daria a mesma recusa.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou o {perfil.rotulo} ({exc}); nada foi gravado",
         ) from exc
     except ErroTransporte as exc:
         await _marcar_sem_confirmacao(

@@ -4,7 +4,7 @@ Mesmo desenho do CT-e, com o que é específico do MDF-e:
 
 - UF do **início** da viagem decide o autorizador (`uf_inicio`), não a do emitente;
 - `cStat 100` sem `protMDFe` não vira autorizado;
-- rejeição persiste motivo; timeout grava `SEM_CONF`;
+- rejeição persiste motivo; timeout grava `SEM_CONF` (504); SOAP Fault é 502 `AUTORIZADOR_RECUSOU` sem gravar;
 - sem certificado, sem endpoint e produção sem credenciamento recusam antes de qualquer chamada externa.
 """
 
@@ -191,10 +191,36 @@ class TestAutorizacao:
         )
 
         assert resposta.status_code == 504, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert resposta.json()["retryable"] is True
         documento = (
             await sessao_db.execute(select(FiscalDocument).where(FiscalDocument.chave == CHAVE))
         ).scalar_one()
         assert documento.codigo_status == "SEM_CONF"
+
+    async def test_soap_fault_e_502_autorizador_recusou_sem_gravar(
+        self, cliente, tenant_pronto, endpoint_mdfe, transporte_falso, sessao_db
+    ) -> None:
+        """SOAP Fault: o autorizador respondeu e recusou. Não é desfecho desconhecido: nada é gravado."""
+        transporte_falso["resposta"] = (
+            b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+            b"<soap:Fault><soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
+            b'<soap:Reason><soap:Text xml:lang="pt">falha interna</soap:Text></soap:Reason>'
+            b"</soap:Fault></soap:Body></soap:Envelope>"
+        )
+
+        resposta = await cliente.post(
+            "/v1/transportes/mdfe/emitir", json=payload(), headers=tenant_pronto["cabecalho"]
+        )
+
+        assert resposta.status_code == 502, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        assert resposta.json()["retryable"] is False
+        assert "SOAP Fault" in resposta.json()["detail"]
+        gravados = (
+            await sessao_db.execute(select(FiscalDocument).where(FiscalDocument.chave == CHAVE))
+        ).all()
+        assert gravados == []
 
 
 class TestRecusas:
