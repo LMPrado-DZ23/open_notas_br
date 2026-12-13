@@ -9,12 +9,16 @@ Fontes, e só elas:
   conferir sem a base do autorizador nem a da ANTT: F52 a F66 (pagamento, proprietário e contratante), F89 (placa
   no formato nacional), F95 a F104 (vale-pedágio, condutor, CIOT, contratante e proprietário) e F108 (RNTRC na
   operação interestadual). Cada recusa cita a regra e o código de rejeição do MOC.
+- NT MDF-e 2024.001 v1.02 (`.../mdfe/notas-tecnicas/MDFe-Nota-Tecnica-2024-001-v1.02.pdf`): F89c (cavalo mecânico
+  sem reboque, rejeição 523).
 
 Nada aqui tem valor padrão fiscal: placa, condutor, tara, tipo de rodado e de carroceria e RNTRC vêm do pedido. O que
 é opcional no leiaute é `None`/tupla vazia e simplesmente não sai no XML.
 
-O emitente deste motor é sempre `tpEmit=1` (prestador de serviço de transporte, `app.mdfe.gerador`): as regras
-que o MOC condiciona a `tpEmit` 1 ou 3 valem sempre aqui.
+O tipo de emitente vem do pedido (`app.mdfe.documento`). As regras do pagamento (F52 a F63) valem com "regras de
+prestador" (`documento.exige_regras_de_prestador`: `tpEmit` 1 ou 3, ou 2 com `tpTransp`); o RNTRC da operação
+interestadual (F108), só com `tpEmit` 1 ou 3, como o MOC escreve. As demais regras do modal valem para qualquer
+emitente ("Se modal rodoviário").
 """
 
 from __future__ import annotations
@@ -35,6 +39,10 @@ PLACA_NACIONAL = re.compile(r"[A-Z]{3}[0-9][0-9A-Z][0-9]{2}")
 #: F58 e F62: o autorizador tolera R$ 0,01 a mais ou a menos nas somas do pagamento.
 TOLERANCIA = Decimal("0.01")
 UF_EXTERIOR = "EX"
+#: `tpRod` 03: cavalo mecânico, que não anda sem reboque (F89c).
+CAVALO_MECANICO = "03"
+#: `tpEmit` sujeitos ao F108: prestador de serviço de transporte e prestador que emitirá CT-e globalizado.
+EMITENTES_COM_RNTRC = ("1", "3")
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,7 +292,7 @@ def _conferir_pagamento(pagamento: Pagamento, *, data_emissao: date) -> None:
         )
 
 
-def _conferir_antt(antt: InformacoesANTT, *, data_emissao: date) -> None:
+def _conferir_antt(antt: InformacoesANTT, *, data_emissao: date, regras_de_prestador: bool) -> None:
     for ciot in antt.ciots:
         documento = ciot.cpf or ciot.cnpj or ""
         if not _documento_valido(documento):
@@ -326,8 +334,10 @@ def _conferir_antt(antt: InformacoesANTT, *, data_emissao: date) -> None:
                 "F66", "742", f"contratante informado duplicado [Contratante: {identificacao}]"
             )
         vistos.add(identificacao)
-    for pagamento in antt.pagamentos:
-        _conferir_pagamento(pagamento, data_emissao=data_emissao)
+    if regras_de_prestador:
+        # F52 a F63 só valem com "regras de prestador": no carga própria sem `tpTransp` o MOC não as aplica.
+        for pagamento in antt.pagamentos:
+            _conferir_pagamento(pagamento, data_emissao=data_emissao)
 
 
 def conferir(
@@ -337,6 +347,8 @@ def conferir(
     uf_inicio: str,
     uf_fim: str,
     data_emissao: date,
+    tipo_emitente: str,
+    regras_de_prestador: bool,
 ) -> None:
     """Aplica as regras do MOC que não dependem do autorizador. Levanta `ErroMDFe` com a regra violada.
 
@@ -350,6 +362,12 @@ def conferir(
         for placa in placas:
             if not PLACA_NACIONAL.fullmatch(placa):
                 raise _recusa("F89", "646", f"placa fora do formato nacional: {placa}")
+    if tracao.tipo_rodado == CAVALO_MECANICO and not modal.reboques:
+        raise ErroMDFe(
+            "rejeição 523: pelo menos um reboque deve ser colocado na composição em um transporte com cavalo "
+            "mecânico (tpRod=03)",
+            regra="NT MDF-e 2024.001 v1.02, regra F89c (rejeição 523)",
+        )
     cpfs = [condutor.cpf for condutor in tracao.condutores]
     for cpf in cpfs:
         if not cpf_valido(cpf):
@@ -377,12 +395,16 @@ def conferir(
                 "741",
                 "com proprietário do veículo informado, o único contratante deve ser o emitente do MDF-e",
             )
-    if uf_inicio != uf_fim and (antt is None or antt.rntrc is None):
+    if (
+        tipo_emitente in EMITENTES_COM_RNTRC
+        and uf_inicio != uf_fim
+        and (antt is None or antt.rntrc is None)
+    ):
         raise _recusa(
             "F108", "688", "operação interestadual exige o RNTRC do emitente (infANTT/RNTRC)"
         )
     if antt is not None:
-        _conferir_antt(antt, data_emissao=data_emissao)
+        _conferir_antt(antt, data_emissao=data_emissao, regras_de_prestador=regras_de_prestador)
 
 
 # --------------------------------------------------------------------------------------------- XML

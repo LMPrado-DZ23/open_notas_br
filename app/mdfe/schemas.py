@@ -10,6 +10,13 @@ autorizador recusa o MDF-e. Aqui ficam os formatos, tamanhos, enumerações, esc
 repetido, somas do pagamento, placa nacional, RNTRC na operação interestadual) ficam em `app.mdfe.rodoviario` e
 recusam com `REGRA_LEIAUTE`. O que sobra (por exemplo, espaço nas pontas de um nome ou caractere fora do conjunto
 do leiaute) é recusado pelo próprio XSD do modal, também como `REGRA_LEIAUTE`, antes de gravar ou transmitir.
+
+`tipo_emitente` (`ide/tpEmit`) é **obrigatório** (mudança não aditiva): o XSD o exige e ele decide quais documentos o
+MDF-e relaciona (CT-e ou NF-e, regras F14 a F16 do MOC) e quais grupos o autorizador cobra (seguro, produto
+predominante, contratante, CIOT). Até aqui o motor o fixava em 1 (prestador) e relacionava NF-e — combinação que o
+autorizador recusa (F14, rejeição 638). Os grupos novos (`tipo_transportador`, `ufs_percurso`, `seguros`,
+`produto_predominante`, `descargas[].chaves_cte`) são opcionais no XSD; quando a regra do MOC os exige para o tipo de
+emitente, a recusa é `REGRA_LEIAUTE` com a regra citada (`app.mdfe.documento`).
 """
 
 from __future__ import annotations
@@ -20,7 +27,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.mdfe import rodoviario
+from app.mdfe import documento, rodoviario
 from app.mdfe.gerador import DadosMDFe, Descarga, Emitente, MunicipioCarregamento
 
 #: `TUf` do MDF-e: as 27 UFs e `EX` (exterior).
@@ -320,7 +327,8 @@ class PagamentoIn(_Modal):
 
 
 class AnttIn(_Modal):
-    """`infANTT`. O RNTRC do emitente é exigido pelo MOC (F108) na operação interestadual."""
+    """`infANTT`. O RNTRC do emitente é exigido pelo MOC (F108) na operação interestadual com `tpEmit` 1 ou 3; o
+    CIOT, para prestador, globalizado e carga própria com `tipo_transportador` (NT MDF-e 2026.001, rejeição 684)."""
 
     rntrc: Rntrc | None = None
     ciots: tuple[CiotIn, ...] = ()
@@ -391,24 +399,156 @@ class MunicipioCarregamentoIn(BaseModel):
 
 
 class DescargaIn(BaseModel):
+    """`infMunDescarga`. CT-e (`infCTe`) para o prestador de serviço de transporte; NF-e (`infNFe`) para o carga
+    própria e para quem emitirá CT-e globalizado (MOC, F14 a F16). Ao menos uma chave por município (F26)."""
+
     codigo_ibge: str = Field(min_length=7, max_length=7, pattern=r"^\d{7}$")
     nome: str = Field(min_length=1, max_length=60)
-    chaves_nfe: tuple[str, ...] = Field(min_length=1)
+    chaves_nfe: tuple[str, ...] = Field(default=(), max_length=20_000)
+    chaves_cte: tuple[str, ...] = Field(
+        default=(),
+        max_length=20_000,
+        description="chaves de CT-e (infCTe): documentos do prestador de serviço de transporte (tipo_emitente 1)",
+    )
 
-    @field_validator("chaves_nfe")
+    @field_validator("chaves_nfe", "chaves_cte")
     @classmethod
     def _chaves_validas(cls, valor: tuple[str, ...]) -> tuple[str, ...]:
         for chave in valor:
             if len(chave) != 44 or not chave.isdigit():
-                raise ValueError("cada chave de NF-e deve ter 44 dígitos")
+                raise ValueError("cada chave de CT-e ou NF-e deve ter 44 dígitos")
         return valor
 
+    @model_validator(mode="after")
+    def _ao_menos_um_documento(self) -> DescargaIn:
+        if not self.chaves_nfe and not self.chaves_cte:
+            raise ValueError(
+                "informe ao menos uma chave de CT-e ou de NF-e no município de descarga (MOC, regra F26)"
+            )
+        return self
+
     def para_dominio(self) -> Descarga:
-        return Descarga(codigo_ibge=self.codigo_ibge, nome=self.nome, chaves_nfe=self.chaves_nfe)
+        return Descarga(
+            codigo_ibge=self.codigo_ibge,
+            nome=self.nome,
+            chaves_nfe=self.chaves_nfe,
+            chaves_cte=self.chaves_cte,
+        )
+
+
+class SeguradoraIn(_Modal):
+    """`infSeg`: nome (`xSeg`) e CNPJ da seguradora."""
+
+    nome: str = Field(min_length=1, max_length=30)
+    #: `TCnpjOpc`. O MOC (F92) o exige para `tipo_emitente` 1 e 3.
+    cnpj: Cnpj | None = None
+
+
+class SeguroIn(_Modal):
+    """`seg`: seguro da carga. Para `tipo_emitente` 1 e 3 o MOC o exige completo (F91 a F93)."""
+
+    responsavel: Literal["1", "2"] = Field(
+        description="respSeg: 1 emitente do MDF-e, 2 responsável pela contratação do transporte (contratante)"
+    )
+    cnpj_responsavel: Cnpj | None = None
+    cpf_responsavel: Cpf | None = None
+    seguradora: SeguradoraIn | None = None
+    apolice: str | None = Field(default=None, min_length=1, max_length=20)
+    averbacoes: tuple[Annotated[str, Field(min_length=1, max_length=40)], ...] = ()
+
+    @model_validator(mode="after")
+    def _responsavel(self) -> SeguroIn:
+        if self.cnpj_responsavel is not None and self.cpf_responsavel is not None:
+            raise ValueError("seguro: informe CNPJ ou CPF do responsável, não os dois")
+        return self
+
+    def para_dominio(self) -> documento.Seguro:
+        return documento.Seguro(
+            responsavel=self.responsavel,
+            cnpj_responsavel=self.cnpj_responsavel,
+            cpf_responsavel=self.cpf_responsavel,
+            seguradora=self.seguradora.nome if self.seguradora else None,
+            cnpj_seguradora=self.seguradora.cnpj if self.seguradora else None,
+            apolice=self.apolice,
+            averbacoes=self.averbacoes,
+        )
+
+
+#: `TLatitude` e `TLongitude`, com as âncoras que o XSD aplica implicitamente.
+Latitude = Annotated[
+    str,
+    Field(pattern=r"^-?([0-9]|[1-8][0-9])\.[0-9]{6}$|^-?90\.[0-9]{6}$"),
+]
+Longitude = Annotated[
+    str,
+    Field(pattern=r"^-?([0-9]|[1-9][0-9]|1[0-7][0-9])\.[0-9]{6}$|^-?180\.[0-9]{6}$"),
+]
+
+
+class LocalLotacaoIn(_Modal):
+    """`infLocalCarrega`/`infLocalDescarrega`: `cep` **ou** `latitude` e `longitude`."""
+
+    cep: str | None = Field(default=None, pattern=r"^[0-9]{8}$")
+    latitude: Latitude | None = None
+    longitude: Longitude | None = None
+
+    @model_validator(mode="after")
+    def _escolha(self) -> LocalLotacaoIn:
+        coordenadas = (self.latitude is not None, self.longitude is not None)
+        if self.cep is not None and any(coordenadas):
+            raise ValueError("local da carga lotação: informe o CEP ou as coordenadas, não os dois")
+        if self.cep is None and coordenadas != (True, True):
+            raise ValueError("local da carga lotação: informe o CEP ou latitude e longitude juntas")
+        return self
+
+    def para_dominio(self) -> documento.Local:
+        return documento.Local(cep=self.cep, latitude=self.latitude, longitude=self.longitude)
+
+
+class LotacaoIn(_Modal):
+    """`infLotacao`: obrigatório para `tipo_emitente` 1 e 3 quando o MDF-e tem um único DF-e (F55)."""
+
+    carregamento: LocalLotacaoIn
+    descarregamento: LocalLotacaoIn
+
+    def para_dominio(self) -> documento.Lotacao:
+        return documento.Lotacao(
+            carregamento=self.carregamento.para_dominio(),
+            descarregamento=self.descarregamento.para_dominio(),
+        )
+
+
+class ProdutoPredominanteIn(_Modal):
+    """`prodPred`: obrigatório para `tipo_emitente` 1 e 3 (F54); com NCM e lotação na carga lotação (F55, F55a)."""
+
+    tipo_carga: Literal["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"] = (
+        Field(
+            description=(
+                "tpCarga: 01 granel sólido, 02 granel líquido, 03 frigorificada, 04 conteinerizada, 05 carga geral, "
+                "06 neogranel, 07 a 11 perigosa (granel sólido, granel líquido, frigorificada, conteinerizada, carga "
+                "geral), 12 granel pressurizada"
+            )
+        )
+    )
+    descricao: str = Field(min_length=1, max_length=120)
+    gtin: str | None = Field(default=None, pattern=r"^(SEM GTIN|[0-9]{8}|[0-9]{12,14})$")
+    ncm: str | None = Field(default=None, pattern=r"^([0-9]{2}|[0-9]{8})$")
+    lotacao: LotacaoIn | None = None
+
+    def para_dominio(self) -> documento.ProdutoPredominante:
+        return documento.ProdutoPredominante(
+            tipo_carga=self.tipo_carga,
+            descricao=self.descricao,
+            gtin=self.gtin,
+            ncm=self.ncm,
+            lotacao=self.lotacao.para_dominio() if self.lotacao else None,
+        )
 
 
 class MDFeIn(BaseModel):
     """Pedido de MDF-e (modelo 58, modal rodoviário).
+
+    **Mudança não aditiva:** `tipo_emitente` é obrigatório (`ide/tpEmit`, exigido pelo XSD e antes fixo em 1).
 
     **Mudança não aditiva:** `modal_rodoviario` é obrigatório. O `mdfeModalRodoviario_v3.00.xsd` exige o veículo
     de tração com placa, tara, de 1 a 10 condutores, tipo de rodado e tipo de carroceria; sem isso o MDF-e saía
@@ -430,6 +570,35 @@ class MDFeIn(BaseModel):
     descargas: tuple[DescargaIn, ...] = Field(min_length=1)
     #: Obrigatório: sem veículo de tração e condutor o XSD do modal (e o autorizador) recusa o MDF-e.
     modal_rodoviario: ModalRodoviarioIn
+    tipo_emitente: Literal["1", "2", "3"] = Field(
+        description=(
+            "tpEmit: 1 prestador de serviço de transporte (relaciona CT-e), 2 transportador de carga própria "
+            "(relaciona NF-e), 3 prestador que emitirá CT-e globalizado (relaciona NF-e; só operação interna)"
+        )
+    )
+    tipo_transportador: Literal["1", "2", "3"] | None = Field(
+        default=None,
+        description=(
+            "tpTransp: 1 ETC, 2 TAC, 3 CTC. Só com proprietário do veículo de tração: TAC para CPF, ETC ou CTC para "
+            "CNPJ (MOC, F18 a F20)"
+        ),
+    )
+    ufs_percurso: tuple[UF, ...] = Field(
+        default=(),
+        max_length=25,
+        description="infPercurso: UFs entre a de início e a de fim, na ordem da viagem (MOC, F90)",
+    )
+    seguros: tuple[SeguroIn, ...] = Field(
+        default=(),
+        description="seg: obrigatório e completo para tipo_emitente 1 e 3 (MOC, F91 a F93)",
+    )
+    produto_predominante: ProdutoPredominanteIn | None = Field(
+        default=None,
+        description=(
+            "prodPred: obrigatório para tipo_emitente 1 e 3 e para 2 com tipo_transportador (MOC, F54); com um "
+            "único DF-e, também lotação, NCM e pagamento (F55, NT 2025.001 F55a e F55b)"
+        ),
+    )
 
     def para_dominio(self, *, ambiente: str) -> DadosMDFe:
         """Domínio do gerador. `ambiente` ("1"/"2") vem de quem escolhe o endpoint e grava o documento."""
@@ -449,4 +618,11 @@ class MDFeIn(BaseModel):
             descargas=tuple(d.para_dominio() for d in self.descargas),
             ambiente=ambiente,
             modal_rodoviario=self.modal_rodoviario.para_dominio(),
+            tipo_emitente=self.tipo_emitente,
+            tipo_transportador=self.tipo_transportador,
+            ufs_percurso=self.ufs_percurso,
+            seguros=tuple(seguro.para_dominio() for seguro in self.seguros),
+            produto_predominante=(
+                self.produto_predominante.para_dominio() if self.produto_predominante else None
+            ),
         )

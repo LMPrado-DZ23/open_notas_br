@@ -3,9 +3,14 @@
 Mesmo desenho do CT-e: `gerar()` monta na ordem extraída do `xs:sequence`; `gerar_assinado()`
 assina e valida. O MDF-e só é válido assinado.
 
-Escopo: modal rodoviário (`rodo`), emissão normal, carga própria. Contingência e outros modais
-ficam para quando houver caso real: chave de contingência é recusada pelo QR Code (`app.mdfe.qrcode`), antes
-de assinar.
+Escopo: modal rodoviário (`rodo`), emissão normal, os três tipos de emitente (`tpEmit` informado pelo cliente:
+1 prestador de serviço de transporte, 2 transportador de carga própria, 3 prestador que emitirá CT-e
+globalizado). Contingência e outros modais ficam para quando houver caso real: chave de contingência é recusada
+pelo QR Code (`app.mdfe.qrcode`), antes de assinar.
+
+Os grupos do documento fora do modal (`tpTransp`, `infPercurso`, `infCTe`, `seg`, `prodPred`) e as regras do MOC que
+os ligam ao tipo de emitente estão em `app.mdfe.documento`. Os totalizadores `qCTe`/`qNFe` saem contados dos
+documentos relacionados (regra F51, rejeição 667).
 
 O modal sai completo (`app.mdfe.rodoviario`): veículo de tração com condutores, reboques, `infANTT` e lacres, tudo
 do pedido, conferido nas regras do MOC antes de montar e validado no `mdfeModalRodoviario_v3.00.xsd` depois de
@@ -31,7 +36,7 @@ from decimal import Decimal
 from lxml import etree
 
 from app.core.fiscal import dh_emi
-from app.mdfe import qrcode, rodoviario, validar
+from app.mdfe import documento, qrcode, rodoviario, validar
 from notasbr.chave import ChaveAcesso
 from notasbr.erros import ChaveInvalida
 
@@ -68,11 +73,16 @@ class MunicipioCarregamento:
 
 @dataclass(frozen=True, slots=True)
 class Descarga:
-    """`infMunDescarga`: onde a carga será descarregada, e quais NF-e vão para lá."""
+    """`infMunDescarga`: onde a carga será descarregada, e quais CT-e e NF-e vão para lá.
+
+    Qual dos dois o MDF-e relaciona depende do tipo de emitente (MOC, regras F14 a F16): CT-e para o prestador de
+    serviço de transporte, NF-e para o carga própria e para quem emitirá CT-e globalizado.
+    """
 
     codigo_ibge: str
     nome: str
-    chaves_nfe: tuple[str, ...]
+    chaves_nfe: tuple[str, ...] = ()
+    chaves_cte: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +102,64 @@ class DadosMDFe:
     ambiente: str
     #: `infModal/rodo`: veículo de tração e condutores são obrigatórios no leiaute; nada tem valor padrão.
     modal_rodoviario: rodoviario.ModalRodoviario
+    #: `tpEmit`: 1 prestador, 2 carga própria, 3 CT-e globalizado. Obrigatório no leiaute e sem valor padrão.
+    tipo_emitente: str
+    #: `tpTransp` (1 ETC, 2 TAC, 3 CTC): só com proprietário do veículo de tração (F18 a F20).
+    tipo_transportador: str | None = None
+    #: `infPercurso/UFPer`: UFs entre a de início e a de fim, na ordem da viagem (até 25).
+    ufs_percurso: tuple[str, ...] = ()
+    seguros: tuple[documento.Seguro, ...] = ()
+    produto_predominante: documento.ProdutoPredominante | None = None
+
+
+def _conferir_documento(dados: DadosMDFe) -> None:
+    """Regras do MOC do documento (`app.mdfe.documento`) e do modal (`app.mdfe.rodoviario`), antes de montar."""
+    chaves_cte = sum(len(d.chaves_cte) for d in dados.descargas)
+    chaves_nfe = sum(len(d.chaves_nfe) for d in dados.descargas)
+    documento.conferir_tipo_emitente(
+        dados.tipo_emitente,
+        uf_inicio=dados.uf_inicio,
+        uf_fim=dados.uf_fim,
+        chaves_cte=chaves_cte,
+        chaves_nfe=chaves_nfe,
+    )
+    modal = dados.modal_rodoviario
+    proprietario = modal.veiculo_tracao.proprietario
+    documento.conferir_tipo_transportador(
+        dados.tipo_transportador,
+        cpf_proprietario=proprietario.cpf if proprietario else None,
+        cnpj_proprietario=proprietario.cnpj if proprietario else None,
+    )
+    prestador = documento.exige_regras_de_prestador(dados.tipo_emitente, dados.tipo_transportador)
+    rodoviario.conferir(
+        modal,
+        cnpj_emitente=dados.emitente.cnpj,
+        uf_inicio=dados.uf_inicio,
+        uf_fim=dados.uf_fim,
+        data_emissao=dados.data_emissao.date(),
+        tipo_emitente=dados.tipo_emitente,
+        regras_de_prestador=prestador,
+    )
+    documento.conferir_seguros(dados.tipo_emitente, dados.seguros)
+    antt = modal.antt
+    documento.conferir_produto(
+        dados.produto_predominante,
+        regras_de_prestador=prestador,
+        documentos=chaves_cte + chaves_nfe,
+        tem_pagamento=bool(antt and antt.pagamentos),
+    )
+    documento.conferir_contratante_e_ciot(
+        regras_de_prestador=prestador,
+        responsaveis_ciot=len(antt.ciots) if antt else 0,
+        pagadores_vale_pedagio=sum(
+            1
+            for dispositivo in (
+                antt.vale_pedagio.dispositivos if antt and antt.vale_pedagio else ()
+            )
+            if dispositivo.cnpj_pagador or dispositivo.cpf_pagador
+        ),
+        contratantes=len(antt.contratantes) if antt else 0,
+    )
 
 
 def gerar(dados: DadosMDFe) -> etree._Element:
@@ -113,17 +181,16 @@ def gerar(dados: DadosMDFe) -> etree._Element:
         raise ValueError("CNPJ do emitente diverge da chave de acesso")
     if not dados.descargas:
         raise ValueError("MDF-e exige ao menos um município de descarga (infMunDescarga)")
-    if not any(d.chaves_nfe for d in dados.descargas):
-        raise ValueError("MDF-e exige ao menos uma chave de NF-e em infDoc")
+    sem_documento = [d.nome for d in dados.descargas if not d.chaves_cte and not d.chaves_nfe]
+    if sem_documento:
+        # MOC, regra F26 (rejeição 616): cada município de descarga com ao menos um DF-e vinculado.
+        raise ValueError(
+            "MDF-e exige ao menos uma chave de CT-e ou de NF-e em cada município de descarga "
+            f"(regra F26): {', '.join(sem_documento)}"
+        )
     if not dados.municipios_carregamento:
         raise ValueError("MDF-e exige ao menos um município de carregamento")
-    rodoviario.conferir(
-        dados.modal_rodoviario,
-        cnpj_emitente=dados.emitente.cnpj,
-        uf_inicio=dados.uf_inicio,
-        uf_fim=dados.uf_fim,
-        data_emissao=dados.data_emissao.date(),
-    )
+    _conferir_documento(dados)
 
     raiz = etree.Element("MDFe", nsmap={None: NS})
     inf = _sub(raiz, "infMDFe")
@@ -133,7 +200,9 @@ def gerar(dados: DadosMDFe) -> etree._Element:
     ide = _sub(inf, "ide")
     _sub(ide, "cUF", dados.emitente.municipio_ibge[:2])
     _sub(ide, "tpAmb", dados.ambiente)
-    _sub(ide, "tpEmit", "1")
+    _sub(ide, "tpEmit", dados.tipo_emitente)
+    if dados.tipo_transportador is not None:
+        _sub(ide, "tpTransp", dados.tipo_transportador)
     _sub(ide, "mod", "58")
     _sub(ide, "serie", dados.serie)
     _sub(ide, "nMDF", dados.numero)
@@ -150,6 +219,8 @@ def gerar(dados: DadosMDFe) -> etree._Element:
         carrega = _sub(ide, "infMunCarrega")
         _sub(carrega, "cMunCarrega", municipio.codigo_ibge)
         _sub(carrega, "xMunCarrega", municipio.nome)
+    for uf_percurso in dados.ufs_percurso:
+        _sub(_sub(ide, "infPercurso"), "UFPer", uf_percurso)
 
     emi = _sub(inf, "emit")
     _sub(emi, "CNPJ", dados.emitente.cnpj)
@@ -172,12 +243,28 @@ def gerar(dados: DadosMDFe) -> etree._Element:
         mun = _sub(inf_doc, "infMunDescarga")
         _sub(mun, "cMunDescarga", descarga.codigo_ibge)
         _sub(mun, "xMunDescarga", descarga.nome)
-        for chave_nfe in descarga.chaves_nfe:
-            if len(chave_nfe) != 44 or not chave_nfe.isdigit():
-                raise ValueError(f"chave de NF-e inválida: {chave_nfe!r}")
-            _sub(_sub(mun, "infNFe"), "chNFe", chave_nfe)
+        # Ordem do XSD dentro de `infMunDescarga`: `infCTe` antes de `infNFe`.
+        for rotulo, grupo, tag, chaves in (
+            ("CT-e", "infCTe", "chCTe", descarga.chaves_cte),
+            ("NF-e", "infNFe", "chNFe", descarga.chaves_nfe),
+        ):
+            for chave_documento in chaves:
+                if len(chave_documento) != 44 or not chave_documento.isdigit():
+                    raise ValueError(f"chave de {rotulo} inválida: {chave_documento!r}")
+                _sub(_sub(mun, grupo), tag, chave_documento)
+
+    # `seg` e `prodPred` ficam entre `infDoc` e `tot` na `xs:sequence` de `infMDFe`.
+    documento.montar_seguros(inf, dados.seguros)
+    documento.montar_produto(inf, dados.produto_predominante)
 
     tot = _sub(inf, "tot")
+    # F51 (rejeição 667): os totalizadores contam os documentos relacionados.
+    quantidade_cte = sum(len(d.chaves_cte) for d in dados.descargas)
+    quantidade_nfe = sum(len(d.chaves_nfe) for d in dados.descargas)
+    if quantidade_cte:
+        _sub(tot, "qCTe", quantidade_cte)
+    if quantidade_nfe:
+        _sub(tot, "qNFe", quantidade_nfe)
     _sub(tot, "vCarga", f"{dados.valor_carga:.2f}")
     _sub(tot, "cUnid", "01")
     _sub(tot, "qCarga", f"{dados.peso:.4f}")
