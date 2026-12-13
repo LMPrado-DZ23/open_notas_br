@@ -18,7 +18,9 @@ import uuid
 
 import pytest
 from app.contrato_v2 import vendas
+from app.contrato_v2.pedido import hash_canonico
 from app.core.resiliencia import registro_padrao
+from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
@@ -152,6 +154,27 @@ class TestRegras:
         assert segunda["versao"] == 2 and len(segunda["regras"]) == 1
         lida = (await cliente.get("/v1/me/regras-documento", headers=cab)).json()
         assert lida["versao"] == 2 and lida["regras"] == segunda["regras"]
+
+    async def test_trilha_guarda_versao_anterior_nova_e_hash_do_conteudo(
+        self, cliente, tenant_pronto, sessao_db
+    ) -> None:
+        cab = tenant_pronto["cabecalho"]
+        primeira = await _regras(cliente, cab, REGRA_NFSE, REGRA_BALCAO)
+        await _regras(cliente, cab, REGRA_BALCAO)
+        sessao_db.expire_all()
+        trilha = (
+            await sessao_db.execute(
+                select(AuditoriaEvento.recurso_id, AuditoriaEvento.resultado)
+                .where(AuditoriaEvento.acao == "regras_documento.gravar")
+                .order_by(AuditoriaEvento.criado_em)
+            )
+        ).all()
+        resumo = hash_canonico({"regras": primeira["regras"]})[:16]
+        assert trilha == [
+            ("v0->v1", f"2 regras sha256:{resumo}"),
+            ("v1->v2", trilha[1][1]),
+        ]
+        assert trilha[1][1].startswith("1 regras sha256:") and trilha[1][1] != trilha[0][1]
 
     @pytest.mark.parametrize(
         "condicao",
@@ -452,6 +475,41 @@ class TestFalhas:
         assert resposta.status_code == 422, resposta.text
         assert campo in {d["campo"] for d in resposta.json()["detalhes"]}
 
+    @pytest.mark.parametrize(
+        ("ajuste", "campo"),
+        [
+            (lambda c: c.update(servico=dict(CORPO_NFSE)), "servico"),
+            (lambda c: c.update(natureza="servico", servico=dict(CORPO_NFSE)), "mercadoria"),
+            (
+                lambda c: (
+                    c.pop("mercadoria"),
+                    c.update(natureza="servico", servico=dict(CORPO_NFSE)),
+                ),
+                "nfce",
+            ),
+        ],
+    )
+    async def test_natureza_e_corpo_incoerentes_sao_recusados_sem_gravar(
+        self, cliente, tenant_pronto, sessao_db, ajuste, campo
+    ) -> None:
+        corpo = venda()
+        ajuste(corpo)
+        resposta = await _registrar(cliente, tenant_pronto["cabecalho"], corpo)
+        assert resposta.status_code == 422 and resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert campo in {d["campo"] for d in resposta.json()["detalhes"]}
+        assert await _contar(sessao_db, Venda) == 0
+
+    async def test_regra_de_mercadoria_para_venda_de_servico_e_recusada(
+        self, cliente, tenant_pronto, sessao_db
+    ) -> None:
+        cab = tenant_pronto["cabecalho"]
+        await _regras(cliente, cab, {**REGRA_NFSE, "condicoes": [], "acao": "emitir_nfe"})
+        corpo = venda(natureza="servico", mercadoria=False, nfce=False, servico=True)
+        await _registrar(cliente, cab, corpo)
+        resposta = await _pagar(cliente, cab, corpo["referencia"])
+        assert resposta.status_code == 422 and "venda de servico" in resposta.json()["detail"]
+        assert await _contar(sessao_db, DocumentoV2) == 0
+
     async def test_pagamento_de_venda_inexistente_e_404(self, cliente, tenant_pronto) -> None:
         resposta = await _pagar(cliente, tenant_pronto["cabecalho"], referencia())
         assert resposta.status_code == 404 and resposta.json()["codigo"] == "VENDA_NAO_ENCONTRADA"
@@ -462,6 +520,31 @@ class TestFalhas:
 
 
 # ------------------------------------------------------------------------------- multiconsumidor
+
+
+class TestTrilha:
+    async def test_toda_escrita_da_venda_vai_para_a_auditoria_sem_o_corpo(
+        self, cliente, tenant_pronto, sessao_db
+    ) -> None:
+        cab = tenant_pronto["cabecalho"]
+        await _regras(cliente, cab, REGRA_NFE_PAGAMENTO)
+        corpo = venda(presencial=False)
+        await _registrar(cliente, cab, corpo)
+        await _pagar(cliente, cab, corpo["referencia"])
+        sessao_db.expire_all()
+        eventos = (
+            await sessao_db.execute(
+                select(AuditoriaEvento.acao, AuditoriaEvento.resultado, AuditoriaEvento.detalhe)
+                .where(AuditoriaEvento.recurso_id == corpo["referencia"])
+                .order_by(AuditoriaEvento.criado_em)
+            )
+        ).all()
+        assert [(acao, resultado) for acao, resultado, _ in eventos] == [
+            ("v2.venda.registrar", "aguardando_gatilho"),
+            ("v2.venda.documento", "nfe:pagamento_confirmado:r1"),
+            ("v2.venda.pagamento", "documento_solicitado"),
+        ]
+        assert all(corpo["mercadoria"]["destinatario"]["documento"] not in repr(e) for e in eventos)
 
 
 class TestIsolamento:

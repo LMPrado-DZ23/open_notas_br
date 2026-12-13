@@ -101,9 +101,15 @@ def _erros(exc: ValidationError, prefixo: str) -> list[dict[str, str]]:
 def _validar_corpos(venda: VendaIn) -> None:
     """Confere os corpos ao registrar: a venda que só emite no pagamento não pode guardar corpo inválido."""
     erros: list[dict[str, str]] = []
-    if venda.mercadoria is None and venda.servico is None:
-        erros.append({"campo": "mercadoria", "esperado": "`mercadoria` ou `servico`"})
     corpos = {"mercadoria": venda.mercadoria, "servico": venda.servico}
+    # A natureza diz qual corpo a venda tem: mercadoria → NF-e/NFC-e, serviço → NFS-e. O outro não vem.
+    for nome, corpo in corpos.items():
+        if nome == venda.natureza and corpo is None:
+            erros.append({"campo": nome, "esperado": f"obrigatório na natureza {venda.natureza}"})
+        if nome != venda.natureza and corpo is not None:
+            erros.append({"campo": nome, "esperado": f"ausente na natureza {venda.natureza}"})
+    if venda.natureza == "servico" and venda.nfce is not None:
+        erros.append({"campo": "nfce", "esperado": "ausente na natureza servico"})
     for nome, corpo in corpos.items():
         if corpo is None:
             continue
@@ -229,6 +235,19 @@ async def _emitir(
     )
 
 
+async def _auditar(db: AsyncSession, tenant: Tenant, registro: Venda, acao: str) -> None:
+    """Toda escrita da venda vai para a trilha, com o estado em que ela ficou (sem o corpo, que tem PII)."""
+    await auditoria.registrar(
+        db,
+        acao=acao,
+        recurso_tipo="venda",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        recurso_id=registro.referencia,
+        resultado=registro.estado,
+    )
+
+
 async def _disparar(
     db: AsyncSession,
     tenant: Tenant,
@@ -247,11 +266,13 @@ async def _disparar(
         return
     posicao, regra = decisao
     modelo = MODELO_DA_ACAO[regra["acao"]]
-    corpo = CORPO_DO_MODELO[modelo]
-    if getattr(venda, corpo) is None:
+    if CORPO_DO_MODELO[modelo] != venda.natureza:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
-            detalhe=f"a regra {posicao} ({regra['nome']}) decidiu {modelo} e a venda não trouxe `{corpo}`",
+            detalhe=(
+                f"a regra {posicao} ({regra['nome']}) decidiu {modelo}, que não serve para venda de "
+                f"{venda.natureza} (corpo `{CORPO_DO_MODELO[modelo]}` ausente); nada foi gravado"
+            ),
         )
     registro.estado = "documento_solicitado"
     registro.modelo = modelo
@@ -319,6 +340,7 @@ async def registrar_venda(
     db.add(registro)
     await db.flush()
     await _disparar(db, tenant, registro, venda, "venda_registrada", emissao)
+    await _auditar(db, tenant, registro, "v2.venda.registrar")
     await db.commit()
     return await _saida(db, tenant, registro)
 
@@ -356,6 +378,7 @@ async def confirmar_pagamento(
         registro.pagamento_confirmado_em = datetime.now(UTC)
     venda = VendaIn.model_validate(registro.corpo)
     await _disparar(db, tenant, registro, venda, "pagamento_confirmado", emissao)
+    await _auditar(db, tenant, registro, "v2.venda.pagamento")
     await db.commit()
     return await _saida(db, tenant, registro)
 

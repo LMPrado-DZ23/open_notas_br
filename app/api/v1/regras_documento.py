@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.contrato_v2.pedido import hash_canonico
 from app.contrato_v2.vendas import RegraIn, RegrasIn
 from app.core import auditoria
 from app.core.idempotencia import travar
@@ -62,16 +63,20 @@ async def gravar_regras(
     if registro is None:
         registro = RegrasDocumento(tenant_id=tenant.id, versao=0)
         db.add(registro)
+    anterior = registro.versao
     registro.versao += 1
     registro.regras = [regra.model_dump(mode="json") for regra in dados.regras]
+    # Trilha: de qual versão para qual, quantas regras e o sha256 do conteúdo canônico (as regras não têm dado
+    # pessoal, mas o detalhe da auditoria é lista fechada; o hash prova qual conteúdo foi gravado).
+    resumo = hash_canonico({"regras": registro.regras})
     await auditoria.registrar(
         db,
         acao="regras_documento.gravar",
         recurso_tipo="regras_documento",
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
-        recurso_id=str(registro.versao),
-        resultado="gravado",
+        recurso_id=f"v{anterior}->v{registro.versao}",
+        resultado=f"{len(registro.regras)} regras sha256:{resumo[:16]}",
     )
     await db.commit()
     await db.refresh(registro)

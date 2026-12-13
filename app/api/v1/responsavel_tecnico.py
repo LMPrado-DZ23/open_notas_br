@@ -241,12 +241,20 @@ async def gravar_csrt(
         resultado="gravado",
         detalhe={"uf": uf},
     )
+    await db.flush()
+    # A resposta usa a mesma regra da emissão (`em_uso`), sobre as linhas como ficaram no banco: no empate de
+    # `updated_at` (a transação começa na trava, serializada), o desempate por `idCSRT` decide aqui e lá.
+    da_uf = await db.scalars(
+        select(CsrtTenant)
+        .where(CsrtTenant.tenant_id == tenant.id, CsrtTenant.uf == uf)
+        .execution_options(populate_existing=True)
+    )
+    usado = em_uso(da_uf)[uf] is registro
     await db.commit()
-    await db.refresh(registro)
     return CsrtOut(
         uf=registro.uf,
         id_csrt=registro.id_csrt,
-        em_uso=True,
+        em_uso=usado,
         criado_em=registro.created_at,
         atualizado_em=registro.updated_at,
     )

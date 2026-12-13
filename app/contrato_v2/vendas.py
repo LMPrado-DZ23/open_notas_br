@@ -80,13 +80,15 @@ class VendaIn(Estrito):
     valor_total_cents: int = Field(ge=0)
     mercadoria: dict[str, Any] | None = Field(
         default=None,
-        description="corpo do POST /v2/{nfe|nfce}/documentos sem `referencia`, `substitui_referencia` e `nfce`",
+        description="natureza mercadoria (e só nela): corpo do POST /v2/{nfe|nfce}/documentos sem "
+        "`referencia`, `substitui_referencia` e `nfce`",
     )
     nfce: NfceV2In | None = Field(
         default=None, description="dados da NFC-e, usados se a regra decidir nfce"
     )
     servico: dict[str, Any] | None = Field(
-        default=None, description="corpo do POST /v1/emissoes sem `idempotency_key`"
+        default=None,
+        description="natureza servico (e só nela): corpo do POST /v1/emissoes sem `idempotency_key`",
     )
 
     def atributos(self) -> dict[str, object]:

@@ -21,7 +21,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -35,12 +35,13 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.ufs import siglas
 from app.danfse import localidades
+from app.db.models.consumidor import Empresa, Estabelecimento
 from app.db.models.contrato_v2 import CredencialNfce
 from app.db.models.credencial_municipal import CredencialMunicipalTenant
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.municipio import MunicipioNFSe
 from app.db.models.responsavel_tecnico import CsrtTenant, ResponsavelTecnicoTenant
-from app.db.models.tenant import Tenant, TenantFiscalConfig
+from app.db.models.tenant import Tenant, TenantCertificate, TenantFiscalConfig
 from app.db.session import get_session
 from app.nfe import numeracao
 from app.nfse.roteamento import decidir_rota
@@ -109,10 +110,13 @@ def _ambiente(modelo: str, ambiente: str, tenant: Tenant, settings: Settings) ->
                 "ambiente", "falta", "simulação é do contrato v2 (NF-e e NFC-e), não da NFS-e"
             )
         if ambiente == "producao":
+            # Não existe habilitação de produção da NFS-e por tenant (a do v2 é só NF-e/NFC-e): sem ela, o
+            # motor não apresenta a produção como pronta (ADR 0016).
             return _item(
                 "ambiente",
-                "acao_externa",
-                "produção da NFS-e nunca foi exercitada por este motor: exige AUT-x vigente do dono (V7 §14)",
+                "falta",
+                "produção da NFS-e não tem habilitação por tenant neste motor e nunca foi exercitada: exige "
+                "AUT-x vigente do dono (V7 §14)",
                 dependencia="AUTORIZACAO_DO_DONO",
             )
         return _item("ambiente", "ok", "homologação (Produção Restrita do Emissor Nacional)")
@@ -139,11 +143,12 @@ async def _certificado(db: AsyncSession, tenant: Tenant, cnpj: str) -> ItemOut:
             f"certificado ativo venceu em {registro.valido_ate.date().isoformat()}",
             dependencia="CERTIFICADO_A1",
         )
-    if (registro.cnpj or "")[:8] != cnpj[:8]:
+    base_certificado = normalizar_cnpj(registro.cnpj or "")[:8]
+    if base_certificado != cnpj[:8]:
         return _item(
             "certificado",
             "falta",
-            f"CNPJ-base do certificado ({(registro.cnpj or 'ausente')[:8]}) ≠ CNPJ-base do emitente "
+            f"CNPJ-base do certificado ({base_certificado or 'ausente'}) ≠ CNPJ-base do emitente "
             f"({cnpj[:8]}): regra 213 do MOC 7.0",
             dependencia="CERTIFICADO_A1",
         )
@@ -351,6 +356,33 @@ async def _serie(
     )
 
 
+async def _emitente_do_tenant(db: AsyncSession, tenant: Tenant, cnpj: str) -> bool:
+    """O CNPJ é do tenant: estabelecimento, empresa (raiz), prestador da configuração fiscal ou certificado.
+
+    Só consulta linhas deste tenant: a resposta não depende de o CNPJ existir em outro.
+    """
+    cadastrado = await db.scalar(
+        select(
+            or_(
+                exists().where(
+                    Estabelecimento.tenant_id == tenant.id, Estabelecimento.cnpj == cnpj
+                ),
+                exists().where(Empresa.tenant_id == tenant.id, Empresa.cnpj_raiz == cnpj[:8]),
+                exists().where(
+                    TenantFiscalConfig.tenant_id == tenant.id,
+                    TenantFiscalConfig.cnpj_prestador == cnpj,
+                ),
+            )
+        )
+    )
+    if cadastrado:
+        return True
+    certificados_do_tenant = await db.scalars(
+        select(TenantCertificate.cnpj).where(TenantCertificate.tenant_id == tenant.id)
+    )
+    return any(normalizar_cnpj(c or "")[:8] == cnpj[:8] for c in certificados_do_tenant)
+
+
 # ------------------------------------------------------------------------------------------- rota
 
 
@@ -363,23 +395,43 @@ async def _serie(
 async def preflight(
     modelo: Literal["nfe", "nfce", "nfse"],
     ambiente: Literal["simulacao", "homologacao", "producao"],
-    cnpj: str = Query(min_length=14, max_length=18),
-    uf: str | None = Query(default=None, pattern=r"^[A-Za-z]{2}$"),
-    municipio: str | None = Query(default=None, pattern=r"^[0-9]{7}$"),
-    serie: int = Query(default=1, ge=1, le=999),
+    cnpj: str = Query(
+        pattern=r"^[0-9A-Z]{12}[0-9]{2}$",
+        description="CNPJ do emitente, 14 posições sem pontuação (alfanumérico aceito); tem de ser do tenant",
+    ),
+    uf: str | None = Query(
+        default=None,
+        pattern=r"^[A-Za-z]{2}$",
+        description="UF do emitente: obrigatória na NF-e/NFC-e; na NFS-e, se vier, tem de ser a do município",
+    ),
+    municipio: str | None = Query(
+        default=None, pattern=r"^[0-9]{7}$", description="código IBGE: obrigatório na NFS-e"
+    ),
+    serie: int = Query(
+        default=1,
+        ge=1,
+        le=999,
+        description="série da NF-e/NFC-e; na NFS-e a série é a da configuração fiscal do município",
+    ),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> PreflightOut:
     if not cnpj_valido(cnpj):
         raise _invalido("cnpj inválido (dígito verificador)")
-    cnpj = normalizar_cnpj(cnpj)
+    if not await _emitente_do_tenant(db, tenant, cnpj):
+        # Mesma resposta para CNPJ de outro tenant e CNPJ de ninguém: nada aqui olha fora deste tenant.
+        raise _invalido(
+            "cnpj não é emitente deste tenant: cadastre a empresa ou o estabelecimento, ou o certificado"
+        )
     config: TenantFiscalConfig | None = None
     if modelo == "nfse":
         localidade = localidades.municipio(municipio) if municipio else None
         if municipio is None or localidade is None:
             raise _invalido("NFS-e: informe `municipio` com o código IBGE de 7 dígitos")
-        sigla = localidade[1]
+        _nome, sigla = localidade
+        if uf is not None and uf.upper() != sigla:
+            raise _invalido(f"NFS-e: a UF {uf.upper()} não é a do município {municipio} ({sigla})")
         if ambiente != "simulacao":
             config = await _config_fiscal(db, tenant, ambiente, municipio)
         itens = [

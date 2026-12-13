@@ -18,11 +18,12 @@ import pytest
 from app.cadastro import credenciamento, municipios
 from app.core.config import Settings, get_settings
 from app.core.ufs import siglas
+from app.db.models.consumidor import Empresa, Estabelecimento
 from app.db.models.credencial_municipal import CredencialMunicipalTenant
 from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
 from app.db.models.tenant import TenantCertificate, TenantFiscalConfig
 from app.nfe import numeracao
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from tests.consumidor_comum import preparar_emissao_nfse
 from tests.nfe_comum import tenant_com_escopo
@@ -38,6 +39,12 @@ async def _preflight(cliente, cab: dict, **params) -> dict:
     resposta = await cliente.get("/v2/preflight", params={"cnpj": CNPJ, **params}, headers=cab)
     assert resposta.status_code == 200, resposta.text
     return resposta.json()
+
+
+async def _empresa(sessao_db, tenant_id: str, raiz: str = CNPJ[:8]) -> None:
+    """Empresa (CNPJ raiz) do tenant: é o que torna o CNPJ emitente dele antes de existir certificado."""
+    sessao_db.add(Empresa(tenant_id=uuid.UUID(tenant_id), cnpj_raiz=raiz, nome="Empresa"))
+    await sessao_db.commit()
 
 
 def _itens(saida: dict) -> dict[str, dict]:
@@ -169,12 +176,14 @@ class TestUf:
         self, cliente, tenant_pronto, sessao_db
     ) -> None:
         sem = await tenant_com_escopo(cliente)
+        await _empresa(sessao_db, sem["tenant"]["id"])
         ausente = await _preflight(
             cliente, sem["cabecalho"], modelo="nfe", ambiente="simulacao", uf="GO"
         )
         assert _situacao(ausente, "certificado") == "falta" and ausente["pronto"] is False
 
         cab = tenant_pronto["cabecalho"]
+        await _empresa(sessao_db, tenant_pronto["tenant"]["id"], raiz="11444777")
         outra_raiz = await cliente.get(
             "/v2/preflight",
             params={"cnpj": "11444777000161", "modelo": "nfe", "ambiente": "simulacao", "uf": "GO"},
@@ -210,6 +219,13 @@ class TestUf:
             {"cnpj": CNPJ, "modelo": "nfce", "ambiente": "simulacao", "uf": "XX"},
             {"cnpj": CNPJ, "modelo": "nfse", "ambiente": "homologacao"},
             {"cnpj": CNPJ, "modelo": "nfse", "ambiente": "homologacao", "municipio": "0000000"},
+            {
+                "cnpj": CNPJ,
+                "modelo": "nfse",
+                "ambiente": "homologacao",
+                "municipio": GOIANIA,
+                "uf": "SP",
+            },
         ],
     )
     async def test_pedido_incoerente_e_422(self, cliente, tenant_pronto, params) -> None:
@@ -220,13 +236,90 @@ class TestUf:
         assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
 
 
+class TestEmitente:
+    async def test_cnpj_so_em_14_posicoes_sem_pontuacao(self, cliente, tenant_pronto) -> None:
+        resposta = await cliente.get(
+            "/v2/preflight",
+            params={
+                "cnpj": "11.222.333/0001-81",
+                "modelo": "nfe",
+                "ambiente": "simulacao",
+                "uf": "GO",
+            },
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 422
+
+    async def test_cnpj_de_outro_tenant_e_igual_a_cnpj_de_ninguem(
+        self, cliente, tenant_pronto, sessao_db
+    ) -> None:
+        outro = await tenant_com_escopo(cliente)
+        await _empresa(sessao_db, outro["tenant"]["id"], raiz="11444777")
+        respostas = [
+            await cliente.get(
+                "/v2/preflight",
+                params={"cnpj": cnpj, "modelo": "nfe", "ambiente": "simulacao", "uf": "GO"},
+                headers=tenant_pronto["cabecalho"],
+            )
+            for cnpj in ("11444777000161", "34028316000103")
+        ]
+        assert [r.status_code for r in respostas] == [422, 422]
+        assert respostas[0].json()["detail"] == respostas[1].json()["detail"]
+
+    async def test_cnpj_do_certificado_gravado_com_pontuacao_e_normalizado(
+        self, cliente, tenant_pronto, sessao_db
+    ) -> None:
+        await sessao_db.execute(update(TenantCertificate).values(cnpj="11.222.333/0001-81"))
+        await sessao_db.commit()
+        saida = await _preflight(
+            cliente, tenant_pronto["cabecalho"], modelo="nfe", ambiente="simulacao", uf="GO"
+        )
+        assert _situacao(saida, "certificado") == "ok"
+
+    async def test_estabelecimento_e_configuracao_fiscal_tambem_identificam_o_emitente(
+        self, cliente, sessao_db
+    ) -> None:
+        dados = await tenant_com_escopo(cliente)
+        cab, tenant_id = dados["cabecalho"], dados["tenant"]["id"]
+        filial = "11222333000262"
+        sem = await cliente.get(
+            "/v2/preflight",
+            params={"cnpj": filial, "modelo": "nfe", "ambiente": "simulacao", "uf": "GO"},
+            headers=cab,
+        )
+        assert sem.status_code == 422
+        await _empresa(sessao_db, tenant_id)
+        empresa = await sessao_db.scalar(select(Empresa.id))
+        sessao_db.add(
+            Estabelecimento(tenant_id=uuid.UUID(tenant_id), empresa_id=empresa, cnpj=filial)
+        )
+        await sessao_db.commit()
+        await _preflight(cliente, cab, modelo="nfe", ambiente="simulacao", uf="GO", cnpj=filial)
+        prestador = "11444777000161"
+        await cliente.put(
+            "/v1/me/config-fiscal",
+            json={
+                "municipio_ibge": GOIANIA,
+                "simples_nacional": False,
+                "cnpj_prestador": prestador,
+            },
+            headers=cab,
+        )
+        await _preflight(
+            cliente, cab, modelo="nfse", ambiente="homologacao", municipio=GOIANIA, cnpj=prestador
+        )
+
+
 # ------------------------------------------------------------------------------- NFS-e por município
 
 
 class TestMunicipio:
-    async def test_nfse_falta_configuracao_ate_cadastrar_o_municipio(self, cliente) -> None:
+    async def test_nfse_falta_configuracao_ate_cadastrar_o_municipio(
+        self, cliente, sessao_db
+    ) -> None:
         dados = await tenant_com_escopo(cliente)
         cab = dados["cabecalho"]
+        await _empresa(sessao_db, dados["tenant"]["id"])
         antes = await _preflight(
             cliente, cab, modelo="nfse", ambiente="homologacao", municipio=GOIANIA
         )
@@ -280,6 +373,7 @@ class TestMunicipio:
         dados = await tenant_com_escopo(cliente)
         cab = dados["cabecalho"]
         tenant_id = uuid.UUID(dados["tenant"]["id"])
+        await _empresa(sessao_db, dados["tenant"]["id"])
         await cliente.put(
             "/v1/me/config-fiscal",
             json={"municipio_ibge": FORTALEZA, "uf": "CE", "simples_nacional": False},
@@ -318,9 +412,12 @@ class TestMunicipio:
         await sessao_db.commit()
         assert (await cadastro())["situacao"] == "ok"
 
-    async def test_producao_sem_parametro_confirmado_e_simulacao_da_nfse(self, cliente) -> None:
+    async def test_producao_sem_parametro_confirmado_e_simulacao_da_nfse(
+        self, cliente, sessao_db
+    ) -> None:
         dados = await tenant_com_escopo(cliente)
         cab = dados["cabecalho"]
+        await _empresa(sessao_db, dados["tenant"]["id"])
         await cliente.put(
             "/v1/me/config-fiscal",
             json={"municipio_ibge": GOIANIA, "ambiente": "producao", "simples_nacional": False},
@@ -329,7 +426,9 @@ class TestMunicipio:
         producao = await _preflight(
             cliente, cab, modelo="nfse", ambiente="producao", municipio=GOIANIA
         )
-        assert _situacao(producao, "ambiente") == "acao_externa"
+        ambiente = _itens(producao)["ambiente"]
+        assert ambiente["situacao"] == "falta" and ambiente["dependencia"] == "AUTORIZACAO_DO_DONO"
+        assert producao["pronto"] is False
         cadastro = _itens(producao)["cadastro_municipal"]
         assert cadastro["situacao"] == "falta" and "aderente_confirmado_em" in cadastro["detalhe"]
         simulacao = await _preflight(

@@ -30,6 +30,7 @@ from app.db.models.responsavel_tecnico import CsrtTenant
 from app.nfe import leiaute
 from app.nfe.responsavel_tecnico import ResponsavelTecnico, hash_csrt
 from app.nfe.responsavel_tecnico_servico import aad
+from app.nfe.validacao import validar_xsd
 from lxml import etree
 from sqlalchemy import select
 
@@ -157,8 +158,9 @@ class TestGrupoNoDocumento:
         assert grupo.findtext(f"{NS}CNPJ") == DADOS["cnpj"]
         assert grupo.findtext(f"{NS}idCSRT") == "01"
         assert grupo.findtext(f"{NS}hashCSRT") == hash_csrt(CSRT, chave)
-        # Ordem do XSD: depois de infAdic/pag, antes do fim de infNFe.
-        assert inf[-1] is grupo
+        # Ordem do XSD: depois de infAdic/pag, antes do fim de infNFe. Uma vez só: o caminho do conteúdo pronto
+        # (v2) volta antes do caminho do v1 no gerador, e o XML passou no XSD oficial na emissão.
+        assert inf[-1] is grupo and len(inf.findall(f"{NS}infRespTec")) == 1
 
     async def test_nfce_v2_tambem_leva_o_grupo(self, cliente, tenant_pronto) -> None:
         cab = tenant_pronto["cabecalho"]
@@ -189,7 +191,8 @@ class TestGrupoNoDocumento:
         assert CSRT not in resposta.text
         inf = etree.fromstring(resposta.json()["xml"].encode()).find(f".//{NS}infNFe")
         nomes = [filho.tag.removeprefix(NS) for filho in inf]
-        assert nomes[-2:] == ["infAdic", "infRespTec"]
+        assert nomes[-2:] == ["infAdic", "infRespTec"] and nomes.count("infRespTec") == 1
+        validar_xsd(resposta.json()["xml"].encode())
         chave = resposta.json()["chave"]
         assert inf.findtext(f"{NS}infRespTec/{NS}hashCSRT") == hash_csrt(CSRT, chave)
 
@@ -323,6 +326,31 @@ class TestConfiguracao:
         sessao_db.expire_all()
         total = (await sessao_db.scalars(select(CsrtTenant).where(CsrtTenant.uf == "PR"))).all()
         assert len(total) == 5
+
+    async def test_gravacoes_simultaneas_respondem_em_uso_pela_mesma_regra_da_emissao(
+        self, cliente, tenant_pronto, monkeypatch
+    ) -> None:
+        """A gravação que esperou a trava é a última: é ela que fica em uso, e a resposta de cada PUT diz a
+        verdade pela mesma regra da leitura e da emissão."""
+        cab = tenant_pronto["cabecalho"]
+        original = rotas_rt.travar
+        chamadas: list[str] = []
+
+        async def travar_atrasado(db, tenant_id, chave):
+            chamadas.append(chave)
+            if len(chamadas) == 1:
+                await asyncio.sleep(0.5)
+            return await original(db, tenant_id, chave)
+
+        monkeypatch.setattr(rotas_rt, "travar", travar_atrasado)
+        primeira = asyncio.create_task(_csrt(cliente, cab, "GO", "01"))
+        await asyncio.sleep(0.1)
+        segunda = await _csrt(cliente, cab, "GO", "02")
+        primeira_resposta = await primeira
+        assert segunda.json()["em_uso"] is True and primeira_resposta.json()["em_uso"] is True
+        assert primeira_resposta.json()["atualizado_em"] > segunda.json()["atualizado_em"]
+        lido = (await cliente.get("/v1/me/responsavel-tecnico", headers=cab)).json()
+        assert [c["id_csrt"] for c in lido["csrt"] if c["em_uso"]] == ["01"]
 
 
 class TestSoDoDono:

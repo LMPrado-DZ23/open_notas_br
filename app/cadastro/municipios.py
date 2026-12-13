@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import json
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from types import MappingProxyType
 from typing import Final
 
 from app.danfse import localidades
@@ -111,8 +113,9 @@ def _sem_acento(texto: str) -> str:
 
 
 @lru_cache(maxsize=1)
-def _por_nome() -> dict[tuple[str, str], Municipio]:
-    return {(m.uf, _sem_acento(m.nome)): m for m in _municipios()}
+def _por_nome() -> Mapping[tuple[str, str], Municipio]:
+    """Índice em cache, só de leitura: quem consulta não altera o que os outros vão ler."""
+    return MappingProxyType({(m.uf, _sem_acento(m.nome)): m for m in _municipios()})
 
 
 def por_ibge(codigo: str) -> Municipio | None:
