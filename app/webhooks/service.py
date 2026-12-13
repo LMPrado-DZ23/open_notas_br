@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import Cofre, ErroDeCriptografia, aad_do_tenant
 from app.db.models.consumidor import Consumidor, VinculoConsumidor
+from app.db.models.dlq import ItemDLQ
 from app.db.models.enums import StatusWebhook
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
@@ -351,20 +352,20 @@ async def _enfileirar_para_vinculado(
     É caminho novo (ADR 0015, 2ª fatia) dentro da transação da emissão. Sem o savepoint, um erro de banco aqui
     deixava a transação abortada: a NFS-e engole a exceção do aviso, mas o `commit` seguinte falhava e a nota
     autorizada não era gravada; no `/v2` a exceção subia e derrubava a requisição. O aviso do tenant (já registrado
-    antes) e o documento ficam; o vinculado perde só este aviso, e o motivo vai para o log.
+    antes) e o documento ficam.
+
+    O aviso do vinculado que falhou **não some**: vai para a DLQ (`FILA_AVISO_VINCULADO`, com o consumidor e o
+    necessário para refazê-lo), e o replay da administração o reenfileira (`reenfileirar_aviso_do_vinculado`). Se até
+    a DLQ falhar, sobra o log `webhook_vinculado_perdido` — a emissão continua não caindo.
     """
     try:
         async with sessao.begin_nested():
-            vinculado = await _consumidor_vinculado(sessao, tenant, consumidor_origem)
-            if vinculado is None or not vinculado.webhook_url:
-                return
-            await _registrar(
+            await _registrar_para_vinculado(
                 sessao,
-                tenant_id=tenant.id,
-                consumidor_id=vinculado.id,
+                tenant,
+                consumidor_origem,
                 tipo_evento=tipo_evento,
                 payload=payload,
-                destino=vinculado.webhook_url,
                 chave_evento=chave_evento,
             )
     except Exception as exc:
@@ -372,6 +373,104 @@ async def _enfileirar_para_vinculado(
             "webhook_vinculado_nao_enfileirado",
             extra={"consumidor_id": str(consumidor_origem), "erro": type(exc).__name__},
         )
+        await _guardar_aviso_do_vinculado_na_dlq(
+            sessao,
+            tenant,
+            consumidor_origem,
+            tipo_evento=tipo_evento,
+            payload=payload,
+            chave_evento=chave_evento,
+            erro=exc,
+        )
+
+
+async def _registrar_para_vinculado(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    consumidor_origem: uuid.UUID | None,
+    *,
+    tipo_evento: str,
+    payload: dict[str, Any],
+    chave_evento: str | None,
+) -> WebhookDelivery | None:
+    """A entrega do vinculado, se ele ainda tem vínculo ativo e webhook próprio; senão `None` (também quando o
+    consumidor foi apagado e a DLQ ficou sem ele). Sem tratar erro."""
+    vinculado = await _consumidor_vinculado(sessao, tenant, consumidor_origem)
+    if vinculado is None or not vinculado.webhook_url:
+        return None
+    return await _registrar(
+        sessao,
+        tenant_id=tenant.id,
+        consumidor_id=vinculado.id,
+        tipo_evento=tipo_evento,
+        payload=payload,
+        destino=vinculado.webhook_url,
+        chave_evento=chave_evento,
+    )
+
+
+#: Fila da DLQ para o aviso do vinculado que nem chegou a virar entrega (falha ao enfileirar).
+FILA_AVISO_VINCULADO = "webhook_vinculado"
+
+
+async def _guardar_aviso_do_vinculado_na_dlq(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    consumidor_origem: uuid.UUID,
+    *,
+    tipo_evento: str,
+    payload: dict[str, Any],
+    chave_evento: str | None,
+    erro: Exception,
+) -> None:
+    """Item de DLQ do consumidor com o aviso inteiro, em savepoint próprio.
+
+    Diferente da entrega esgotada (`_guardar_na_dlq`, que guarda só o id da entrega), aqui não existe entrega: o
+    item precisa levar o corpo do aviso para o replay refazê-la. O corpo é o mínimo de sempre (ONB-060), o mesmo que
+    já está na entrega do tenant.
+    """
+    from app.worker import dlq as dlq_service
+
+    try:
+        async with sessao.begin_nested():
+            await dlq_service.enfileirar(
+                sessao,
+                tenant_id=tenant.id,
+                consumidor_id=consumidor_origem,
+                fila=FILA_AVISO_VINCULADO,
+                payload={
+                    "tipo_evento": tipo_evento,
+                    "chave_evento": chave_evento,
+                    "aviso": payload,
+                },
+                erro=f"aviso ao vinculado não enfileirado ({type(erro).__name__})",
+            )
+    except Exception as exc:
+        logger.error(
+            "webhook_vinculado_perdido",
+            extra={"consumidor_id": str(consumidor_origem), "erro": type(exc).__name__},
+        )
+
+
+async def reenfileirar_aviso_do_vinculado(sessao: AsyncSession, item: ItemDLQ) -> WebhookDelivery:
+    """Replay de um item de `FILA_AVISO_VINCULADO`: refaz a entrega do vinculado (que o worker de webhook entrega).
+
+    O vínculo é conferido de novo: revogado, ou consumidor sem webhook, recusa com `ErroWebhook` e nada é criado.
+    """
+    tenant = await sessao.get(Tenant, item.tenant_id)
+    assert tenant is not None, "o item de DLQ pertence a um tenant que existe (FK)"
+    dados = item.payload
+    entrega = await _registrar_para_vinculado(
+        sessao,
+        tenant,
+        item.consumidor_id,
+        tipo_evento=str(dados["tipo_evento"]),
+        payload=dict(dados["aviso"]),
+        chave_evento=dados.get("chave_evento"),
+    )
+    if entrega is None:
+        raise ErroWebhook("o consumidor não tem mais vínculo ativo com o tenant ou não tem webhook")
+    return entrega
 
 
 async def _consumidor_vinculado(

@@ -16,7 +16,7 @@ import pytest
 from app.core.crypto import Cofre, ErroDeCriptografia
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.consumidor import Consumidor
-from app.db.models.dlq import ItemDLQ
+from app.db.models.dlq import ItemDLQ, StatusDLQ
 from app.db.models.enums import StatusWebhook
 from app.db.models.invoice import Invoice
 from app.db.models.ops import WebhookDelivery
@@ -26,6 +26,7 @@ from app.webhooks import standard
 from sqlalchemy import select, text
 
 from tests.consumidor_comum import (
+    CAB_ADMIN,
     CORPO_NFSE,
     criar_consumidor,
     criar_tenant,
@@ -335,7 +336,9 @@ class TestCaminhoNovoIsolado:
         self, cliente, sessao_db, cenario, monkeypatch
     ) -> None:
         """Erro de **banco** no caminho do vinculado (aborta a transação sem savepoint): a NFS-e continua gravada e
-        o aviso do tenant também. Mutação que derruba: tirar o `begin_nested` de `_enfileirar_para_vinculado`."""
+        o aviso do tenant também; o do vinculado vai para a DLQ dele e o replay da administração o entrega.
+        Mutações que derrubam: tirar o `begin_nested` de `_enfileirar_para_vinculado`; não guardar na DLQ; o replay
+        não refazer a entrega."""
 
         async def quebrado(sessao, tenant, consumidor_id):
             await sessao.execute(text("select 1/0"))
@@ -343,6 +346,7 @@ class TestCaminhoNovoIsolado:
         monkeypatch.setattr(webhook_service, "_consumidor_vinculado", quebrado)
 
         invoice_id = await _emitir(cliente, cenario["vinculo"]["cab"], "wh-vinc-savepoint")
+        monkeypatch.undo()
 
         sessao_db.expire_all()
         fatura = await sessao_db.get(Invoice, uuid.UUID(invoice_id))
@@ -350,11 +354,91 @@ class TestCaminhoNovoIsolado:
         entregas = await _entregas(sessao_db)
         assert [(e.consumidor_id, e.payload["invoice_id"]) for e in entregas] == [
             (None, invoice_id)
-        ], "o aviso do tenant fica; só o do vinculado se perde"
+        ], "o aviso do tenant fica; o do vinculado não virou entrega"
         consultada = await cliente.get(
             f"/v1/emissoes/{invoice_id}", headers=cenario["vinculo"]["cab"]
         )
         assert consultada.status_code == 200
+
+        id_vinculado = uuid.UUID(cenario["vinculado"]["id"])
+        itens = (await sessao_db.scalars(select(ItemDLQ))).all()
+        assert [(i.fila, i.consumidor_id, i.payload["aviso"]["invoice_id"]) for i in itens] == [
+            (webhook_service.FILA_AVISO_VINCULADO, id_vinculado, invoice_id)
+        ]
+        item_id = itens[0].id
+
+        replay = await cliente.post(
+            f"/v1/admin/dlq/{item_id}/replay",
+            params={"tenant_id": cenario["tenant"]["id"], "consumidor_id": str(id_vinculado)},
+            headers=CAB_ADMIN,
+        )
+        assert replay.status_code == 200, replay.text
+        recebidos = await _processar(sessao_db)
+        do_vinculado = [r for r in recebidos if r["url"] == URL_VINCULADO]
+        assert len(do_vinculado) == 1, "o replay da administração entrega o aviso ao vinculado"
+        assert _confere(cenario["segredo_vinculado"], do_vinculado[0])
+        assert invoice_id.encode() in do_vinculado[0]["corpo"]
+
+        de_novo = await cliente.post(
+            f"/v1/admin/dlq/{item_id}/replay",
+            params={"tenant_id": cenario["tenant"]["id"]},
+            headers=CAB_ADMIN,
+        )
+        assert de_novo.status_code == 409, "replay duplo reenviaria o aviso"
+
+    async def test_replay_do_aviso_com_vinculo_revogado_e_recusado_e_nada_muda(
+        self, cliente, sessao_db, cenario, monkeypatch
+    ) -> None:
+        async def quebrado(sessao, tenant, consumidor_id):
+            await sessao.execute(text("select 1/0"))
+
+        monkeypatch.setattr(webhook_service, "_consumidor_vinculado", quebrado)
+        await _emitir(cliente, cenario["vinculo"]["cab"], "wh-vinc-replay-revogado")
+        monkeypatch.undo()
+        revogado = await cliente.delete(
+            f"/v1/me/vinculos/{cenario['vinculo']['id']}", headers=cenario["tenant"]["cab"]
+        )
+        assert revogado.status_code == 200
+        item = await sessao_db.scalar(select(ItemDLQ))
+        assert item is not None
+        item_id = item.id
+
+        replay = await cliente.post(
+            f"/v1/admin/dlq/{item_id}/replay",
+            params={"tenant_id": cenario["tenant"]["id"]},
+            headers=CAB_ADMIN,
+        )
+
+        assert replay.status_code == 409
+        assert "vínculo ativo" in replay.json()["detail"]
+        sessao_db.expire_all()
+        intacto = await sessao_db.get(ItemDLQ, item_id)
+        assert intacto is not None and intacto.status is StatusDLQ.PENDENTE
+        assert [e.consumidor_id for e in await _entregas(sessao_db)] == [None]
+
+    async def test_se_ate_a_dlq_falha_fica_o_log_e_a_emissao_nao_cai(
+        self, cliente, sessao_db, cenario, monkeypatch, caplog
+    ) -> None:
+        from app.worker import dlq as dlq_service
+
+        async def quebrado(sessao, tenant, consumidor_id):
+            await sessao.execute(text("select 1/0"))
+
+        async def dlq_quebrada(sessao, **_dados):
+            await sessao.execute(text("select 1/0"))
+
+        monkeypatch.setattr(webhook_service, "_consumidor_vinculado", quebrado)
+        monkeypatch.setattr(dlq_service, "enfileirar", dlq_quebrada)
+
+        with caplog.at_level("ERROR", logger="app.webhooks.service"):
+            invoice_id = await _emitir(cliente, cenario["vinculo"]["cab"], "wh-vinc-sem-dlq")
+
+        assert [r.getMessage() for r in caplog.records if r.name == "app.webhooks.service"] == [
+            "webhook_vinculado_perdido"
+        ]
+        sessao_db.expire_all()
+        assert await sessao_db.get(Invoice, uuid.UUID(invoice_id)) is not None
+        assert (await sessao_db.scalars(select(ItemDLQ))).all() == []
 
     async def test_tenant_sem_endpoint_registra_quem_ficou_sem_e_o_vinculado_recebe(
         self, sessao_db, cenario, caplog

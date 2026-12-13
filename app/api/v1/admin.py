@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.admin_auth import exigir_chave_admin
 from app.core import auditoria
 from app.db.session import get_session
+from app.webhooks import service as webhook_service
 from app.worker import dlq as dlq_service
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -63,6 +64,14 @@ async def reprocessar_dlq(
         )
     except dlq_service.ErroDLQ as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    if item.fila == webhook_service.FILA_AVISO_VINCULADO:
+        # Aviso ao vinculado que nem virou entrega: o replay o refaz agora (o worker de webhook entrega). Sem vínculo
+        # ativo, nada muda — nem a marca de reprocessado.
+        try:
+            await webhook_service.reenfileirar_aviso_do_vinculado(db, item)
+        except webhook_service.ErroWebhook as exc:
+            await db.rollback()
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     # Ação de plataforma atravessa tenant: sem trilha persistida, "quem reprocessou" só existe em log,
     # que rotaciona. A tabela de auditoria é append-only por trigger — é o lugar certo.
     await auditoria.registrar(
