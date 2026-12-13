@@ -75,7 +75,10 @@ def test_compactacao_so_nas_tres_recepcoes() -> None:
         "cteos.recepcao",
         "mdfe.recepcao_sinc",
     }
-    assert [s.nome for s in SERVICOS if s.elemento_operacao] == ["nfe.distribuicao_dfe"]
+    assert [s.nome for s in SERVICOS if s.elemento_operacao] == [
+        "nfe.distribuicao_dfe",
+        "cte.distribuicao_dfe",
+    ]
 
 
 def test_procedencia_e_a_do_grupo_mais_fraco() -> None:

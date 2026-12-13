@@ -910,7 +910,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"modelo\": \"nfe\",\n  \"ambiente\": \"homologacao\",\n  \"interessado\": \"\",\n  \"nsu\": \"\"\n}",
+              "raw": "{\n  \"modelo\": \"nfe\",\n  \"ambiente\": \"homologacao\",\n  \"interessado\": \"\",\n  \"nsu\": \"\",\n  \"uf_autor\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -988,7 +988,7 @@
           }
         },
         {
-          "name": "DANFE ou DAMDFE do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco)",
+          "name": "DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco)",
           "request": {
             "method": "GET",
             "header": [
@@ -1018,7 +1018,7 @@
           }
         },
         {
-          "name": "XML completo (nfeProc, mdfeProc) recebido, com ETag e X-Sha256; só resumo é 409",
+          "name": "XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409",
           "request": {
             "method": "GET",
             "header": [

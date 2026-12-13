@@ -15,8 +15,8 @@
 | `POST` | `/v2/recebidos/sincronizar` | Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio | — |
 | `GET` | `/v2/recebidos/{chave}` | Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
 | `POST` | `/v2/recebidos/{chave}/manifestacao` | Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada) | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
-| `GET` | `/v2/recebidos/{chave}/pdf` | DANFE ou DAMDFE do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco) | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query), `formato` (query), `If-None-Match` (header) |
-| `GET` | `/v2/recebidos/{chave}/xml` | XML completo (nfeProc, mdfeProc) recebido, com ETag e X-Sha256; só resumo é 409 | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query), `If-None-Match` (header) |
+| `GET` | `/v2/recebidos/{chave}/pdf` | DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco) | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query), `formato` (query), `If-None-Match` (header) |
+| `GET` | `/v2/recebidos/{chave}/xml` | XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409 | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query), `If-None-Match` (header) |
 | `GET` | `/v2/version` | Versão da API e do contrato | — |
 | `POST` | `/v2/webhooks/entregas/{entrega_id}/reprocessar` | Recoloca na fila uma entrega de webhook que falhou (mesma entrega, sem duplicar aviso) | `entrega_id` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/contingencia` | Modalidades de contingência do modelo e o que o motor faz em cada uma | `modelo` (path, obrigatório), `uf` (query, obrigatório) |
@@ -52,6 +52,7 @@
 | `ambiente` | `homologacao` \| `producao` | não |
 | `interessado` | string ou null | não |
 | `nsu` | string ou null | não |
+| `uf_autor` | `AC` \| `AL` \| `AM` \| `AP` \| `BA` \| `CE` \| `DF` \| `ES` \| `GO` \| `MA` \| `MG` \| `MS` \| `MT` \| `PA` \| `PB` \| `PE` \| `PI` \| `PR` \| `RJ` \| `RN` \| `RO` \| `RR` \| `RS` \| `SC` \| `SE` \| `SP` \| `TO` ou null | não |
 
 ### `ManifestacaoRecebidoIn` — `POST /v2/recebidos/{chave}/manifestacao`
 
@@ -143,7 +144,7 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 | `CERTIFICADO_AUSENTE` | 422 | não | envie o A1 em POST /v1/me/certificados e ative com POST /v1/me/certificados/{id}/ativar |
 | `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | não | ative o certificado do CNPJ emitente em POST /v1/me/certificados |
 | `COTA_EXCEDIDA` | 429 | sim | aguarde o tempo de `Retry-After` e repita; se a operação é legítima nesse volume, fale com o suporte para revisar a cota do plano |
-| `DISTRIBUICAO_EM_ESPERA` | 429 | sim | consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador rejeita como consumo indevido (656 na NF-e, 678 no MDF-e) |
+| `DISTRIBUICAO_EM_ESPERA` | 429 | sim | consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador rejeita como consumo indevido (656 na NF-e e no CT-e, 678 no MDF-e) |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | não | confira a chave; documentos de outra empresa não são acessíveis por esta credencial |
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | não | reconsulte o documento; XML e PDF só existem com prova |
 | `ENTREGA_NAO_ENCONTRADA` | 404 | não | liste GET /v1/me/webhook/entregas e use o id de uma entrega deste tenant |

@@ -335,11 +335,12 @@ Verificação de referência em `scripts/receptor_webhook.py` e exemplo executá
 Validar o timestamp é obrigatório — janela de **300 s** —, senão um corpo capturado pode ser reenviado.
 O mesmo contrato existe em TypeScript em [`clients/typescript/src/webhook.ts`](clients/typescript/src/webhook.ts).
 
-Documento recebido pela distribuição DF-e (`POST /v2/recebidos/sincronizar`, NF-e e MDF-e) gera **um** aviso
+Documento recebido pela distribuição DF-e (`POST /v2/recebidos/sincronizar`, NF-e, MDF-e e CT-e) gera **um** aviso
 `recebido.novo` por documento novo — nunca por atualização da mesma chave, NSU repetido ou reprocessamento — com
 corpo mínimo (`chave`, `modelo`, `direcao`, `ambiente`, `interessado`, `tipo`, `ocorrido_em`), sem XML nem
-emitente: o resto se lê em `GET /v2/recebidos/{chave}`. O CT-e recebido ainda não tem motor (`501
-MODELO_SEM_MOTOR`): falta no repositório o XSD oficial do `CTeDistribuicaoDFe`.
+emitente: o resto se lê em `GET /v2/recebidos/{chave}`. No CT-e (`modelo=cte`, `CTeDistribuicaoDFe` do
+Ambiente Nacional, NT CT-e 2015.002 v1.00a) o pedido leva `uf_autor` (sigla; o leiaute exige `cUFAutor`), e o
+CT-e OS (modelo 67) que vier na mesma distribuição entra como `cte`, com DACTE OS em `/pdf`.
 
 ## Quando a API diz "não" (erros com código estável)
 
@@ -378,7 +379,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | contrato v2 (`/v2`): o tenant não tem produção habilitada para este modelo |
 | `AUTORIZADOR_TIMEOUT` | 504 | contrato v2 (`/v2`): o pedido saiu e o autorizador não respondeu: o documento pode ter sido processado |
 | `LOTE_DFE_INCONSISTENTE` | 422 | distribuição DF-e da NF-e: o lote devolvido deixaria mais NSUs faltando do que um lote comporta (50, NT 2014.002 §3.5); nada do lote é gravado — `retryable: false`, o mesmo pedido devolve o mesmo lote; respeitar o intervalo mínimo |
-| `DISTRIBUICAO_EM_ESPERA` | 429 | distribuição DF-e do MDF-e e da NF-e (`POST /v2/recebidos/sincronizar`): o autorizador mandou esperar (uma hora sem documentos novos, NT MDF-e 2015.002 §3.5 e NT 2014.002 §3.5; consumo indevido 678 no MDF-e e 656 na NF-e) e a espera está gravada no banco; recusado sem chamar o autorizador — `retryable: true`, repetir depois de `proxima_consulta_em` (no corpo) |
+| `DISTRIBUICAO_EM_ESPERA` | 429 | distribuição DF-e do MDF-e, da NF-e e do CT-e (`POST /v2/recebidos/sincronizar`): o autorizador mandou esperar (uma hora sem documentos novos, NT MDF-e 2015.002 §3.5, NT 2014.002 §3.5 e NT CT-e 2015.002 §2.5; consumo indevido 678 no MDF-e e 656 na NF-e e no CT-e) e a espera está gravada no banco; recusado sem chamar o autorizador — `retryable: true`, repetir depois de `proxima_consulta_em` (no corpo) |
 | `RECEBIDO_SEM_XML_COMPLETO` | 409 | `GET /v2/recebidos/{chave}/xml` e `/pdf` quando só o resumo (`resNFe`) chegou: manifeste ciência e sincronize de novo; nunca sai PDF em branco |
 | `MANIFESTACAO_RECUSADA` | 422 | `POST /v2/recebidos/{chave}/manifestacao`: o Ambiente Nacional recusou a manifestação — `cstat` e `motivo` dele no corpo, `retryable: false` |
 | `AUTORIZADOR_RECUSOU` | 502 | `POST /v2/recebidos/sincronizar` e `POST /v2/recebidos/{chave}/manifestacao`: o autorizador respondeu e recusou o pedido (SOAP Fault); nada é gravado nem o NSU anda — `motivo` no corpo, `retryable: false`, não repita o mesmo pedido; também nos eventos do CT-e OS (`/v1/transportes/cte-os/{chave}/cancelar` e `/carta-correcao`), onde a tentativa fica gravada sem aceite; e no MDF-e: emissão (`/v1/transportes/mdfe/emitir`, nada gravado), eventos (`/v1/transportes/mdfe/{chave}/cancelar`, `/encerrar`, `/condutores` e `/dfe`, a tentativa fica gravada sem aceite), não encerrados e distribuição DF-e (`/v1/transportes/mdfe/nao-encerrados` e `/mdfe/distribuicao/consultar`, nada gravado nem o NSU anda). Falha de transporte continua 504 `AUTORIZADOR_INACESSIVEL` |

@@ -573,6 +573,47 @@ CTE_RECEPCAO_EVENTO = ServicoSoap(
     fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_CTE}/retEventoCTe_v4.00.xsd", "retEventoCTe"),
 )
 
+#: Distribuição de DF-e de interesse dos atores do CT-e, no Ambiente Nacional do CT-e (NT CT-e 2015.002 v1.00a).
+#: A NT fixa serviço, método e processo; **não** mostra o envelope, e o WSDL do AN exige certificado de cliente.
+#: A forma de dois níveis (`cteDistDFeInteresse` contendo `cteDadosMsg`, retorno em
+#: `cteDistDFeInteresseResponse/cteDistDFeInteresseResult`) é a do serviço irmão do mesmo Ambiente Nacional, o
+#: `NFeDistribuicaoDFe` (mesmo método `<doc>DistDFeInteresse`, mesmo `.asmx` de AN), não a do MDF-e, que é da SVRS.
+CTE_DISTRIBUICAO_DFE = ServicoSoap(
+    nome="cte.distribuicao_dfe",
+    documento="CT-e (Ambiente Nacional)",
+    servico_ws="CTeDistribuicaoDFe",
+    metodo="cteDistDFeInteresse",
+    soap_versao="1.2",
+    ns_servico=f"{_WSDL_CTE}/CTeDistribuicaoDFe",
+    elemento_dados="cteDadosMsg",
+    elemento_operacao="cteDistDFeInteresse",
+    acao=f"{_WSDL_CTE}/CTeDistribuicaoDFe/cteDistDFeInteresse",
+    retorno_fiscal=f"{{{NS_CTE}}}retDistDFeInt",
+    retornos_envelope=(
+        ("cteDistDFeInteresseResponse", "cteDistDFeInteresseResult"),
+        ("cteDistDFeInteresseResult",),
+    ),
+    fonte_envelope=_ENVELOPE_CTE,
+    fonte_servico=Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        "NT CT-e 2015.002 v1.00a §2 ('Web Service CTeDistribuicaoDFe', 'Método: cteDistDFeInteresse', processo "
+        "síncrono) é oficial; o namespace http://www.portalfiscal.inf.br/cte/wsdl/CTeDistribuicaoDFe e a operação "
+        "cteDistDFeInteresse contendo cteDadosMsg seguem o NFeDistribuicaoDFe do mesmo Ambiente Nacional, sem "
+        "WSDL lido (cópia da NT em sources/oficiais/cte-distdfe-2026-12-13, sha256 no sources/manifest.yaml)",
+        pendencia=f"WSDL do CTeDistribuicaoDFe — {_SEM_WSDL}",
+    ),
+    fonte_retorno=Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        "cteDistDFeInteresseResponse/cteDistDFeInteresseResult pelo padrão do NFeDistribuicaoDFe do mesmo "
+        "Ambiente Nacional (e cteDistDFeInteresseResult direto, padrão dos .asmx de CT-e); a raiz fiscal e o "
+        "namespace do serviço continuam conferidos à risca",
+        pendencia=f"WSDL do CTeDistribuicaoDFe — {_SEM_WSDL}",
+    ),
+    fonte_retorno_fiscal=_xsd(
+        "src/notasbr/schemas/cte-distdfe-1.00/retDistDFeInt_v1.00.xsd", "retDistDFeInt"
+    ),
+)
+
 # ------------------------------------------------------------------------------------------------ MDF-e
 _WSDL_MDFE = "http://www.portalfiscal.inf.br/mdfe/wsdl"
 _SCHEMAS_MDFE = "src/notasbr/schemas/mdfe-3.00"
@@ -752,6 +793,7 @@ SERVICOS: tuple[ServicoSoap, ...] = (
     CTE_RECEPCAO_SINC,
     CTE_RECEPCAO_OS,
     CTE_RECEPCAO_EVENTO,
+    CTE_DISTRIBUICAO_DFE,
     MDFE_STATUS,
     MDFE_CONSULTA,
     MDFE_RECEPCAO_SINC,
@@ -762,6 +804,7 @@ SERVICOS: tuple[ServicoSoap, ...] = (
 
 __all__ = [
     "CTE_CONSULTA",
+    "CTE_DISTRIBUICAO_DFE",
     "CTE_RECEPCAO_EVENTO",
     "CTE_RECEPCAO_OS",
     "CTE_RECEPCAO_SINC",

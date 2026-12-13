@@ -400,8 +400,8 @@ class TestSincronizarRecusas:
 
     async def test_modelo_sem_motor_e_producao(self, cliente, tenant_pronto, an) -> None:
         cab = tenant_pronto["cabecalho"]
-        cte = await _sincronizar(cliente, cab, modelo="cte")
-        assert cte.status_code == 501 and cte.json()["codigo"] == "MODELO_SEM_MOTOR"
+        sem_motor = await _sincronizar(cliente, cab, modelo="nfse-nacional")
+        assert sem_motor.status_code == 501 and sem_motor.json()["codigo"] == "MODELO_SEM_MOTOR"
         producao = await _sincronizar(cliente, cab, ambiente="producao")
         assert producao.status_code == 403
         assert producao.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
