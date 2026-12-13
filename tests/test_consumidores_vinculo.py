@@ -14,6 +14,7 @@ import re
 import uuid
 
 import pytest
+from app.core.config import get_settings
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.certificado_uso import CertificadoUso
 from app.db.models.consumidor import UsoConsumidor, VinculoConsumidor
@@ -358,3 +359,72 @@ class TestCicloDoVinculo:
         ).scalar_one()
         assert hash_atual is not None
         assert (await cliente.get("/v1/me", headers=vinculo["cab"])).status_code == 200
+
+
+class TestTrilhaFiscal:
+    async def test_emissao_de_nfe_fica_atribuida_ao_consumidor_que_agiu(
+        self, cliente, app_teste, tenant_pronto, transporte_falso, sessao_db
+    ) -> None:
+        """A trilha de uma rota fiscal que já existia (`nfe.emitir`) ganha o consumidor sem mudar de assinatura.
+
+        O tenant de `tenant_pronto` é do `POST /v1/tenants`, portanto do consumidor padrão. Dono e vinculado emitem
+        NF-e: mesma numeração (`numeracao_nfe`), cada evento com o consumidor e o prefixo de quem agiu.
+        """
+        from app.db.models.consumidor import CONSUMIDOR_PADRAO_ID
+        from app.db.models.numeracao import NumeracaoNFe
+
+        from tests.nfe_comum import autorizar_enviado
+        from tests.test_nfe_emitir_rota import _corpo
+
+        ligar_admin(app_teste)
+        vinculado = await criar_consumidor(cliente, "brizu-nfe")
+        tenant = {"id": tenant_pronto["tenant"]["id"], "cab": tenant_pronto["cabecalho"]}
+        vinculo = await vincular(cliente, tenant, vinculado, ["leitura", "emissao"])
+        transporte_falso["impl"] = autorizar_enviado
+
+        chaves = {}
+        for quem, cab in (("dono", tenant["cab"]), ("vinculado", vinculo["cab"])):
+            resposta = await cliente.post(
+                "/v1/nfe/emitir",
+                json=_corpo(),
+                headers={**cab, "Idempotency-Key": f"trilha-{quem}"},
+            )
+            assert resposta.status_code == 201, resposta.text
+            chaves[quem] = resposta.json()["chave"]
+        assert chaves["dono"] != chaves["vinculado"]
+
+        eventos = {
+            evento.recurso_id: evento
+            for evento in (
+                await sessao_db.execute(
+                    select(AuditoriaEvento).where(
+                        AuditoriaEvento.acao == "nfe.emitir",
+                        AuditoriaEvento.resultado == "autorizada",
+                    )
+                )
+            ).scalars()
+        }
+        assert eventos[chaves["dono"]].consumidor_id == CONSUMIDOR_PADRAO_ID
+        assert eventos[chaves["dono"]].ator == tenant["cab"]["X-API-Key"][:11]
+        assert str(eventos[chaves["vinculado"]].consumidor_id) == vinculado["id"]
+        assert eventos[chaves["vinculado"]].ator == vinculo["cab"]["X-API-Key"][:11]
+
+        contadores = (
+            (
+                await sessao_db.execute(
+                    select(NumeracaoNFe.proximo_numero).where(
+                        NumeracaoNFe.tenant_id == uuid.UUID(tenant["id"])
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert contadores == [3], "dono e vinculado usam o mesmo contador de NF-e"
+
+        trilha_do_vinculado = (
+            await cliente.get("/v1/consumidor/auditoria", headers=vinculado["cab"])
+        ).json()
+        assert chaves["vinculado"] in {e["recurso_id"] for e in trilha_do_vinculado}
+        assert chaves["dono"] not in {e["recurso_id"] for e in trilha_do_vinculado}
+        app_teste.dependency_overrides.pop(get_settings, None)

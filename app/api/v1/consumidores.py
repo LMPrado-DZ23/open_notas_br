@@ -25,9 +25,9 @@ from app.consumidores.schemas import (
     ConsumidorCreate,
     ConsumidorCriadoOut,
     ConsumidorOut,
-    CredencialEmitidaOut,
-    CredencialIn,
-    CredencialOut,
+    CredencialConsumidorEmitidaOut,
+    CredencialConsumidorIn,
+    CredencialConsumidorOut,
     EmpresaIn,
     EmpresaOut,
     EstabelecimentoIn,
@@ -82,9 +82,9 @@ def _tenant_out(tenant: Tenant, relacao: Relacao) -> TenantDoConsumidorOut:
     )
 
 
-def _credencial_emitida(credencial: object, chave: str) -> CredencialEmitidaOut:
-    return CredencialEmitidaOut(
-        **CredencialOut.model_validate(credencial).model_dump(), chave=chave
+def _credencial_emitida(credencial: object, chave: str) -> CredencialConsumidorEmitidaOut:
+    return CredencialConsumidorEmitidaOut(
+        **CredencialConsumidorOut.model_validate(credencial).model_dump(), chave=chave
     )
 
 
@@ -127,14 +127,14 @@ async def criar_consumidor(
 
 @router_admin.post(
     "/{consumidor_id}/credenciais",
-    response_model=CredencialEmitidaOut,
+    response_model=CredencialConsumidorEmitidaOut,
     status_code=status.HTTP_201_CREATED,
     summary="Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)",
     dependencies=[Depends(exigir_chave_admin)],
 )
 async def emitir_credencial_admin(
-    consumidor_id: uuid.UUID, dados: CredencialIn, db: AsyncSession = Depends(get_session)
-) -> CredencialEmitidaOut:
+    consumidor_id: uuid.UUID, dados: CredencialConsumidorIn, db: AsyncSession = Depends(get_session)
+) -> CredencialConsumidorEmitidaOut:
     try:
         consumidor = await service.obter_consumidor(db, consumidor_id)
     except service.ErroConsumidor as exc:
@@ -165,27 +165,31 @@ async def meu_consumidor(acesso: AcessoConsumidor = Depends(_leitura)) -> Consum
     return ConsumidorOut.model_validate(acesso.consumidor)
 
 
-@router.get("/credenciais", response_model=list[CredencialOut], summary="Credenciais do consumidor")
+@router.get(
+    "/credenciais",
+    response_model=list[CredencialConsumidorOut],
+    summary="Credenciais do consumidor",
+)
 async def listar_credenciais(
     acesso: AcessoConsumidor = Depends(_credenciais), db: AsyncSession = Depends(get_session)
-) -> list[CredencialOut]:
+) -> list[CredencialConsumidorOut]:
     return [
-        CredencialOut.model_validate(c)
+        CredencialConsumidorOut.model_validate(c)
         for c in await service.listar_credenciais(db, acesso.consumidor.id)
     ]
 
 
 @router.post(
     "/credenciais",
-    response_model=CredencialEmitidaOut,
+    response_model=CredencialConsumidorEmitidaOut,
     status_code=status.HTTP_201_CREATED,
     summary="Emite outra credencial do consumidor (rotação sem janela)",
 )
 async def emitir_credencial(
-    dados: CredencialIn,
+    dados: CredencialConsumidorIn,
     acesso: AcessoConsumidor = Depends(_credenciais),
     db: AsyncSession = Depends(get_session),
-) -> CredencialEmitidaOut:
+) -> CredencialConsumidorEmitidaOut:
     credencial, chave = await service.emitir_credencial(
         db,
         acesso.consumidor.id,
@@ -207,14 +211,14 @@ async def emitir_credencial(
 
 @router.delete(
     "/credenciais/{credencial_id}",
-    response_model=CredencialOut,
+    response_model=CredencialConsumidorOut,
     summary="Revoga uma credencial do consumidor",
 )
 async def revogar_credencial(
     credencial_id: uuid.UUID,
     acesso: AcessoConsumidor = Depends(_credenciais),
     db: AsyncSession = Depends(get_session),
-) -> CredencialOut:
+) -> CredencialConsumidorOut:
     try:
         credencial = await service.revogar_credencial(db, acesso.consumidor.id, credencial_id)
     except service.ErroConsumidor as exc:
@@ -228,7 +232,7 @@ async def revogar_credencial(
         resultado="revogada",
     )
     await db.commit()
-    return CredencialOut.model_validate(credencial)
+    return CredencialConsumidorOut.model_validate(credencial)
 
 
 # ---------------------------------------------------------------------------

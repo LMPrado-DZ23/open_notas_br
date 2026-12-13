@@ -259,6 +259,20 @@ class TestCredenciais:
         await sessao_db.commit()
         assert (await cliente.get("/v1/consumidor", headers=consumidor["cab"])).status_code == 401
 
+    async def test_revogada_no_banco_sem_troca_de_hash_e_401(
+        self, cliente, admin, sessao_db
+    ) -> None:
+        """A revogação pela rota troca o hash; a marca `revogada_em` sozinha (carga manual, incidente) também
+        tem de bastar."""
+        consumidor = await criar_consumidor(cliente)
+        await sessao_db.execute(
+            update(CredencialConsumidor)
+            .where(CredencialConsumidor.id == consumidor["credencial_id"])
+            .values(revogada_em=datetime.now(UTC))
+        )
+        await sessao_db.commit()
+        assert (await cliente.get("/v1/consumidor", headers=consumidor["cab"])).status_code == 401
+
     async def test_consumidor_suspenso_e_401(self, cliente, admin, sessao_db) -> None:
         consumidor = await criar_consumidor(cliente)
         await sessao_db.execute(
@@ -309,7 +323,7 @@ class TestHierarquia:
 
         filial = await cliente.post(
             f"{base}/empresas/{ids['empresa_id']}/estabelecimentos",
-            json={"cnpj": "11.222.333/0002-62"},
+            json={"cnpj": "11.222.333/0002-62", "uf": None},
             headers=cab,
         )
         assert filial.status_code == 201, filial.text

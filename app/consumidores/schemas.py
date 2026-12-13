@@ -1,6 +1,6 @@
 """Contratos do multiconsumidor (ADR 0015).
 
-Chave em claro aparece **só** nas respostas de emissão (`ConsumidorCriadoOut`, `CredencialEmitidaOut`,
+Chave em claro aparece **só** nas respostas de emissão (`ConsumidorCriadoOut`, `CredencialConsumidorEmitidaOut`,
 `TenantDoConsumidorCriadoOut`, `VinculoCredencialOut`). Nenhuma saída traz hash, e a visão de tenant para o
 consumidor não traz o prefixo da chave do dono.
 """
@@ -54,7 +54,7 @@ class ConsumidorOut(BaseModel):
     created_at: datetime
 
 
-class CredencialIn(BaseModel):
+class CredencialConsumidorIn(BaseModel):
     """Credencial adicional. `escopos` vazio é aceito e nega tudo — ausência não vira acesso amplo."""
 
     nome: str = Field(..., min_length=1, max_length=120)
@@ -62,7 +62,7 @@ class CredencialIn(BaseModel):
     dias_validade: int | None = Field(default=None, ge=1, le=3650)
 
 
-class CredencialOut(BaseModel):
+class CredencialConsumidorOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
@@ -74,7 +74,7 @@ class CredencialOut(BaseModel):
     created_at: datetime
 
 
-class CredencialEmitidaOut(CredencialOut):
+class CredencialConsumidorEmitidaOut(CredencialConsumidorOut):
     chave: str = Field(
         ...,
         description="Chave em claro. Guarde agora: o servidor guarda só o hash e não a exibe de novo.",
@@ -82,7 +82,7 @@ class CredencialEmitidaOut(CredencialOut):
 
 
 class ConsumidorCriadoOut(ConsumidorOut):
-    credencial: CredencialEmitidaOut
+    credencial: CredencialConsumidorEmitidaOut
 
 
 class TenantDoConsumidorOut(BaseModel):
