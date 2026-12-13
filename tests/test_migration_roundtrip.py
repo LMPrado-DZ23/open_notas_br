@@ -663,3 +663,57 @@ def test_migration_0041_e_reversivel_e_nao_desce_com_recebidos() -> None:
     assert _rodar(_sql(_existe("documentos_recebidos"))) == 1
     assert _rodar(_recusa(_distribuicao_nfe_sql(tenant), checagem)) is False
     _rodar(_sql(f"delete from tenants where id = '{tenant}'", "select 1"))
+
+
+def _distribuicao_cte_sql(tenant: uuid.UUID) -> str:
+    return (
+        "insert into dfe_distribuicao_documentos (id, tenant_id, documento, cnpj, ambiente, nsu, schema, xml) "
+        f"values ('{uuid.uuid4()}', '{tenant}', 'cte', '11222333000181', '2', '000000000000001', "
+        "'procCTe_v4.00.xsd', '<cteProc/>')"
+    )
+
+
+def _controle_cte_sql(tenant: uuid.UUID) -> str:
+    return _distribuicao_nfe_sql(tenant).replace("'nfe'", "'cte'")
+
+
+def test_migration_0042_e_reversivel_e_nao_desce_com_distribuicao_de_cte() -> None:
+    """0042: o CT-e nas duas tabelas de distribuição; com XML de CT-e distribuído, o downgrade recusa."""
+    _preparar_banco()
+    assert _alembic("upgrade", "head").returncode == 0
+    checagem = asyncpg.CheckViolationError
+    tenant = uuid.uuid4()
+    _rodar(
+        _sql(
+            _TENANT.format(id=tenant),
+            _controle_cte_sql(tenant),
+            _distribuicao_cte_sql(tenant),
+            "select count(*) from dfe_distribuicao_documentos",
+        )
+    )
+    outro = _controle_cte_sql(uuid.uuid4()).replace("'cte'", "'cteos'")
+    assert _rodar(_recusa(outro, checagem)) is True, "documento fora da lista continua recusado"
+
+    recusada = _alembic("downgrade", "0041")
+    assert recusada.returncode != 0, "downgrade com distribuição de CT-e gravada tem de recusar"
+    assert "2 linha(s) de distribuição do CT-e" in recusada.stderr
+    em_producao = _controle_cte_sql(tenant).replace("'2')", "'1')")
+    assert _rodar(_recusa(em_producao, checagem)) is False, (
+        "a recusa não pode deixar meia migration"
+    )
+
+    _rodar(_sql(f"delete from tenants where id = '{tenant}'", "select 1"))
+    descida = _alembic("downgrade", "0041")
+    assert descida.returncode == 0, descida.stderr
+    sem_cte = uuid.uuid4()
+    _rodar(_sql(_TENANT.format(id=sem_cte), "select 1"))
+    # De volta ao CHECK da 0041: NF-e e MDF-e, sem CT-e, nas duas tabelas.
+    assert _rodar(_recusa(_controle_cte_sql(sem_cte), checagem)) is True
+    assert _rodar(_recusa(_distribuicao_cte_sql(sem_cte), checagem)) is True
+    assert _rodar(_recusa(_distribuicao_nfe_sql(sem_cte), checagem)) is False
+
+    subida = _alembic("upgrade", "head")
+    assert subida.returncode == 0, subida.stderr
+    assert _rodar(_recusa(_controle_cte_sql(sem_cte), checagem)) is False
+    assert _rodar(_recusa(_distribuicao_cte_sql(sem_cte), checagem)) is False
+    _rodar(_sql(f"delete from tenants where id = '{sem_cte}'", "select 1"))

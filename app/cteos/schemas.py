@@ -240,7 +240,7 @@ class TributosFederaisIn(BaseModel):
 
 
 class DocumentoReferenciadoIn(BaseModel):
-    chave_bpe: str | None = Field(default=None, pattern=r"^\d{44}$")
+    chave_bpe: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
     numero: str | None = Field(default=None, min_length=1, max_length=20)
     serie: str | None = Field(default=None, min_length=1, max_length=3)
     subserie: str | None = Field(default=None, min_length=1, max_length=3)
@@ -313,7 +313,7 @@ class CTeOSIn(BaseModel):
     numero: int | None = Field(default=None, ge=1, le=999_999_999)
     #: A numeração transacional do projeto exige série >= 1; 890-899 é faixa reservada (regra 670).
     serie: int = Field(ge=1, le=999)
-    chave: str | None = Field(default=None, pattern=r"^\d{44}$")
+    chave: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
     tipo_servico: TipoServicoOS
     cfop: str = Field(pattern=r"^[123567][0-9]([0-9][1-9]|[1-9][0-9])$")
     natureza_operacao: str = Field(min_length=1, max_length=60)

@@ -54,5 +54,33 @@
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webservices.aspx",
     "fonte_sha256": null,
     "observacao": "Host de homologacao do AN informado pelo dono; nao consta na pagina oficial lida."
+  },
+  {
+    "uf": "AN",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeDistribuicaoDFe",
+    "url": "https://www1.cte.fazenda.gov.br/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "1.00",
+    "autorizador": "AN",
+    "procedencia": "oficial",
+    "fonte_url": "https://www.cte.fazenda.gov.br/portal/webServices.aspx",
+    "fonte_sha256": "b2530e6ebd3565ece516bf95aa97a730be547e444a170fea584ccd578b5d89a1",
+    "observacao": "Secao 'Ambiente Nacional do CTe - (AN)' da Relacao de Servicos Web do Portal Nacional do CT-e (NT CT-e 2015.002 v1.00a, 2.12), servico CTeDistribuicaoDFe versao 1.00. Copia em sources/oficiais/cte-distdfe-2026-12-13/cte-portal-webservices-producao.aspx."
+  },
+  {
+    "uf": "AN",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeDistribuicaoDFe",
+    "url": "https://hom1.cte.fazenda.gov.br/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "1.00",
+    "autorizador": "AN",
+    "procedencia": "oficial",
+    "fonte_url": "https://hom.cte.fazenda.gov.br/portal/webServices.aspx",
+    "fonte_sha256": "548428f1e1e108c2af880fbc4e0ef222be4e2da85f866245ce955a97d78a3e99",
+    "observacao": "Secao do Ambiente Nacional da Relacao de Servicos Web do Portal de Homologacao do CT-e (NT CT-e 2015.002 v1.00a, 2.12), servico CTeDistribuicaoDFe versao 1.00. Copia em sources/oficiais/cte-distdfe-2026-12-13/cte-portal-webservices-homologacao.aspx."
   }
 ]

@@ -247,6 +247,20 @@ class TestRotas:
             assert f"{metodo}(" in fonte, f"{rota} deveria ter método {metodo}() no cliente TS"
             assert caminho in fonte, f"{metodo}() não referencia o caminho de {rota}"
 
+    def test_carta_correcao_de_transporte_manda_objetos_correcao_in(self, fonte: str) -> None:
+        """`cartaCorrecaoCte` mandava `string[]`; a rota valida `CorrecaoIn` (objeto) e recusava com 422."""
+        from app.main import criar_app
+
+        esquemas = criar_app().openapi()["components"]["schemas"]
+        interface = re.search(r"export interface CorrecaoTransporte \{(.*?)\}", fonte, re.DOTALL)
+        assert interface is not None
+        campos = set(re.findall(r"^\s*(\w+)\??:", interface.group(1), re.MULTILINE))
+        assert campos == set(esquemas["CorrecaoIn"]["properties"])
+        for metodo in ("cartaCorrecaoCte", "cartaCorrecaoCteOs"):
+            assinatura = re.search(rf"\n\s+{metodo}\(([^)]*)\)", fonte)
+            assert assinatura is not None, metodo
+            assert "correcoes: CorrecaoTransporte[]" in assinatura.group(1), metodo
+
     def test_metodo_de_emissao_exige_idempotency_key(self, fonte: str) -> None:
         """Repetir a mesma chave é o único retry seguro de emissão: o contrato tem de deixar isso óbvio."""
         bloco = re.search(r"emitirNfe\(([^)]*)\)", fonte)

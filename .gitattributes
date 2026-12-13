@@ -33,3 +33,6 @@ sources/oficiais/lc123/*.htm -text
 sources/oficiais/lc123/*.json -text
 # Fontes do motor tributário (E11): o sha256 em sources/manifest.yaml é dos bytes baixados (CRLF).
 sources/oficiais/motor-tributario-2026-12-13/* -text
+# Fontes da distribuição DF-e do CT-e (NT 2015.002, pacote PL_CTeDistDFe_100 e páginas oficiais de onde saíram o
+# link e as URLs do CTeDistribuicaoDFe): o sha256 em sources/manifest.yaml é dos bytes baixados. Mesma correção.
+sources/oficiais/cte-distdfe-2026-12-13/* -text

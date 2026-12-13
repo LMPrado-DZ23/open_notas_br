@@ -565,7 +565,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o autorizador mandou esperar antes de uma nova consulta de distribuição",
         proxima_acao=(
             "consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador "
-            "rejeita como consumo indevido (656 na NF-e, 678 no MDF-e)"
+            "rejeita como consumo indevido (656 na NF-e e no CT-e, 678 no MDF-e)"
         ),
         retryable=True,
     ),

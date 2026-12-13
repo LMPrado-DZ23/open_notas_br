@@ -311,7 +311,7 @@ class TestRecusas:
 
     async def test_modelo_sem_motor(self, cliente, tenant_pronto, an) -> None:
         cab = tenant_pronto["cabecalho"]
-        for modelo in ("cte", "nfse-nacional"):
+        for modelo in ("nfse-nacional",):
             resposta = await _sincronizar(cliente, cab, modelo=modelo)
             assert resposta.status_code == 501 and resposta.json()["codigo"] == "MODELO_SEM_MOTOR"
             assert "nfe, mdfe" in resposta.json()["detail"]

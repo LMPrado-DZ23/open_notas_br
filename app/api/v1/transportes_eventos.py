@@ -5,26 +5,39 @@ Duas rotas pequenas sobre o serviço `app.cte.evento_servico`. O que a rota **n�
 - `protocolo` no corpo: o protocolo vem do documento gravado. Aceitar do cliente deixaria alguém "cancelar" com
   número inventado;
 - `cnpj` no corpo: sai do XML assinado do CT-e. O evento tem de ser do emitente que emitiu;
-- `chave` fora do caminho: a chave é o recurso, e é o que a consulta de autorização usa.
+- `chave` fora do caminho: a chave é o recurso, e é o que a consulta de autorização usa. No caminho ela tem
+  44 dígitos ASCII (`[0-9]`, não `\\d`, que aceita dígitos de outros alfabetos); fora disso é 422.
+
+O registro é o mesmo do CT-e OS (`app.cte.evento_registro`, MOC CT-e 4.00): cancelamento sempre com
+`nSeqEvento = 1`, duplicidade é 631, a intenção é gravada antes do envio e o pedido repetido não retransmite.
+XML do evento fora do XSD é 422 `REGRA_LEIAUTE`; SOAP Fault é 502 `AUTORIZADOR_RECUSOU`.
 """
 
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
+from app.api.v1.transportes import recusa_de_leiaute
 from app.cte import evento as construtor
+from app.cte.evento_registro import EventoRegistrado
 from app.cte.evento_servico import registrar
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfe.transporte import TransporteSOAP
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
+
+#: Chave de acesso do CT-e no caminho: 44 dígitos ASCII.
+ChaveCTe = Annotated[
+    str, Path(pattern=r"^[0-9]{44}$", description="chave de acesso do CT-e (44 dígitos)")
+]
 
 
 def _ambiente() -> str | None:
@@ -67,8 +80,29 @@ class EventoOut(BaseModel):
     cstat: str
     motivo: str | None = None
     protocolo: str | None = None
-    aceito: bool = Field(description="true para 135 (registrado) e 573 (duplicado)")
-    duplicado: bool = False
+    aceito: bool = Field(
+        description=(
+            "true para 135, 134 e 136 (registrado) e para 631 (duplicidade) quando ele responde ao pedido: "
+            "cancelamento, que é único, ou repetição de tentativa pendente de mesmo conteúdo"
+        )
+    )
+    duplicado: bool = Field(
+        default=False,
+        description="true quando o evento já existia: 631 do autorizador ou evento igual já aceito aqui",
+    )
+    comprovado: bool = Field(
+        default=False,
+        description="true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
+    )
+
+
+async def _registrar(**kwargs: Any) -> EventoOut:
+    try:
+        resultado: EventoRegistrado = await registrar(**kwargs)
+    except construtor.ErroLeiauteEventoCTe as exc:
+        # Fora do XSD do evento: nada foi gravado nem transmitido.
+        raise recusa_de_leiaute(exc, regra=construtor.REGRA_XSD) from exc
+    return EventoOut(**asdict(resultado))
 
 
 @router.post(
@@ -77,15 +111,15 @@ class EventoOut(BaseModel):
     summary="Cancela um CT-e autorizado (evento 110111)",
 )
 async def cancelar_cte(
-    chave: str,
+    chave: ChaveCTe,
     pedido: CancelamentoIn,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoOut:
     _exigir_escopo_de_transmissao(tenant)
-    resultado = await registrar(
-        db,
+    return await _registrar(
+        db=db,
         tenant=tenant,
         transporte=transporte,
         chave=chave,
@@ -93,7 +127,6 @@ async def cancelar_cte(
         ambiente=pedido.ambiente,
         justificativa=pedido.justificativa,
     )
-    return EventoOut(**asdict(resultado))
 
 
 @router.post(
@@ -102,15 +135,15 @@ async def cancelar_cte(
     summary="Registra carta de correção de um CT-e autorizado (evento 110110)",
 )
 async def carta_correcao_cte(
-    chave: str,
+    chave: ChaveCTe,
     pedido: CartaCorrecaoIn,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoOut:
     _exigir_escopo_de_transmissao(tenant)
-    resultado = await registrar(
-        db,
+    return await _registrar(
+        db=db,
         tenant=tenant,
         transporte=transporte,
         chave=chave,
@@ -123,7 +156,6 @@ async def carta_correcao_cte(
             for item in pedido.correcoes
         ),
     )
-    return EventoOut(**asdict(resultado))
 
 
 __all__ = ["router"]

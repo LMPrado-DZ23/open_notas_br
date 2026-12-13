@@ -3657,6 +3657,100 @@ fontes:
     status_coleta: coletado
     uso: >
       Art. 190, II e §1º: valor tributavel do IPI e o valor total da operacao com frete e despesas acessorias; §3º: o texto manda nao deduzir descontos. Com desconto o motor deixa o IPI pendente (base informada pelo chamador), porque a validade do §3º nao tem fonte versionada.
+  - id: F-CTE-DISTDFE-PL-100
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Pacote de Schemas do Serviço de Distribuição de CT-e aos atores interessados (PL_CTeDistDFe_100, v1.00a)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Cte/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/CTE/DownloadArquivoEstatico/?sistema=CTE&tipoArquivo=2&nomeArquivo=PL_CTeDistDFe_100.zip"
+    arquivo: sources/oficiais/cte-distdfe-2026-12-13/PL_CTeDistDFe_100.zip
+    bytes: 5501
+    sha256: f546a5792e2b70af28a825a944a34e0e91a78722d014be021d86318217f3b7b6
+    data_acesso: "2026-12-13"
+    versao_declarada: "NT 2015.002 - Distribuição aos Atores (v1.00a)"
+    tipo: "Zip archive data (4 XSD, sem alteração de bytes em src/notasbr/schemas/cte-distdfe-1.00)"
+    status_coleta: coletado
+    conteudo: >
+      distDFeInt_v1.00.xsd (pedido: tpAmb, cUFAutor obrigatório, CNPJ ou CPF, distNSU/ultNSU ou consNSU/NSU),
+      retDistDFeInt_v1.00.xsd (retorno: tpAmb, verAplic, cStat, xMotivo, dhResp, ultNSU, maxNSU, até 50 docZip com
+      NSU e schema), tiposDistDFe_v1.00.xsd e xmldsig-core-schema_v1.01.xsd. Namespace
+      http://www.portalfiscal.inf.br/cte.
+    limitacao: >
+      Não traz WSDL nem envelope SOAP. Extraído com Python isolado (-I), sem executar nada do pacote; o sha256 de
+      cada XSD está em data/xsd_manifest.json.
+  - id: F-CTE-NT-2015-002
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "CT-e Nota Técnica 2015/002 v1.00a — Web Service de Distribuição de DF-e de Interesse dos Atores do CT-e (PF ou PJ)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Cte/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/CTE/DownloadArquivoEstatico/?sistema=CTE&tipoArquivo=3&nomeArquivo=CTe_Nota_Tecnica_2015_002.pdf"
+    arquivo: sources/oficiais/cte-distdfe-2026-12-13/CTe_Nota_Tecnica_2015_002.pdf
+    bytes: 244347
+    sha256: d0208ca28961d91ad23a9d294b2b93692e2decee3f0dc6161112494759f55179
+    data_acesso: "2026-12-13"
+    versao_declarada: "Versão 1.00a, Agosto 2016"
+    tipo: "PDF document, version 1.4, 12 page(s)"
+    status_coleta: coletado
+    conteudo: >
+      §2 serviço CTeDistribuicaoDFe, método cteDistDFeInteresse, processo síncrono, distribuição por até 3 meses;
+      §2.1/§2.2 leiautes de entrada e retorno; §2.3 docZip em gzip; §2.5 lotes de até 50 documentos em ordem
+      crescente de NSU, 137/138 e a espera: "A empresa deverá aguardar um tempo mínimo de uma hora para efetuar uma
+      nova solicitação de distribuição caso receba a indicação que não existem mais documentos [...] Se o NSU
+      informado (tag:ultNSU) for igual ao maior NSU do Ambiente Nacional (tag:maxNSU), então não existem mais
+      documentos"; §2.6 consNSU para lacuna (137 = NSU não gerado, desconsiderar); §2.11 uso indevido rejeitado
+      com 656, sem prazo; §2.12 endereço publicado no Portal do CT-e; §3 tabela de códigos.
+    limitacao: >
+      Não mostra envelope SOAP nem WSDL. Não cita o CT-e OS (modelo 67, posterior à NT) nem o CT-e Simplificado: a
+      tabela de distribuição fala de "CT-e" e eventos, e os exemplos de `schema` são procCTe e procEventoCTe. O 656
+      não tem prazo fixado (§2.11).
+  - id: F-CTE-PORTAL-WEBSERVICES-PRODUCAO
+    requisito: [REQ-19]
+    orgao: Portal Nacional do CT-e
+    titulo: "Portal Nacional do CT-e — Relação de Serviços Web (produção)"
+    url_pagina: "https://www.cte.fazenda.gov.br/portal/webServices.aspx"
+    arquivo: sources/oficiais/cte-distdfe-2026-12-13/cte-portal-webservices-producao.aspx
+    bytes: 40011
+    sha256: b2530e6ebd3565ece516bf95aa97a730be547e444a170fea584ccd578b5d89a1
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Página indicada pela NT CT-e 2015.002 §2.12 ("Serviços" / "Relação de Serviços Web"). Seção "Ambiente Nacional
+      do CTe - (AN)": CTeDistribuicaoDFe 1.00 em
+      https://www1.cte.fazenda.gov.br/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx; "Distribuidor de CT-e para
+      Empresas: Ambiente Nacional do CT-e - ( AN – Receita Federal)".
+    limitacao: "Não traz WSDL, namespace nem elemento de operação."
+  - id: F-CTE-PORTAL-WEBSERVICES-HOMOLOGACAO
+    requisito: [REQ-19]
+    orgao: Portal Nacional do CT-e (homologação)
+    titulo: "Portal de Homologação do CT-e — Relação de Serviços Web"
+    url_pagina: "https://hom.cte.fazenda.gov.br/portal/webServices.aspx"
+    arquivo: sources/oficiais/cte-distdfe-2026-12-13/cte-portal-webservices-homologacao.aspx
+    bytes: 41271
+    sha256: 548428f1e1e108c2af880fbc4e0ef222be4e2da85f866245ce955a97d78a3e99
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Página indicada pela NT CT-e 2015.002 §2.12 para homologação ("Portal de Homologação"). Seção do Ambiente
+      Nacional: CTeDistribuicaoDFe 1.00 em https://hom1.cte.fazenda.gov.br/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx.
+    limitacao: "Não traz WSDL, namespace nem elemento de operação."
+  - id: F-SVRS-CTE-DOCUMENTOS
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal SVRS do CT-e — Documentos (lista de NTs, manuais e pacotes de schemas)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Cte/Documentos"
+    arquivo: sources/oficiais/cte-distdfe-2026-12-13/svrs-cte-documentos.html
+    bytes: 79515
+    sha256: 97e781e62c4dd340b4285ae1bcf2202dc9b1f9583cb149fdf1a200e931954202
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Página de onde saíram os dois links acima: "NT 2015.002 - Distribuição aos Atores (v1.00a)"
+      (PL_CTeDistDFe_100.zip) e "Nota Técnica 2015.002 - WS Distribuição Interessados (v1.00a)"
+      (CTe_Nota_Tecnica_2015_002.pdf). Os links são montados por JavaScript (download_arquivo_estatico).
+    limitacao: "Página de índice; o conteúdo normativo está nos dois arquivos registrados acima."
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"
