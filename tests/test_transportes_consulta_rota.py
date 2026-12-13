@@ -130,6 +130,20 @@ async def test_falha_do_autorizador_vira_erro_catalogado(monkeypatch, exc, codig
     assert erro.value.codigo == codigo
 
 
+async def test_pedido_recusado_antes_de_sair_vira_pedido_invalido(monkeypatch) -> None:
+    """`ValueError` antes do envio (ex.: URL da tabela sem https, recusada pelo `ClienteSefaz`)."""
+    sessao = SessaoFalsa(documento=object())
+
+    async def circuito(*_args, **_kwargs):
+        raise ValueError("URL de webservice precisa ser https")
+
+    monkeypatch.setattr(rota, "executar", circuito)
+    with pytest.raises(ErroDeCliente) as erro:
+        await rota.consultar_por_chave(TENANT, sessao, TRANSPORTE, "cte", CHAVE, "GO", "2")
+    assert erro.value.codigo == CodigoErro.PEDIDO_INVALIDO
+    assert sessao.commits == 0
+
+
 async def test_resposta_com_chave_divergente_nao_persiste(monkeypatch) -> None:
     sessao = SessaoFalsa(documento=object())
     bruto = retorno("cte").replace(CHAVE.encode(), b"6" * 44)

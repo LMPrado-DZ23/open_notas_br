@@ -55,6 +55,7 @@ def ret_evento(
     sequencia: int = 1,
     protocolo: str | None = PROTOCOLO_EVENTO,
     motivo: str = "Evento registrado",
+    tp_amb: str = "2",
     soap: bool = True,
 ) -> bytes:
     """`retEventoCTe` 4.00 na ordem do `TRetEvento` (`eventoCTeTiposBasico_v4.00.xsd`)."""
@@ -64,7 +65,7 @@ def ret_evento(
         else ""
     )
     retorno = (
-        f'<retEventoCTe xmlns="{NS_CTE}" versao="4.00"><infEvento><tpAmb>2</tpAmb>'
+        f'<retEventoCTe xmlns="{NS_CTE}" versao="4.00"><infEvento><tpAmb>{tp_amb}</tpAmb>'
         "<verAplic>SVRS</verAplic><cOrgao>52</cOrgao>"
         f"<cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo><chCTe>{CHAVE}</chCTe>"
         f"<tpEvento>{tipo}</tpEvento><xEvento>Evento CT-e</xEvento><nSeqEvento>{sequencia}</nSeqEvento>"

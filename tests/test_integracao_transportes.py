@@ -390,14 +390,16 @@ async def _documento_apos_reinicio(chave: str) -> FiscalDocument:
 
 
 @pytest.mark.parametrize(
-    ("perfil", "evento", "corpo"),
+    ("perfil", "evento", "corpo", "status_sem_protocolo"),
     [
-        ("cte", "cancelar", {"justificativa": "cancelamento de teste de isolamento"}),
-        ("mdfe", "cancelar", {"justificativa": "cancelamento de teste de isolamento"}),
+        # CT-e: o registro de evento é o do CT-e OS, e documento sem autorização é 409
+        # `EVENTO_NAO_PERMITIDO_NO_ESTADO` (antes, 422 `PEDIDO_INVALIDO`).
+        ("cte", "cancelar", {"justificativa": "cancelamento de teste de isolamento"}, 409),
+        ("mdfe", "cancelar", {"justificativa": "cancelamento de teste de isolamento"}, 422),
     ],
 )
 async def test_armazenamento_byte_a_byte_sobrevive_ao_reinicio_e_isola_o_tenant(
-    cliente, tenants, perfil: str, evento: str, corpo: dict
+    cliente, tenants, perfil: str, evento: str, corpo: dict, status_sem_protocolo: int
 ) -> None:
     xml = await _gerar(cliente, tenants["a"], perfil)
     chave = _inf(xml, perfil).get("Id", "").removeprefix(PERFIS[perfil]["prefixo"])
@@ -415,7 +417,7 @@ async def test_armazenamento_byte_a_byte_sobrevive_ao_reinicio_e_isola_o_tenant(
     assert de_b.status_code == 404, de_b.text
     assert de_b.json()["codigo"] == "DOCUMENTO_NAO_ENCONTRADO"
     de_a = await cliente.post(rota, json=corpo, headers=tenants["a"]["cabecalho"])
-    assert de_a.status_code == 422, de_a.text
+    assert de_a.status_code == status_sem_protocolo, de_a.text
     assert "protocolo" in de_a.json()["detail"]
 
 
