@@ -46,6 +46,11 @@ class ServicoSefaz(enum.StrEnum):
     MDFE_CONS_NAO_ENC = "MDFeConsNaoEnc"
     #: Distribuição de DF-e de interesse dos atores do MDF-e (NT MDF-e 2015.002 v1.03, `MDFeDistribuicaoDFe`).
     MDFE_DISTRIBUICAO = "MDFeDistribuicaoDFe"
+    #: NF3e (modelo 66), MOC NF3e 1.00a, Visão Geral §4.3, §4.5 e §5. Sem migration para o nome: a coluna não tem
+    #: CHECK de valores; o `modelo='66'` é que exige a 0050.
+    NF3E_RECEPCAO_SINC = "NF3eRecepcaoSinc"
+    NF3E_CONSULTA = "NF3eConsulta"
+    NF3E_RECEPCAO_EVENTO = "NF3eRecepcaoEvento"
 
 
 class VersaoSOAP(enum.StrEnum):
@@ -81,7 +86,8 @@ class WebserviceSefaz(Base, MixinTimestamps):
     #: Autorizador que responde de fato (ex.: "SVRS", "SP", "MG"). Útil na operação.
     autorizador: Mapped[str | None] = mapped_column(String(32))
 
-    #: Modelo do documento: "55" (NF-e), "65" (NFC-e), "57" (CT-e), "58" (MDF-e) ou "67" (CT-e OS). Entra na chave porque o mesmo
+    #: Modelo do documento: "55" (NF-e), "65" (NFC-e), "57" (CT-e), "58" (MDF-e), "67" (CT-e OS) ou "66" (NF3e,
+    #: CHECK ampliado na migration 0050). Entra na chave porque o mesmo
     #: serviço (`NFeAutorizacao`) tem hosts **diferentes** em algumas UFs: em SP, NF-e usa
     #: `nfe.fazenda.sp.gov.br` e NFC-e usa `nfce.fazenda.sp.gov.br`. Sem esta coluna,
     #: cadastrar NFC-e sobrescreveria o endpoint de NF-e e a nota iria para o host errado.
@@ -92,7 +98,9 @@ class WebserviceSefaz(Base, MixinTimestamps):
             "uf", "modelo", "ambiente", "servico", name="uq_webservices_sefaz_endpoint"
         ),
         CheckConstraint("ambiente IN ('1','2')", name="ck_webservices_sefaz_ambiente"),
-        CheckConstraint("modelo IN ('55','65','57','58','67')", name="ck_webservices_sefaz_modelo"),
+        CheckConstraint(
+            "modelo IN ('55','65','57','58','67','66')", name="ck_webservices_sefaz_modelo"
+        ),
         CheckConstraint("url LIKE 'https://%'", name="ck_webservices_sefaz_url_https"),
         CheckConstraint("fonte_url LIKE 'https://%'", name="ck_webservices_sefaz_fonte_https"),
     )

@@ -1,0 +1,608 @@
+"""Monta, confere, assina e valida a NF3e 1.00 a partir do pedido (`app.nf3e.pedido.NF3eIn`).
+
+Ordem, e por que ela importa:
+
+1. **confere** o pedido contra as regras do MOC que não dependem da autoridade, juntando todas as divergências
+   antes de recusar (o cliente corrige tudo de uma vez), cada uma com o código da ONB-013:
+   - `REGRA_LEIAUTE`: finalidade 3 descontinuada (NT 2026.004 §7, 370), `gSub` com a finalidade (G49 411,
+     G51 412), `vProd` = `vItem` x `qFaturada` com tolerância de R$ 0,10 (Anexo I, G110, 435), alíquota que o
+     leiaute não representa com as casas do tipo;
+   - `CAPACIDADE_INDISPONIVEL`: item de dedução (`cClass` iniciado por 5, Visão Geral §7.9), não montado;
+   - `TRIBUTO_INCONSISTENTE`: valor = arredonda_par(base x alíquota) (ONB-013 item 3; Anexo I G118 a G120);
+   - `TOTAL_DIVERGENTE`: `vNF` = soma de `vProd` dos itens (G157: sem retenções, `vNF = vProd`);
+2. **monta** na ordem do XSD; os totais são somas dos itens (G124 a G156), não cálculo de tributo;
+3. **assina** `infNF3e` (Visão Geral §3.2: RSA-SHA1, C14N, `Reference` = `#NF3e<chave>`), pelo assinador da NF-e;
+4. **valida** no XSD oficial — fora do leiaute é `ErroNF3e`, e nada é gravado nem transmitido.
+
+A chave segue a Visão Geral §7.3 com a regra do CNPJ alfanumérico (NT Conjunta 2025.001 §5: cada caractere
+vale o código ASCII menos 48 no módulo 11). O QR Code (§9.2) usa o endereço publicado na página Serviços do
+Portal NF3e para a UF do emitente; UF sem endereço publicado recusa (ver `QRCODE`).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any
+
+from lxml import etree
+
+from app.certificates.cofre import CertificadoA1
+from app.contrato_v2.pedido import _Coletor, arredonda_par
+from app.core.catalogo_erros import CodigoErro
+from app.nf3e import MODELO, NS, VERSAO, ErroNF3e, validar
+from app.nf3e.pedido import IcmsIn, ItemIn, NF3eIn
+from app.nfe.assinatura import assinar_nfe
+from app.versao import APP_VERSION
+from notasbr.chave import codigo_uf
+
+#: Fonte de cada endereço de QR Code: página Serviços do Portal NF3e (`sources/oficiais/nf3e-2026-12-13/
+#: nf3e-servicos.html`). Por UF e `tpAmb`. MS publica a URL do WSDL no lugar do QR Code e PR não publica:
+#: as duas ficam de fora, como as UFs que a página não liga a nenhum autorizador.
+QRCODE: dict[tuple[str, str], str] = {
+    ("MG", "1"): "https://portalsped.fazenda.mg.gov.br/portalnf3e/sistema/qrcode.xhtml",
+    ("MG", "2"): "https://portalsped.fazenda.mg.gov.br/portalnf3e/sistema/qrcode.xhtml",
+    ("MT", "1"): "https://www.sefaz.mt.gov.br/nf3e/QRCode",
+    ("MT", "2"): "https://homologacao.sefaz.mt.gov.br/nf3e/QRCode",
+    ("RS", "1"): "https://dfe-portal.svrs.rs.gov.br/nf3e/qrCode",
+    ("RS", "2"): "https://dfe-portal.svrs.rs.gov.br/nf3e/qrCode",
+    ("SC", "1"): "https://sat.sef.sc.gov.br/nf3e/consulta",
+    ("SC", "2"): "https://sathomologa.sef.sc.gov.br/nf3e/consulta",
+}
+
+#: Tolerância de G110 (Anexo I, 435): "Considerar uma tolerância de R$ 0,10 para mais ou para menos".
+TOLERANCIA_VPROD = Decimal("0.10")
+_PESOS = (2, 3, 4, 5, 6, 7, 8, 9)
+_MOC = "MOC NF3e 1.00a, Anexo I"
+
+
+@dataclass(frozen=True, slots=True)
+class Identidade:
+    """Quem numera é o serviço: número reservado, série, ambiente e o código numérico da chave."""
+
+    numero: int
+    tp_amb: str
+    c_nf: str
+    #: Visão Geral §7.4/§7.6: "0 = Padrão" para autorizador de um site só.
+    n_site_autoriz: str = "0"
+
+
+@dataclass(frozen=True, slots=True)
+class NF3eGerada:
+    chave: str
+    xml: bytes
+
+
+def dv_chave(chave43: str) -> str:
+    """Módulo 11 sobre `ord(c) - 48` de cada posição (Visão Geral §7.3; NT Conjunta 2025.001 §5)."""
+    soma = sum(
+        (ord(caractere) - 48) * _PESOS[posicao % len(_PESOS)]
+        for posicao, caractere in enumerate(reversed(chave43))
+    )
+    resto = soma % 11
+    return "0" if resto < 2 else str(11 - resto)
+
+
+def chave_de(pedido: NF3eIn, identidade: Identidade) -> str:
+    """cUF + AAMM + CNPJ + modelo + série + número + tpEmis + nSiteAutoriz + cNF + DV (44 posições)."""
+    base = (
+        codigo_uf(pedido.emit.enderEmit.UF)
+        + pedido.dhEmi.strftime("%y%m")
+        + pedido.emit.CNPJ
+        + str(MODELO)
+        + f"{pedido.serie:03d}"
+        + f"{identidade.numero:09d}"
+        + "1"
+        + identidade.n_site_autoriz
+        + identidade.c_nf
+    )
+    return base + dv_chave(base)
+
+
+# ----------------------------------------------------------------------------------- unidades
+
+
+def _reais(centavos: int) -> str:
+    return f"{Decimal(centavos) / 100:.2f}"
+
+
+def _percentual(ppm: int, *, minimo: int, maximo: int) -> str | None:
+    """ppm → percentual com `minimo` a `maximo` casas; `None` se o tipo do leiaute não representa o valor."""
+    valor = Decimal(ppm) / 10_000
+    texto = f"{valor:.{maximo}f}"
+    if Decimal(texto) != valor:
+        return None
+    inteiro, fracao = texto.split(".")
+    return f"{inteiro}.{fracao.rstrip('0').ljust(minimo, '0')}"
+
+
+def _decimal(texto: str, *, minimo: int) -> str:
+    """Texto decimal do pedido com pelo menos `minimo` casas (os tipos `TDec_13xx_13yy` exigem as casas)."""
+    inteiro, _, fracao = texto.partition(".")
+    return f"{int(inteiro)}.{fracao.ljust(minimo, '0')}"
+
+
+# ----------------------------------------------------------------------------------- conferência
+
+
+def _conta(
+    erros: _Coletor,
+    n: int,
+    tag: str,
+    base: int | None,
+    ppm: int | None,
+    valor: int | None,
+    regra: str,
+) -> None:
+    """`valor == arredonda_par(base x ppm / 1 000 000)` quando o grupo traz os três."""
+    if base is None or ppm is None or valor is None:
+        return
+    esperado = arredonda_par(Decimal(base) * ppm / 1_000_000)
+    if esperado != valor:
+        erros.add(
+            CodigoErro.TRIBUTO_INCONSISTENTE,
+            item=n,
+            tag=tag,
+            esperado=esperado,
+            recebido=valor,
+            regra=f"nbr5891-half-even-v1 ({regra})",
+        )
+
+
+def _conferir_item(n: int, item: ItemIn, erros: _Coletor) -> None:
+    if item.cClass.startswith("5"):
+        erros.add(
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            item=n,
+            capacidade="cClass de dedução",
+            motivo="item de dedução (cClass iniciado por 5, Visão Geral §7.9) ainda não montado",
+        )
+    esperado = Decimal(item.qFaturada_dec) * Decimal(item.vItem_dec)
+    informado = Decimal(item.vProd_cents) / 100
+    if abs(esperado - informado) > TOLERANCIA_VPROD:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            item=n,
+            tag="prod/vProd",
+            regra=f"{_MOC}, G110 (435): vProd = vItem x qFaturada, tolerância de R$ 0,10",
+            esperado=str(esperado),
+            recebido=str(informado),
+        )
+    icms = item.ICMS
+    _conta(
+        erros,
+        n,
+        "ICMS/vICMS",
+        icms.vBC_cents,
+        icms.pICMS_ppm,
+        icms.vICMS_cents,
+        f"{_MOC}, G118 (444)",
+    )
+    _conta(erros, n, "ICMS/vFCP", icms.vBC_cents, icms.pFCP_ppm, icms.vFCP_cents, "ONB-013")
+    if item.PIS:
+        _conta(
+            erros,
+            n,
+            "PIS/vPIS",
+            item.PIS.vBC_cents,
+            item.PIS.pPIS_ppm,
+            item.PIS.vPIS_cents,
+            "ONB-013",
+        )
+    if item.COFINS:
+        cofins = item.COFINS
+        _conta(
+            erros,
+            n,
+            "COFINS/vCOFINS",
+            cofins.vBC_cents,
+            cofins.pCOFINS_ppm,
+            cofins.vCOFINS_cents,
+            "ONB-013",
+        )
+    if item.PISEfet:
+        efet = item.PISEfet
+        _conta(
+            erros,
+            n,
+            "PISEfet/vPISEfet",
+            efet.vBCPISEfet_cents,
+            efet.pPISEfet_ppm,
+            efet.vPISEfet_cents,
+            f"{_MOC}, G119 (676)",
+        )
+    if item.COFINSEfet:
+        efet_c = item.COFINSEfet
+        _conta(
+            erros,
+            n,
+            "COFINSEfet/vCOFINSEfet",
+            efet_c.vBCCOFINSEfet_cents,
+            efet_c.pCOFINSEfet_ppm,
+            efet_c.vCOFINSEfet_cents,
+            f"{_MOC}, G120 (679)",
+        )
+    if item.IBSCBS and item.IBSCBS.gIBSCBS:
+        g = item.IBSCBS.gIBSCBS
+        for tag, ppm, valor in (
+            ("gIBSUF/vIBSUF", g.pIBSUF_ppm, g.vIBSUF_cents),
+            ("gIBSMun/vIBSMun", g.pIBSMun_ppm, g.vIBSMun_cents),
+            ("gCBS/vCBS", g.pCBS_ppm, g.vCBS_cents),
+        ):
+            _conta(erros, n, f"IBSCBS/{tag}", g.vBC_cents, ppm, valor, "ONB-013")
+
+
+def conferir(pedido: NF3eIn) -> None:
+    """Todas as regras conferíveis sem a autoridade; recusa com todas as divergências de um código."""
+    erros = _Coletor()
+    if pedido.finNF3e == "3":
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            tag="ide/finNF3e",
+            regra="NT 2026.004 v1.02 §7 (370): NF3e Normal com Ajustes descontinuada",
+            recebido="3",
+        )
+    if pedido.finNF3e == "2" and pedido.gSub is None:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            tag="gSub",
+            regra=f"{_MOC}, G49 (411): gSub deve ser informado na NF3e de substituição",
+        )
+    if pedido.finNF3e != "2" and pedido.gSub is not None:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            tag="gSub",
+            regra=f"{_MOC}, G51 (412): gSub não deve ser informado na NF3e normal",
+        )
+    for n, item in enumerate(pedido.itens, start=1):
+        _conferir_item(n, item, erros)
+    soma = sum(item.vProd_cents for item in pedido.itens)
+    if soma != pedido.vNF_cents:
+        erros.add(
+            CodigoErro.TOTAL_DIVERGENTE,
+            tag="total/vNF",
+            regra=f"{_MOC}, G157 (460): vNF = vProd - retenções (sem retenções no pedido)",
+            esperado=soma,
+            recebido=pedido.vNF_cents,
+            diferenca=pedido.vNF_cents - soma,
+        )
+    erros.levantar()
+
+
+# ----------------------------------------------------------------------------------- montagem
+
+
+def _el(pai: etree._Element, tag: str, texto: str | None = None) -> etree._Element:
+    filho = etree.SubElement(pai, f"{{{NS}}}{tag}")
+    if texto is not None:
+        filho.text = texto
+    return filho
+
+
+def _campos(pai: etree._Element, *pares: tuple[str, str | None]) -> None:
+    """Acrescenta as tags na ordem dada, pulando as ausentes (campo vazio é omitido, MOC §3.2)."""
+    for tag, valor in pares:
+        if valor is not None:
+            _el(pai, tag, valor)
+
+
+def _pct(ppm: int | None, tag: str, *, minimo: int = 2, maximo: int = 4) -> str | None:
+    if ppm is None:
+        return None
+    texto = _percentual(ppm, minimo=minimo, maximo=maximo)
+    if texto is None:
+        raise ErroNF3e(
+            f"{tag}: {ppm} ppm não cabe nas {maximo} casas decimais do tipo do leiaute",
+            regra=f"XSD oficial da NF3e 1.00 ({tag})",
+        )
+    return texto
+
+
+def _cents(valor: int | None) -> str | None:
+    return None if valor is None else _reais(valor)
+
+
+def _endereco(pai: etree._Element, tag: str, dados: Any) -> None:
+    ender = _el(pai, tag)
+    _campos(
+        ender,
+        ("xLgr", dados.xLgr),
+        ("nro", dados.nro),
+        ("xBairro", dados.xBairro),
+        ("cMun", dados.cMun),
+        ("xMun", dados.xMun),
+        ("CEP", dados.CEP),
+        ("UF", dados.UF),
+    )
+
+
+def _icms(imposto: etree._Element, icms: IcmsIn) -> None:
+    grupo = {"00": "ICMS00", "40": "ICMS40", "41": "ICMS40", "90": "ICMS90"}[icms.CST]
+    g = _el(imposto, grupo)
+    _el(g, "CST", icms.CST)
+    if grupo != "ICMS40":
+        _campos(
+            g,
+            ("vBC", _cents(icms.vBC_cents)),
+            ("pICMS", _pct(icms.pICMS_ppm, "pICMS", maximo=2)),
+            ("vICMS", _cents(icms.vICMS_cents)),
+        )
+    if grupo != "ICMS00":
+        _campos(g, ("vICMSDeson", _cents(icms.vICMSDeson_cents)), ("cBenef", icms.cBenef))
+    if grupo != "ICMS40":
+        _campos(g, ("pFCP", _pct(icms.pFCP_ppm, "pFCP")), ("vFCP", _cents(icms.vFCP_cents)))
+
+
+def _imposto(det_item: etree._Element, item: ItemIn) -> None:
+    imposto = _el(det_item, "imposto")
+    _icms(imposto, item.ICMS)
+    if item.PIS:
+        pis = _el(imposto, "PIS")
+        _campos(
+            pis,
+            ("CST", item.PIS.CST),
+            ("vBC", _reais(item.PIS.vBC_cents)),
+            ("pPIS", _pct(item.PIS.pPIS_ppm, "pPIS")),
+            ("vPIS", _reais(item.PIS.vPIS_cents)),
+        )
+    if item.PISEfet:
+        efet = _el(imposto, "PISEfet")
+        _campos(
+            efet,
+            ("vBCPISEfet", _reais(item.PISEfet.vBCPISEfet_cents)),
+            ("pPISEfet", _pct(item.PISEfet.pPISEfet_ppm, "pPISEfet")),
+            ("vPISEfet", _reais(item.PISEfet.vPISEfet_cents)),
+        )
+    if item.COFINS:
+        cofins = _el(imposto, "COFINS")
+        _campos(
+            cofins,
+            ("CST", item.COFINS.CST),
+            ("vBC", _reais(item.COFINS.vBC_cents)),
+            ("pCOFINS", _pct(item.COFINS.pCOFINS_ppm, "pCOFINS")),
+            ("vCOFINS", _reais(item.COFINS.vCOFINS_cents)),
+        )
+    if item.COFINSEfet:
+        efet_c = _el(imposto, "COFINSEfet")
+        _campos(
+            efet_c,
+            ("vBCCOFINSEfet", _reais(item.COFINSEfet.vBCCOFINSEfet_cents)),
+            ("pCOFINSEfet", _pct(item.COFINSEfet.pCOFINSEfet_ppm, "pCOFINSEfet")),
+            ("vCOFINSEfet", _reais(item.COFINSEfet.vCOFINSEfet_cents)),
+        )
+    if item.IBSCBS:
+        ibscbs = _el(imposto, "IBSCBS")
+        _campos(ibscbs, ("CST", item.IBSCBS.CST), ("cClassTrib", item.IBSCBS.cClassTrib))
+        valores = item.IBSCBS.gIBSCBS
+        if valores:
+            g = _el(ibscbs, "gIBSCBS")
+            _el(g, "vBC", _reais(valores.vBC_cents))
+            uf = _el(g, "gIBSUF")
+            _campos(
+                uf,
+                ("pIBSUF", _pct(valores.pIBSUF_ppm, "pIBSUF")),
+                ("vIBSUF", _reais(valores.vIBSUF_cents)),
+            )
+            mun = _el(g, "gIBSMun")
+            _campos(
+                mun,
+                ("pIBSMun", _pct(valores.pIBSMun_ppm, "pIBSMun")),
+                ("vIBSMun", _reais(valores.vIBSMun_cents)),
+            )
+            _el(g, "vIBS", _reais(valores.vIBSUF_cents + valores.vIBSMun_cents))
+            cbs = _el(g, "gCBS")
+            _campos(
+                cbs, ("pCBS", _pct(valores.pCBS_ppm, "pCBS")), ("vCBS", _reais(valores.vCBS_cents))
+            )
+
+
+def _soma(itens: list[ItemIn], valor: Any) -> int:
+    return sum(valor(item) or 0 for item in itens)
+
+
+def _total(inf: etree._Element, pedido: NF3eIn) -> None:
+    itens = pedido.itens
+    total = _el(inf, "total")
+    _el(total, "vProd", _reais(_soma(itens, lambda i: i.vProd_cents)))
+    icms_tot = _el(total, "ICMSTot")
+    _campos(
+        icms_tot,
+        ("vBC", _reais(_soma(itens, lambda i: i.ICMS.vBC_cents))),
+        ("vICMS", _reais(_soma(itens, lambda i: i.ICMS.vICMS_cents))),
+        ("vICMSDeson", _reais(_soma(itens, lambda i: i.ICMS.vICMSDeson_cents))),
+        ("vFCP", _reais(_soma(itens, lambda i: i.ICMS.vFCP_cents))),
+        ("vBCST", "0.00"),
+        ("vST", "0.00"),
+        ("vFCPST", "0.00"),
+    )
+    ret = _el(total, "vRetTribTot")
+    _campos(
+        ret, ("vRetPIS", "0.00"), ("vRetCofins", "0.00"), ("vRetCSLL", "0.00"), ("vIRRF", "0.00")
+    )
+    _campos(
+        total,
+        ("vCOFINS", _reais(_soma(itens, lambda i: i.COFINS and i.COFINS.vCOFINS_cents))),
+        (
+            "vCOFINSEfet",
+            _reais(_soma(itens, lambda i: i.COFINSEfet and i.COFINSEfet.vCOFINSEfet_cents)),
+        ),
+        ("vPIS", _reais(_soma(itens, lambda i: i.PIS and i.PIS.vPIS_cents))),
+        ("vPISEfet", _reais(_soma(itens, lambda i: i.PISEfet and i.PISEfet.vPISEfet_cents))),
+        ("vNF", _reais(pedido.vNF_cents)),
+    )
+    grupos = [i.IBSCBS.gIBSCBS for i in itens if i.IBSCBS and i.IBSCBS.gIBSCBS]
+    v_ibs = v_cbs = 0
+    if grupos:
+        tot = _el(total, "IBSCBSTot")
+        _el(tot, "vBCIBSCBS", _reais(sum(g.vBC_cents for g in grupos)))
+        g_ibs = _el(tot, "gIBS")
+        v_uf = sum(g.vIBSUF_cents for g in grupos)
+        v_mun = sum(g.vIBSMun_cents for g in grupos)
+        v_ibs = v_uf + v_mun
+        v_cbs = sum(g.vCBS_cents for g in grupos)
+        for tag, valor in (("gIBSUF", ("vIBSUF", v_uf)), ("gIBSMun", ("vIBSMun", v_mun))):
+            esfera = _el(g_ibs, tag)
+            _campos(esfera, ("vDif", "0.00"), ("vDevTrib", "0.00"), (valor[0], _reais(valor[1])))
+        _el(g_ibs, "vIBS", _reais(v_ibs))
+        g_cbs = _el(tot, "gCBS")
+        _campos(g_cbs, ("vDif", "0.00"), ("vDevTrib", "0.00"), ("vCBS", _reais(v_cbs)))
+    # NT 2026.004 v1.02 §4 (365): vTotDFe = vNF + vIBS + vCBS; em 2026, vTotDFe = vNF.
+    tributos = 0 if pedido.dhEmi.year == 2026 else v_ibs + v_cbs
+    _el(total, "vTotDFe", _reais(pedido.vNF_cents + tributos))
+
+
+def montar(pedido: NF3eIn, identidade: Identidade, chave: str) -> bytes:
+    """`NF3e` sem assinatura, na ordem do `TNF3e`. Recusa UF sem endereço de QR Code publicado."""
+    uf = pedido.emit.enderEmit.UF
+    url_qrcode = QRCODE.get((uf, identidade.tp_amb))
+    if url_qrcode is None:
+        raise ErroNF3e(
+            f"UF {uf} sem endereço de QR Code publicado no Portal NF3e (página Serviços)",
+            regra="MOC NF3e 1.00a, Visão Geral §9.2 e página Serviços do Portal NF3e",
+        )
+    raiz = etree.Element(f"{{{NS}}}NF3e", nsmap={None: NS})
+    inf = _el(raiz, "infNF3e")
+    inf.set("versao", VERSAO)
+    inf.set("Id", f"NF3e{chave}")
+
+    ide = _el(inf, "ide")
+    _campos(
+        ide,
+        ("cUF", chave[:2]),
+        ("tpAmb", identidade.tp_amb),
+        ("mod", str(MODELO)),
+        ("serie", str(pedido.serie)),
+        ("nNF", str(identidade.numero)),
+        ("cNF", identidade.c_nf),
+        ("cDV", chave[-1]),
+        ("dhEmi", pedido.dhEmi.isoformat(timespec="seconds")),
+        ("tpEmis", "1"),
+        ("nSiteAutoriz", identidade.n_site_autoriz),
+        ("cMunFG", pedido.cMunFG),
+        ("finNF3e", pedido.finNF3e),
+        ("verProc", f"notasbr {APP_VERSION}"[:20]),
+    )
+
+    emit = _el(inf, "emit")
+    _campos(emit, ("CNPJ", pedido.emit.CNPJ), ("IE", pedido.emit.IE), ("xNome", pedido.emit.xNome))
+    _campos(emit, ("xFant", pedido.emit.xFant))
+    _endereco(emit, "enderEmit", pedido.emit.enderEmit)
+
+    dest = _el(inf, "dest")
+    _campos(
+        dest,
+        ("xNome", pedido.dest.xNome),
+        ("CNPJ", pedido.dest.CNPJ),
+        ("CPF", pedido.dest.CPF),
+        ("idOutros", pedido.dest.idOutros),
+        ("indIEDest", pedido.dest.indIEDest),
+        ("IE", pedido.dest.IE),
+    )
+    _endereco(dest, "enderDest", pedido.dest.enderDest)
+
+    acessante = _el(inf, "acessante")
+    a = pedido.acessante
+    _campos(
+        acessante,
+        ("idAcesso", a.idAcesso),
+        ("tpAcesso", a.tpAcesso),
+        ("tpClasse", a.tpClasse),
+        ("tpFase", a.tpFase),
+        ("tpGrpTensao", a.tpGrpTensao),
+        ("tpModTar", a.tpModTar),
+        ("latGPS", a.latGPS),
+        ("longGPS", a.longGPS),
+    )
+    if pedido.gSub:
+        sub = _el(inf, "gSub")
+        _campos(sub, ("chNF3e", pedido.gSub.chNF3e), ("motSub", pedido.gSub.motSub))
+    for medidor in pedido.gMed:
+        med = _el(inf, "gMed")
+        med.set("nMed", medidor.nMed)
+        _campos(
+            med,
+            ("idMedidor", medidor.idMedidor),
+            ("dMedAnt", medidor.dMedAnt.isoformat()),
+            ("dMedAtu", medidor.dMedAtu.isoformat()),
+        )
+
+    nfdet = _el(inf, "NFdet")
+    for n, item in enumerate(pedido.itens, start=1):
+        det = _el(nfdet, "det")
+        det.set("nItem", str(n))
+        det_item = _el(det, "detItem")
+        prod = _el(det_item, "prod")
+        _campos(
+            prod,
+            ("indOrigemQtd", item.indOrigemQtd),
+            ("cProd", item.cProd),
+            ("xProd", item.xProd),
+            ("cClass", item.cClass),
+            ("CFOP", item.CFOP),
+            ("uMed", item.uMed),
+            ("qFaturada", _decimal(item.qFaturada_dec, minimo=2)),
+            ("vItem", _decimal(item.vItem_dec, minimo=2)),
+            ("vProd", _reais(item.vProd_cents)),
+        )
+        _imposto(det_item, item)
+
+    _total(inf, pedido)
+
+    fat = _el(inf, "gFat")
+    f = pedido.gFat
+    _campos(
+        fat,
+        ("CompetFat", f.CompetFat),
+        ("dVencFat", f.dVencFat.isoformat()),
+        ("dProxLeitura", f.dProxLeitura.isoformat()),
+        ("nFat", f.nFat),
+        ("codBarras", f.codBarras),
+        ("codDebAuto", f.codDebAuto),
+        ("codBanco", f.codBanco),
+        ("codAgencia", f.codAgencia),
+    )
+    aneel = _el(inf, "gANEEL")
+    for historico in pedido.gHistFat:
+        hist = _el(aneel, "gHistFat")
+        _el(hist, "xGrandFat", historico.xGrandFat)
+        for mes in historico.gGrandFat:
+            grand = _el(hist, "gGrandFat")
+            _campos(
+                grand,
+                ("CompetFat", mes.CompetFat),
+                ("vFat", _decimal(mes.vFat_dec, minimo=2)),
+                ("uMed", mes.uMed),
+                ("qtdDias", mes.qtdDias),
+            )
+    if pedido.infAdic:
+        adic = _el(inf, "infAdic")
+        _campos(adic, ("infAdFisco", pedido.infAdic.infAdFisco))
+        for texto in pedido.infAdic.infCpl:
+            _el(adic, "infCpl", texto)
+
+    supl = _el(raiz, "infNF3eSupl")
+    _el(supl, "qrCodNF3e", f"{url_qrcode}?chNF3e={chave}&tpAmb={identidade.tp_amb}")
+    return etree.tostring(raiz, encoding="utf-8")
+
+
+def gerar_assinado(
+    pedido: NF3eIn, identidade: Identidade, certificado: CertificadoA1
+) -> NF3eGerada:
+    """Confere, monta, assina e valida no XSD. Nada sai daqui fora do leiaute."""
+    conferir(pedido)
+    chave = chave_de(pedido, identidade)
+    assinado = assinar_nfe(montar(pedido, identidade, chave), certificado)
+    validar(assinado)
+    return NF3eGerada(chave=chave, xml=assinado)
+
+
+__all__ = [
+    "QRCODE",
+    "Identidade",
+    "NF3eGerada",
+    "chave_de",
+    "conferir",
+    "dv_chave",
+    "gerar_assinado",
+    "montar",
+]

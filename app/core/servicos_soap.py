@@ -1,4 +1,4 @@
-"""Registro único dos serviços SOAP dos autorizadores de NF-e/NFC-e, CT-e, CT-e OS e MDF-e.
+"""Registro único dos serviços SOAP dos autorizadores de NF-e/NFC-e, CT-e, CT-e OS, MDF-e e NF3e.
 
 Cada entrada declara **tudo** o que o envelope e a leitura do retorno precisam: versão SOAP, namespace do WSDL,
 elemento de dados (`nfeDadosMsg`/`cteDadosMsg`/`mdfeDadosMsg`), elemento de operação quando o serviço tem dois
@@ -45,6 +45,7 @@ from urllib.parse import urlsplit
 NS_NFE = "http://www.portalfiscal.inf.br/nfe"
 NS_CTE = "http://www.portalfiscal.inf.br/cte"
 NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
+NS_NF3E = "http://www.portalfiscal.inf.br/nf3e"
 
 
 class Procedencia(StrEnum):
@@ -779,6 +780,111 @@ MDFE_DISTRIBUICAO_DFE = ServicoSoap(
     ),
 )
 
+# ------------------------------------------------------------------------------------------------ NF3e
+_WSDL_NF3E = "http://www.portalfiscal.inf.br/nf3e/wsdl"
+_SCHEMAS_NF3E = "src/notasbr/schemas/nf3e-1.00"
+_MOC_NF3E = "sources/oficiais/nf3e-2026-12-13/MOC_NF3E_VisaoGeral_v1.00a.pdf"
+_SEM_WSDL_NF3E = (
+    "o WSDL exige certificado de cliente (mTLS) e não foi lido; sondagem sem certificado em 2026-12-13: HTTP 403 "
+    "no .asmx da SVRS, aperto de mão recusado em MG e conexão encerrada em MS (sources/manifest.yaml, "
+    "nao_encontrado E17.2)"
+)
+_ENVELOPE_NF3E = Fonte(
+    Procedencia.OFICIAL,
+    "MOC NF3e 1.00a, Visão Geral, §3.2 (SOAP 1.2, document/literal, campo nf3eDadosMsg, resposta em "
+    "nf3eResultMsg) e §3.4.1 (XML sem compactação nos demais serviços; 'A área referente ao SOAP Header não "
+    "deverá ser informada')",
+    arquivo=_MOC_NF3E,
+)
+_ENVELOPE_NF3E_RECEPCAO = Fonte(
+    Procedencia.OFICIAL,
+    "MOC NF3e 1.00a, Visão Geral, §3.2 (SOAP 1.2, nf3eDadosMsg) e §3.4.1 (recepção compactada em GZip "
+    "convertido para Base64; sem SOAP Header)",
+    arquivo=_MOC_NF3E,
+)
+
+
+def _servico_nf3e(servico_ws: str, metodo: str, secao: str) -> Fonte:
+    return Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        f"MOC NF3e 1.00a, Visão Geral {secao}: 'Nome Serviço: {servico_ws}', 'Método: {metodo}' (oficial); o "
+        f"namespace http://www.portalfiscal.inf.br/nf3e/wsdl/{servico_ws} segue a forma do exemplo do §3.4.1 "
+        "(.../nf3e/wsdl/<NomeServiço>) e a action <namespace>/<método>, não o WSDL deste serviço",
+        arquivo=_MOC_NF3E,
+        pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_NF3E}",
+    )
+
+
+def _retorno_nf3e(servico_ws: str, metodo: str) -> Fonte:
+    return Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        f"nf3eResultMsg (MOC NF3e 1.00a, Visão Geral §3.2) ou {metodo}Result (padrão medido nos .asmx da SVRS "
+        f"para CT-e, docs/auditoria_inicial.md §31) no namespace de {servico_ws}; a raiz fiscal e o namespace do "
+        "serviço continuam conferidos à risca",
+        arquivo=_MOC_NF3E,
+        pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_NF3E}",
+    )
+
+
+NF3E_RECEPCAO_SINC = ServicoSoap(
+    nome="nf3e.recepcao_sinc",
+    documento="NF3e",
+    servico_ws="NF3eRecepcaoSinc",
+    metodo="nf3eRecepcao",
+    soap_versao="1.2",
+    ns_servico=f"{_WSDL_NF3E}/NF3eRecepcaoSinc",
+    elemento_dados="nf3eDadosMsg",
+    compactado=True,
+    acao=f"{_WSDL_NF3E}/NF3eRecepcaoSinc/nf3eRecepcao",
+    retorno_fiscal=f"{{{NS_NF3E}}}retNF3e",
+    retornos_envelope=(("nf3eResultMsg",), ("nf3eRecepcaoResult",)),
+    fonte_envelope=_ENVELOPE_NF3E_RECEPCAO,
+    fonte_servico=_servico_nf3e("NF3eRecepcaoSinc", "nf3eRecepcao", "§4.3"),
+    fonte_retorno=_retorno_nf3e("NF3eRecepcaoSinc", "nf3eRecepcao"),
+    fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_NF3E}/retNF3e_v1.00.xsd", "retNF3e"),
+)
+
+NF3E_CONSULTA = ServicoSoap(
+    nome="nf3e.consulta",
+    documento="NF3e",
+    servico_ws="NF3eConsulta",
+    metodo="nf3eConsultaNF",
+    soap_versao="1.2",
+    ns_servico=f"{_WSDL_NF3E}/NF3eConsulta",
+    elemento_dados="nf3eDadosMsg",
+    acao=f"{_WSDL_NF3E}/NF3eConsulta/nf3eConsultaNF",
+    retorno_fiscal=f"{{{NS_NF3E}}}retConsSitNF3e",
+    retornos_envelope=(("nf3eResultMsg",), ("nf3eConsultaNFResult",)),
+    fonte_envelope=_ENVELOPE_NF3E,
+    fonte_servico=_servico_nf3e("NF3eConsulta", "nf3eConsultaNF", "§4.5"),
+    fonte_retorno=_retorno_nf3e("NF3eConsulta", "nf3eConsultaNF"),
+    fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_NF3E}/retConsSitNF3e_v1.00.xsd", "retConsSitNF3e"),
+)
+
+NF3E_RECEPCAO_EVENTO = ServicoSoap(
+    nome="nf3e.recepcao_evento",
+    documento="NF3e",
+    servico_ws="NF3eRecepcaoEvento",
+    metodo="nf3eRecepcaoEvento",
+    soap_versao="1.2",
+    ns_servico=f"{_WSDL_NF3E}/NF3eRecepcaoEvento",
+    elemento_dados="nf3eDadosMsg",
+    acao=f"{_WSDL_NF3E}/NF3eRecepcaoEvento/nf3eRecepcaoEvento",
+    retorno_fiscal=f"{{{NS_NF3E}}}retEventoNF3e",
+    retornos_envelope=(("nf3eResultMsg",), ("nf3eRecepcaoEventoResult",)),
+    fonte_envelope=_ENVELOPE_NF3E,
+    fonte_servico=Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        "MOC NF3e 1.00a, Visão Geral §5: 'Nome Serviço: NF3eRecepcaoEvento', 'Método: nf3eRecepcaoEvento' "
+        '(oficial); o namespace é o do exemplo do §3.4.1 (<nf3eDadosMsg xmlns=".../nf3e/wsdl/'
+        'NF3eRecepcaoEvento">); a action <namespace>/<método> segue a forma dos demais serviços, sem WSDL lido',
+        arquivo=_MOC_NF3E,
+        pendencia=f"WSDL do NF3eRecepcaoEvento — {_SEM_WSDL_NF3E}",
+    ),
+    fonte_retorno=_retorno_nf3e("NF3eRecepcaoEvento", "nf3eRecepcaoEvento"),
+    fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_NF3E}/retEventoNF3e_v1.00.xsd", "retEventoNF3e"),
+)
+
 #: Todas as entradas, na ordem do relatório. O inventário confere que cada uma tem fonte declarada.
 SERVICOS: tuple[ServicoSoap, ...] = (
     NFE_AUTORIZACAO,
@@ -800,6 +906,9 @@ SERVICOS: tuple[ServicoSoap, ...] = (
     MDFE_RECEPCAO_EVENTO,
     MDFE_CONS_NAO_ENC,
     MDFE_DISTRIBUICAO_DFE,
+    NF3E_RECEPCAO_SINC,
+    NF3E_CONSULTA,
+    NF3E_RECEPCAO_EVENTO,
 )
 
 __all__ = [
@@ -815,6 +924,9 @@ __all__ = [
     "MDFE_RECEPCAO_EVENTO",
     "MDFE_RECEPCAO_SINC",
     "MDFE_STATUS",
+    "NF3E_CONSULTA",
+    "NF3E_RECEPCAO_EVENTO",
+    "NF3E_RECEPCAO_SINC",
     "NFE_AUTORIZACAO",
     "NFE_CONSULTA_PROTOCOLO",
     "NFE_DISTRIBUICAO_DFE",
@@ -824,6 +936,7 @@ __all__ = [
     "NFE_STATUS",
     "NS_CTE",
     "NS_MDFE",
+    "NS_NF3E",
     "NS_NFE",
     "SERVICOS",
     "Fonte",

@@ -94,6 +94,8 @@ class TipoDocumento(enum.StrEnum):
     MDFE = "mdfe"
     #: CT-e OS (modelo 67). Tipo próprio para as rotas do CT-e 57 não lerem um modelo 67 como se fosse 57.
     CTE_OS = "cteos"
+    #: NF3e (modelo 66). Sem migration: a coluna é VARCHAR(32) sem CHECK de valores, como o `cteos`.
+    NF3E = "nf3e"
 
 
 class AmbienteFiscal(enum.StrEnum):

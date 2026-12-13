@@ -17,7 +17,15 @@ from urllib.parse import urlsplit
 
 import pytest
 from app.core import servicos_soap
-from app.core.servicos_soap import NS_CTE, NS_MDFE, NS_NFE, SERVICOS, Procedencia, ServicoSoap
+from app.core.servicos_soap import (
+    NS_CTE,
+    NS_MDFE,
+    NS_NF3E,
+    NS_NFE,
+    SERVICOS,
+    Procedencia,
+    ServicoSoap,
+)
 from lxml import etree
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -26,7 +34,7 @@ NS_WSDL_SOAP12 = "http://schemas.xmlsoap.org/wsdl/soap12/"
 NS_XS = "http://www.w3.org/2001/XMLSchema"
 WSDL_STATUS = RAIZ / "tests/fixtures/wsdl/NfeStatusServico4_svrs_homolog.wsdl"
 IDS = [servico.nome for servico in SERVICOS]
-_PREFIXO = {NS_NFE: "nfe", NS_CTE: "cte", NS_MDFE: "mdfe"}
+_PREFIXO = {NS_NFE: "nfe", NS_CTE: "cte", NS_MDFE: "mdfe", NS_NF3E: "nf3e"}
 
 
 def _ns_fiscal(servico: ServicoSoap) -> str:
@@ -69,11 +77,12 @@ def test_elemento_de_dados_e_namespace_do_documento(servico: ServicoSoap) -> Non
     assert servico.ns_servico.startswith(f"http://www.portalfiscal.inf.br/{prefixo}/wsdl/")
 
 
-def test_compactacao_so_nas_tres_recepcoes() -> None:
+def test_compactacao_so_nas_quatro_recepcoes() -> None:
     assert {servico.nome for servico in SERVICOS if servico.compactado} == {
         "cte.recepcao_sinc",
         "cteos.recepcao",
         "mdfe.recepcao_sinc",
+        "nf3e.recepcao_sinc",
     }
     assert [s.nome for s in SERVICOS if s.elemento_operacao] == [
         "nfe.distribuicao_dfe",
