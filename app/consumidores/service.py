@@ -1,0 +1,555 @@
+"""Regras do multiconsumidor: credencial, alcance de tenant, hierarquia, vínculo e uso (ADR 0015).
+
+Regra de isolamento, a mesma do repositório de tenant: **toda** função que lê recurso recebe o `consumidor_id` de
+quem pede e filtra por ele no SQL. Não há "buscar tenant por id" sem consumidor. O alcance de um tenant é decidido
+em um único lugar (`tenant_acessivel`): dono ou vínculo ativo; fora disso, `RecursoNaoEncontrado` — a mesma
+resposta de recurso que não existe, para não revelar que o tenant de outro consumidor existe.
+"""
+
+from __future__ import annotations
+
+import enum
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+
+from sqlalchemy import Select, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.security import PREFIXO_CHAVE_CONSUMIDOR, gerar_api_key, hash_api_key
+from app.db.models.auditoria import AuditoriaEvento
+from app.db.models.consumidor import (
+    Consumidor,
+    CredencialConsumidor,
+    Empresa,
+    Estabelecimento,
+    StatusConsumidor,
+    UsoConsumidor,
+    VinculoConsumidor,
+)
+from app.db.models.tenant import Tenant
+from app.tenants import service as tenant_service
+from app.tenants.schemas import TenantCreate
+
+#: Métodos contados como leitura no relatório de uso; o resto é escrita.
+METODOS_DE_LEITURA = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+class ErroConsumidor(Exception):
+    """Base dos erros de domínio do multiconsumidor."""
+
+
+class ConsumidorJaExiste(ErroConsumidor):
+    """Slug de consumidor já usado."""
+
+
+class CredencialInvalida(ErroConsumidor):
+    """Chave desconhecida, revogada, expirada ou de consumidor suspenso.
+
+    `motivo` vai para o log; a resposta HTTP é a mesma para todos, como na chave de tenant inválida.
+    """
+
+    def __init__(self, motivo: str) -> None:
+        super().__init__(motivo)
+        self.motivo = motivo
+
+
+class RecursoNaoEncontrado(ErroConsumidor):
+    """Recurso inexistente **ou** fora do alcance do consumidor. As duas coisas têm a mesma resposta."""
+
+
+class SomenteDono(ErroConsumidor):
+    """Operação que só o consumidor dono do tenant pode fazer (o vinculado só lê a hierarquia)."""
+
+
+class Conflito(ErroConsumidor):
+    """Estado que impede a operação (vínculo duplicado, vínculo com o próprio dono, CNPJ repetido)."""
+
+
+class Relacao(enum.StrEnum):
+    """Como o consumidor chega ao tenant."""
+
+    DONO = "dono"
+    VINCULADO = "vinculado"
+
+
+@dataclass(frozen=True, slots=True)
+class AcessoConsumidor:
+    """Credencial de consumidor já conferida."""
+
+    consumidor: Consumidor
+    credencial: CredencialConsumidor
+
+
+# ---------------------------------------------------------------------------
+# Consumidor e credenciais
+# ---------------------------------------------------------------------------
+
+
+def _expiracao(dias_validade: int | None) -> datetime | None:
+    return datetime.now(UTC) + timedelta(days=dias_validade) if dias_validade else None
+
+
+async def criar_consumidor(
+    sessao: AsyncSession, *, slug: str, nome: str, escopos: Sequence[str]
+) -> tuple[Consumidor, CredencialConsumidor, str]:
+    """Cria o consumidor e a primeira credencial. A chave em claro só existe no retorno."""
+    consumidor = Consumidor(slug=slug, nome=nome, status=StatusConsumidor.ATIVO.value)
+    try:
+        # Savepoint: a violação desfaz só este INSERT, sem expirar o resto da sessão da requisição.
+        async with sessao.begin_nested():
+            sessao.add(consumidor)
+            await sessao.flush()
+    except IntegrityError as exc:
+        raise ConsumidorJaExiste(f"já existe consumidor com o slug {slug!r}") from exc
+    credencial, chave = await emitir_credencial(
+        sessao, consumidor.id, nome="inicial", escopos=escopos, dias_validade=None
+    )
+    return consumidor, credencial, chave
+
+
+async def obter_consumidor(sessao: AsyncSession, consumidor_id: uuid.UUID) -> Consumidor:
+    consumidor = await sessao.get(Consumidor, consumidor_id)
+    if consumidor is None:
+        raise RecursoNaoEncontrado("consumidor não encontrado")
+    return consumidor
+
+
+async def emitir_credencial(
+    sessao: AsyncSession,
+    consumidor_id: uuid.UUID,
+    *,
+    nome: str,
+    escopos: Sequence[str],
+    dias_validade: int | None,
+) -> tuple[CredencialConsumidor, str]:
+    """Nova credencial do consumidor. Guarda só o SHA-256; a chave em claro só existe no retorno."""
+    chave, prefixo, chave_hash = gerar_api_key(PREFIXO_CHAVE_CONSUMIDOR)
+    credencial = CredencialConsumidor(
+        consumidor_id=consumidor_id,
+        nome=nome,
+        prefixo=prefixo,
+        chave_hash=chave_hash,
+        escopos=list(escopos),
+        expira_em=_expiracao(dias_validade),
+    )
+    sessao.add(credencial)
+    await sessao.flush()
+    return credencial, chave
+
+
+async def autenticar(sessao: AsyncSession, chave: str) -> AcessoConsumidor:
+    """Resolve consumidor e credencial pela chave. Busca pelo hash (índice único): a comparação do segredo é a
+    igualdade de SHA-256 de 256 bits no banco, que não vaza prefixo por tempo como `==` sobre a chave vazaria."""
+    if not chave.startswith(PREFIXO_CHAVE_CONSUMIDOR) or len(chave) < 16:
+        raise CredencialInvalida("formato")
+    linha = (
+        await sessao.execute(
+            select(CredencialConsumidor, Consumidor)
+            .join(Consumidor, Consumidor.id == CredencialConsumidor.consumidor_id)
+            .where(CredencialConsumidor.chave_hash == hash_api_key(chave))
+        )
+    ).first()
+    if linha is None:
+        raise CredencialInvalida("desconhecida")
+    credencial, consumidor = linha
+    if credencial.revogada_em is not None:
+        raise CredencialInvalida("revogada")
+    if credencial.expira_em is not None and credencial.expira_em <= datetime.now(UTC):
+        raise CredencialInvalida("expirada")
+    if consumidor.status != StatusConsumidor.ATIVO.value:
+        raise CredencialInvalida("consumidor_suspenso")
+    return AcessoConsumidor(consumidor=consumidor, credencial=credencial)
+
+
+async def listar_credenciais(
+    sessao: AsyncSession, consumidor_id: uuid.UUID
+) -> Sequence[CredencialConsumidor]:
+    return (
+        (
+            await sessao.execute(
+                select(CredencialConsumidor)
+                .where(CredencialConsumidor.consumidor_id == consumidor_id)
+                .order_by(CredencialConsumidor.created_at, CredencialConsumidor.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def revogar_credencial(
+    sessao: AsyncSession, consumidor_id: uuid.UUID, credencial_id: uuid.UUID
+) -> CredencialConsumidor:
+    """Revoga credencial **do próprio** consumidor. O hash vira aleatório: a chave deixa de casar em qualquer
+    busca, como na revogação de chave de tenant."""
+    credencial = await sessao.scalar(
+        select(CredencialConsumidor).where(
+            CredencialConsumidor.id == credencial_id,
+            CredencialConsumidor.consumidor_id == consumidor_id,
+        )
+    )
+    if credencial is None:
+        raise RecursoNaoEncontrado("credencial não encontrada")
+    if credencial.revogada_em is None:
+        credencial.revogada_em = datetime.now(UTC)
+        credencial.chave_hash = hash_api_key(uuid.uuid4().hex + uuid.uuid4().hex)
+        await sessao.flush()
+    return credencial
+
+
+# ---------------------------------------------------------------------------
+# Tenants e hierarquia
+# ---------------------------------------------------------------------------
+
+
+def _alcancaveis(consumidor_id: uuid.UUID) -> Select[Tenant, bool]:
+    """Tenants que o consumidor alcança, com `True` quando é o dono. O filtro de consumidor está **no SQL**."""
+    vinculo_ativo = (
+        select(VinculoConsumidor.id)
+        .where(
+            VinculoConsumidor.tenant_id == Tenant.id,
+            VinculoConsumidor.consumidor_id == consumidor_id,
+            VinculoConsumidor.revogado_em.is_(None),
+        )
+        .exists()
+    )
+    return select(Tenant, Tenant.consumidor_id == consumidor_id).where(
+        or_(Tenant.consumidor_id == consumidor_id, vinculo_ativo)
+    )
+
+
+async def criar_tenant(
+    sessao: AsyncSession, consumidor_id: uuid.UUID, dados: TenantCreate
+) -> tuple[Tenant, str, str | None]:
+    """Tenant novo **deste** consumidor (dono). Mesma regra do `POST /v1/tenants`, com o dono explícito."""
+    return await tenant_service.criar_tenant(sessao, dados, consumidor_id=consumidor_id)
+
+
+async def listar_tenants(
+    sessao: AsyncSession, consumidor_id: uuid.UUID
+) -> list[tuple[Tenant, Relacao]]:
+    linhas = (
+        await sessao.execute(_alcancaveis(consumidor_id).order_by(Tenant.created_at, Tenant.id))
+    ).all()
+    return [(tenant, Relacao.DONO if dono else Relacao.VINCULADO) for tenant, dono in linhas]
+
+
+async def tenant_acessivel(
+    sessao: AsyncSession, consumidor_id: uuid.UUID, tenant_id: uuid.UUID
+) -> tuple[Tenant, Relacao]:
+    """O tenant, se o consumidor é dono ou vinculado ativo; senão `RecursoNaoEncontrado`."""
+    linha = (
+        await sessao.execute(_alcancaveis(consumidor_id).where(Tenant.id == tenant_id))
+    ).first()
+    if linha is None:
+        raise RecursoNaoEncontrado("tenant não encontrado")
+    tenant, dono = linha
+    return tenant, Relacao.DONO if dono else Relacao.VINCULADO
+
+
+async def _tenant_do_dono(
+    sessao: AsyncSession, consumidor_id: uuid.UUID, tenant_id: uuid.UUID
+) -> Tenant:
+    tenant, relacao = await tenant_acessivel(sessao, consumidor_id, tenant_id)
+    if relacao is not Relacao.DONO:
+        raise SomenteDono("só o consumidor dono do tenant altera a hierarquia")
+    return tenant
+
+
+async def criar_empresa(
+    sessao: AsyncSession,
+    consumidor_id: uuid.UUID,
+    tenant_id: uuid.UUID,
+    *,
+    cnpj_raiz: str,
+    nome: str,
+) -> Empresa:
+    tenant = await _tenant_do_dono(sessao, consumidor_id, tenant_id)
+    empresa = Empresa(tenant_id=tenant.id, cnpj_raiz=cnpj_raiz, nome=nome)
+    try:
+        async with sessao.begin_nested():
+            sessao.add(empresa)
+            await sessao.flush()
+    except IntegrityError as exc:
+        raise Conflito("já existe empresa com este CNPJ raiz no tenant") from exc
+    return empresa
+
+
+async def listar_empresas(
+    sessao: AsyncSession, consumidor_id: uuid.UUID, tenant_id: uuid.UUID
+) -> Sequence[Empresa]:
+    tenant, _ = await tenant_acessivel(sessao, consumidor_id, tenant_id)
+    return (
+        (
+            await sessao.execute(
+                select(Empresa)
+                .where(Empresa.tenant_id == tenant.id)
+                .order_by(Empresa.cnpj_raiz, Empresa.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def obter_empresa(
+    sessao: AsyncSession, consumidor_id: uuid.UUID, tenant_id: uuid.UUID, empresa_id: uuid.UUID
+) -> Empresa:
+    tenant, _ = await tenant_acessivel(sessao, consumidor_id, tenant_id)
+    empresa = await sessao.scalar(
+        select(Empresa).where(Empresa.id == empresa_id, Empresa.tenant_id == tenant.id)
+    )
+    if empresa is None:
+        raise RecursoNaoEncontrado("empresa não encontrada")
+    return empresa
+
+
+async def criar_estabelecimento(
+    sessao: AsyncSession,
+    consumidor_id: uuid.UUID,
+    tenant_id: uuid.UUID,
+    empresa_id: uuid.UUID,
+    *,
+    cnpj: str,
+    nome: str | None,
+    uf: str | None,
+) -> Estabelecimento:
+    await _tenant_do_dono(sessao, consumidor_id, tenant_id)
+    empresa = await obter_empresa(sessao, consumidor_id, tenant_id, empresa_id)
+    if not cnpj.startswith(empresa.cnpj_raiz):
+        raise Conflito("o CNPJ do estabelecimento não pertence à raiz da empresa")
+    estabelecimento = Estabelecimento(
+        tenant_id=empresa.tenant_id, empresa_id=empresa.id, cnpj=cnpj, nome=nome, uf=uf
+    )
+    try:
+        async with sessao.begin_nested():
+            sessao.add(estabelecimento)
+            await sessao.flush()
+    except IntegrityError as exc:
+        raise Conflito("já existe estabelecimento com este CNPJ no tenant") from exc
+    return estabelecimento
+
+
+def _consulta_estabelecimentos(tenant_id: uuid.UUID, empresa_id: uuid.UUID) -> Select:
+    return select(Estabelecimento).where(
+        Estabelecimento.tenant_id == tenant_id, Estabelecimento.empresa_id == empresa_id
+    )
+
+
+async def listar_estabelecimentos(
+    sessao: AsyncSession, consumidor_id: uuid.UUID, tenant_id: uuid.UUID, empresa_id: uuid.UUID
+) -> Sequence[Estabelecimento]:
+    empresa = await obter_empresa(sessao, consumidor_id, tenant_id, empresa_id)
+    consulta = _consulta_estabelecimentos(empresa.tenant_id, empresa.id)
+    return (
+        (await sessao.execute(consulta.order_by(Estabelecimento.cnpj, Estabelecimento.id)))
+        .scalars()
+        .all()
+    )
+
+
+async def obter_estabelecimento(
+    sessao: AsyncSession,
+    consumidor_id: uuid.UUID,
+    tenant_id: uuid.UUID,
+    empresa_id: uuid.UUID,
+    estabelecimento_id: uuid.UUID,
+) -> Estabelecimento:
+    empresa = await obter_empresa(sessao, consumidor_id, tenant_id, empresa_id)
+    estabelecimento = await sessao.scalar(
+        _consulta_estabelecimentos(empresa.tenant_id, empresa.id).where(
+            Estabelecimento.id == estabelecimento_id
+        )
+    )
+    if estabelecimento is None:
+        raise RecursoNaoEncontrado("estabelecimento não encontrado")
+    return estabelecimento
+
+
+# ---------------------------------------------------------------------------
+# Vínculos
+# ---------------------------------------------------------------------------
+
+
+async def autorizar_vinculo(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    *,
+    consumidor_slug: str,
+    escopos: Sequence[str],
+    autorizado_por: str,
+) -> VinculoConsumidor:
+    """O **tenant** autoriza outro consumidor a operar sobre ele. Credencial só sai depois, para o consumidor."""
+    consumidor = await sessao.scalar(select(Consumidor).where(Consumidor.slug == consumidor_slug))
+    if consumidor is None:
+        raise RecursoNaoEncontrado("consumidor não encontrado")
+    if consumidor.id == tenant.consumidor_id:
+        raise Conflito("o consumidor dono já opera este tenant; vínculo é para outro consumidor")
+    vinculo = VinculoConsumidor(
+        consumidor_id=consumidor.id,
+        tenant_id=tenant.id,
+        escopos=list(escopos),
+        autorizado_por=autorizado_por,
+    )
+    try:
+        async with sessao.begin_nested():
+            sessao.add(vinculo)
+            await sessao.flush()
+    except IntegrityError as exc:
+        raise Conflito(
+            "já existe vínculo ativo com este consumidor; revogue antes de autorizar outro"
+        ) from exc
+    return vinculo
+
+
+async def listar_vinculos_do_tenant(
+    sessao: AsyncSession, tenant_id: uuid.UUID
+) -> list[tuple[VinculoConsumidor, str]]:
+    linhas = (
+        await sessao.execute(
+            select(VinculoConsumidor, Consumidor.slug)
+            .join(Consumidor, Consumidor.id == VinculoConsumidor.consumidor_id)
+            .where(VinculoConsumidor.tenant_id == tenant_id)
+            .order_by(VinculoConsumidor.created_at, VinculoConsumidor.id)
+        )
+    ).all()
+    return [(vinculo, slug) for vinculo, slug in linhas]
+
+
+async def revogar_vinculo(
+    sessao: AsyncSession, tenant_id: uuid.UUID, vinculo_id: uuid.UUID
+) -> VinculoConsumidor:
+    """Revoga vínculo **deste** tenant. A credencial do vínculo deixa de casar na hora."""
+    vinculo = await sessao.scalar(
+        select(VinculoConsumidor).where(
+            VinculoConsumidor.id == vinculo_id, VinculoConsumidor.tenant_id == tenant_id
+        )
+    )
+    if vinculo is None:
+        raise RecursoNaoEncontrado("vínculo não encontrado")
+    if vinculo.revogado_em is None:
+        vinculo.revogado_em = datetime.now(UTC)
+        vinculo.chave_hash = None
+        await sessao.flush()
+    return vinculo
+
+
+async def listar_vinculos_do_consumidor(
+    sessao: AsyncSession, consumidor_id: uuid.UUID
+) -> Sequence[VinculoConsumidor]:
+    return (
+        (
+            await sessao.execute(
+                select(VinculoConsumidor)
+                .where(VinculoConsumidor.consumidor_id == consumidor_id)
+                .order_by(VinculoConsumidor.created_at, VinculoConsumidor.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def emitir_credencial_de_vinculo(
+    sessao: AsyncSession, consumidor_id: uuid.UUID, vinculo_id: uuid.UUID
+) -> tuple[VinculoConsumidor, str]:
+    """Credencial (chave de tenant `nb_`) do consumidor vinculado. Emitir de novo invalida a anterior.
+
+    Leitura com `SELECT .. FOR UPDATE`: emissões concorrentes do mesmo vínculo são serializadas no banco.
+    """
+    vinculo = await sessao.scalar(
+        select(VinculoConsumidor)
+        .where(
+            VinculoConsumidor.id == vinculo_id,
+            VinculoConsumidor.consumidor_id == consumidor_id,
+            VinculoConsumidor.revogado_em.is_(None),
+        )
+        # Trava a linha até o commit da rota: duas emissões simultâneas viram uma fila, e a chave que fica
+        # valendo é a da última a gravar — a outra resposta traz uma chave já substituída, como o contrato diz.
+        .with_for_update()
+    )
+    if vinculo is None:
+        raise RecursoNaoEncontrado("vínculo não encontrado")
+    chave, prefixo, chave_hash = gerar_api_key()
+    vinculo.chave_prefixo = prefixo
+    vinculo.chave_hash = chave_hash
+    vinculo.chave_emitida_em = datetime.now(UTC)
+    await sessao.flush()
+    return vinculo, chave
+
+
+async def vinculo_por_hash(sessao: AsyncSession, chave_hash: str) -> VinculoConsumidor | None:
+    """Vínculo **ativo** dono da credencial, para a autenticação de chave de tenant."""
+    return await sessao.scalar(
+        select(VinculoConsumidor).where(
+            VinculoConsumidor.chave_hash == chave_hash, VinculoConsumidor.revogado_em.is_(None)
+        )
+    )
+
+
+# ---------------------------------------------------------------------------
+# Uso e auditoria
+# ---------------------------------------------------------------------------
+
+
+async def registrar_uso(
+    sessao: AsyncSession, consumidor_id: uuid.UUID, tenant_id: uuid.UUID | None, metodo: str
+) -> None:
+    """Soma uma requisição autenticada ao contador do dia. Um `INSERT .. ON CONFLICT`: atômico sob concorrência."""
+    operacao = "leitura" if metodo.upper() in METODOS_DE_LEITURA else "escrita"
+    comando = insert(UsoConsumidor).values(
+        id=uuid.uuid4(),
+        consumidor_id=consumidor_id,
+        tenant_id=tenant_id,
+        dia=datetime.now(UTC).date(),
+        operacao=operacao,
+        total=1,
+    )
+    await sessao.execute(
+        comando.on_conflict_do_update(
+            constraint="uq_uso_consumidor_chave",
+            set_={"total": UsoConsumidor.total + 1, "atualizado_em": func.now()},
+        )
+    )
+
+
+async def relatorio_uso(
+    sessao: AsyncSession, consumidor_id: uuid.UUID, *, inicio: date, fim: date
+) -> Sequence[UsoConsumidor]:
+    return (
+        (
+            await sessao.execute(
+                select(UsoConsumidor)
+                .where(
+                    UsoConsumidor.consumidor_id == consumidor_id,
+                    UsoConsumidor.dia >= inicio,
+                    UsoConsumidor.dia <= fim,
+                )
+                .order_by(UsoConsumidor.dia, UsoConsumidor.tenant_id, UsoConsumidor.operacao)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def auditoria(
+    sessao: AsyncSession, consumidor_id: uuid.UUID, *, limite: int
+) -> Sequence[AuditoriaEvento]:
+    """Eventos da trilha atribuídos a **este** consumidor, do mais novo para o mais antigo."""
+    return (
+        (
+            await sessao.execute(
+                select(AuditoriaEvento)
+                .where(AuditoriaEvento.consumidor_id == consumidor_id)
+                .order_by(AuditoriaEvento.criado_em.desc(), AuditoriaEvento.id)
+                .limit(limite)
+            )
+        )
+        .scalars()
+        .all()
+    )

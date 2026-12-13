@@ -1,0 +1,227 @@
+"""Multiconsumidor: consumidor → tenant → empresa → estabelecimento, credenciais e vínculos (V7 §10, ADR 0015).
+
+O **consumidor** é o produto que integra o motor (DZ23 Core, DZ23 Barber, Brizu...). Ele fica **acima** do tenant:
+cada tenant tem exatamente um consumidor **dono** (`tenants.consumidor_id`), e o tenant continua sendo a fronteira
+de isolamento de todo recurso fiscal — certificado, cofre, numeração, documentos e filas são do tenant, não do
+consumidor. O consumidor só **chega** a um tenant por dois caminhos, ambos verificados no banco:
+
+1. é o dono (`tenants.consumidor_id = consumidor.id`); ou
+2. tem um **vínculo** ativo (`vinculos_consumidor`) que o próprio tenant autorizou com a chave dele.
+
+O vínculo é o que permite à mesma empresa ser atendida por dois consumidores **sem duplicar** certificado, cofre
+ou numeração: o segundo consumidor recebe uma credencial própria para o **mesmo** tenant, com escopo próprio,
+revogável sem afetar o dono, e cada uso fica atribuído a ele na auditoria e no relatório de uso.
+
+`empresas` e `estabelecimentos` são âncoras de identidade (CNPJ raiz e CNPJ completo), não cadastro mestre: o
+consumidor continua enviando os dados fiscais em cada operação (V7 §2). Existem para a hierarquia ser navegável
+e para o escopo de autorização (RBAC por empresa/estabelecimento) apontar para algo que existe.
+
+Compatibilidade com quem já usa o `/v1` e o `/v2` (expand-contract, migration 0043): todo tenant que existia passa
+a pertencer ao **consumidor padrão**, criado pela própria migration com o id fixo `CONSUMIDOR_PADRAO_ID`; a coluna
+nasce com esse valor como `server_default`, então código antigo que insere tenant sem consumidor continua
+funcionando durante o deploy. A chave de API de tenant (`X-API-Key`) não muda em nada.
+"""
+
+from __future__ import annotations
+
+import enum
+import uuid
+from datetime import date, datetime
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    String,
+    UniqueConstraint,
+    Uuid,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base, MixinId, MixinTimestamps
+
+#: Consumidor ao qual a migration 0043 atribui todo tenant pré-existente. Id fixo e conhecido: é o
+#: `server_default` de `tenants.consumidor_id`, o que mantém o `INSERT` de código antigo válido.
+CONSUMIDOR_PADRAO_ID = uuid.UUID("00000000-0000-4000-8000-000000000001")
+CONSUMIDOR_PADRAO_SLUG = "padrao"
+
+
+class StatusConsumidor(enum.StrEnum):
+    ATIVO = "ativo"
+    SUSPENSO = "suspenso"
+
+
+class Consumidor(Base, MixinId, MixinTimestamps):
+    """Produto integrador. Dono de tenants, credenciais próprias e vínculos autorizados."""
+
+    __tablename__ = "consumidores"
+
+    slug: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    nome: Mapped[str] = mapped_column(String(200), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default=StatusConsumidor.ATIVO.value
+    )
+
+    __table_args__ = (CheckConstraint("status IN ('ativo', 'suspenso')", name="status"),)
+
+
+class CredencialConsumidor(Base, MixinId, MixinTimestamps):
+    """Chave de API **do consumidor** (prefixo `nbc_`). Guardamos só o SHA-256, como a chave de tenant.
+
+    Um consumidor pode ter várias: rotação sem janela de indisponibilidade é emitir a nova e revogar a antiga.
+    `escopos` é lista fechada (`app/consumidores/escopos.py`); lista vazia nega tudo.
+    """
+
+    __tablename__ = "credenciais_consumidor"
+
+    consumidor_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("consumidores.id", ondelete="CASCADE"), nullable=False
+    )
+    nome: Mapped[str] = mapped_column(String(120), nullable=False)
+    prefixo: Mapped[str] = mapped_column(String(16), nullable=False)
+    chave_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    escopos: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revogada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (Index("ix_credenciais_consumidor_consumidor", "consumidor_id"),)
+
+
+class Empresa(Base, MixinId, MixinTimestamps):
+    """Empresa (CNPJ raiz) dentro de um tenant. Âncora de identidade, sem cadastro mestre."""
+
+    __tablename__ = "empresas"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    #: As 8 primeiras posições do CNPJ (alfanumérico a partir de julho/2026, sempre em caixa alta).
+    cnpj_raiz: Mapped[str] = mapped_column(String(8), nullable=False)
+    nome: Mapped[str] = mapped_column(String(200), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "cnpj_raiz", name="uq_empresas_tenant_cnpj_raiz"),
+        # Alvo da FK composta de `estabelecimentos`: amarra o estabelecimento à empresa **e** ao tenant.
+        UniqueConstraint("id", "tenant_id", name="uq_empresas_id_tenant"),
+    )
+
+
+class Estabelecimento(Base, MixinId, MixinTimestamps):
+    """Estabelecimento (CNPJ completo) de uma empresa. `tenant_id` repetido de propósito: toda consulta filtra
+    por ele sem depender de join, e a FK composta garante que o estabelecimento é da empresa **do mesmo**
+    tenant."""
+
+    __tablename__ = "estabelecimentos"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    empresa_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    cnpj: Mapped[str] = mapped_column(String(14), nullable=False)
+    nome: Mapped[str | None] = mapped_column(String(200))
+    uf: Mapped[str | None] = mapped_column(String(2))
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "cnpj", name="uq_estabelecimentos_tenant_cnpj"),
+        ForeignKeyConstraint(
+            ["empresa_id", "tenant_id"],
+            ["empresas.id", "empresas.tenant_id"],
+            name="fk_estabelecimentos_empresa_tenant",
+            ondelete="CASCADE",
+        ),
+        Index("ix_estabelecimentos_empresa", "empresa_id"),
+    )
+
+
+class VinculoConsumidor(Base, MixinId, MixinTimestamps):
+    """Autorização explícita de um tenant para que **outro** consumidor opere sobre ele.
+
+    Quem autoriza é o tenant, com a chave dele (o dono dos dados consente); quem recebe a credencial é o
+    consumidor vinculado, pela credencial de consumidor. A credencial do vínculo é chave de tenant (prefixo
+    `nb_`) com escopo próprio, guardada só como hash. Revogar o vínculo mata a credencial na hora.
+    """
+
+    __tablename__ = "vinculos_consumidor"
+
+    consumidor_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("consumidores.id", ondelete="CASCADE"), nullable=False
+    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    #: Escopos de chave de tenant (`leitura`, `emissao`, `eventos`, `recebidos`) concedidos pelo tenant.
+    escopos: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    #: Prefixo da credencial do tenant que autorizou (quem consentiu), para a trilha.
+    autorizado_por: Mapped[str] = mapped_column(String(16), nullable=False)
+    revogado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    chave_prefixo: Mapped[str | None] = mapped_column(String(16))
+    chave_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    chave_emitida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        # Um vínculo ativo por par: autorizar de novo sem revogar é conflito, não duplicata silenciosa.
+        Index(
+            "uq_vinculos_consumidor_ativo",
+            "consumidor_id",
+            "tenant_id",
+            unique=True,
+            postgresql_where=text("revogado_em IS NULL"),
+        ),
+        Index("ix_vinculos_consumidor_tenant", "tenant_id"),
+    )
+
+
+class UsoConsumidor(Base, MixinId):
+    """Contador diário de requisições autenticadas, por consumidor e tenant (relatório de uso).
+
+    `tenant_id` nulo = rota do próprio consumidor (`/v1/consumidor`). A unicidade usa `NULLS NOT DISTINCT`
+    (PostgreSQL 15+) para o `ON CONFLICT` somar também essas linhas.
+    """
+
+    __tablename__ = "uso_consumidor"
+
+    consumidor_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("consumidores.id", ondelete="CASCADE"), nullable=False
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE")
+    )
+    dia: Mapped[date] = mapped_column(Date, nullable=False)
+    #: `leitura` (GET/HEAD/OPTIONS) ou `escrita` (o resto).
+    operacao: Mapped[str] = mapped_column(String(8), nullable=False)
+    total: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default=text("0"))
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "consumidor_id",
+            "tenant_id",
+            "dia",
+            "operacao",
+            name="uq_uso_consumidor_chave",
+            postgresql_nulls_not_distinct=True,
+        ),
+        CheckConstraint("operacao IN ('leitura', 'escrita')", name="operacao"),
+    )
+
+
+__all__ = [
+    "CONSUMIDOR_PADRAO_ID",
+    "CONSUMIDOR_PADRAO_SLUG",
+    "Consumidor",
+    "CredencialConsumidor",
+    "Empresa",
+    "Estabelecimento",
+    "StatusConsumidor",
+    "UsoConsumidor",
+    "VinculoConsumidor",
+]

@@ -30,6 +30,7 @@ import pytest
 from sqlalchemy import select
 
 from tests import seguranca_rotas
+from tests.consumidor_comum import ROTAS_MULTICONSUMIDOR
 from tests.nfe_comum import tenant_com_escopo
 from tests.seguranca_rotas import CASOS, _chamar
 
@@ -61,6 +62,8 @@ ROTAS_ADMIN: dict[str, str] = {
     "POST /v1/admin/dlq/{item_id}/replay": "replay de DLQ com tenant_id explícito (ADR 0001)",
     "POST /v1/admin/tenants/{tenant_id}/revogar-chave": "revogação de chave pelo operador",
     "PUT /v1/admin/tenants/{tenant_id}/producao": "produção do v2 habilitada pelo operador (ONB-070)",
+    "POST /v1/admin/consumidores/{consumidor_id}/credenciais": "credencial de consumidor emitida pelo operador "
+    "(ADR 0015)",
 }
 
 
@@ -101,7 +104,9 @@ def _rotas_com_identificador() -> set[str]:
 
 class TestInventario:
     def test_toda_rota_com_identificador_tem_decisao_de_isolamento(self) -> None:
-        classificadas = set(ROTAS_PUBLICAS) | set(ROTAS_ADMIN) | set(CASOS)
+        classificadas = (
+            set(ROTAS_PUBLICAS) | set(ROTAS_ADMIN) | set(CASOS) | set(ROTAS_MULTICONSUMIDOR)
+        )
         sem_decisao = sorted(_rotas_com_identificador() - classificadas)
         assert not sem_decisao, (
             "rota com identificador de recurso sem caso de 'outro tenant' em "
@@ -109,7 +114,9 @@ class TestInventario:
         )
 
     def test_nenhuma_classificacao_aponta_para_rota_que_nao_existe(self) -> None:
-        classificadas = set(ROTAS_PUBLICAS) | set(ROTAS_ADMIN) | set(CASOS)
+        classificadas = (
+            set(ROTAS_PUBLICAS) | set(ROTAS_ADMIN) | set(CASOS) | set(ROTAS_MULTICONSUMIDOR)
+        )
         orfas = sorted(classificadas - _rotas_com_identificador())
         assert not orfas, "classificação sem rota (removida ou renomeada?): " + ", ".join(orfas)
 
@@ -135,10 +142,14 @@ class TestInventario:
             escondidas
         )
 
-    def test_as_tres_classes_sao_disjuntas(self) -> None:
+    def test_as_classes_sao_disjuntas(self) -> None:
         assert not (set(ROTAS_PUBLICAS) & set(ROTAS_ADMIN))
         assert not (set(ROTAS_PUBLICAS) & set(CASOS))
         assert not (set(ROTAS_ADMIN) & set(CASOS))
+        # Rota multiconsumidor (consumidor contra consumidor) é atacada em `test_consumidores_isolamento.py`.
+        assert not (
+            set(ROTAS_MULTICONSUMIDOR) & (set(ROTAS_PUBLICAS) | set(ROTAS_ADMIN) | set(CASOS))
+        )
 
 
 # ---------------------------------------------------------------------------

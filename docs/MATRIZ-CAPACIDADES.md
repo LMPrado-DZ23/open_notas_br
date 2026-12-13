@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **204 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 106/182 células concluídas** (58.24%); 22 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 114/182 células concluídas** (62.64%); 22 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -15,13 +15,13 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| implementacao | `IMPLEMENTED` | 111 |
+| implementacao | `IMPLEMENTED` | 119 |
 | implementacao | `IN_PROGRESS` | 7 |
 | implementacao | `NOT_APPLICABLE` | 22 |
-| implementacao | `NOT_STARTED` | 64 |
+| implementacao | `NOT_STARTED` | 56 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 86 |
-| validacao | `TESTED_INTEGRATION` | 103 |
+| validacao | `NONE` | 78 |
+| validacao | `TESTED_INTEGRATION` | 111 |
 | validacao | `TESTED_LOCAL` | 9 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
 | dependencia | `CERTIFICADO_A1` | 8 |
@@ -267,20 +267,20 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 
 | Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
 |---|---|---|---|---|---|---|---|
-| hierarquia consumidor → tenant → empresa → estabelecimento | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| credenciais e escopos por consumidor | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| hierarquia consumidor → tenant → empresa → estabelecimento | consumidor=escopo universal | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_consumidores.py`](../tests/test_consumidores.py) | consumidores → tenants (tenants.consumidor_id) → empresas (CNPJ raiz) → estabelecimentos (CNPJ completo, FK composta com o tenant); GET /v1/consumidor/tenants/{id}/empresas/{id}/estabelecimentos/{id} percorre a hierarquia; só o dono altera, o vinculado lê |
+| credenciais e escopos por consumidor | consumidor=escopo universal | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_consumidores.py`](../tests/test_consumidores.py) | credencial nbc_ guardada só como SHA-256, várias por consumidor (rotação sem janela), escopo por rota (leitura, tenants, vinculos, credenciais; lista vazia nega tudo), revogação, expiração, suspensão; chave de tenant e de consumidor não se substituem (401) |
 | webhooks, cotas e rate limit por consumidor | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| auditoria e relatório de uso por consumidor | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| vínculo autorizado sem duplicar certificado, cofre ou numeração | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| migração expand-contract compatível com /v1 | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| isolamento cruzado em DB | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| isolamento cruzado em API | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| auditoria e relatório de uso por consumidor | consumidor=escopo universal | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_consumidores.py`](../tests/test_consumidores.py) | consumidor resolvido na autenticação: auditoria_eventos.consumidor_id em toda trilha (inclusive nfe.emitir pelo vinculado, tests/test_consumidores_vinculo.py) e GET /v1/consumidor/auditoria; GET /v1/consumidor/uso com requisições por dia, tenant e leitura/escrita (contador atômico) |
+| vínculo autorizado sem duplicar certificado, cofre ou numeração | consumidor=escopo universal | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_consumidores_vinculo.py`](../tests/test_consumidores_vinculo.py) | o tenant autoriza (POST /v1/me/vinculos, auditado) e o consumidor emite a própria credencial; dono e vinculado emitem NFS-e e NF-e no mesmo tenant com o mesmo A1 (1 linha no cofre) e o mesmo contador (DPS e numeracao_nfe), também em paralelo; vinculado não administra o tenant nem herda o escopo do dono; revogar mata a credencial |
+| migração expand-contract compatível com /v1 | consumidor=escopo universal | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_migration_multiconsumidor.py`](../tests/test_migration_multiconsumidor.py) | 0043 (expand): consumidor padrão de id fixo, tenants.consumidor_id NOT NULL DEFAULT padrão (só metadado), FK NOT VALID + VALIDATE; tenant anterior vira do padrão, insert antigo sem a coluna continua válido, downgrade preserva tenants e recusa com consumidor extra; POST /v1/tenants e chave de tenant inalterados (contrato aditivo). Contract (remover o DEFAULT) fica para migration futura |
+| isolamento cruzado em DB | consumidor=escopo universal | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_consumidores_isolamento.py`](../tests/test_consumidores_isolamento.py) | toda leitura multiconsumidor filtra pelo consumidor no SQL (service.tenant_acessivel: dono ou vínculo ativo); chamadas de serviço com o consumidor B e ids de A não devolvem nada; foto das tabelas protegidas intacta após cada ataque |
+| isolamento cruzado em API | consumidor=escopo universal | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_consumidores_isolamento.py`](../tests/test_consumidores_isolamento.py) | inventário: toda rota multiconsumidor com identificador tem ataque (e entra no inventário BOLA); recurso de A e inexistente dão o mesmo 404 e o mesmo corpo, também com o tenant de B no caminho e o recurso de A no fim; listagens de B sem nenhum id de A |
 | isolamento cruzado em cache | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
 | isolamento cruzado em storage | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
 | isolamento cruzado em filas | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
 | isolamento cruzado em DLQ | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
 | isolamento cruzado em logs | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| isolamento cruzado sob concorrência | consumidor=escopo universal | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| isolamento cruzado sob concorrência | consumidor=escopo universal | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_consumidores_isolamento.py`](../tests/test_consumidores_isolamento.py) | camadas DB e API: consumidores A e B em paralelo (clientes independentes) lendo o seu e atacando o do outro sem vazamento; dono e vinculado emitindo juntos no mesmo tenant sem duplicar número; contador de uso exato sob 20 requisições simultâneas. Cache, storage, filas, DLQ e logs têm células próprias, ainda não iniciadas |
 
 ### Capacidades de backend (V7 §10)
 

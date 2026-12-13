@@ -15,11 +15,13 @@ import hmac
 import secrets
 
 PREFIXO_API_KEY = "nb_"
+#: Chave de **consumidor** (ADR 0015). Prefixo próprio: quem lê a chave sabe que ela não abre rota de tenant.
+PREFIXO_CHAVE_CONSUMIDOR = "nbc_"
 TAMANHO_TOKEN_BYTES = 32
 TAMANHO_PREFIXO_VISIVEL = 8
 
 
-def gerar_api_key() -> tuple[str, str, str]:
+def gerar_api_key(prefixo_tipo: str = PREFIXO_API_KEY) -> tuple[str, str, str]:
     """Cria uma API key nova.
 
     Devolve ``(chave_completa, prefixo_visivel, hash_armazenavel)``.
@@ -28,8 +30,8 @@ def gerar_api_key() -> tuple[str, str, str]:
     sem que o sistema guarde o segredo.
     """
     segredo = secrets.token_urlsafe(TAMANHO_TOKEN_BYTES)
-    completa = f"{PREFIXO_API_KEY}{segredo}"
-    prefixo = completa[: len(PREFIXO_API_KEY) + TAMANHO_PREFIXO_VISIVEL]
+    completa = f"{prefixo_tipo}{segredo}"
+    prefixo = completa[: len(prefixo_tipo) + TAMANHO_PREFIXO_VISIVEL]
     return completa, prefixo, hash_api_key(completa)
 
 
