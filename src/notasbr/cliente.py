@@ -684,9 +684,12 @@ class Cliente:
         )
 
     def carta_correcao_cte(
-        self, chave: str, correcoes: list[str], ambiente: str = "homologacao"
+        self, chave: str, correcoes: list[dict[str, Any]], ambiente: str = "homologacao"
     ) -> dict[str, Any]:
-        """`POST /v1/transportes/cte/{chave}/carta-correcao` — correções do CT-e."""
+        """`POST /v1/transportes/cte/{chave}/carta-correcao` — evento 110110 do CT-e.
+
+        Cada correção é `{"grupo", "campo", "valor", "item"?}` (`CorrecaoIn`), como no CT-e OS.
+        """
         return self._json(
             self._pedir(
                 "POST",
