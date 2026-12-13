@@ -344,6 +344,8 @@ class TestRetorno:
         assert prova_completa(prova, tp_amb="2")
         assert not prova_completa(prova, tp_amb="1")
         assert not prova_completa({**prova, "nProt": "123"}, tp_amb="2")
+        # 15 posições é o protocolo da NF-e; o da NF3e (`TProt`) tem 16.
+        assert not prova_completa({**prova, "nProt": PROTOCOLO[:15]}, tp_amb="2")
         assert not prova_completa({**prova, "dhRecbto": None}, tp_amb="2")
 
     def test_sem_protocolo_nao_ha_proc(self, certificado) -> None:

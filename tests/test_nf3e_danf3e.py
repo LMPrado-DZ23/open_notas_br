@@ -78,7 +78,7 @@ def test_divisoes_obrigatorias_do_anexo_ii(certificado) -> None:
         "10/12/2026",
         "123456",
         "Consulte pela Chave de Acesso em https://dfe-portal.svrs.rs.gov.br/nf3e/qrCode",
-        blocos,
+        f"Chave de acesso {blocos} Protocolo de autorização:",
         f"Protocolo de autorização: {PROTOCOLO} 10/12/2026 10:00:05",
         # IV (2.5) e linha TOTAL
         "CONSUMO DE ENERGIA ELETRICA",

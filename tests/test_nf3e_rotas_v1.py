@@ -35,6 +35,8 @@ from tests.nf3e_comum import (
 )
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.verificacao_xmldsig import (
+    AssinaturaInvalida,
+    adulterar_um_byte,
     certificado_der,
     verificar_assinatura,
 )
@@ -136,6 +138,13 @@ class TestEmissao:
         validar_no_schema(
             ler_xml(documento.xml_autorizado.encode()), SCHEMA_PROC, rotulo="nf3eProc"
         )
+        # Assinatura conferida sem signxml (C14N + RSA-SHA1 com a chave pública do A1 de TESTE do tenant).
+        alvo = verificar_assinatura(documento.xml_assinado.encode(), emissor["cert_der"])
+        assert alvo.get("Id") == f"NF3e{chave}"
+        with pytest.raises(AssinaturaInvalida):
+            verificar_assinatura(
+                adulterar_um_byte(documento.xml_assinado.encode(), b"<xNome>"), emissor["cert_der"]
+            )
         raiz = ler_xml(documento.xml_assinado.encode())
         referencia = raiz.find(f".//{{{NS_DSIG}}}Reference")
         assert referencia is not None and referencia.get("URI") == f"#NF3e{chave}"
