@@ -1,42 +1,87 @@
-"""Rotas de evento do CT-e: cancelamento e carta de correção, com persistência.
+"""Rotas de evento do CT-e (modelo 57): cancelamento e carta de correção, com persistência.
 
-O que se prova, além do caminho feliz:
+Rota HTTP real, PostgreSQL real e transporte SOAP falso: nada fala com a SEFAZ. O CT-e de cada teste sai da
+rota de emissão (`/cte/emitir`), com protocolo gravado. O registro é o mesmo do CT-e OS
+(`app.cte.evento_registro`); o que se prova aqui, para o modelo 57 (MOC CT-e 4.00, Visão Geral):
 
-- **`135` marca `cancelado_em`** e grava o evento; **`573`** (duplicado) também conta como aceite;
-- **`128`/recusa não cancelam** — o documento continua ativo, e o motivo fica gravado;
-- **chave de outro tenant é 404** (`DOCUMENTO_NAO_ENCONTRADO`), não 200;
-- **CT-e sem protocolo** não cancela nada: é 422 com a razão;
-- **justificativa curta** é recusada pelo schema do corpo (422), sem chamar autorizador;
-- **sequência é `max+1`**: dois cancelamentos geram sequências 1 e 2, nunca repetidas;
-- **timeout** é 504 e não marca cancelado.
+- **135 cancela e grava o `procEventoCTe`** validado no XSD; recusa não cancela e não consome sequência;
+- **duplicidade é 631** (§5, regra N16): no cancelamento é aceite sem prova; **573 não é duplicidade no CT-e**
+  (é da NF-e) e volta como recusa — antes era aceito e marcava o CT-e como cancelado;
+- **cancelamento sempre com `nSeqEvento = 1`** (§6.2.1, O01). O teste antigo `test_sequencia_incrementa`
+  esperava 2 no segundo cancelamento: era o `max + 1` que o autorizador recusa com 636. Agora o segundo
+  pedido devolve o gravado, sem transmitir;
+- carta de correção de 1 a 20 (§6.4.1, O01): conteúdo novo sai na sequência seguinte, igual à última
+  registrada não retransmite, pendente repetida sai na mesma sequência, 631 sem pendente nossa é 409;
+- **a intenção é gravada antes do envio**: queda é 504 retentável com a tentativa pendente, e a repetição
+  resolve;
+- recusas conferíveis aqui não vão ao autorizador: CT-e cancelado (218), cancelamento com CC-e registrada
+  (O14, 523), CT-e sem autorização, XML fora do XSD (422 `REGRA_LEIAUTE`);
+- **SOAP Fault é 502 `AUTORIZADOR_RECUSOU`** (não retentável); queda e circuito aberto são 504;
+- chave do caminho só com 44 dígitos ASCII: dígito de outro alfabeto é 422;
+- chave de outro tenant é 404, sem transmitir.
 """
 
 from __future__ import annotations
 
+import re
+
 import pytest
+from app.core.resiliencia import registro_padrao
+from app.cte.evento import SCHEMA_DO_DETALHE, SCHEMA_EVENTO
+from app.cte.evento_retorno import SCHEMA_PROC
+from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.invoice import FiscalDocument, NfeEvento
+from lxml import etree
 from sqlalchemy import select
 
+from tests.test_cteos_nao_aplicavel import MOC, _paginas
 from tests.test_transporte_schemas import cte
 
 NS_CTE = "http://www.portalfiscal.inf.br/cte"
+NS_SERVICO = "http://www.portalfiscal.inf.br/cte/wsdl/CTeRecepcaoEventoV4"
 CHAVE = cte()["chave"]
+#: Dígitos fora do ASCII que `\\d` aceitava (escritos por código para não esconder o caractere).
+DIGITO_ARABE = chr(0x0661)  # ARABIC-INDIC DIGIT ONE
+DIGITO_LARGO = chr(0xFF11)  # FULLWIDTH DIGIT ONE
+PROTOCOLO_EVENTO = "135260000000002"
+CORRECAO = {"grupo": "ide", "campo": "natOp", "valor": "PRESTACAO DE SERVICO"}
+SCHEMAS = SCHEMA_EVENTO.parent
 
 
-def ret_evento(cstat: str = "135", *, protocolo: str = "135260000000002") -> bytes:
-    retorno = (
-        f'<retEventoCTe xmlns="{NS_CTE}" versao="4.00"><infEvento><tpAmb>2</tpAmb>'
-        "<verAplic>SVRS</verAplic><cOrgao>52</cOrgao>"
-        f"<cStat>{cstat}</cStat><xMotivo>Evento registrado</xMotivo><chCTe>{CHAVE}</chCTe>"
-        "<tpEvento>110111</tpEvento><xEvento>Cancelamento</xEvento><nSeqEvento>1</nSeqEvento>"
-        "<dhRegEvento>2026-12-03T10:00:00-03:00</dhRegEvento>"
-        f"<nProt>{protocolo}</nProt></infEvento></retEventoCTe>"
+def ret_evento(
+    cstat: str = "135",
+    *,
+    tipo: str = "110111",
+    sequencia: int = 1,
+    protocolo: str | None = PROTOCOLO_EVENTO,
+    motivo: str = "Evento registrado",
+    tp_amb: str = "2",
+    soap: bool = True,
+) -> bytes:
+    """`retEventoCTe` 4.00 na ordem do `TRetEvento` (`eventoCTeTiposBasico_v4.00.xsd`)."""
+    registro = (
+        f"<dhRegEvento>2026-12-03T10:00:00-03:00</dhRegEvento><nProt>{protocolo}</nProt>"
+        if protocolo
+        else ""
     )
+    retorno = (
+        f'<retEventoCTe xmlns="{NS_CTE}" versao="4.00"><infEvento><tpAmb>{tp_amb}</tpAmb>'
+        "<verAplic>SVRS</verAplic><cOrgao>52</cOrgao>"
+        f"<cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo><chCTe>{CHAVE}</chCTe>"
+        f"<tpEvento>{tipo}</tpEvento><xEvento>Evento CT-e</xEvento><nSeqEvento>{sequencia}</nSeqEvento>"
+        f"{registro}</infEvento></retEventoCTe>"
+    )
+    if not soap:
+        return retorno.encode()
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
         f"{retorno}</soap:Body></soap:Envelope>"
     ).encode()
+
+
+def schema(arquivo) -> etree.XMLSchema:
+    return etree.XMLSchema(etree.parse(str(arquivo)))
 
 
 async def _emitir_cte(cliente, cabecalho) -> None:
@@ -47,6 +92,26 @@ async def _emitir_cte(cliente, cabecalho) -> None:
         headers=cabecalho,
     )
     assert resposta.status_code == 200, resposta.text
+
+
+RET_CTE_AUTORIZADO = (
+    f'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+    f'<retCTe xmlns="{NS_CTE}" versao="4.00"><tpAmb>2</tpAmb><cUF>52</cUF>'
+    "<verAplic>SVRS</verAplic><cStat>100</cStat><xMotivo>Autorizado</xMotivo>"
+    '<protCTe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
+    f"<chCTe>{CHAVE}</chCTe><dhRecbto>2026-12-03T10:00:00-03:00</dhRecbto>"
+    "<nProt>135260000000001</nProt><digVal>YWJjZA==</digVal><cStat>100</cStat>"
+    "<xMotivo>Autorizado</xMotivo></infProt></protCTe></retCTe>"
+    "</soap:Body></soap:Envelope>"
+).encode()
+
+
+@pytest.fixture(autouse=True)
+def circuitos_limpos():
+    """Falha simulada de um teste não pode abrir o circuito da UF para o seguinte."""
+    registro_padrao.resetar()
+    yield
+    registro_padrao.resetar()
 
 
 @pytest.fixture
@@ -83,17 +148,25 @@ async def endpoints(sessao_db) -> None:
 @pytest.fixture
 async def documento_cte(cliente, tenant_pronto, transporte_falso, endpoints) -> None:
     """Emitir grava o CT-e (com protocolo simulado) para depois haver o que cancelar."""
-    transporte_falso["resposta"] = (
-        f'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
-        f'<retCTe xmlns="{NS_CTE}" versao="4.00"><tpAmb>2</tpAmb><cUF>52</cUF>'
-        "<verAplic>SVRS</verAplic><cStat>100</cStat><xMotivo>Autorizado</xMotivo>"
-        '<protCTe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
-        f"<chCTe>{CHAVE}</chCTe><dhRecbto>2026-12-03T10:00:00-03:00</dhRecbto>"
-        "<nProt>135260000000001</nProt><digVal>YWJjZA==</digVal><cStat>100</cStat>"
-        "<xMotivo>Autorizado</xMotivo></infProt></protCTe></retCTe>"
-        "</soap:Body></soap:Envelope>"
-    ).encode()
+    transporte_falso["resposta"] = RET_CTE_AUTORIZADO
     await _emitir_cte(cliente, tenant_pronto["cabecalho"])
+
+
+@pytest.fixture
+def capturar(transporte_falso):
+    """Responde o combinado (ou levanta a exceção combinada) e guarda cada envelope enviado."""
+    enviados: list[dict] = []
+    estado: dict = {"resposta": ret_evento()}
+
+    async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        enviados.append({"url": url, "corpo": corpo})
+        resposta = estado["resposta"]
+        if isinstance(resposta, BaseException):
+            raise resposta
+        return resposta
+
+    transporte_falso["impl"] = impl
+    return estado, enviados
 
 
 @pytest.fixture
@@ -119,141 +192,332 @@ async def endpoint_evento(sessao_db) -> None:
 JUSTIFICATIVA = "erro de digitacao no valor da prestacao de servico"
 
 
-class TestCancelamento:
-    async def test_135_marca_cancelado_e_grava_evento(
-        self, cliente, tenant_pronto, documento_cte, transporte_falso, sessao_db
-    ) -> None:
-        transporte_falso["resposta"] = ret_evento()
+def evento_enviado(corpo: bytes) -> etree._Element:
+    dados = etree.fromstring(corpo).find(f".//{{{NS_SERVICO}}}cteDadosMsg")
+    assert dados is not None, "wrapper cteDadosMsg ausente ou em namespace errado"
+    return etree.fromstring(etree.tostring(dados[0]))
 
-        resposta = await cliente.post(
-            f"/v1/transportes/cte/{CHAVE}/cancelar",
-            json={"justificativa": JUSTIFICATIVA},
-            headers=tenant_pronto["cabecalho"],
+
+async def _documento(sessao_db) -> FiscalDocument:
+    sessao_db.expire_all()
+    return (
+        await sessao_db.execute(select(FiscalDocument).where(FiscalDocument.chave == CHAVE))
+    ).scalar_one()
+
+
+async def _eventos(sessao_db) -> list[NfeEvento]:
+    sessao_db.expire_all()
+    return list(
+        (
+            await sessao_db.execute(
+                select(NfeEvento).order_by(NfeEvento.tipo_evento, NfeEvento.sequencia)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def cancelar(cliente, cabecalho, *, chave: str = CHAVE, **extra):
+    return await cliente.post(
+        f"/v1/transportes/cte/{chave}/cancelar",
+        json={"justificativa": JUSTIFICATIVA, **extra},
+        headers=cabecalho,
+    )
+
+
+async def corrigir(cliente, cabecalho, *correcoes: dict):
+    return await cliente.post(
+        f"/v1/transportes/cte/{CHAVE}/carta-correcao",
+        json={"correcoes": list(correcoes or (CORRECAO,))},
+        headers=cabecalho,
+    )
+
+
+@pytest.mark.parametrize(
+    "resposta",
+    [
+        ret_evento(soap=False),
+        ret_evento("134", soap=False),
+        ret_evento("631", motivo="Rejeicao: Duplicidade de evento", protocolo=None, soap=False),
+        ret_evento("573", motivo="Rejeicao: codigo da NF-e", protocolo=None, soap=False),
+        ret_evento("135", tipo="110110", sequencia=2, soap=False),
+    ],
+)
+def test_respostas_seguem_o_xsd(resposta: bytes) -> None:
+    assert schema(SCHEMAS / "retEventoCTe_v4.00.xsd").validate(etree.fromstring(resposta))
+
+
+class TestFonteOficial:
+    """As regras citadas no serviço, lidas no MOC CT-e 4.00 versionado (SHA-256 no manifesto)."""
+
+    def test_duplicidade_de_evento_e_631_regra_n16(self) -> None:
+        pagina = _paginas(MOC)[54]  # §5, p. 55
+        assert re.search(
+            r"N16 Verificar duplicidade do evento \(cOrgao \+ tpEvento \+ chCte \+ nSeqEvento\) "
+            r"Obrig\. 631 Rej\. Rejeição: Duplicidade de evento",
+            pagina,
         )
 
+    def test_573_nao_aparece_no_moc_do_cte(self) -> None:
+        assert not [n for n, pagina in enumerate(_paginas(MOC)) if re.search(r"\b573\b", pagina)]
+
+    def test_registro_homologado_e_135_134_ou_136(self) -> None:
+        assert "homologação do evento cStat=135, 134 ou cStat=136" in _paginas(MOC)[52]  # §5, p. 53
+
+    def test_cancelamento_so_com_sequencia_1(self) -> None:
+        pagina = _paginas(MOC)[60]  # §6.2.1, p. 61
+        assert re.search(
+            r"6\.2\.1 Validação das Regras Específicas do Evento .*?O01 Verificar se o nSeqEvento é "
+            r"maior que o valor permitido \(=1\) Obrig\. 636",
+            pagina,
+        )
+
+    def test_carta_de_correcao_de_1_a_20(self) -> None:
+        pagina = _paginas(MOC)[65]  # §6.4.1, p. 66
+        assert re.search(
+            r"6\.4\.1 Validação das Regras Específicas do Evento .*?O01 Verificar se o nSeqEvento é "
+            r"maior que o valor permitido \(1-20\) Obrig\. 636",
+            pagina,
+        )
+
+
+class TestCancelamento:
+    async def test_135_marca_cancelado_e_grava_a_prova(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        _estado, enviados = capturar
+
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
+
         assert resposta.status_code == 200, resposta.text
-        corpo = resposta.json()
-        assert corpo["aceito"] is True
-        assert corpo["cstat"] == "135"
-        assert corpo["tipo_evento"] == "110111"
-        assert corpo["protocolo"] == "135260000000002"
+        assert resposta.json() == {
+            "chave": CHAVE,
+            "tipo_evento": "110111",
+            "sequencia": 1,
+            "cstat": "135",
+            "motivo": "Evento registrado",
+            "protocolo": PROTOCOLO_EVENTO,
+            "aceito": True,
+            "duplicado": False,
+            "comprovado": True,
+        }
+        evento = evento_enviado(enviados[0]["corpo"])
+        assert schema(SCHEMA_EVENTO).validate(evento)
+        assert evento.findtext(f".//{{{NS_CTE}}}nSeqEvento") == "1"
+        assert evento.findtext(f".//{{{NS_CTE}}}nProt") == "135260000000001"
 
-        documento = (
-            await sessao_db.execute(select(FiscalDocument).where(FiscalDocument.chave == CHAVE))
-        ).scalar_one()
+        documento = await _documento(sessao_db)
         assert documento.cancelado_em is not None
+        [gravado] = await _eventos(sessao_db)
+        assert (gravado.cstat, gravado.sequencia) == ("135", 1)
+        proc = etree.fromstring((gravado.proc_evento or "").encode("utf-8"))
+        assert schema(SCHEMA_PROC).validate(proc)
 
-        eventos = (
+        auditoria = (
             (
                 await sessao_db.execute(
-                    select(NfeEvento).where(NfeEvento.fiscal_document_id == documento.id)
+                    select(AuditoriaEvento).where(AuditoriaEvento.acao == "cte.evento")
                 )
             )
             .scalars()
             .all()
         )
-        assert len(eventos) == 1
-        assert eventos[0].cstat == "135"
-        assert eventos[0].sequencia == 1
+        assert [(item.recurso_id, item.resultado) for item in auditoria] == [(CHAVE, "135")]
 
-    async def test_573_duplicado_conta_como_aceite(
-        self, cliente, tenant_pronto, documento_cte, transporte_falso
+    async def test_631_duplicado_conta_como_aceite_sem_prova(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
     ) -> None:
-        transporte_falso["resposta"] = ret_evento("573")
-
-        resposta = await cliente.post(
-            f"/v1/transportes/cte/{CHAVE}/cancelar",
-            json={"justificativa": JUSTIFICATIVA},
-            headers=tenant_pronto["cabecalho"],
+        estado, _enviados = capturar
+        estado["resposta"] = ret_evento(
+            "631", motivo="Rejeicao: Duplicidade de evento", protocolo=None
         )
+
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
 
         assert resposta.status_code == 200, resposta.text
-        assert resposta.json()["duplicado"] is True
-        assert resposta.json()["aceito"] is True
+        corpo = resposta.json()
+        assert (corpo["aceito"], corpo["duplicado"], corpo["comprovado"]) == (True, True, False)
+        assert (await _documento(sessao_db)).cancelado_em is not None
 
-    async def test_recusa_nao_cancela(
-        self, cliente, tenant_pronto, documento_cte, transporte_falso, sessao_db
+    async def test_573_e_recusa_e_nao_cancela(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
     ) -> None:
-        transporte_falso["resposta"] = ret_evento("574")
+        """573 é a duplicidade da NF-e; no CT-e não é duplicidade, e aceitá-lo cancelava sem o fisco saber."""
+        estado, _enviados = capturar
+        estado["resposta"] = ret_evento("573", motivo="Rejeicao: codigo da NF-e", protocolo=None)
 
-        resposta = await cliente.post(
-            f"/v1/transportes/cte/{CHAVE}/cancelar",
-            json={"justificativa": JUSTIFICATIVA},
-            headers=tenant_pronto["cabecalho"],
-        )
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
 
         assert resposta.status_code == 200, resposta.text
-        assert resposta.json()["aceito"] is False
-        documento = (
-            await sessao_db.execute(select(FiscalDocument).where(FiscalDocument.chave == CHAVE))
-        ).scalar_one()
-        assert documento.cancelado_em is None
+        assert (resposta.json()["aceito"], resposta.json()["duplicado"]) == (False, False)
+        assert (await _documento(sessao_db)).cancelado_em is None
 
-    async def test_sequencia_incrementa(
-        self, cliente, tenant_pronto, documento_cte, transporte_falso
+    async def test_recusa_nao_cancela_e_nao_consome_sequencia(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
     ) -> None:
-        transporte_falso["resposta"] = ret_evento()
-        primeira = await cliente.post(
-            f"/v1/transportes/cte/{CHAVE}/cancelar",
-            json={"justificativa": JUSTIFICATIVA},
-            headers=tenant_pronto["cabecalho"],
-        )
-        segunda = await cliente.post(
-            f"/v1/transportes/cte/{CHAVE}/cancelar",
-            json={"justificativa": JUSTIFICATIVA},
-            headers=tenant_pronto["cabecalho"],
-        )
+        estado, enviados = capturar
+        estado["resposta"] = ret_evento("574", protocolo=None)
 
-        assert primeira.json()["sequencia"] == 1
-        assert segunda.json()["sequencia"] == 2
+        recusado = await cancelar(cliente, tenant_pronto["cabecalho"])
 
-    async def test_timeout_nao_cancela(
-        self, cliente, tenant_pronto, documento_cte, transporte_falso, sessao_db
+        assert recusado.status_code == 200, recusado.text
+        assert recusado.json()["aceito"] is False
+        assert (await _documento(sessao_db)).cancelado_em is None
+
+        estado["resposta"] = ret_evento()
+        aceito = await cancelar(cliente, tenant_pronto["cabecalho"])
+        assert (aceito.json()["sequencia"], aceito.json()["aceito"]) == (1, True)
+        assert len(enviados) == 2
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "135")]
+
+    async def test_cancelamento_e_sempre_sequencia_1_e_repetido_nao_retransmite(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        """Substitui `test_sequencia_incrementa`, que esperava `nSeqEvento = 2` no segundo cancelamento.
+
+        O MOC CT-e 4.00 §6.2.1 O01 só permite `nSeqEvento = 1` para o cancelamento (rejeição 636); o teste
+        antigo fixava o defeito (`max + 1`). O segundo pedido devolve o que está gravado, sem transmitir.
+        """
+        _estado, enviados = capturar
+        primeira = await cancelar(cliente, tenant_pronto["cabecalho"])
+        segunda = await cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert primeira.json()["sequencia"] == segunda.json()["sequencia"] == 1
+        assert segunda.json() == {**primeira.json(), "duplicado": True}
+        assert len(enviados) == 1
+        assert len(await _eventos(sessao_db)) == 1
+
+    async def test_queda_e_504_retentavel_e_a_repeticao_resolve(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = TimeoutError("sem resposta")
+
+        caiu = await cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert caiu.status_code == 504, caiu.text
+        assert caiu.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert caiu.json()["retryable"] is True
+        assert (await _documento(sessao_db)).cancelado_em is None
+        # A intenção ficou gravada antes do envio: desfecho desconhecido, não esquecido.
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, None)]
+
+        estado["resposta"] = ret_evento(
+            "631", motivo="Rejeicao: Duplicidade de evento", protocolo=None
+        )
+        repetido = await cancelar(cliente, tenant_pronto["cabecalho"])
+        assert repetido.status_code == 200, repetido.text
+        assert repetido.json()["aceito"] is True
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "631")]
+
+    async def test_timeout_do_transporte_nao_cancela(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
     ) -> None:
         from app.nfe.transporte import ErroTransporte
 
-        async def cai(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
-            raise ErroTransporte("timeout")
+        estado, _enviados = capturar
+        estado["resposta"] = ErroTransporte("timeout")
 
-        transporte_falso["impl"] = cai
-
-        resposta = await cliente.post(
-            f"/v1/transportes/cte/{CHAVE}/cancelar",
-            json={"justificativa": JUSTIFICATIVA},
-            headers=tenant_pronto["cabecalho"],
-        )
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
 
         assert resposta.status_code == 504, resposta.text
-        documento = (
-            await sessao_db.execute(select(FiscalDocument).where(FiscalDocument.chave == CHAVE))
-        ).scalar_one()
-        assert documento.cancelado_em is None
+        assert (await _documento(sessao_db)).cancelado_em is None
+
+    async def test_soap_fault_e_recusa_502_nao_retentavel(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = (
+            b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+            b"<soap:Fault><soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
+            b'<soap:Reason><soap:Text xml:lang="pt">falha interna</soap:Text></soap:Reason>'
+            b"</soap:Fault></soap:Body></soap:Envelope>"
+        )
+
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta.status_code == 502, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        assert resposta.json()["retryable"] is False
+        assert "SOAP Fault" in resposta.json()["detail"]
+        assert (await _documento(sessao_db)).cancelado_em is None
+
+    async def test_retorno_de_outra_sequencia_e_504_e_nao_cancela(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = ret_evento(sequencia=2)
+
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta.status_code == 504, resposta.text
+        assert "não corresponde" in resposta.json()["detail"]
+        assert (await _documento(sessao_db)).cancelado_em is None
+
+    async def test_cancelamento_com_cce_registrada_nao_e_enviado(
+        self, cliente, tenant_pronto, documento_cte, capturar
+    ) -> None:
+        estado, enviados = capturar
+        estado["resposta"] = ret_evento(tipo="110110")
+        assert (await corrigir(cliente, tenant_pronto["cabecalho"])).status_code == 200
+
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+        assert "O14" in resposta.json()["detail"]
+        assert len(enviados) == 1
 
 
 class TestRecusas:
     async def test_chave_de_outro_tenant_e_404(
-        self, cliente, tenant_pronto, documento_cte, transporte_falso
+        self, cliente, tenant_pronto, documento_cte, capturar
     ) -> None:
         from tests.nfe_comum import tenant_com_escopo
 
+        _estado, enviados = capturar
         outro = await tenant_com_escopo(cliente)
-        resposta = await cliente.post(
-            f"/v1/transportes/cte/{CHAVE}/cancelar",
-            json={"justificativa": JUSTIFICATIVA},
-            headers=outro["cabecalho"],
-        )
+        resposta = await cancelar(cliente, outro["cabecalho"])
         assert resposta.status_code == 404, resposta.text
         assert resposta.json()["codigo"] == "DOCUMENTO_NAO_ENCONTRADO"
+        assert enviados == []
 
     async def test_chave_inexistente_e_404(
         self, cliente, tenant_pronto, endpoint_evento, transporte_falso
     ) -> None:
-        resposta = await cliente.post(
-            "/v1/transportes/cte/52261211222333000181570010000000011000000099/cancelar",
-            json={"justificativa": JUSTIFICATIVA},
-            headers=tenant_pronto["cabecalho"],
+        resposta = await cancelar(
+            cliente,
+            tenant_pronto["cabecalho"],
+            chave="52261211222333000181570010000000011000000099",
         )
         assert resposta.status_code == 404
+
+    @pytest.mark.parametrize(
+        "chave",
+        [
+            CHAVE[:-1] + DIGITO_ARABE,  # ARABIC-INDIC DIGIT ONE: `\d` aceitava
+            CHAVE[:-1] + DIGITO_LARGO,  # FULLWIDTH DIGIT ONE
+            CHAVE[:-1],
+            CHAVE[:-1] + "A",
+        ],
+        ids=["digito-arabe", "digito-largo", "43-digitos", "letra"],
+    )
+    async def test_chave_fora_de_44_digitos_ascii_e_422(
+        self, cliente, tenant_pronto, documento_cte, capturar, chave: str
+    ) -> None:
+        _estado, enviados = capturar
+        for rota, corpo in (
+            ("cancelar", {"justificativa": JUSTIFICATIVA}),
+            ("carta-correcao", {"correcoes": [CORRECAO]}),
+        ):
+            resposta = await cliente.post(
+                f"/v1/transportes/cte/{chave}/{rota}",
+                json=corpo,
+                headers=tenant_pronto["cabecalho"],
+            )
+            assert resposta.status_code == 422, resposta.text
+        assert enviados == []
 
     async def test_justificativa_curta_e_422(self, cliente, tenant_pronto, documento_cte) -> None:
         resposta = await cliente.post(
@@ -273,13 +537,12 @@ class TestRecusas:
 class TestGuardasDoServico:
     """As recusas que o serviço aplica antes de chamar o autorizador."""
 
-    async def test_documento_sem_protocolo_nao_cancela(
-        self, cliente, tenant_pronto, sessao_db, transporte_falso
+    async def test_documento_sem_protocolo_nao_recebe_evento(
+        self, cliente, tenant_pronto, sessao_db, capturar
     ) -> None:
-        from app.db.models.invoice import FiscalDocument
         from app.db.models.tenant import Tenant
-        from sqlalchemy import select
 
+        _estado, enviados = capturar
         tenant = (await sessao_db.execute(select(Tenant))).scalars().first()
         assert tenant is not None
         sessao_db.add(
@@ -289,18 +552,20 @@ class TestGuardasDoServico:
                 ambiente="homologacao",
                 chave=CHAVE,
                 codigo_status="100",
-                xml_assinado='<CTe xmlns="http://www.portalfiscal.inf.br/cte"/>',
+                xml_assinado=(
+                    f'<CTe xmlns="{NS_CTE}"><infCte><emit><CNPJ>11222333000181</CNPJ></emit>'
+                    "</infCte></CTe>"
+                ),
             )
         )
         await sessao_db.commit()
 
-        resposta = await cliente.post(
-            f"/v1/transportes/cte/{CHAVE}/cancelar",
-            json={"justificativa": JUSTIFICATIVA},
-            headers=tenant_pronto["cabecalho"],
-        )
-        assert resposta.status_code == 422, resposta.text
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
         assert "protocolo" in resposta.json()["detail"]
+        assert enviados == []
 
     async def test_construtor_recusando_vira_422(
         self, cliente, tenant_pronto, documento_cte, transporte_falso, monkeypatch
@@ -314,11 +579,7 @@ class TestGuardasDoServico:
 
         monkeypatch.setattr(evento_servico.construtor, "montar_cancelamento", explode)
 
-        resposta = await cliente.post(
-            f"/v1/transportes/cte/{CHAVE}/cancelar",
-            json={"justificativa": JUSTIFICATIVA},
-            headers=tenant_pronto["cabecalho"],
-        )
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
         assert resposta.status_code == 422, resposta.text
         assert "leiaute" in resposta.json()["detail"]
 
@@ -333,11 +594,7 @@ class TestGuardasDoServico:
 
         monkeypatch.setattr(evento_servico, "executar", abre)
 
-        resposta = await cliente.post(
-            f"/v1/transportes/cte/{CHAVE}/cancelar",
-            json={"justificativa": JUSTIFICATIVA},
-            headers=tenant_pronto["cabecalho"],
-        )
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
         assert resposta.status_code == 504, resposta.text
         assert "circuito aberto" in resposta.json()["detail"]
 
@@ -364,32 +621,18 @@ class TestGuardasDeAmbiente:
         )
         await sessao_db.commit()
 
-        transporte_falso["resposta"] = (
-            f'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
-            f'<retCTe xmlns="{NS_CTE}" versao="4.00"><tpAmb>2</tpAmb><cUF>52</cUF>'
-            "<verAplic>SVRS</verAplic><cStat>100</cStat><xMotivo>Autorizado</xMotivo>"
-            '<protCTe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
-            f"<chCTe>{CHAVE}</chCTe><dhRecbto>2026-12-03T10:00:00-03:00</dhRecbto>"
-            "<nProt>135260000000001</nProt><digVal>YWJjZA==</digVal><cStat>100</cStat>"
-            "<xMotivo>Autorizado</xMotivo></infProt></protCTe></retCTe>"
-            "</soap:Body></soap:Envelope>"
-        ).encode()
+        transporte_falso["resposta"] = RET_CTE_AUTORIZADO
         await _emitir_cte(cliente, tenant_pronto["cabecalho"])
 
-        resposta = await cliente.post(
-            f"/v1/transportes/cte/{CHAVE}/cancelar",
-            json={"justificativa": JUSTIFICATIVA},
-            headers=tenant_pronto["cabecalho"],
-        )
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
         assert resposta.status_code == 501, resposta.text
         assert "evento de CT-e" in resposta.json()["detail"]
+        assert await _eventos(sessao_db) == []
 
     async def test_documento_sem_xml_assinado_nao_identifica_emitente(
         self, cliente, tenant_pronto, sessao_db, transporte_falso
     ) -> None:
-        from app.db.models.invoice import FiscalDocument
         from app.db.models.tenant import Tenant
-        from sqlalchemy import select
 
         tenant = (await sessao_db.execute(select(Tenant))).scalars().first()
         sessao_db.add(
@@ -404,20 +647,14 @@ class TestGuardasDeAmbiente:
         )
         await sessao_db.commit()
 
-        resposta = await cliente.post(
-            f"/v1/transportes/cte/{CHAVE}/cancelar",
-            json={"justificativa": JUSTIFICATIVA},
-            headers=tenant_pronto["cabecalho"],
-        )
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
         assert resposta.status_code == 422, resposta.text
         assert "XML assinado" in resposta.json()["detail"]
 
     async def test_cte_sem_cnpj_no_xml(
         self, cliente, tenant_pronto, sessao_db, transporte_falso
     ) -> None:
-        from app.db.models.invoice import FiscalDocument
         from app.db.models.tenant import Tenant
-        from sqlalchemy import select
 
         tenant = (await sessao_db.execute(select(Tenant))).scalars().first()
         sessao_db.add(
@@ -428,55 +665,58 @@ class TestGuardasDeAmbiente:
                 chave=CHAVE,
                 protocolo="135260000000001",
                 codigo_status="100",
-                xml_assinado='<CTe xmlns="http://www.portalfiscal.inf.br/cte"/>',
+                xml_assinado=f'<CTe xmlns="{NS_CTE}"/>',
             )
         )
         await sessao_db.commit()
 
-        resposta = await cliente.post(
-            f"/v1/transportes/cte/{CHAVE}/cancelar",
-            json={"justificativa": JUSTIFICATIVA},
-            headers=tenant_pronto["cabecalho"],
-        )
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
         assert resposta.status_code == 422, resposta.text
         assert "CNPJ" in resposta.json()["detail"]
 
     async def test_tenant_sem_certificado_nao_registra_evento(
         self, cliente, sessao_db, transporte_falso
     ) -> None:
-        from app.db.models.invoice import FiscalDocument
-        from app.db.models.tenant import Tenant
-        from sqlalchemy import select
+        from uuid import UUID
 
         from tests.nfe_comum import tenant_com_escopo
 
         sem_certificado = await tenant_com_escopo(cliente)
-        tenant = (await sessao_db.execute(select(Tenant))).scalars().first()
-        assert tenant is not None
         sessao_db.add(
             FiscalDocument(
-                tenant_id=tenant.id,
+                tenant_id=UUID(sem_certificado["tenant"]["id"]),
                 tipo_documento="cte",
                 ambiente="homologacao",
                 chave=CHAVE,
                 protocolo="135260000000001",
                 codigo_status="100",
                 xml_assinado=(
-                    '<CTe xmlns="http://www.portalfiscal.inf.br/cte"><emit>'
-                    "<CNPJ>11222333000181</CNPJ></emit></CTe>"
+                    f'<CTe xmlns="{NS_CTE}"><infCte><emit>'
+                    "<CNPJ>11222333000181</CNPJ></emit></infCte></CTe>"
                 ),
             )
         )
         await sessao_db.commit()
 
-        # O documento pertence ao primeiro tenant; a guarda de certificado vem antes da de posse, então
-        # qualquer tenant sem A1 recebe CERTIFICADO_AUSENTE - e isso é o que se verifica aqui.
-        resposta = await cliente.post(
-            f"/v1/transportes/cte/{CHAVE}/cancelar",
-            json={"justificativa": JUSTIFICATIVA},
-            headers=sem_certificado["cabecalho"],
-        )
-        assert resposta.status_code in (404, 422)
+        resposta = await cancelar(cliente, sem_certificado["cabecalho"])
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
+
+    async def test_dono_sem_certificado_ativo_e_422(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        from app.db.models.tenant import TenantCertificate
+        from sqlalchemy import update
+
+        _estado, enviados = capturar
+        await sessao_db.execute(update(TenantCertificate).values(ativo=False))
+        await sessao_db.commit()
+
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
+        assert enviados == []
 
     async def test_servico_recusa_cancelamento_sem_justificativa(self) -> None:
         """Guarda do serviço: chamada direta sem justificativa não chega ao banco."""
@@ -512,23 +752,111 @@ class TestGuardasDeAmbiente:
 
 
 class TestCartaCorrecao:
-    async def test_registra_correcao(
-        self, cliente, tenant_pronto, documento_cte, transporte_falso
+    async def test_registra_correcao_com_prova(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
     ) -> None:
-        transporte_falso["resposta"] = ret_evento("135")
+        estado, enviados = capturar
+        estado["resposta"] = ret_evento(tipo="110110")
 
-        resposta = await cliente.post(
-            f"/v1/transportes/cte/{CHAVE}/carta-correcao",
-            json={
-                "correcoes": [
-                    {"grupo": "ide", "campo": "natOp", "valor": "PRESTACAO DE SERVICO"},
-                ]
-            },
-            headers=tenant_pronto["cabecalho"],
-        )
+        resposta = await corrigir(cliente, tenant_pronto["cabecalho"])
 
         assert resposta.status_code == 200, resposta.text
-        assert resposta.json()["tipo_evento"] == "110110"
+        corpo = resposta.json()
+        assert (corpo["tipo_evento"], corpo["sequencia"], corpo["aceito"]) == ("110110", 1, True)
+        assert corpo["comprovado"] is True
+        evento = evento_enviado(enviados[0]["corpo"])
+        assert schema(SCHEMA_EVENTO).validate(evento)
+        detalhe = evento.find(f".//{{{NS_CTE}}}detEvento")
+        assert detalhe is not None
+        assert schema(SCHEMA_DO_DETALHE["evCCeCTe"]).validate(
+            etree.fromstring(etree.tostring(detalhe[0]))
+        )
+        assert (await _documento(sessao_db)).cancelado_em is None
+
+    async def test_igual_a_ultima_registrada_nao_retransmite(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        estado, enviados = capturar
+        estado["resposta"] = ret_evento(tipo="110110")
+        primeira = await corrigir(cliente, tenant_pronto["cabecalho"])
+        segunda = await corrigir(cliente, tenant_pronto["cabecalho"])
+
+        assert segunda.json() == {**primeira.json(), "duplicado": True}
+        assert len(enviados) == 1
+        assert len(await _eventos(sessao_db)) == 1
+
+    async def test_conteudo_novo_sai_na_sequencia_seguinte(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        estado, enviados = capturar
+        estado["resposta"] = ret_evento(tipo="110110")
+        await corrigir(cliente, tenant_pronto["cabecalho"])
+        estado["resposta"] = ret_evento(tipo="110110", sequencia=2)
+
+        segunda = await corrigir(
+            cliente, tenant_pronto["cabecalho"], {**CORRECAO, "valor": "OUTRO TEXTO"}
+        )
+
+        assert segunda.status_code == 200, segunda.text
+        assert segunda.json()["sequencia"] == 2
+        assert evento_enviado(enviados[1]["corpo"]).findtext(f".//{{{NS_CTE}}}nSeqEvento") == "2"
+
+    async def test_pendente_repetida_sai_na_mesma_sequencia(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = TimeoutError("sem resposta")
+        assert (await corrigir(cliente, tenant_pronto["cabecalho"])).status_code == 504
+
+        estado["resposta"] = ret_evento("631", tipo="110110", protocolo=None)
+        repetida = await corrigir(cliente, tenant_pronto["cabecalho"])
+
+        assert repetida.status_code == 200, repetida.text
+        assert (repetida.json()["sequencia"], repetida.json()["aceito"]) == (1, True)
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "631")]
+
+    async def test_631_sem_pendente_nossa_e_409_e_ocupa_a_sequencia(
+        self, cliente, tenant_pronto, documento_cte, capturar
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = ret_evento("631", tipo="110110", protocolo=None)
+
+        ocupada = await corrigir(cliente, tenant_pronto["cabecalho"])
+
+        assert ocupada.status_code == 409, ocupada.text
+        assert ocupada.json()["codigo"] == "EVENTO_SEQUENCIA_EM_USO"
+        estado["resposta"] = ret_evento(tipo="110110", sequencia=2)
+        seguinte = await corrigir(
+            cliente, tenant_pronto["cabecalho"], {**CORRECAO, "valor": "OUTRA"}
+        )
+        assert seguinte.json()["sequencia"] == 2
+
+    async def test_cte_cancelado_nao_recebe_cce(
+        self, cliente, tenant_pronto, documento_cte, capturar
+    ) -> None:
+        _estado, enviados = capturar
+        assert (await cancelar(cliente, tenant_pronto["cabecalho"])).json()["aceito"] is True
+
+        resposta = await corrigir(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+        assert "218" in resposta.json()["detail"]
+        assert len(enviados) == 1
+
+    async def test_fora_do_xsd_e_regra_leiaute_sem_gravar_nem_transmitir(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        """`nroItemAlterado` é de 01 a 99 no `evCCeCTe_v4.00.xsd` (MOC §6.4.1 O03)."""
+        _estado, enviados = capturar
+
+        resposta = await corrigir(cliente, tenant_pronto["cabecalho"], {**CORRECAO, "item": 100})
+
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["codigo"] == "REGRA_LEIAUTE"
+        assert "evento do CT-e 4.00" in resposta.json()["detalhes"][0]["regra"]
+        assert enviados == []
+        assert await _eventos(sessao_db) == []
 
     async def test_sem_correcoes_e_422(self, cliente, tenant_pronto, documento_cte) -> None:
         resposta = await cliente.post(

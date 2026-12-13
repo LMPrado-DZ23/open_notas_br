@@ -559,7 +559,7 @@ class MDFeIn(BaseModel):
     #: Omitidos, o motor reserva a próxima sequência e compõe a chave localmente.
     numero: int | None = Field(default=None, ge=1, le=999_999_999)
     serie: int = Field(ge=0, le=999)
-    chave: str | None = Field(default=None, min_length=44, max_length=44, pattern=r"^\d{44}$")
+    chave: str | None = Field(default=None, min_length=44, max_length=44, pattern=r"^[0-9]{44}$")
     emitente: EmitenteIn
     uf_inicio: str = Field(min_length=2, max_length=2)
     uf_fim: str = Field(min_length=2, max_length=2)

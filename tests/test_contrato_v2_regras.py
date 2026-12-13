@@ -721,3 +721,14 @@ def test_nfce_com_item_sem_icms_mas_com_ibs_cbs():
     corpo["itens"][0]["IBSCBS"] = {"CST": "410", "cClassTrib": "410001"}
     corpo["total"].update(vBC_cents=0, vICMS_cents=0, IBSCBSTot={"vBCIBSCBS_cents": 0})
     _aceita(corpo, "65")
+
+
+@pytest.mark.parametrize("campo", ["refNFe", "refNFeSig", "refCTe"])
+def test_chave_referenciada_so_aceita_digito_ascii(campo: str) -> None:
+    """O padrão é `[0-9]{44}`: `\\d` do pydantic aceitava dígito de outro alfabeto (ex.: U+0661)."""
+    from app.contrato_v2.grupos import NfRefIn
+    from pydantic import ValidationError
+
+    NfRefIn(**{campo: "5" * 44})
+    with pytest.raises(ValidationError):
+        NfRefIn(**{campo: "5" * 43 + chr(0x0661)})

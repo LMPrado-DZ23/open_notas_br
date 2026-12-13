@@ -1,7 +1,7 @@
 """multiconsumidor: consumidor acima do tenant, credenciais, empresas, estabelecimentos, vínculos e uso
 
 Revision ID: 0043
-Revises: 0041
+Revises: 0042
 Create Date: 2026-12-13
 
 Fase **expand** do expand-contract do multiconsumidor (ADR 0015). Nada que existe muda de significado:
@@ -35,7 +35,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0043"
-down_revision: str | None = "0041"
+down_revision: str | None = "0042"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -62,7 +62,7 @@ from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
-from app.nfe.transporte import TransporteSOAP
+from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
 
 logger = logging.getLogger(__name__)
 
@@ -77,12 +77,13 @@ PERFIL_CTE_OS = _Perfil(
     erros_de_leiaute=(ErroCTeOS,),
     regra_leiaute=REGRA_XSD,
     erros_de_geracao=(ValueError,),
+    recusas_definitivas=(ErroSefazDefinitivo,),
 )
 
 
 class CTeOSTransmissaoIn(CTeOSIn):
     numero: int = Field(ge=1, le=999_999_999)
-    chave: str = Field(pattern=r"^\d{44}$")
+    chave: str = Field(pattern=r"^[0-9]{44}$")
     ambiente: str = Field(
         default="homologacao",
         pattern="^(homologacao|producao)$",
@@ -180,7 +181,7 @@ async def emitir_cteos(
 
 #: Chave de acesso do CT-e OS no caminho (44 dígitos, como na emissão).
 ChaveCTeOS = Annotated[
-    str, Path(pattern=r"^\d{44}$", description="chave de acesso do CT-e OS (44 dígitos)")
+    str, Path(pattern=r"^[0-9]{44}$", description="chave de acesso do CT-e OS (44 dígitos)")
 ]
 
 

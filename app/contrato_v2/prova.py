@@ -33,7 +33,7 @@ CAMPOS_PROVA = ("cStat", "xMotivo", "nProt", "chave", "tpAmb", "dhRecbto", "digV
 
 def chave_valida(chave: str | None, modelo: str) -> bool:
     """44 dígitos, DV módulo 11 conferido e o modelo nas posições 21-22."""
-    if not chave or not re.fullmatch(r"\d{44}", chave):
+    if not chave or not re.fullmatch(r"[0-9]{44}", chave):
         return False
     return chave[20:22] == modelo and digito_verificador(chave[:43]) == chave[43]
 

@@ -27,15 +27,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.distribuicao_dfe import DistribuicaoDfeControle, DistribuicaoDfeDocumento
 from app.db.models.documento_recebido import DocumentoRecebido
-from app.recebidos import leitura_mdfe, leitura_nfe
+from app.recebidos import leitura_cte, leitura_mdfe, leitura_nfe
 from app.recebidos.conteudo import EventoRecebido, NotaRecebida
 
 MODELO_NFE = "nfe"
 MODELO_MDFE = "mdfe"
+MODELO_CTE = "cte"
 #: Leitor do conteúdo distribuído, por modelo: relê os eventos gravados para o detalhe.
 LEITORES: dict[str, Callable[[bytes], NotaRecebida | EventoRecebido]] = {
     MODELO_NFE: leitura_nfe.ler,
     MODELO_MDFE: leitura_mdfe.ler,
+    MODELO_CTE: leitura_cte.ler,
 }
 DIRECAO_RECEBIDO = "recebido"
 #: Filtro de manifestação que pede as linhas ainda sem manifestação.
@@ -301,6 +303,7 @@ async def controles(
 __all__ = [
     "DIRECAO_RECEBIDO",
     "LEITORES",
+    "MODELO_CTE",
     "MODELO_MDFE",
     "MODELO_NFE",
     "SEM_MANIFESTACAO",

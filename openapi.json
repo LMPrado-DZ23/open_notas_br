@@ -9421,8 +9421,11 @@
             "required": true,
             "schema": {
               "type": "string",
+              "pattern": "^[0-9]{44}$",
+              "description": "chave de acesso do CT-e (44 dígitos)",
               "title": "Chave"
-            }
+            },
+            "description": "chave de acesso do CT-e (44 dígitos)"
           },
           {
             "name": "X-API-Key",
@@ -9491,8 +9494,11 @@
             "required": true,
             "schema": {
               "type": "string",
+              "pattern": "^[0-9]{44}$",
+              "description": "chave de acesso do CT-e (44 dígitos)",
               "title": "Chave"
-            }
+            },
+            "description": "chave de acesso do CT-e (44 dígitos)"
           },
           {
             "name": "X-API-Key",
@@ -10086,7 +10092,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{44}$",
+              "pattern": "^[0-9]{44}$",
               "description": "chave de acesso do CT-e OS (44 dígitos)",
               "title": "Chave"
             },
@@ -10159,7 +10165,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{44}$",
+              "pattern": "^[0-9]{44}$",
               "description": "chave de acesso do CT-e OS (44 dígitos)",
               "title": "Chave"
             },
@@ -10232,7 +10238,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{44}$",
+              "pattern": "^[0-9]{44}$",
               "description": "chave de acesso do CT-e OS (44 dígitos)",
               "title": "Chave"
             },
@@ -10295,7 +10301,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{44}$",
+              "pattern": "^[0-9]{44}$",
               "description": "chave de acesso do CT-e OS (44 dígitos)",
               "title": "Chave"
             },
@@ -10483,7 +10489,7 @@
               "type": "string",
               "minLength": 44,
               "maxLength": 44,
-              "pattern": "^\\d{44}$",
+              "pattern": "^[0-9]{44}$",
               "title": "Chave"
             }
           },
@@ -12677,7 +12683,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "XML completo (nfeProc, mdfeProc) recebido, com ETag e X-Sha256; só resumo é 409",
+        "summary": "XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409",
         "operationId": "xml_recebido_v2_recebidos__chave__xml_get",
         "parameters": [
           {
@@ -12799,7 +12805,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "DANFE ou DAMDFE do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco)",
+        "summary": "DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco)",
         "operationId": "pdf_recebido_v2_recebidos__chave__pdf_get",
         "parameters": [
           {
@@ -13846,7 +13852,7 @@
                 "type": "string",
                 "maxLength": 44,
                 "minLength": 44,
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -14066,7 +14072,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -14376,7 +14382,7 @@
           },
           "chave": {
             "type": "string",
-            "pattern": "^\\d{44}$",
+            "pattern": "^[0-9]{44}$",
             "title": "Chave"
           },
           "tipo_servico": {
@@ -14692,7 +14698,7 @@
             "type": "string",
             "maxLength": 44,
             "minLength": 44,
-            "pattern": "^\\d{44}$",
+            "pattern": "^[0-9]{44}$",
             "title": "Chave"
           },
           "emitente": {
@@ -17953,7 +17959,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -24220,7 +24226,7 @@
                 "type": "string",
                 "maxLength": 44,
                 "minLength": 44,
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -24432,7 +24438,7 @@
             "type": "string",
             "maxLength": 44,
             "minLength": 44,
-            "pattern": "^\\d{44}$",
+            "pattern": "^[0-9]{44}$",
             "title": "Chave"
           },
           "emitente": {
@@ -25199,7 +25205,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -25211,7 +25217,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -25243,7 +25249,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -27688,7 +27694,7 @@
               "completo"
             ],
             "title": "Tipo",
-            "description": "resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc)"
+            "description": "resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc, cteProc, cteOSProc)"
           },
           "situacao": {
             "type": "string",
@@ -27724,7 +27730,7 @@
               }
             ],
             "title": "Valor Cents",
-            "description": "valor total em centavos: vNF da NF-e, vCarga (valor da carga) do MDF-e"
+            "description": "valor total em centavos: vNF da NF-e, vCarga (valor da carga) do MDF-e, vTPrest (valor total da prestação) do CT-e e do CT-e OS"
           },
           "protocolo": {
             "anyOf": [
@@ -27765,7 +27771,7 @@
               }
             ],
             "title": "Manifestacao",
-            "description": "só NF-e; o MDF-e não tem manifestação"
+            "description": "só NF-e; o MDF-e e o CT-e não têm manifestação do destinatário"
           },
           "manifestacao_em": {
             "anyOf": [
@@ -27857,7 +27863,7 @@
               "completo"
             ],
             "title": "Tipo",
-            "description": "resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc)"
+            "description": "resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc, cteProc, cteOSProc)"
           },
           "situacao": {
             "type": "string",
@@ -27893,7 +27899,7 @@
               }
             ],
             "title": "Valor Cents",
-            "description": "valor total em centavos: vNF da NF-e, vCarga (valor da carga) do MDF-e"
+            "description": "valor total em centavos: vNF da NF-e, vCarga (valor da carga) do MDF-e, vTPrest (valor total da prestação) do CT-e e do CT-e OS"
           },
           "protocolo": {
             "anyOf": [
@@ -27934,7 +27940,7 @@
               }
             ],
             "title": "Manifestacao",
-            "description": "só NF-e; o MDF-e não tem manifestação"
+            "description": "só NF-e; o MDF-e e o CT-e não têm manifestação do destinatário"
           },
           "manifestacao_em": {
             "anyOf": [
@@ -29145,6 +29151,47 @@
             ],
             "title": "Nsu",
             "description": "consNSU de uma lacuna; omitido, distNSU a partir do controle"
+          },
+          "uf_autor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AC",
+                  "AL",
+                  "AM",
+                  "AP",
+                  "BA",
+                  "CE",
+                  "DF",
+                  "ES",
+                  "GO",
+                  "MA",
+                  "MG",
+                  "MS",
+                  "MT",
+                  "PA",
+                  "PB",
+                  "PE",
+                  "PI",
+                  "PR",
+                  "RJ",
+                  "RN",
+                  "RO",
+                  "RR",
+                  "RS",
+                  "SC",
+                  "SE",
+                  "SP",
+                  "TO"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uf Autor",
+            "description": "sigla da UF do interessado (cUFAutor do distDFeInt do CT-e): obrigatória com modelo=cte e recusada nos outros modelos"
           }
         },
         "additionalProperties": false,
@@ -32183,11 +32230,18 @@
           "aceito": {
             "type": "boolean",
             "title": "Aceito",
-            "description": "true para 135 (registrado) e 573 (duplicado)"
+            "description": "true para 135, 134 e 136 (registrado) e para 631 (duplicidade) quando ele responde ao pedido: cancelamento, que é único, ou repetição de tentativa pendente de mesmo conteúdo"
           },
           "duplicado": {
             "type": "boolean",
             "title": "Duplicado",
+            "description": "true quando o evento já existia: 631 do autorizador ou evento igual já aceito aqui",
+            "default": false
+          },
+          "comprovado": {
+            "type": "boolean",
+            "title": "Comprovado",
+            "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
             "default": false
           }
         },

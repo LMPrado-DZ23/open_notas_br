@@ -693,3 +693,21 @@ class TestRotas:
         )
         assert gravado is not None and gravado.protocolo
         assert b"<seg>" in gravado.xml_autorizado.encode()
+
+
+class TestChaveSoComDigitoAscii:
+    """O padrão da chave é `[0-9]{44}`: `\\d` do pydantic aceitava dígito de outro alfabeto (ex.: U+0661)."""
+
+    @pytest.mark.parametrize("rota", [ROTA_GERAR, ROTA_EMITIR])
+    async def test_digito_de_outro_alfabeto_e_422_sem_gravar(
+        self, cliente, tenant_pronto, sessao_db, rota: str
+    ) -> None:
+        chave = pedido()["chave"]
+        resposta = await cliente.post(
+            rota,
+            json=pedido(chave=chave[:-1] + chr(0x0661)),
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 422, resposta.text
+        assert [erro["loc"] for erro in resposta.json()["detail"]] == [["body", "chave"]]
+        assert await _documentos(sessao_db) == 0

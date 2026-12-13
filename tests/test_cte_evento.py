@@ -343,12 +343,26 @@ class TestRetorno:
         assert resultado.protocolo == "135260000000002"
         assert resultado.sequencia == "1"
 
-    def test_573_e_duplicado_e_conta_como_sucesso(self) -> None:
-        """Duplicidade não é falha: o evento já está registrado, e reenviar não muda nada."""
-        resultado = interpretar_retorno(self.retorno(cstat="573"))
+    def test_631_e_duplicado(self) -> None:
+        """Duplicidade no CT-e é 631 (MOC CT-e 4.00 §5, regra N16): já existe evento naquela sequência."""
+        resultado = interpretar_retorno(self.retorno(cstat="631"))
         assert resultado.duplicado is True
         assert resultado.aceito is True
         assert resultado.registrado is False
+
+    @pytest.mark.parametrize("cstat", ["134", "136"])
+    def test_134_e_136_sao_registro(self, cstat: str) -> None:
+        """MOC CT-e 4.00 §5: nProt e dhRegEvento vêm "no caso de homologação do evento cStat=135, 134 ou 136"."""
+        assert interpretar_retorno(self.retorno(cstat=cstat)).registrado is True
+
+    def test_573_nao_e_duplicidade_no_cte(self) -> None:
+        """573 é a duplicidade da NF-e; o MOC do CT-e não o tem, então é recusa."""
+        resultado = interpretar_retorno(self.retorno(cstat="573"))
+        assert (resultado.duplicado, resultado.registrado, resultado.aceito) == (
+            False,
+            False,
+            False,
+        )
 
     def test_recusa_nao_e_aceita(self) -> None:
         resultado = interpretar_retorno(self.retorno(cstat="574"))

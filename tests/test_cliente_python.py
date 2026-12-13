@@ -623,8 +623,14 @@ class TestNfceETransportes:
         cliente = _cliente(transporte)
         cliente.cancelar_cte(self.CHAVE, "motivo com tamanho suficiente")
         assert transporte.ultima["url"].endswith(f"/v1/transportes/cte/{self.CHAVE}/cancelar")
-        cliente.carta_correcao_cte(self.CHAVE, "correcao com tamanho suficiente")
+        correcao = {"grupo": "compl", "campo": "xObs", "valor": "CORRECAO COM TAMANHO SUFICIENTE"}
+        cliente.carta_correcao_cte(self.CHAVE, [correcao])
         assert transporte.ultima["url"].endswith(f"/v1/transportes/cte/{self.CHAVE}/carta-correcao")
+        # A API espera objetos `CorrecaoIn`, não strings: o corpo sai como a rota valida.
+        assert json.loads(transporte.ultima["corpo"]) == {
+            "correcoes": [correcao],
+            "ambiente": "homologacao",
+        }
 
     def test_eventos_do_mdfe(self) -> None:
         transporte = TransporteFalso(corpo={"aceito": True})

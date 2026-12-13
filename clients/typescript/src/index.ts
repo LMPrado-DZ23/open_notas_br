@@ -303,8 +303,15 @@ export type CodigoErro =
 
 /** Ambiente do contrato v2 para documentos recebidos (não há simulação de distribuição). */
 export type AmbienteRecebido = "homologacao" | "producao";
-/** Modelos com motor de distribuição em `/v2/recebidos` (outro modelo é 501 `MODELO_SEM_MOTOR`). */
-export type ModeloRecebido = "nfe" | "mdfe";
+/**
+ * Modelos com motor de distribuição em `/v2/recebidos` (outro modelo é 501 `MODELO_SEM_MOTOR`). O CT-e OS (modelo
+ * 67) que vier na distribuição do CT-e entra como `cte`.
+ */
+export type ModeloRecebido = "nfe" | "mdfe" | "cte";
+/** Sigla da UF (tabela do IBGE): `cUFAutor` do pedido de distribuição do CT-e. */
+export type UfAutor =
+  | "AC" | "AL" | "AM" | "AP" | "BA" | "CE" | "DF" | "ES" | "GO" | "MA" | "MG" | "MS" | "MT" | "PA"
+  | "PB" | "PE" | "PI" | "PR" | "RJ" | "RN" | "RO" | "RR" | "RS" | "SC" | "SE" | "SP" | "TO";
 export type ManifestacaoRecebido = "ciencia" | "confirmacao" | "desconhecimento" | "nao_realizada";
 
 /** `RecebidoOut` — um documento recebido, um por chave (`GET /v2/recebidos`). */
@@ -316,16 +323,16 @@ export interface Recebido {
   nsu: string;
   ambiente: AmbienteRecebido;
   interessado: string;
-  /** `resumo` só existe na NF-e antes da ciência; o MDF-e chega sempre `completo`. */
+  /** `resumo` só existe na NF-e antes da ciência; o MDF-e e o CT-e chegam sempre `completo`. */
   tipo: "resumo" | "completo";
   situacao: "autorizada" | "denegada" | "cancelada";
   emitente: { documento: string | null; nome: string | null };
   emissao: string | null;
-  /** `vNF` na NF-e; `vCarga` (valor da carga) no MDF-e. */
+  /** `vNF` na NF-e; `vCarga` (valor da carga) no MDF-e; `vTPrest` (valor da prestação) no CT-e e no CT-e OS. */
   valor_cents: number | null;
   protocolo: string | null;
   autorizado_em: string | null;
-  /** Só NF-e: o MDF-e não tem manifestação do destinatário. */
+  /** Só NF-e: o MDF-e e o CT-e não têm manifestação do destinatário. */
   manifestacao: ManifestacaoRecebido | null;
   manifestacao_em: string | null;
   /** XML e PDF só existem com `true` (na NF-e, depois da ciência e da sincronização seguinte). */
@@ -672,8 +679,8 @@ export interface EventoTransporte {
   aceito: boolean;
   duplicado?: boolean;
   /**
-   * MDF-e e CT-e OS: há protocolo e `procEventoMDFe`/`procEventoCTe` gravados. Aceite por 631 vem com
-   * `false`.
+   * MDF-e, CT-e e CT-e OS: há protocolo e `procEventoMDFe`/`procEventoCTe` gravados. Aceite por 631 vem
+   * com `false`.
    */
   comprovado?: boolean;
 }
@@ -1299,10 +1306,13 @@ export class ClienteNotas {
     );
   }
 
-  /** `POST /v1/transportes/cte/{chave}/carta-correcao` — correções do CT-e. */
+  /**
+   * `POST /v1/transportes/cte/{chave}/carta-correcao` — evento 110110 (carta de correção do CT-e).
+   * Cada correção é um objeto `CorrecaoIn` (`grupo`, `campo`, `valor`, `item?`), como no CT-e OS.
+   */
   cartaCorrecaoCte(
     chave: string,
-    correcoes: string[],
+    correcoes: CorrecaoTransporte[],
     ambiente: "homologacao" | "producao" = "homologacao",
   ): Promise<EventoTransporte> {
     return this.pedir<EventoTransporte>(
@@ -1802,9 +1812,11 @@ export class ClienteNotas {
   }
 
   /**
-   * `POST /v2/recebidos/sincronizar` — um lote da distribuição DF-e (NF-e ou MDF-e): `distNSU` a partir do
+   * `POST /v2/recebidos/sincronizar` — um lote da distribuição DF-e (NF-e, MDF-e ou CT-e): `distNSU` a partir do
    * controle, ou `nsu` (consNSU) de uma lacuna. Na espera de uma hora gravada (NT 2014.002 e NT MDF-e 2015.002,
-   * §3.5) vem 429 `DISTRIBUICAO_EM_ESPERA` com `proxima_consulta_em`, sem consultar o Ambiente Nacional.
+   * §3.5; NT CT-e 2015.002, §2.5) vem 429 `DISTRIBUICAO_EM_ESPERA` com `proxima_consulta_em`, sem consultar o
+   * Ambiente Nacional. Com `modelo: "cte"`, `uf_autor` é obrigatória (o pedido do CT-e exige `cUFAutor`); nos
+   * outros modelos ela é recusada (422 `PEDIDO_INVALIDO`).
    */
   sincronizarRecebidos(
     pedido: {
@@ -1812,6 +1824,7 @@ export class ClienteNotas {
       ambiente?: AmbienteRecebido;
       interessado?: string;
       nsu?: string;
+      uf_autor?: UfAutor;
     } = {},
   ): Promise<SincronizacaoRecebidos> {
     return this.pedir<SincronizacaoRecebidos>("/v2/recebidos/sincronizar", {
@@ -1875,14 +1888,20 @@ export class ClienteNotas {
     return this.pedir<RecebidoDetalhe>(`/v2/recebidos/${encodeURIComponent(chave)}${sufixo}`);
   }
 
-  /** `GET /v2/recebidos/{chave}/xml` — `nfeProc`/`mdfeProc` recebido; só resumo é 409 `RECEBIDO_SEM_XML_COMPLETO`. */
+  /**
+   * `GET /v2/recebidos/{chave}/xml` — `nfeProc`/`mdfeProc`/`cteProc`/`cteOSProc` recebido; só resumo é 409
+   * `RECEBIDO_SEM_XML_COMPLETO`.
+   */
   async xmlRecebido(chave: string, escopo: EscopoRecebido = {}): Promise<string> {
     const caminho = `/v2/recebidos/${encodeURIComponent(chave)}/xml${this.escopoRecebido(escopo)}`;
     const resposta = await this.obterBruto(caminho);
     return resposta.text();
   }
 
-  /** `GET /v2/recebidos/{chave}/pdf` — DANFE ou DAMDFE do recebido completo; só resumo é 409, nunca PDF em branco. */
+  /**
+   * `GET /v2/recebidos/{chave}/pdf` — DANFE, DAMDFE, DACTE ou DACTE OS (pelo modelo da chave) do recebido completo;
+   * só resumo é 409, nunca PDF em branco.
+   */
   async pdfRecebido(
     chave: string,
     opcoes: EscopoRecebido & { formato?: "a4" | "simplificado" } = {},
