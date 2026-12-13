@@ -73,6 +73,8 @@ class Dependencia(StrEnum):
     CONTRATO_MUNICIPAL = "CONTRATO_MUNICIPAL"
     CREDENCIAL_MUNICIPAL = "CREDENCIAL_MUNICIPAL"
     CONTRATO_EXTERNO = "CONTRATO_EXTERNO"
+    #: Contrato do Integra Contador na Loja Serpro, consumer key/secret e e-CNPJ do contratante (atos do dono).
+    CONTRATO_SERPRO = "CONTRATO_SERPRO"
     FONTE_OFICIAL_INDISPONIVEL = "FONTE_OFICIAL_INDISPONIVEL"
     AUTORIZACAO_DO_DONO = "AUTORIZACAO_DO_DONO"
     OUTRA_DEPENDENCIA = "OUTRA_DEPENDENCIA"
@@ -152,6 +154,18 @@ DOMINIOS_UNIVERSAIS: tuple[str, ...] = (
     "Motor tributário universal",
     "Multiconsumidor",
     "Capacidades de backend (V7 §10)",
+    "Integra Contador",
+)
+
+#: Domínio da Emenda 02 §2. As capacidades ficam fora de `CAPACIDADES_UNIVERSAIS`, que é indexada por posição.
+DOMINIO_INTEGRA_CONTADOR = "Integra Contador"
+#: Tipos de caminho do catálogo oficial: Consultar = leitura; Emitir = geração de guia ou documento (DAS, DARF,
+#: relatório, certificado, comprovante); Declarar = transmissão (ato oficial perante a Receita).
+CAPACIDADES_INTEGRA_CONTADOR: tuple[str, ...] = (
+    "leitura",
+    "geração de guia",
+    "transmissão",
+    "conector comum",
 )
 
 
@@ -1594,6 +1608,19 @@ _MEI_NAO_APLICAVEL = {
 }
 
 
+#: Reavaliação de 2026-12-13 (Emenda 02): só o texto muda; o motor tributário não ganhou código.
+_NOTA_SIMPLES_CBS_IBS = (
+    "reavaliada em 2026-12-13 com a regra do PGDAS de 2027: a Receita informa que o PGDAS-D passa a determinar as "
+    "alíquotas efetivas de IBS e CBS do Simples Nacional a partir dos PA 11/2026 e 12/2026, com regime de competência "
+    "único em 2027 e folha de salários dos últimos 12 meses (F-PGDASD-REFORMA-FAZENDA-20261113 e "
+    "F-PGDASD-REFORMA-SIMPLES-20261113). A prévia local (POST /v1/tributario/simples/previa) não calcula IBS nem CBS e "
+    "continua sem código. Pela API do Integra Contador o contrato publicado do PGDAS-D (changelog de 2026-11-03) só "
+    "acrescenta folhasSalario e o domínio de tributos não tem IBS nem CBS: a apuração assistida desses dois tributos "
+    "não tem contrato de API oficial (FONTE_OFICIAL_INDISPONIVEL para a leitura pela API; `nao_encontrado` do "
+    "manifesto, EMENDA-02). Classificação por operação e vigência segue no E11"
+)
+
+
 def _celula_tributaria(regime: str, tributo: str) -> Celula:
     escopo = Escopo(regime=regime, tributo=tributo)
     capacidade = CAPACIDADES_UNIVERSAIS[10]
@@ -1624,6 +1651,14 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
                 f"123/2006 ({_SIMPLES_DAS[tributo]}, art. 18); fora do DAS (art. 13, §1º: ST, DIFAL) e "
                 "segregação de ST/monofásico/fator R recusados com SIMPLES_NAO_SUPORTADO"
             ),
+            escopo=escopo,
+        )
+    if regime == "Simples Nacional" and tributo in ("CBS", "IBS"):
+        return _c(
+            documento,
+            capacidade,
+            Implementacao.NOT_STARTED,
+            nota=_NOTA_SIMPLES_CBS_IBS,
             escopo=escopo,
         )
     if regime == "MEI" and tributo in _MEI_NAO_APLICAVEL:
@@ -1890,6 +1925,374 @@ def _celulas_universais() -> tuple[Celula, ...]:
 
 CELULAS_UNIVERSAIS = _celulas_universais()
 
+# -- Integra Contador (Emenda 02 §2) -----------------------------------------------------------------------
+
+_DIR_INTEGRA = "sources/oficiais/integra-contador-2026-12-13/"
+#: Fonte citada em todas as células do domínio: o catálogo oficial baixado (existência conferida em `validar()`).
+_FONTE_INTEGRA = _DIR_INTEGRA + "doc-catalogo-de-servicos.html"
+_PRECO_POR_CAPACIDADE = {
+    "leitura": "Consulta",
+    "geração de guia": "Emissão",
+    "transmissão": "Declaração",
+}
+_NOTA_INTEGRA_BASE = (
+    "nenhuma chamada foi feita: a especificação foi lida das páginas oficiais baixadas (F-IC-DOC-PAGINAS-20261213) "
+    "e nada roda sem contrato, credencial e e-CNPJ do dono (D30 e D32 a D37)"
+)
+
+
+@dataclass(frozen=True)
+class _ServicoIntegra:
+    """Um sistema (`idSistema`) do catálogo do Integra Contador e os `idServico` por tipo de caminho."""
+
+    secao: str
+    solucao: str
+    sistema: str
+    procuracao: str
+    leitura: tuple[str, ...] = ()
+    guia: tuple[str, ...] = ()
+    transmissao: tuple[str, ...] = ()
+    #: `False` = o catálogo lista os serviços, mas não há página de especificação publicada.
+    publicado: bool = True
+    obs: str = ""
+
+
+_SERVICOS_INTEGRA: tuple[_ServicoIntegra, ...] = (
+    _ServicoIntegra(
+        "2.1",
+        "Integra-SN",
+        "PGDASD",
+        "00146 (PGDAS-D a partir de 01/2018)",
+        leitura=("CONSDECLARACAO13", "CONSULTIMADECREC14", "CONSDECREC15", "CONSEXTRATO16"),
+        guia=("GERARDAS12", "GERARDASCOBRANCA17", "GERARDASPROCESSO18", "GERARDASAVULSO19"),
+        transmissao=("TRANSDECLARACAO11",),
+        obs=(
+            "a saída de TRANSDECLARACAO11 traz valoresDevidos por código de tributo, base da conferência com a "
+            "prévia; o domínio de tributos tem IRPJ, CSLL, COFINS, PIS, INSS/CPP, ICMS, IPI e ISS, sem IBS nem CBS; "
+            "folhasSalario obrigatório para PA posterior a 10/2026 (changelog de 2026-11-03); os DAS 17, 18 e 19 "
+            "não constam da lista de funcionalidades por faixa da Loja"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.1",
+        "Integra-SN",
+        "DEFIS",
+        "00146 (PGDAS-D a partir de 01/2018)",
+        leitura=("CONSDECLARACAO142", "CONSULTIMADECREC143", "CONSDECREC144"),
+        transmissao=("TRANSDECLARACAO141",),
+    ),
+    _ServicoIntegra(
+        "2.1",
+        "Integra-SN",
+        "REGIMEAPURACAO",
+        "00060 (Opção pelo Regime de Apuração de Receitas)",
+        leitura=("CONSULTARANOSCALENDARIOS102", "CONSULTAROPCAOREGIME103", "CONSULTARRESOLUCAO104"),
+        transmissao=("EFETUAROPCAOREGIME101",),
+        obs=(
+            "a Receita informa que a partir de 2027 só há regime de competência (F-PGDASD-REFORMA-FAZENDA-20261113): "
+            "o serviço de opção pelo regime de caixa pode perder o uso, sem aviso na documentação"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.2",
+        "Integra-MEI",
+        "PGMEI",
+        "n/a",
+        leitura=("DIVIDAATIVA24",),
+        guia=("GERARDASPDF21", "GERARDASCODBARRA22", "ATUBENEFICIO23"),
+        obs="ATUBENEFICIO23 (atualizar benefício) é do tipo Emitir no catálogo",
+    ),
+    _ServicoIntegra(
+        "2.2",
+        "Integra-MEI",
+        "CCMEI",
+        "n/a",
+        leitura=("DADOSCCMEI122", "CCMEISITCADASTRAL123"),
+        guia=("EMITIRCCMEI121",),
+    ),
+    _ServicoIntegra(
+        "2.2",
+        "Integra-MEI",
+        "DASNSIMEI",
+        "n/a para a transmissão; 00229 (Consulta Declaração do MEI) para consulta e DAS de excesso",
+        leitura=("CONSULTIMADECREC152",),
+        guia=("GERARDASEXCESSO153",),
+        transmissao=("TRANSDECLARACAO151",),
+    ),
+    _ServicoIntegra(
+        "2.3",
+        "Integra-Procurações",
+        "PROCURACOES",
+        "n/a",
+        leitura=("OBTERPROCURACAO41",),
+        obs=(
+            "devolve, para um par outorgante e outorgado, a data de expiração e a lista de sistemas (nomes do "
+            "e-CAC) de cada procuração; o vínculo com o serviço do Integra é a tabela Serviços x Procuração "
+            "(F-IC-SERVICOS-X-PROCURACOES). Fecha a D30 só depois de haver contrato"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.4",
+        "Integra-SITFIS",
+        "SITFIS",
+        "00002 (Situação Fiscal do Contribuinte)",
+        guia=("RELATORIOSITFIS92",),
+        obs=(
+            "SOLICITARPROTOCOLO91 é do tipo Apoiar (não bilhetado pela regra dos códigos de retorno, mas a Loja o "
+            "lista em Emissão: confirmar com o Serpro); o relatório é assíncrono (202 com tempoEspera)"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.4",
+        "Integra-Sicalc",
+        "SICALC",
+        "n/a",
+        guia=("CONSOLIDARGERARDARF51", "GERARDARFCODBARRA53"),
+        obs="CONSULTAAPOIORECEITAS52 é do tipo Apoiar (consulta de receitas)",
+    ),
+    _ServicoIntegra(
+        "2.4",
+        "Integra-Sicalc",
+        "SICALC",
+        "n/a",
+        leitura=("CONSOLIDAR54",),
+        publicado=False,
+        obs=(
+            "consta do catálogo desde 15/10/2026 e da lista de funcionalidades da Loja (consolidação do débito sem "
+            "emitir o DARF), mas sem página de especificação"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.4",
+        "Integra-Pagamento",
+        "PAGTOWEB",
+        "00004 (Pagamentos - Comprovante de Arrecadação)",
+        leitura=("PAGAMENTOS71", "CONTACONSDOCARRPG73"),
+        guia=("COMPARRECADACAO72",),
+    ),
+    _ServicoIntegra(
+        "2.5",
+        "Integra-CaixaPostal",
+        "CAIXAPOSTAL",
+        "00006 (Caixa Postal - Mensagens)",
+        leitura=(
+            "MSGCONTRIBUINTE61",
+            "MSGDETALHAMENTO62",
+            "QTQMSG64",
+            "ANEXOSMSG65",
+            "URLANEXOMSG66",
+        ),
+        obs=(
+            "INNOVAMSG63 (indicador de novas mensagens) é do tipo Monitorar, não bilhetado: é o gatilho para o "
+            "webhook do motor por consulta periódica, porque a plataforma não empurra aviso; 64, 65 e 66 têm "
+            "página de especificação mas não constam do catálogo nem da tabela de procurações"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.5",
+        "Integra-CaixaPostal",
+        "DTE",
+        "00050 (Termo de Opção pelo Domicílio Tributário Eletrônico)",
+        leitura=("CONSULTASITUACAODTE111",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-DCTFWeb",
+        "DCTFWEB",
+        "00103 (Acessar o sistema DCTFWeb)",
+        leitura=("CONSRECIBO32", "CONSDECCOMPLETA33", "CONSXMLDECLARACAO38"),
+        guia=("GERARGUIA31", "GERARGUIAANDAMENTO313"),
+        transmissao=("TRANSDECLARACAO310",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-DCTFWeb",
+        "DCTFWEB",
+        "00103 (Acessar o sistema DCTFWeb)",
+        leitura=("CONSRELCREDITO34", "CONSRELDEBITO35", "CONSNOTIFMAED37"),
+        guia=(
+            "GERARGUIAMAED36",
+            "APLVINCULACAO39",
+            "GERARGUIACOMABATIMENTO311",
+            "EDITARVALORSUSPENSO312",
+        ),
+        publicado=False,
+        obs="listados no catálogo sem data de implantação e sem página de especificação",
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-DCTFWeb",
+        "MIT",
+        "não consta da tabela Serviços x Procuração",
+        leitura=("CONSAPURACAO316", "LISTAAPURACOES317"),
+        transmissao=("ENCAPURACAO314",),
+        obs="SITUACAOENC315 (situação do encerramento) é do tipo Apoiar, gratuito segundo a página do serviço",
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "PARCSN",
+        "00076 e 00188",
+        leitura=("PEDIDOSPARC163", "OBTERPARC164", "DETPAGTOPARC165", "PARCELASPARAGERAR162"),
+        guia=("GERARDAS161",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "PARCSN-ESP",
+        "00125 (Parcelamento Especial Simples Nacional)",
+        leitura=("PEDIDOSPARC173", "OBTERPARC174", "DETPAGTOPARC175", "PARCELASPARAGERAR172"),
+        guia=("GERARDAS171",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "PERTSN",
+        "00149 (PERT-SN)",
+        leitura=("PEDIDOSPARC183", "OBTERPARC184", "DETPAGTOPARC185", "PARCELASPARAGERAR182"),
+        guia=("GERARDAS181",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "RELPSN",
+        "00210 (RELP, LC 193/2022)",
+        leitura=("PEDIDOSPARC193", "OBTERPARC194", "DETPAGTOPARC195", "PARCELASPARAGERAR192"),
+        guia=("GERARDAS191",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "PARCMEI",
+        "00134 (Parcelamento MEI)",
+        leitura=("PEDIDOSPARC203", "OBTERPARC204", "DETPAGTOPARC205", "PARCELASPARAGERAR202"),
+        guia=("GERARDAS201",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "PARCMEI-ESP",
+        "00133 (Parcelamento Especial MEI)",
+        leitura=("PEDIDOSPARC213", "OBTERPARC214", "DETPAGTOPARC215", "PARCELASPARAGERAR212"),
+        guia=("GERARDAS211",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "PERTMEI",
+        "00152 (PERT-MEI)",
+        leitura=("PEDIDOSPARC223", "OBTERPARC224", "DETPAGTOPARC225", "PARCELASPARAGERAR222"),
+        guia=("GERARDAS221",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "RELPMEI",
+        "00209 (RELP MEI, LC 193/2022)",
+        leitura=("PEDIDOSPARC233", "OBTERPARC234", "DETPAGTOPARC235", "PARCELASPARAGERAR232"),
+        guia=("GERARDAS231",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "PARC-PAEX e PARC-SIPADE",
+        "n/a",
+        leitura=(
+            "OBTEREXTRATOPDF171",
+            "OBTEREXTRATOJSON172",
+            "OBTEREXTRATOPDF181",
+            "OBTEREXTRATOJSON182",
+        ),
+        guia=("EMITIRDOCARRECADACAO173", "EMITIRDOCARRECADACAO183"),
+        publicado=False,
+        obs="listados no catálogo sem data de implantação e sem página de especificação",
+    ),
+)
+
+
+def _celula_integra_servico(servico: _ServicoIntegra, capacidade: str) -> Celula:
+    ids = {
+        "leitura": servico.leitura,
+        "geração de guia": servico.guia,
+        "transmissão": servico.transmissao,
+    }[capacidade]
+    escopo = Escopo(
+        identidade=servico.sistema,
+        operacao=", ".join(ids),
+        requisito=f"Emenda 02 §{servico.secao}",
+    )
+    partes = [
+        f"{servico.solucao}, idSistema {servico.sistema}; faixa de preço da Loja: {_PRECO_POR_CAPACIDADE[capacidade]}",
+        f"serviço de procuração no e-CAC: {servico.procuracao}",
+    ]
+    if servico.publicado:
+        partes.append(
+            "contrato de entrada e saída publicado em página oficial (campo, tipo e obrigatoriedade; "
+            "F-IC-DOC-PAGINAS-20261213)"
+        )
+        dependencia = Dependencia.CONTRATO_SERPRO
+    else:
+        partes.append(
+            "pesquisa 2026-12-13: o catálogo oficial lista o serviço, mas o índice das 315 páginas baixadas e a "
+            "busca em apicenter.estaleiro.serpro.gov.br não trazem página de especificação; sem contrato de "
+            "entrada e saída não há código a escrever (REQ EMENDA-02 em `nao_encontrado` do manifesto)"
+        )
+        dependencia = Dependencia.FONTE_OFICIAL_INDISPONIVEL
+    if capacidade == "transmissão":
+        partes.append(
+            "ato oficial perante a Receita: só com autorização escrita do dono para o CNPJ e o ambiente, depois da "
+            "leitura e da guia provadas (Emenda 02 §1 item 4 e §2 item 6)"
+        )
+    if servico.obs:
+        partes.append(servico.obs)
+    partes.append(_NOTA_INTEGRA_BASE)
+    return _c(
+        DOMINIO_INTEGRA_CONTADOR,
+        capacidade,
+        Implementacao.NOT_STARTED,
+        Validacao.NONE,
+        dependencia,
+        nota="; ".join(partes),
+        fonte=_FONTE_INTEGRA,
+        escopo=escopo,
+    )
+
+
+_CELULA_CONECTOR_INTEGRA = _c(
+    DOMINIO_INTEGRA_CONTADOR,
+    "conector comum",
+    Implementacao.NOT_STARTED,
+    Validacao.NONE,
+    Dependencia.CONTRATO_SERPRO,
+    nota=(
+        "plano em docs/adr/0016-conector-integra-contador.md: autenticação OAuth2 (consumer key e secret mais "
+        "e-CNPJ do contratante em https://autenticacao.sapi.serpro.gov.br/authenticate, Bearer e jwt_token), "
+        "envelope contratante/autorPedidoDados/contribuinte/pedidoDados com `dados` em string JSON, tipos de "
+        "caminho Apoiar, Consultar, Declarar, Emitir e Monitorar, Autentica Procurador (termo XML assinado, token "
+        "de procurador), 504 como estado indeterminado, 403 bilhetado, credenciais no cofre do tenant e rota de "
+        "configuração só do dono; " + _NOTA_INTEGRA_BASE
+    ),
+    fonte=_FONTE_INTEGRA,
+    escopo=Escopo(
+        identidade="plataforma Integra Contador", operacao="autenticação, envelope e erros"
+    ),
+)
+
+_CELULAS_INTEGRA_CONTADOR: tuple[Celula, ...] = (
+    _CELULA_CONECTOR_INTEGRA,
+    *(
+        _celula_integra_servico(servico, capacidade)
+        for servico in _SERVICOS_INTEGRA
+        for capacidade in ("leitura", "geração de guia", "transmissão")
+        if {
+            "leitura": servico.leitura,
+            "geração de guia": servico.guia,
+            "transmissão": servico.transmissao,
+        }[capacidade]
+    ),
+)
+
+
 CELULAS: tuple[Celula, ...] = (
     *_CELULAS_NFSE_NACIONAL,
     *_CELULAS_NFSE_MUNICIPAL,
@@ -1899,6 +2302,7 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_CTE_OS,
     *_CELULAS_MDFE,
     *CELULAS_UNIVERSAIS,
+    *_CELULAS_INTEGRA_CONTADOR,
 )
 
 #: Tabela "antes → depois": como cada célula era classificada na matriz antiga (uma dimensão) e por quê.
@@ -1945,12 +2349,39 @@ def _evidencia_existe(celula: Celula) -> bool:
     return bool(caminho) and (RAIZ / caminho).is_file()
 
 
+def _validar_integra_contador(vistas: set[tuple[str, str, Escopo]]) -> list[str]:
+    """Invariantes do domínio Integra Contador: sem contrato do dono nada passa de `NOT_STARTED`."""
+    erros: list[str] = []
+    for esperada in _CELULAS_INTEGRA_CONTADOR:
+        if (esperada.documento, esperada.capacidade, esperada.escopo) not in vistas:
+            erros.append(
+                f"célula Integra Contador ausente: {esperada.capacidade} x {esperada.escopo.identidade}"
+            )
+    for celula in (c for c in CELULAS if c.documento == DOMINIO_INTEGRA_CONTADOR):
+        rotulo = f"{celula.documento} x {celula.capacidade} x {celula.escopo.identidade}"
+        if celula.dependencia not in (
+            Dependencia.CONTRATO_SERPRO,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        ):
+            erros.append(
+                f"{rotulo}: dependência deve ser CONTRATO_SERPRO ou FONTE_OFICIAL_INDISPONIVEL"
+            )
+        if (
+            celula.implementacao is not Implementacao.NOT_STARTED
+            or celula.validacao is not Validacao.NONE
+        ):
+            erros.append(f"{rotulo}: sem contrato e credencial do dono só vale NOT_STARTED/NONE")
+        if not (RAIZ / celula.fonte).is_file():
+            erros.append(f"{rotulo}: fonte oficial baixada não existe: {celula.fonte!r}")
+    return erros
+
+
 def validar() -> list[str]:
     """Invariantes da matriz. Devolve a lista de erros (vazia = íntegra)."""
     erros: list[str] = []
     vistas: set[tuple[str, str, Escopo]] = set()
     categorias = (*DOCUMENTOS, *DOMINIOS_UNIVERSAIS)
-    capacidades_validas = (*CAPACIDADES, *CAPACIDADES_UNIVERSAIS)
+    capacidades_validas = (*CAPACIDADES, *CAPACIDADES_UNIVERSAIS, *CAPACIDADES_INTEGRA_CONTADOR)
 
     for celula in CELULAS:
         chave = (celula.documento, celula.capacidade, celula.escopo)
@@ -2011,6 +2442,8 @@ def validar() -> list[str]:
         for capacidade in CAPACIDADES:
             if (documento, capacidade, Escopo()) not in vistas:
                 erros.append(f"célula ausente: {documento} x {capacidade}")
+
+    erros.extend(_validar_integra_contador(vistas))
 
     celulas_e1 = (*_CELULAS_CTE_OS, *CELULAS_UNIVERSAIS)
     for celula in celulas_e1:
