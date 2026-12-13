@@ -1861,7 +1861,68 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "camadas DB e API: consumidores A e B em paralelo (clientes independentes) lendo o seu e atacando o "
             "do outro sem vazamento; dono e vinculado emitindo juntos no mesmo tenant sem duplicar número; "
             "contador de uso exato sob 20 requisições simultâneas. Cache, storage, filas, DLQ e logs têm células "
-            "próprias, ainda não iniciadas",
+            "próprias (2ª fatia)",
+        ),
+        #: E10, segunda fatia (ADR 0015 §6–14, migration 0044). Redis e PostgreSQL reais.
+        CAPACIDADES_UNIVERSAIS[13]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores_cota.py",
+            "cota por consumidor contada depois da autenticação (chave Redis com o id do consumidor), configurável "
+            "em PATCH /v1/admin/consumidores/{id} e válida com o limitador global desligado; 429 do catálogo com "
+            "Retry-After e X-RateLimit-*; vinculado conta na própria cota; prefixo de chave falsa não esgota a cota "
+            "de ninguém; cota de emissão por tenant e consumidor. Webhook do consumidor (POST /v1/consumidor/webhook, "
+            "segredo selado com AAD próprio) recebe só os avisos dos documentos que ele criou pelo vínculo ativo; o "
+            "tenant recebe todos (tests/test_consumidores_webhook.py)",
+        ),
+        CAPACIDADES_UNIVERSAIS[19]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores_cota.py",
+            "Redis real: A esgota a própria cota e B continua atendido; inventário do banco lógico do teste: toda "
+            "chave de contador leva o id do consumidor ou do tenant, nenhuma é dividida entre A e B. Globais "
+            "declaradas: cota do IP sem credencial, cache de CEP e CNPJ (dado público) e batimento do worker",
+        ),
+        CAPACIDADES_UNIVERSAIS[20]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores_storage.py",
+            "sem blob store: XML em coluna e PDF gerado na hora; inventário de toda rota de arquivo do OpenAPI; em "
+            "cada download, o dono de B e o vinculado de B recebem para o arquivo de A o mesmo 404 do inexistente, "
+            "o vinculado de A recebe exatamente o que o dono de A recebe, nenhuma linha de A muda; exportação em "
+            "lote só do dono",
+        ),
+        CAPACIDADES_UNIVERSAIS[21]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores_filas.py",
+            "batch_jobs.consumidor_id; o worker processar_lote restaura consumidor e tenant do lote: faturas e trilha "
+            "lote.processar ficam com quem criou, o contexto volta ao anterior, o lote e os documentos de B ficam "
+            "intocados; entrega de webhook com destino por consumidor (tests/test_consumidores_webhook.py)",
+        ),
+        CAPACIDADES_UNIVERSAIS[22]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores_filas.py",
+            "dlq.consumidor_id de quem originou (contexto ou explícito; entrega esgotada vai com o dono do "
+            "endpoint); replay pelo serviço e por POST /v1/admin/dlq/{id}/replay com consumidor_id: item de outro "
+            "tenant ou de outro consumidor no mesmo tenant dá o mesmo 409 do inexistente, sem nada do item no corpo "
+            "e sem tocar nenhum item",
+        ),
+        CAPACIDADES_UNIVERSAIS[23]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores_logs.py",
+            "FiltroContexto põe consumidor_id e tenant_id em toda linha (requisição e worker); saída real de "
+            "configurar_logging varrida durante as requisições de B, inclusive ataques: zero id, CNPJ, chave, "
+            "prefixo ou segredo de A, zero chave, segredo de webhook, senha de certificado ou descrição da nota; "
+            "linha de requisição com o molde da rota; SQL com parâmetros, httpx e access log fora do INFO",
         ),
     }
     celulas.extend(

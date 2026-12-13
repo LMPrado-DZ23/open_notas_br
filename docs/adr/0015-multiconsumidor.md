@@ -1,8 +1,9 @@
 # ADR 0015 — Multiconsumidor: consumidor acima do tenant, vínculo autorizado e expand-contract
 
-- **Estado:** aceito (primeira fatia do E10)
+- **Estado:** aceito (primeira e segunda fatias do E10)
 - **Escopo:** `app/consumidores/`, `app/api/v1/consumidores.py`, `app/api/v1/vinculos.py`, autenticação em
-  `app/api/deps.py`, migration `0043`
+  `app/api/deps.py`, migrations `0043` e `0044`; na segunda fatia também `app/core/middleware_ratelimit.py`,
+  `app/core/cota_emissao.py`, `app/core/logging.py`, `app/webhooks/service.py`, `app/worker/` e `app/main.py`
 - **Data:** 2026-12-13
 
 ## Contexto
@@ -53,12 +54,99 @@ produto, nem deixar dois produtos atenderem a mesma empresa sem duplicar o A1 e 
 - **Contract (futuro):** remover o `DEFAULT` quando nenhum caminho de escrita depender dele. O downgrade da 0043
   recusa se houver consumidor além do padrão ou dado nas tabelas novas.
 
-## Fora desta fatia
+## Segunda fatia: capacidades de backend por consumidor (migration 0044)
 
-Webhooks, cotas e rate limit por consumidor; isolamento provado em cache, storage, filas, DLQ e logs. O rate limit
-continua por prefixo de chave (que já separa credenciais), sem cota agregada por consumidor.
+6. **Cota e rate limit por consumidor, contados depois da autenticação** (`app/consumidores/cota.py`). A requisição
+   autenticada conta na cota do **consumidor que age** (dono ou vinculado), somada em todos os tenants que ele
+   opera, com o id dele na chave do Redis (`notasbr:rl:consumidor:<id>`). A cota é da plataforma
+   (`PATCH /v1/admin/consumidores/{id}`, `limite_requisicoes_por_minuto`): preenchida vale mesmo com o limitador
+   global desligado; nula volta a `RATE_LIMIT_POR_MINUTO` (só com `RATE_LIMIT_HABILITADO`). O 429/503 é o mesmo
+   problema do limitador (`type`, `title`, `Retry-After`, `X-RateLimit-*`), e os cabeçalhos saem também nas rotas
+   que devolvem arquivo. Requisição recusada pela cota não entra no relatório de uso.
+   O middleware deixou de contar pelo **prefixo** da chave antes da autenticação: o prefixo é público (é o `ator`
+   da trilha), e uma chave falsa com o prefixo de A esgotava a cota de A sem credencial nenhuma. Agora quem não
+   manda chave conta no IP antes de executar (como sempre); quem manda chave que não autentica conta no IP depois,
+   e a autenticação, ao recusar a chave com o IP esgotado, responde 429 em vez de 401. Chave válida nunca consulta
+   a cota do IP (NAT não faz um cliente barrar outro). Limite declarado: rota pública chamada com chave falsa é
+   contada, não barrada — antes ela também escapava, variando o prefixo.
+   A cota de **emissão** (`rl:emissao:`) passou a ser por tenant **e** consumidor: num tenant com vínculo, o laço de
+   um não esgota a emissão do outro. Fora de requisição continua só por tenant.
+7. **Webhook por consumidor.** O consumidor tem endpoint e segredo próprios (`POST /v1/consumidor/webhook`, escopo
+   novo `webhooks`; leitura e lista de entregas com `leitura`), selado como o do tenant (AES-256-GCM, AAD
+   `consumidor:<id>:webhook`, anterior válido na janela de rotação). Destino de cada aviso:
+   - o webhook do **tenant** recebe **todo** aviso do tenant, inclusive dos documentos que um vinculado criou — o
+     dono dos dados não perde a visão do que acontece nele (mesmo comportamento de antes);
+   - o webhook do **consumidor vinculado** recebe, **além** disso, só os avisos dos documentos que **ele** criou
+     pela credencial de vínculo (`invoices`/`documentos_v2.consumidor_id`), e só enquanto o vínculo estiver ativo —
+     conferido ao enfileirar **e** ao entregar (revogar corta o que já estava na fila);
+   - o vinculado **nunca** recebe aviso de documento do dono nem aviso do tenant (certificado vencendo, documento
+     recebido): é a opção mais conservadora em privacidade, porque esses fatos não são dele;
+   - o dono não ganha entrega duplicada no webhook de consumidor: o dele já é o do tenant.
+   A entrega guarda o destino (`webhook_deliveries.consumidor_id`; nulo = tenant) e a deduplicação passou a ser por
+   destino (dois índices parciais). As listas e o reprocessamento do tenant (`/v1/me/webhook/entregas`,
+   `/v2/webhooks/entregas/{id}/reprocessar`) só enxergam as entregas do endpoint do tenant; a URL e o estado da
+   entrega do vinculado são dele (`GET /v1/consumidor/webhook/entregas`). A entrega esgotada vai para a DLQ com o
+   consumidor dono do endpoint.
+8. **Consumidor nas filas e na DLQ.** `batch_jobs`, `dlq`, `invoices` e `documentos_v2` ganharam `consumidor_id`
+   de atribuição, preenchido pelo consumidor do contexto (requisição autenticada ou trabalho do worker) sem mudar
+   as chamadas existentes. O worker restaura o consumidor e o tenant do lote antes de processar
+   (`contexto.usando`): faturas, trilha (`lote.processar`) e log do processamento assíncrono ficam com quem pediu.
+   O replay de DLQ da plataforma aceita `consumidor_id` além do `tenant_id`: informado, o item precisa ser dele;
+   item de outro tenant, de outro consumidor ou inexistente dão o mesmo 409, sem nada do item no corpo.
+9. **Cache.** Toda chave Redis que guarda contador ligado a consumidor/tenant leva o id no nome (cota do
+   consumidor, cota de emissão). Ficam globais, declaradas: a cota do IP de quem não provou quem é, o cache de CEP e
+   de CNPJ (dado público) e o batimento do worker.
+10. **Storage.** Não há blob store: o XML fica em coluna do documento e o PDF é gerado na hora; a saída de arquivo
+    é a rota de download (e a exportação do tenant, em lote). Toda rota de download filtra pelo tenant da
+    credencial, e o acesso por consumidor alcança só os tenants dele ou vinculados: o vinculado recebe exatamente o
+    que o dono recebe, outro consumidor recebe o mesmo que para arquivo inexistente. A exportação é `/v1/me`,
+    portanto só do dono.
+11. **Logs.** `FiltroContexto` (instalado por `configurar_logging`) põe `consumidor_id` e `tenant_id` em toda linha;
+    a linha `requisicao` os traz do estado da requisição. A linha de requisição passou a registrar o **molde** da
+    rota (`/v1/emissoes/{invoice_id}`), não o caminho cru: o caminho levava o identificador que o cliente mandou —
+    inclusive o de recurso de outro consumidor quando ele sonda, e a chave de acesso (com CNPJ) nas rotas de
+    documento. O SQLAlchemy (SQL **com parâmetros**), o `httpx`/`httpcore` (URL de saída, que no webhook pode levar
+    token) e o access log do uvicorn (caminho cru) ficam em `WARNING`: em `INFO` eles escreviam dado de tenant no
+    log de produção.
+12. **Suspensão do consumidor desliga as chaves dos tenants dele.** Antes, suspender o consumidor só desligava a
+    credencial `nbc_`, e as chaves de tenant continuavam emitindo. Agora toda credencial que age por um consumidor
+    confere se ele está ativo: a chave do tenant (age pelo dono), a credencial de vínculo (age pelo vinculado) e o
+    token de pessoa (age pelo dono); suspenso responde `403 conta suspensa`, como tenant suspenso. O vinculado de
+    **outro** consumidor num tenant cujo dono foi suspenso continua: o vínculo foi autorizado pelo tenant, e quem
+    foi suspenso é o produto dono, não o outro produto nem a empresa (para cortar tudo, suspende-se o tenant).
+13. **Contador de uso continua no banco.** Medido com `python -m scripts.medir_contador_uso` (app real em processo,
+    PostgreSQL local, `GET /v1/me`): ~0,6 ms por requisição em série (~3%) e ~9% de latência/vazão com 20
+    requisições simultâneas do mesmo consumidor (todas disputam a linha do dia). Em rota de verdade (emissão,
+    centenas de ms) é ruído. Um contador em Redis com descarga periódica trocaria um custo pequeno por uma janela de
+    perda (queda entre descargas) e por um relatório atrasado; fica registrado como otimização possível se a
+    medição em carga real (F15) mostrar a linha quente como gargalo.
+14. **FK do escopo de RBAC.** `usuario_papeis.empresa_id`/`estabelecimento_id` apontam para `empresas` e
+    `estabelecimentos` com `ON DELETE CASCADE` (apagar a empresa apaga o papel restrito a ela; `SET NULL` o
+    transformaria em papel do tenant inteiro). A FK entra `NOT VALID` e só é validada sem órfão; órfão não é anulado.
+
+### Compatibilidade da segunda fatia
+
+- Aditivo no contrato: rotas novas (`/v1/consumidor/webhook*`, `PATCH /v1/admin/consumidores/{id}`), escopo novo
+  `webhooks` (consumidor criado sem `escopos` recebe todos, como antes), campo novo `limite_requisicoes_por_minuto`
+  em `ConsumidorOut`, parâmetro opcional `consumidor_id` no replay de DLQ e campo `consumidor_id` na resposta dele.
+- Mudanças de comportamento (não aditivas, deliberadas): requisição com chave deixou de ser limitada pelo prefixo
+  antes da autenticação (cota do consumidor e do IP no lugar); suspender o consumidor desliga as chaves dos tenants
+  dele; a cota de emissão é por tenant e consumidor; a lista e o reprocessamento de entregas do tenant não mostram
+  as do webhook do vinculado; a linha de log `requisicao` traz o molde da rota em `rota`; SQL, `httpx` e access log
+  do uvicorn saíram do log em `INFO`.
+- Migration `0044` só com coluna nova nula, índice e FK sobre dado que já satisfaz a regra; o downgrade recusa com
+  dado nas colunas novas.
+
+## Fora destas fatias
+
+Contract: remover o `DEFAULT` de `tenants.consumidor_id`; validar a FK de escopo de RBAC onde houver órfão (exige
+decisão do operador sobre cada vínculo órfão); contador de uso em Redis, se a carga real pedir.
 
 ## Evidência
 
 `pytest tests/test_consumidores.py tests/test_consumidores_vinculo.py tests/test_consumidores_isolamento.py
 tests/test_migration_multiconsumidor.py -q` — PostgreSQL real, sem rede, A1 sintético.
+
+Segunda fatia: `pytest tests/test_consumidores_cota.py tests/test_consumidores_webhook.py
+tests/test_consumidores_filas.py tests/test_consumidores_storage.py tests/test_consumidores_logs.py
+tests/test_consumidores_suspensao.py tests/test_migration_0044.py -q` — PostgreSQL e Redis reais, sem rede.
