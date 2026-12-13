@@ -1,0 +1,116 @@
+"""MEI x {ICMS, ISS, IPI, PIS, COFINS}: não há cálculo por operação, e a lei diz por quê.
+
+A matriz marca cinco células do MEI como `NOT_APPLICABLE`. A fonte é a LC 123/2006, art. 18-A, §3º, lida
+aqui nos bytes versionados (`sources/oficiais/lc123/lcp123.htm`, sha256 do manifesto), não na citação:
+
+| Tributo | Dispositivo | O que diz |
+|---|---|---|
+| ICMS | §3º, V, b | o MEI recolhe "valor fixo mensal": R$ 1,00 de ICMS, caso seja contribuinte |
+| ISS | §3º, V, c | R$ 5,00 de ISS, caso seja contribuinte |
+| IPI, PIS, COFINS | §3º, VI | "terá isenção dos tributos referidos nos incisos I a VI do caput" do art. 13 (II = IPI, IV = COFINS, V = PIS), "sem prejuízo do disposto nos §§ 1º a 3º do art. 13" |
+
+O §1º do art. 13 continua valendo (importação, ICMS-ST, DIFAL): por isso ICMS-ST, DIFAL e FCP do MEI **não**
+são marcados N/A. A rota de cálculo por item recusa o MEI com erro estável.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import html
+import re
+from functools import cache
+from pathlib import Path
+
+import pytest
+from app.tributario import regimes
+from scripts import matriz
+
+RAIZ = Path(__file__).resolve().parent.parent
+LC123 = RAIZ / regimes.LC123.arquivo
+EVIDENCIA = "tests/test_motor_tributario_nao_aplicavel.py"
+
+
+@cache
+def _art_18a_par3() -> str:
+    texto = LC123.read_bytes().decode("cp1252", errors="replace")
+    inicio = texto.index('name="art18a"')
+    trecho = html.unescape(re.sub(r"<[^>]+>", " ", texto[inicio : inicio + 60000]))
+    trecho = " ".join(trecho.split())
+    return trecho[trecho.index("Na vigência da opção pela sistemática") :][:4000]
+
+
+def test_bytes_da_lc_123_sao_os_do_manifesto() -> None:
+    assert hashlib.sha256(LC123.read_bytes()).hexdigest() == regimes.LC123.sha256
+
+
+def test_icms_e_iss_do_mei_sao_valor_fixo_mensal() -> None:
+    paragrafo = _art_18a_par3()
+    assert "valor fixo mensal correspondente à soma das seguintes parcelas" in paragrafo
+    assert (
+        "b) R$ 1,00 (um real), a título do imposto referido no inciso VII do caput do art. 13"
+        in (paragrafo)
+    )
+    assert "caso seja contribuinte do ICMS" in paragrafo
+    assert (
+        "c) R$ 5,00 (cinco reais), a título do imposto referido no inciso VIII do caput"
+        in paragrafo
+    )
+    assert "caso seja contribuinte do ISS" in paragrafo
+
+
+def test_ipi_pis_e_cofins_do_mei_sao_isentos() -> None:
+    assert (
+        "VI - sem prejuízo do disposto nos §§ 1 o a 3 o do art. 13 , o MEI terá isenção dos tributos "
+        "referidos nos incisos I a VI do caput daquele artigo"
+    ) in _art_18a_par3()
+
+
+def test_incisos_do_art_13_sao_ipi_cofins_e_pis() -> None:
+    texto = " ".join(
+        html.unescape(
+            re.sub(r"<[^>]+>", " ", LC123.read_bytes().decode("cp1252", errors="replace"))
+        ).split()
+    )
+    caput = texto[texto.index("Art. 13. O Simples Nacional implica o recolhimento mensal") :][:1500]
+    assert "II - Imposto sobre Produtos Industrializados - IPI" in caput
+    assert "IV - Contribuição para o Financiamento da Seguridade Social - COFINS" in caput
+    assert "V - Contribuição para o PIS/Pasep" in caput
+    assert "VII - Imposto sobre Operações Relativas à Circulação de Mercadorias" in caput
+    assert "VIII - Imposto sobre Serviços de Qualquer Natureza - ISS" in caput
+
+
+@pytest.mark.parametrize("tributo", ["ICMS", "ISS", "IPI", "PIS", "COFINS"])
+def test_matriz_marca_nao_aplicavel_com_fonte_e_esta_evidencia(tributo: str) -> None:
+    celula = next(
+        c
+        for c in matriz.CELULAS
+        if c.documento == "Motor tributário universal"
+        and c.escopo.regime == "MEI"
+        and c.escopo.tributo == tributo
+    )
+    assert celula.implementacao is matriz.Implementacao.NOT_APPLICABLE
+    assert celula.evidencia == EVIDENCIA
+    assert celula.fonte.startswith("LC 123/2006, art. 18-A, §3º")
+
+
+@pytest.mark.parametrize("tributo", ["ICMS-ST", "DIFAL", "FCP", "FECOP", "CBS", "IBS", "IS"])
+def test_mei_fora_do_das_nao_e_marcado_nao_aplicavel(tributo: str) -> None:
+    celula = next(
+        c
+        for c in matriz.CELULAS
+        if c.documento == "Motor tributário universal"
+        and c.escopo.regime == "MEI"
+        and c.escopo.tributo == tributo
+    )
+    assert celula.implementacao is not matriz.Implementacao.NOT_APPLICABLE
+
+
+async def test_rota_recusa_o_mei_com_erro_estavel(cliente, tenant_pronto) -> None:
+    resposta = await cliente.post(
+        "/v1/tributario/regime/calcular",
+        json={"regime": "mei", "tributos": ["PIS"], "operacao": {"valor_produto": "10.00"}},
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert resposta.status_code == 422
+    assert resposta.json()["codigo"] == "TRIBUTO_NAO_SUPORTADO"
+    assert "art. 18-A, §3º, V e VI" in resposta.json()["detail"]

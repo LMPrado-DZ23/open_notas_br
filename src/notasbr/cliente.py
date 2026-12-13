@@ -365,6 +365,15 @@ class Cliente:
             )
         )
 
+    def calcular_por_regime(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/tributario/regime/calcular` — tributos do item no Lucro Presumido ou no Lucro Real.
+
+        Valores e alíquotas em **texto decimal** (alíquota em percentual: `"18"` = 18%). Cada tributo volta
+        `calculado` (com memória, fundamento e fontes) ou `pendente` (com `motivo` e `fonte_faltante`), nunca
+        zero no lugar do dado que falta. Simples Nacional e MEI voltam 422 `TRIBUTO_NAO_SUPORTADO`.
+        """
+        return self._json(self._pedir("POST", "/v1/tributario/regime/calcular", corpo=pedido))
+
     def codigos_fiscais(self, grupo: str, tag: str = "CST") -> dict[str, Any]:
         """`GET /v1/tributario/codigos/{grupo}` — códigos oficiais daquele grupo."""
         return self._json(self._pedir("GET", f"/v1/tributario/codigos/{grupo}?tag={tag}"))

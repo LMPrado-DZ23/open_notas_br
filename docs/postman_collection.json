@@ -6378,6 +6378,45 @@
           }
         },
         {
+          "name": "Tributos do item no Lucro Presumido ou no Lucro Real, com memória, fundamento e fontes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tributario/regime/calcular",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tributario",
+                "regime",
+                "calcular"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"regime\": {},\n  \"tributos\": [\n    {}\n  ],\n  \"operacao\": {},\n  \"icms\": {},\n  \"icms_st\": {},\n  \"fcp\": {},\n  \"difal\": {},\n  \"ipi\": {},\n  \"pis_cofins\": {},\n  \"iss\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes",
           "request": {
             "method": "POST",

@@ -2726,6 +2726,21 @@
     ],
     "resposta": "#/components/schemas/CalculoOut"
   },
+  "POST /v1/tributario/regime/calcular": {
+    "corpo_obrigatorio": [
+      "operacao",
+      "regime",
+      "tributos"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/CalculoRegimeOut"
+  },
   "POST /v1/tributario/simples/previa": {
     "corpo_obrigatorio": [
       "anexo",
