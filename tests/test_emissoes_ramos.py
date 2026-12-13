@@ -1383,8 +1383,15 @@ class TestWebhook:
 
         capturado: dict[str, Any] = {}
 
-        async def capturar(sessao, tenant, *, tipo_evento: str, payload: dict[str, Any]):
-            capturado.update({"tipo": tipo_evento, "payload": payload})
+        async def capturar(
+            sessao,
+            tenant,
+            *,
+            tipo_evento: str,
+            payload: dict[str, Any],
+            consumidor_origem: uuid.UUID | None,
+        ):
+            capturado.update({"tipo": tipo_evento, "payload": payload, "origem": consumidor_origem})
 
         monkeypatch.setattr(webhook_service, "enfileirar", capturar)
         invoice = fatura()
@@ -1398,6 +1405,9 @@ class TestWebhook:
         assert capturado["payload"]["chave"] == CHAVE_MOCK
         assert capturado["payload"]["invoice_id"] == str(invoice.id)
         assert capturado["payload"]["tipo_documento"] == TipoDocumento.NFSE.value
+        assert capturado["origem"] == invoice.consumidor_id, (
+            "o aviso leva o consumidor que criou a nota"
+        )
 
 
 # ---------------------------------------------------------------------------
