@@ -140,3 +140,71 @@ def test_mapa_do_cte_e_o_da_pagina_oficial() -> None:
     assert set(dados["svc_sp"]) == svrs | {"MG", "PR", "RS"}
     assert set(dados["svc_rs"]) == svsp | {"MT", "MS", "SP"}
     assert len(set(dados["svc_sp"]) | set(dados["svc_rs"])) == 27
+
+
+# --- domínio da NF-e: `dhCont`/`xJust` (MOC 7.0 Anexo III §2.1.3.5 e §2.1.4; Anexo IV §3) -----------------
+
+
+def _nota(**extra):
+    from tests.test_nfe_gerador import nota
+
+    return nota(**extra)
+
+
+DH_CONT = datetime(2026, 11, 25, 8, 0, tzinfo=UTC)
+JUST = "SEFAZ de origem fora do ar"
+
+
+@pytest.mark.parametrize(
+    ("extra", "trecho"),
+    [
+        ({"tipo_emissao": "9"}, "NF-e aceita tpEmis 1"),
+        ({"tipo_emissao": "5"}, "NF-e aceita tpEmis 1"),
+        ({"dh_contingencia": DH_CONT}, "só existem em emissão de contingência"),
+        ({"justificativa_contingencia": JUST}, "só existem em emissão de contingência"),
+        ({"tipo_emissao": "4"}, "exige dhCont e xJust"),
+        ({"tipo_emissao": "4", "dh_contingencia": DH_CONT}, "exige dhCont e xJust"),
+        (
+            {
+                "tipo_emissao": "6",
+                "dh_contingencia": DH_CONT,
+                "justificativa_contingencia": "curta",
+            },
+            "15 a 256",
+        ),
+        (
+            {
+                "tipo_emissao": "6",
+                "dh_contingencia": datetime(2026, 11, 25, 8, 0),
+                "justificativa_contingencia": JUST,
+            },
+            "fuso",
+        ),
+        (
+            {
+                "tipo_emissao": "7",
+                "dh_emissao": datetime(2026, 11, 25, 7, 0, tzinfo=UTC),
+                "dh_contingencia": DH_CONT,
+                "justificativa_contingencia": JUST,
+            },
+            "posterior à emissão",
+        ),
+    ],
+)
+def test_contingencia_incoerente_e_recusada(extra: dict, trecho: str) -> None:
+    from app.nfe.base import ErroDeNFe
+
+    with pytest.raises(ErroDeNFe, match=trecho):
+        _nota(**extra).validar()
+
+
+def test_dhcont_com_emissao_sem_fuso_nao_e_comparado() -> None:
+    _nota(tipo_emissao="4", dh_contingencia=DH_CONT, justificativa_contingencia=JUST).validar()
+
+
+def test_dh_registro_do_epec_fora_do_formato_vira_hora_local() -> None:
+    from app.contingencia.nfe import _instante
+
+    assert _instante("2026-12-02T12:00:00-03:00") == datetime(2026, 12, 2, 15, 0, tzinfo=UTC)
+    assert _instante("ontem") is None
+    assert _instante(None) is None
