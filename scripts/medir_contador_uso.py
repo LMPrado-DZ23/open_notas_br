@@ -56,11 +56,10 @@ async def _medir(
 
 
 async def principal(requisicoes: int, concorrencia: int) -> dict[str, Any]:
-    from httpx import ASGITransport, AsyncClient
-
     from app.consumidores import service as consumidor_service
     from app.db.session import dispose_engine, reset_engine
     from app.main import criar_app
+    from httpx import ASGITransport, AsyncClient
     from tests import suporte
 
     await suporte.limpar_tabelas(suporte.url_teste())

@@ -1863,7 +1863,7 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "contador de uso exato sob 20 requisições simultâneas. Cache, storage, filas, DLQ e logs têm células "
             "próprias (2ª fatia)",
         ),
-        #: E10, segunda fatia (ADR 0015 §6–14, migration 0044). Redis e PostgreSQL reais.
+        #: E10, segunda fatia (ADR 0015 §6 a 14, migration 0044). Redis e PostgreSQL reais.
         CAPACIDADES_UNIVERSAIS[13]: (
             Implementacao.IMPLEMENTED,
             Validacao.TESTED_INTEGRATION,
