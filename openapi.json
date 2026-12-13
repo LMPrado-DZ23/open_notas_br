@@ -16225,10 +16225,13 @@
               },
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
               }
             ],
             "title": "Aliquota Fcp Destino",
-            "default": "0"
+            "description": "FCP da UF de destino; 0 quando a UF não cobra (sem ele, DIFAL pendente)"
           }
         },
         "additionalProperties": false,
@@ -20895,7 +20898,7 @@
           },
           "enquadramento": {
             "type": "string",
-            "pattern": "^\\d{3}$",
+            "pattern": "^[0-9]{3}$",
             "title": "Enquadramento",
             "description": "cEnq (NT 2015.002)",
             "default": "999"

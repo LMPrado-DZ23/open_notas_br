@@ -286,16 +286,22 @@ async def test_lucro_presumido_difal_base_dupla_e_pis_cofins_cumulativos(
 
 async def test_difal_base_unica_e_sem_fcp_do_destino(cliente, tenant_pronto) -> None:
     """Base única (Conv. 236/2021, cl. 2ª, §1º): 1.000,00 x 18% = 180,00 - 120,00 = 60,00 (o cenário do
-    `/v2` em `nfe_conteudo_comum.interestadual_difal`). Sem FCP do destino não há linha nem tags de FCP."""
+    `/v2` em `nfe_conteudo_comum.interestadual_difal`). FCP do destino 0 informado: a memória mostra 0,00 e o
+    grupo não leva as tags de FCP."""
     pedido = {
         "regime": "lucro_real",
         "tributos": ["ICMS", "DIFAL"],
         "operacao": {"valor_produto": "1000.00"},
         "icms": {"origem": "0", "aliquota": "12"},
-        "difal": {"metodo": "base_unica", "aliquota_interna_destino": "18"},
+        "difal": {
+            "metodo": "base_unica",
+            "aliquota_interna_destino": "18",
+            "aliquota_fcp_destino": "0",
+        },
     }
     corpo = await _calcular(cliente, tenant_pronto, pedido)
-    assert _valores(corpo) == {"ICMS": "120.00", "DIFAL": "60.00"}
+    assert _valores(corpo) == {"ICMS": "120.00", "DIFAL": "60.00", "FCP_UF_DESTINO": "0.00"}
+    assert "pFCPUFDest_ppm" not in corpo["grupos_nfe"]["ICMSUFDest"]
     assert _linhas(corpo)["DIFAL"]["base"] == "1000.00"
     assert "vBCFCPUFDest_cents" not in corpo["grupos_nfe"]["ICMSUFDest"]
     assert corpo["grupos_nfe"]["ICMSUFDest"]["vICMSUFDest_cents"] == 6000
@@ -633,7 +639,11 @@ async def test_presumido_com_exclusao_do_icms_informada(cliente, tenant_pronto) 
             {
                 "tributos": ["ICMS", "DIFAL"],
                 "icms": {"origem": "0", "aliquota": "12"},
-                "difal": {"metodo": "base_unica", "aliquota_interna_destino": "10"},
+                "difal": {
+                    "metodo": "base_unica",
+                    "aliquota_interna_destino": "10",
+                    "aliquota_fcp_destino": "0",
+                },
             },
             "DIFAL",
             "DIFAL_NEGATIVO",
@@ -658,6 +668,25 @@ async def test_presumido_com_exclusao_do_icms_informada(cliente, tenant_pronto) 
         ),
         ({"tributos": ["COFINS"]}, "COFINS", "PIS_COFINS_SEM_ICMS_DA_OPERACAO"),
         ({"tributos": ["ISS"]}, "ISS", "ISS_SEM_ALIQUOTA"),
+        (
+            {
+                "tributos": ["ICMS", "ICMS_ST", "FCP"],
+                "icms": {"origem": "0", "aliquota": "18"},
+                "icms_st": {"mva": "40", "aliquota_interna_destino": "18"},
+                "fcp": {"aliquota_st": "2"},
+            },
+            "FCP",
+            "FCP_SEM_ALIQUOTA",
+        ),
+        (
+            {
+                "tributos": ["ICMS", "DIFAL"],
+                "icms": {"origem": "0", "aliquota": "12"},
+                "difal": {"metodo": "base_dupla", "aliquota_interna_destino": "18"},
+            },
+            "DIFAL",
+            "DIFAL_SEM_FCP_DO_DESTINO",
+        ),
     ],
 )
 async def test_parametro_que_falta_deixa_pendente(
@@ -730,6 +759,7 @@ async def test_combinacao_recusada_pelo_leiaute(cliente, tenant_pronto, pedido, 
     [
         {"iss": {"aliquota": "5.01"}},  # LC 116/2003, art. 8º, II
         {"icms": {"origem": "9"}},
+        {"ipi": {"enquadramento": "\u0661\u0662\u0663"}},  # dígito arábico-índico: cEnq é [0-9]
         {"icms": {"origem": "0", "aliquota": "18.12345"}},  # pICMS tem até 4 casas (TDec_0302a04)
         {"operacao": {"valor_produto": "0"}},
         {"tributos": []},
@@ -794,3 +824,41 @@ async def test_ipi_e_iss_valem_nos_dois_regimes(cliente, tenant_pronto, regime) 
         {"ISS": "2.00"},
     )
     assert ipi["grupos_nfe"]["IPI"]["vIPI_cents"] == 1000
+
+
+async def test_st_com_fcp_proprio_e_fcp_st_informados(cliente, tenant_pronto) -> None:
+    """FCP pedido com ST exige os dois percentuais; sem o próprio, FCP fica pendente e não some do grupo.
+
+    Com FCP próprio 0 (UF sem fundo na operação própria) e FCP-ST 2%, Lucro Presumido, 500,00 a 18%:
+    ICMS 500,00 x 18% = 90,00; FCP 500,00 x 0% = 0,00 (memória, fora do XML pela regra 880); base da ST
+    500,00 x 1,35 = 675,00; 675,00 x 18% = 121,50 - 90,00 = 31,50; FCP-ST 675,00 x 2% = 13,50.
+    """
+    pedido = {
+        "regime": "lucro_presumido",
+        "tributos": ["ICMS", "ICMS_ST", "FCP"],
+        "operacao": {"valor_produto": "500.00"},
+        "icms": {"origem": "0", "aliquota": "18"},
+        "icms_st": {"mva": "35", "aliquota_interna_destino": "18"},
+        "fcp": {"aliquota_st": "2"},
+    }
+    corpo = await _calcular(cliente, tenant_pronto, pedido)
+    assert _linhas(corpo)["FCP"]["motivo"] == "FCP_SEM_ALIQUOTA"
+    assert _valores(corpo)["FCP_ST"] == "13.50"
+    assert corpo["grupos_nfe"] is None
+
+    pedido["fcp"]["aliquota"] = "0"
+    corpo = await _calcular(cliente, tenant_pronto, pedido)
+    assert _valores(corpo) == {
+        "ICMS": "90.00",
+        "FCP": "0.00",
+        "ICMS_ST": "31.50",
+        "FCP_ST": "13.50",
+    }
+    grupo = corpo["grupos_nfe"]["ICMS"]
+    assert grupo["CST"] == "10"
+    assert "pFCP_ppm" not in grupo and "vBCFCP_cents" not in grupo
+    assert (grupo["vBCFCPST_cents"], grupo["pFCPST_ppm"], grupo["vFCPST_cents"]) == (
+        67500,
+        20000,
+        1350,
+    )

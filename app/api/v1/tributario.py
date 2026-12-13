@@ -260,7 +260,10 @@ class DifalIn(BaseModel):
         description="base_unica (Convênio ICMS 236/2021) ou base_dupla (LC 87/1996, art. 13, §6º)",
     )
     aliquota_interna_destino: Percentual | None = None
-    aliquota_fcp_destino: Percentual = Decimal("0")
+    aliquota_fcp_destino: Percentual | None = Field(
+        default=None,
+        description="FCP da UF de destino; 0 quando a UF não cobra (sem ele, DIFAL pendente)",
+    )
 
 
 class IpiRegimeIn(BaseModel):
@@ -270,7 +273,9 @@ class IpiRegimeIn(BaseModel):
     base: Reais | None = Field(
         default=None, description="base informada (obrigatória com desconto)"
     )
-    enquadramento: str = Field(default="999", pattern=r"^\d{3}$", description="cEnq (NT 2015.002)")
+    enquadramento: str = Field(
+        default="999", pattern=r"^[0-9]{3}$", description="cEnq (NT 2015.002)"
+    )
 
 
 class PisCofinsIn(BaseModel):

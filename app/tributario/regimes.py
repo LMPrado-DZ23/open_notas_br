@@ -228,7 +228,7 @@ class ParamFcp:
 class ParamDifal:
     metodo: MetodoDifal | None = None
     aliquota_interna_destino: Decimal | None = None
-    aliquota_fcp_destino: Decimal = ZERO
+    aliquota_fcp_destino: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -648,6 +648,17 @@ def _difal(
                 CV236,
             ),
         )
+    if p.aliquota_fcp_destino is None:
+        return (
+            _pendente(
+                "DIFAL",
+                "DIFAL_SEM_FCP_DO_DESTINO",
+                "o FCP do destino entra no cálculo do DIFAL (Convênio ICMS 236/2021, cl. 2ª, §4º) e o percentual "
+                "é da lei da UF de destino; informe 0 quando a UF não cobra",
+                "`difal.aliquota_fcp_destino` (0 quando a UF de destino não cobra)",
+                CV236,
+            ),
+        )
     p_fcp = p.aliquota_fcp_destino
     if p.metodo is MetodoDifal.BASE_UNICA:
         base = icms.base
@@ -713,22 +724,21 @@ def _difal(
             },
         )
     ]
-    if p_fcp:
-        fcp = _aplicar(base, p_fcp)
-        linhas.append(
-            Memoria(
-                tributo="FCP_UF_DESTINO",
-                situacao="calculado",
-                fundamento="FCP do destino sobre a base do DIFAL (Convênio ICMS 236/2021, cl. 2ª, §4º; MOC 7.0, "
-                "Anexo I, NA13); alíquota da lei da UF de destino informada pelo chamador",
-                fontes=(CV236, MOC_ANEXO_I),
-                base=base,
-                aliquota=p_fcp,
-                reducao_base=ZERO,
-                valor=fcp,
-                passos=(f"FCP do destino = {base} x {p_fcp}% = {fcp}",),
-            )
+    fcp = _aplicar(base, p_fcp)
+    linhas.append(
+        Memoria(
+            tributo="FCP_UF_DESTINO",
+            situacao="calculado",
+            fundamento="FCP do destino sobre a base do DIFAL (Convênio ICMS 236/2021, cl. 2ª, §4º; MOC 7.0, "
+            "Anexo I, NA13); alíquota da lei da UF de destino informada pelo chamador",
+            fontes=(CV236, MOC_ANEXO_I),
+            base=base,
+            aliquota=p_fcp,
+            reducao_base=ZERO,
+            valor=fcp,
+            passos=(f"FCP do destino = {base} x {p_fcp}% = {fcp}",),
         )
+    )
     return tuple(linhas)
 
 
@@ -931,7 +941,10 @@ def _grupos(
             grupos[sigla] = _grupo_pis_cofins(por_tributo[sigla])
     difal = por_tributo.get("DIFAL")
     if difal:
+        # Percentual de FCP do destino zero fica na memória e fora do XML, como o FCP próprio.
         fcp_destino = por_tributo.get("FCP_UF_DESTINO")
+        if fcp_destino is not None and not fcp_destino.aliquota:
+            fcp_destino = None
         grupos["ICMSUFDest"] = {
             "vBCUFDest_cents": _cents(difal.base),
             **(
@@ -987,15 +1000,16 @@ def calcular(
 
     if TributoRegime.FCP in pedidos:
         fcp = fcp or ParamFcp()
-        com_st = TributoRegime.ICMS_ST in pedidos
+        # FCP pedido sem o percentual próprio é pendência também com ST: a UF que não cobra informa 0.
         if fcp.aliquota is not None:
             linhas.append(_fcp(icms_linha, fcp))
-        elif not com_st:
+        else:
             linhas.append(
                 _pendente(
                     "FCP",
                     "FCP_SEM_ALIQUOTA",
-                    "o percentual do fundo de combate à pobreza é da lei da UF; o motor não tem tabela",
+                    "o percentual do fundo de combate à pobreza é da lei da UF; o motor não tem tabela "
+                    "(informe 0 quando a UF não cobra)",
                     "`fcp.aliquota` (e `fcp.aliquota_st` quando houver ST)",
                     MOC_ANEXO_I,
                 )
