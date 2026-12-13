@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import capacidades
 from app.api.deps import tenant_atual
 from app.cadastro.credenciamento import UfSemRoteiro, roteiro
+from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.db.models.tenant import Tenant
@@ -30,8 +31,6 @@ from app.db.models.webservice_sefaz import WebserviceSefaz
 from app.db.session import get_session
 
 router = APIRouter(prefix="/capacidades", tags=["capacidades"])
-
-AMBIENTES = {"producao": "1", "homologacao": "2"}
 
 
 class OperacaoOut(BaseModel):
@@ -80,7 +79,7 @@ async def _servicos(
         select(WebserviceSefaz.servico).where(
             WebserviceSefaz.uf == uf,
             WebserviceSefaz.modelo == modelo,
-            WebserviceSefaz.ambiente == AMBIENTES[ambiente],
+            WebserviceSefaz.ambiente == tp_amb(ambiente),
         )
     )
     return sorted(str(servico) for servico in linhas.scalars())
