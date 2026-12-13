@@ -4,6 +4,12 @@ Entrada `consSitNF3e` (DP01 a DP05: `tpAmb`, `xServ`=CONSULTAR, `chNF3e`), valid
 Retorno `retConsSitNF3e` (DR01 a DR09), validado no XSD ao chegar: `cStat` 100/150 (autorizada), 101
 (cancelamento homologado), 102 (substituição homologada) ou 217 (não consta), com o `protNF3e` e os
 `procEventoNF3e` da nota. Consulta é leitura: nunca reenvia nada.
+
+**Eventos.** No `consSitNF3eTiposBasico_v1.00.xsd` cada `procEventoNF3e` do retorno é um invólucro com **um**
+`xs:any` ("Retornar procEventoNF3e da versão correspondente do evento NF-3e autorizado"). O conteúdo aceito como
+prova é o que o XSD permite e o documenta: um `procEventoNF3e` (`TProcEvento`) dentro do invólucro, validado no
+`procEventoNF3e_v1.00.xsd`; outro conteúdo não é prova e é ignorado. Sem retorno real versionado, esta leitura do
+XSD não foi conferida contra o autorizador.
 """
 
 from __future__ import annotations
@@ -16,6 +22,7 @@ from app.core import servicos_soap
 from app.nf3e import (
     NS,
     SCHEMA_CONS_SIT,
+    SCHEMA_PROC_EVENTO,
     SCHEMA_RET_CONS_SIT,
     VERSAO,
     ErroNF3e,
@@ -64,20 +71,26 @@ def _texto(pai: etree._Element, caminho: str) -> str | None:
     return (pai.findtext(caminho, namespaces={"n": NS}) or "").strip() or None
 
 
+def _evento(proc: etree._Element) -> EventoConsultado:
+    """`procEventoNF3e` (`TProcEvento`) validado no XSD; os campos lidos são obrigatórios nele."""
+    validar_no_schema(proc, SCHEMA_PROC_EVENTO, rotulo="procEventoNF3e")
+    return EventoConsultado(
+        tipo=_texto(proc, "n:eventoNF3e/n:infEvento/n:tpEvento") or "",
+        sequencia=int(_texto(proc, "n:eventoNF3e/n:infEvento/n:nSeqEvento") or "0"),
+        cstat=_texto(proc, "n:retEventoNF3e/n:infEvento/n:cStat") or "",
+        protocolo=_texto(proc, "n:retEventoNF3e/n:infEvento/n:nProt"),
+        proc_evento=etree.tostring(proc),
+    )
+
+
 def interpretar(elemento: etree._Element) -> Situacao:
-    """Lê o `retConsSitNF3e` já validado no XSD."""
+    """Lê o `retConsSitNF3e`, validado no XSD ao chegar."""
     validar_no_schema(elemento, SCHEMA_RET_CONS_SIT, rotulo="retConsSitNF3e")
     protocolo = elemento.find(f"{{{NS}}}protNF3e")
     eventos = tuple(
-        EventoConsultado(
-            # Obrigatórios no `TProcEvento` (o retorno já passou no XSD): o `or` só satisfaz o tipo.
-            tipo=_texto(proc, "n:eventoNF3e/n:infEvento/n:tpEvento") or "",
-            sequencia=int(_texto(proc, "n:eventoNF3e/n:infEvento/n:nSeqEvento") or "0"),
-            cstat=_texto(proc, "n:retEventoNF3e/n:infEvento/n:cStat") or "",
-            protocolo=_texto(proc, "n:retEventoNF3e/n:infEvento/n:nProt"),
-            proc_evento=etree.tostring(proc),
-        )
-        for proc in elemento.iterfind(f"{{{NS}}}procEventoNF3e")
+        _evento(involucro[0])
+        for involucro in elemento.iterfind(f"{{{NS}}}procEventoNF3e")
+        if involucro[0].tag == f"{{{NS}}}procEventoNF3e"
     )
     return Situacao(
         cstat=_texto(elemento, "n:cStat") or "",

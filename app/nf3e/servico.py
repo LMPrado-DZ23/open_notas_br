@@ -139,8 +139,8 @@ async def emitir(
     transporte: TransporteSOAP,
     url: str,
     chave_circuito: str,
+    ao_persistir: Callable[[FiscalDocument], None],
     numero: int | None = None,
-    ao_persistir: Callable[[FiscalDocument], None] | None = None,
 ) -> Emitida:
     """Numera, gera, grava, transmite e interpreta.
 
@@ -171,8 +171,7 @@ async def emitir(
     )
     db.add(documento)
     await db.flush()
-    if ao_persistir is not None:
-        ao_persistir(documento)
+    ao_persistir(documento)
 
     async def chamada() -> RespostaSefaz:
         # O número só é consumido quando o envio vai acontecer: circuito aberto não chega aqui.

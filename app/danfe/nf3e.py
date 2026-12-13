@@ -40,7 +40,7 @@ from app.danfe.comum import (
     qr_para_imagem,
 )
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
-from notasbr.xml_util import parse_seguro
+from app.nf3e import ErroNF3e, ler_xml
 
 NS = "http://www.portalfiscal.inf.br/nf3e"
 TITULO = "Documento Auxiliar da Nota Fiscal de Energia Elétrica Eletrônica"
@@ -48,18 +48,21 @@ FASES = {"1": "Monofásico", "2": "Bifásico", "3": "Trifásico"}
 
 
 def _moeda(valor: str | Decimal) -> str:
-    if valor == "":
-        return ""
     texto = f"{Decimal(valor):,.2f}"
     return texto.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-def _cnpj_cpf(valor: str) -> str:
-    if len(valor) == 14:
-        return f"{valor[:2]}.{valor[2:5]}.{valor[5:8]}/{valor[8:12]}-{valor[12:]}"
-    if len(valor) == 11:
-        return f"{valor[:3]}.{valor[3:6]}.{valor[6:9]}-{valor[9:]}"
-    return valor
+def _cnpj(valor: str) -> str:
+    """Máscara 99.999.999/9999-99 (2.2); vale para o CNPJ alfanumérico, que tem as mesmas posições."""
+    return f"{valor[:2]}.{valor[2:5]}.{valor[5:8]}/{valor[8:12]}-{valor[12:]}"
+
+
+def _cpf(valor: str) -> str:
+    return f"{valor[:3]}.{valor[3:6]}.{valor[6:9]}-{valor[9:]}"
+
+
+#: Máscara por campo do `dest`; `idOutros` (estrangeiro) sai como veio.
+_MASCARAS = {"CNPJ": _cnpj, "CPF": _cpf}
 
 
 def _data(valor: str) -> str:
@@ -170,7 +173,10 @@ def _historico(x: _Leitor) -> list[tuple[str, str]]:
 
 def _desenhar_danf3e(xml: bytes) -> bytes:
     """PDF do DANF3E a partir do `nf3eProc` (com protocolo) ou da `NF3e` assinada (sai com a marca)."""
-    raiz = parse_seguro(xml)
+    try:
+        raiz = ler_xml(xml)
+    except ErroNF3e as exc:
+        raise base.ErroRepresentacao(f"XML da NF3e ilegível: {exc}") from exc
     nf3e = _documento(raiz)
     x = _Leitor(nf3e)
     prot = raiz.find(f".//{{{NS}}}protNF3e/{{{NS}}}infProt")
@@ -196,14 +202,12 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
         atual = date.fromisoformat(x.t("n:dMedAtu", medicoes[0]))
         dias = str((atual - anterior).days)
     competencia = x.t("n:infNF3e/n:gFat/n:CompetFat")
-    documento_dest = next(
-        (
-            x.t(f"n:infNF3e/n:dest/n:{campo}")
-            for campo in ("CNPJ", "CPF", "idOutros")
-            if x.t(f"n:infNF3e/n:dest/n:{campo}")
-        ),
-        "",
+    campo_dest, valor_dest = next(
+        (campo, valor)
+        for campo in ("CNPJ", "CPF", "idOutros")
+        if (valor := x.t(f"n:infNF3e/n:dest/n:{campo}"))
     )
+    documento_dest = _MASCARAS.get(campo_dest, str)(valor_dest)
 
     def cabecalho(folhas: Folhas) -> float:
         pdf = folhas.pdf
@@ -213,7 +217,7 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
         pdf.drawString(folhas.margem, topo - 5 * mm, x.t("n:infNF3e/n:emit/n:xNome"))
         pdf.setFont("Helvetica", 7.5)
         pdf.drawString(
-            folhas.margem, topo - 9 * mm, f"CNPJ {_cnpj_cpf(x.t('n:infNF3e/n:emit/n:CNPJ'))}"
+            folhas.margem, topo - 9 * mm, f"CNPJ {_cnpj(x.t('n:infNF3e/n:emit/n:CNPJ'))}"
         )
         pdf.drawString(folhas.margem, topo - 12.5 * mm, _endereco(x, "n:emit/n:enderEmit"))
         pdf.setFont("Helvetica-Bold", 8)
@@ -242,7 +246,7 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
             [
                 ("Nome", x.t("n:infNF3e/n:dest/n:xNome")),
                 ("Nome 2", x.t("n:infNF3e/n:dest/n:xNomeAdicional")),
-                ("CNPJ/CPF/idOutros", _cnpj_cpf(documento_dest)),
+                ("CNPJ/CPF/idOutros", documento_dest),
                 ("Endereço", _endereco(x, "n:dest/n:enderDest")),
                 ("Nro. do cliente", x.t("n:infNF3e/n:acessante/n:idAcesso")),
                 ("Vencimento", _data(x.t("n:infNF3e/n:gFat/n:dVencFat"))),
