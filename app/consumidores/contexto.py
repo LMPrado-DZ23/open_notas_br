@@ -1,24 +1,34 @@
-"""Consumidor da requisição em curso, para quem não recebe a requisição (auditoria).
+"""Consumidor e tenant da requisição (ou do trabalho do worker) em curso, para quem não recebe a requisição.
 
 A autenticação (`app/api/deps.py` e `app/consumidores/deps.py`) grava aqui o consumidor que agiu — o dono do tenant
-ou o vinculado, conforme a credencial. `app.core.auditoria.registrar` lê daqui, e assim cada evento da trilha fica
-atribuído ao consumidor sem que as ~30 chamadas existentes mudem de assinatura.
+ou o vinculado, conforme a credencial — e o tenant da chave. Leem daqui:
+
+- `app.core.auditoria.registrar`: cada evento da trilha fica atribuído ao consumidor sem que as ~30 chamadas
+  existentes mudem de assinatura;
+- as colunas de atribuição (`consumidor_de_origem`, migration 0044): documento, lote e item de DLQ nascem com o
+  consumidor que os originou;
+- o filtro de logging (`app.core.logging.FiltroContexto`): toda linha de log carrega `consumidor_id` e `tenant_id`.
 
 Cada requisição roda em tarefa própria (o `BaseHTTPMiddleware` do app abre uma tarefa por chamada), com cópia do
-contexto: o valor gravado numa requisição não aparece em outra. Fora de requisição (worker) o valor é `None`.
+contexto: o valor gravado numa requisição não aparece em outra. O worker não tem requisição: ele restaura o
+consumidor e o tenant do trabalho que processa com `usando(...)`, que devolve o valor anterior ao sair.
 """
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 
 _CONSUMIDOR: ContextVar[uuid.UUID | None] = ContextVar("consumidor_da_requisicao", default=None)
+_TENANT: ContextVar[uuid.UUID | None] = ContextVar("tenant_da_requisicao", default=None)
 
 
-def definir(consumidor_id: uuid.UUID | None) -> None:
-    """Grava o consumidor da requisição em curso."""
+def definir(consumidor_id: uuid.UUID | None, tenant_id: uuid.UUID | None = None) -> None:
+    """Grava o consumidor (e o tenant, quando a credencial é de tenant) da requisição em curso."""
     _CONSUMIDOR.set(consumidor_id)
+    _TENANT.set(tenant_id)
 
 
 def atual() -> uuid.UUID | None:
@@ -26,4 +36,25 @@ def atual() -> uuid.UUID | None:
     return _CONSUMIDOR.get()
 
 
-__all__ = ["atual", "definir"]
+def tenant_atual() -> uuid.UUID | None:
+    """Tenant da credencial da requisição em curso, ou `None` (credencial de consumidor ou fora de requisição)."""
+    return _TENANT.get()
+
+
+@contextmanager
+def usando(consumidor_id: uuid.UUID | None, tenant_id: uuid.UUID | None) -> Iterator[None]:
+    """Contexto do trabalho assíncrono: restaura quem originou e devolve o valor anterior ao sair.
+
+    O worker processa trabalhos de consumidores diferentes na mesma tarefa; sem devolver o anterior, o consumidor
+    de um lote ficaria grudado no trabalho seguinte.
+    """
+    marca_consumidor = _CONSUMIDOR.set(consumidor_id)
+    marca_tenant = _TENANT.set(tenant_id)
+    try:
+        yield
+    finally:
+        _TENANT.reset(marca_tenant)
+        _CONSUMIDOR.reset(marca_consumidor)
+
+
+__all__ = ["atual", "definir", "tenant_atual", "usando"]

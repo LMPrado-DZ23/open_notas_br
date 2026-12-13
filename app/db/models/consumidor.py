@@ -36,6 +36,8 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
+    LargeBinary,
     String,
     UniqueConstraint,
     Uuid,
@@ -45,12 +47,27 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.consumidores import contexto as contexto_consumidor
 from app.db.base import Base, MixinId, MixinTimestamps
 
 #: Consumidor ao qual a migration 0043 atribui todo tenant pré-existente. Id fixo e conhecido: é o
 #: `server_default` de `tenants.consumidor_id`, o que mantém o `INSERT` de código antigo válido.
 CONSUMIDOR_PADRAO_ID = uuid.UUID("00000000-0000-4000-8000-000000000001")
 CONSUMIDOR_PADRAO_SLUG = "padrao"
+
+
+def consumidor_de_origem(*, ondelete: str = "SET NULL") -> Mapped[uuid.UUID | None]:
+    """Coluna `consumidor_id` de atribuição (migration 0044): o consumidor que originou a linha.
+
+    O valor padrão é o consumidor que a autenticação desta requisição resolveu (`app.consumidores.contexto`), ou o
+    que o worker restaurou do trabalho que está processando. Assim os pontos que criam documento, lote ou item de
+    DLQ não mudam de assinatura, e nenhum deles pode esquecer a atribuição. Fora de contexto fica nulo.
+    """
+    return mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("consumidores.id", ondelete=ondelete),
+        default=contexto_consumidor.atual,
+    )
 
 
 class StatusConsumidor(enum.StrEnum):
@@ -68,8 +85,25 @@ class Consumidor(Base, MixinId, MixinTimestamps):
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default=StatusConsumidor.ATIVO.value
     )
+    #: Cota de requisições autenticadas por minuto, somada em todos os tenants que o consumidor opera (dono ou
+    #: vinculado). Nula = padrão da configuração (`RATE_LIMIT_POR_MINUTO`, só com `RATE_LIMIT_HABILITADO`);
+    #: preenchida vale mesmo com o limitador global desligado. Definida pela plataforma, nunca pelo consumidor.
+    limite_requisicoes_por_minuto: Mapped[int | None] = mapped_column(Integer)
+    #: Webhook **do consumidor**: recebe os avisos dos documentos que ele criou pela credencial de vínculo. O dono
+    #: do tenant continua recebendo tudo no webhook do tenant. Segredo selado como o do tenant (AES-256-GCM, AAD
+    #: `consumidor:<id>:webhook`), com o anterior valendo na janela de rotação.
+    webhook_url: Mapped[str | None] = mapped_column(String(500))
+    webhook_secret_selado: Mapped[bytes | None] = mapped_column(LargeBinary)
+    webhook_secret_anterior_selado: Mapped[bytes | None] = mapped_column(LargeBinary)
+    webhook_secret_rotacionado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    __table_args__ = (CheckConstraint("status IN ('ativo', 'suspenso')", name="status"),)
+    __table_args__ = (
+        CheckConstraint("status IN ('ativo', 'suspenso')", name="status"),
+        CheckConstraint(
+            "limite_requisicoes_por_minuto IS NULL OR limite_requisicoes_por_minuto > 0",
+            name="limite_positivo",
+        ),
+    )
 
 
 class CredencialConsumidor(Base, MixinId, MixinTimestamps):

@@ -111,9 +111,14 @@ class UsuarioPapel(Base, MixinId, MixinTimestamps):
         ForeignKey("papeis.id", ondelete="CASCADE"), nullable=False
     )
     #: Escopo do vínculo. `NULL` significa "todo o tenant" — poder amplo, concedido apenas a papéis de sistema
-    #: administrativos.
-    empresa_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
-    estabelecimento_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    #: administrativos. FK para a hierarquia do multiconsumidor (0044) com `CASCADE`: apagar a empresa apaga o papel
+    #: restrito a ela — `SET NULL` transformaria um papel estreito em papel de tenant inteiro.
+    empresa_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("empresas.id", ondelete="CASCADE"), nullable=True
+    )
+    estabelecimento_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("estabelecimentos.id", ondelete="CASCADE"), nullable=True
+    )
     valido_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
