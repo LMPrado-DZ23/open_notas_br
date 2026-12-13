@@ -20,12 +20,15 @@ from datetime import UTC, datetime
 
 from lxml import etree
 
+from app.core.ambiente import tp_amb
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.servicos_soap import NF3E_RECEPCAO_SINC
+from app.db.models.enums import AmbienteFiscal
 from app.nf3e import NS
 
 VER_APLIC = "SIMULADOR-ONB"
-TP_AMB = "2"
+#: Só existe como homologação (prova sintética, nunca produção): o `tpAmb` vem da fonte única.
+TP_AMB = tp_amb(AmbienteFiscal.HOMOLOGACAO)
 URL_SIMULADOR = "https://simulador.sefaz.invalid/nf3e"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
 
