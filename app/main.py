@@ -28,7 +28,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.api.v1 import health
+from app.api.v1 import health, rejeicoes
 from app.api.v1.router import router as v1_router
 from app.api.v2 import router as v2_router
 from app.certificates.cofre import ErroCertificado
@@ -211,6 +211,7 @@ def criar_app() -> FastAPI:
     # Health no root (usado pelo healthcheck do container) e também sob /v1.
     app.include_router(health.router)
     app.include_router(v1_router, prefix="/v1")
+    app.include_router(rejeicoes.router, prefix="/v1")
     # Contrato v2 (ONB-002): aditivo; o v1 continua funcionando para quem o usa.
     app.include_router(v2_router, prefix="/v2")
 

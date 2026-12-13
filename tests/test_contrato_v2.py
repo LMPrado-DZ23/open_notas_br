@@ -204,16 +204,20 @@ async def test_nfce_em_simulacao_autoriza_com_modelo_65_na_chave(cliente, tenant
 
 
 @pytest.mark.parametrize(
-    ("cenario", "estado", "cstat"),
-    [("rejeitar", "rejeitado", "999"), ("denegar", "denegado", "302")],
+    ("cenario", "estado", "cstat", "classe"),
+    [
+        ("rejeitar", "rejeitado", "999", "NAO_CATALOGADO"),
+        ("denegar", "denegado", "302", "DENEGADO"),
+    ],
 )
 async def test_rejeicao_e_denegacao_sao_estado_nao_erro_http(
-    cliente, tenant_pronto, cenario, estado, cstat
+    cliente, tenant_pronto, cenario, estado, cstat, classe
 ):
     """ONB-033: a recusa da autoridade é estado do documento com cStat/xMotivo literais."""
     _, doc = await _emitido(cliente, tenant_pronto, cenario_simulacao=cenario)
     assert doc["estado"] == estado
     assert doc["rejeicao"]["cStat"] == cstat and doc["rejeicao"]["xMotivo"].startswith("SIMULACAO")
+    assert doc["rejeicao"]["orientacao"]["classe"] == classe
     assert doc["prova"]["nProt"] is None
 
 
@@ -909,6 +913,8 @@ async def test_evento_rejeitado_pela_autoridade(cliente, tenant_pronto, transpor
     assert resposta.status_code == 201
     evento = resposta.json()
     assert evento["estado"] == "rejeitado" and evento["rejeicao"]["cStat"] == "580"
+    assert evento["rejeicao"]["orientacao"]["causa"] == "O evento exige uma NF-e autorizada"
+    assert evento["rejeicao"]["orientacao"]["retentavel"] is False
     assert evento["sequencia"] is None and evento["prova_evento"]["nProt"] is None
     sem_xml = await cliente.get(
         f"/v2/nfe/documentos/{corpo['referencia']}/eventos/cancelamento/1/xml",
