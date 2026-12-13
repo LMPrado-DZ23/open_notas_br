@@ -22,6 +22,11 @@ As regras, cada uma com a fonte:
    distribuição). `678` (consumo indevido, §3.11) barra os dois modos; a NT não fixa prazo para ele, e o motor usa o
    mesmo piso de uma hora da §3.5 (escolha operacional, declarada).
 6. **Rejeição não mexe no NSU** — outro `cStat` só fica em `ultimo_cstat`.
+7. **Mesma visão do `/v2`** — o documento novo que valida no XSD oficial (`app.recebidos.leitura_mdfe`) também
+   entra na visão por chave de `GET /v2/recebidos?modelo=mdfe`, com o aviso `recebido.novo`
+   (`app.recebidos.distribuicao.projetar`). O controle de NSU é o mesmo dos dois caminhos: o que o `/v1` buscou o
+   `/v2` não busca de novo, e vice-versa. O que não valida continua gravado aqui como sempre foi (o `/v1` não
+   recusa documento por XSD), mas fica fora da visão.
 
 Uma trava por escopo (`pg_advisory_xact_lock`) serializa consultas simultâneas do mesmo interessado: duas ao mesmo
 tempo consumiriam a mesma janela e disputariam a mesma linha.
@@ -44,6 +49,10 @@ from app.db.models.distribuicao_dfe import (
 )
 from app.mdfe import dfe
 from app.nfe.transporte import ClienteSefaz
+from app.recebidos import leitura_mdfe
+from app.recebidos.conteudo import DocumentoRecebidoInvalido
+from app.recebidos.distribuicao import Conteudo, projetar
+from app.recebidos.repositorio import Escopo
 
 DOCUMENTO = "mdfe"
 #: NT 2015.002 §3.5: espera mínima depois de "não existem mais documentos" (ultNSU == maxNSU).
@@ -174,9 +183,11 @@ async def _gravar_documentos(
         .all()
     )
     gravados = 0
+    validos: list[tuple[str, Conteudo, str]] = []
     for documento in resultado.documentos:
         if documento.nsu in existentes:
             continue
+        xml = documento.xml.decode("utf-8", errors="replace")
         sessao.add(
             DistribuicaoDfeDocumento(
                 tenant_id=tenant_id,
@@ -186,10 +197,16 @@ async def _gravar_documentos(
                 nsu=documento.nsu,
                 schema=documento.schema or "desconhecido",
                 chave=dfe.chave_do_xml(documento.xml),
-                xml=documento.xml.decode("utf-8", errors="replace"),
+                xml=xml,
             )
         )
         gravados += 1
+        try:
+            validos.append((documento.nsu, leitura_mdfe.ler(documento.xml), xml))
+        except DocumentoRecebidoInvalido:
+            continue
+    escopo = Escopo(tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente, modelo=DOCUMENTO)
+    await projetar(sessao, escopo, validos)
     return gravados, len(resultado.documentos) - gravados
 
 

@@ -1,18 +1,24 @@
 """`/v2/recebidos` — documentos recebidos pela distribuição DF-e (ONB-220 a ONB-224; V7 E12).
 
-Nesta entrega só a NF-e tem motor (`NFeDistribuicaoDFe`, NT 2014.002 v1.40); `modelo` de outro documento
-responde `501 MODELO_SEM_MOTOR` em toda rota (nenhuma rota finge funcionar).
+Têm motor a NF-e (`NFeDistribuicaoDFe`, NT 2014.002 v1.40) e o MDF-e (`MDFeDistribuicaoDFe`, NT MDF-e 2015.002
+v1.03), com as mesmas regras (`app.recebidos.distribuicao`). `modelo` de outro documento responde
+`501 MODELO_SEM_MOTOR` em toda rota (nenhuma rota finge funcionar): o CT-e espera o XSD oficial do
+`CTeDistribuicaoDFe`, que não está no repositório, e a NFS-e tomada, a distribuição do ADN.
 
 - `POST /v2/recebidos/sincronizar` — um lote: `distNSU` a partir do controle, ou `consNSU` de uma lacuna. Espera
   gravada ainda valendo é `429 DISTRIBUICAO_EM_ESPERA` **sem tocar o transporte**; resposta fora do XSD é `504`
-  e lote incoerente é `422 LOTE_DFE_INCONSISTENTE`, os dois sem gravar nada (`app.recebidos.distribuicao_nfe`);
+  e lote incoerente é `422 LOTE_DFE_INCONSISTENTE`, os dois sem gravar nada. Cada documento novo vira um aviso
+  `recebido.novo` (webhook);
 - `GET /v2/recebidos` — um item por chave, em ordem de NSU, com cursor opaco, filtros, `lacunas` e `completo`;
 - `GET /v2/recebidos/controle` — último NSU, maior NSU, lacunas e espera de cada interessado e ambiente;
-- `GET /v2/recebidos/{chave}` — detalhe estruturado, com os eventos distribuídos para a chave;
-- `GET /v2/recebidos/{chave}/xml` e `.../pdf` — a NF-e completa (`nfeProc`) e o DANFE gerado dela. Só resumo
-  (antes da ciência) é `409 RECEBIDO_SEM_XML_COMPLETO`: nunca PDF em branco;
+- `GET /v2/recebidos/{chave}` — detalhe estruturado, com os eventos distribuídos para a chave (de qualquer modelo
+  com motor: a chave de acesso já diz o modelo);
+- `GET /v2/recebidos/{chave}/xml` e `.../pdf` — o documento completo (`nfeProc`, `mdfeProc`) e a representação
+  gerada dele (DANFE, DAMDFE). Só resumo (NF-e antes da ciência) é `409 RECEBIDO_SEM_XML_COMPLETO`: nunca PDF em
+  branco;
 - `POST /v2/recebidos/{chave}/manifestacao` — ciência, confirmação, desconhecimento ou operação não realizada,
-  ligada à linha recebida (`app.recebidos.manifestacao_nfe`).
+  ligada à NF-e recebida (`app.recebidos.manifestacao_nfe`). O MDF-e não tem manifestação do destinatário:
+  `422 EVENTO_INEXISTENTE_NO_MODELO`.
 
 O tenant é sempre o da credencial: chave recebida por outro tenant responde exatamente como chave inexistente.
 `ambiente=producao` passa pela mesma trava do envelope de emissão (habilitação do operador, escopo `producao` e,
@@ -34,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual, tenant_autenticado
 from app.api.v1.nfe_dfe import _url_distribuicao
+from app.api.v1.transportes_mdfe_nao_encerrados import MODELO_MDFE
 from app.api.v2.documentos import _exigir_producao
 from app.certificates import service as certificados
 from app.contrato_v2.modelos import ModeloV2
@@ -52,14 +59,22 @@ from app.nfe.manifestacao import DESCRICOES, ErroManifestacao
 from app.nfe.manifestacao_servico import ManifestacaoRecusada
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
-from app.recebidos import distribuicao_nfe, repositorio
+from app.recebidos import distribuicao, distribuicao_mdfe, distribuicao_nfe, repositorio
+from app.recebidos.distribuicao import Motor
 from app.recebidos.manifestacao_nfe import manifestar_recebido
 from app.recebidos.repositorio import SEM_MANIFESTACAO, CursorInvalido, Escopo, Filtros
 
 router = APIRouter(prefix="/recebidos", tags=["contrato-v2"])
 
 #: Operação registrada em `certificado_usos` quando o A1 abre a conexão das rotas de recebidos.
-OPERACAO = "recebidos_nfe"
+OPERACAO = "recebidos_dfe"
+#: Modelos com motor de distribuição, na ordem em que a chave é procurada.
+MOTORES: dict[ModeloV2, Motor] = {
+    ModeloV2.NFE: distribuicao_nfe.MOTOR,
+    ModeloV2.MDFE: distribuicao_mdfe.MOTOR,
+}
+#: Representação de cada modelo em `GET /{chave}/pdf?formato=a4`.
+REPRESENTACAO_A4 = {repositorio.MODELO_NFE: "danfe", repositorio.MODELO_MDFE: "damdfe"}
 LIMITE_PADRAO = 50
 LIMITE_MAXIMO = 100
 UF_AMBIENTE_NACIONAL = "AN"
@@ -105,17 +120,21 @@ class RecebidoOut(BaseModel):
     )
     ambiente: AmbienteV2
     interessado: str = Field(description="CNPJ que recebeu o documento na distribuição")
-    tipo: TipoConteudo = Field(description="resumo (resNFe) ou completo (nfeProc)")
+    tipo: TipoConteudo = Field(
+        description="resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc)"
+    )
     situacao: Situacao
     emitente: EmitenteRecebidoOut
     emissao: datetime | None
-    valor_cents: int | None = Field(description="valor total do documento em centavos")
+    valor_cents: int | None = Field(
+        description="valor total em centavos: vNF da NF-e, vCarga (valor da carga) do MDF-e"
+    )
     protocolo: str | None
     autorizado_em: datetime | None
-    manifestacao: Manifestacao | None
+    manifestacao: Manifestacao | None = Field(description="só NF-e; o MDF-e não tem manifestação")
     manifestacao_em: datetime | None
     xml_completo: bool = Field(
-        description="true quando a NF-e inteira já chegou (XML e PDF disponíveis)"
+        description="true quando o documento inteiro já chegou (XML e PDF disponíveis)"
     )
 
 
@@ -239,13 +258,17 @@ class ManifestacaoRecebidoOut(BaseModel):
 # ---------------------------------------------------------------------------------------------------------------
 
 
-def _modelo_com_motor(modelo: ModeloV2) -> str:
-    if modelo is not ModeloV2.NFE:
+def _modelo_com_motor(modelo: ModeloV2) -> Motor:
+    motor = MOTORES.get(modelo)
+    if motor is None:
         raise ErroDeCliente(
             CodigoErro.MODELO_SEM_MOTOR,
-            detalhe=f"recebimento de {modelo} ainda não tem motor; só nfe nesta versão",
+            detalhe=(
+                f"recebimento de {modelo} ainda não tem motor; nesta versão: "
+                f"{', '.join(str(item) for item in MOTORES)}"
+            ),
         )
-    return repositorio.MODELO_NFE
+    return motor
 
 
 def _codigo(ambiente: AmbienteV2 | None) -> str | None:
@@ -293,20 +316,21 @@ def _completo(controle: DistribuicaoDfeControle) -> bool:
 
 
 async def _interessado(sessao: AsyncSession, tenant: Tenant, *, cnpj: str | None) -> str:
-    """CNPJ consultado: o do A1 ativo, ou outro estabelecimento da mesma base (NT 2014.002 §3.4.2)."""
+    """CNPJ consultado: o do A1 ativo, ou outro estabelecimento da mesma base (NT NF-e 2014.002 §3.4.2; NT MDF-e
+    2015.002 §3: "a empresa será autenticada pelo CNPJ base")."""
     registro = await certificados.ativo(sessao, tenant.id)
     if registro is None:
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_AUSENTE,
-            detalhe="a distribuição DF-e da NF-e exige certificado A1 ativo (mTLS)",
+            detalhe="a distribuição DF-e exige certificado A1 ativo (mTLS)",
         )
     do_certificado = re.sub(r"[^0-9A-Z]", "", (registro.cnpj or "").upper())
     if not re.fullmatch(PADRAO_CNPJ, do_certificado):
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=(
-                "o certificado ativo não tem CNPJ numérico de 14 dígitos no titular: a distribuição da "
-                "NF-e por este motor só consulta CNPJ numérico"
+                "o certificado ativo não tem CNPJ numérico de 14 dígitos no titular: a distribuição DF-e "
+                "por este motor só consulta CNPJ numérico"
             ),
         )
     interessado = cnpj or do_certificado
@@ -319,6 +343,38 @@ async def _interessado(sessao: AsyncSession, tenant: Tenant, *, cnpj: str | None
             ),
         )
     return interessado
+
+
+async def _url_distribuicao_mdfe(sessao: AsyncSession, *, ambiente: str) -> str:
+    """`MDFeDistribuicaoDFe` é do Ambiente Nacional do MDF-e (SVRS, NT 2015.002 §4): o catálogo oficial o
+    repete em toda UF com a mesma URL. Mais de uma URL distinta no ambiente é catálogo incoerente, não escolha."""
+    urls = (
+        await sessao.scalars(
+            select(WebserviceSefaz.url)
+            .where(
+                WebserviceSefaz.modelo == MODELO_MDFE,
+                WebserviceSefaz.ambiente == ambiente,
+                WebserviceSefaz.servico == ServicoSefaz.MDFE_DISTRIBUICAO,
+            )
+            .distinct()
+        )
+    ).all()
+    if len(urls) != 1:
+        raise ErroDeCliente(
+            CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+            detalhe=(
+                f"o catálogo tem {len(urls)} URL(s) de MDFeDistribuicaoDFe no ambiente {ambiente}, e o "
+                "Ambiente Nacional do MDF-e tem uma: importe data/endpoints_mdfe_oficial.json com "
+                "scripts.importar_catalogo"
+            ),
+        )
+    return urls[0]
+
+
+async def _url(sessao: AsyncSession, motor: Motor, *, ambiente: str) -> str:
+    if motor is distribuicao_mdfe.MOTOR:
+        return await _url_distribuicao_mdfe(sessao, ambiente=ambiente)
+    return await _url_distribuicao(sessao, ambiente=ambiente)
 
 
 async def _url_evento_an(sessao: AsyncSession, *, ambiente: str) -> str:
@@ -353,7 +409,7 @@ async def _linha(
         sessao,
         tenant.id,
         chave,
-        modelo=repositorio.MODELO_NFE,
+        modelos=[motor.documento for motor in MOTORES.values()],
         ambiente=_codigo(ambiente),
         interessado=interessado,
     )
@@ -423,23 +479,24 @@ async def sincronizar(
     transporte: Annotated[TransporteSOAP, Depends(obter_transporte)],
     relogio: Annotated[datetime, Depends(agora)],
 ) -> SincronizacaoRecebidosOut:
-    modelo = _modelo_com_motor(pedido.modelo)
+    motor = _modelo_com_motor(pedido.modelo)
     if pedido.ambiente == "producao":
-        _exigir_producao(tenant, ModeloV2.NFE)
+        _exigir_producao(tenant, pedido.modelo)
     codigo = tp_amb_do_contrato_v2(pedido.ambiente)
     interessado = await _interessado(sessao, tenant, cnpj=pedido.interessado)
-    url = await _url_distribuicao(sessao, ambiente=codigo)
-    escopo = Escopo(tenant_id=tenant.id, cnpj=interessado, ambiente=codigo, modelo=modelo)
+    url = await _url(sessao, motor, ambiente=codigo)
+    escopo = Escopo(tenant_id=tenant.id, cnpj=interessado, ambiente=codigo, modelo=motor.documento)
     try:
-        resumo = await distribuicao_nfe.sincronizar(
+        resumo = await distribuicao.sincronizar(
             sessao,
             escopo,
+            motor=motor,
             url=url,
             cliente=ClienteSefaz(transporte),
             agora=relogio,
             nsu=pedido.nsu,
         )
-    except distribuicao_nfe.EmEspera as exc:
+    except distribuicao.EmEspera as exc:
         raise ErroDeCliente(
             CodigoErro.DISTRIBUICAO_EM_ESPERA,
             detalhe=f"o Ambiente Nacional mandou esperar ({exc.motivo}) até {exc.ate.isoformat()}",
@@ -452,16 +509,16 @@ async def sincronizar(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"distribuição DF-e: {exc}"
         ) from exc
-    except distribuicao_nfe.RetornoForaDoLeiaute as exc:
+    except distribuicao.RetornoForaDoLeiaute as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"resposta fora do leiaute, nada gravado; repita o mesmo pedido: {exc}",
         ) from exc
-    except distribuicao_nfe.LoteIncoerente as exc:
+    except distribuicao.LoteIncoerente as exc:
         raise ErroDeCliente(CodigoErro.LOTE_DFE_INCONSISTENTE, detalhe=str(exc)) from exc
     await sessao.commit()
     return SincronizacaoRecebidosOut(
-        modelo=modelo,
+        modelo=motor.documento,
         ambiente=pedido.ambiente,
         interessado=interessado,
         modo="consNSU" if resumo.modo == "consNSU" else "distNSU",
@@ -482,9 +539,9 @@ async def sincronizar(
 
 
 def _motivo(valor: str | None) -> Literal["sem_documentos", "consumo_indevido"] | None:
-    if valor == distribuicao_nfe.CONSUMO_INDEVIDO:
+    if valor == distribuicao.CONSUMO_INDEVIDO:
         return "consumo_indevido"
-    if valor == distribuicao_nfe.SEM_DOCUMENTOS:
+    if valor == distribuicao.SEM_DOCUMENTOS:
         return "sem_documentos"
     return None
 
@@ -514,7 +571,7 @@ async def listar(
     emitido_de: Annotated[AwareDatetime | None, Query(description="emissão a partir de")] = None,
     emitido_ate: Annotated[AwareDatetime | None, Query(description="emissão até")] = None,
 ) -> ListaRecebidosOut:
-    escolhido = _modelo_com_motor(modelo)
+    escolhido = _modelo_com_motor(modelo).documento
     try:
         depois_de = None if cursor is None else repositorio.decodificar_cursor(cursor)
     except CursorInvalido as exc:
@@ -541,7 +598,7 @@ async def listar(
     controles = await repositorio.controles(
         sessao,
         tenant.id,
-        documento=distribuicao_nfe.DOCUMENTO,
+        documento=escolhido,
         ambiente=codigo,
         interessado=interessado,
     )
@@ -572,11 +629,10 @@ async def controle(
     ambiente: Annotated[AmbienteV2 | None, Query()] = None,
     interessado: Annotated[str | None, Query(pattern=PADRAO_CNPJ)] = None,
 ) -> ControlesRecebidosOut:
-    _modelo_com_motor(modelo)
     controles = await repositorio.controles(
         sessao,
         tenant.id,
-        documento=distribuicao_nfe.DOCUMENTO,
+        documento=_modelo_com_motor(modelo).documento,
         ambiente=_codigo(ambiente),
         interessado=interessado,
     )
@@ -646,10 +702,10 @@ async def detalhar(
 
 @router.get(
     "/{chave}/xml",
-    summary="XML completo (nfeProc) recebido, com ETag e X-Sha256; só resumo é 409",
+    summary="XML completo (nfeProc, mdfeProc) recebido, com ETag e X-Sha256; só resumo é 409",
     response_class=Response,
     responses={
-        200: {"content": {"application/xml": {}}, "description": "nfeProc como veio no docZip"},
+        200: {"content": {"application/xml": {}}, "description": "o XML como veio no docZip"},
         304: {"description": "If-None-Match igual ao ETag: o XML não mudou"},
         409: {"description": "Só o resumo chegou: manifeste ciência e sincronize de novo"},
     },
@@ -668,7 +724,8 @@ async def xml_recebido(
 
 @router.get(
     "/{chave}/pdf",
-    summary="DANFE da NF-e recebida, gerado do XML completo; só resumo é 409 (nunca PDF em branco)",
+    summary="DANFE ou DAMDFE do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em "
+    "branco)",
     response_class=Response,
     responses={
         200: {"content": {"application/pdf": {}}, "description": "PDF"},
@@ -682,17 +739,25 @@ async def pdf_recebido(
     sessao: Annotated[AsyncSession, Depends(get_session)],
     ambiente: AmbienteDaChave = None,
     interessado: InteressadoDaChave = None,
-    formato: Annotated[Literal["a4", "simplificado"], Query()] = "a4",
+    formato: Annotated[
+        Literal["a4", "simplificado"],
+        Query(description="simplificado = DANFE simplificado, só NF-e"),
+    ] = "a4",
     if_none_match: Annotated[str | None, Header(alias="If-None-Match")] = None,
 ) -> Response:
     linha = await _linha(sessao, tenant, chave, ambiente=ambiente, interessado=interessado)
     xml = _xml_completo(linha)
+    if formato == "simplificado" and linha.modelo != repositorio.MODELO_NFE:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"o formato simplificado é do DANFE da NF-e; o {linha.modelo} só tem a4",
+        )
     registrar_representacoes()
     try:
         pdf = gerar_representacao(
-            "nfe",
+            linha.modelo,
             xml.encode("utf-8"),
-            formato="danfe" if formato == "a4" else "danfe_simplificado",
+            formato=REPRESENTACAO_A4[linha.modelo] if formato == "a4" else "danfe_simplificado",
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
@@ -718,6 +783,14 @@ async def manifestar(
     interessado: InteressadoDaChave = None,
 ) -> ManifestacaoRecebidoOut:
     linha = await _linha(sessao, tenant, chave, ambiente=ambiente, interessado=interessado)
+    if linha.modelo != repositorio.MODELO_NFE:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
+            detalhe=(
+                f"manifestação do destinatário é evento da NF-e; o {linha.modelo} recebido não tem "
+                "(NT MDF-e 2015.002: só MDF-e, cancelamento, encerramento e inclusão de condutor)"
+            ),
+        )
     if ambiente_fiscal(linha.ambiente) is AmbienteFiscal.PRODUCAO:
         _exigir_producao(tenant, ModeloV2.NFE)
     registro = await certificados.ativo(sessao, tenant.id)
