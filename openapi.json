@@ -6230,6 +6230,60 @@
         }
       }
     },
+    "/v1/tributario/regime/calcular": {
+      "post": {
+        "tags": [
+          "tributario"
+        ],
+        "summary": "Tributos do item no Lucro Presumido ou no Lucro Real, com memória, fundamento e fontes",
+        "operationId": "calcular_regime_v1_tributario_regime_calcular_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalculoRegimeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalculoRegimeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "PEDIDO_INVALIDO (entrada ou combinação recusada, com `motivo`) ou TRIBUTO_NAO_SUPORTADO (Simples Nacional e MEI, com `motivo` e `fonte_faltante`)"
+          }
+        }
+      }
+    },
     "/v1/tributario/simples/previa": {
       "post": {
         "tags": [
@@ -13418,6 +13472,150 @@
         ],
         "title": "CalculoOut"
       },
+      "CalculoRegimeIn": {
+        "properties": {
+          "regime": {
+            "$ref": "#/components/schemas/Regime"
+          },
+          "tributos": {
+            "items": {
+              "$ref": "#/components/schemas/TributoRegime"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Tributos"
+          },
+          "operacao": {
+            "$ref": "#/components/schemas/OperacaoIn"
+          },
+          "icms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IcmsRegimeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "icms_st": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IcmsStIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fcp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FcpIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "difal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DifalIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ipi": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IpiRegimeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pis_cofins": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PisCofinsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "iss": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssRegimeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "regime",
+          "tributos",
+          "operacao"
+        ],
+        "title": "CalculoRegimeIn"
+      },
+      "CalculoRegimeOut": {
+        "properties": {
+          "regime": {
+            "$ref": "#/components/schemas/Regime"
+          },
+          "tributos": {
+            "items": {
+              "$ref": "#/components/schemas/MemoriaRegimeOut"
+            },
+            "type": "array",
+            "title": "Tributos"
+          },
+          "grupos_nfe": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grupos Nfe",
+            "description": "grupos do item no formato do pedido /v2 (centavos e ppm); null se algo ficou pendente"
+          },
+          "versao_regra": {
+            "type": "string",
+            "title": "Versao Regra"
+          },
+          "regra_arredondamento": {
+            "type": "string",
+            "title": "Regra Arredondamento"
+          }
+        },
+        "type": "object",
+        "required": [
+          "regime",
+          "tributos",
+          "grupos_nfe",
+          "versao_regra",
+          "regra_arredondamento"
+        ],
+        "title": "CalculoRegimeOut"
+      },
       "CancelamentoMDFeIn": {
         "properties": {
           "justificativa": {
@@ -15995,6 +16193,57 @@
         ],
         "title": "DifIn"
       },
+      "DifalIn": {
+        "properties": {
+          "metodo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetodoDifal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "base_unica (Convênio ICMS 236/2021) ou base_dupla (LC 87/1996, art. 13, §6º)"
+          },
+          "aliquota_interna_destino": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Interna Destino"
+          },
+          "aliquota_fcp_destino": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Fcp Destino",
+            "description": "FCP da UF de destino; 0 quando a UF não cobra (sem ele, DIFAL pendente)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DifalIn"
+      },
       "DispositivoValePedagioIn": {
         "properties": {
           "cnpj_fornecedor": {
@@ -18072,6 +18321,45 @@
         ],
         "title": "FaixaSimplesOut"
       },
+      "FcpIn": {
+        "properties": {
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota"
+          },
+          "aliquota_st": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota St"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FcpIn"
+      },
       "FonteAliquotaIbsCbsOut": {
         "properties": {
           "origem": {
@@ -18178,6 +18466,29 @@
           "sha256"
         ],
         "title": "FonteOut"
+      },
+      "FonteRegimeOut": {
+        "properties": {
+          "documento": {
+            "type": "string",
+            "title": "Documento"
+          },
+          "arquivo": {
+            "type": "string",
+            "title": "Arquivo"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documento",
+          "arquivo",
+          "sha256"
+        ],
+        "title": "FonteRegimeOut"
       },
       "FretamentoIn": {
         "properties": {
@@ -19740,6 +20051,65 @@
         ],
         "title": "IcmsOutraUFIn"
       },
+      "IcmsRegimeIn": {
+        "properties": {
+          "origem": {
+            "type": "string",
+            "pattern": "^[0-8]$",
+            "title": "Origem",
+            "description": "orig da mercadoria (tabela A do CST)"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota",
+            "description": "alíquota interna da UF ou interestadual; o motor não tem tabela"
+          },
+          "reducao_base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Reducao Base",
+            "default": "0"
+          },
+          "ipi_na_base": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ipi Na Base",
+            "description": "se o IPI compõe a base do ICMS (LC 87/1996, art. 13, §2º)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "origem"
+        ],
+        "title": "IcmsRegimeIn"
+      },
       "IcmsSNIn": {
         "properties": {
           "grupo": {
@@ -19753,6 +20123,59 @@
           "grupo"
         ],
         "title": "IcmsSNIn"
+      },
+      "IcmsStIn": {
+        "properties": {
+          "mva": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mva"
+          },
+          "aliquota_interna_destino": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Interna Destino"
+          },
+          "reducao_base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Reducao Base",
+            "default": "0"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IcmsStIn"
       },
       "IcmsUfDestIn": {
         "properties": {
@@ -20444,6 +20867,53 @@
         "title": "IpiIn",
         "description": "IPI: o grupo `IPITrib` ou `IPINT` sai do `CST` (enumerações do XSD)."
       },
+      "IpiRegimeIn": {
+        "properties": {
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota",
+            "description": "alíquota da TIPI para o NCM"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base",
+            "description": "base informada (obrigatória com desconto)"
+          },
+          "enquadramento": {
+            "type": "string",
+            "pattern": "^[0-9]{3}$",
+            "title": "Enquadramento",
+            "description": "cEnq (NT 2015.002)",
+            "default": "999"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IpiRegimeIn"
+      },
       "IsIn": {
         "properties": {
           "CSTIS": {
@@ -20557,6 +21027,30 @@
           "vIS_cents"
         ],
         "title": "IsTotIn"
+      },
+      "IssRegimeIn": {
+        "properties": {
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 5.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota",
+            "description": "alíquota municipal (LC 116/2003, art. 8º, II)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IssRegimeIn"
       },
       "IssqnIn": {
         "properties": {
@@ -22957,6 +23451,135 @@
         ],
         "title": "ManifestacaoRegistradaOut"
       },
+      "MemoriaRegimeOut": {
+        "properties": {
+          "tributo": {
+            "type": "string",
+            "title": "Tributo"
+          },
+          "situacao": {
+            "type": "string",
+            "title": "Situacao",
+            "description": "calculado ou pendente"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota"
+          },
+          "reducao_base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reducao Base"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor",
+            "description": "null quando pendente: nunca zero no lugar do dado que falta"
+          },
+          "fundamento": {
+            "type": "string",
+            "title": "Fundamento"
+          },
+          "passos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Passos"
+          },
+          "detalhes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Detalhes"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "fonte_faltante": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fonte Faltante"
+          },
+          "fontes": {
+            "items": {
+              "$ref": "#/components/schemas/FonteRegimeOut"
+            },
+            "type": "array",
+            "title": "Fontes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tributo",
+          "situacao",
+          "base",
+          "aliquota",
+          "reducao_base",
+          "valor",
+          "fundamento",
+          "passos",
+          "detalhes",
+          "motivo",
+          "fonte_faltante",
+          "fontes"
+        ],
+        "title": "MemoriaRegimeOut"
+      },
+      "MetodoDifal": {
+        "type": "string",
+        "enum": [
+          "base_unica",
+          "base_dupla"
+        ],
+        "title": "MetodoDifal"
+      },
       "ModalRodoviarioIn": {
         "properties": {
           "antt": {
@@ -23560,6 +24183,81 @@
           "moeda"
         ],
         "title": "OpcaoOut"
+      },
+      "OperacaoIn": {
+        "properties": {
+          "valor_produto": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Produto",
+            "description": "vProd, em reais"
+          },
+          "frete": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Frete",
+            "default": "0"
+          },
+          "seguro": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Seguro",
+            "default": "0"
+          },
+          "outras_despesas": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Outras Despesas",
+            "default": "0"
+          },
+          "desconto_incondicional": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Desconto Incondicional",
+            "default": "0"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valor_produto"
+        ],
+        "title": "OperacaoIn"
       },
       "OrigemFatura": {
         "type": "string",
@@ -24705,6 +25403,57 @@
         ],
         "title": "PendenciaApuracaoOut",
         "description": "Fatura cujo tributo não pôde ser apurado — o motivo de a apuração estar `pending`."
+      },
+      "PisCofinsIn": {
+        "properties": {
+          "aliquota_pis": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Pis"
+          },
+          "aliquota_cofins": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Cofins"
+          },
+          "excluir_icms": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluir Icms",
+            "description": "excluir o ICMS da operação da base (lei no Lucro Real; informado no Presumido)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PisCofinsIn"
       },
       "PisIn": {
         "properties": {
@@ -26314,6 +27063,16 @@
           "nNF"
         ],
         "title": "RefNfpIn"
+      },
+      "Regime": {
+        "type": "string",
+        "enum": [
+          "simples_nacional",
+          "mei",
+          "lucro_presumido",
+          "lucro_real"
+        ],
+        "title": "Regime"
       },
       "RegraIn": {
         "properties": {
@@ -28935,6 +29694,20 @@
           "modo"
         ],
         "title": "TributoCalculadoOut"
+      },
+      "TributoRegime": {
+        "type": "string",
+        "enum": [
+          "ICMS",
+          "ICMS_ST",
+          "FCP",
+          "DIFAL",
+          "IPI",
+          "PIS",
+          "COFINS",
+          "ISS"
+        ],
+        "title": "TributoRegime"
       },
       "TributosFederaisIn": {
         "properties": {

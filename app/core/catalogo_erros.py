@@ -70,6 +70,9 @@ class CodigoErro(StrEnum):
     SIMPLES_NAO_SUPORTADO = "SIMPLES_NAO_SUPORTADO"
     #: Prévia do Simples para competência sem tabela carregada (antes de 2018-01 ou a partir da LC 214/2025).
     SIMPLES_SEM_TABELA_VIGENTE = "SIMPLES_SEM_TABELA_VIGENTE"
+    #: Cálculo por regime pedido para um regime que ele não cobre (Simples Nacional: prévia do DAS; MEI: valor
+    #: fixo). O campo `motivo` diz qual; `fonte_faltante`, o que falta para cobrir.
+    TRIBUTO_NAO_SUPORTADO = "TRIBUTO_NAO_SUPORTADO"
     #: Simulação IBS/CBS para ano sem alíquota de referência na calculadora oficial (hoje, tudo fora de
     #: 2026) e sem alíquota informada.
     ALIQUOTA_REFERENCIA_AUSENTE = "ALIQUOTA_REFERENCIA_AUSENTE"
@@ -336,6 +339,16 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao=(
             "informe competência dentro da vigência devolvida em `detail`; a partir de 2027-01 os Anexos "
             "da LC 214/2025 ainda não foram extraídos"
+        ),
+    ),
+    CodigoErro.TRIBUTO_NAO_SUPORTADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Regime não coberto pelo cálculo por item",
+        mensagem="o cálculo por regime não cobre o regime pedido",
+        proxima_acao=(
+            "leia `motivo`, `detail` e `fonte_faltante`: no Simples Nacional use POST "
+            "/v1/tributario/simples/previa; o MEI recolhe valor fixo e não tem cálculo por item"
         ),
     ),
     CodigoErro.ALIQUOTA_REFERENCIA_AUSENTE: Definicao(

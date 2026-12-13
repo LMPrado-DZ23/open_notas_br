@@ -61,6 +61,18 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "sources/oficiais/lc123/lcp123.htm": (
         "app/tributario/simples_previa.py: rótulo de procedência de `fontes()`; o hash vem do JSON"
     ),
+    "sources/oficiais/insumos-2026-12-03/nfe/manuais/Anexo-I-Leiaute-e-Regra-de-Validao-NF-e-e-NFC-e.pdf": (
+        "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2015.002-v.1.41.pdf": (
+        "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/confaz-cv142-18-20261201.html": (
+        "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/insumos-2026-12-03/legislacao/lcp116-2003-lista-servicos-ISS.htm": (
+        "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
     "data/fontes/ACBrNFeServicos.ini": (
         "app/core/servicos_soap.py: `Fonte.arquivo` da procedência de uma entrada do registro; só os testes abrem"
     ),

@@ -6,6 +6,9 @@ Duas rotas, dois propósitos:
   modo de arredondamento e as fontes. Não recebe alíquota de tabela nossa porque não temos tabela oficial —
   e inventar alíquota é exatamente o que a regra A4 proíbe;
 - `GET /v1/tributario/codigos/{grupo}`: catálogo de CST/CSOSN por grupo, derivado do XSD oficial;
+- `POST /v1/tributario/regime/calcular`: tributos do item no Lucro Presumido e no Lucro Real (ICMS, ICMS-ST,
+  FCP, DIFAL, IPI, PIS, COFINS e ISS) com memória, fundamento e fontes; o que a lei manda buscar fora (alíquota
+  da UF, MVA, TIPI, alíquota municipal) entra pelo pedido, e faltando volta `pendente`, nunca zero;
 - `POST /v1/tributario/simples/previa`: Simples Nacional com **tabela oficial** (LC 123, Anexos I a V, com
   sha256 no manifesto): valor do mês, partilha por tributo, memória, versão da regra e vigência. O anexo,
   a RBT12 e a receita vêm do chamador; combinação sem regra extraída é recusa com código, nunca zero.
@@ -17,9 +20,10 @@ todo `/v1` exige, e porque o catálogo é ativo comercial.
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.deps import tenant_atual
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -32,6 +36,22 @@ from app.tributario.calculo import (
     calcular,
 )
 from app.tributario.codigos import CodigoInvalido, codigos, grupos
+from app.tributario.regimes import (
+    ErroDeEntrada,
+    MetodoDifal,
+    Operacao,
+    ParamDifal,
+    ParamFcp,
+    ParamIcms,
+    ParamIpi,
+    ParamIss,
+    ParamPisCofins,
+    ParamSt,
+    Regime,
+    RegimeNaoSuportado,
+    TributoRegime,
+)
+from app.tributario.regimes import calcular as calcular_por_regime
 from app.tributario.simples import ErroSimples, NaoSuportado, SemTabelaVigente
 from app.tributario.simples_previa import FONTE_FORMULA, calcular_previa
 from app.tributario.simulacao import RegraTributo, simular
@@ -186,6 +206,220 @@ class PreviaSimplesOut(BaseModel):
     vigencia_inicio: str
     vigencia_fim_exclusivo: str
     fontes: list[FonteOut]
+
+
+Percentual = Annotated[Decimal, Field(ge=0, le=100, decimal_places=4)]
+Reais = Annotated[Decimal, Field(ge=0, max_digits=15, decimal_places=2)]
+
+
+class OperacaoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    valor_produto: Decimal = Field(
+        gt=0, max_digits=15, decimal_places=2, description="vProd, em reais"
+    )
+    frete: Reais = Decimal("0")
+    seguro: Reais = Decimal("0")
+    outras_despesas: Reais = Decimal("0")
+    desconto_incondicional: Reais = Decimal("0")
+
+
+class IcmsRegimeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    origem: str = Field(pattern=r"^[0-8]$", description="orig da mercadoria (tabela A do CST)")
+    aliquota: Percentual | None = Field(
+        default=None, description="alíquota interna da UF ou interestadual; o motor não tem tabela"
+    )
+    reducao_base: Decimal = Field(default=Decimal("0"), ge=0, lt=100, decimal_places=4)
+    ipi_na_base: bool | None = Field(
+        default=None, description="se o IPI compõe a base do ICMS (LC 87/1996, art. 13, §2º)"
+    )
+
+
+class IcmsStIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mva: Decimal | None = Field(default=None, ge=0, le=1000, decimal_places=4)
+    aliquota_interna_destino: Percentual | None = None
+    reducao_base: Decimal = Field(default=Decimal("0"), ge=0, lt=100, decimal_places=4)
+
+
+class FcpIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    aliquota: Percentual | None = None
+    aliquota_st: Percentual | None = None
+
+
+class DifalIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    metodo: MetodoDifal | None = Field(
+        default=None,
+        description="base_unica (Convênio ICMS 236/2021) ou base_dupla (LC 87/1996, art. 13, §6º)",
+    )
+    aliquota_interna_destino: Percentual | None = None
+    aliquota_fcp_destino: Percentual | None = Field(
+        default=None,
+        description="FCP da UF de destino; 0 quando a UF não cobra (sem ele, DIFAL pendente)",
+    )
+
+
+class IpiRegimeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    aliquota: Percentual | None = Field(default=None, description="alíquota da TIPI para o NCM")
+    base: Reais | None = Field(
+        default=None, description="base informada (obrigatória com desconto)"
+    )
+    enquadramento: str = Field(
+        default="999", pattern=r"^[0-9]{3}$", description="cEnq (NT 2015.002)"
+    )
+
+
+class PisCofinsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    aliquota_pis: Percentual | None = None
+    aliquota_cofins: Percentual | None = None
+    excluir_icms: bool | None = Field(
+        default=None,
+        description="excluir o ICMS da operação da base (lei no Lucro Real; informado no Presumido)",
+    )
+
+
+class IssRegimeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    aliquota: Decimal | None = Field(
+        default=None,
+        ge=0,
+        le=5,
+        decimal_places=4,
+        description="alíquota municipal (LC 116/2003, art. 8º, II)",
+    )
+
+
+class CalculoRegimeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    regime: Regime
+    tributos: list[TributoRegime] = Field(min_length=1, max_length=8)
+    operacao: OperacaoIn
+    icms: IcmsRegimeIn | None = None
+    icms_st: IcmsStIn | None = None
+    fcp: FcpIn | None = None
+    difal: DifalIn | None = None
+    ipi: IpiRegimeIn | None = None
+    pis_cofins: PisCofinsIn | None = None
+    iss: IssRegimeIn | None = None
+
+
+class FonteRegimeOut(BaseModel):
+    documento: str
+    arquivo: str
+    sha256: str
+
+
+class MemoriaRegimeOut(BaseModel):
+    tributo: str
+    situacao: str = Field(description="calculado ou pendente")
+    base: Decimal | None
+    aliquota: Decimal | None
+    reducao_base: Decimal | None
+    valor: Decimal | None = Field(
+        description="null quando pendente: nunca zero no lugar do dado que falta"
+    )
+    fundamento: str
+    passos: list[str]
+    detalhes: dict[str, Decimal]
+    motivo: str | None
+    fonte_faltante: str | None
+    fontes: list[FonteRegimeOut]
+
+
+class CalculoRegimeOut(BaseModel):
+    regime: Regime
+    tributos: list[MemoriaRegimeOut]
+    grupos_nfe: dict[str, dict[str, Any]] | None = Field(
+        description="grupos do item no formato do pedido /v2 (centavos e ppm); null se algo ficou pendente"
+    )
+    versao_regra: str
+    regra_arredondamento: str
+
+
+@router.post(
+    "/regime/calcular",
+    response_model=CalculoRegimeOut,
+    summary="Tributos do item no Lucro Presumido ou no Lucro Real, com memória, fundamento e fontes",
+    responses={
+        422: {
+            "description": (
+                "PEDIDO_INVALIDO (entrada ou combinação recusada, com `motivo`) ou TRIBUTO_NAO_SUPORTADO "
+                "(Simples Nacional e MEI, com `motivo` e `fonte_faltante`)"
+            )
+        }
+    },
+)
+async def calcular_regime(
+    pedido: CalculoRegimeIn,
+    tenant: Tenant = Depends(tenant_atual),
+) -> CalculoRegimeOut:
+    def _ou_none(modelo: BaseModel | None, classe: Any) -> Any:
+        return None if modelo is None else classe(**modelo.model_dump())
+
+    try:
+        resultado = calcular_por_regime(
+            pedido.regime,
+            pedido.tributos,
+            Operacao(**pedido.operacao.model_dump()),
+            icms=_ou_none(pedido.icms, ParamIcms),
+            icms_st=_ou_none(pedido.icms_st, ParamSt),
+            fcp=_ou_none(pedido.fcp, ParamFcp),
+            difal=_ou_none(pedido.difal, ParamDifal),
+            ipi=_ou_none(pedido.ipi, ParamIpi),
+            pis_cofins=_ou_none(pedido.pis_cofins, ParamPisCofins),
+            iss=_ou_none(pedido.iss, ParamIss),
+        )
+    except RegimeNaoSuportado as exc:
+        raise ErroDeCliente(
+            CodigoErro.TRIBUTO_NAO_SUPORTADO,
+            detalhe=str(exc),
+            motivo=exc.motivo,
+            fonte_faltante=exc.fonte_faltante,
+        ) from exc
+    except ErroDeEntrada as exc:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc), motivo=exc.motivo
+        ) from exc
+
+    return CalculoRegimeOut(
+        regime=resultado.regime,
+        tributos=[
+            MemoriaRegimeOut(
+                tributo=linha.tributo,
+                situacao=linha.situacao,
+                base=linha.base,
+                aliquota=linha.aliquota,
+                reducao_base=linha.reducao_base,
+                valor=linha.valor,
+                fundamento=linha.fundamento,
+                passos=list(linha.passos),
+                detalhes=linha.detalhes,
+                motivo=linha.motivo,
+                fonte_faltante=linha.fonte_faltante,
+                fontes=[
+                    FonteRegimeOut(documento=f.documento, arquivo=f.arquivo, sha256=f.sha256)
+                    for f in linha.fontes
+                ],
+            )
+            for linha in resultado.linhas
+        ],
+        grupos_nfe=resultado.grupos_nfe,
+        versao_regra=resultado.versao_regra,
+        regra_arredondamento=resultado.regra_arredondamento,
+    )
 
 
 @router.post(
