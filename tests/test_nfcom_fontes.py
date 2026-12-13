@@ -168,3 +168,11 @@ class TestServicosOficiais:
         sem_qr = self._pagina("SEFAZ Mato Grosso - Produção", recepcao)
         with pytest.raises(svrs.ErroExtracao, match="sem URL de QR Code"):
             svrs.extrair_de_bytes(sem_qr, replace(NFCOM, qr_opcional=False))
+
+
+def test_linhas_extraidas_passam_no_importador_do_catalogo() -> None:
+    from app.catalogo import validar_lote
+
+    validas, erros = validar_lote(json.loads(NFCOM.destino_endpoints.read_text(encoding="utf-8")))
+
+    assert erros == [] and len(validas) == 32

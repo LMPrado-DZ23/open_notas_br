@@ -538,6 +538,21 @@ class TestCancelamento:
         monkeypatch.setattr(servico, "executar", aberto)
         assert (await self._cancelar(cliente, tenant, chave)).status_code == 504
 
+    async def test_justificativa_fora_do_xsd_do_evento_e_regra_de_leiaute(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        chave = await self._autorizada(cliente, tenant, transporte_falso)
+
+        resposta = await cliente.post(
+            f"/v1/nfcom/{chave}/cancelar",
+            json={"justificativa": "erro de faturamento do periodo "},
+            headers=tenant["cabecalho"],
+        )
+
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["codigo"] == "REGRA_LEIAUTE"
+        assert (await sessao_db.scalars(select(NfeEvento))).all() == []
+
     async def test_justificativa_curta_e_documento_inexistente(self, cliente, tenant) -> None:
         curta = await cliente.post(
             f"/v1/nfcom/{'4' * 44}/cancelar",
