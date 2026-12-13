@@ -613,6 +613,7 @@ _OPERACOES = [
     "POST /v1/tributario/simples/previa",
     "POST /v1/tributario/calcular",
     "POST /v1/tributario/simular",
+    "POST /v1/tributario/regime/calcular",
     "POST /v1/apuracoes",
     "GET /v1/apuracoes",
     "GET /v1/apuracoes/{apuracao_id}",
