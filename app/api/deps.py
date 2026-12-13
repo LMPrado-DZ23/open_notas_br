@@ -84,14 +84,13 @@ def _exigir_escopo(tenant: Tenant, metodo: str, caminho: str = "") -> None:
         )
 
 
-#: Rotas que administram o tenant — credencial, cofre, webhook, configuração, procuração. São do **dono**: uma
+#: Rotas que administram o tenant — credencial, cofre, webhook, configuração. São do **dono**: uma
 #: credencial de vínculo (outro consumidor) opera documentos com o certificado e a numeração do tenant, mas não
 #: troca a chave do dono, não lê nem grava cofre, não muda para onde vão os webhooks e não autoriza um terceiro
 #: (ADR 0015). Lista de bloqueio por prefixo: rota nova debaixo destes caminhos já nasce protegida.
 ROTAS_SO_DO_DONO: tuple[re.Pattern[str], ...] = (
     re.compile(r"^/v1/me/"),
     re.compile(r"^/v1/credenciais-municipais(/|$)"),
-    re.compile(r"^/v1/representacoes(/|$)"),
     re.compile(r"^/v1/fretes/(oauth|credencial)(/|$)"),
     re.compile(r"^/v2/nfce/credenciais(/|$)"),
     re.compile(r"^/v2/webhooks(/|$)"),

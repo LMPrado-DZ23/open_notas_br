@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import secrets
 import uuid
+from dataclasses import dataclass, field
+from typing import Any
 
 from app.core.config import Settings, get_settings
 
@@ -127,3 +129,34 @@ async def preparar_emissao_nfse(cliente, cab_tenant: dict) -> None:
         headers=cab_tenant,
     )
     assert certificado.status_code in (200, 201), certificado.text
+
+
+@dataclass(frozen=True, slots=True)
+class Ataque:
+    """Como atacar a rota. `autenticacao="tenant"`: quem ataca é o tenant de B, não a credencial de B.
+
+    `vinculo` diz de quem é o vínculo atacado: `consumidor` (autorizado **para** A) ou `tenant` (autorizado
+    **pelo** tenant de A)."""
+
+    json: dict[str, Any] | None = None
+    autenticacao: str = "consumidor"
+    vinculo: str = "consumidor"
+    params: dict[str, str] = field(default_factory=dict)
+
+
+ROTAS_MULTICONSUMIDOR: dict[str, Ataque] = {
+    "GET /v1/consumidor/tenants/{tenant_id}": Ataque(),
+    "GET /v1/consumidor/tenants/{tenant_id}/empresas": Ataque(),
+    "POST /v1/consumidor/tenants/{tenant_id}/empresas": Ataque(
+        json={"cnpj_raiz": "99888777", "nome": "Invasora"}
+    ),
+    "GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}": Ataque(),
+    "GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos": Ataque(),
+    "POST /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos": Ataque(
+        json={"cnpj": "11222333000262"}
+    ),
+    "GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos/{estabelecimento_id}": Ataque(),
+    "DELETE /v1/consumidor/credenciais/{credencial_id}": Ataque(),
+    "POST /v1/consumidor/vinculos/{vinculo_id}/credencial": Ataque(),
+    "DELETE /v1/me/vinculos/{vinculo_id}": Ataque(autenticacao="tenant", vinculo="tenant"),
+}
