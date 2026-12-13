@@ -335,6 +335,12 @@ Verificação de referência em `scripts/receptor_webhook.py` e exemplo executá
 Validar o timestamp é obrigatório — janela de **300 s** —, senão um corpo capturado pode ser reenviado.
 O mesmo contrato existe em TypeScript em [`clients/typescript/src/webhook.ts`](clients/typescript/src/webhook.ts).
 
+Documento recebido pela distribuição DF-e (`POST /v2/recebidos/sincronizar`, NF-e e MDF-e) gera **um** aviso
+`recebido.novo` por documento novo — nunca por atualização da mesma chave, NSU repetido ou reprocessamento — com
+corpo mínimo (`chave`, `modelo`, `direcao`, `ambiente`, `interessado`, `tipo`, `ocorrido_em`), sem XML nem
+emitente: o resto se lê em `GET /v2/recebidos/{chave}`. O CT-e recebido ainda não tem motor (`501
+MODELO_SEM_MOTOR`): falta no repositório o XSD oficial do `CTeDistribuicaoDFe`.
+
 ## Quando a API diz "não" (erros com código estável)
 
 Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`, `proxima_acao` e

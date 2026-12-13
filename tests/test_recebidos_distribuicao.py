@@ -1,4 +1,4 @@
-"""Distribuição DF-e da NF-e no escopo por interessado (`app.recebidos.distribuicao_nfe`), com PostgreSQL real.
+"""Distribuição DF-e da NF-e no escopo por interessado (`app.recebidos.distribuicao`, motor da NF-e), com PostgreSQL real.
 
 O que se prova, contra respostas sintéticas validadas no XSD oficial (`tests/recebidos_comum.py`):
 
@@ -28,7 +28,8 @@ from app.db.models.distribuicao_dfe import DistribuicaoDfeControle, Distribuicao
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.tenant import Tenant
 from app.nfe.transporte import ClienteSefaz
-from app.recebidos import distribuicao_nfe as servico
+from app.recebidos import distribuicao as servico
+from app.recebidos.distribuicao_nfe import MOTOR
 from app.recebidos.repositorio import Escopo
 from lxml import etree
 from sqlalchemy import func, select
@@ -77,7 +78,13 @@ def _escopo(tenant_id: uuid.UUID, *, cnpj: str = CNPJ_INTERESSADO, ambiente: str
 
 async def _sincronizar(sessao, escopo, duble, *, agora=AGORA, nsu=None):
     resumo = await servico.sincronizar(
-        sessao, escopo, url=URL_DIST_HOMOLOGACAO, cliente=ClienteSefaz(duble), agora=agora, nsu=nsu
+        sessao,
+        escopo,
+        motor=MOTOR,
+        url=URL_DIST_HOMOLOGACAO,
+        cliente=ClienteSefaz(duble),
+        agora=agora,
+        nsu=nsu,
     )
     await sessao.commit()
     return resumo
