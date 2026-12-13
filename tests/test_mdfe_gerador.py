@@ -65,6 +65,7 @@ def dados(**extra) -> DadosMDFe:
         "descargas": (Descarga("5208707", "GOIANIA", ("52" + "1" * 42,)),),
         "ambiente": "2",
         "modal_rodoviario": ModalRodoviarioIn(**modal_minimo()).para_dominio(),
+        "tipo_emitente": "2",
     }
     base.update(extra)
     return DadosMDFe(**base)
@@ -118,7 +119,7 @@ class TestRecusas:
             gerar_assinado(dados(descargas=()), certificado)
 
     def test_descarga_sem_chave_recusa(self, certificado) -> None:
-        with pytest.raises(ValueError, match="chave de NF-e"):
+        with pytest.raises(ValueError, match="F26"):
             gerar_assinado(dados(descargas=(Descarga("5208707", "GOIANIA", ()),)), certificado)
 
     def test_chave_curta_recusa(self, certificado) -> None:

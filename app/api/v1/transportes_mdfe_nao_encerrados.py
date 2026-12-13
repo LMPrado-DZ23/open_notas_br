@@ -12,7 +12,7 @@ O que a rota decide, e por quê:
   `obter_transporte` depois da autenticação; a `action` e a versão SOAP saem do módulo do serviço em cada
   chamada (`ClienteSefaz.chamar(servico=)`, entrada do registro `app.core.servicos_soap`). Os testes substituem a dependência;
 - **rejeição do autorizador não é erro HTTP**: volta 200 com `situacao = rejeitado`, `cStat` e motivo, como a
-  consulta de status. Timeout, SOAP Fault e resposta ilegível são 504.
+  consulta de status. Timeout e resposta ilegível são 504; SOAP Fault é 502 `AUTORIZADOR_RECUSOU`.
 
 Só leitura: nada do autorizador é gravado; o uso do certificado fica registrado.
 """
@@ -174,7 +174,10 @@ async def consultar_nao_encerrados(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para o autorizador; tente em {exc.retry_after_s:.0f}s",
         ) from exc
-    except (ErroTransporte, ErroSefazDefinitivo) as exc:
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o autorizador respondeu e recusou. Repetir o mesmo pedido daria a mesma recusa.
+        raise ErroDeCliente(CodigoErro.AUTORIZADOR_RECUSOU, detalhe=str(exc)) from exc
+    except ErroTransporte as exc:
         raise ErroDeCliente(CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=str(exc)) from exc
 
     try:

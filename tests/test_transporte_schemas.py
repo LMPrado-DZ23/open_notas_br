@@ -144,6 +144,8 @@ class TestMDFeIn:
             "data_emissao": "2026-11-26T12:00:00",
             "descargas": [{"codigo_ibge": "5208707", "nome": "GOIANIA", "chaves_nfe": [CHAVE_DOC]}],
             "modal_rodoviario": modal_minimo(),
+            # Carga própria relaciona NF-e (MOC, F15) e não cai nas regras de prestador (seguro, produto, CIOT).
+            "tipo_emitente": "2",
         }
         dados.update(extra)
         return dados

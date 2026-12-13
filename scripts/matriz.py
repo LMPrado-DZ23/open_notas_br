@@ -1007,6 +1007,15 @@ _NOTA_NUMERACAO_TRANSPORTE = (
     "próprios, recebem 1 a 5 sem repetir nem pular; chave composta quando a identidade é omitida"
 )
 
+#: Capacidades que o leiaute 4.00 não tem para o CT-e 57, com a fonte oficial; o teste citado em `evidencia`
+#: lê os bytes oficiais (SHA-256 do manifesto) e confere cada frase citada.
+_FONTE_SINCRONO_CTE = (
+    "MOC CT-e 4.00, Visão Geral, p. 7 (histórico 4.00a: 'Eliminação do Serviço de Autorização Assíncrono') "
+    "e §3.3 ('A forma de processamento das solicitações de serviços no CTe será síncrona'); a recepção do "
+    "modelo 57 é o CTeRecepcaoSincV4, 'Processo: síncrono' (§4.2)"
+)
+_EVIDENCIA_NAO_APLICAVEL_CTE = "tests/test_cte_nao_aplicavel.py"
+
 _CELULAS_CTE = (
     _c(
         "CT-e (57)",
@@ -1053,16 +1062,17 @@ _CELULAS_CTE = (
     _c(
         "CT-e (57)",
         "autorização assíncrona",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CREDENCIAMENTO,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_NAO_APLICAVEL_CTE,
+        fonte=_FONTE_SINCRONO_CTE,
     ),
     _c(
         "CT-e (57)",
         "consulta de recibo",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CREDENCIAMENTO,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_NAO_APLICAVEL_CTE,
+        fonte=_FONTE_SINCRONO_CTE
+        + "; sem lote não há recibo, e o PL 4.00 (NT 2026.001 v1.01) não tem consReciCTe nem retConsReciCTe",
     ),
     _c(
         "CT-e (57)",
@@ -1080,7 +1090,11 @@ _CELULAS_CTE = (
         Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_cte_evento_rotas.py",
-        nota="evento 110111 com retEventoCTe 135/573; falta credenciamento para homologar (D2)",
+        nota=(
+            "evento 110111 sempre com nSeqEvento=1 (MOC 4.00 §6.2.1 O01); registro 135/134/136 com "
+            "procEventoCTe no XSD, duplicidade 631 (§5 N16); intenção gravada antes do envio e pedido "
+            "repetido sem retransmitir; falta credenciamento para homologar (D2)"
+        ),
     ),
     _c(
         "CT-e (57)",
@@ -1089,7 +1103,10 @@ _CELULAS_CTE = (
         Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_cte_evento_rotas.py",
-        nota="evento 110110 com xCondUso copiado do XSD; falta credenciamento para homologar (D2)",
+        nota=(
+            "evento 110110 com xCondUso copiado do XSD, sequência 1 a 20 (§6.4.1 O01), igual à última "
+            "registrada não retransmite; falta credenciamento para homologar (D2)"
+        ),
     ),
     _c(
         "CT-e (57)",
@@ -1163,14 +1180,17 @@ _CELULAS_MDFE = (
         "geração",
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
-        evidencia="tests/test_mdfe_modal_rodoviario.py",
+        evidencia="tests/test_mdfe_documento.py",
         nota=_NOTA_GERACAO_TRANSPORTE.format(rota="POST /v1/transportes/mdfe")
-        + " (tests/test_integracao_transportes.py); modal rodoviário do pedido (modal_rodoviario, obrigatório) na "
-        "ordem do XSD: infANTT com RNTRC, CIOT, vale-pedágio, contratante e pagamento; veicTracao com "
-        "proprietário e 1 a 10 condutores; até 3 reboques; codAgPorto e lacres; regras do MOC 3.00b F52 a F66, "
-        "F89, F95 a F104 e F108 recusadas com REGRA_LEIAUTE antes de montar (tests/test_mdfe_rodoviario.py); "
-        "qrCodMDFe (F114) da página oficial da SVRS. Fora: seguro da carga, produto predominante e tomador "
-        "(F91 a F94, F54, F55), que são do documento e não do modal",
+        + " (tests/test_integracao_transportes.py); tpEmit do pedido (1 prestador com infCTe, 2 carga própria e 3 "
+        "CT-e globalizado com infNFe), tpTransp, infPercurso, seg e prodPred com infLotacao, qCTe/qNFe contados, "
+        "XML aceito pelo XSD do documento e do modal pela rota e pela emissão com transporte falso "
+        "(tests/test_mdfe_documento.py); regras do MOC 3.00b F14 a F20, F26, F51, F54, F55, F91 a F94, NT "
+        "2024.001 F89c, NT 2025.001 F55a/F55b e NT 2026.001 (CIOT, 684) recusadas com REGRA_LEIAUTE antes de "
+        "montar; modal rodoviário do pedido (modal_rodoviario, obrigatório) na ordem do XSD com as regras F52 a "
+        "F66, F89, F95 a F104 e F108 (tests/test_mdfe_modal_rodoviario.py, tests/test_mdfe_rodoviario.py); "
+        "qrCodMDFe (F114) da página oficial da SVRS. Fora: chaves de CT-e/NF-e conferidas só no formato (F30, F37 "
+        "e duplicidade F28/F29 não), município e UF (F08 a F13) e percurso pelas divisas (F90)",
     ),
     _c(
         "MDF-e (58)",
@@ -1204,7 +1224,8 @@ _CELULAS_MDFE = (
         nota=(
             "POST /v1/transportes/mdfe/emitir com transporte falso; endpoints das 27 UFs pela página oficial da "
             "SVRS. O XML entregue ao transporte traz o modal do pedido aceito pelo XSD oficial do modal, e o "
-            "fora do leiaute não é transmitido (tests/test_mdfe_modal_rodoviario.py); sem SEFAZ real"
+            "fora do leiaute não é transmitido (tests/test_mdfe_modal_rodoviario.py); timeout é 504 com SEM_CONF "
+            "gravado, SOAP Fault é 502 AUTORIZADOR_RECUSOU sem gravar; sem SEFAZ real"
         ),
     ),
     _c(
@@ -1259,7 +1280,8 @@ _CELULAS_MDFE = (
             "evento 110111 por rota, validado em evCancMDFe/eventoMDFe/retEventoMDFe/procEventoMDFe 3.00 com "
             "retorno sintético de registro e de rejeição; a mesma rota-base registra encerramento (110112, "
             "com estado encerrado_em), inclusão de condutor (110114) e de DF-e (110115); MDF-e encerrado "
-            "recusa novos eventos sem chamar o autorizador (609); sem SEFAZ real. Mantido: o evento é validado "
+            "recusa novos eventos sem chamar o autorizador (609); SOAP Fault nos quatro eventos é 502 "
+            "AUTORIZADOR_RECUSOU com a tentativa sem aceite; sem SEFAZ real. Mantido: o evento é validado "
             "nos XSD de evento, que não contêm o modal; o MDF-e de origem do teste sai da rota com o modal "
             "mínimo do XSD"
         ),
@@ -1293,7 +1315,9 @@ _CELULAS_MDFE = (
         nota=(
             "MDFeDistribuicaoDFe (NT 2015.002): distNSU/consNSU validados no XSD 1.00, controle de NSU por "
             "tenant/CNPJ/ambiente sem lacuna nem duplicata, retomada após falha no meio do lote e espera "
-            "persistida (uma hora, 678); transporte falso; sem SEFAZ real"
+            "persistida (uma hora, 678); 137 com ultNSU menor que o pedido grava a espera sem voltar o NSU, a "
+            "lacuna conta do primeiro NSU entregue (regra 3 do /v2) e SOAP Fault é 502 AUTORIZADOR_RECUSOU; "
+            "transporte falso; sem SEFAZ real"
         ),
     ),
     _c(
@@ -1309,7 +1333,7 @@ _CELULAS_MDFE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DAMDFE conferido contra o anexo II do MOC 3.00b: chave, protocolo com data, RNTRC, veículo e condutores, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infMDFeSupl/qrCodMDFe; fora: modais aéreo, aquaviário e ferroviário. O XML do golden é montado em tests/golden_documentos.py; o DAMDFE pela rota /v1/representacoes a partir do mdfeProc que a emissão grava (XML do gerador) imprime placa, RNTRC e condutores (tests/test_mdfe_modal_rodoviario.py)",
+        nota="golden do DAMDFE conferido campo a campo contra a figura 2.7.1 do anexo II do MOC 3.00b: chave, protocolo com data, emitente com CEP e RNTRC, modal (ide/modal), veículos de tração e reboques com placa e RNTRC, condutores (CPF e nome), vale-pedágio (responsável, fornecedor, comprovante), listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infMDFeSupl/qrCodMDFe; seguro e produto predominante não constam da figura e não são impressos; fora: modais aéreo, aquaviário e ferroviário. O XML do golden é montado em tests/golden_documentos.py; o DAMDFE do XML do gerador (tests/test_damdfe.py) e pela rota /v1/representacoes a partir do mdfeProc que a emissão grava imprime placa, RNTRC e condutores (tests/test_mdfe_modal_rodoviario.py)",
     ),
     _c(
         "MDF-e (58)",

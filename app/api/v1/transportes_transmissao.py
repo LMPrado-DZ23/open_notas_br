@@ -12,11 +12,17 @@ Ordem do fluxo, e por que ela importa:
    `REGRA_LEIAUTE`, sem gravar nem transmitir;
 4. **URL da tabela oficial** — por UF e ambiente; nenhum endereço literal no código;
 5. **circuito por UF** — autorizador de CT-e/MDF-e caindo não pode derrubar a NF-e;
-6. **interpreta** o retorno e **só marca autorizado com protocolo presente**; `103`/`105` são processamento;
+6. **interpreta** o retorno e **só marca autorizado com protocolo presente**; `103`/`105` são processamento.
+   Timeout é 504 `AUTORIZADOR_INACESSIVEL` (grava `SEM_CONF`); SOAP Fault é 502 `AUTORIZADOR_RECUSOU`
+   (não retentável, nada gravado);
 7. **grava o `proc`** (documento assinado + protocolo) validado no schema, e audita.
 
 Sem retentativa automática: reenviar às cegas pode duplicar documento fiscal. Timeout depois do envio grava
-`SEM_CONF` e a mensagem manda consultar a chave antes de reenviar.
+`SEM_CONF` e a mensagem manda consultar a chave antes de reenviar (504 `AUTORIZADOR_INACESSIVEL`).
+
+SOAP Fault (`ErroSefazDefinitivo`) é outra coisa: o autorizador respondeu e recusou o pedido no envelope, sem
+receber o documento. Para CT-e (57), CT-e OS (67) e MDF-e (58) sai 502 `AUTORIZADOR_RECUSOU`, não retentável e
+sem gravar nada (`_Perfil.recusas_definitivas`).
 """
 
 from __future__ import annotations
@@ -58,7 +64,7 @@ from app.mdfe import autorizacao as mdfe_autorizacao
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
 from app.mdfe.transmissao import enviar as enviar_mdfe
-from app.nfe.transporte import ErroTransporte, RespostaSefaz, TransporteSOAP
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz, TransporteSOAP
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
 
@@ -68,7 +74,7 @@ MODELO_MDFE = "58"
 
 class CTeTransmissaoIn(CTeIn):
     numero: int = Field(ge=1, le=999_999_999)
-    chave: str = Field(min_length=44, max_length=44, pattern=r"^\d{44}$")
+    chave: str = Field(min_length=44, max_length=44, pattern=r"^[0-9]{44}$")
     ambiente: str = Field(
         default="homologacao",
         pattern="^(homologacao|producao)$",
@@ -78,7 +84,7 @@ class CTeTransmissaoIn(CTeIn):
 
 class MDFeTransmissaoIn(MDFeIn):
     numero: int = Field(ge=1, le=999_999_999)
-    chave: str = Field(min_length=44, max_length=44, pattern=r"^\d{44}$")
+    chave: str = Field(min_length=44, max_length=44, pattern=r"^[0-9]{44}$")
     ambiente: str = Field(
         default="homologacao",
         pattern="^(homologacao|producao)$",
@@ -109,6 +115,9 @@ class _Perfil:
     regra_leiaute: str
     #: Demais recusas do gerador (regra local de montagem): `PEDIDO_INVALIDO`.
     erros_de_geracao: tuple[type[Exception], ...]
+    #: Recusa definitiva do autorizador no envelope (SOAP Fault): 502 `AUTORIZADOR_RECUSOU`, sem gravar.
+    #: Vazio = a exceção não é tratada aqui.
+    recusas_definitivas: tuple[type[Exception], ...] = ()
 
 
 PERFIL_CTE = _Perfil(
@@ -119,6 +128,7 @@ PERFIL_CTE = _Perfil(
     erros_de_leiaute=(ErroCTe,),
     regra_leiaute=REGRA_XSD_CTE,
     erros_de_geracao=(ValueError,),
+    recusas_definitivas=(ErroSefazDefinitivo,),
 )
 PERFIL_MDFE = _Perfil(
     tipo="mdfe",
@@ -128,6 +138,7 @@ PERFIL_MDFE = _Perfil(
     erros_de_leiaute=(ErroMDFe,),
     regra_leiaute=REGRA_XSD_MDFE,
     erros_de_geracao=(ValueError,),
+    recusas_definitivas=(ErroSefazDefinitivo,),
 )
 
 
@@ -243,6 +254,14 @@ async def _fluxo(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf.upper()}; tente em {exc.retry_after_s:.0f}s",
+        ) from exc
+    except perfil.recusas_definitivas as exc:
+        # O autorizador respondeu e recusou o envelope: o documento não foi recebido, e repetir o mesmo
+        # pedido daria a mesma recusa. Nada é gravado (não é `SEM_CONF`: o desfecho é conhecido).
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou o {perfil.rotulo} ({exc}); nada foi gravado",
+            motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
         await _marcar_sem_confirmacao(

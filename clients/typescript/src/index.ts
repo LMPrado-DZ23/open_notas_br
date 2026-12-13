@@ -679,8 +679,8 @@ export interface EventoTransporte {
   aceito: boolean;
   duplicado?: boolean;
   /**
-   * MDF-e e CT-e OS: há protocolo e `procEventoMDFe`/`procEventoCTe` gravados. Aceite por 631 vem com
-   * `false`.
+   * MDF-e, CT-e e CT-e OS: há protocolo e `procEventoMDFe`/`procEventoCTe` gravados. Aceite por 631 vem
+   * com `false`.
    */
   comprovado?: boolean;
 }
@@ -1182,7 +1182,11 @@ export class ClienteNotas {
    *
    * Mudança não aditiva: o corpo exige `modal_rodoviario` (veículo de tração com placa, tara, tipo de rodado e
    * de carroceria e de 1 a 10 condutores; opcionais `antt`, `reboques`, `codigo_agendamento_porto`, `lacres`).
-   * MDF-e fora do leiaute volta 422 `REGRA_LEIAUTE`, sem transmitir.
+   * Mudança não aditiva: o corpo exige `tipo_emitente` ("1" prestador com `descargas[].chaves_cte`, "2" carga
+   * própria com `chaves_nfe`, "3" CT-e globalizado com `chaves_nfe`); opcionais `tipo_transportador`,
+   * `ufs_percurso`, `seguros` e `produto_predominante`, exigidos pelo MOC conforme o tipo.
+   * MDF-e fora do leiaute volta 422 `REGRA_LEIAUTE`, sem transmitir; SOAP Fault do autorizador é 502
+   * `AUTORIZADOR_RECUSOU` (não retentável).
    */
   emitirMdfe(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
     return this.pedir<DocumentoTransporte>("/v1/transportes/mdfe/emitir", {
@@ -1302,10 +1306,13 @@ export class ClienteNotas {
     );
   }
 
-  /** `POST /v1/transportes/cte/{chave}/carta-correcao` — correções do CT-e. */
+  /**
+   * `POST /v1/transportes/cte/{chave}/carta-correcao` — evento 110110 (carta de correção do CT-e).
+   * Cada correção é um objeto `CorrecaoIn` (`grupo`, `campo`, `valor`, `item?`), como no CT-e OS.
+   */
   cartaCorrecaoCte(
     chave: string,
-    correcoes: string[],
+    correcoes: CorrecaoTransporte[],
     ambiente: "homologacao" | "producao" = "homologacao",
   ): Promise<EventoTransporte> {
     return this.pedir<EventoTransporte>(

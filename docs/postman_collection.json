@@ -4884,7 +4884,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {}\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5025,7 +5025,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"ambiente\": \"homologacao\"\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {},\n  \"ambiente\": \"homologacao\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

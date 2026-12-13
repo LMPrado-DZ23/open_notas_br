@@ -8,6 +8,10 @@ O CT-e OS (modelo 67) usa o mesmo serviço do CT-e 57 (`CTeConsultaV4`, "CT-e e 
 serviços) e o mesmo `consSitCTe`; muda o endpoint da tabela (`modelo='67'`), o tipo do documento gravado
 (`cteos`, então um CT-e 57 de mesma chave não é tocado) e a prova montada (`cteOSProc`, `procCTeOS_v4.00.xsd`).
 
+Falha de transporte (queda, timeout, corpo sem `Body`) é 504 `AUTORIZADOR_INACESSIVEL`, retentável. SOAP Fault
+(`ErroSefazDefinitivo`) é o autorizador respondendo e recusando o pedido: 502 `AUTORIZADOR_RECUSOU`, não
+retentável, com o que ele devolveu em `motivo`. Vale igual para os três documentos.
+
 O transporte é uma dependência injetável para que a suíte use respostas sintéticas. O caminho
 real exige certificado A1 do tenant, mas esta implementação não executa chamadas externas.
 """
@@ -95,7 +99,7 @@ async def consultar_por_chave(
     sessao: Annotated[AsyncSession, Depends(get_session)],
     transporte: Annotated[TransporteSOAP, Depends(obter_transporte_consulta)],
     documento: Annotated[Literal["cte", "cteos", "mdfe"], Query(description="Documento")],
-    chave: Annotated[str, Query(min_length=44, max_length=44, pattern=r"^\d{44}$")],
+    chave: Annotated[str, Query(min_length=44, max_length=44, pattern=r"^[0-9]{44}$")],
     uf: Annotated[str, Query(min_length=2, max_length=2)],
     ambiente: Annotated[Literal["1", "2"], Query(description="1 produção, 2 homologação")] = "2",
 ) -> TransporteConsultaOut:
@@ -127,7 +131,11 @@ async def consultar_por_chave(
             erros_transitorios=(ErroTransporte,),
         )
     except ErroSefazDefinitivo as exc:
-        raise ErroDeCliente(CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=str(exc)) from exc
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou a consulta de {documento.upper()} ({exc}); nada foi gravado",
+            motivo=str(exc),
+        ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=str(exc)) from exc
     except ValueError as exc:

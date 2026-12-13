@@ -192,16 +192,30 @@ class TestRota:
         assert resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
 
     @pytest.mark.parametrize(
-        "erro", [ErroTransporte("timeout"), ErroSefazDefinitivo("SOAP Fault soap:Receiver")]
+        ("erro", "status", "codigo", "retentavel"),
+        [
+            (ErroTransporte("timeout"), 504, "AUTORIZADOR_INACESSIVEL", True),
+            (ErroSefazDefinitivo("SOAP Fault soap:Receiver"), 502, "AUTORIZADOR_RECUSOU", False),
+        ],
     )
-    async def test_falha_do_autorizador_e_504(
-        self, cliente, tenant_pronto, catalogo_mdfe, autorizador_falso, erro
+    async def test_falha_do_autorizador(
+        self,
+        cliente,
+        tenant_pronto,
+        catalogo_mdfe,
+        autorizador_falso,
+        erro,
+        status,
+        codigo,
+        retentavel,
     ):
+        """Queda de transporte é 504 (retentável); SOAP Fault é recusa do autorizador, 502 e não retentável."""
         autorizador_falso["respostas"] = [envelope(NENHUM)]
         autorizador_falso["erro"] = erro
         resposta = await cliente.get(ROTA, params={"uf": "GO"}, headers=tenant_pronto["cabecalho"])
-        assert resposta.status_code == 504, resposta.text
-        assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert resposta.status_code == status, resposta.text
+        assert resposta.json()["codigo"] == codigo
+        assert resposta.json()["retryable"] is retentavel
 
     async def test_resposta_ilegivel_e_504(
         self, cliente, tenant_pronto, catalogo_mdfe, autorizador_falso

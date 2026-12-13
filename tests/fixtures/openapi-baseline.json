@@ -2227,6 +2227,7 @@
       "municipios_carregamento",
       "peso",
       "serie",
+      "tipo_emitente",
       "uf_fim",
       "uf_inicio",
       "valor_carga"
@@ -2264,6 +2265,7 @@
       "numero",
       "peso",
       "serie",
+      "tipo_emitente",
       "uf_fim",
       "uf_inicio",
       "valor_carga"

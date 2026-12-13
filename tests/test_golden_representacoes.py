@@ -38,9 +38,11 @@ De onde vem a lista de campos (manuais em `projects/open_notas_br/`)
   (MOC MDF-e 3.00b Anexo II): 2.1 (protocolo de autorização), 2.3 (QR Code `qrCodMDFe`), 2.5 (texto
   de homologação) e a figura 2.7.1 (modelo rodoviário: emitente com RNTRC, modelo/série/número/
   emissão, FL n/N, UF carregamento e descarregamento, quantidade de CT-e e NF-e, peso total,
-  protocolo com data, chave, veículo com placa, condutor). Os quadros do DAMDFE só existem como
-  imagem no anexo; o que o texto do anexo não enumera foi conferido contra o XSD 3.00b
-  (`src/notasbr/schemas/mdfe-3.00`).
+  protocolo com data, chave, veículo com placa e RNTRC — tração e reboques —, condutor com CPF e nome,
+  vale-pedágio com responsável, fornecedor e número do comprovante, observações). Os quadros do DAMDFE
+  só existem como imagem no anexo (conferida em `word/media/image9.png` do .docx); o que o texto do
+  anexo não enumera foi conferido contra o XSD 3.00b (`src/notasbr/schemas/mdfe-3.00`). Seguro e
+  produto predominante não estão na figura 2.7.1 e não são impressos.
 * Marca para `cStat` fora de autorizado: o manual do DANFE NFC-e 6.0 (tabela de mensagens da consulta
   pública, códigos 240 e 241) chama a nota cancelada ou denegada de "Documento Inválido - Sem Valor
   Fiscal". Os anexos de DANFE, DACTE e DAMDFE não definem texto impresso para esse caso.
@@ -450,13 +452,41 @@ def _campos() -> list[Any]:
         ("damdfe", "UF DE FIM RJ", "fig. 2.7.1: UF de descarregamento"),
         ("damdfe", "QUANTIDADE DE CT-e 1", "fig. 2.7.1: Qtd. CTe"),
         ("damdfe", "QUANTIDADE DE NF-e 1", "fig. 2.7.1: Qtd. NFe"),
-        ("damdfe", "PLACA DO VEÍCULO ABC1D23", "fig. 2.7.1: veículo, placa (veicTracao/placa)"),
-        ("damdfe", "TARA (kg) 8500", "XSD 3.00b: veicTracao/tara"),
-        ("damdfe", "CAPACIDADE (kg) 25000", "XSD 3.00b: veicTracao/capKG"),
         (
             "damdfe",
-            "CONDUTOR Condutor Exemplo 111.444.777-35",
-            "fig. 2.7.1: condutor (veicTracao/condutor: nome e CPF)",
+            "PLACA DO VEÍCULO ABC1D23 RNTRC 12345678",
+            "fig. 2.7.1 veículo: placa e RNTRC (veicTracao/placa; sem prop, o RNTRC do emitente)",
+        ),
+        (
+            "damdfe",
+            "REBOQUE DEF4G56 RNTRC 87654321",
+            "fig. 2.7.1 veículo: reboque com placa e RNTRC (veicReboque/placa e prop/RNTRC)",
+        ),
+        (
+            "damdfe",
+            "MUNICÍPIO/UF Sao Paulo / SP CEP 01001000",
+            "fig. 2.7.1 emitente: município, UF e CEP",
+        ),
+        ("damdfe", "1-Rodoviário", "XSD 3.00: ide/modal (o leitor antigo lia ide/modTransp)"),
+        ("damdfe", "UFs DO PERCURSO MG", "XSD 3.00: ide/infPercurso/UFPer"),
+        ("damdfe", "TARA (kg) 8500", "XSD 3.00b: veicTracao/tara"),
+        ("damdfe", "CAPACIDADE (kg) 25000", "XSD 3.00b: veicTracao/capKG"),
+        ("damdfe", "TIPO DO TRANSPORTADOR 1-ETC", "XSD 3.00: ide/tpTransp (1 ETC, 2 TAC, 3 CTC)"),
+        (
+            "damdfe",
+            "CONDUTOR 111.444.777-35 Condutor Exemplo",
+            "fig. 2.7.1 condutor: CPF e nome, nessa ordem (veicTracao/condutor)",
+        ),
+        (
+            "damdfe",
+            "VALE-PEDÁGIO 11.444.777/0001-61 / 22.333.444/0001-81 / 998877",
+            "fig. 2.7.1 vale pedágio: responsável CNPJ, fornecedor CNPJ, nº comprovante (disp/CNPJPg, CNPJForn, "
+            "nCompra)",
+        ),
+        (
+            "damdfe",
+            "Gerado localmente por open_notas_br a partir do XML (MOC MDF-e 3.00b, Anexo II, fig. 2.7.1)",
+            "fonte do leiaute declarada (o rodapé antigo dizia que não havia XSD de MDF-e)",
         ),
         ("damdfe", "35250111222333000181570010000004561123456787", "documentos vinculados"),
         # DACTE OS: MOC CT-e 4.00 Anexo II, item 4 (correlação XML do CT-e OS x DACTE OS)
@@ -943,9 +973,9 @@ def test_damdfe_imprime_todas_as_chaves_de_cte_e_de_nfe(quantidade: int) -> None
 
 def test_damdfe_com_varios_condutores_lista_todos() -> None:
     corpo = colapsar(texto_normalizado(gerar("mdfe", mdfe_damdfe(condutores=3), formato="damdfe")))
-    assert "CONDUTOR Condutor Exemplo 111.444.777-35" in corpo
-    assert "CONDUTOR Condutor 2 111.444.777-35" in corpo
-    assert "CONDUTOR Condutor 3 111.444.777-35" in corpo
+    assert "CONDUTOR 111.444.777-35 Condutor Exemplo" in corpo
+    assert "CONDUTOR 111.444.777-35 Condutor 2" in corpo
+    assert "CONDUTOR 111.444.777-35 Condutor 3" in corpo
 
 
 def test_damdfe_ignora_chave_de_nfe_e_condutor_vazios() -> None:

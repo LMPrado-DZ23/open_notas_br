@@ -8005,8 +8005,11 @@
             "required": true,
             "schema": {
               "type": "string",
+              "pattern": "^[0-9]{44}$",
+              "description": "chave de acesso do CT-e (44 dígitos)",
               "title": "Chave"
-            }
+            },
+            "description": "chave de acesso do CT-e (44 dígitos)"
           },
           {
             "name": "X-API-Key",
@@ -8075,8 +8078,11 @@
             "required": true,
             "schema": {
               "type": "string",
+              "pattern": "^[0-9]{44}$",
+              "description": "chave de acesso do CT-e (44 dígitos)",
               "title": "Chave"
-            }
+            },
+            "description": "chave de acesso do CT-e (44 dígitos)"
           },
           {
             "name": "X-API-Key",
@@ -8670,7 +8676,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{44}$",
+              "pattern": "^[0-9]{44}$",
               "description": "chave de acesso do CT-e OS (44 dígitos)",
               "title": "Chave"
             },
@@ -8743,7 +8749,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{44}$",
+              "pattern": "^[0-9]{44}$",
               "description": "chave de acesso do CT-e OS (44 dígitos)",
               "title": "Chave"
             },
@@ -8816,7 +8822,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{44}$",
+              "pattern": "^[0-9]{44}$",
               "description": "chave de acesso do CT-e OS (44 dígitos)",
               "title": "Chave"
             },
@@ -8879,7 +8885,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{44}$",
+              "pattern": "^[0-9]{44}$",
               "description": "chave de acesso do CT-e OS (44 dígitos)",
               "title": "Chave"
             },
@@ -9067,7 +9073,7 @@
               "type": "string",
               "minLength": 44,
               "maxLength": 44,
-              "pattern": "^\\d{44}$",
+              "pattern": "^[0-9]{44}$",
               "title": "Chave"
             }
           },
@@ -11971,7 +11977,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "AnttIn",
-        "description": "`infANTT`. O RNTRC do emitente é exigido pelo MOC (F108) na operação interestadual."
+        "description": "`infANTT`. O RNTRC do emitente é exigido pelo MOC (F108) na operação interestadual com `tpEmit` 1 ou 3; o\nCIOT, para prestador, globalizado e carga própria com `tipo_transportador` (NT MDF-e 2026.001, rejeição 684)."
       },
       "ApuracaoDetalheOut": {
         "properties": {
@@ -12430,7 +12436,7 @@
                 "type": "string",
                 "maxLength": 44,
                 "minLength": 44,
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -12650,7 +12656,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -12960,7 +12966,7 @@
           },
           "chave": {
             "type": "string",
-            "pattern": "^\\d{44}$",
+            "pattern": "^[0-9]{44}$",
             "title": "Chave"
           },
           "tipo_servico": {
@@ -13276,7 +13282,7 @@
             "type": "string",
             "maxLength": 44,
             "minLength": 44,
-            "pattern": "^\\d{44}$",
+            "pattern": "^[0-9]{44}$",
             "title": "Chave"
           },
           "emitente": {
@@ -15434,17 +15440,28 @@
               "type": "string"
             },
             "type": "array",
-            "minItems": 1,
-            "title": "Chaves Nfe"
+            "maxItems": 20000,
+            "title": "Chaves Nfe",
+            "default": []
+          },
+          "chaves_cte": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20000,
+            "title": "Chaves Cte",
+            "description": "chaves de CT-e (infCTe): documentos do prestador de serviço de transporte (tipo_emitente 1)",
+            "default": []
           }
         },
         "type": "object",
         "required": [
           "codigo_ibge",
-          "nome",
-          "chaves_nfe"
+          "nome"
         ],
-        "title": "DescargaIn"
+        "title": "DescargaIn",
+        "description": "`infMunDescarga`. CT-e (`infCTe`) para o prestador de serviço de transporte; NF-e (`infNFe`) para o carga\nprópria e para quem emitirá CT-e globalizado (MOC, F14 a F16). Ao menos uma chave por município (F26)."
       },
       "DestinatarioIn": {
         "properties": {
@@ -16237,7 +16254,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -22043,6 +22060,68 @@
         ],
         "title": "LocalIn"
       },
+      "LocalLotacaoIn": {
+        "properties": {
+          "cep": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cep"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?([0-9]|[1-8][0-9])\\.[0-9]{6}$|^-?90\\.[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?([0-9]|[1-9][0-9]|1[0-7][0-9])\\.[0-9]{6}$|^-?180\\.[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "LocalLotacaoIn",
+        "description": "`infLocalCarrega`/`infLocalDescarrega`: `cep` **ou** `latitude` e `longitude`."
+      },
+      "LotacaoIn": {
+        "properties": {
+          "carregamento": {
+            "$ref": "#/components/schemas/LocalLotacaoIn"
+          },
+          "descarregamento": {
+            "$ref": "#/components/schemas/LocalLotacaoIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "carregamento",
+          "descarregamento"
+        ],
+        "title": "LotacaoIn",
+        "description": "`infLotacao`: obrigatório para `tipo_emitente` 1 e 3 quando o MDF-e tem um único DF-e (F55)."
+      },
       "LoteDetalheOut": {
         "properties": {
           "id": {
@@ -22209,7 +22288,7 @@
                 "type": "string",
                 "maxLength": 44,
                 "minLength": 44,
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -22279,6 +22358,93 @@
           },
           "modal_rodoviario": {
             "$ref": "#/components/schemas/ModalRodoviarioIn"
+          },
+          "tipo_emitente": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Tipo Emitente",
+            "description": "tpEmit: 1 prestador de serviço de transporte (relaciona CT-e), 2 transportador de carga própria (relaciona NF-e), 3 prestador que emitirá CT-e globalizado (relaciona NF-e; só operação interna)"
+          },
+          "tipo_transportador": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Transportador",
+            "description": "tpTransp: 1 ETC, 2 TAC, 3 CTC. Só com proprietário do veículo de tração: TAC para CPF, ETC ou CTC para CNPJ (MOC, F18 a F20)"
+          },
+          "ufs_percurso": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "AC",
+                "AL",
+                "AM",
+                "AP",
+                "BA",
+                "CE",
+                "DF",
+                "ES",
+                "GO",
+                "MA",
+                "MG",
+                "MS",
+                "MT",
+                "PA",
+                "PB",
+                "PE",
+                "PI",
+                "PR",
+                "RJ",
+                "RN",
+                "RO",
+                "RR",
+                "RS",
+                "SC",
+                "SE",
+                "SP",
+                "TO",
+                "EX"
+              ]
+            },
+            "type": "array",
+            "maxItems": 25,
+            "title": "Ufs Percurso",
+            "description": "infPercurso: UFs entre a de início e a de fim, na ordem da viagem (MOC, F90)",
+            "default": []
+          },
+          "seguros": {
+            "items": {
+              "$ref": "#/components/schemas/SeguroIn"
+            },
+            "type": "array",
+            "title": "Seguros",
+            "description": "seg: obrigatório e completo para tipo_emitente 1 e 3 (MOC, F91 a F93)",
+            "default": []
+          },
+          "produto_predominante": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProdutoPredominanteIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "prodPred: obrigatório para tipo_emitente 1 e 3 e para 2 com tipo_transportador (MOC, F54); com um único DF-e, também lotação, NCM e pagamento (F55, NT 2025.001 F55a e F55b)"
           }
         },
         "type": "object",
@@ -22292,10 +22458,11 @@
           "peso",
           "data_emissao",
           "descargas",
-          "modal_rodoviario"
+          "modal_rodoviario",
+          "tipo_emitente"
         ],
         "title": "MDFeIn",
-        "description": "Pedido de MDF-e (modelo 58, modal rodoviário).\n\n**Mudança não aditiva:** `modal_rodoviario` é obrigatório. O `mdfeModalRodoviario_v3.00.xsd` exige o veículo\nde tração com placa, tara, de 1 a 10 condutores, tipo de rodado e tipo de carroceria; sem isso o MDF-e saía\ncom `<rodo/>` vazio, que o autorizador recusa. MDF-e fora do leiaute (XSD do documento, XSD do modal ou regra\ndo MOC conferível localmente) é recusado com `REGRA_LEIAUTE`, sem gravar nem transmitir."
+        "description": "Pedido de MDF-e (modelo 58, modal rodoviário).\n\n**Mudança não aditiva:** `tipo_emitente` é obrigatório (`ide/tpEmit`, exigido pelo XSD e antes fixo em 1).\n\n**Mudança não aditiva:** `modal_rodoviario` é obrigatório. O `mdfeModalRodoviario_v3.00.xsd` exige o veículo\nde tração com placa, tara, de 1 a 10 condutores, tipo de rodado e tipo de carroceria; sem isso o MDF-e saía\ncom `<rodo/>` vazio, que o autorizador recusa. MDF-e fora do leiaute (XSD do documento, XSD do modal ou regra\ndo MOC conferível localmente) é recusado com `REGRA_LEIAUTE`, sem gravar nem transmitir."
       },
       "MDFeNaoEncerradoOut": {
         "properties": {
@@ -22333,7 +22500,7 @@
             "type": "string",
             "maxLength": 44,
             "minLength": 44,
-            "pattern": "^\\d{44}$",
+            "pattern": "^[0-9]{44}$",
             "title": "Chave"
           },
           "emitente": {
@@ -22399,6 +22566,93 @@
           "modal_rodoviario": {
             "$ref": "#/components/schemas/ModalRodoviarioIn"
           },
+          "tipo_emitente": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Tipo Emitente",
+            "description": "tpEmit: 1 prestador de serviço de transporte (relaciona CT-e), 2 transportador de carga própria (relaciona NF-e), 3 prestador que emitirá CT-e globalizado (relaciona NF-e; só operação interna)"
+          },
+          "tipo_transportador": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Transportador",
+            "description": "tpTransp: 1 ETC, 2 TAC, 3 CTC. Só com proprietário do veículo de tração: TAC para CPF, ETC ou CTC para CNPJ (MOC, F18 a F20)"
+          },
+          "ufs_percurso": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "AC",
+                "AL",
+                "AM",
+                "AP",
+                "BA",
+                "CE",
+                "DF",
+                "ES",
+                "GO",
+                "MA",
+                "MG",
+                "MS",
+                "MT",
+                "PA",
+                "PB",
+                "PE",
+                "PI",
+                "PR",
+                "RJ",
+                "RN",
+                "RO",
+                "RR",
+                "RS",
+                "SC",
+                "SE",
+                "SP",
+                "TO",
+                "EX"
+              ]
+            },
+            "type": "array",
+            "maxItems": 25,
+            "title": "Ufs Percurso",
+            "description": "infPercurso: UFs entre a de início e a de fim, na ordem da viagem (MOC, F90)",
+            "default": []
+          },
+          "seguros": {
+            "items": {
+              "$ref": "#/components/schemas/SeguroIn"
+            },
+            "type": "array",
+            "title": "Seguros",
+            "description": "seg: obrigatório e completo para tipo_emitente 1 e 3 (MOC, F91 a F93)",
+            "default": []
+          },
+          "produto_predominante": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProdutoPredominanteIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "prodPred: obrigatório para tipo_emitente 1 e 3 e para 2 com tipo_transportador (MOC, F54); com um único DF-e, também lotação, NCM e pagamento (F55, NT 2025.001 F55a e F55b)"
+          },
           "ambiente": {
             "type": "string",
             "pattern": "^(homologacao|producao)$",
@@ -22420,7 +22674,8 @@
           "peso",
           "data_emissao",
           "descargas",
-          "modal_rodoviario"
+          "modal_rodoviario",
+          "tipo_emitente"
         ],
         "title": "MDFeTransmissaoIn"
       },
@@ -23012,7 +23267,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -23024,7 +23279,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -23056,7 +23311,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -24864,6 +25119,77 @@
         "title": "ProducaoIn",
         "description": "Modelos do contrato v2 com produção habilitada (ONB-070). Lista vazia desliga a produção."
       },
+      "ProdutoPredominanteIn": {
+        "properties": {
+          "tipo_carga": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "06",
+              "07",
+              "08",
+              "09",
+              "10",
+              "11",
+              "12"
+            ],
+            "title": "Tipo Carga",
+            "description": "tpCarga: 01 granel sólido, 02 granel líquido, 03 frigorificada, 04 conteinerizada, 05 carga geral, 06 neogranel, 07 a 11 perigosa (granel sólido, granel líquido, frigorificada, conteinerizada, carga geral), 12 granel pressurizada"
+          },
+          "descricao": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Descricao"
+          },
+          "gtin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(SEM GTIN|[0-9]{8}|[0-9]{12,14})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gtin"
+          },
+          "ncm": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9]{2}|[0-9]{8})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ncm"
+          },
+          "lotacao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LotacaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo_carga",
+          "descricao"
+        ],
+        "title": "ProdutoPredominanteIn",
+        "description": "`prodPred`: obrigatório para `tipo_emitente` 1 e 3 (F54); com NCM e lotação na carga lotação (F55, F55a)."
+      },
       "ProprietarioIn": {
         "properties": {
           "cpf": {
@@ -26482,6 +26808,112 @@
           "verificacoes"
         ],
         "title": "SaudeOut"
+      },
+      "SeguradoraIn": {
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Nome"
+          },
+          "cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nome"
+        ],
+        "title": "SeguradoraIn",
+        "description": "`infSeg`: nome (`xSeg`) e CNPJ da seguradora."
+      },
+      "SeguroIn": {
+        "properties": {
+          "responsavel": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Responsavel",
+            "description": "respSeg: 1 emitente do MDF-e, 2 responsável pela contratação do transporte (contratante)"
+          },
+          "cnpj_responsavel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj Responsavel"
+          },
+          "cpf_responsavel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf Responsavel"
+          },
+          "seguradora": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeguradoraIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "apolice": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apolice"
+          },
+          "averbacoes": {
+            "items": {
+              "type": "string",
+              "maxLength": 40,
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Averbacoes",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "responsavel"
+        ],
+        "title": "SeguroIn",
+        "description": "`seg`: seguro da carga. Para `tipo_emitente` 1 e 3 o MOC o exige completo (F91 a F93)."
       },
       "SerieOut": {
         "properties": {
@@ -29475,11 +29907,18 @@
           "aceito": {
             "type": "boolean",
             "title": "Aceito",
-            "description": "true para 135 (registrado) e 573 (duplicado)"
+            "description": "true para 135, 134 e 136 (registrado) e para 631 (duplicidade) quando ele responde ao pedido: cancelamento, que é único, ou repetição de tentativa pendente de mesmo conteúdo"
           },
           "duplicado": {
             "type": "boolean",
             "title": "Duplicado",
+            "description": "true quando o evento já existia: 631 do autorizador ou evento igual já aceito aqui",
+            "default": false
+          },
+          "comprovado": {
+            "type": "boolean",
+            "title": "Comprovado",
+            "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
             "default": false
           }
         },

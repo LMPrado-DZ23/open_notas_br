@@ -1,9 +1,8 @@
 """Testes do DAMDFE (MDF-e).
 
-O MDF-e é o documento com **menor** grau de confiança de leiaute neste projeto:
-não há XSD dele na base de referência (NF-e e CT-e têm). Por isso os testes
-fixam o que é verificável — extração, campos obrigatórios, aviso de ausentes e
-o próprio aviso de leiaute no PDF — em vez de fingir validação estrutural.
+Fixam a extração, os campos obrigatórios, o aviso de ausentes e, em `TestXmlDoGerador`, a leitura do XML que o
+gerador produz (validado no `mdfe_v3.00.xsd` e no XSD do modal): `ide/modal`, `infPercurso/UFPer`, veículos com
+RNTRC, vale-pedágio e tipo de transportador, campos da figura 2.7.1 do MOC MDF-e 3.00b, Anexo II.
 """
 
 from __future__ import annotations
@@ -95,11 +94,11 @@ class TestPdf:
         assert "ABC1D23" in corpo
         assert "10.000,00" in corpo
 
-    def test_declara_grau_de_confianca_do_leiaute(self, xml_mdfe: bytes) -> None:
-        # Este é o único documento cujo leiaute não tem XSD na base de referência.
+    def test_declara_a_fonte_do_leiaute(self, xml_mdfe: bytes) -> None:
+        """O rodapé cita o anexo oficial do DAMDFE; o "[A VALIDAR]" antigo dizia que não havia XSD, e há."""
         corpo = texto(gerar_damdfe(extrair_damdfe(xml_mdfe)))
-        assert "A VALIDAR" in corpo
-        assert "XSD" in corpo
+        assert "MOC MDF-e 3.00b, Anexo II" in corpo
+        assert "A VALIDAR" not in corpo
 
     def test_avisa_campo_ausente(self) -> None:
         from tests.construir import sem_campo
@@ -135,3 +134,92 @@ class TestRota:
         )
         assert resposta.status_code == 200, resposta.text
         assert "DAMDFE" in texto(resposta.content)
+
+
+@pytest.fixture(scope="module")
+def proc() -> bytes:
+    """`mdfeProc` com o MDF-e do gerador (prestador, tração e reboques de terceiro, vale-pedágio, percurso)."""
+    from app.certificates.cofre import CertificadoA1
+    from app.mdfe.gerador import gerar_assinado
+    from app.mdfe.schemas import MDFeIn
+    from lxml import etree
+
+    from tests.mdfe_comum import documento_prestador, modal_completo, proprietario_da_tracao
+    from tests.test_fase2_certificado import SENHA, gerar_pfx
+    from tests.test_transporte_schemas import TestMDFeIn
+
+    modal = modal_completo()
+    modal["veiculo_tracao"]["proprietario"] = proprietario_da_tracao()
+    modal["antt"]["contratantes"] = [{"cnpj": "11222333000181"}]
+    pedido = {
+        **TestMDFeIn().base(),
+        **documento_prestador(modal_rodoviario=modal),
+        "tipo_transportador": "1",
+        "uf_fim": "SP",
+        "ufs_percurso": ["MG"],
+    }
+    certificado = CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
+    assinado = gerar_assinado(MDFeIn(**pedido).para_dominio(ambiente="2"), certificado)
+    ns = "http://www.portalfiscal.inf.br/mdfe"
+    proc = etree.Element(f"{{{ns}}}mdfeProc", nsmap={None: ns}, versao="3.00")
+    proc.append(etree.fromstring(assinado))
+    proc.append(
+        etree.fromstring(
+            f'<protMDFe xmlns="{ns}" versao="3.00"><infProt><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
+            f"<chMDFe>{pedido['chave']}</chMDFe><dhRecbto>2026-11-26T12:05:00-03:00</dhRecbto>"
+            "<nProt>152260000000001</nProt><cStat>100</cStat><xMotivo>Autorizado</xMotivo>"
+            "</infProt></protMDFe>"
+        )
+    )
+    return etree.tostring(proc)
+
+
+class TestXmlDoGerador:
+    """O DAMDFE lê o XML do próprio gerador, não só o construtor de teste.
+
+    O defeito antigo: o leitor procurava `ide/modTransp` (nome do CT-e) e `infPercurso/UFPerc`; o leiaute do MDF-e
+    é `ide/modal` e `infPercurso/UFPer`, e o campo "modal" saía vazio.
+    """
+
+    def test_campos_da_figura_2_7_1(self, proc: bytes) -> None:
+        dados = extrair_damdfe(proc)
+        assert dados.modal == "1-Rodoviário"
+        assert dados.ufs_percurso == ["MG"]
+        assert dados.tipo_transportador == "1-ETC"
+        assert dados.rntrc == "12345678"
+        # Tração de terceiro: RNTRC do proprietário; reboques com o RNTRC do respectivo proprietário.
+        assert dados.rntrc_tracao == "55667788"
+        assert dados.reboques == [("DEF4G56", "87654321"), ("GHI7J89", "11223344")]
+        assert dados.vale_pedagio == [
+            ("11.444.777/0001-61", "22.333.444/0001-81", "998877"),
+            ("246.813.579-28", "22.333.444/0001-81", ""),
+            ("", "22.333.444/0001-81", ""),
+        ]
+        assert dados.quantidade_cte == "2"
+        assert dados.ausentes == []
+
+    def test_pdf_imprime_veiculos_e_vale_pedagio_e_nao_seguro_nem_produto(
+        self, proc: bytes
+    ) -> None:
+        """Seguro e produto predominante não estão na figura 2.7.1 do Anexo II: não são impressos."""
+        corpo = texto(gerar_damdfe(extrair_damdfe(proc)))
+        assert "1-Rodoviário" in corpo
+        assert "REBOQUE DEF4G56 RNTRC 87654321" in corpo
+        assert "VALE-PEDÁGIO" in corpo
+        assert "11.444.777/0001-61 / 22.333.444/0001-81 / 998877" in corpo
+        assert "— / 22.333.444/0001-81 / —" in corpo
+        assert "SEGURADORA DE TESTE" not in corpo
+        assert "ELETRONICOS DIVERSOS" not in corpo
+
+    def test_reboque_e_dispositivo_vazios_nao_entram(self, proc: bytes) -> None:
+        from lxml import etree
+
+        raiz = etree.fromstring(proc)
+        ns = "{http://www.portalfiscal.inf.br/mdfe}"
+        for caminho in (f".//{ns}veicReboque/{ns}placa", f".//{ns}disp/{ns}CNPJForn"):
+            for elemento in raiz.iterfind(caminho):
+                elemento.text = ""
+        dados = extrair_damdfe(etree.tostring(raiz))
+        assert dados.reboques == []
+        assert dados.vale_pedagio == []
+        assert "VALE-PEDÁGIO" not in texto(gerar_damdfe(dados))
