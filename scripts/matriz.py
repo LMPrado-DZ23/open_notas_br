@@ -765,14 +765,17 @@ _CELULAS_NFE = (
     _c(
         "NF-e (55)",
         "contingência",
-        Implementacao.IN_PROGRESS,
-        Validacao.TESTED_LOCAL,
-        Dependencia.AUTORIZACAO_DO_DONO,
-        evidencia="tests/test_nfe_epec.py",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_contingencia_nfe.py",
         nota=(
-            "EPEC (110140) monta, assina e valida no XSD oficial (pacote do portal, D28 resolvido); modos do tpEmis "
-            "conferidos contra o leiaute e mapa UF -> SVC-AN/SVC-RS do portal. Falta a TRANSMISSAO ao autorizador "
-            "de contingencia e o fluxo de entrada/saida com regularizacao"
+            "POST /v1/nfe/emitir: SVC-AN/SVC-RS (tpEmis 6/7) só com status 107 da SVC da UF (mapa oficial do "
+            "portal), dhCont/xJust no XML e no DANFE, número novo, sem transmissão posterior (MOC 7.0 Anexo III "
+            "§2.1.3 e §2.3.1); EPEC (tpEmis 4) com o evento 110140 no AN (136/573, §5.12.4), DANFE com a expressão "
+            "do EPEC e o protocolo no campo 2 (Anexo II §3.9.3) e POST /v1/contingencia/{chave}/transmitir com a "
+            "mesma chave em até 168 h (§3.3.8); fluxo indisponível → SVC → retorno → pendente inutilizada sem "
+            "lacuna nem número repetido; XML no XSD 4.00; transporte falso. Fora: FS/FS-DA (tpEmis 2/5)"
         ),
     ),
     _c(
@@ -781,7 +784,7 @@ _CELULAS_NFE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas e contingência FS/EPEC",
+        nota="golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; contingência SVC (dhCont/xJust) e EPEC (expressão e protocolo do evento no campo 2) em tests/test_contingencia_nfe.py; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas e contingência FS/FS-DA",
     ),
     _c(
         "NF-e (55)",
@@ -946,13 +949,17 @@ _CELULAS_NFCE = (
     _c(
         "NFC-e (65)",
         "contingência",
-        Implementacao.IN_PROGRESS,
-        Validacao.TESTED_LOCAL,
-        Dependencia.NONE,
-        evidencia="tests/test_nfce_regularizacao.py",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_contingencia_nfce.py",
         nota=(
-            "QR v3 offline local e fila idempotente de regularização por tenant têm contrato e testes; "
-            "reenvio/transmissão e regularização por UF continuam fora do lote"
+            "off-line (tpEmis 9) por POST /v1/nfce/emitir e /v1/nfce/gerar: número novo, dhCont/xJust "
+            "obrigatórios, prazo até o fim do 1º dia útil seguinte (MOC 7.0 Anexo IV §2-§4); DANFE NFC-e com "
+            "'EMITIDA EM CONTINGÊNCIA' e 2ª via 'Via do Estabelecimento'; POST /v1/contingencia/{chave}/transmitir "
+            "com o mesmo XML e a mesma chave (rejeição, queda e SOAP Fault cobertos); a nº pendente de retorno é "
+            "consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). Fora: "
+            "EPEC da NFC-e (tpEmis 4)"
         ),
     ),
     _c(
@@ -961,7 +968,7 @@ _CELULAS_NFCE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9); fora: segunda via em contingência e conferência de fonte (o manual não fixa)",
+        nota="golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9), com a 2ª via 'Via do Estabelecimento' em tests/test_contingencia_nfce.py; fora: conferência de fonte (o manual não fixa)",
     ),
     _c(
         "NFC-e (65)",
@@ -1145,6 +1152,11 @@ _CELULAS_CTE = (
         Implementacao.NOT_STARTED,
         Validacao.NONE,
         Dependencia.CREDENCIAMENTO,
+        nota=(
+            "regras do MOC CT-e 4.00 §11 (FS-DA 5, EPEC 4, SVC-RS 7, SVC-SP 8; 168 h) e mapa UF -> SVC do portal "
+            "em app/contingencia/regras.py; falta o gerador com tpEmis/dhCont/xJust e sign, o evento EPEC do CT-e "
+            "na SVC, o DACTE em FS-DA (código de barras adicional, Anexo II §2.19.2) e as rotas"
+        ),
     ),
     _c(
         "CT-e (57)",
@@ -1323,9 +1335,16 @@ _CELULAS_MDFE = (
     _c(
         "MDF-e (58)",
         "contingência",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_contingencia_mdfe.py",
+        nota=(
+            "off-line (tpEmis 2) por POST /v1/transportes/mdfe/emitir: tpEmis na chave e no ide, QR Code com sign "
+            "RSA-SHA1 da chave pelo certificado que assina (MOC 3.00b §9.2.2, §11.1-§11.2), XML no XSD 3.00, "
+            "DAMDFE com 'EMISSÃO EM CONTINGÊNCIA' no lugar do protocolo (Anexo II §2.4) e transmissão posterior "
+            "com a mesma chave em até 168 h por POST /v1/contingencia/{chave}/transmitir; transporte falso"
+        ),
     ),
     _c(
         "MDF-e (58)",
