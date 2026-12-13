@@ -592,7 +592,10 @@ class TestEntrada:
     )
     def test_coordenadas_nos_limites_do_xsd(self, coordenadas) -> None:
         latitude, longitude = coordenadas
-        assert LocalLotacaoIn(latitude=latitude, longitude=longitude).para_dominio().latitude == latitude
+        assert (
+            LocalLotacaoIn(latitude=latitude, longitude=longitude).para_dominio().latitude
+            == latitude
+        )
 
 
 # --------------------------------------------------------------------------------------------- rotas
