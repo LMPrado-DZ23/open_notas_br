@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import gzip
+import re
 from datetime import datetime, timedelta
 
 import pytest
@@ -220,6 +221,46 @@ async def test_rejeicao_na_transmissao_fica_registrada(
     assert resposta.json()["contingencia"]["status"] == "rejeitada"
 
 
+def _protocolo_de_outra_chave(corpo: bytes) -> bytes:
+    return corpo.replace(CHAVE.encode(), b"5" * 44)
+
+
+def _protocolo_de_outro_ambiente(corpo: bytes) -> bytes:
+    return corpo.replace(b"<infProt><tpAmb>2</tpAmb>", b"<infProt><tpAmb>1</tpAmb>")
+
+
+def _sem_protocolo(corpo: bytes) -> bytes:
+    inicio, fim = corpo.index(b"<protMDFe"), corpo.index(b"</protMDFe>") + len(b"</protMDFe>")
+    return corpo[:inicio] + corpo[fim:]
+
+
+@pytest.mark.parametrize(
+    "adulterar",
+    [_protocolo_de_outra_chave, _protocolo_de_outro_ambiente, _sem_protocolo],
+    ids=["outra-chave", "outro-ambiente", "sem-protocolo"],
+)
+async def test_protocolo_que_nao_e_deste_documento_nao_autoriza(
+    adulterar, cliente, tenant_pronto, endpoint_mdfe, transporte_falso, sessao_db
+) -> None:
+    await cliente.post(
+        "/v1/transportes/mdfe/emitir", json=payload(), headers=tenant_pronto["cabecalho"]
+    )
+
+    async def devolve(*, url, corpo, timeout_s):
+        return adulterar(ret_mdfe(CHAVE))
+
+    transporte_falso["impl"] = devolve
+    resposta = await cliente.post(
+        f"/v1/contingencia/{CHAVE}/transmitir", headers=tenant_pronto["cabecalho"]
+    )
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json()["autorizado"] is False and resposta.json()["protocolo"] is None
+    assert resposta.json()["contingencia"]["status"] != "autorizada"
+    documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == CHAVE))
+    await sessao_db.refresh(documento)
+    assert documento.protocolo is None and documento.xml_autorizado is None
+
+
 def test_qr_code_normal_nao_leva_sign_e_contingencia_exige() -> None:
     from tests.test_transporte_schemas import CHAVE_MDFE
 
@@ -232,6 +273,17 @@ def test_qr_code_normal_nao_leva_sign_e_contingencia_exige() -> None:
 
     with pytest.raises(qrcode.ErroQRCode, match="tpEmis 3"):
         qrcode.montar(chave=nff + calcular_dv(nff), ambiente="2", sign="QUJD")
+
+
+def test_sign_vai_em_base64_cru_como_no_exemplo_do_moc() -> None:
+    """MOC 3.00b §9.2.2 mostra `&sign=` com o Base64 cru (`+`, `/`, `=`) e o XSD (`qrCodMDFe`) aceita `[!-ÿ]`."""
+    sign = "ZZSHiypy7fHg22MUv6TUh71EI+wLYWr/fUHJy3PyWnL7d5mzEqtxu6bVbhE7AeNiDTirh1u9gVfC2Hw+Lsno2XNL5FRUc5N="
+    url = qrcode.montar(chave=CHAVE, ambiente="2", sign=sign)
+    assert url.endswith(f"&sign={sign}") and "%" not in url
+    padrao = (
+        r"(https?)://.*\?chMDFe=[0-9]{6}[A-Z0-9]{12}[0-9]{26}&tpAmb=[1-2](&sign=[!-ÿ][ -ÿ]*[!-ÿ])?"
+    )
+    assert re.fullmatch(padrao, url, flags=re.IGNORECASE)
 
 
 def test_sign_exige_chave_rsa() -> None:

@@ -76,8 +76,21 @@ def _interpretar_nfe(resposta: RespostaSefaz, assinado: bytes, chave: str) -> Re
     )
 
 
+def _tp_amb(xml: bytes) -> str | None:
+    """`tpAmb` do MDF-e assinado ou do `protMDFe`: um só lugar, o primeiro `tpAmb` do documento."""
+    return etree.fromstring(xml).findtext(".//{*}tpAmb")
+
+
 def _interpretar_mdfe(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
     resultado = mdfe_autorizacao.interpretar_retorno(resposta.elemento)
+    if (
+        resultado.protocolo_xml is None
+        or resultado.chave != chave
+        or _tp_amb(resultado.protocolo_xml) != _tp_amb(assinado)
+    ):
+        # Protocolo de outra chave ou de outro ambiente não prova este documento: nada de `proc` (A5), como na
+        # NF-e (`interpretar_autorizacao` só aceita o `protNFe` da chave enviada).
+        return RetornoTransmissao(resultado.cstat, resultado.motivo, None, None)
     proc = resultado.proc(assinado)
     if proc is not None:
         mdfe_autorizacao.validar_proc(proc)
