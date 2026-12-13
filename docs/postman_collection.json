@@ -793,7 +793,7 @@
                 "credenciais"
               ]
             },
-            "description": "",
+            "description": "Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nome\": \"\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0\n}",
@@ -892,7 +892,7 @@
           }
         },
         {
-          "name": "Emite outra credencial do consumidor (rotação sem janela)",
+          "name": "Emite outra credencial do consumidor (rotação sem janela), com escopos que a atual já tem",
           "request": {
             "method": "POST",
             "header": [
@@ -917,7 +917,7 @@
                 "credenciais"
               ]
             },
-            "description": "",
+            "description": "A credencial nova só recebe escopos que a credencial que a emite já tem (subconjunto). Pedir escopo a mais responde `403 ESCOPO_INSUFICIENTE` e não cria credencial. Ampliar escopo é operação de plataforma: `POST /v1/admin/consumidores/{consumidor_id}/credenciais`.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nome\": \"\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0\n}",
@@ -1354,7 +1354,7 @@
                 "credencial"
               ]
             },
-            "description": ""
+            "description": "Devolve a chave de tenant (`X-API-Key`) deste consumidor para o tenant vinculado, exibida uma única vez. **Emitir de novo invalida a anterior**: só a chave da última emissão autentica. Emissões simultâneas do mesmo vínculo são serializadas; cada uma responde com a sua chave, e só a da última a gravar continua valendo."
           }
         },
         {
