@@ -599,8 +599,7 @@ CTE_DISTRIBUICAO_DFE = ServicoSoap(
         "NT CT-e 2015.002 v1.00a §2 ('Web Service CTeDistribuicaoDFe', 'Método: cteDistDFeInteresse', processo "
         "síncrono) é oficial; o namespace http://www.portalfiscal.inf.br/cte/wsdl/CTeDistribuicaoDFe e a operação "
         "cteDistDFeInteresse contendo cteDadosMsg seguem o NFeDistribuicaoDFe do mesmo Ambiente Nacional, sem "
-        "WSDL lido",
-        arquivo="sources/oficiais/cte-distdfe-2026-12-13/CTe_Nota_Tecnica_2015_002.pdf",
+        "WSDL lido (cópia da NT em sources/oficiais/cte-distdfe-2026-12-13, sha256 no sources/manifest.yaml)",
         pendencia=f"WSDL do CTeDistribuicaoDFe — {_SEM_WSDL}",
     ),
     fonte_retorno=Fonte(
