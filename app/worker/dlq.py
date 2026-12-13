@@ -1,4 +1,9 @@
-"""DLQ: enfileirar, listar e reprocessar com isolamento de tenant."""
+"""DLQ: enfileirar, listar e reprocessar com isolamento de tenant e de consumidor.
+
+O tenant é sempre exigido. O consumidor (ADR 0015, 2ª fatia) é gravado em todo item — o que originou o trabalho — e,
+quando informado na leitura, também filtra: num tenant com vínculo, quem reprocessa em nome de um consumidor não
+alcança o item do outro.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +14,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.consumidores import contexto as contexto_consumidor
 from app.db.models.dlq import ItemDLQ, StatusDLQ
 
 
@@ -25,10 +31,15 @@ async def enfileirar(
     erro: str | None = None,
     trace_id: str | None = None,
     tentativas: int = 0,
+    consumidor_id: uuid.UUID | None = None,
 ) -> ItemDLQ:
-    """Guarda o trabalho que falhou. Não faz commit: quem chama controla a transação."""
+    """Guarda o trabalho que falhou. Não faz commit: quem chama controla a transação.
+
+    `consumidor_id` omitido = o consumidor do contexto (requisição autenticada ou trabalho do worker).
+    """
     item = ItemDLQ(
         tenant_id=tenant_id,
+        consumidor_id=consumidor_id or contexto_consumidor.atual(),
         fila=fila,
         payload=payload,
         erro=(erro[:4000] if erro else None),
@@ -47,8 +58,11 @@ async def listar(
     status: StatusDLQ | None = StatusDLQ.PENDENTE,
     fila: str | None = None,
     limite: int = 50,
+    consumidor_id: uuid.UUID | None = None,
 ) -> list[ItemDLQ]:
     filtros = [ItemDLQ.tenant_id == tenant_id]
+    if consumidor_id is not None:
+        filtros.append(ItemDLQ.consumidor_id == consumidor_id)
     if status is not None:
         filtros.append(ItemDLQ.status == status)
     if fila:
@@ -58,14 +72,24 @@ async def listar(
 
 
 async def por_id(
-    sessao: AsyncSession, *, tenant_id: uuid.UUID, item_id: uuid.UUID
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    item_id: uuid.UUID,
+    consumidor_id: uuid.UUID | None = None,
 ) -> ItemDLQ | None:
     consulta = select(ItemDLQ).where(ItemDLQ.id == item_id, ItemDLQ.tenant_id == tenant_id)
+    if consumidor_id is not None:
+        consulta = consulta.where(ItemDLQ.consumidor_id == consumidor_id)
     return (await sessao.execute(consulta)).scalar_one_or_none()
 
 
 async def preparar_replay(
-    sessao: AsyncSession, *, tenant_id: uuid.UUID, item_id: uuid.UUID
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    item_id: uuid.UUID,
+    consumidor_id: uuid.UUID | None = None,
 ) -> ItemDLQ:
     """Valida e marca o item para replay, devolvendo-o.
 
@@ -75,7 +99,7 @@ async def preparar_replay(
     Recusa item já reprocessado: replay duplo reenviaria a mesma nota. É a falha mais
     cara possível neste sistema.
     """
-    item = await por_id(sessao, tenant_id=tenant_id, item_id=item_id)
+    item = await por_id(sessao, tenant_id=tenant_id, item_id=item_id, consumidor_id=consumidor_id)
     if item is None:
         raise ErroDLQ("item de DLQ não encontrado")
     if item.status is StatusDLQ.REPROCESSADO:
