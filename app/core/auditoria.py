@@ -48,6 +48,12 @@ CHAVES_PERMITIDAS = frozenset(
         "ano",
         "aliquota_cbs",
         "aliquota_ibs",
+        # Ajuste de plataforma do consumidor (ADR 0015, 2ª fatia): situação e cota antes e depois. São parâmetros da
+        # conta definidos pela plataforma, não dado de cliente.
+        "status_anterior",
+        "status_novo",
+        "limite_anterior",
+        "limite_novo",
     }
 )
 

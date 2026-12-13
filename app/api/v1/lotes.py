@@ -18,7 +18,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,6 +32,7 @@ from app.db.session import get_session
 from app.nfse.adapter import SefinAdapter
 from app.nfse.factory import montar_adapter
 from app.webhooks import service as webhook_service
+from app.webhooks.schemas import EntregaOut, WebhookConfigIn, WebhookConfigOut
 from app.webhooks.service import ErroWebhook
 
 HTTP_404 = 404
@@ -55,29 +56,6 @@ class LoteOut(BaseModel):
 
 class LoteDetalheOut(LoteOut):
     relatorio: list[dict] | None = None
-
-
-class WebhookConfigIn(BaseModel):
-    url: str = Field(..., min_length=10, max_length=500)
-    rotacionar_segredo: bool = False
-
-
-class WebhookConfigOut(BaseModel):
-    url: str | None
-    tem_segredo: bool
-    #: Só vem preenchido quando o segredo é criado ou rotacionado.
-    segredo: str | None = None
-    aviso: str | None = None
-
-
-class EntregaOut(BaseModel):
-    id: uuid.UUID
-    tipo_evento: str
-    url_destino: str
-    status: str
-    tentativas: int
-    codigo_http: int | None = None
-    ultimo_erro: str | None = None
 
 
 def _lote(job: BatchJob) -> LoteOut:

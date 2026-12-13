@@ -20,7 +20,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_auth import exigir_chave_admin
-from app.api.v1.lotes import EntregaOut, WebhookConfigIn, WebhookConfigOut
 from app.consumidores import service
 from app.consumidores.deps import exigir_escopo_consumidor
 from app.consumidores.schemas import (
@@ -52,6 +51,7 @@ from app.db.session import get_session
 from app.tenants.schemas import TenantCreate
 from app.tenants.service import SlugJaExiste
 from app.webhooks import service as webhook_service
+from app.webhooks.schemas import EntregaOut, WebhookConfigIn, WebhookConfigOut
 
 HTTP_404 = 404
 HTTP_409 = 409
@@ -182,10 +182,13 @@ async def ajustar_consumidor(
         consumidor = await service.obter_consumidor(db, consumidor_id)
     except service.ErroConsumidor as exc:
         raise _http(exc) from exc
+    status_anterior, limite_anterior = consumidor.status, consumidor.limite_requisicoes_por_minuto
     if dados.status is not None:
         consumidor.status = dados.status
     if "limite_requisicoes_por_minuto" in dados.model_fields_set:
         consumidor.limite_requisicoes_por_minuto = dados.limite_requisicoes_por_minuto
+    # Antes e depois na trilha: suspender e mudar cota são atos de plataforma que precisam ser reconstituíveis.
+    # Cota nula (padrão da configuração) sai como `padrao`, não some do detalhe.
     await auditoria.registrar(
         db,
         acao="consumidor.ajustar",
@@ -194,6 +197,12 @@ async def ajustar_consumidor(
         ator="admin",
         resultado=consumidor.status,
         consumidor_id=consumidor.id,
+        detalhe={
+            "status_anterior": status_anterior,
+            "status_novo": consumidor.status,
+            "limite_anterior": limite_anterior or "padrao",
+            "limite_novo": consumidor.limite_requisicoes_por_minuto or "padrao",
+        },
     )
     await db.commit()
     return ConsumidorOut.model_validate(consumidor)
@@ -368,6 +377,15 @@ async def confirmar_rotacao_webhook(
     acesso: AcessoConsumidor = Depends(_webhooks), db: AsyncSession = Depends(get_session)
 ) -> WebhookConfigOut:
     confirmada = webhook_service.confirmar_rotacao(acesso.consumidor)
+    # Descartar o segredo anterior encerra a janela de rotação antes das 72 h: ato sobre credencial, vai para a trilha.
+    await auditoria.registrar(
+        db,
+        acao="consumidor.webhook.confirmar_rotacao",
+        recurso_tipo="consumidor",
+        recurso_id=str(acesso.consumidor.id),
+        ator=acesso.credencial.prefixo,
+        resultado="confirmada" if confirmada else "sem_rotacao",
+    )
     await db.commit()
     return _webhook_out(
         acesso,

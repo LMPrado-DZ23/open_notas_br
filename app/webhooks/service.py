@@ -295,42 +295,83 @@ async def enfileirar(
 ) -> WebhookDelivery | None:
     """Registra a entrega pendente para o tenant e, se for o caso, para o consumidor vinculado que originou o fato.
 
-    Sem URL configurada no tenant, não cria a entrega dele. Devolver ``None`` em vez de levantar é deliberado: a
-    emissão da nota não pode falhar porque o cliente não configurou webhook.
+    Devolve a entrega **do tenant** (o contrato de sempre), ou ``None`` quando o tenant não tem URL configurada —
+    mesmo que o vinculado tenha recebido a dele. Devolver ``None`` em vez de levantar é deliberado: a emissão da
+    nota não pode falhar porque o cliente não configurou webhook.
 
     `chave_evento` é a identidade do fato quando a chave fiscal do payload não basta para ele (a mesma chave
     recebida por dois interessados são dois fatos); omitida, sai do payload (`_chave_do_evento`).
 
     `consumidor_origem` é o consumidor que criou o documento do aviso (`Invoice`/`DocumentoV2.consumidor_id`). Quando
     é um vinculado com vínculo ativo e webhook próprio, ele recebe uma entrega **a mais**, assinada com o segredo
-    dele. Aviso sem documento (do tenant) não passa `consumidor_origem` e só vai para o tenant.
+    dele (`_enfileirar_para_vinculado`, isolada em savepoint). Aviso sem documento (do tenant) não passa
+    `consumidor_origem` e só vai para o tenant.
     """
     chave_evento = chave_evento or _chave_do_evento(tipo_evento, payload)
-    vinculado = await _consumidor_vinculado(sessao, tenant, consumidor_origem)
-    if vinculado is not None and vinculado.webhook_url:
-        await _registrar(
+    destino = url or tenant.webhook_url
+    entrega_do_tenant: WebhookDelivery | None = None
+    if destino:
+        entrega_do_tenant = await _registrar(
             sessao,
             tenant_id=tenant.id,
-            consumidor_id=vinculado.id,
+            consumidor_id=None,
             tipo_evento=tipo_evento,
             payload=payload,
-            destino=vinculado.webhook_url,
+            destino=destino,
             chave_evento=chave_evento,
         )
+    else:
+        # `titular`: quem não tem endpoint é o tenant; a entrega do vinculado, se houver, tem log próprio abaixo.
+        logger.info(
+            "webhook_sem_endpoint", extra={"tenant_id": str(tenant.id), "titular": "tenant"}
+        )
+    if consumidor_origem is not None:
+        await _enfileirar_para_vinculado(
+            sessao,
+            tenant,
+            consumidor_origem,
+            tipo_evento=tipo_evento,
+            payload=payload,
+            chave_evento=chave_evento,
+        )
+    return entrega_do_tenant
 
-    destino = url or tenant.webhook_url
-    if not destino:
-        logger.info("webhook_sem_endpoint", extra={"tenant_id": str(tenant.id)})
-        return None
-    return await _registrar(
-        sessao,
-        tenant_id=tenant.id,
-        consumidor_id=None,
-        tipo_evento=tipo_evento,
-        payload=payload,
-        destino=destino,
-        chave_evento=chave_evento,
-    )
+
+async def _enfileirar_para_vinculado(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    consumidor_origem: uuid.UUID,
+    *,
+    tipo_evento: str,
+    payload: dict[str, Any],
+    chave_evento: str | None,
+) -> None:
+    """A entrega a mais do vinculado, em savepoint: uma falha aqui **nunca** derruba a transação de quem avisa.
+
+    É caminho novo (ADR 0015, 2ª fatia) dentro da transação da emissão. Sem o savepoint, um erro de banco aqui
+    deixava a transação abortada: a NFS-e engole a exceção do aviso, mas o `commit` seguinte falhava e a nota
+    autorizada não era gravada; no `/v2` a exceção subia e derrubava a requisição. O aviso do tenant (já registrado
+    antes) e o documento ficam; o vinculado perde só este aviso, e o motivo vai para o log.
+    """
+    try:
+        async with sessao.begin_nested():
+            vinculado = await _consumidor_vinculado(sessao, tenant, consumidor_origem)
+            if vinculado is None or not vinculado.webhook_url:
+                return
+            await _registrar(
+                sessao,
+                tenant_id=tenant.id,
+                consumidor_id=vinculado.id,
+                tipo_evento=tipo_evento,
+                payload=payload,
+                destino=vinculado.webhook_url,
+                chave_evento=chave_evento,
+            )
+    except Exception as exc:
+        logger.warning(
+            "webhook_vinculado_nao_enfileirado",
+            extra={"consumidor_id": str(consumidor_origem), "erro": type(exc).__name__},
+        )
 
 
 async def _consumidor_vinculado(

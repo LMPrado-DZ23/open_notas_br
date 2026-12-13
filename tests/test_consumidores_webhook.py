@@ -23,7 +23,7 @@ from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
 from app.webhooks import service as webhook_service
 from app.webhooks import standard
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from tests.consumidor_comum import (
     CORPO_NFSE,
@@ -278,6 +278,106 @@ class TestVinculoRevogado:
             "sem vínculo, aviso novo só vai ao tenant"
         )
 
+    async def test_entrega_cortada_fica_visivel_ao_consumidor_e_ninguem_a_reprocessa(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        """Decisão conservadora (ADR 0015): a entrega cortada pela revogação é `failed`, sem DLQ e sem caminho de
+        reprocesso — nem pelo tenant, nem pelo consumidor, nem com vínculo novo. O consumidor continua vendo a
+        própria entrega (URL e estado dele, sem o corpo do aviso). Mutações que derrubam: mandar a cortada para a
+        DLQ; o reprocesso do tenant alcançar a entrega do consumidor; vínculo novo reabrir a entrega antiga."""
+        await _emitir(cliente, cenario["vinculo"]["cab"], "wh-vinc-revogado-lista")
+        revogado = await cliente.delete(
+            f"/v1/me/vinculos/{cenario['vinculo']['id']}", headers=cenario["tenant"]["cab"]
+        )
+        assert revogado.status_code == 200
+        await _processar(sessao_db)
+        do_vinculado = next(e for e in await _entregas(sessao_db) if e.consumidor_id is not None)
+        id_cortada = do_vinculado.id
+
+        lista = await cliente.get(
+            "/v1/consumidor/webhook/entregas", headers=cenario["vinculado"]["cab"]
+        )
+        assert lista.status_code == 200
+        assert [(e["id"], e["status"], e["url_destino"]) for e in lista.json()] == [
+            (str(do_vinculado.id), StatusWebhook.FALHOU.value, URL_VINCULADO)
+        ]
+        assert "vínculo do consumidor revogado" in lista.json()[0]["ultimo_erro"]
+        assert "payload" not in lista.json()[0]
+        dlq_do_vinculado = await sessao_db.scalars(
+            select(ItemDLQ).where(ItemDLQ.consumidor_id == uuid.UUID(cenario["vinculado"]["id"]))
+        )
+        assert dlq_do_vinculado.all() == [], "entrega cortada por revogação não vai para a DLQ"
+
+        pelo_tenant = await cliente.post(
+            f"/v2/webhooks/entregas/{do_vinculado.id}/reprocessar", headers=cenario["tenant"]["cab"]
+        )
+        pela_chave_revogada = await cliente.post(
+            f"/v2/webhooks/entregas/{do_vinculado.id}/reprocessar",
+            headers=cenario["vinculo"]["cab"],
+        )
+        pelo_consumidor = await cliente.post(
+            f"/v1/consumidor/webhook/entregas/{do_vinculado.id}/reprocessar",
+            headers=cenario["vinculado"]["cab"],
+        )
+        assert (pelo_tenant.status_code, pela_chave_revogada.status_code) == (404, 401)
+        assert pelo_consumidor.status_code in (404, 405), "não existe reprocesso pelo consumidor"
+
+        await vincular(cliente, cenario["tenant"], cenario["vinculado"], ["leitura", "emissao"])
+        recebidos = await _processar(sessao_db)
+        assert recebidos == [], "vínculo novo não reabre aviso cortado"
+        sessao_db.expire_all()
+        cortada = await sessao_db.get(WebhookDelivery, id_cortada)
+        assert cortada is not None and cortada.status is StatusWebhook.FALHOU
+
+
+class TestCaminhoNovoIsolado:
+    async def test_falha_no_aviso_do_vinculado_nao_derruba_a_emissao(
+        self, cliente, sessao_db, cenario, monkeypatch
+    ) -> None:
+        """Erro de **banco** no caminho do vinculado (aborta a transação sem savepoint): a NFS-e continua gravada e
+        o aviso do tenant também. Mutação que derruba: tirar o `begin_nested` de `_enfileirar_para_vinculado`."""
+
+        async def quebrado(sessao, tenant, consumidor_id):
+            await sessao.execute(text("select 1/0"))
+
+        monkeypatch.setattr(webhook_service, "_consumidor_vinculado", quebrado)
+
+        invoice_id = await _emitir(cliente, cenario["vinculo"]["cab"], "wh-vinc-savepoint")
+
+        sessao_db.expire_all()
+        fatura = await sessao_db.get(Invoice, uuid.UUID(invoice_id))
+        assert fatura is not None and fatura.consumidor_id == uuid.UUID(cenario["vinculado"]["id"])
+        entregas = await _entregas(sessao_db)
+        assert [(e.consumidor_id, e.payload["invoice_id"]) for e in entregas] == [
+            (None, invoice_id)
+        ], "o aviso do tenant fica; só o do vinculado se perde"
+        consultada = await cliente.get(
+            f"/v1/emissoes/{invoice_id}", headers=cenario["vinculo"]["cab"]
+        )
+        assert consultada.status_code == 200
+
+    async def test_tenant_sem_endpoint_registra_quem_ficou_sem_e_o_vinculado_recebe(
+        self, sessao_db, cenario, caplog
+    ) -> None:
+        tenant = await sessao_db.get(Tenant, uuid.UUID(cenario["tenant"]["id"]))
+        tenant.webhook_url = None
+        await sessao_db.commit()
+
+        with caplog.at_level("INFO", logger="app.webhooks.service"):
+            devolvida = await webhook_service.enfileirar(
+                sessao_db,
+                tenant,
+                tipo_evento="nfse.autorizada",
+                payload={"chave": "2" * 44, "cstat": "100"},
+                consumidor_origem=uuid.UUID(cenario["vinculado"]["id"]),
+            )
+        await sessao_db.commit()
+
+        assert devolvida is None, "o retorno é a entrega do tenant, que não existe"
+        sem_endpoint = [r for r in caplog.records if r.getMessage() == "webhook_sem_endpoint"]
+        assert [getattr(r, "titular", None) for r in sem_endpoint] == ["tenant"]
+        assert [e.url_destino for e in await _entregas(sessao_db)] == [URL_VINCULADO]
+
 
 class TestSegredoEDLQ:
     async def test_segredo_do_consumidor_selado_com_contexto_proprio(
@@ -363,15 +463,102 @@ class TestConfiguracao:
             )
         ).all()
         assert sorted(acoes) == ["configurado", "configurado", "rotacionado"]
+        confirmacoes = (
+            await sessao_db.scalars(
+                select(AuditoriaEvento.resultado)
+                .where(
+                    AuditoriaEvento.acao == "consumidor.webhook.confirmar_rotacao",
+                    AuditoriaEvento.consumidor_id == uuid.UUID(cenario["vinculado"]["id"]),
+                )
+                .order_by(AuditoriaEvento.criado_em)
+            )
+        ).all()
+        assert list(confirmacoes) == ["confirmada", "sem_rotacao"], (
+            "descartar o segredo anterior fica na trilha"
+        )
 
-    async def test_destino_interno_e_recusado(self, cliente, cenario) -> None:
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "ftp://brizu.example.com/hook",
+            "http://localhost:8080/hook",
+            "http://127.0.0.1:8080/hook",
+            "http://2130706433/hook",
+            "http://0x7f.0.0.1/hook",
+            "http://[::1]/hook",
+            "http://[::ffff:127.0.0.1]/hook",
+            "http://10.0.0.5/hook",
+            "http://192.168.1.10/hook",
+            "http://169.254.169.254/latest/meta-data",
+            "http://100.100.100.200/hook",
+            "http://servico.internal/hook",
+            "http://nas.local/hook",
+        ],
+    )
+    async def test_destino_interno_e_recusado(self, cliente, sessao_db, cenario, url) -> None:
+        """Mesma validação anti-SSRF do webhook do tenant (`configurar_endpoint` é o mesmo): esquema, loopback,
+        privado, link-local/metadata, CGNAT e nome interno. A URL anterior não muda."""
+        resposta = await cliente.post(
+            "/v1/consumidor/webhook", json={"url": url}, headers=cenario["vinculado"]["cab"]
+        )
+
+        assert resposta.status_code == 422, resposta.text
+        sessao_db.expire_all()
+        consumidor = await sessao_db.get(Consumidor, uuid.UUID(cenario["vinculado"]["id"]))
+        assert consumidor is not None and consumidor.webhook_url == URL_VINCULADO
+
+    async def test_nome_que_resolve_para_interno_e_recusado(
+        self, cliente, cenario, monkeypatch
+    ) -> None:
+        async def aponta_para_metadata(host: str) -> list[str]:
+            return ["169.254.169.254"]
+
+        monkeypatch.setattr(webhook_service, "resolver_nome", aponta_para_metadata)
+
         resposta = await cliente.post(
             "/v1/consumidor/webhook",
-            json={"url": "http://127.0.0.1:8080/hook"},
+            json={"url": "https://rebind.example.com/hook"},
             headers=cenario["vinculado"]["cab"],
         )
 
         assert resposta.status_code == 422
+        assert "resolvido de rebind.example.com" in resposta.text
+
+    async def test_entrega_ao_consumidor_nao_segue_redirect_e_revalida_o_destino(
+        self, cliente, sessao_db, cenario, monkeypatch
+    ) -> None:
+        """O cliente HTTP da entrega nasce sem seguir redirect, e 3xx é falha; destino interno gravado (linha antiga)
+        é recusado na hora da entrega, sem requisição."""
+        await _emitir(cliente, cenario["vinculo"]["cab"], "wh-vinc-redirect")
+        do_vinculado = next(e for e in await _entregas(sessao_db) if e.consumidor_id is not None)
+        pedidos: list[str] = []
+        configuracoes: list[dict[str, Any]] = []
+        cliente_real = httpx.AsyncClient
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            pedidos.append(str(request.url))
+            return httpx.Response(302, headers={"Location": "http://169.254.169.254/latest"})
+
+        def fabrica(**opcoes: Any) -> httpx.AsyncClient:
+            configuracoes.append(opcoes)
+            return cliente_real(transport=httpx.MockTransport(handler), **opcoes)
+
+        monkeypatch.setattr(webhook_service.httpx, "AsyncClient", fabrica)
+
+        redirecionada = await webhook_service.entregar(sessao_db, do_vinculado)
+
+        assert [c["follow_redirects"] for c in configuracoes] == [False]
+        assert pedidos == [URL_VINCULADO], "o redirect para o metadata não é seguido"
+        assert redirecionada.status is not StatusWebhook.ENTREGUE
+        assert redirecionada.codigo_http == 302
+
+        redirecionada.url_destino = "http://127.0.0.1/hook"
+        redirecionada.status = StatusWebhook.PENDENTE
+        await sessao_db.flush()
+        recusada = await webhook_service.entregar(sessao_db, redirecionada)
+
+        assert recusada.status is StatusWebhook.FALHOU
+        assert pedidos == [URL_VINCULADO], "destino interno não recebe requisição"
 
     async def test_configurar_exige_o_escopo_webhooks(self, cliente, cenario) -> None:
         so_leitura = await criar_consumidor(cliente, escopos=["leitura"])
