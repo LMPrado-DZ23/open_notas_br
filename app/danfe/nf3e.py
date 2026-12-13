@@ -137,8 +137,8 @@ def _tributos(x: _Leitor) -> list[tuple[str, str]]:
     ):
         grupos = x.todos(f"n:infNF3e/n:NFdet/n:det/n:detItem/n:imposto/n:{grupo}")
         if grupos:
-            base_calc = sum(Decimal(x.t("n:vBC", g)) for g in grupos)
-            valor = sum(Decimal(x.t(f"n:v{grupo}", g)) for g in grupos)
+            base_calc = sum((Decimal(x.t("n:vBC", g)) for g in grupos), Decimal(0))
+            valor = sum((Decimal(x.t(f"n:v{grupo}", g)) for g in grupos), Decimal(0))
             aliquotas = sorted({x.t(f"n:{aliquota}", g) for g in grupos})
             linhas.append(
                 (
@@ -183,7 +183,7 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
     protocolo = x.t("n:nProt", prot) if prot is not None else ""
     status = x.t("n:cStat", prot) if prot is not None else ""
     data_aut = data_hora_completa(x.t("n:dhRecbto", prot)) if prot is not None else ""
-    chave = (nf3e.find(f"{{{NS}}}infNF3e").get("Id") or "").removeprefix("NF3e")  # type: ignore[union-attr]
+    chave = (nf3e.find(f"{{{NS}}}infNF3e").get("Id") or "").removeprefix("NF3e")
     qrcode = x.t("n:infNF3eSupl/n:qrCodNF3e")
     avisos = avisos_sem_valor_fiscal(
         "nf3e", x.t("n:infNF3e/n:ide/n:tpAmb"), protocolo, status=status

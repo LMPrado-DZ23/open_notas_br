@@ -73,7 +73,7 @@ class AutorizadorSimulado:
     def _autorizar(self, nf3e: etree._Element) -> bytes:
         if self.cenario == "sem_resposta":
             raise TimeoutError("SIMULACAO: autorizador sem resposta")
-        chave = (nf3e.find(f"{{{NS}}}infNF3e").get("Id") or "")[4:]  # type: ignore[union-attr]
+        chave = (nf3e.find(f"{{{NS}}}infNF3e").get("Id") or "")[4:]
         digest = nf3e.findtext(f".//{{{NS_DSIG}}}DigestValue") or ""
         cstat, motivo = CENARIOS[self.cenario]
         protocolo = "" if cstat == "999" else f"<nProt>{_protocolo(chave)}</nProt>"

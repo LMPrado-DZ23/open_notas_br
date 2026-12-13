@@ -489,7 +489,7 @@ async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool)
     return EventoV2Out(
         tipo=evento.tipo,
         idempotencia=evento.idempotencia,
-        estado=evento.estado,  # type: ignore[arg-type]
+        estado=evento.estado,
         ja_existia=ja_existia,
         sequencia=registrado.sequencia if registrado else None,
         prova_evento=_prova_evento(registrado.proc_evento if registrado else None),

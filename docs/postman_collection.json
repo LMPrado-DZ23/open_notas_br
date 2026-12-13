@@ -1488,6 +1488,305 @@
           }
         },
         {
+          "name": "Emite a NF3e: confere, monta, assina, valida no XSD e transmite",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nf3e/documentos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nf3e",
+                "documentos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serie\": 0,\n  \"dhEmi\": \"\",\n  \"cMunFG\": \"\",\n  \"finNF3e\": \"1\",\n  \"emit\": {},\n  \"dest\": {},\n  \"acessante\": {},\n  \"gSub\": {},\n  \"gMed\": [\n    {}\n  ],\n  \"itens\": [\n    {}\n  ],\n  \"vNF_cents\": 0,\n  \"gFat\": {},\n  \"gHistFat\": [\n    {}\n  ],\n  \"infAdic\": {},\n  \"referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\",\n  \"cenario_simulacao\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Estado da NF3e com prova, sem ir à autoridade",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nf3e/documentos/{referencia}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nf3e",
+                "documentos",
+                "{referencia}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Pede o cancelamento (110111) da NF3e, com prova",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nf3e/documentos/{referencia}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nf3e",
+                "documentos",
+                "{referencia}",
+                "eventos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"\",\n  \"idempotencia\": \"\",\n  \"dados\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Linha do tempo de eventos com prova",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nf3e/documentos/{referencia}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nf3e",
+                "documentos",
+                "{referencia}",
+                "eventos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nf3e/documentos/{referencia}/eventos/{idempotencia}/reconsultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nf3e",
+                "documentos",
+                "{referencia}",
+                "eventos",
+                "{idempotencia}",
+                "reconsultar"
+              ]
+            },
+            "description": "ONB-040: a consulta de situação lista os eventos com prova → `registrado`; a NF3e consta sem o evento e\na transmissão original já terminou → `nao_registrado` (a mesma `idempotencia` pode ir de novo); qualquer\noutra resposta mantém `situacao_incerta`."
+          }
+        },
+        {
+          "name": "XML do evento com o protocolo (procEventoNF3e)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nf3e",
+                "documentos",
+                "{referencia}",
+                "eventos",
+                "{tipo}",
+                "{sequencia}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "DANF3E gerado do XML; sem prova, com a marca de sem valor fiscal",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nf3e/documentos/{referencia}/pdf",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nf3e",
+                "documentos",
+                "{referencia}",
+                "pdf"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nf3e/documentos/{referencia}/reconsultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nf3e",
+                "documentos",
+                "{referencia}",
+                "reconsultar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML autorizado com o protocolo (nf3eProc)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nf3e/documentos/{referencia}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nf3e",
+                "documentos",
+                "{referencia}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta",
           "request": {
             "method": "PUT",
@@ -3599,6 +3898,207 @@
               ]
             },
             "description": "Requisitos de emissão do município, para o cliente se preparar."
+          }
+        }
+      ]
+    },
+    {
+      "name": "nf3e",
+      "item": [
+        {
+          "name": "Emite a NF3e: numera, confere, assina, valida no XSD, transmite e grava a prova",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nf3e/emitir",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nf3e",
+                "emitir"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serie\": 0,\n  \"dhEmi\": \"\",\n  \"cMunFG\": \"\",\n  \"finNF3e\": \"1\",\n  \"emit\": {},\n  \"dest\": {},\n  \"acessante\": {},\n  \"gSub\": {},\n  \"gMed\": [\n    {}\n  ],\n  \"itens\": [\n    {}\n  ],\n  \"vNF_cents\": 0,\n  \"gFat\": {},\n  \"gHistFat\": [\n    {}\n  ],\n  \"infAdic\": {},\n  \"ambiente\": \"homologacao\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Situação da NF3e gravada neste tenant",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nf3e/{chave}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nf3e",
+                "{chave}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cancela a NF3e autorizada (evento 110111)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nf3e/{chave}/cancelar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nf3e",
+                "{chave}",
+                "cancelar"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"justificativa\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Consulta a NF3e no autorizador (NF3eConsulta) e grava o veredito com prova; nunca reenvia",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nf3e/{chave}/consultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nf3e",
+                "{chave}",
+                "consultar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "DANF3E gerado do XML guardado (sem prova, com a marca de sem valor fiscal)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nf3e/{chave}/pdf",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nf3e",
+                "{chave}",
+                "pdf"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML da NF3e gravada (nf3eProc quando autorizada; o assinado quando não)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nf3e/{chave}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nf3e",
+                "{chave}",
+                "xml"
+              ]
+            },
+            "description": ""
           }
         }
       ]
