@@ -35,6 +35,7 @@ from app.api.deps import (
     registrar_tenant_autenticado,
     tenant_atual,
 )
+from app.consumidores.cota import recusar_se_ip_esgotado
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.db.models import Papel, Usuario, UsuarioPapel
@@ -167,6 +168,8 @@ async def sujeito_atual(
         except TokenInvalido as exc:
             # O motivo vai para o log, não para a resposta: não ensinamos a forjar token.
             logger.warning("token_recusado motivo=%s", exc.motivo)
+            # Token recusado conta na cota do IP (o middleware não o contou antes): IP esgotado responde 429.
+            recusar_se_ip_esgotado(request)
             raise HTTPException(
                 status_code=HTTP_401,
                 detail="credencial inválida",
@@ -178,9 +181,11 @@ async def sujeito_atual(
         try:
             tenant_uuid = uuid.UUID(identidade.tenant)
         except ValueError as exc:
+            recusar_se_ip_esgotado(request)
             raise HTTPException(status_code=HTTP_401, detail="credencial inválida") from exc
         tenant = await db.scalar(select(Tenant).where(Tenant.id == tenant_uuid))
         if tenant is None:
+            recusar_se_ip_esgotado(request)
             raise HTTPException(status_code=HTTP_401, detail="credencial inválida")
 
         usuario = await _resolver_usuario(db, identidade)

@@ -16,7 +16,7 @@ from app.api.deps import consumidor_ativo
 from app.db.models import Papel, Usuario, UsuarioPapel
 from app.db.models.consumidor import CONSUMIDOR_PADRAO_ID, Consumidor, Empresa, Estabelecimento
 from app.tenants.service import TenantSuspenso
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
 from tests.consumidor_comum import (
@@ -82,6 +82,33 @@ class TestSuspensao:
     async def test_consumidor_inexistente_conta_como_suspenso(self, sessao_db) -> None:
         with pytest.raises(TenantSuspenso):
             await consumidor_ativo(sessao_db, uuid.uuid4())
+
+    async def test_tenant_sempre_tem_consumidor(self, sessao_db) -> None:
+        """`tenants.consumidor_id` é `NOT NULL` com o consumidor padrão como `DEFAULT` (0043): tenant legado ou criado
+        sem consumidor cai no padrão, e nulo é recusado pelo banco — `consumidor_ativo` nunca recebe `None`."""
+        from app.db.models.tenant import Tenant
+
+        sem_consumidor = uuid.uuid4()
+        await sessao_db.execute(
+            text(
+                "insert into tenants (id, slug, nome, api_key_prefix, api_key_hash) "
+                "values (:id, :slug, 'Legado', 'leg0001', :hash)"
+            ),
+            {"id": sem_consumidor, "slug": f"legado-{sem_consumidor.hex[:8]}", "hash": "h-legado"},
+        )
+        await sessao_db.commit()
+        legado = await sessao_db.get(Tenant, sem_consumidor)
+        assert legado is not None and legado.consumidor_id == CONSUMIDOR_PADRAO_ID
+
+        with pytest.raises(IntegrityError):
+            await sessao_db.execute(
+                text(
+                    "insert into tenants (id, slug, nome, api_key_prefix, api_key_hash, consumidor_id) "
+                    "values (:id, 'nulo', 'Nulo', 'nul0001', 'h-nulo', null)"
+                ),
+                {"id": uuid.uuid4()},
+            )
+        await sessao_db.rollback()
 
     async def test_token_de_pessoa_no_tenant_do_consumidor_suspenso_e_recusado(
         self,

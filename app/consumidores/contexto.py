@@ -25,8 +25,12 @@ _CONSUMIDOR: ContextVar[uuid.UUID | None] = ContextVar("consumidor_da_requisicao
 _TENANT: ContextVar[uuid.UUID | None] = ContextVar("tenant_da_requisicao", default=None)
 
 
-def definir(consumidor_id: uuid.UUID | None, tenant_id: uuid.UUID | None = None) -> None:
-    """Grava o consumidor (e o tenant, quando a credencial é de tenant) da requisição em curso."""
+def definir(consumidor_id: uuid.UUID | None, tenant_id: uuid.UUID | None) -> None:
+    """Grava o consumidor e o tenant da requisição em curso (tenant `None` = credencial de consumidor).
+
+    Os dois são obrigatórios: com o tenant opcional, quem gravasse só o consumidor zeraria em silêncio o tenant que
+    outra autenticação da mesma requisição já tinha posto, e o log e a atribuição perderiam o tenant sem erro.
+    """
     _CONSUMIDOR.set(consumidor_id)
     _TENANT.set(tenant_id)
 

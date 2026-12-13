@@ -110,7 +110,8 @@ async def consumidor_ativo(db: AsyncSession, consumidor_id: uuid.UUID) -> Consum
     antes elas continuavam valendo, e a suspensão só alcançava a credencial `nbc_`.
     """
     consumidor = await db.get(Consumidor, consumidor_id)
-    if consumidor is None or consumidor.status != StatusConsumidor.ATIVO.value:
+    # `consumidores.status` é texto e `StatusConsumidor` é `StrEnum`: o membro é igual ao valor gravado.
+    if consumidor is None or consumidor.status != StatusConsumidor.ATIVO:
         raise TenantSuspenso("consumidor suspenso")
     return consumidor
 

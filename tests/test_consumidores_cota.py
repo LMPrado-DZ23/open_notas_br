@@ -26,7 +26,9 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota
 from app.core.ratelimit import ArmazenamentoRedis
 from app.core.redis import obter_redis
+from app.db.models.auditoria import AuditoriaEvento
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 
 from tests.consumidor_comum import (
     CHAVE_ADMIN,
@@ -163,18 +165,64 @@ class TestCotaPorConsumidor:
         assert await _contagem(_chave_da_cota(dois_consumidores["a"]["id"])) == 0
 
     async def test_cota_nula_volta_ao_padrao_e_ajuste_sem_campo_nao_muda(
-        self, cliente, dois_consumidores
+        self, cliente, sessao_db, dois_consumidores
     ) -> None:
         a = dois_consumidores["a"]
         await ajustar_consumidor(cliente, a, limite_requisicoes_por_minuto=5)
 
         mantida = await ajustar_consumidor(cliente, a, status="ativo")
         zerada = await ajustar_consumidor(cliente, a, limite_requisicoes_por_minuto=None)
+        suspensa = await ajustar_consumidor(cliente, a, status="suspenso")
 
         assert mantida["limite_requisicoes_por_minuto"] == 5
         assert zerada["limite_requisicoes_por_minuto"] is None
+        assert suspensa["status"] == "suspenso"
+        await ajustar_consumidor(cliente, a, status="ativo")
         lido = await cliente.get("/v1/consumidor", headers=a["cab"])
         assert lido.json()["limite_requisicoes_por_minuto"] is None
+
+        trilha = (
+            await sessao_db.scalars(
+                select(AuditoriaEvento)
+                .where(
+                    AuditoriaEvento.acao == "consumidor.ajustar",
+                    AuditoriaEvento.consumidor_id == uuid.UUID(a["id"]),
+                )
+                .order_by(AuditoriaEvento.criado_em)
+            )
+        ).all()
+        assert [t.detalhe for t in trilha] == [
+            {
+                "status_anterior": "ativo",
+                "status_novo": "ativo",
+                "limite_anterior": "padrao",
+                "limite_novo": "5",
+            },
+            {
+                "status_anterior": "ativo",
+                "status_novo": "ativo",
+                "limite_anterior": "5",
+                "limite_novo": "5",
+            },
+            {
+                "status_anterior": "ativo",
+                "status_novo": "ativo",
+                "limite_anterior": "5",
+                "limite_novo": "padrao",
+            },
+            {
+                "status_anterior": "ativo",
+                "status_novo": "suspenso",
+                "limite_anterior": "padrao",
+                "limite_novo": "padrao",
+            },
+            {
+                "status_anterior": "suspenso",
+                "status_novo": "ativo",
+                "limite_anterior": "padrao",
+                "limite_novo": "padrao",
+            },
+        ], "a trilha do ajuste de plataforma guarda o antes e o depois da situação e da cota"
 
     async def test_ajuste_de_consumidor_inexistente_e_404_e_exige_admin(
         self, cliente, dois_consumidores
@@ -308,6 +356,82 @@ class TestPrefixoNaoEsgotaCota:
 
         assert [r.status_code for r in respostas] == [200, 200, 200, 429]
         assert await _contagem(_chave_da_cota(a["id"])) == 4
+
+
+@pytest.fixture
+async def app_limitado_com_idp(banco_limpo, monkeypatch, ip_limpo):
+    """O mesmo app limitado (3/min), com o provedor de identidade de teste ligado (token de pessoa)."""
+    from app.main import criar_app
+
+    from tests.test_identidade_api import AUDIENCE, ISSUER, PUBLICA
+
+    conf = Settings(
+        environment="test",
+        nfse_adapter="mock",
+        rate_limit_habilitado=True,
+        rate_limit_por_minuto=3,
+        admin_habilitado=True,
+        admin_api_key=CHAVE_ADMIN,
+        oidc_issuer=ISSUER,
+        oidc_audience=AUDIENCE,
+        oidc_chave_publica=PUBLICA,
+    )
+    monkeypatch.setattr("app.main.get_settings", lambda: conf)
+    app = criar_app()
+    app.dependency_overrides[get_settings] = lambda: conf
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as http:
+        yield http
+
+
+class TestTokenDePessoa:
+    async def test_token_valido_conta_so_na_cota_do_consumidor(
+        self, app_limitado_com_idp, sessao_db
+    ) -> None:
+        """Sem contagem dupla: a requisição autenticada por token entra na cota do consumidor e não na do IP.
+        Mutação que derruba: o middleware tratar quem manda só `Authorization` como requisição sem credencial."""
+        from app.db.models.tenant import Tenant
+
+        from tests.test_identidade_api import _vincular, token
+
+        http = app_limitado_com_idp
+        a = await criar_consumidor(http, f"tok-a-{uuid.uuid4().hex[:6]}")
+        tenant = await criar_tenant(http, a)  # 1ª da cota do consumidor
+        registro = await sessao_db.get(Tenant, uuid.UUID(tenant["id"]))
+        assert registro is not None
+        await _vincular(sessao_db, registro, sujeito="usuario-token", papel="FISCAL_OPERATOR")
+        cabecalho = {"Authorization": f"Bearer {token(tenant['id'])}"}
+        await obter_redis().delete(CHAVE_IP_LOCAL)
+
+        respostas = [await http.get("/v1/eu", headers=cabecalho) for _ in range(3)]
+
+        assert [r.status_code for r in respostas] == [200, 200, 429], [r.text for r in respostas]
+        assert "por consumidor" in respostas[-1].json()["detail"]
+        assert await _contagem(CHAVE_IP_LOCAL) == 0, "token válido não conta na cota do IP"
+        assert await _contagem(_chave_da_cota(a["id"])) == 4
+
+    async def test_token_falso_cai_na_cota_do_ip_e_e_barrado_na_recusa(
+        self, app_limitado_com_idp
+    ) -> None:
+        cabecalho = {"Authorization": "Bearer nao-e-um-token"}
+
+        respostas = [await app_limitado_com_idp.get("/v1/eu", headers=cabecalho) for _ in range(4)]
+
+        assert [r.status_code for r in respostas] == [401, 401, 401, 429]
+        assert "IP sem credencial válida" in respostas[-1].json()["detail"]
+
+    @pytest.mark.parametrize(
+        "tenant_do_token", ["nao-e-uuid", "00000000-0000-4000-8000-00000000dead"]
+    )
+    async def test_token_de_tenant_invalido_tambem_e_barrado_pelo_ip(
+        self, app_limitado_com_idp, tenant_do_token
+    ) -> None:
+        from tests.test_identidade_api import token
+
+        cabecalho = {"Authorization": f"Bearer {token(tenant_do_token)}"}
+
+        respostas = [await app_limitado_com_idp.get("/v1/eu", headers=cabecalho) for _ in range(4)]
+
+        assert [r.status_code for r in respostas] == [401, 401, 401, 429]
 
 
 class TestCotaDeEmissaoPorConsumidor:

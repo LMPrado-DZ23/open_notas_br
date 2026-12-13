@@ -6,19 +6,22 @@ reversível. Quem quer ligar, liga na configuração.
 
 **Quem é contado onde (ADR 0015, 2ª fatia):**
 
-- requisição **autenticada** é contada na cota do **consumidor** que agiu, depois da autenticação
+- requisição **autenticada** (chave de tenant, credencial de vínculo ou de consumidor em `X-API-Key`, ou token de
+  pessoa em `Authorization`) é contada **só** na cota do **consumidor** que agiu, depois da autenticação
   (`app/consumidores/cota.py`), com o id do consumidor na chave do Redis. Este middleware não a conta: só põe na
   resposta os cabeçalhos `X-RateLimit-*` que a cota do consumidor deixou em `request.state`;
-- requisição **sem** `X-API-Key` é contada pelo IP, antes de executar (como sempre);
-- requisição **com** `X-API-Key` que não autenticou (chave falsa, revogada, rota que não autentica) entra na cota
-  do IP, contada depois de executar. A situação da cota do IP é consultada antes e fica em `request.state.limite_ip`:
-  a autenticação, ao **recusar** a chave, responde 429 (ou 503) em vez de 401 quando o IP já esgotou. A chave
-  válida nunca consulta a cota do IP — quem divide o IP com um atacante (NAT) não é barrado por ele.
+- requisição **sem credencial** (sem `X-API-Key` e sem `Authorization`) é contada pelo IP, antes de executar (como
+  sempre);
+- requisição **com credencial** que não autenticou (chave ou token falso, revogado, rota que não autentica) entra
+  na cota do IP, contada depois de executar. A situação da cota do IP é consultada antes e fica em
+  `request.state.limite_ip`: a autenticação, ao **recusar** a credencial, responde 429 (ou 503) em vez de 401 quando
+  o IP já esgotou. A credencial válida nunca consulta a cota do IP — quem divide o IP com um atacante (NAT) não é
+  barrado por ele — e nunca é contada duas vezes (IP e consumidor).
 
 Antes a requisição com chave era contada pelo prefixo da chave, antes da autenticação. O prefixo é público (é o
 `ator` da trilha): uma chave falsa com o prefixo de outro consumidor esgotava a cota dele sem credencial nenhuma.
 
-Limite declarado: rota pública (que não autentica) chamada **com** uma chave falsa é contada mas não barrada por
+Limite declarado: rota pública (que não autentica) chamada **com** uma credencial falsa é contada mas não barrada por
 este middleware, porque o barramento da chave inválida acontece na autenticação. Antes ela também escapava: bastava
 variar o prefixo para ganhar uma cota nova a cada requisição.
 
@@ -95,6 +98,11 @@ def resposta_de_limite(resultado: ResultadoLimite, *, alcance: str) -> JSONRespo
     )
 
 
+def _traz_credencial(request: Request) -> bool:
+    """Chave em `X-API-Key` ou token em `Authorization`: quem a traz é contado pelo consumidor, se ela valer."""
+    return bool(request.headers.get("X-API-Key") or request.headers.get("Authorization"))
+
+
 def _autenticou(request: Request) -> bool:
     return getattr(request.state, "consumidor_id", None) is not None
 
@@ -139,7 +147,7 @@ class MiddlewareRateLimit(BaseHTTPMiddleware):
             return resposta
 
         chave = _chave_do_ip(request)
-        if not request.headers.get("X-API-Key"):
+        if not _traz_credencial(request):
             resultado = await self._limitador.verificar(chave)
             if not resultado.permitido:
                 return resposta_de_limite(resultado, alcance="IP sem credencial")

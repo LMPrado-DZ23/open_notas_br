@@ -31,7 +31,13 @@ from collections.abc import Awaitable
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
+from redis.exceptions import RedisError
+
 JANELA_PADRAO_S = 60
+#: Falhas de **armazenamento** que a política fail-open/fail-closed trata: Redis fora, conexão recusada ou
+#: interrompida, tempo esgotado. Erro de programação (`AttributeError`, `TypeError`, `ValueError`...) não entra: ele
+#: sobe como erro, em vez de virar "limitador fora" (503) ou, pior, passe livre em fail-open.
+ERROS_DE_ARMAZENAMENTO: tuple[type[BaseException], ...] = (RedisError, OSError, TimeoutError)
 LIMITE_PADRAO = 60
 
 
@@ -131,7 +137,7 @@ class Limitador:
             total = 0
             for _ in range(custo):
                 total = await self._armazenamento.incrementar(chave, self._janela_s)
-        except Exception:
+        except ERROS_DE_ARMAZENAMENTO:
             return self._sem_armazenamento()
 
         return self._decidir(total)
@@ -144,7 +150,7 @@ class Limitador:
         """
         try:
             total = await self._armazenamento.consultar(f"{self._prefixo}{tenant_id}")
-        except Exception:
+        except ERROS_DE_ARMAZENAMENTO:
             return self._sem_armazenamento()
         return self._decidir(total + 1)
 
