@@ -42,7 +42,14 @@ async def mcp(
     entrada = await servidor.requisicao_interna(request.app, x_api_key, "GET", "/v1/eu")
     if entrada.status_code != 200:
         return Response(
-            entrada.content, entrada.status_code, media_type=entrada.headers.get("content-type")
+            entrada.content,
+            entrada.status_code,
+            headers={
+                nome: entrada.headers[nome]
+                for nome in ("www-authenticate", "retry-after")
+                if nome in entrada.headers
+            },
+            media_type=entrada.headers.get("content-type"),
         )
     try:
         mensagem = json.loads(await request.body())

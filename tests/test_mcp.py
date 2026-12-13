@@ -5,7 +5,7 @@ O que se prova:
 
 - o protocolo (initialize, ping, tools/list, tools/call) e os erros JSON-RPC;
 - a mesma porta de entrada da API: sem credencial é 401, credencial inválida é 401, sem `leitura` é 403;
-- as ferramentas de leitura devolvem o mesmo que a rota; as de escrita só executam com `confirmar: true` no
+- as ferramentas de leitura devolvem o mesmo que a rota; as de escrita só executam na segunda chamada, com o token da primeira, no
   pedido e, executando, respeitam o escopo da credencial (uma de vínculo só de `leitura` leva 403);
 - isolamento: o consumidor B não lê o documento recebido do consumidor A, nem listando nem pela chave, e a
   credencial de vínculo enxerga só o tenant a que foi ligada;
@@ -16,7 +16,9 @@ O que se prova:
 
 from __future__ import annotations
 
+import asyncio
 import json
+import re
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -27,7 +29,9 @@ from app.api.deps import ROTAS_SO_DO_DONO
 from app.db.models.consumidor import UsoConsumidor
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.main import criar_app
+from app.mcp import servidor
 from app.mcp.ferramentas import FERRAMENTAS
+from redis.exceptions import RedisError
 from sqlalchemy import func, select
 
 from tests.consumidor_comum import (
@@ -107,7 +111,7 @@ class TestProtocolo:
         assert resultado["protocolVersion"] == "2025-03-26"
         assert resultado["capabilities"] == {"tools": {"listChanged": False}}
         assert resultado["serverInfo"]["name"] == "open_notas_br"
-        assert "confirmar: true" in resultado["instructions"]
+        assert "token de confirmação" in resultado["instructions"]
         desconhecida = await _rpc(
             cliente, cenario["a"], "initialize", {"protocolVersion": "1999-01-01"}
         )
@@ -136,8 +140,8 @@ class TestProtocolo:
                 "readOnlyHint": not definida.escrita,
                 "destructiveHint": definida.escrita,
             }
-            assert ("confirmar" in esquema["required"]) is definida.escrita
-            assert ("confirmar" in esquema["properties"]) is definida.escrita
+            assert "confirmacao" not in esquema["required"]
+            assert ("confirmacao" in esquema["properties"]) is definida.escrita
 
     async def test_erros_json_rpc(self, cliente, cenario) -> None:
         cab = cenario["a"]
@@ -164,6 +168,10 @@ class TestProtocolo:
             assert ruim.status_code == 400 and ruim.json()["id"] == 7
         sem_metodo = await cliente.post("/mcp", json={"jsonrpc": "2.0", "id": 8}, headers=cab)
         assert sem_metodo.status_code == 400
+        notificacao_ruim = await cliente.post(
+            "/mcp", json={"jsonrpc": "2.0", "method": "ping", "params": "texto"}, headers=cab
+        )
+        assert notificacao_ruim.status_code == 202 and notificacao_ruim.content == b""
 
     async def test_get_nao_e_suportado(self, cliente, cenario) -> None:
         assert (await cliente.get("/mcp", headers=cenario["a"])).status_code == 405
@@ -175,6 +183,7 @@ class TestPortaDeEntrada:
         assert (await cliente.post("/mcp", json=corpo)).status_code == 401
         invalida = await cliente.post("/mcp", json=corpo, headers={"X-API-Key": "nbk_invalida"})
         assert invalida.status_code == 401
+        assert invalida.headers["www-authenticate"] == "ApiKey", "o 401 da API perdeu o desafio"
 
     async def test_credencial_sem_leitura_e_403(self, cliente, cenario) -> None:
         so_emissao = await cliente.post(
@@ -275,13 +284,10 @@ class TestIsolamento:
         self, cliente, sessao_db, cenario
     ) -> None:
         antes = await _escritas(sessao_db)
+        pedido = {"modelo": "nfe", "ambiente": "homologacao"}
+        token = await _token(cliente, cenario["b_em_a"], "sincronizar_recebidos", **pedido)
         erro, corpo = await _chamar(
-            cliente,
-            cenario["b_em_a"],
-            "sincronizar_recebidos",
-            modelo="nfe",
-            ambiente="homologacao",
-            confirmar=True,
+            cliente, cenario["b_em_a"], "sincronizar_recebidos", **pedido, confirmacao=token
         )
         assert erro and corpo["codigo"] == "ESCOPO_INSUFICIENTE"
         direto = await cliente.post(
@@ -311,43 +317,36 @@ async def _escritas(sessao_db) -> int:
     ) or 0
 
 
+async def _token(cliente, cab, nome, **argumentos) -> str:
+    """Primeira etapa da escrita: o MCP devolve o token e não toca a API."""
+    erro, corpo = await _chamar(cliente, cab, nome, **argumentos)
+    assert not erro and corpo["status"] == "aguardando_confirmacao", corpo
+    assert re.fullmatch(r"[A-Za-z0-9_-]{12}", corpo["confirmacao"])
+    assert corpo["expira_em_s"] == servidor.VALIDADE_CONFIRMACAO_S
+    return corpo["confirmacao"]
+
+
 class TestEscritaComConfirmacao:
     PEDIDO: ClassVar[dict[str, str]] = {"modelo": "nfe", "ambiente": "homologacao"}
 
-    async def test_sem_confirmar_ou_com_false_nada_chega_a_rota(
+    async def test_primeira_chamada_so_devolve_o_token_e_nada_chega_a_rota(
         self, cliente, sessao_db, cenario
     ) -> None:
+        assert servidor.VALIDADE_CONFIRMACAO_S == 300
         antes = await _escritas(sessao_db)
-        for extra in ({}, {"confirmar": False}):
-            erro, corpo = await _chamar(
-                cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO, **extra
-            )
-            assert erro and corpo["codigo"] == "CONFIRMACAO_NECESSARIA"
-        erro, corpo = await _chamar(
-            cliente,
-            cenario["a"],
-            "manifestar_recebido",
-            chave=cenario["chave_a"],
-            tipo="ciencia",
+        await _token(cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO)
+        await _token(
+            cliente, cenario["a"], "manifestar_recebido", chave=cenario["chave_a"], tipo="ciencia"
         )
-        assert erro and corpo["codigo"] == "CONFIRMACAO_NECESSARIA"
         assert await _escritas(sessao_db) == antes, "escrita sem confirmação chegou à API"
 
-    async def test_confirmar_que_nao_e_booleano_verdadeiro_e_recusado(
-        self, cliente, cenario
-    ) -> None:
-        for valor in ("true", 1):
-            erro, corpo = await _chamar(
-                cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO, confirmar=valor
-            )
-            assert erro and corpo["codigo"] == "ARGUMENTO_INVALIDO"
-
-    async def test_com_confirmar_a_rota_executa_com_a_credencial_e_responde_como_ela(
+    async def test_com_o_token_a_rota_executa_com_a_credencial_e_responde_como_ela(
         self, cliente, sessao_db, cenario
     ) -> None:
         antes = await _escritas(sessao_db)
+        token = await _token(cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO)
         erro, corpo = await _chamar(
-            cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO, confirmar=True
+            cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO, confirmacao=token
         )
         direto = await cliente.post(
             "/v2/recebidos/sincronizar", json=self.PEDIDO, headers=cenario["a"]
@@ -358,17 +357,105 @@ class TestEscritaComConfirmacao:
             "a chamada confirmada tinha de chegar à rota"
         )
 
-    async def test_manifestacao_leva_chave_no_caminho_e_o_resto_no_corpo(
-        self, cliente, cenario
+    async def test_token_de_uso_unico(self, cliente, sessao_db, cenario) -> None:
+        token = await _token(cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO)
+        primeira = await _chamar(
+            cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO, confirmacao=token
+        )
+        assert primeira[1]["codigo"] == "CERTIFICADO_AUSENTE"
+        antes = await _escritas(sessao_db)
+        erro, corpo = await _chamar(
+            cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO, confirmacao=token
+        )
+        assert erro and corpo["codigo"] == "CONFIRMACAO_INVALIDA"
+        assert await _escritas(sessao_db) == antes
+
+    async def test_token_de_outra_credencial_e_recusado_e_morre(
+        self, cliente, sessao_db, cenario
     ) -> None:
+        token = await _token(cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO)
+        antes = await _escritas(sessao_db)
+        erro, corpo = await _chamar(
+            cliente, cenario["b"], "sincronizar_recebidos", **self.PEDIDO, confirmacao=token
+        )
+        assert erro and corpo["codigo"] == "CONFIRMACAO_INVALIDA"
+        dono, depois = await _chamar(
+            cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO, confirmacao=token
+        )
+        assert dono and depois["codigo"] == "CONFIRMACAO_INVALIDA", (
+            "o token usado por outro foi queimado"
+        )
+        assert await _escritas(sessao_db) == antes
+
+    async def test_token_de_outros_argumentos_ou_de_outra_ferramenta_e_recusado(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        token = await _token(cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO)
+        antes = await _escritas(sessao_db)
+        outros = {**self.PEDIDO, "ambiente": "producao"}
+        erro, corpo = await _chamar(
+            cliente, cenario["a"], "sincronizar_recebidos", **outros, confirmacao=token
+        )
+        assert erro and corpo["codigo"] == "CONFIRMACAO_INVALIDA"
+        token = await _token(cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO)
         erro, corpo = await _chamar(
             cliente,
             cenario["a"],
             "manifestar_recebido",
             chave=cenario["chave_a"],
-            tipo="desconhecimento",
-            justificativa="curta",
-            confirmar=True,
+            tipo="ciencia",
+            confirmacao=token,
+        )
+        assert erro and corpo["codigo"] == "CONFIRMACAO_INVALIDA"
+        assert await _escritas(sessao_db) == antes
+
+    async def test_token_vencido_e_inexistente_sao_recusados(
+        self, cliente, sessao_db, cenario, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(servidor, "VALIDADE_CONFIRMACAO_S", 1)
+        token = await _token(cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO)
+        antes = await _escritas(sessao_db)
+        await asyncio.sleep(1.5)
+        for texto in (token, "AAAAAAAAAAAA"):
+            erro, corpo = await _chamar(
+                cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO, confirmacao=texto
+            )
+            assert erro and corpo["codigo"] == "CONFIRMACAO_INVALIDA"
+        assert await _escritas(sessao_db) == antes
+
+    async def test_sem_redis_a_escrita_falha_fechada(
+        self, cliente, sessao_db, cenario, monkeypatch
+    ) -> None:
+        def fora():
+            raise RedisError("fora do ar")
+
+        monkeypatch.setattr(servidor, "obter_redis", fora)
+        antes = await _escritas(sessao_db)
+        for extra in ({}, {"confirmacao": "AAAAAAAAAAAA"}):
+            erro, corpo = await _chamar(
+                cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO, **extra
+            )
+            assert erro and corpo["codigo"] == "CONFIRMACAO_INDISPONIVEL"
+        assert await _escritas(sessao_db) == antes
+
+    async def test_confirmacao_mal_formada_e_argumento_invalido(self, cliente, cenario) -> None:
+        for valor in ("curto", 1, "com espaco!!"):
+            erro, corpo = await _chamar(
+                cliente, cenario["a"], "sincronizar_recebidos", **self.PEDIDO, confirmacao=valor
+            )
+            assert erro and corpo["codigo"] == "ARGUMENTO_INVALIDO"
+
+    async def test_manifestacao_leva_chave_no_caminho_e_o_resto_no_corpo(
+        self, cliente, cenario
+    ) -> None:
+        argumentos = {
+            "chave": cenario["chave_a"],
+            "tipo": "desconhecimento",
+            "justificativa": "curta",
+        }
+        token = await _token(cliente, cenario["a"], "manifestar_recebido", **argumentos)
+        erro, corpo = await _chamar(
+            cliente, cenario["a"], "manifestar_recebido", **argumentos, confirmacao=token
         )
         direto = await cliente.post(
             f"/v2/recebidos/{cenario['chave_a']}/manifestacao",
@@ -391,7 +478,7 @@ class TestArgumentos:
             ("listar_rejeicoes", {"limite": True}, "deve ser integer"),
             ("listar_rejeicoes", {"retentavel": "sim"}, "deve ser boolean"),
             ("listar_rejeicoes", {"modelo": 55}, "deve ser string"),
-            ("consultar_capacidades", {"confirmar": True}, "desconhecido"),
+            ("consultar_capacidades", {"confirmacao": "AAAAAAAAAAAA"}, "desconhecido"),
         ],
     )
     async def test_argumento_fora_do_esquema_e_recusado_antes_da_rota(

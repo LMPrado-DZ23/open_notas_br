@@ -54,7 +54,7 @@ class TestRotas:
         texto = documentacao.llms_txt(criar_app().openapi())
         linhas = texto.splitlines()
         assert linhas[0] == "# open_notas_br" and linhas[2].startswith("> ")
-        assert "`X-API-Key`" in texto and "`confirmar: true`" in texto
+        assert "`X-API-Key`" in texto and "token de confirmação" in texto
         assert "[Referência da API em Markdown](/api.md)" in texto
 
 

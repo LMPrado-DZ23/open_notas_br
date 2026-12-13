@@ -1943,9 +1943,10 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "/llms.txt e GET /api.md (tests/test_documentacao.py). POST /mcp (JSON-RPC 2.0 sobre HTTP, "
             "protocolo 2025-06-18 e 2025-03-26): cada ferramenta é uma requisição interna à API com a "
             "credencial do chamador, então escopo, isolamento entre consumidores, cota e limite de taxa são os "
-            "da rota; as duas de escrita (sincronizar_recebidos, manifestar_recebido) só executam com "
-            "confirmar: true no pedido. Sem SSE, sessão nem lote; ferramentas de emissão ficam de fora por "
-            "desenho",
+            "da rota; as duas de escrita (sincronizar_recebidos, manifestar_recebido) têm duas etapas: a "
+            "primeira devolve um token de uso único, com validade de 5 minutos e amarrado à credencial e aos "
+            "argumentos (Redis), e só a segunda, com o token, executa. Sem SSE, sessão nem lote; ferramentas "
+            "de emissão ficam de fora por desenho",
         ),
         CAPACIDADES_UNIVERSAIS[32]: (
             Implementacao.IMPLEMENTED,

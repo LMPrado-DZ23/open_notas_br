@@ -2,7 +2,7 @@
 
 > Motor e microserviço de **documentos fiscais brasileiros**.
 
-API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POST /mcp`) usa a mesma credencial e os mesmos escopos; ferramenta de escrita exige `confirmar: true` no próprio pedido.
+API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POST /mcp`) usa a mesma credencial e os mesmos escopos; ferramenta de escrita exige o token de confirmação de duas etapas.
 
 ## Documentação
 

@@ -38,22 +38,21 @@ class Ferramenta:
         return self.metodo != "GET"
 
     def esquema(self) -> dict[str, Any]:
-        """JSON Schema dos argumentos; a escrita ganha o `confirmar` obrigatório."""
+        """JSON Schema dos argumentos; a escrita ganha o `confirmacao` (token da primeira chamada)."""
         propriedades = dict(self.propriedades)
-        obrigatorios = list(self.obrigatorios)
         if self.escrita:
-            propriedades["confirmar"] = {
-                "type": "boolean",
-                "const": True,
+            propriedades["confirmacao"] = {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{12}$",
                 "description": (
-                    "envie true só depois de o usuário confirmar, nesta conversa, a ação descrita acima"
+                    "token que a primeira chamada devolve; só o envie, repetindo os mesmos argumentos, "
+                    "depois de o usuário confirmar a ação descrita acima"
                 ),
             }
-            obrigatorios.append("confirmar")
         return {
             "type": "object",
             "properties": propriedades,
-            "required": obrigatorios,
+            "required": list(self.obrigatorios),
             "additionalProperties": False,
         }
 

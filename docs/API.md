@@ -176,7 +176,7 @@ Operações que o motor oferece por documento, UF e ambiente, com o estado de ca
 |---|---|---|---|---|
 | `modelo` | query | não | string | 55, 65, 57, 67, 58, nfse-nacional, nfse-municipal |
 | `uf` | query | não | string | sigla da UF |
-| `ambiente` | query | não | homologacao\|producao |  |
+| `ambiente` | query | não | producao\|homologacao |  |
 
 - `200`: Successful Response
 - `422`: PEDIDO_INVALIDO: modelo, UF ou ambiente fora do catálogo
@@ -743,7 +743,7 @@ Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacun
 | `modelo` | query | não | ModeloV2 |  |
 | `cursor` | query | não | string |  |
 | `limite` | query | não | integer |  |
-| `ambiente` | query | não | homologacao\|producao |  |
+| `ambiente` | query | não | producao\|homologacao |  |
 | `interessado` | query | não | string |  |
 | `emitente` | query | não | string | CNPJ ou CPF |
 | `situacao` | query | não | autorizada\|denegada\|cancelada |  |
@@ -762,7 +762,7 @@ Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacun
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `modelo` | query | não | ModeloV2 |  |
-| `ambiente` | query | não | homologacao\|producao |  |
+| `ambiente` | query | não | producao\|homologacao |  |
 | `interessado` | query | não | string |  |
 
 - `200`: Successful Response
@@ -775,7 +775,7 @@ Detalhe estruturado do documento recebido, com os eventos distribuídos para a c
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
+| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
 | `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
 
 - `200`: Successful Response
@@ -788,7 +788,7 @@ XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha2
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
+| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
 | `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
 | `If-None-Match` | header | não | string |  |
 
@@ -804,7 +804,7 @@ DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
+| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
 | `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
 | `formato` | query | não | a4\|simplificado | simplificado = DANFE simplificado, só NF-e |
 | `If-None-Match` | header | não | string |  |
@@ -821,7 +821,7 @@ Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
+| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
 | `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
 
 Corpo: `application/json`: ManifestacaoRecebidoIn

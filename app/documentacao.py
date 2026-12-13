@@ -106,7 +106,7 @@ def llms_txt(esquema: dict[str, Any]) -> str:
         "",
         f"API HTTP versão {info['version']}. Autenticação: header `{CABECALHO_DE_CHAVE}`. O servidor MCP "
         "(`POST /mcp`) usa a mesma credencial e os mesmos escopos; ferramenta de escrita exige "
-        "`confirmar: true` no próprio pedido.",
+        "o token de confirmação de duas etapas.",
         "",
         "## Documentação",
         "",

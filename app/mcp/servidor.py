@@ -2,23 +2,30 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import secrets
 from typing import Any, Final
 from urllib.parse import quote
 
 import httpx
 from fastapi import FastAPI
+from redis.exceptions import RedisError
 
+from app.core.redis import obter_redis
+from app.core.security import hash_api_key
 from app.mcp.ferramentas import FERRAMENTAS, POR_NOME, Ferramenta
 from app.versao import APP_VERSION
 
 VERSOES: Final = ("2025-06-18", "2025-03-26")
 PARSE, REQUISICAO_INVALIDA, METODO_INEXISTENTE, PARAMETROS = -32700, -32600, -32601, -32602
 TIPOS: Final = {"string": str, "integer": int, "boolean": bool}
+VALIDADE_CONFIRMACAO_S: Final = 300
 INSTRUCOES: Final = (
-    "Ferramentas de leitura consultam a API com a sua credencial. Ferramenta de escrita só executa com "
-    "`confirmar: true`, enviado depois de o usuário confirmar a ação."
+    "Ferramentas de leitura consultam a API com a sua credencial. Ferramenta de escrita tem duas etapas: a "
+    "primeira chamada devolve um token de confirmação; só depois de o usuário confirmar a ação, repita a "
+    "chamada com os mesmos argumentos e `confirmacao` igual ao token. O token vale 5 minutos e uma vez."
 )
 
 
@@ -44,8 +51,7 @@ def _problema_do_argumento(ferramenta: Ferramenta, argumentos: dict[str, Any]) -
     propriedades = esquema["properties"]
     if extras := sorted(set(argumentos) - set(propriedades)):
         return f"argumento desconhecido: {', '.join(extras)}"
-    # `confirmar` ausente não é argumento mal formado: é a escrita sem confirmação, que `chamar` recusa à parte.
-    if faltando := [n for n in esquema["required"] if n not in argumentos and n != "confirmar"]:
+    if faltando := [n for n in esquema["required"] if n not in argumentos]:
         return f"argumento obrigatório ausente: {', '.join(faltando)}"
     for nome, valor in argumentos.items():
         regra = propriedades[nome]
@@ -92,16 +98,65 @@ async def requisicao_interna(
         return await cliente.request(metodo, caminho, params=consulta, json=corpo)
 
 
+def _impressao(chave: str, ferramenta: Ferramenta, dados: dict[str, Any]) -> str:
+    """Amarra a confirmação à credencial, à ferramenta e aos argumentos (sem o próprio token)."""
+    corpo = json.dumps(
+        [ferramenta.nome, dados], sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    return hashlib.sha256(f"{hash_api_key(chave)}|{corpo}".encode()).hexdigest()
+
+
+async def _confirmar(
+    chave: str, ferramenta: Ferramenta, dados: dict[str, Any], argumentos: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Confirmação em duas etapas da escrita. `None` = confirmada; senão, o resultado a devolver.
+
+    Sem `confirmacao`, grava a impressão (credencial, ferramenta, argumentos) no Redis por
+    `VALIDADE_CONFIRMACAO_S` e devolve o token. Com ele, `GETDEL` consome o token (uso único, vale também para o
+    erro) e só passa se a impressão for a mesma. Sem Redis não há confirmação: falha fechada.
+    """
+    impressao = _impressao(chave, ferramenta, dados)
+    token = argumentos.get("confirmacao")
+    try:
+        redis = obter_redis()
+        if token is None:
+            novo = secrets.token_urlsafe(9)
+            await redis.set(f"mcp:confirmacao:{novo}", impressao, ex=VALIDADE_CONFIRMACAO_S)
+            return _resultado(
+                json.dumps(
+                    {
+                        "status": "aguardando_confirmacao",
+                        "confirmacao": novo,
+                        "expira_em_s": VALIDADE_CONFIRMACAO_S,
+                        "instrucao": (
+                            "mostre a ação ao usuário e, só depois de ele confirmar, repita o mesmo pedido "
+                            "com `confirmacao`"
+                        ),
+                    },
+                    ensure_ascii=False,
+                ),
+                com_erro=False,
+            )
+        guardada = await redis.getdel(f"mcp:confirmacao:{token}")
+    except RedisError:
+        return _recusa(
+            "CONFIRMACAO_INDISPONIVEL", "sem como guardar a confirmação agora; nada foi executado"
+        )
+    if guardada != impressao:
+        return _recusa(
+            "CONFIRMACAO_INVALIDA",
+            "token vencido, já usado, de outra credencial ou de outros argumentos; nada foi executado",
+        )
+    return None
+
+
 async def chamar(app: FastAPI, chave: str, nome: str, argumentos: dict[str, Any]) -> dict[str, Any]:
     ferramenta = POR_NOME[nome]
     if problema := _problema_do_argumento(ferramenta, argumentos):
         return _recusa("ARGUMENTO_INVALIDO", problema)
-    if ferramenta.escrita and argumentos.get("confirmar") is not True:
-        return _recusa(
-            "CONFIRMACAO_NECESSARIA",
-            "ferramenta de escrita: peça a confirmação do usuário e repita com `confirmar: true`",
-        )
-    dados = {k: v for k, v in argumentos.items() if k != "confirmar"}
+    dados = {k: v for k, v in argumentos.items() if k != "confirmacao"}
+    if ferramenta.escrita and (parada := await _confirmar(chave, ferramenta, dados, argumentos)):
+        return parada
     caminho = ferramenta.caminho.format(
         **{k: quote(str(dados[k]), safe="") for k in ferramenta.no_caminho}
     )
@@ -131,10 +186,12 @@ async def tratar(app: FastAPI, chave: str, mensagem: Any) -> dict[str, Any] | No
         mensagem.get("id"),
         mensagem.get("params") or {},
     )
-    if not isinstance(metodo, str) or not isinstance(parametros, dict):
-        return erro(REQUISICAO_INVALIDA, "method ou params inválidos", id_)
+    if not isinstance(metodo, str):
+        return erro(REQUISICAO_INVALIDA, "method inválido", id_)
     if "id" not in mensagem:
         return None
+    if not isinstance(parametros, dict):
+        return erro(REQUISICAO_INVALIDA, "params inválidos", id_)
     if metodo == "initialize":
         pedida = parametros.get("protocolVersion")
         return {
