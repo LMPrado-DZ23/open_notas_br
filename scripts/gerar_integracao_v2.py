@@ -134,7 +134,7 @@ def _avisos(fontes: str) -> list[str]:
     tipos = sorted(
         set(
             re.findall(
-                r"[\"']((?:documento|evento|servico|certificado|contingencia)\.[a-z_]+)[\"']",
+                r"[\"']((?:documento|evento|servico|certificado|contingencia|recebido)\.[a-z_]+)[\"']",
                 fontes,
             )
         )

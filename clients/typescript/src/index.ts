@@ -303,6 +303,8 @@ export type CodigoErro =
 
 /** Ambiente do contrato v2 para documentos recebidos (não há simulação de distribuição). */
 export type AmbienteRecebido = "homologacao" | "producao";
+/** Modelos com motor de distribuição em `/v2/recebidos` (outro modelo é 501 `MODELO_SEM_MOTOR`). */
+export type ModeloRecebido = "nfe" | "mdfe";
 export type ManifestacaoRecebido = "ciencia" | "confirmacao" | "desconhecimento" | "nao_realizada";
 
 /** `RecebidoOut` — um documento recebido, um por chave (`GET /v2/recebidos`). */
@@ -314,16 +316,19 @@ export interface Recebido {
   nsu: string;
   ambiente: AmbienteRecebido;
   interessado: string;
+  /** `resumo` só existe na NF-e antes da ciência; o MDF-e chega sempre `completo`. */
   tipo: "resumo" | "completo";
   situacao: "autorizada" | "denegada" | "cancelada";
   emitente: { documento: string | null; nome: string | null };
   emissao: string | null;
+  /** `vNF` na NF-e; `vCarga` (valor da carga) no MDF-e. */
   valor_cents: number | null;
   protocolo: string | null;
   autorizado_em: string | null;
+  /** Só NF-e: o MDF-e não tem manifestação do destinatário. */
   manifestacao: ManifestacaoRecebido | null;
   manifestacao_em: string | null;
-  /** XML e PDF só existem com `true` (depois da ciência e da sincronização seguinte). */
+  /** XML e PDF só existem com `true` (na NF-e, depois da ciência e da sincronização seguinte). */
   xml_completo: boolean;
 }
 
@@ -361,6 +366,20 @@ export interface SincronizacaoRecebidos {
   proxima_consulta_em: string | null;
   motivo_espera: "sem_documentos" | "consumo_indevido" | null;
   deve_continuar: boolean;
+}
+
+/**
+ * Corpo do webhook `recebido.novo`: um por documento novo da distribuição (nunca por atualização ou repetição).
+ * Sem XML nem emitente: consulte `GET /v2/recebidos/{chave}` para o resto.
+ */
+export interface AvisoRecebidoNovo {
+  chave: string;
+  modelo: ModeloRecebido;
+  direcao: "recebido" | "tomado";
+  ambiente: AmbienteRecebido;
+  interessado: string;
+  tipo: "resumo" | "completo";
+  ocorrido_em: string;
 }
 
 /** Desambiguação de uma chave recebida em mais de um ambiente ou por mais de um CNPJ. */
@@ -1779,12 +1798,17 @@ export class ClienteNotas {
   }
 
   /**
-   * `POST /v2/recebidos/sincronizar` — um lote da distribuição DF-e: `distNSU` a partir do controle, ou `nsu`
-   * (consNSU) de uma lacuna. Na espera de uma hora gravada (NT 2014.002 §3.5/§3.11) vem 429
-   * `DISTRIBUICAO_EM_ESPERA` com `proxima_consulta_em`, sem consultar o Ambiente Nacional.
+   * `POST /v2/recebidos/sincronizar` — um lote da distribuição DF-e (NF-e ou MDF-e): `distNSU` a partir do
+   * controle, ou `nsu` (consNSU) de uma lacuna. Na espera de uma hora gravada (NT 2014.002 e NT MDF-e 2015.002,
+   * §3.5) vem 429 `DISTRIBUICAO_EM_ESPERA` com `proxima_consulta_em`, sem consultar o Ambiente Nacional.
    */
   sincronizarRecebidos(
-    pedido: { modelo?: "nfe"; ambiente?: AmbienteRecebido; interessado?: string; nsu?: string } = {},
+    pedido: {
+      modelo?: ModeloRecebido;
+      ambiente?: AmbienteRecebido;
+      interessado?: string;
+      nsu?: string;
+    } = {},
   ): Promise<SincronizacaoRecebidos> {
     return this.pedir<SincronizacaoRecebidos>("/v2/recebidos/sincronizar", {
       method: "POST",
@@ -1796,7 +1820,7 @@ export class ClienteNotas {
   /** `GET /v2/recebidos` — um item por chave, em ordem de NSU; siga `proximo_cursor` até `null`. */
   recebidos(
     filtros: {
-      modelo?: "nfe";
+      modelo?: ModeloRecebido;
       cursor?: string;
       limite?: number;
       ambiente?: AmbienteRecebido;
@@ -1823,7 +1847,7 @@ export class ClienteNotas {
   }
 
   /** `GET /v2/recebidos/controle` — último NSU, maior NSU, lacunas e espera por interessado e ambiente. */
-  controleRecebidos(filtros: { modelo?: "nfe" } & EscopoRecebido = {}): Promise<{
+  controleRecebidos(filtros: { modelo?: ModeloRecebido } & EscopoRecebido = {}): Promise<{
     controles: Array<{
       interessado: string;
       ambiente: AmbienteRecebido;
@@ -1847,14 +1871,14 @@ export class ClienteNotas {
     return this.pedir<RecebidoDetalhe>(`/v2/recebidos/${encodeURIComponent(chave)}${sufixo}`);
   }
 
-  /** `GET /v2/recebidos/{chave}/xml` — `nfeProc` recebido; só resumo é 409 `RECEBIDO_SEM_XML_COMPLETO`. */
+  /** `GET /v2/recebidos/{chave}/xml` — `nfeProc`/`mdfeProc` recebido; só resumo é 409 `RECEBIDO_SEM_XML_COMPLETO`. */
   async xmlRecebido(chave: string, escopo: EscopoRecebido = {}): Promise<string> {
     const caminho = `/v2/recebidos/${encodeURIComponent(chave)}/xml${this.escopoRecebido(escopo)}`;
     const resposta = await this.obterBruto(caminho);
     return resposta.text();
   }
 
-  /** `GET /v2/recebidos/{chave}/pdf` — DANFE do recebido completo; só resumo é 409, nunca PDF em branco. */
+  /** `GET /v2/recebidos/{chave}/pdf` — DANFE ou DAMDFE do recebido completo; só resumo é 409, nunca PDF em branco. */
   async pdfRecebido(
     chave: string,
     opcoes: EscopoRecebido & { formato?: "a4" | "simplificado" } = {},

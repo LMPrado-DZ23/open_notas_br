@@ -11261,7 +11261,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "XML completo (nfeProc) recebido, com ETag e X-Sha256; só resumo é 409",
+        "summary": "XML completo (nfeProc, mdfeProc) recebido, com ETag e X-Sha256; só resumo é 409",
         "operationId": "xml_recebido_v2_recebidos__chave__xml_get",
         "parameters": [
           {
@@ -11354,7 +11354,7 @@
         ],
         "responses": {
           "200": {
-            "description": "nfeProc como veio no docZip",
+            "description": "o XML como veio no docZip",
             "content": {
               "application/xml": {}
             }
@@ -11383,7 +11383,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "DANFE da NF-e recebida, gerado do XML completo; só resumo é 409 (nunca PDF em branco)",
+        "summary": "DANFE ou DAMDFE do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco)",
         "operationId": "pdf_recebido_v2_recebidos__chave__pdf_get",
         "parameters": [
           {
@@ -11449,9 +11449,11 @@
                 "simplificado"
               ],
               "type": "string",
+              "description": "simplificado = DANFE simplificado, só NF-e",
               "default": "a4",
               "title": "Formato"
-            }
+            },
+            "description": "simplificado = DANFE simplificado, só NF-e"
           },
           {
             "name": "If-None-Match",
@@ -25428,7 +25430,7 @@
               "completo"
             ],
             "title": "Tipo",
-            "description": "resumo (resNFe) ou completo (nfeProc)"
+            "description": "resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc)"
           },
           "situacao": {
             "type": "string",
@@ -25464,7 +25466,7 @@
               }
             ],
             "title": "Valor Cents",
-            "description": "valor total do documento em centavos"
+            "description": "valor total em centavos: vNF da NF-e, vCarga (valor da carga) do MDF-e"
           },
           "protocolo": {
             "anyOf": [
@@ -25504,7 +25506,8 @@
                 "type": "null"
               }
             ],
-            "title": "Manifestacao"
+            "title": "Manifestacao",
+            "description": "só NF-e; o MDF-e não tem manifestação"
           },
           "manifestacao_em": {
             "anyOf": [
@@ -25521,7 +25524,7 @@
           "xml_completo": {
             "type": "boolean",
             "title": "Xml Completo",
-            "description": "true quando a NF-e inteira já chegou (XML e PDF disponíveis)"
+            "description": "true quando o documento inteiro já chegou (XML e PDF disponíveis)"
           },
           "eventos": {
             "items": {
@@ -25596,7 +25599,7 @@
               "completo"
             ],
             "title": "Tipo",
-            "description": "resumo (resNFe) ou completo (nfeProc)"
+            "description": "resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc)"
           },
           "situacao": {
             "type": "string",
@@ -25632,7 +25635,7 @@
               }
             ],
             "title": "Valor Cents",
-            "description": "valor total do documento em centavos"
+            "description": "valor total em centavos: vNF da NF-e, vCarga (valor da carga) do MDF-e"
           },
           "protocolo": {
             "anyOf": [
@@ -25672,7 +25675,8 @@
                 "type": "null"
               }
             ],
-            "title": "Manifestacao"
+            "title": "Manifestacao",
+            "description": "só NF-e; o MDF-e não tem manifestação"
           },
           "manifestacao_em": {
             "anyOf": [
@@ -25689,7 +25693,7 @@
           "xml_completo": {
             "type": "boolean",
             "title": "Xml Completo",
-            "description": "true quando a NF-e inteira já chegou (XML e PDF disponíveis)"
+            "description": "true quando o documento inteiro já chegou (XML e PDF disponíveis)"
           }
         },
         "type": "object",
