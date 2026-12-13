@@ -2219,7 +2219,7 @@ def _celula_integra_servico(servico: _ServicoIntegra, capacidade: str) -> Celula
     escopo = Escopo(
         identidade=servico.sistema,
         operacao=", ".join(ids),
-        requisito=f"Emenda 02 §{servico.secao}",
+        requisito=f"Emenda 02 §2 item {servico.secao.split('.')[1]}",
     )
     partes = [
         f"{servico.solucao}, idSistema {servico.sistema}; faixa de preço da Loja: {_PRECO_POR_CAPACIDADE[capacidade]}",
