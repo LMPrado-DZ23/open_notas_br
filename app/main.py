@@ -108,6 +108,7 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
                     "metodo": request.method,
                     "rota": _rota(request),
                     "duracao_ms": round(duracao, 2),
+                    **_quem_agiu(request),
                 },
             )
             raise
@@ -133,13 +134,23 @@ def _rota(request: Request) -> str:
 
     O caminho cru carrega o identificador que o cliente mandou — inclusive o de recurso **de outro consumidor**
     quando ele sonda, e a chave de acesso (com o CNPJ do emitente) nas rotas de documento. O `request_id`
-    correlaciona a linha com a requisição; o identificador em si não precisa ir para o log. Caminho que não casou
-    com rota nenhuma não tem parâmetro e sai como veio.
+    correlaciona a linha com a requisição; o identificador em si não precisa ir para o log.
+
+    O molde é o da rota que o roteador casou (`scope["route"]`), não uma troca de texto no caminho: trocar o valor
+    do parâmetro no caminho corrompia a rota quando o valor era curto ou igual a um segmento fixo (`/v1/x/1` com
+    `{id}=1`, ou o parâmetro valendo `v1`). O FastAPI guarda na rota o molde **relativo** ao `include_router` que a
+    montou (`/emissoes/{invoice_id}`, sem o `/v1`); o prefixo de inclusão é recomposto pelos segmentos iniciais do
+    caminho, que são fixos (`/v1`, `/v2`) — nenhum parâmetro mora neles. Caminho que não casou com rota nenhuma não
+    tem parâmetro e sai como veio.
     """
-    caminho = request.url.path
-    for nome, valor in request.path_params.items():
-        caminho = caminho.replace(str(valor), f"{{{nome}}}")
-    return caminho
+    rota = request.scope.get("route")
+    molde = getattr(rota, "path_format", None) or getattr(rota, "path", None)
+    if not isinstance(molde, str):
+        return request.url.path
+    segmentos_molde = [s for s in molde.split("/") if s]
+    segmentos = [s for s in request.url.path.split("/") if s]
+    prefixo = segmentos[: max(0, len(segmentos) - len(segmentos_molde))]
+    return "/" + "/".join(prefixo + segmentos_molde)
 
 
 def _quem_agiu(request: Request) -> dict[str, str]:

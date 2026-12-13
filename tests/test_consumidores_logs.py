@@ -213,6 +213,47 @@ class TestLogsDeB:
         }, "o filtro de contexto põe consumidor e tenant em linha que não os passou"
 
 
+class TestLinhaDeRequisicao:
+    async def test_rota_sai_pelo_molde_mesmo_com_parametro_igual_a_segmento_fixo(
+        self, cliente, cenario, log_json
+    ) -> None:
+        """Mutação que derruba: voltar a trocar o valor do parâmetro no caminho (`replace` global)."""
+        cab = cenario["tenant_b"]["cab"]
+        log_json()
+
+        for valor in ("v1", "emissoes", "1"):
+            resposta = await cliente.get(f"/v1/emissoes/{valor}", headers=cab)
+            assert resposta.status_code == 422
+        sem_rota = await cliente.get("/v1/rota-que-nao-existe", headers=cab)
+        assert sem_rota.status_code == 404
+
+        rotas = [linha["rota"] for linha in log_json() if linha.get("mensagem") == "requisicao"]
+        assert rotas == ["/v1/emissoes/{invoice_id}"] * 3 + ["/v1/rota-que-nao-existe"]
+
+    async def test_requisicao_que_falha_tambem_diz_quem_agiu(
+        self, app_teste, cliente, cenario, log_json
+    ) -> None:
+        """Mutação que derruba: tirar `_quem_agiu` da linha `requisicao_falhou`."""
+        from app.api.deps import tenant_atual
+        from fastapi import Depends
+
+        async def explode() -> None:
+            raise RuntimeError("falha de teste sem tratamento")
+
+        app_teste.add_api_route(
+            "/v1/_teste/explode/{codigo}", explode, dependencies=[Depends(tenant_atual)]
+        )
+        log_json()
+
+        with pytest.raises(RuntimeError, match="falha de teste"):
+            await cliente.get("/v1/_teste/explode/1", headers=cenario["tenant_b"]["cab"])
+
+        falhas = [linha for linha in log_json() if linha.get("mensagem") == "requisicao_falhou"]
+        assert [
+            (linha["rota"], linha["consumidor_id"], linha["tenant_id"]) for linha in falhas
+        ] == [("/v1/_teste/explode/{codigo}", cenario["b"]["id"], cenario["tenant_b"]["id"])]
+
+
 class TestFiltroDeContexto:
     def test_trabalho_do_worker_e_fora_de_contexto(self, log_json) -> None:
         consumidor, tenant = uuid.uuid4(), uuid.uuid4()
