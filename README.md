@@ -9,8 +9,8 @@
 [![PyPI](https://img.shields.io/pypi/v/notasbr?label=PyPI)](https://pypi.org/project/notasbr/)
 
 **Motor e microserviço open source de documentos fiscais brasileiros** — NFS-e
-(padrão nacional), NF-e, CT-e e MDF-e. Emissão multi-tenant por API REST, auditoria de
-XML, geração local de DANFSe/DANFE/DACTE/DAMDFE e etiquetas de volume, apuração com
+(padrão nacional), NF-e, CT-e, MDF-e e NFCom (modelo 62, `/v1/nfcom` e `/v2/nfcom/documentos`). Emissão multi-tenant por API REST, auditoria de
+XML, geração local de DANFSe/DANFE/DACTE/DAMDFE/DANFE-COM e etiquetas de volume, apuração com
 guias plugáveis, fila de trabalho e webhook assinado.
 
 > **NFC-e é gerada localmente** por `POST /v1/nfce/gerar` (`mod="65"`), com QR Code v3 e assinatura XML.

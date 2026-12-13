@@ -708,6 +708,19 @@ export interface EventoTransporte {
   comprovado?: boolean;
 }
 
+/** `NFComOut` — NFCom gravada (`/v1/nfcom`): `autorizado` só com protocolo de 16 dígitos e `nfcomProc`. */
+export interface NFComOut {
+  chave: string;
+  numero: number;
+  serie: number;
+  ambiente: string;
+  cstat?: string | null;
+  motivo?: string | null;
+  protocolo?: string | null;
+  autorizado: boolean;
+  cancelado: boolean;
+}
+
 /** `CorrecaoIn` — uma linha da carta de correção de transporte. */
 export interface CorrecaoTransporte {
   grupo: string;
@@ -1358,6 +1371,34 @@ export class ClienteNotas {
         body: JSON.stringify({ justificativa }),
       },
     );
+  }
+
+  /**
+   * `POST /v1/nfcom/emitir` — NFCom (modelo 62): confere, numera, gera, assina e transmite.
+   *
+   * O corpo é o `NFComEmitirIn` do OpenAPI (tags do leiaute com sufixo `_cents`/`_ppm`/`_dec`). Idempotência por
+   * referência e estado com prova ficam em `POST /v2/nfcom/documentos`.
+   */
+  emitirNfcom(pedido: Record<string, unknown>): Promise<NFComOut> {
+    return this.pedir<NFComOut>("/v1/nfcom/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/nfcom/{chave}/consultar` — consulta a NFCom no autorizador e completa a prova. */
+  consultarNfcom(chave: string): Promise<NFComOut> {
+    return this.pedir<NFComOut>(`/v1/nfcom/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `POST /v1/nfcom/{chave}/cancelar` — evento 110111 (único evento do emitente da NFCom). */
+  cancelarNfcom(chave: string, justificativa: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfcom/${encodeURIComponent(chave)}/cancelar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ justificativa }),
+    });
   }
 
   /**

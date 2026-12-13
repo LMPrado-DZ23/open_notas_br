@@ -951,6 +951,54 @@
     ],
     "resposta": "#/components/schemas/SituacaoOut"
   },
+  "GET /v1/nfcom/{chave}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/NFComOut"
+  },
+  "GET /v1/nfcom/{chave}/danfecom": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/nfcom/{chave}/xml": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
   "GET /v1/nfe/dfe/controle": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -2157,6 +2205,68 @@
       ]
     ],
     "resposta": "#/components/schemas/RegularizacaoOut"
+  },
+  "POST /v1/nfcom": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emitente"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/nfcom/emitir": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emitente"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/NFComOut"
+  },
+  "POST /v1/nfcom/{chave}/cancelar": {
+    "corpo_obrigatorio": [
+      "justificativa"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoNFComOut"
+  },
+  "POST /v1/nfcom/{chave}/consultar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/NFComOut"
   },
   "POST /v1/nfe/dfe/consultar": {
     "corpo_obrigatorio": [],

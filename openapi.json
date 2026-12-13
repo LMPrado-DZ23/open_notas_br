@@ -10950,6 +10950,1005 @@
         }
       }
     },
+    "/v1/nfcom": {
+      "post": {
+        "tags": [
+          "nfcom"
+        ],
+        "summary": "Gera e assina uma NFCom em homologação (não transmite)",
+        "operationId": "gerar_nfcom_v1_nfcom_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NFComIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "NFCom assinada e validada no XSD oficial",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Capacidade fora desta entrega ou UF sem autorizador publicado"
+          },
+          "422": {
+            "description": "Pedido, regra do leiaute, tributo ou total divergente"
+          }
+        }
+      }
+    },
+    "/v1/nfcom/emitir": {
+      "post": {
+        "tags": [
+          "nfcom"
+        ],
+        "summary": "Emite NFCom: confere, numera, gera, assina, valida, transmite e grava o protocolo",
+        "operationId": "emitir_nfcom_v1_nfcom_emitir_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NFComEmitirIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NFComOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Produção não habilitada, capacidade fora desta entrega"
+          },
+          "502": {
+            "description": "O autorizador recusou o envelope (SOAP Fault)"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfcom/{chave}": {
+      "get": {
+        "tags": [
+          "nfcom"
+        ],
+        "summary": "Situação gravada da NFCom (sem ir ao autorizador)",
+        "operationId": "situacao_nfcom_v1_nfcom__chave__get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NFComOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfcom/{chave}/consultar": {
+      "post": {
+        "tags": [
+          "nfcom"
+        ],
+        "summary": "Consulta a situação no autorizador e completa a prova (protocolo, cancelamento)",
+        "operationId": "consultar_nfcom_v1_nfcom__chave__consultar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NFComOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfcom/{chave}/xml": {
+      "get": {
+        "tags": [
+          "nfcom"
+        ],
+        "summary": "XML autorizado com o protocolo (nfcomProc)",
+        "operationId": "xml_nfcom_v1_nfcom__chave__xml_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem protocolo"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfcom/{chave}/danfecom": {
+      "get": {
+        "tags": [
+          "nfcom"
+        ],
+        "summary": "DANFE-COM em PDF; sem protocolo, com a marca de sem valor fiscal",
+        "operationId": "danfecom_v1_nfcom__chave__danfecom_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfcom/{chave}/cancelar": {
+      "post": {
+        "tags": [
+          "nfcom"
+        ],
+        "summary": "Cancela a NFCom (evento 110111, sequência 1) e grava o procEventoNFCom",
+        "operationId": "cancelar_nfcom_v1_nfcom__chave__cancelar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v1__nfcom__CancelamentoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoNFComOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "NFCom sem protocolo ou já cancelada"
+          },
+          "502": {
+            "description": "O autorizador recusou o envelope (SOAP Fault)"
+          },
+          "504": {
+            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfcom/documentos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Emite a NFCom: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+        "operationId": "emitir_v2_nfcom_documentos_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoNFComV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo, capacidade fora desta entrega"
+          },
+          "422": {
+            "description": "Pedido inválido, regra do leiaute, tributo ou total divergente"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          }
+        }
+      }
+    },
+    "/v2/nfcom/documentos/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Estado da NFCom com prova, sem ir à autoridade",
+        "operationId": "consultar_v2_nfcom_documentos__referencia__get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfcom/documentos/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "operationId": "reconsultar_v2_nfcom_documentos__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfcom/documentos/{referencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML autorizado com o protocolo (nfcomProc)",
+        "operationId": "xml_documento_v2_nfcom_documentos__referencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem prova"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfcom/documentos/{referencia}/pdf": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "DANFE-COM gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)",
+        "operationId": "pdf_documento_v2_nfcom_documentos__referencia__pdf_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "danfecom",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "só danfecom",
+              "title": "Formato"
+            },
+            "description": "só danfecom"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "304": {
+            "description": "If-None-Match igual ao ETag: o PDF não mudou"
+          },
+          "409": {
+            "description": "Documento sem XML gerado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfcom/documentos/{referencia}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Cancela a NFCom (110111) com prova; idempotente por `idempotencia` (ONB-040/041)",
+        "operationId": "pedir_evento_v2_nfcom_documentos__referencia__eventos_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Linha do tempo de eventos da NFCom com prova",
+        "operationId": "listar_eventos_v2_nfcom_documentos__referencia__eventos_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoV2Out"
+                  },
+                  "title": "Response Listar Eventos V2 Nfcom Documentos  Referencia  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do evento com o protocolo (procEventoNFCom, ONB-052)",
+        "operationId": "xml_evento_v2_nfcom_documentos__referencia__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/version": {
       "get": {
         "tags": [
@@ -13771,6 +14770,95 @@
         "title": "ApuracaoOut",
         "description": "Apuração consolidada."
       },
+      "AssinanteIn": {
+        "properties": {
+          "iCodAssinante": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Icodassinante"
+          },
+          "tpAssinante": {
+            "type": "string",
+            "pattern": "^([1-8]|99)$",
+            "title": "Tpassinante"
+          },
+          "tpServUtil": {
+            "type": "string",
+            "pattern": "^[1-7]$",
+            "title": "Tpservutil"
+          },
+          "nContrato": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ncontrato"
+          },
+          "dContratoIni": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dcontratoini"
+          },
+          "dContratoFim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dcontratofim"
+          },
+          "NroTermPrinc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7,12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nrotermprinc"
+          },
+          "cUFPrinc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cufprinc"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "iCodAssinante",
+          "tpAssinante",
+          "tpServUtil"
+        ],
+        "title": "AssinanteIn"
+      },
       "AutorizacaoOut": {
         "properties": {
           "url": {
@@ -14286,16 +15374,16 @@
           "icms": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/Icms00In"
+                "$ref": "#/components/schemas/app__cteos__schemas__Icms00In"
               },
               {
-                "$ref": "#/components/schemas/Icms20In"
+                "$ref": "#/components/schemas/app__cteos__schemas__Icms20In"
               },
               {
                 "$ref": "#/components/schemas/Icms45In"
               },
               {
-                "$ref": "#/components/schemas/Icms90In"
+                "$ref": "#/components/schemas/app__cteos__schemas__Icms90In"
               },
               {
                 "$ref": "#/components/schemas/IcmsOutraUFIn"
@@ -14308,10 +15396,10 @@
             "discriminator": {
               "propertyName": "grupo",
               "mapping": {
-                "ICMS00": "#/components/schemas/Icms00In",
-                "ICMS20": "#/components/schemas/Icms20In",
+                "ICMS00": "#/components/schemas/app__cteos__schemas__Icms00In",
+                "ICMS20": "#/components/schemas/app__cteos__schemas__Icms20In",
                 "ICMS45": "#/components/schemas/Icms45In",
-                "ICMS90": "#/components/schemas/Icms90In",
+                "ICMS90": "#/components/schemas/app__cteos__schemas__Icms90In",
                 "ICMSOutraUF": "#/components/schemas/IcmsOutraUFIn",
                 "ICMSSN": "#/components/schemas/IcmsSNIn"
               }
@@ -14591,16 +15679,16 @@
           "icms": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/Icms00In"
+                "$ref": "#/components/schemas/app__cteos__schemas__Icms00In"
               },
               {
-                "$ref": "#/components/schemas/Icms20In"
+                "$ref": "#/components/schemas/app__cteos__schemas__Icms20In"
               },
               {
                 "$ref": "#/components/schemas/Icms45In"
               },
               {
-                "$ref": "#/components/schemas/Icms90In"
+                "$ref": "#/components/schemas/app__cteos__schemas__Icms90In"
               },
               {
                 "$ref": "#/components/schemas/IcmsOutraUFIn"
@@ -14613,10 +15701,10 @@
             "discriminator": {
               "propertyName": "grupo",
               "mapping": {
-                "ICMS00": "#/components/schemas/Icms00In",
-                "ICMS20": "#/components/schemas/Icms20In",
+                "ICMS00": "#/components/schemas/app__cteos__schemas__Icms00In",
+                "ICMS20": "#/components/schemas/app__cteos__schemas__Icms20In",
                 "ICMS45": "#/components/schemas/Icms45In",
-                "ICMS90": "#/components/schemas/Icms90In",
+                "ICMS90": "#/components/schemas/app__cteos__schemas__Icms90In",
                 "ICMSOutraUF": "#/components/schemas/IcmsOutraUFIn",
                 "ICMSSN": "#/components/schemas/IcmsSNIn"
               }
@@ -15307,69 +16395,6 @@
         ],
         "title": "CardIn"
       },
-      "CbsIn": {
-        "properties": {
-          "pCBS_ppm": {
-            "type": "integer",
-            "maximum": 1000000.0,
-            "minimum": 0.0,
-            "title": "Pcbs Ppm"
-          },
-          "gDif": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DifIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gDevTrib": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DevTribIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gRed": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RedIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gALCZFMCBS": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AlcZfmCbsIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "vCBS_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vcbs Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "pCBS_ppm",
-          "vCBS_cents"
-        ],
-        "title": "CbsIn"
-      },
       "CbsSnIn": {
         "properties": {
           "pCBSSN_ppm": {
@@ -15392,6 +16417,22 @@
           "vCBSSN_cents"
         ],
         "title": "CbsSnIn"
+      },
+      "CbsTotIn": {
+        "properties": {
+          "vCBS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcbs Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vCBS_cents"
+        ],
+        "title": "CbsTotIn"
       },
       "CertificadoOut": {
         "properties": {
@@ -15649,84 +16690,6 @@
           "codigos"
         ],
         "title": "CodigosOut"
-      },
-      "CofinsIn": {
-        "properties": {
-          "CST": {
-            "type": "string",
-            "pattern": "^\\d{2}$",
-            "title": "Cst"
-          },
-          "vBC_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vbc Cents"
-          },
-          "pCOFINS_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pcofins Ppm"
-          },
-          "qBCProd_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qbcprod Dec"
-          },
-          "vAliqProd_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Valiqprod Dec"
-          },
-          "vCOFINS_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vcofins Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "CST"
-        ],
-        "title": "CofinsIn"
       },
       "CofinsStIn": {
         "properties": {
@@ -17369,6 +18332,99 @@
         "title": "DescargaIn",
         "description": "`infMunDescarga`. CT-e (`infCTe`) para o prestador de serviço de transporte; NF-e (`infNFe`) para o carga\nprópria e para quem emitirá CT-e globalizado (MOC, F14 a F16). Ao menos uma chave por município (F26)."
       },
+      "DestNFComIn": {
+        "properties": {
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome"
+          },
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "idOutros": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idoutros"
+          },
+          "indIEDest": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "9"
+            ],
+            "title": "Indiedest"
+          },
+          "IE": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9]{2,14}|ISENTO)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ie"
+          },
+          "IM": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Im"
+          },
+          "enderDest": {
+            "$ref": "#/components/schemas/app__nfcom__pedido__EnderecoIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xNome",
+          "indIEDest",
+          "enderDest"
+        ],
+        "title": "DestNFComIn",
+        "description": "Grupo `dest`: exatamente um de CNPJ, CPF e idOutros (escolha do XSD)."
+      },
       "DestinatarioIn": {
         "properties": {
           "logradouro": {
@@ -17635,6 +18691,36 @@
         "type": "object",
         "title": "DestinatarioV2In",
         "description": "Destinatário (grupo E). Endereço opcional só na NFC-e (MOC 7.0, Anexo I, 726/788).\n\nExatamente um de `documento` (CPF ou CNPJ) e `idEstrangeiro` (operação com o exterior)."
+      },
+      "DetNFComIn": {
+        "properties": {
+          "prod": {
+            "$ref": "#/components/schemas/ProdNFComIn"
+          },
+          "imposto": {
+            "$ref": "#/components/schemas/ImpostoNFComIn"
+          },
+          "infAdProd": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadprod"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "prod",
+          "imposto"
+        ],
+        "title": "DetNFComIn"
       },
       "DetPagIn": {
         "properties": {
@@ -18163,6 +19249,62 @@
         ],
         "title": "DocumentoMDFeRecebidoOut"
       },
+      "DocumentoNFComIn": {
+        "properties": {
+          "ide": {
+            "$ref": "#/components/schemas/IdeNFComIn"
+          },
+          "dest": {
+            "$ref": "#/components/schemas/DestNFComIn"
+          },
+          "assinante": {
+            "$ref": "#/components/schemas/AssinanteIn"
+          },
+          "det": {
+            "items": {
+              "$ref": "#/components/schemas/DetNFComIn"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Det"
+          },
+          "total": {
+            "$ref": "#/components/schemas/TotalNFComIn"
+          },
+          "gFat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FaturaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "infAdic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InfAdicIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ide",
+          "dest",
+          "assinante",
+          "det",
+          "total"
+        ],
+        "title": "DocumentoNFComIn",
+        "description": "Corpo do modelo 62 (ONB-012): as tags do leiaute, na mesma árvore do XML."
+      },
       "DocumentoRecebidoOut": {
         "properties": {
           "nsu": {
@@ -18687,6 +19829,62 @@
         "title": "EmissaoOut",
         "description": "Resultado de uma emissão."
       },
+      "EmitenteNFComIn": {
+        "properties": {
+          "CNPJ": {
+            "type": "string",
+            "pattern": "^[0-9]{14}$",
+            "title": "Cnpj"
+          },
+          "IE": {
+            "type": "string",
+            "pattern": "^[0-9]{2,14}$",
+            "title": "Ie"
+          },
+          "CRT": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Crt"
+          },
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome"
+          },
+          "xFant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xfant"
+          },
+          "enderEmit": {
+            "$ref": "#/components/schemas/app__nfcom__pedido__EnderecoIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CNPJ",
+          "IE",
+          "CRT",
+          "xNome",
+          "enderEmit"
+        ],
+        "title": "EmitenteNFComIn",
+        "description": "Grupo `emit`. CNPJ numérico: a chave de acesso deste motor ainda não monta CNPJ alfanumérico."
+      },
       "EmitenteOSIn": {
         "properties": {
           "cnpj": {
@@ -18729,7 +19927,7 @@
             "title": "Crt"
           },
           "endereco": {
-            "$ref": "#/components/schemas/EnderecoIn"
+            "$ref": "#/components/schemas/app__cteos__schemas__EnderecoIn"
           },
           "fone": {
             "anyOf": [
@@ -18876,107 +20074,6 @@
           "municipio_ibge"
         ],
         "title": "EncerramentoMDFeIn"
-      },
-      "EnderecoIn": {
-        "properties": {
-          "logradouro": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Logradouro"
-          },
-          "numero": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Numero"
-          },
-          "complemento": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 60,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Complemento"
-          },
-          "bairro": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Bairro"
-          },
-          "municipio_ibge": {
-            "type": "string",
-            "pattern": "^\\d{7}$",
-            "title": "Municipio Ibge"
-          },
-          "municipio": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Municipio"
-          },
-          "uf": {
-            "type": "string",
-            "enum": [
-              "AC",
-              "AL",
-              "AM",
-              "AP",
-              "BA",
-              "CE",
-              "DF",
-              "ES",
-              "GO",
-              "MA",
-              "MG",
-              "MS",
-              "MT",
-              "PA",
-              "PB",
-              "PE",
-              "PI",
-              "PR",
-              "RJ",
-              "RN",
-              "RO",
-              "RR",
-              "RS",
-              "SC",
-              "SE",
-              "SP",
-              "TO"
-            ],
-            "title": "Uf"
-          },
-          "cep": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{8}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cep"
-          }
-        },
-        "type": "object",
-        "required": [
-          "logradouro",
-          "numero",
-          "bairro",
-          "municipio_ibge",
-          "municipio",
-          "uf"
-        ],
-        "title": "EnderecoIn"
       },
       "EnderecoOut": {
         "properties": {
@@ -19685,6 +20782,81 @@
         ],
         "title": "EventoMDFeOut"
       },
+      "EventoNFComOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "aceito": {
+            "type": "boolean",
+            "title": "Aceito"
+          },
+          "duplicado": {
+            "type": "boolean",
+            "title": "Duplicado"
+          },
+          "comprovado": {
+            "type": "boolean",
+            "title": "Comprovado",
+            "description": "há procEventoNFCom gravado; o aceite por 631 não tem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "tipo_evento",
+          "sequencia",
+          "cstat",
+          "motivo",
+          "protocolo",
+          "aceito",
+          "duplicado",
+          "comprovado"
+        ],
+        "title": "EventoNFComOut"
+      },
       "EventoParceiroOut": {
         "properties": {
           "parceiro": {
@@ -20262,6 +21434,80 @@
         ],
         "title": "FaixaSimplesOut"
       },
+      "FaturaIn": {
+        "properties": {
+          "CompetFat": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Competfat"
+          },
+          "dVencFat": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Dvencfat"
+          },
+          "dPerUsoIni": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dperusoini"
+          },
+          "dPerUsoFim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dperusofim"
+          },
+          "codBarras": {
+            "type": "string",
+            "pattern": "^[0-9]{1,48}$",
+            "title": "Codbarras"
+          },
+          "codDebAuto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coddebauto"
+          },
+          "gPIX": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PixIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CompetFat",
+          "dVencFat",
+          "codBarras"
+        ],
+        "title": "FaturaIn",
+        "description": "Grupo `gFat`: competência (AAAAMM), vencimento, período de uso e código de barras."
+      },
       "FcpIn": {
         "properties": {
           "aliquota": {
@@ -20460,6 +21706,66 @@
         ],
         "title": "FretamentoIn"
       },
+      "FunttelIn": {
+        "properties": {
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pFUNTTEL_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pfunttel Ppm"
+          },
+          "vFUNTTEL_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vfunttel Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vBC_cents",
+          "pFUNTTEL_ppm",
+          "vFUNTTEL_cents"
+        ],
+        "title": "FunttelIn"
+      },
+      "FustIn": {
+        "properties": {
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pFUST_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pfust Ppm"
+          },
+          "vFUST_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vfust Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vBC_cents",
+          "pFUST_ppm",
+          "vFUST_cents"
+        ],
+        "title": "FustIn"
+      },
       "GIbsCbsIn": {
         "properties": {
           "vBC_cents": {
@@ -20469,10 +21775,10 @@
             "title": "Vbc Cents"
           },
           "gIBSUF": {
-            "$ref": "#/components/schemas/IbsUfIn"
+            "$ref": "#/components/schemas/app__contrato_v2__grupos__IbsUfIn"
           },
           "gIBSMun": {
-            "$ref": "#/components/schemas/IbsMunIn"
+            "$ref": "#/components/schemas/app__contrato_v2__grupos__IbsMunIn"
           },
           "vIBS_cents": {
             "type": "integer",
@@ -20481,7 +21787,7 @@
             "title": "Vibs Cents"
           },
           "gCBS": {
-            "$ref": "#/components/schemas/CbsIn"
+            "$ref": "#/components/schemas/app__contrato_v2__grupos__CbsIn"
           },
           "gTribRegular": {
             "anyOf": [
@@ -20514,6 +21820,42 @@
           "gCBS"
         ],
         "title": "GIbsCbsIn"
+      },
+      "GrupoIbsCbsIn": {
+        "properties": {
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "gIBSUF": {
+            "$ref": "#/components/schemas/app__nfcom__pedido__IbsUfIn"
+          },
+          "gIBSMun": {
+            "$ref": "#/components/schemas/app__nfcom__pedido__IbsMunIn"
+          },
+          "vIBS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibs Cents"
+          },
+          "gCBS": {
+            "$ref": "#/components/schemas/app__nfcom__pedido__CbsIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vBC_cents",
+          "gIBSUF",
+          "gIBSMun",
+          "vIBS_cents",
+          "gCBS"
+        ],
+        "title": "GrupoIbsCbsIn",
+        "description": "`gIBSCBS` sem diferimento, devolução nem redução (grupos `gDif`, `gDevTrib`, `gRed` não montados)."
       },
       "GuiaOut": {
         "properties": {
@@ -20627,164 +21969,32 @@
         ],
         "title": "HistoricoRtcOut"
       },
-      "IbsCbsIn": {
+      "IbsCbsTotIn": {
         "properties": {
-          "CST": {
-            "type": "string",
-            "pattern": "^\\d{3}$",
-            "title": "Cst"
+          "vBCIBSCBS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbcibscbs Cents"
           },
-          "cClassTrib": {
-            "type": "string",
-            "pattern": "^\\d{6}$",
-            "title": "Cclasstrib"
+          "gIBS": {
+            "$ref": "#/components/schemas/IbsTotIn"
           },
-          "indDoacao": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Inddoacao"
-          },
-          "gIBSCBS": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/GIbsCbsIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gIBSCBSMono": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Gibscbsmono",
-            "description": "árvore com as tags do leiaute + sufixo de unidade"
-          },
-          "gTransfCred": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ValoresIbsCbsIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gAjusteCompet": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AjusteCompetIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gTribSN": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TribSnIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gEstornoCred": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EstornoCredIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gCredPresOper": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CredPresOperIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gCredPresIBSZFM": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Gcredpresibszfm",
-            "description": "árvore com as tags do leiaute + sufixo de unidade"
+          "gCBS": {
+            "$ref": "#/components/schemas/CbsTotIn"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "CST",
-          "cClassTrib"
+          "vBCIBSCBS_cents",
+          "gIBS",
+          "gCBS"
         ],
-        "title": "IbsCbsIn",
-        "description": "Grupo `IBSCBS` (tipo `TTribNFe`, NT 2025.002). `CST` e `cClassTrib` são do chamador."
+        "title": "IbsCbsTotIn"
       },
-      "IbsMunIn": {
+      "IbsMunTotIn": {
         "properties": {
-          "pIBSMun_ppm": {
-            "type": "integer",
-            "maximum": 1000000.0,
-            "minimum": 0.0,
-            "title": "Pibsmun Ppm"
-          },
-          "gDif": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DifIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gDevTrib": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DevTribIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gRed": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RedIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "vIBSMun_cents": {
             "type": "integer",
             "maximum": 1000000000000000.0,
@@ -20795,10 +22005,9 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "pIBSMun_ppm",
           "vIBSMun_cents"
         ],
-        "title": "IbsMunIn"
+        "title": "IbsMunTotIn"
       },
       "IbsSnIn": {
         "properties": {
@@ -20823,44 +22032,32 @@
         ],
         "title": "IbsSnIn"
       },
-      "IbsUfIn": {
+      "IbsTotIn": {
         "properties": {
-          "pIBSUF_ppm": {
+          "gIBSUF": {
+            "$ref": "#/components/schemas/IbsUfTotIn"
+          },
+          "gIBSMun": {
+            "$ref": "#/components/schemas/IbsMunTotIn"
+          },
+          "vIBS_cents": {
             "type": "integer",
-            "maximum": 1000000.0,
+            "maximum": 1000000000000000.0,
             "minimum": 0.0,
-            "title": "Pibsuf Ppm"
-          },
-          "gDif": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DifIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gDevTrib": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DevTribIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gRed": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RedIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
+            "title": "Vibs Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "gIBSUF",
+          "gIBSMun",
+          "vIBS_cents"
+        ],
+        "title": "IbsTotIn"
+      },
+      "IbsUfTotIn": {
+        "properties": {
           "vIBSUF_cents": {
             "type": "integer",
             "maximum": 1000000000000000.0,
@@ -20871,129 +22068,52 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "pIBSUF_ppm",
           "vIBSUF_cents"
         ],
-        "title": "IbsUfIn"
+        "title": "IbsUfTotIn"
       },
-      "Icms00In": {
+      "Icms40In": {
         "properties": {
-          "grupo": {
+          "CST": {
             "type": "string",
-            "const": "ICMS00",
-            "title": "Grupo"
+            "enum": [
+              "40",
+              "41"
+            ],
+            "title": "Cst"
           },
-          "base": {
+          "vICMSDeson_cents": {
             "anyOf": [
               {
-                "type": "number",
+                "type": "integer",
+                "maximum": 1000000000000000.0,
                 "minimum": 0.0
               },
               {
-                "type": "string"
+                "type": "null"
               }
             ],
-            "title": "Base"
+            "title": "Vicmsdeson Cents"
           },
-          "aliquota": {
+          "cBenef": {
             "anyOf": [
               {
-                "type": "number",
-                "minimum": 0.0
+                "type": "string",
+                "pattern": "^([!-ÿ]{8}|[!-ÿ]{10})$"
               },
               {
-                "type": "string"
+                "type": "null"
               }
             ],
-            "title": "Aliquota"
-          },
-          "valor": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Valor"
+            "title": "Cbenef"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
-          "grupo",
-          "base",
-          "aliquota",
-          "valor"
+          "CST"
         ],
-        "title": "Icms00In"
-      },
-      "Icms20In": {
-        "properties": {
-          "grupo": {
-            "type": "string",
-            "const": "ICMS20",
-            "title": "Grupo"
-          },
-          "reducao_base": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Reducao Base"
-          },
-          "base": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Base"
-          },
-          "aliquota": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Aliquota"
-          },
-          "valor": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Valor"
-          }
-        },
-        "type": "object",
-        "required": [
-          "grupo",
-          "reducao_base",
-          "base",
-          "aliquota",
-          "valor"
-        ],
-        "title": "Icms20In"
+        "title": "Icms40In"
       },
       "Icms45In": {
         "properties": {
@@ -21019,88 +22139,45 @@
         ],
         "title": "Icms45In"
       },
-      "Icms90In": {
+      "Icms51In": {
         "properties": {
-          "grupo": {
+          "CST": {
             "type": "string",
-            "const": "ICMS90",
-            "title": "Grupo"
+            "const": "51",
+            "title": "Cst"
           },
-          "reducao_base": {
+          "vICMSDeson_cents": {
             "anyOf": [
               {
-                "type": "number",
+                "type": "integer",
+                "maximum": 1000000000000000.0,
                 "minimum": 0.0
-              },
-              {
-                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Reducao Base"
+            "title": "Vicmsdeson Cents"
           },
-          "base": {
+          "cBenef": {
             "anyOf": [
               {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Base"
-          },
-          "aliquota": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Aliquota"
-          },
-          "valor": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Valor"
-          },
-          "credito": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
+                "type": "string",
+                "pattern": "^([!-ÿ]{8}|[!-ÿ]{10})$"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Credito"
+            "title": "Cbenef"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
-          "grupo",
-          "base",
-          "aliquota",
-          "valor"
+          "CST"
         ],
-        "title": "Icms90In"
+        "title": "Icms51In"
       },
       "IcmsIn": {
         "properties": {
@@ -22065,6 +23142,27 @@
         ],
         "title": "IcmsSNIn"
       },
+      "IcmsSnIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "const": "90",
+            "title": "Cst"
+          },
+          "indSN": {
+            "type": "string",
+            "const": "1",
+            "title": "Indsn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "indSN"
+        ],
+        "title": "IcmsSnIn"
+      },
       "IcmsStIn": {
         "properties": {
           "mva": {
@@ -22117,6 +23215,55 @@
         "additionalProperties": false,
         "type": "object",
         "title": "IcmsStIn"
+      },
+      "IcmsTotIn": {
+        "properties": {
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "vICMS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicms Cents"
+          },
+          "vICMSDeson_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsdeson Cents"
+          },
+          "vFCP_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfcp Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vBC_cents",
+          "vICMS_cents"
+        ],
+        "title": "IcmsTotIn"
       },
       "IcmsUfDestIn": {
         "properties": {
@@ -22208,6 +23355,64 @@
         ],
         "title": "IcmsUfDestIn",
         "description": "Grupo `ICMSUFDest` (DIFAL a consumidor final não contribuinte, NT 2015.003)."
+      },
+      "IdeNFComIn": {
+        "properties": {
+          "mod": {
+            "type": "string",
+            "const": "62",
+            "title": "Mod",
+            "default": "62"
+          },
+          "cMunFG": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmunfg"
+          },
+          "finNFCom": {
+            "type": "string",
+            "pattern": "^[0-9]$",
+            "title": "Finnfcom"
+          },
+          "tpFat": {
+            "type": "string",
+            "pattern": "^[0-9]$",
+            "title": "Tpfat"
+          },
+          "indPrePago": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "1"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indprepago"
+          },
+          "indCessaoMeiosRede": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "1"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indcessaomeiosrede"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cMunFG",
+          "finNFCom",
+          "tpFat"
+        ],
+        "title": "IdeNFComIn",
+        "description": "O que o cliente informa do `ide`; série, número, cNF, cDV, tpAmb e tpEmis são do emissor (ONB-023)."
       },
       "IdentidadeOut": {
         "properties": {
@@ -22340,6 +23545,136 @@
         "title": "ImpostoDevolIn",
         "description": "`impostoDevol` (NT 2016.002): percentual da mercadoria devolvida e IPI devolvido."
       },
+      "ImpostoNFComIn": {
+        "properties": {
+          "ICMS00": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfcom__pedido__Icms00In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ICMS20": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfcom__pedido__Icms20In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ICMS40": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Icms40In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ICMS51": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Icms51In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ICMS90": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfcom__pedido__Icms90In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ICMSSN": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IcmsSnIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "indSemCST": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "1"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indsemcst"
+          },
+          "PIS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfcom__pedido__PisIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "COFINS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfcom__pedido__CofinsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "FUST": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FustIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "FUNTTEL": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FunttelIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "IBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfcom__pedido__IbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ImpostoNFComIn",
+        "description": "Exatamente um de: um grupo de ICMS ou `indSemCST` (escolha do `TImp`)."
+      },
       "InclusaoDFeMDFeIn": {
         "properties": {
           "municipio_carregamento_ibge": {
@@ -22369,6 +23704,41 @@
           "documentos"
         ],
         "title": "InclusaoDFeMDFeIn"
+      },
+      "InfAdicIn": {
+        "properties": {
+          "infAdFisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadfisco"
+          },
+          "infCpl": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infcpl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "InfAdicIn"
       },
       "InfIntermedIn": {
         "properties": {
@@ -24022,7 +25392,7 @@
           "PIS": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PisIn"
+                "$ref": "#/components/schemas/app__contrato_v2__grupos__PisIn"
               },
               {
                 "type": "null"
@@ -24042,7 +25412,7 @@
           "COFINS": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CofinsIn"
+                "$ref": "#/components/schemas/app__contrato_v2__grupos__CofinsIn"
               },
               {
                 "type": "null"
@@ -24082,7 +25452,7 @@
           "IBSCBS": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/IbsCbsIn"
+                "$ref": "#/components/schemas/app__contrato_v2__grupos__IbsCbsIn"
               },
               {
                 "type": "null"
@@ -25760,6 +27130,162 @@
         ],
         "title": "MunicipioOut"
       },
+      "NFComEmitirIn": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, agora"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteNFComIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoNFComIn"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente",
+            "description": "produção: modelo nfcom habilitado no tenant e escopo `producao`",
+            "default": "homologacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emitente",
+          "documento"
+        ],
+        "title": "NFComEmitirIn"
+      },
+      "NFComIn": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, agora"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteNFComIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoNFComIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emitente",
+          "documento"
+        ],
+        "title": "NFComIn"
+      },
+      "NFComOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "numero": {
+            "type": "integer",
+            "title": "Numero"
+          },
+          "serie": {
+            "type": "integer",
+            "title": "Serie"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "autorizado": {
+            "type": "boolean",
+            "title": "Autorizado",
+            "description": "true só com cStat 100/150 e protocolo de 16 dígitos gravado"
+          },
+          "cancelado": {
+            "type": "boolean",
+            "title": "Cancelado",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "numero",
+          "serie",
+          "ambiente",
+          "autorizado"
+        ],
+        "title": "NFComOut"
+      },
       "NaoEncerradosOut": {
         "properties": {
           "cnpj": {
@@ -26684,6 +28210,94 @@
         ],
         "title": "PassoOut"
       },
+      "PedidoNFComV2In": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia",
+            "description": "tentativa anterior que terminou sem nota (rejeitada ou erro de envio)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteNFComIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoNFComIn"
+          },
+          "cenario_simulacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "autorizar",
+                  "rejeitar",
+                  "sem_resposta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenario Simulacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "referencia",
+          "ambiente",
+          "calculo",
+          "emitente",
+          "documento"
+        ],
+        "title": "PedidoNFComV2In",
+        "description": "Pedido de emissão da NFCom no contrato v2 (envelope do DZ23: tags do leiaute + sufixo de unidade)."
+      },
       "PedidoNfceIn": {
         "properties": {
           "emitente": {
@@ -27396,85 +29010,6 @@
         "type": "object",
         "title": "PisCofinsIn"
       },
-      "PisIn": {
-        "properties": {
-          "CST": {
-            "type": "string",
-            "pattern": "^\\d{2}$",
-            "title": "Cst"
-          },
-          "vBC_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vbc Cents"
-          },
-          "pPIS_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ppis Ppm"
-          },
-          "qBCProd_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qbcprod Dec"
-          },
-          "vAliqProd_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Valiqprod Dec"
-          },
-          "vPIS_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vpis Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "CST"
-        ],
-        "title": "PisIn",
-        "description": "PIS: `PISAliq`, `PISQtde`, `PISNT` ou `PISOutr` conforme o `CST` (enumerações do XSD)."
-      },
       "PisStIn": {
         "properties": {
           "vBC_cents": {
@@ -27552,6 +29087,22 @@
           "vPIS_cents"
         ],
         "title": "PisStIn"
+      },
+      "PixIn": {
+        "properties": {
+          "urlQRCodePIX": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 2,
+            "title": "Urlqrcodepix"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "urlQRCodePIX"
+        ],
+        "title": "PixIn"
       },
       "PreviaSimplesIn": {
         "properties": {
@@ -27786,6 +29337,122 @@
         ],
         "title": "Procedencia",
         "description": "De onde o dado veio — sem isso, a resposta é alegação."
+      },
+      "ProdNFComIn": {
+        "properties": {
+          "cProd": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Cprod"
+          },
+          "xProd": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Xprod"
+          },
+          "cClass": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cclass"
+          },
+          "CFOP": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cfop"
+          },
+          "uMed": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "title": "Umed"
+          },
+          "qFaturada_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$",
+            "title": "Qfaturada Dec"
+          },
+          "vItem_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vitem Cents"
+          },
+          "vItem_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(\\.[0-9]{1,8})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vitem Dec"
+          },
+          "vDesc_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vdesc Cents"
+          },
+          "vOutro_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voutro Cents"
+          },
+          "vProd_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vprod Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cProd",
+          "xProd",
+          "cClass",
+          "uMed",
+          "qFaturada_dec",
+          "vProd_cents"
+        ],
+        "title": "ProdNFComIn"
       },
       "ProducaoIn": {
         "properties": {
@@ -30949,7 +32616,7 @@
             "title": "Fone"
           },
           "endereco": {
-            "$ref": "#/components/schemas/EnderecoIn"
+            "$ref": "#/components/schemas/app__cteos__schemas__EnderecoIn"
           },
           "email": {
             "anyOf": [
@@ -30971,6 +32638,123 @@
           "endereco"
         ],
         "title": "TomadorIn"
+      },
+      "TotalNFComIn": {
+        "properties": {
+          "vProd_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vprod Cents"
+          },
+          "ICMSTot": {
+            "$ref": "#/components/schemas/IcmsTotIn"
+          },
+          "vCOFINS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcofins Cents"
+          },
+          "vPIS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vpis Cents"
+          },
+          "vFUNTTEL_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfunttel Cents"
+          },
+          "vFUST_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfust Cents"
+          },
+          "vDesc_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vdesc Cents"
+          },
+          "vOutro_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voutro Cents"
+          },
+          "vNF_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vnf Cents"
+          },
+          "IBSCBSTot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IbsCbsTotIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vTotDFe_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vtotdfe Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vProd_cents",
+          "ICMSTot",
+          "vCOFINS_cents",
+          "vPIS_cents",
+          "vNF_cents"
+        ],
+        "title": "TotalNFComIn",
+        "description": "Totais **informados**; o motor soma os itens e confere cada um (nunca corrige)."
       },
       "TotalV2In": {
         "properties": {
@@ -32722,6 +34506,23 @@
         ],
         "title": "CatalogoOut"
       },
+      "app__api__v1__nfcom__CancelamentoIn": {
+        "properties": {
+          "justificativa": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 15,
+            "title": "Justificativa",
+            "description": "xJust"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "justificativa"
+        ],
+        "title": "CancelamentoIn"
+      },
       "app__api__v1__nfe_documentos__DocumentoOut": {
         "properties": {
           "chave": {
@@ -33139,6 +34940,452 @@
         ],
         "title": "SimulacaoOut"
       },
+      "app__contrato_v2__grupos__CbsIn": {
+        "properties": {
+          "pCBS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pcbs Ppm"
+          },
+          "gDif": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DifIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gDevTrib": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevTribIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gRed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gALCZFMCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlcZfmCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vCBS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcbs Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pCBS_ppm",
+          "vCBS_cents"
+        ],
+        "title": "CbsIn"
+      },
+      "app__contrato_v2__grupos__CofinsIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^\\d{2}$",
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbc Cents"
+          },
+          "pCOFINS_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pcofins Ppm"
+          },
+          "qBCProd_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qbcprod Dec"
+          },
+          "vAliqProd_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valiqprod Dec"
+          },
+          "vCOFINS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vcofins Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST"
+        ],
+        "title": "CofinsIn"
+      },
+      "app__contrato_v2__grupos__IbsCbsIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^\\d{3}$",
+            "title": "Cst"
+          },
+          "cClassTrib": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "title": "Cclasstrib"
+          },
+          "indDoacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inddoacao"
+          },
+          "gIBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GIbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gIBSCBSMono": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gibscbsmono",
+            "description": "árvore com as tags do leiaute + sufixo de unidade"
+          },
+          "gTransfCred": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValoresIbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gAjusteCompet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AjusteCompetIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gTribSN": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TribSnIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gEstornoCred": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstornoCredIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gCredPresOper": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredPresOperIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gCredPresIBSZFM": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gcredpresibszfm",
+            "description": "árvore com as tags do leiaute + sufixo de unidade"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "cClassTrib"
+        ],
+        "title": "IbsCbsIn",
+        "description": "Grupo `IBSCBS` (tipo `TTribNFe`, NT 2025.002). `CST` e `cClassTrib` são do chamador."
+      },
+      "app__contrato_v2__grupos__IbsMunIn": {
+        "properties": {
+          "pIBSMun_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pibsmun Ppm"
+          },
+          "gDif": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DifIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gDevTrib": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevTribIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gRed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vIBSMun_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibsmun Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pIBSMun_ppm",
+          "vIBSMun_cents"
+        ],
+        "title": "IbsMunIn"
+      },
+      "app__contrato_v2__grupos__IbsUfIn": {
+        "properties": {
+          "pIBSUF_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pibsuf Ppm"
+          },
+          "gDif": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DifIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gDevTrib": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevTribIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gRed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vIBSUF_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibsuf Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pIBSUF_ppm",
+          "vIBSUF_cents"
+        ],
+        "title": "IbsUfIn"
+      },
+      "app__contrato_v2__grupos__PisIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^\\d{2}$",
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbc Cents"
+          },
+          "pPIS_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ppis Ppm"
+          },
+          "qBCProd_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qbcprod Dec"
+          },
+          "vAliqProd_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valiqprod Dec"
+          },
+          "vPIS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vpis Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST"
+        ],
+        "title": "PisIn",
+        "description": "PIS: `PISAliq`, `PISQtde`, `PISNT` ou `PISOutr` conforme o `CST` (enumerações do XSD)."
+      },
       "app__contrato_v2__grupos__VeiculoIn": {
         "properties": {
           "placa": {
@@ -33210,6 +35457,309 @@
         ],
         "title": "CalculoIn",
         "description": "Rastreio do cálculo feito pelo cliente (ONB-015): guardado e devolvido, nunca interpretado."
+      },
+      "app__cteos__schemas__EnderecoIn": {
+        "properties": {
+          "logradouro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Logradouro"
+          },
+          "numero": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "complemento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complemento"
+          },
+          "bairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Bairro"
+          },
+          "municipio_ibge": {
+            "type": "string",
+            "pattern": "^\\d{7}$",
+            "title": "Municipio Ibge"
+          },
+          "municipio": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Municipio"
+          },
+          "uf": {
+            "type": "string",
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO"
+            ],
+            "title": "Uf"
+          },
+          "cep": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cep"
+          }
+        },
+        "type": "object",
+        "required": [
+          "logradouro",
+          "numero",
+          "bairro",
+          "municipio_ibge",
+          "municipio",
+          "uf"
+        ],
+        "title": "EnderecoIn"
+      },
+      "app__cteos__schemas__Icms00In": {
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "const": "ICMS00",
+            "title": "Grupo"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo",
+          "base",
+          "aliquota",
+          "valor"
+        ],
+        "title": "Icms00In"
+      },
+      "app__cteos__schemas__Icms20In": {
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "const": "ICMS20",
+            "title": "Grupo"
+          },
+          "reducao_base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Reducao Base"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo",
+          "reducao_base",
+          "base",
+          "aliquota",
+          "valor"
+        ],
+        "title": "Icms20In"
+      },
+      "app__cteos__schemas__Icms90In": {
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "const": "ICMS90",
+            "title": "Grupo"
+          },
+          "reducao_base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reducao Base"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "credito": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credito"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo",
+          "base",
+          "aliquota",
+          "valor"
+        ],
+        "title": "Icms90In"
       },
       "app__cteos__schemas__VeiculoIn": {
         "properties": {
@@ -33350,6 +35900,568 @@
           "uf"
         ],
         "title": "EmitenteIn"
+      },
+      "app__nfcom__pedido__CbsIn": {
+        "properties": {
+          "pCBS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pcbs Ppm"
+          },
+          "vCBS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcbs Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pCBS_ppm",
+          "vCBS_cents"
+        ],
+        "title": "CbsIn"
+      },
+      "app__nfcom__pedido__CofinsIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "06",
+              "07",
+              "08",
+              "09",
+              "49"
+            ],
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pCOFINS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pcofins Ppm"
+          },
+          "vCOFINS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcofins Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "vBC_cents",
+          "pCOFINS_ppm",
+          "vCOFINS_cents"
+        ],
+        "title": "CofinsIn"
+      },
+      "app__nfcom__pedido__EnderecoIn": {
+        "properties": {
+          "xLgr": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xlgr"
+          },
+          "nro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nro"
+          },
+          "xCpl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xcpl"
+          },
+          "xBairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xbairro"
+          },
+          "cMun": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmun"
+          },
+          "xMun": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmun"
+          },
+          "CEP": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$",
+            "title": "Cep"
+          },
+          "UF": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Uf"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7,12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xLgr",
+          "nro",
+          "xBairro",
+          "cMun",
+          "CEP",
+          "UF"
+        ],
+        "title": "EnderecoIn",
+        "description": "`TEndeEmi`/`TEndeDest`. `xMun` ausente sai da tabela do IBGE pelo `cMun` (ONB-T24)."
+      },
+      "app__nfcom__pedido__IbsCbsIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^[0-9]{3}$",
+            "title": "Cst"
+          },
+          "cClassTrib": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Cclasstrib"
+          },
+          "indDoacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "1"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inddoacao"
+          },
+          "gIBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrupoIbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "cClassTrib"
+        ],
+        "title": "IbsCbsIn",
+        "description": "Grupo `IBSCBS` do item (NT NFCom 2025.001 RTC v1.14a). CST e cClassTrib vêm do cliente (ONB-010)."
+      },
+      "app__nfcom__pedido__IbsMunIn": {
+        "properties": {
+          "pIBSMun_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pibsmun Ppm"
+          },
+          "vIBSMun_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibsmun Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pIBSMun_ppm",
+          "vIBSMun_cents"
+        ],
+        "title": "IbsMunIn"
+      },
+      "app__nfcom__pedido__IbsUfIn": {
+        "properties": {
+          "pIBSUF_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pibsuf Ppm"
+          },
+          "vIBSUF_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibsuf Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pIBSUF_ppm",
+          "vIBSUF_cents"
+        ],
+        "title": "IbsUfIn"
+      },
+      "app__nfcom__pedido__Icms00In": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "const": "00",
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pICMS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Picms Ppm"
+          },
+          "vICMS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicms Cents"
+          },
+          "pFCP_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfcp Ppm"
+          },
+          "vFCP_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfcp Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "vBC_cents",
+          "pICMS_ppm",
+          "vICMS_cents"
+        ],
+        "title": "Icms00In"
+      },
+      "app__nfcom__pedido__Icms20In": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "const": "20",
+            "title": "Cst"
+          },
+          "pRedBC_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Predbc Ppm"
+          },
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pICMS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Picms Ppm"
+          },
+          "vICMS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicms Cents"
+          },
+          "vICMSDeson_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsdeson Cents"
+          },
+          "cBenef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([!-ÿ]{8}|[!-ÿ]{10})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cbenef"
+          },
+          "pFCP_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfcp Ppm"
+          },
+          "vFCP_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfcp Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "pRedBC_ppm",
+          "vBC_cents",
+          "pICMS_ppm",
+          "vICMS_cents"
+        ],
+        "title": "Icms20In"
+      },
+      "app__nfcom__pedido__Icms90In": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "const": "90",
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbc Cents"
+          },
+          "pICMS_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picms Ppm"
+          },
+          "vICMS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicms Cents"
+          },
+          "vICMSDeson_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsdeson Cents"
+          },
+          "cBenef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([!-ÿ]{8}|[!-ÿ]{10})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cbenef"
+          },
+          "pFCP_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfcp Ppm"
+          },
+          "vFCP_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfcp Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST"
+        ],
+        "title": "Icms90In"
+      },
+      "app__nfcom__pedido__PisIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "06",
+              "07",
+              "08",
+              "09",
+              "49"
+            ],
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pPIS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Ppis Ppm"
+          },
+          "vPIS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vpis Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "vBC_cents",
+          "pPIS_ppm",
+          "vPIS_cents"
+        ],
+        "title": "PisIn"
       },
       "app__nfe__pedido__EmitenteIn": {
         "properties": {
