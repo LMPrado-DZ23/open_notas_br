@@ -324,6 +324,92 @@ def cte_dacte(
 
 
 # ----------------------------------------------------------------------
+# CT-e OS (DACTE OS)
+# ----------------------------------------------------------------------
+PROTOCOLO_CTE_OS = "152260000000001"
+
+
+def cteos_dacte_os(*, tp_amb: str = "1", com_protocolo: bool = True) -> bytes:
+    """`cteOSProc` montado pelo **gerador de produção** (`app.cteos.gerador.gerar`), sem assinatura.
+
+    O gerador dá o documento do caso de teste do CT-e OS (fretamento GO -> DF) com percurso, veículo,
+    telefones e observação; aqui entra só o que o gerador ainda não monta e o Anexo II, item 4, imprime:
+    `ObsCont`/`ObsFisco` (uso livre), `seg` (seguro da viagem) e `veic/prop` (proprietário), cada um na posição
+    do XSD. Sem protocolo, devolve o `CTeOS` sozinho.
+    """
+    from dataclasses import replace
+    from datetime import timedelta
+
+    from app.cteos.gerador import Fretamento, ModalRodoviarioOS, Veiculo, gerar
+    from lxml import etree
+
+    from tests.cteos_comum import CHAVE, EMISSAO, NS, dados
+
+    base = dados()
+    documento = gerar(
+        dados(
+            ambiente=tp_amb,
+            percurso=("GO",),
+            observacoes="Fretamento eventual com parada em Anapolis",
+            emitente=replace(base.emitente, fone="6233334444"),
+            tomador=replace(base.tomador, fone="6155556666"),
+            modal=ModalRodoviarioOS(
+                taf="123456789012",
+                veiculo=Veiculo(placa="ABC1D23", renavam="12345678901", uf="GO"),
+                fretamento=Fretamento(tipo="1", dh_viagem=EMISSAO + timedelta(hours=20)),
+            ),
+        )
+    )
+
+    def sub(pai, nome: str, texto: str | None = None):
+        novo = etree.SubElement(pai, f"{{{NS}}}{nome}")
+        novo.text = texto
+        return novo
+
+    inf = documento.find(f"{{{NS}}}infCte")
+    compl = inf.find(f"{{{NS}}}compl")
+    for grupo, campo, texto in (
+        ("ObsCont", "xCampo", "PEDIDO"),
+        ("ObsFisco", "xCampo", "REGIME"),
+    ):
+        obs = sub(compl, grupo)
+        obs.set(campo, texto)
+        sub(obs, "xTexto", f"{grupo} exemplo")
+    norm = inf.find(f"{{{NS}}}infCTeNorm")
+    seguro = etree.Element(f"{{{NS}}}seg")
+    for nome, texto in (("respSeg", "4"), ("xSeg", "Seguradora Exemplo"), ("nApol", "998877")):
+        sub(seguro, nome, texto)
+    norm.insert(list(norm).index(norm.find(f"{{{NS}}}infModal")), seguro)
+    veic = norm.find(f"{{{NS}}}infModal/{{{NS}}}rodoOS/{{{NS}}}veic")
+    prop = etree.Element(f"{{{NS}}}prop")
+    for nome, texto in (
+        ("CNPJ", "11444777000161"),
+        ("TAF", "210987654321"),
+        ("xNome", "Locadora Exemplo"),
+        ("IE", "ISENTO"),
+        ("UF", "GO"),
+        ("tpProp", "0"),
+    ):
+        sub(prop, nome, texto)
+    veic.insert(list(veic).index(veic.find(f"{{{NS}}}UF")), prop)
+
+    if not com_protocolo:
+        return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(documento)
+    proc = etree.Element(f"{{{NS}}}cteOSProc", nsmap={None: NS}, versao="4.00")
+    proc.append(documento)
+    proc.append(
+        etree.fromstring(
+            f'<protCTe xmlns="{NS}" versao="4.00"><infProt><tpAmb>{tp_amb}</tpAmb>'
+            f"<verAplic>SVRS-TESTE</verAplic><chCTe>{CHAVE}</chCTe>"
+            "<dhRecbto>2026-11-26T12:00:05-03:00</dhRecbto>"
+            f"<nProt>{PROTOCOLO_CTE_OS}</nProt><digVal>YWJjZGVmZ2hpamtsbW5vcHFyc3Q=</digVal>"
+            "<cStat>100</cStat><xMotivo>Autorizado o uso do CT-e</xMotivo></infProt></protCTe>"
+        )
+    )
+    return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(proc)
+
+
+# ----------------------------------------------------------------------
 # MDF-e (DAMDFE)
 # ----------------------------------------------------------------------
 def mdfe_damdfe(

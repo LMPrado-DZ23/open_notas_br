@@ -50,10 +50,15 @@ async def listar_representacoes() -> list[dict[str, str]]:
     },
 )
 async def gerar_representacao(
-    arquivo: Annotated[UploadFile, File(description="XML autorizado (nfeProc ou NFe)")],
+    arquivo: Annotated[
+        UploadFile, File(description="XML autorizado (nfeProc ou NFe; cteOSProc para o dacte_os)")
+    ],
     formato: str = Query(
         default="danfe",
-        description="danfe, danfe_simplificado, etiquetas (NF-e) ou danfse (NFS-e)",
+        description=(
+            "danfe, danfe_simplificado, etiquetas (NF-e), danfse (NFS-e) ou outro formato de "
+            "GET /v1/representacoes (dacte, dacte_os, damdfe, cupom)"
+        ),
     ),
     volumes: int | None = Query(
         default=None,

@@ -632,6 +632,45 @@ class Cliente:
         """`POST /v1/transportes/cte-os/emitir` — transmite o CT-e OS (`CTeOSTransmissaoIn`)."""
         return self._json(self._pedir("POST", "/v1/transportes/cte-os/emitir", corpo=pedido))
 
+    def obter_cteos(self, chave: str) -> dict[str, Any]:
+        """`GET /v1/transportes/cte-os/{chave}` — situação do CT-e OS gravado, com os eventos."""
+        return self._json(self._pedir("GET", f"/v1/transportes/cte-os/{chave}"))
+
+    def xml_cteos(self, chave: str) -> bytes:
+        """`GET /v1/transportes/cte-os/{chave}/xml` — `cteOSProc` guardado (ou o assinado, sem autorização)."""
+        resposta = self._pedir("GET", f"/v1/transportes/cte-os/{chave}/xml")
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
+
+    def cancelar_cteos(
+        self, chave: str, justificativa: str, ambiente: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-os/{chave}/cancelar` — evento 110111 do CT-e OS.
+
+        `ambiente`, se vier, só confirma o do CT-e OS gravado (divergente é 422).
+        """
+        corpo: dict[str, Any] = {"justificativa": justificativa}
+        if ambiente is not None:
+            corpo["ambiente"] = ambiente
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte-os/{chave}/cancelar", corpo=corpo)
+        )
+
+    def carta_correcao_cteos(
+        self, chave: str, correcoes: list[dict[str, Any]], ambiente: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-os/{chave}/carta-correcao` — evento 110110 do CT-e OS.
+
+        Cada correção é `{"grupo", "campo", "valor", "item"?}` (`CorrecaoIn`).
+        """
+        corpo: dict[str, Any] = {"correcoes": correcoes}
+        if ambiente is not None:
+            corpo["ambiente"] = ambiente
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte-os/{chave}/carta-correcao", corpo=corpo)
+        )
+
     def cancelar_cte(
         self, chave: str, justificativa: str, ambiente: str = "homologacao"
     ) -> dict[str, Any]:

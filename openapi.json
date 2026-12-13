@@ -7820,11 +7820,11 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "danfe, danfe_simplificado, etiquetas (NF-e) ou danfse (NFS-e)",
+              "description": "danfe, danfe_simplificado, etiquetas (NF-e), danfse (NFS-e) ou outro formato de GET /v1/representacoes (dacte, dacte_os, damdfe, cupom)",
               "default": "danfe",
               "title": "Formato"
             },
-            "description": "danfe, danfe_simplificado, etiquetas (NF-e) ou danfse (NFS-e)"
+            "description": "danfe, danfe_simplificado, etiquetas (NF-e), danfse (NFS-e) ou outro formato de GET /v1/representacoes (dacte, dacte_os, damdfe, cupom)"
           },
           {
             "name": "volumes",
@@ -8656,6 +8656,280 @@
         }
       }
     },
+    "/v1/transportes/cte-os/{chave}/cancelar": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Cancela um CT-e OS autorizado (evento 110111)",
+        "operationId": "cancelar_cteos_v1_transportes_cte_os__chave__cancelar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{44}$",
+              "description": "chave de acesso do CT-e OS (44 dígitos)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso do CT-e OS (44 dígitos)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v1__transportes_eventos__CancelamentoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoCTeOSOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transportes/cte-os/{chave}/carta-correcao": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Registra carta de correção de um CT-e OS autorizado (evento 110110)",
+        "operationId": "carta_correcao_cteos_v1_transportes_cte_os__chave__carta_correcao_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{44}$",
+              "description": "chave de acesso do CT-e OS (44 dígitos)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso do CT-e OS (44 dígitos)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v1__transportes_eventos__CartaCorrecaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoCTeOSOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transportes/cte-os/{chave}": {
+      "get": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Situação do CT-e OS gravado neste tenant, com os eventos",
+        "operationId": "obter_cteos_v1_transportes_cte_os__chave__get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{44}$",
+              "description": "chave de acesso do CT-e OS (44 dígitos)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso do CT-e OS (44 dígitos)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CTeOSGravadoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transportes/cte-os/{chave}/xml": {
+      "get": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)",
+        "operationId": "xml_cteos_v1_transportes_cte_os__chave__xml_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{44}$",
+              "description": "chave de acesso do CT-e OS (44 dígitos)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso do CT-e OS (44 dígitos)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "cteOSProc (CT-e OS assinado + protCTe) quando autorizado; senão, o CT-e OS assinado",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "404": {
+            "description": "chave sem CT-e OS neste tenant (`DOCUMENTO_NAO_ENCONTRADO`)"
+          },
+          "409": {
+            "description": "CT-e OS gravado sem XML nenhum (`DOCUMENTO_SEM_XML_AUTORIZADO`)"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/transportes/status": {
       "get": {
         "tags": [
@@ -8766,7 +9040,7 @@
         "tags": [
           "transporte"
         ],
-        "summary": "Consulta por chave de CT-e ou MDF-e e reconcilia o documento",
+        "summary": "Consulta por chave de CT-e, CT-e OS ou MDF-e e reconcilia o documento",
         "operationId": "consultar_por_chave_v1_transportes_consulta_get",
         "parameters": [
           {
@@ -8776,6 +9050,7 @@
             "schema": {
               "enum": [
                 "cte",
+                "cteos",
                 "mdfe"
               ],
               "type": "string",
@@ -12119,7 +12394,7 @@
             "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "Arquivo",
-            "description": "XML autorizado (nfeProc ou NFe)"
+            "description": "XML autorizado (nfeProc ou NFe; cteOSProc para o dacte_os)"
           }
         },
         "type": "object",
@@ -12237,6 +12512,118 @@
           "chaves_documentos"
         ],
         "title": "CTeIn"
+      },
+      "CTeOSGravadoOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "serie": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serie"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "situacao": {
+            "type": "string",
+            "enum": [
+              "gerado",
+              "sem_confirmacao",
+              "autorizado",
+              "nao_autorizado",
+              "cancelado"
+            ],
+            "title": "Situacao",
+            "description": "gerado (assinado, não transmitido), sem_confirmacao (enviado sem resposta), autorizado, nao_autorizado (rejeitado ou sem autorização na consulta) ou cancelado"
+          },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "autorizado": {
+            "type": "boolean",
+            "title": "Autorizado",
+            "description": "true só com protocolo e cteOSProc gravados"
+          },
+          "cancelado_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelado Em"
+          },
+          "eventos": {
+            "items": {
+              "$ref": "#/components/schemas/EventoGravadoOut"
+            },
+            "type": "array",
+            "title": "Eventos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "ambiente",
+          "situacao",
+          "autorizado",
+          "eventos"
+        ],
+        "title": "CTeOSGravadoOut"
       },
       "CTeOSIn": {
         "properties": {
@@ -16859,6 +17246,143 @@
           "vCBSEstCred_cents"
         ],
         "title": "EstornoCredIn"
+      },
+      "EventoCTeOSOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "aceito": {
+            "type": "boolean",
+            "title": "Aceito",
+            "description": "true para 135, 134 e 136 (registrado) e para 631 (duplicidade) quando ele responde ao pedido: cancelamento, que é único, ou repetição de tentativa pendente de mesmo conteúdo"
+          },
+          "duplicado": {
+            "type": "boolean",
+            "title": "Duplicado",
+            "description": "true quando o evento já existia: 631 do autorizador ou evento igual já aceito aqui",
+            "default": false
+          },
+          "comprovado": {
+            "type": "boolean",
+            "title": "Comprovado",
+            "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "tipo_evento",
+          "sequencia",
+          "cstat",
+          "aceito"
+        ],
+        "title": "EventoCTeOSOut"
+      },
+      "EventoGravadoOut": {
+        "properties": {
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "situacao": {
+            "type": "string",
+            "enum": [
+              "registrado",
+              "duplicado",
+              "recusado",
+              "pendente"
+            ],
+            "title": "Situacao",
+            "description": "registrado (135/134/136), duplicado (631), recusado (outro cStat) ou pendente (enviado sem desfecho conhecido)"
+          },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "comprovado": {
+            "type": "boolean",
+            "title": "Comprovado",
+            "description": "há procEventoCTe gravado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tipo_evento",
+          "sequencia",
+          "situacao",
+          "comprovado"
+        ],
+        "title": "EventoGravadoOut"
       },
       "EventoIn": {
         "properties": {
@@ -27701,6 +28225,7 @@
             "type": "string",
             "enum": [
               "cte",
+              "cteos",
               "mdfe"
             ],
             "title": "Documento"

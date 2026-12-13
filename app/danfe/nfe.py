@@ -389,6 +389,17 @@ class Dacte:
         return gerar_dacte(extrair_dacte(xml))
 
 
+class DacteOS:
+    """Representação `cteos/dacte_os` — DACTE OS (CT-e OS, modelo 67) em A4 paisagem."""
+
+    tipo = TipoRepresentacao(documento="cteos", formato="dacte_os")
+
+    def gerar(self, xml: bytes) -> bytes:
+        from app.danfe.cteos import extrair_dacte_os, gerar_dacte_os
+
+        return gerar_dacte_os(extrair_dacte_os(xml))
+
+
 class Damdfe:
     """Representação `mdfe/damdfe` — DAMDFE em A4 paisagem."""
 
@@ -421,6 +432,7 @@ def registrar_todas() -> None:
     registrar(EtiquetasVolume())
     registrar(CupomNfce())
     registrar(Dacte())
+    registrar(DacteOS())
     registrar(Damdfe())
     registrar(Danfse())
 

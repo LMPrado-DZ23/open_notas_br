@@ -13,12 +13,20 @@ o autorizador recusar. Por isso ele é uma constante com o texto do XSD e um tes
 
 O que este módulo não faz: decidir se o evento é permitido (prazo de cancelamento, por exemplo). Essa regra é do
 autorizador e vem na resposta com `cStat` e motivo — inventar prazo aqui seria regra fiscal sem fonte.
+
+**Dois XSD por evento.** No `eventoCTe_v4.00.xsd` o conteúdo de `detEvento` é `xs:any` com
+`processContents="skip"`: o schema genérico aceita qualquer coisa ali. A parte específica é validada à parte no
+schema do evento (`evCancCTe_v4.00.xsd`, `evCCeCTe_v4.00.xsd`), como o MOC 4.00 manda (§5, validação do schema
+do evento específico) — sem isso um `nroItemAlterado` fora do padrão só apareceria na recusa da SEFAZ. O mesmo
+XML serve ao CT-e (57) e ao CT-e OS (67): o MOC §3.7.1 define 110110 e 110111 para os dois modelos.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import cache
+from pathlib import Path
 
 from lxml import etree
 
@@ -58,6 +66,23 @@ class ErroEventoCTe(ValueError):
     """Evento fora do que o leiaute aceita: motivo curto, sequência inválida, correção vazia."""
 
 
+class ErroLeiauteEventoCTe(ErroEventoCTe):
+    """O evento montado não passou num dos XSD oficiais (o genérico ou o do evento específico)."""
+
+
+DIR_SCHEMAS = raiz_schemas() / "cte-4.00"
+SCHEMA_EVENTO = DIR_SCHEMAS / "eventoCTe_v4.00.xsd"
+#: Schema da parte específica de cada evento, pelo nome do elemento dentro de `detEvento`.
+SCHEMA_DO_DETALHE = {
+    "evCancCTe": DIR_SCHEMAS / "evCancCTe_v4.00.xsd",
+    "evCCeCTe": DIR_SCHEMAS / "evCCeCTe_v4.00.xsd",
+}
+#: `detalhes[].regra` da recusa de leiaute (`REGRA_LEIAUTE`) nas rotas.
+REGRA_XSD = (
+    "XSD oficial do evento do CT-e 4.00 (eventoCTe_v4.00.xsd e o schema do evento específico)"
+)
+
+
 @dataclass(frozen=True, slots=True)
 class Correcao:
     """Uma linha da carta de correção: grupo, campo, valor novo e, opcionalmente, o item."""
@@ -74,13 +99,43 @@ def _assinar(xml: bytes, certificado) -> bytes:
     return assinar_nfe(xml, certificado)
 
 
+def _parser() -> etree.XMLParser:
+    return etree.XMLParser(resolve_entities=False, no_network=True)
+
+
+@cache
+def _schema(caminho: Path) -> etree.XMLSchema:
+    """Compila o XSD uma vez por processo. Trocar schema em runtime é deploy, não requisição."""
+    return etree.XMLSchema(etree.parse(str(caminho), _parser()))
+
+
+def _validar_no(schema: etree.XMLSchema, raiz: etree._Element) -> None:
+    if not schema.validate(raiz):
+        raise ErroLeiauteEventoCTe(f"evento recusado pelo schema: {schema.error_log.last_error}")
+
+
 def _validar(xml: bytes) -> None:
-    """Valida no XSD do evento. Sem isso, um `descEvento` errado só apareceria na recusa da SEFAZ."""
-    alvo = raiz_schemas() / "cte-4.00" / "eventoCTe_v4.00.xsd"
-    parser = etree.XMLParser(resolve_entities=False, no_network=True)
-    schema = etree.XMLSchema(etree.parse(str(alvo), parser))
-    if not schema.validate(etree.fromstring(xml, parser)):
-        raise ErroEventoCTe(f"evento recusado pelo schema: {schema.error_log.last_error}")
+    """Valida no XSD genérico e a parte específica no XSD do evento (o genérico pula `detEvento`)."""
+    raiz = etree.fromstring(xml, _parser())
+    _validar_no(_schema(SCHEMA_EVENTO), raiz)
+    # Depois do XSD genérico, `infEvento/detEvento` existe e tem exatamente um filho (o `xs:any`).
+    especifico = next(raiz.iterfind(f"{{{NS_CTE}}}infEvento/{{{NS_CTE}}}detEvento/*"))
+    # O schema do evento declara a parte específica como elemento raiz: valida isolada, como documento próprio.
+    isolado = etree.fromstring(etree.tostring(especifico), _parser())
+    _validar_no(_schema(SCHEMA_DO_DETALHE[etree.QName(especifico).localname]), isolado)
+
+
+def detalhe_canonico(xml: bytes | str) -> bytes:
+    """O `detEvento` em forma canônica: a identidade do pedido entre duas tentativas.
+
+    `dhEvento` e a assinatura mudam a cada tentativa; o que diz se dois eventos pedem a mesma coisa é a parte
+    específica (protocolo e justificativa, ou as correções).
+    """
+    bruto = xml.encode("utf-8") if isinstance(xml, str) else xml
+    detalhe = etree.fromstring(bruto, _parser()).find(
+        f"{{{NS_CTE}}}infEvento/{{{NS_CTE}}}detEvento"
+    )
+    return etree.tostring(detalhe, method="c14n")
 
 
 def _agora() -> str:
@@ -226,13 +281,18 @@ async def enviar_evento(sefaz: ClienteSefaz, *, url: str, evento_assinado: bytes
 __all__ = [
     "DESC_CANCELAMENTO",
     "DESC_CCE",
+    "REGRA_XSD",
+    "SCHEMA_DO_DETALHE",
+    "SCHEMA_EVENTO",
     "SERVICO",
     "TIPO_CANCELAMENTO",
     "TIPO_CARTA_CORRECAO",
     "X_COND_USO",
     "Correcao",
     "ErroEventoCTe",
+    "ErroLeiauteEventoCTe",
     "assinar",
+    "detalhe_canonico",
     "enviar_evento",
     "montar_cancelamento",
     "montar_carta_correcao",

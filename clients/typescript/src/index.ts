@@ -671,8 +671,45 @@ export interface EventoTransporte {
   protocolo?: string | null;
   aceito: boolean;
   duplicado?: boolean;
-  /** Só MDF-e: há protocolo e `procEventoMDFe` gravados. Aceite por 631 vem com `false`. */
+  /**
+   * MDF-e e CT-e OS: há protocolo e `procEventoMDFe`/`procEventoCTe` gravados. Aceite por 631 vem com
+   * `false`.
+   */
   comprovado?: boolean;
+}
+
+/** `CorrecaoIn` — uma linha da carta de correção de transporte. */
+export interface CorrecaoTransporte {
+  grupo: string;
+  campo: string;
+  valor: string;
+  item?: number | null;
+}
+
+/** `EventoGravadoOut` — evento de CT-e OS gravado, com o desfecho. */
+export interface EventoGravado {
+  tipo_evento: string;
+  sequencia: number;
+  situacao: "registrado" | "duplicado" | "recusado" | "pendente";
+  cstat?: string | null;
+  motivo?: string | null;
+  protocolo?: string | null;
+  comprovado: boolean;
+}
+
+/** `CTeOSGravadoOut` — CT-e OS gravado neste tenant. */
+export interface CteOsGravado {
+  chave: string;
+  numero?: string | null;
+  serie?: string | null;
+  ambiente: string;
+  situacao: "gerado" | "sem_confirmacao" | "autorizado" | "nao_autorizado" | "cancelado";
+  cstat?: string | null;
+  motivo?: string | null;
+  protocolo?: string | null;
+  autorizado: boolean;
+  cancelado_em?: string | null;
+  eventos: EventoGravado[];
 }
 
 export interface Opcoes {
@@ -1184,6 +1221,64 @@ export class ClienteNotas {
     return resposta.text();
   }
 
+  /** `GET /v1/transportes/cte-os/{chave}` — situação do CT-e OS gravado neste tenant, com os eventos. */
+  obterCteOs(chave: string): Promise<CteOsGravado> {
+    return this.pedir<CteOsGravado>(`/v1/transportes/cte-os/${encodeURIComponent(chave)}`);
+  }
+
+  /**
+   * `GET /v1/transportes/cte-os/{chave}/xml` — XML guardado do CT-e OS: o `cteOSProc` quando autorizado,
+   * o CT-e OS assinado quando não.
+   */
+  async xmlCteOs(chave: string): Promise<string> {
+    const resposta = await this.http(
+      `${this.baseUrl}/v1/transportes/cte-os/${encodeURIComponent(chave)}/xml`,
+      { headers: this.cabecalhos() },
+    );
+    if (!resposta.ok) {
+      const problema = (await resposta.json().catch(() => ({
+        status: resposta.status,
+        title: resposta.statusText,
+        detail: resposta.statusText,
+        type: "about:blank",
+      }))) as Problema;
+      throw new ErroApi(problema);
+    }
+    return resposta.text();
+  }
+
+  /** `POST /v1/transportes/cte-os/{chave}/cancelar` — evento 110111 (cancelamento do CT-e OS). */
+  cancelarCteOs(
+    chave: string,
+    justificativa: string,
+    ambiente?: "homologacao" | "producao",
+  ): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte-os/${encodeURIComponent(chave)}/cancelar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ justificativa, ambiente }),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte-os/{chave}/carta-correcao` — evento 110110 (carta de correção do CT-e OS). */
+  cartaCorrecaoCteOs(
+    chave: string,
+    correcoes: CorrecaoTransporte[],
+    ambiente?: "homologacao" | "producao",
+  ): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte-os/${encodeURIComponent(chave)}/carta-correcao`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ correcoes, ambiente }),
+      },
+    );
+  }
+
   /** `POST /v1/transportes/cte/{chave}/cancelar` — evento de cancelamento do CT-e. */
   cancelarCte(
     chave: string,
@@ -1632,7 +1727,7 @@ export class ClienteNotas {
    * `GET /v1/transportes/consulta` — consulta por chave de CT-e/MDF-e e reconcilia o documento.
    */
   consultarTransporte(
-    documento: "cte" | "mdfe",
+    documento: "cte" | "cteos" | "mdfe",
     chave: string,
     uf: string,
     ambiente = "2",

@@ -1365,13 +1365,61 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "tests/test_cteos_autorizacao.py",
         "retCTeOS sintético autorizado e rejeitado; cteOSProc validado em procCTeOS_v4.00.xsd; sem SEFAZ real",
     ),
+    "consulta por chave/situação": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_cteos_consulta.py",
+        "GET /v1/transportes/consulta?documento=cteos: consSitCTe 4.00 validado no XSD em produção e no "
+        "teste, para o endpoint de modelo 67 da tabela; retConsSitCTe sintético validado no XSD; CT-e OS "
+        "SEM_CONF reconciliado vira autorizado com cteOSProc validado em procCTeOS_v4.00.xsd; sem "
+        "degradar autorizado, recusa protocolo de outra chave; 404 para outro tenant e para o CT-e 57 de "
+        "mesma chave; transporte falso, sem SEFAZ real",
+    ),
+    "cancelamento": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_cteos_eventos.py",
+        "POST /v1/transportes/cte-os/{chave}/cancelar: evento 110111 (MOC 4.00 §3.7.1, modelos 57 e 67) "
+        "validado em eventoCTe e evCancCTe 4.00, nSeqEvento 1 (§6.2.1 O01), 135/134/136 gravam o "
+        "procEventoCTe validado no XSD, 631 aceita sem prova (§5 N16); repetido não retransmite; vedado com "
+        "CC-e registrada (O14) sem chamar o autorizador; queda é 504 retentável com tentativa pendente; "
+        "outro tenant 404; retEventoCTe sintético validado no XSD; sem SEFAZ real",
+    ),
+    "carta de correção": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_cteos_eventos.py",
+        "POST /v1/transportes/cte-os/{chave}/carta-correcao: evento 110110 validado em eventoCTe e "
+        "evCCeCTe 4.00 (xCondUso do XSD), nSeqEvento de 1 a 20 (§6.4.1 O01) sem consumir sequência na "
+        "rejeição; igual à última registrada não retransmite; pendente repetida sai na mesma sequência; 631 "
+        "sem pendente nossa é 409 EVENTO_SEQUENCIA_EM_USO; fora do XSD é 422 REGRA_LEIAUTE sem gravar nem "
+        "transmitir; CT-e OS cancelado recusado sem chamar o autorizador (218); sem SEFAZ real",
+    ),
+    "representação (PDF)": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        "tests/test_golden_representacoes.py",
+        "DACTE OS (formato dacte_os de POST /v1/representacoes): golden conferido contra o Anexo II do MOC "
+        "4.00, item 4 (correlação XML do CT-e OS x DACTE OS: emitente, modal, tipo do CT-e e do serviço, "
+        "CFOP, início/percurso/término, tomador, serviço e quantidade, componentes, ICMS, observações, "
+        "seguro, modal rodoviário com TAF, veículo e proprietário, uso livre), chave em 11 blocos, "
+        "protocolo com data, folhas numeradas, QR Code do qrCodCTe e marca de homologação; ponta a ponta a "
+        "partir do cteOSProc guardado em tests/test_cteos_armazenamento.py; fora: medidas exatas dos "
+        "quadros (o anexo só tem figura)",
+    ),
     "armazenamento": (
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
-        "tests/test_cteos_rotas.py",
-        "XML assinado gravado; sem rota que leia o CT-e OS gravado por chave e tenant (não há consulta nem "
-        "evento do modelo 67), o isolamento entre tenants não é exercitável pela aplicação",
+        "tests/test_cteos_armazenamento.py",
+        "GET /v1/transportes/cte-os/{chave}/xml devolve o guardado byte a byte (relido depois de descartar "
+        "o pool): cteOSProc validado no XSD quando autorizado, o CT-e OS assinado quando não; GET "
+        "/v1/transportes/cte-os/{chave} dá a situação e os eventos; 404 para outro tenant e para o CT-e 57 "
+        "de mesma chave",
     ),
     "numeração": (
         Implementacao.IMPLEMENTED,
@@ -1382,12 +1430,46 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
     ),
 }
 
-_CELULAS_CTE_OS = tuple(
-    _c("CT-e OS (67)", capacidade, *_ESTADO_CTE_OS[capacidade])
-    if capacidade in _ESTADO_CTE_OS
-    else _c("CT-e OS (67)", capacidade, Implementacao.NOT_STARTED)
-    for capacidade in CAPACIDADES
+#: Capacidades que o leiaute 4.00 não tem para o modelo 67, com a fonte oficial; o teste citado em
+#: `evidencia` lê os bytes oficiais (SHA-256 do manifesto) e confere cada frase citada.
+_FONTE_SINCRONO_CTE_OS = (
+    "MOC CT-e 4.00, Visão Geral, p. 7 (histórico 4.00a: 'Eliminação do Serviço de Autorização Assíncrono') "
+    "e §3.3 (processamento síncrono); vale para o CT-e OS (item 1: 'CTe / CTe OS'), cuja recepção é o "
+    "CTeRecepcaoOSV4 síncrono (§4.3)"
 )
+_NAO_APLICAVEL_CTE_OS: dict[str, str] = {
+    "autorização assíncrona": _FONTE_SINCRONO_CTE_OS,
+    "consulta de recibo": _FONTE_SINCRONO_CTE_OS
+    + "; sem lote não há recibo, e o PL 4.00 (NT 2026.001 v1.01) não tem consReciCTe nem retConsReciCTe",
+    "inutilização": (
+        "MOC CT-e 4.00, Visão Geral, p. 7 (histórico 4.00a: 'Eliminação do serviço de Inutilização') e "
+        "NT CT-e 2023.001 v1.03 §2 ('O Webservice de Inutilização deixa de existir', para CTe, CTeOS e "
+        "GTVe); o PL 4.00 (NT 2026.001 v1.01) não tem inutCTe"
+    ),
+    "manifestação do destinatário": (
+        "MOC CT-e 4.00, Visão Geral, §3.7.1 (relação dos tipos de evento): para o modelo 67 só 110110, "
+        "110111, 110170, 240130, 240131, 240140, 240170, 610110 e 610111; o tomador tem a prestação em "
+        "desacordo (610110), e manifestação do destinatário não existe no CT-e OS"
+    ),
+}
+_EVIDENCIA_NAO_APLICAVEL_CTE_OS = "tests/test_cteos_nao_aplicavel.py"
+
+
+def _celula_cte_os(capacidade: str) -> Celula:
+    if capacidade in _ESTADO_CTE_OS:
+        return _c("CT-e OS (67)", capacidade, *_ESTADO_CTE_OS[capacidade])
+    if capacidade in _NAO_APLICAVEL_CTE_OS:
+        return _c(
+            "CT-e OS (67)",
+            capacidade,
+            Implementacao.NOT_APPLICABLE,
+            evidencia=_EVIDENCIA_NAO_APLICAVEL_CTE_OS,
+            fonte=_NAO_APLICAVEL_CTE_OS[capacidade],
+        )
+    return _c("CT-e OS (67)", capacidade, Implementacao.NOT_STARTED)
+
+
+_CELULAS_CTE_OS = tuple(_celula_cte_os(capacidade) for capacidade in CAPACIDADES)
 
 _REGIMES_TRIBUTARIOS = ("Simples Nacional", "MEI", "Lucro Presumido", "Lucro Real")
 _TRIBUTOS_UNIVERSAIS = (

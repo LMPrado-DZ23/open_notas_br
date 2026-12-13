@@ -77,6 +77,7 @@ from tests.golden_documentos import (
     QR_MDFE,
     URL_CONSULTA_NFCE,
     cte_dacte,
+    cteos_dacte_os,
     mdfe_damdfe,
     nfce_cupom,
     nfe_danfe,
@@ -136,10 +137,20 @@ CASOS = [
         "protMDFe/infProt/cStat",
         "EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO \u2013 SEM VALOR FISCAL",  # MOC MDF-e 3.00b Anexo II, 2.5
     ),
+    Caso(
+        "dacte_os",
+        "cteos",
+        "dacte_os",
+        cteos_dacte_os,
+        "CTeOS/infCte/ide/tpAmb",
+        "protCTe/infProt/cStat",
+        # MOC CT-e 4.00 Anexo II, 2.20: o anexo é do DACTE e do DACTE OS (o item 2.2 trata os dois).
+        f"EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO {chr(0x2013)} SEM VALOR FISCAL",
+    ),
 ]
 POR_NOME = {caso.nome: caso for caso in CASOS}
 ID_CASOS = [caso.nome for caso in CASOS]
-PAISAGEM = [POR_NOME[nome] for nome in ("danfe_a4", "dacte", "damdfe")]
+PAISAGEM = [POR_NOME[nome] for nome in ("danfe_a4", "dacte", "damdfe", "dacte_os")]
 ID_PAISAGEM = [caso.nome for caso in PAISAGEM]
 
 PROTOCOLO = {
@@ -147,6 +158,7 @@ PROTOCOLO = {
     "danfce": "135250000000001 15/01/2025 10:31:00",
     "dacte": "135250000000002 20/01/2025 09:05:00",
     "damdfe": "135250000000003 21/01/2025 08:05:00",
+    "dacte_os": "152260000000001 26/11/2026 12:00:05",
 }
 TRAVESSAO = "\u2013"
 
@@ -295,7 +307,7 @@ def test_nenhum_texto_fora_da_pagina(caso: Caso) -> None:
 def _campos() -> list[Any]:
     """(caso, trecho esperado, fonte): cada trecho é conferido contra o manual citado."""
     xml_danfe, xml_nfce = nfe_danfe(), nfce_cupom()
-    xml_cte, xml_mdfe = cte_dacte(), mdfe_damdfe()
+    xml_cte, xml_mdfe, xml_cteos = cte_dacte(), mdfe_damdfe(), cteos_dacte_os()
     lista: list[tuple[str, str, str]] = [
         # DANFE A4
         ("danfe_a4", chave_formatada(xml_danfe), "MOC 7.0 Anexo II 3.1.1: chave em 11 blocos"),
@@ -447,6 +459,62 @@ def _campos() -> list[Any]:
             "fig. 2.7.1: condutor (veicTracao/condutor: nome e CPF)",
         ),
         ("damdfe", "35250111222333000181570010000004561123456787", "documentos vinculados"),
+        # DACTE OS: MOC CT-e 4.00 Anexo II, item 4 (correlação XML do CT-e OS x DACTE OS)
+        ("dacte_os", chave_formatada(xml_cteos), "2.4 e item 4: chave (Id de infCte) em 11 blocos"),
+        ("dacte_os", PROTOCOLO["dacte_os"], "item 4: nProt + dhRecbto de infProt"),
+        ("dacte_os", "FOLHA 01/", "2.12: número de ordem e total de folhas"),
+        ("dacte_os", "NOME/RAZÃO SOCIAL TRANSPORTADORA TESTE", "item 4 emitente: xNome"),
+        ("dacte_os", "CNPJ 11.222.333/0001-81", "item 4 emitente: CNPJ"),
+        ("dacte_os", "INSCRIÇÃO ESTADUAL 123456789", "item 4 emitente: IE"),
+        ("dacte_os", "ENDEREÇO RUA A, 100", "item 4 emitente: xLgr - nro - xCpl"),
+        ("dacte_os", "BAIRRO CENTRO", "item 4 emitente: xBairro"),
+        ("dacte_os", "MUNICÍPIO/UF GOIANIA/GO", "item 4 emitente: xMun e UF"),
+        ("dacte_os", "CEP 74000000", "item 4 emitente: CEP"),
+        ("dacte_os", "TELEFONE 6233334444", "item 4 emitente: fone"),
+        ("dacte_os", "Modal 01-Rodoviário", "item 4: modal"),
+        ("dacte_os", "CT-e OS 1 Série 1 Modelo 67", "item 4: nCT, serie, mod"),
+        ("dacte_os", "26/11/2026 12:00", "item 4: dhEmi"),
+        ("dacte_os", "TIPO DO CT-e 0-Normal", "item 4: tpCTe"),
+        ("dacte_os", "TIPO DO SERVIÇO 6-Transporte de Pessoas", "item 4: tpServ"),
+        (
+            "dacte_os",
+            "CFOP - NATUREZA DA OPERAÇÃO 6357 - PRESTACAO DE SERVICO DE TRANSPORTE DE PESSOAS",
+            "item 4: CFOP - natOp",
+        ),
+        ("dacte_os", "INÍCIO DA PRESTAÇÃO GO - GOIANIA", "item 4: UFIni - xMunIni"),
+        ("dacte_os", "PERCURSO DO VEÍCULO GO", "item 4: UFPer de infPercurso"),
+        (
+            "dacte_os",
+            "TÉRMINO DA PRESTAÇÃO DF - 5300108 - BRASILIA",
+            "item 4: UFFim - cMunFim - xMunFim",
+        ),
+        ("dacte_os", "TOMADOR TOMADOR TESTE", "item 4 tomador: xNome"),
+        ("dacte_os", "ENDEREÇO RUA A, 100, CENTRO", "item 4 tomador: xLgr - nro - xCpl - xBairro"),
+        ("dacte_os", "FONE 6155556666", "item 4 tomador: fone"),
+        ("dacte_os", "DESCRIÇÃO DO SERVIÇO PRESTADO FRETAMENTO EVENTUAL", "item 4: xDescServ"),
+        ("dacte_os", "QUANTIDADE 40.0000", "item 4: qCarga"),
+        ("dacte_os", "FRETAMENTO 1.000,00", "item 4: xNome e vComp de Comp"),
+        ("dacte_os", "VALOR TOTAL DO SERVIÇO 1.000,00", "item 4: vTPrest"),
+        ("dacte_os", "VALOR A RECEBER 1.000,00", "item 4: vRec"),
+        ("dacte_os", "CLASSIFICAÇÃO TRIBUTÁRIA (CST) 00", "item 4: CST em ICMS"),
+        ("dacte_os", "BASE DE CÁLCULO 1.000,00", "item 4: vBC em ICMS"),
+        ("dacte_os", "ALÍQUOTA DO ICMS 12.00", "item 4: pICMS em ICMS"),
+        ("dacte_os", "VALOR DO ICMS 120,00", "item 4: vICMS em ICMS"),
+        (
+            "dacte_os",
+            "OBSERVAÇÕES Fretamento eventual com parada em Anapolis",
+            "item 4: xObs de compl",
+        ),
+        ("dacte_os", "RESPONSÁVEL 4-Emitente do CT-e", "item 4: respSeg de seg"),
+        ("dacte_os", "NOME DA SEGURADORA Seguradora Exemplo", "item 4: xSeg de seg"),
+        ("dacte_os", "NÚMERO DA APÓLICE 998877", "item 4: nApol de seg"),
+        ("dacte_os", "TAF 123456789012", "item 4: TAF de rodoOS"),
+        ("dacte_os", "PLACA DO VEÍCULO ABC1D23", "item 4: placa em veic"),
+        ("dacte_os", "RENAVAM DO VEÍCULO 12345678901", "item 4: RENAVAM em veic"),
+        ("dacte_os", "CPF/CNPJ DO PROPRIETÁRIO 11.444.777/0001-61", "item 4: CNPJ de prop"),
+        ("dacte_os", "TAF DO PROPRIETÁRIO 210987654321", "item 4: TAF de prop"),
+        ("dacte_os", "USO EXCLUSIVO DO EMISSOR ObsCont exemplo", "item 4: xTexto em ObsCont"),
+        ("dacte_os", "RESERVADO AO FISCO ObsFisco exemplo", "item 4: xTexto em ObsFisco"),
     ]
     return [
         pytest.param(nome, trecho, fonte, id=f"{nome}-{indice}")
@@ -589,14 +657,21 @@ def test_listas_de_chaves_nao_tem_texto_sobreposto(quantidade: int) -> None:
         ("danfce", None),
         ("dacte", QR_CTE),
         ("damdfe", QR_MDFE),
+        ("dacte_os", None),
     ],
 )
 def test_qr_code_e_o_do_campo_do_xml(nome: str, esperado: str | None) -> None:
+    from lxml import etree
+
     caso = POR_NOME[nome]
     xml = caso.construir()
     pdf = gerar(caso.documento, xml, formato=caso.formato)
-    if esperado is None:  # NFC-e: o conteúdo traz a chave e o ambiente
-        esperado = re.search(rb"<(?:\w+:)?qrCode>([^<]+)<", xml).group(1).decode()  # type: ignore[union-attr]
+    if esperado is None:  # NFC-e e CT-e OS: o conteúdo traz a chave e o ambiente, lido do XML
+        esperado = next(
+            e.text
+            for e in etree.fromstring(xml).iter()
+            if etree.QName(e).localname in ("qrCode", "qrCodCTe")
+        )
     imagens = imagens_do_pdf(pdf)
     assert len(imagens) == 1
     assert mesma_imagem(imagens[0], qr_esperado(esperado))
@@ -604,7 +679,8 @@ def test_qr_code_e_o_do_campo_do_xml(nome: str, esperado: str | None) -> None:
 
 
 @pytest.mark.parametrize(
-    ("nome", "suplemento"), [("dacte", "CTe/infCTeSupl"), ("damdfe", "MDFe/infMDFeSupl")]
+    ("nome", "suplemento"),
+    [("dacte", "CTe/infCTeSupl"), ("damdfe", "MDFe/infMDFeSupl"), ("dacte_os", "CTeOS/infCTeSupl")],
 )
 def test_sem_qr_no_xml_o_pdf_sai_sem_qr_e_diz_por_que(nome: str, suplemento: str) -> None:
     caso = POR_NOME[nome]
@@ -882,7 +958,7 @@ def test_damdfe_ignora_chave_de_nfe_e_condutor_vazios() -> None:
     assert "CONDUTOR" not in corpo
 
 
-@pytest.mark.parametrize("caso", PAISAGEM[1:], ids=ID_PAISAGEM[1:])
+@pytest.mark.parametrize("caso", PAISAGEM[1:3], ids=ID_PAISAGEM[1:3])
 def test_documento_longo_repete_cabecalho_e_numera_as_folhas(caso: Caso) -> None:
     quantidade = 300
     xml = (
@@ -1048,13 +1124,15 @@ def test_etiquetas_levam_a_marca_em_cada_volume() -> None:
         ("cupom", nfce_cupom, POR_NOME["danfce"].texto_homologacao),
         ("dacte", cte_dacte, POR_NOME["dacte"].texto_homologacao),
         ("damdfe", mdfe_damdfe, POR_NOME["damdfe"].texto_homologacao),
+        ("dacte_os", cteos_dacte_os, POR_NOME["dacte_os"].texto_homologacao),
     ],
 )
 async def test_rota_de_representacao_em_homologacao_leva_a_marca(
     cliente, formato: str, construir: Callable[..., bytes], esperado: str
 ) -> None:
     criado = await cliente.post(
-        "/v1/tenants", json={"slug": f"golden-{formato}", "nome": "Golden LTDA"}
+        "/v1/tenants",
+        json={"slug": f"golden-{formato.replace('_', '-')}", "nome": "Golden LTDA"},
     )
     assert criado.status_code == 201, criado.text
     resposta = await cliente.post(
@@ -1065,3 +1143,59 @@ async def test_rota_de_representacao_em_homologacao_leva_a_marca(
     assert resposta.status_code == 200, resposta.text
     corpo = colapsar(texto_normalizado(resposta.content))
     assert colapsar(esperado) in corpo
+
+
+# ----------------------------------------------------------------------
+# DACTE OS: o que os casos comuns não cobrem (MOC CT-e 4.00 Anexo II, itens 2.12 e 4)
+# ----------------------------------------------------------------------
+def test_dacte_os_repete_cabecalho_e_numera_as_folhas() -> None:
+    caso = POR_NOME["dacte_os"]
+    xml = cteos_dacte_os()
+    paginas = paginas_do(caso, xml)
+    total = len(paginas)
+    assert total >= 2
+    for ordem, pagina in enumerate(paginas, start=1):
+        assert f"FOLHA {ordem:02d}/{total:02d}" in pagina
+        assert chave_formatada(xml) in pagina
+    for pagina in paginas[1:]:
+        assert "EMITENTE TRANSPORTADORA TESTE" in pagina
+
+
+def test_dacte_os_sem_compl_sai_sem_os_campos_de_uso_livre() -> None:
+    corpo = texto_do(POR_NOME["dacte_os"], sem_campo(cteos_dacte_os(), "CTeOS/infCte/compl"))
+    assert "ObsCont exemplo" not in corpo
+    assert "ObsFisco exemplo" not in corpo
+    assert "Fretamento eventual com parada" not in corpo
+
+
+def test_dacte_os_codigo_desconhecido_sai_como_veio() -> None:
+    xml = com_campo(cteos_dacte_os(), "CTeOS/infCte/ide/tpServ", "9")
+    assert "TIPO DO SERVIÇO 9" in texto_do(POR_NOME["dacte_os"], xml)
+
+
+@pytest.mark.parametrize(
+    "xml",
+    [
+        b'<cteOSProc xmlns="http://www.portalfiscal.inf.br/cte" versao="4.00"/>',
+        b'<CTeOS xmlns="http://www.portalfiscal.inf.br/cte" versao="4.00"/>',
+        cte_dacte(),
+    ],
+    ids=["proc-sem-cteos", "cteos-sem-infcte", "cte-57"],
+)
+def test_dacte_os_recusa_xml_que_nao_e_cte_os(xml: bytes) -> None:
+    from app.danfe import ErroRepresentacao
+
+    with pytest.raises(ErroRepresentacao, match="não é de CT-e OS"):
+        gerar("cteos", xml, formato="dacte_os")
+
+
+def test_dacte_os_sem_id_lista_a_chave_como_ausente_e_sai_sem_codigo_de_barras() -> None:
+    from tests.construir import transformar
+
+    def sem_id(raiz) -> None:
+        for elemento in raiz.iter():
+            elemento.attrib.pop("Id", None)
+
+    corpo = texto_do(POR_NOME["dacte_os"], transformar(cteos_dacte_os(), sem_id))
+    assert "CHAVE DE ACESSO —" in corpo
+    assert "Campos não encontrados no XML: chave" in corpo

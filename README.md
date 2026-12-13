@@ -360,7 +360,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `TRANSMISSAO_NAO_DISPONIVEL` | 501 | pedido de transmissão (não há rota) |
 | `REPRESENTACAO_BLOQUEADA` | 409 | procuração / certificado de terceiro (ADR 0005) |
 | `CONTINGENCIA_NAO_SUPORTADA` | 501 | SVC/EPEC/offline (não há rota) |
-| `EVENTO_SEQUENCIA_EM_USO` | 409 | evento de MDF-e: o autorizador acusou duplicidade numa sequência que este sistema não consegue provar que é do pedido; nada foi registrado por ele |
+| `EVENTO_SEQUENCIA_EM_USO` | 409 | evento de MDF-e ou carta de correção de CT-e OS: o autorizador acusou duplicidade numa sequência que este sistema não consegue provar que é do pedido; nada foi registrado por ele |
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | mesma chave em processamento — `retryable: true` |
 | `AUTORIZADOR_INACESSIVEL` | 504 | timeout/queda no envio — `retryable: true`, repetir a mesma chave |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | chave de outro tenant ou inexistente |
@@ -381,9 +381,9 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `DISTRIBUICAO_EM_ESPERA` | 429 | distribuição DF-e do MDF-e e da NF-e (`POST /v2/recebidos/sincronizar`): o autorizador mandou esperar (uma hora sem documentos novos, NT MDF-e 2015.002 §3.5 e NT 2014.002 §3.5; consumo indevido 678 no MDF-e e 656 na NF-e) e a espera está gravada no banco; recusado sem chamar o autorizador — `retryable: true`, repetir depois de `proxima_consulta_em` (no corpo) |
 | `RECEBIDO_SEM_XML_COMPLETO` | 409 | `GET /v2/recebidos/{chave}/xml` e `/pdf` quando só o resumo (`resNFe`) chegou: manifeste ciência e sincronize de novo; nunca sai PDF em branco |
 | `MANIFESTACAO_RECUSADA` | 422 | `POST /v2/recebidos/{chave}/manifestacao`: o Ambiente Nacional recusou a manifestação — `cstat` e `motivo` dele no corpo, `retryable: false` |
-| `AUTORIZADOR_RECUSOU` | 502 | `POST /v2/recebidos/sincronizar` e `POST /v2/recebidos/{chave}/manifestacao`: o autorizador respondeu e recusou o pedido (SOAP Fault); nada é gravado nem o NSU anda — `motivo` no corpo, `retryable: false`, não repita o mesmo pedido |
+| `AUTORIZADOR_RECUSOU` | 502 | `POST /v2/recebidos/sincronizar` e `POST /v2/recebidos/{chave}/manifestacao`: o autorizador respondeu e recusou o pedido (SOAP Fault); nada é gravado nem o NSU anda — `motivo` no corpo, `retryable: false`, não repita o mesmo pedido; também nos eventos do CT-e OS (`/v1/transportes/cte-os/{chave}/cancelar` e `/carta-correcao`), onde a tentativa fica gravada sem aceite |
 | `CAPACIDADE_INDISPONIVEL` | 409 | contrato v2 (`/v2`): o modelo tem esta capacidade na fonte oficial, mas o serviço ainda não a faz |
-| `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | contrato v2 (`/v2`): as 8 primeiras posições do CNPJ do certificado diferem das do emitente (MOC 7.0, Anexo I, regra 213); também nas consultas do MDF-e (não encerrados e distribuição DF-e) com `cnpj` de outra base |
+| `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | contrato v2 (`/v2`): as 8 primeiras posições do CNPJ do certificado diferem das do emitente (MOC 7.0, Anexo I, regra 213); também nas consultas do MDF-e (não encerrados e distribuição DF-e) com `cnpj` de outra base, e nos eventos do CT-e OS (`/v1/transportes/cte-os/{chave}/*`) com certificado ativo de outra base (MOC CT-e 4.00 §6.2 e §6.4) |
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | contrato v2 (`/v2`): o documento não tem XML com prova da autoridade |
 | `NFSE_ROTA_INDEFINIDA` | 422 | NFS-e municipal (ABRASF 2.04): a rota nacional/municipal não pôde ser decidida para o município |
 | `NFSE_MUNICIPIO_SEM_REGISTRO` | 422 | NFS-e de rota municipal (não aderente ao Emissor Nacional) e o município não está em `municipios_nfse`; nada foi enviado — `pendencia` no corpo |
@@ -398,12 +398,12 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `EVENTO_FORA_DO_PRAZO` | 409 | contrato v2 (`/v2`): o prazo da fonte oficial para este evento venceu |
 | `EVENTO_INEXISTENTE_NO_MODELO` | 422 | contrato v2 (`/v2`): a fonte oficial não define este evento para o modelo |
 | `EVENTO_NAO_ENCONTRADO` | 404 | contrato v2 (`/v2`): não há pedido de evento com esta idempotência na referência deste tenant |
-| `EVENTO_NAO_PERMITIDO_NO_ESTADO` | 409 | contrato v2 (`/v2`): o estado atual do documento não admite este evento; também em `/v1/transportes/mdfe/{chave}/*`: MDF-e encerrado não recebe cancelamento nem inclusão (MOC MDF-e 3.00b, rejeição 609), recusado sem chamar o autorizador |
+| `EVENTO_NAO_PERMITIDO_NO_ESTADO` | 409 | contrato v2 (`/v2`): o estado atual do documento não admite este evento; também em `/v1/transportes/mdfe/{chave}/*`: MDF-e encerrado não recebe cancelamento nem inclusão (MOC MDF-e 3.00b, rejeição 609), recusado sem chamar o autorizador; e em `/v1/transportes/cte-os/{chave}/*`: CT-e OS sem autorização, cancelado (rejeição 218) ou, no cancelamento, com carta de correção registrada (MOC CT-e 4.00 §6.2.1 O14, rejeição 523), também sem chamar o autorizador |
 | `IDEMPOTENCIA_CABECALHO_DIVERGENTE` | 422 | contrato v2 (`/v2`): o cabeçalho Idempotency-Key precisa ser igual à `referencia` do corpo |
 | `IDEMPOTENCIA_CONFLITO` | 409 | contrato v2 (`/v2`): a mesma referência já existe com corpo diferente; nada foi alterado |
 | `NUMERO_EM_USO` | 409 | contrato v2 (`/v2`): o número explícito (regularização/migração) já tem documento na série ou está numa faixa inutilizada |
 | `MODELO_SEM_MOTOR` | 501 | contrato v2 (`/v2`): este modelo ainda não é emitido pelo contrato v2 |
-| `REGRA_LEIAUTE` | 422 | contrato v2 (`/v2`): o pedido viola uma regra do leiaute que dá para conferir sem a autoridade; também nas rotas v1 de NF-e/NFC-e, CT-e, CT-e OS e MDF-e (geração e emissão) quando o XSD do documento ou do modal recusa o XML montado, ou quando uma regra do MOC do modal rodoviário do MDF-e é violada — `detalhes[].regra` diz qual; nada é gravado nem transmitido e o número reservado não é consumido |
+| `REGRA_LEIAUTE` | 422 | contrato v2 (`/v2`): o pedido viola uma regra do leiaute que dá para conferir sem a autoridade; também nas rotas v1 de NF-e/NFC-e, CT-e, CT-e OS e MDF-e (geração e emissão) quando o XSD do documento ou do modal recusa o XML montado (nos eventos do CT-e OS, o XSD do evento), ou quando uma regra do MOC do modal rodoviário do MDF-e é violada — `detalhes[].regra` diz qual; nada é gravado nem transmitido e o número reservado não é consumido |
 | `TENTATIVA_ANTERIOR_NAO_FINAL` | 409 | contrato v2 (`/v2`): `substitui_referencia` só vale para documento rejeitado ou com erro de envio |
 | `TOTAL_DIVERGENTE` | 422 | contrato v2 (`/v2`): um total do pedido não é a soma exata dos itens |
 | `TRIBUTO_INCONSISTENTE` | 422 | contrato v2 (`/v2`): um valor de tributo não é base x alíquota arredondado pela ABNT NBR 5891 (empate para o par) |

@@ -167,6 +167,16 @@ CASOS: dict[str, Caso] = {
         na_query="chave",
         params={"documento": "cte", "uf": "GO", "ambiente": "2"},
     ),
+    # CT-e OS
+    "POST /v1/transportes/cte-os/{chave}/cancelar": Caso(
+        "cteos", json={"justificativa": _JUSTIFICATIVA}
+    ),
+    "POST /v1/transportes/cte-os/{chave}/carta-correcao": Caso(
+        "cteos",
+        json={"correcoes": [{"grupo": "compl", "campo": "xObs", "valor": "OBSERVACAO"}]},
+    ),
+    "GET /v1/transportes/cte-os/{chave}": Caso("cteos"),
+    "GET /v1/transportes/cte-os/{chave}/xml": Caso("cteos"),
     # MDF-e
     "POST /v1/transportes/mdfe/{chave}/cancelar": Caso(
         "mdfe", json={"justificativa": _JUSTIFICATIVA}
@@ -270,7 +280,7 @@ async def cenario(cliente, app_teste, sessao_db):
     # seguinte nem chega ao autorizador.
     registro_padrao.resetar()
     _sobrescrever_transportes(app_teste)
-    for modelo in ("55", "65", "57", "58"):
+    for modelo in ("55", "65", "57", "58", "67"):
         for servico in ServicoSefaz:
             sessao_db.add(
                 WebserviceSefaz(
@@ -356,7 +366,7 @@ async def cenario(cliente, app_teste, sessao_db):
 
     tenant_a = uuid.UUID(a["tenant"]["id"])
     chave_nfe, chave_nfce, chave_cte = _chave("55", 1), _chave("65", 2), _chave("57", 3)
-    chave_mdfe = _chave("58", 4)
+    chave_mdfe, chave_cteos = _chave("58", 4), _chave("67", 6)
     nfce = _documento(tenant_a, TipoDocumento.NFCE, chave_nfce)
     nfe = _documento(tenant_a, TipoDocumento.NFE, chave_nfe)
     sessao_db.add_all(
@@ -365,6 +375,7 @@ async def cenario(cliente, app_teste, sessao_db):
             nfce,
             _documento(tenant_a, TipoDocumento.CTE, chave_cte),
             _documento(tenant_a, TipoDocumento.MDFE, chave_mdfe),
+            _documento(tenant_a, TipoDocumento.CTE_OS, chave_cteos),
         ]
     )
     await sessao_db.flush()
@@ -476,6 +487,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "nfce": (chave_nfce, _chave("65", 92)),
             "cte": (chave_cte, _chave("57", 93)),
             "mdfe": (chave_mdfe, _chave("58", 94)),
+            "cteos": (chave_cteos, _chave("67", 97)),
             "recibo": ("521234567890123", "529999999999999"),
             "referencia_v2": (referencia_a, uuid.uuid4().hex),
             "serie_v2": ("41", "998"),
