@@ -119,8 +119,9 @@ async def _atualizar_fatura(
     if documento.invoice_id is None:
         return
     fatura = await db.get(Invoice, documento.invoice_id)
-    if fatura is not None:
-        fatura.status = status
+    # Inalcançável sem fatura: `fiscal_documents.invoice_id` tem FK com CASCADE para `invoices`.
+    assert fatura is not None
+    fatura.status = status
 
 
 async def _sincronizar(
