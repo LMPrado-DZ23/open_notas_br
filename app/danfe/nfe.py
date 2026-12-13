@@ -400,6 +400,17 @@ class DacteOS:
         return gerar_dacte_os(extrair_dacte_os(xml))
 
 
+class DanfeCom:
+    """Representação `nfcom/danfecom` — DANFE-COM (MOC NFCom, Anexo II v1.00)."""
+
+    tipo = TipoRepresentacao(documento="nfcom", formato="danfecom")
+
+    def gerar(self, xml: bytes) -> bytes:
+        from app.danfe.nfcom import extrair_danfecom, gerar_danfecom
+
+        return gerar_danfecom(extrair_danfecom(xml))
+
+
 class Damdfe:
     """Representação `mdfe/damdfe` — DAMDFE em A4 paisagem."""
 
@@ -435,6 +446,7 @@ def registrar_todas() -> None:
     registrar(DacteOS())
     registrar(Damdfe())
     registrar(Danfse())
+    registrar(DanfeCom())
 
 
 __all__ = [

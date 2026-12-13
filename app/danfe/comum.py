@@ -12,6 +12,7 @@ Fontes dos textos (manuais em `projects/open_notas_br/`):
   HOMOLOGAÇÃO", travessão, "SEM VALOR FISCAL", centralizado e em caixa alta.
 * CT-e: MOC CT-e 4.00 Anexo II, item 2.20 — o mesmo texto no masculino ("EMITIDO EM AMBIENTE...").
 * MDF-e: MOC MDF-e 3.00b Anexo II, item 2.5 — o mesmo texto do CT-e.
+* NFCom: MOC NFCom Anexo II v1.00, item 2.1.6 — o mesmo texto do CT-e.
 
 Os manuais não definem texto para documento sem protocolo. A regra do produto é a mesma frase
 "SEM VALOR FISCAL" com o motivo, porque documento sem protocolo de autorização de uso não foi
@@ -49,6 +50,7 @@ TEXTO_HOMOLOGACAO = {
     "nfce": f"EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
     "cte": f"EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
     "mdfe": f"EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
+    "nfcom": f"EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
 }
 TEXTO_AMBIENTE_DESCONHECIDO = (
     f"SEM VALOR FISCAL {TRAVESSAO} AMBIENTE (tpAmb) NÃO IDENTIFICADO NO XML"
