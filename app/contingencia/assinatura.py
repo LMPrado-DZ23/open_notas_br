@@ -14,14 +14,16 @@ import base64
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
+from app.certificates.cofre import CertificadoA1
+
 
 class ErroAssinaturaChave(ValueError):
     """Certificado sem chave RSA: o `sign` do manual não pode ser produzido."""
 
 
-def assinar_chave(chave: str, certificado: object) -> str:
+def assinar_chave(chave: str, certificado: CertificadoA1) -> str:
     """Base64 da assinatura RSA-SHA1 (PKCS#1 v1.5) dos 44 caracteres da chave."""
-    chave_pem, _cadeia = certificado.material_para_assinatura()  # type: ignore[attr-defined]
+    chave_pem, _cadeia = certificado.material_para_assinatura()
     privada = serialization.load_pem_private_key(chave_pem.encode("ascii"), password=None)
     if not isinstance(privada, rsa.RSAPrivateKey):
         raise ErroAssinaturaChave("o sign do QR Code exige certificado com chave RSA")

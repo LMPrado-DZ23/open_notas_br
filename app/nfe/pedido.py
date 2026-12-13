@@ -136,6 +136,8 @@ class PedidoNfceIn(PedidoNfeIn):
     modelo: Literal["65"] = "65"
     url_qrcode: str = Field(min_length=1, max_length=1000)
     url_consulta: str = Field(min_length=21, max_length=85)
+    # `9` (off-line) não está no campo herdado ("1", "4", "6", "7"): o mypy recusa o estreitamento, e alargar a
+    # base mudaria o contrato da NF-e (que não aceita `9`). Sem forma limpa, o ignore fica só aqui.
     tipo_emissao: Literal["1", "9"] = "1"  # type: ignore[assignment]
     #: `False` monta `indSinc=0`; o envio continua proibido neste ambiente e é
     #: exercitado somente com transporte sintético.
