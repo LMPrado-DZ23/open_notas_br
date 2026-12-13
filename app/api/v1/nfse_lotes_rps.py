@@ -1,0 +1,216 @@
+"""Lote de RPS da NFS-e municipal ABRASF 2.04: `RecepcionarLoteRps` e `ConsultarLoteRps`.
+
+`POST /v1/nfse/lotes-rps` envia o lote e devolve o **protocolo** do município; as notas saem depois, em
+`POST /v1/nfse/lotes-rps/{id}/consultar` (uma consulta por chamada; repita até o lote sair de `enviado`).
+O lote ABRASF é tudo-ou-nada (manual 2.04, 5.2) e por isso não passa pelo `/v1/lotes`, que é linha a
+linha. Regras e garantias em `app/nfse/lote_municipal.py`.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi.responses import JSONResponse
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import tenant_atual
+from app.api.v1.emissoes import obter_transporte_municipal
+from app.certificates.service import CertificadoAmbiguo
+from app.core.config import Settings, get_settings
+from app.core.idempotencia import travar
+from app.db.models.invoice import FiscalDocument, Invoice
+from app.db.models.nfse_lote_municipal import NfseLoteMunicipal
+from app.db.models.tenant import Tenant
+from app.db.session import get_session
+from app.nfse import lote_municipal
+from app.nfse.abrasf204.driver import TransporteSoapAbrasf
+from app.nfse.schemas import ItemLoteRpsOut, LoteRpsIn, LoteRpsOut
+from app.nfse.servico import (
+    ConfiguracaoFiscalAmbigua,
+    ErroDeEmissao,
+    RepresentacaoNaoAutorizada,
+)
+
+HTTP_404 = 404
+HTTP_409 = 409
+HTTP_422 = 422
+
+router = APIRouter(tags=["nfse-municipal"])
+
+
+async def _lote_do_tenant(
+    db: AsyncSession, tenant: Tenant, lote_id: uuid.UUID, *, travar_linha: bool = False
+) -> NfseLoteMunicipal:
+    consulta = select(NfseLoteMunicipal).where(
+        NfseLoteMunicipal.tenant_id == tenant.id, NfseLoteMunicipal.id == lote_id
+    )
+    if travar_linha:
+        # Duas consultas ao mesmo lote em fila: a segunda vê o resultado da primeira em vez de gravar de novo.
+        consulta = consulta.with_for_update().execution_options(populate_existing=True)
+    lote = await db.scalar(consulta)
+    if lote is None:
+        raise HTTPException(status_code=HTTP_404, detail="lote municipal não encontrado")
+    return lote
+
+
+async def _saida(
+    db: AsyncSession, lote: NfseLoteMunicipal, *, ja_existia: bool = False
+) -> LoteRpsOut:
+    ids = [uuid.UUID(item["invoice_id"]) for item in lote.itens]
+    faturas = {
+        fatura.id: fatura
+        for fatura in await db.scalars(
+            select(Invoice)
+            .where(Invoice.tenant_id == lote.tenant_id, Invoice.id.in_(ids))
+            .execution_options(populate_existing=True)
+        )
+    }
+    chaves = {
+        documento.invoice_id: documento.chave
+        for documento in await db.scalars(
+            select(FiscalDocument).where(
+                FiscalDocument.tenant_id == lote.tenant_id, FiscalDocument.invoice_id.in_(ids)
+            )
+        )
+    }
+    return LoteRpsOut(
+        id=lote.id,
+        status=lote.status,
+        municipio_ibge=lote.codigo_ibge,
+        ambiente=lote.ambiente,
+        numero_lote=lote.numero_lote,
+        protocolo=lote.protocolo,
+        situacao_municipio=lote.situacao_municipio,
+        mensagem=lote.mensagem,
+        itens=[
+            ItemLoteRpsOut(
+                invoice_id=fatura.id,
+                rps_numero=item["rps"]["numero"],
+                rps_serie=item["rps"]["serie"],
+                status=fatura.status,
+                chave=chaves.get(fatura.id),
+                erro=fatura.erro,
+            )
+            for item in lote.itens
+            for fatura in [faturas[uuid.UUID(item["invoice_id"])]]
+        ],
+        ja_existia=ja_existia,
+    )
+
+
+@router.post(
+    "/nfse/lotes-rps",
+    response_model=LoteRpsOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Envia um lote de RPS ao município (RecepcionarLoteRps, assíncrono)",
+    responses={
+        200: {"description": "A Idempotency-Key já havia criado este lote"},
+        409: {
+            "description": "Chave reutilizada com outro conteúdo, certificado ambíguo ou sem procuração"
+        },
+        422: {"description": "Rota não municipal, configuração, certificado ou RPS inválido"},
+    },
+)
+async def enviar_lote(
+    dados: LoteRpsIn,
+    idempotency_key: str = Header(
+        ...,
+        alias="Idempotency-Key",
+        min_length=8,
+        max_length=128,
+        description="Chave idempotente por tenant: a mesma chave devolve o lote que já existe, sem reenviar.",
+    ),
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    transporte: TransporteSoapAbrasf = Depends(obter_transporte_municipal),
+) -> LoteRpsOut:
+    """Cada item vira uma fatura. Um único erro de leiaute (ou do município) rejeita o lote inteiro."""
+    await travar(db, tenant.id, idempotency_key)
+    existente = await db.scalar(
+        select(NfseLoteMunicipal).where(
+            NfseLoteMunicipal.tenant_id == tenant.id,
+            NfseLoteMunicipal.idempotency_key == idempotency_key,
+        )
+    )
+    if existente is not None:
+        if existente.payload != dados.model_dump(mode="json"):
+            raise HTTPException(
+                status_code=HTTP_409,
+                detail=(
+                    "esta `Idempotency-Key` já foi usada com um lote diferente. Reenvio idêntico "
+                    "devolve o lote original; para um lote novo, use outra chave."
+                ),
+            )
+        corpo = await _saida(db, existente, ja_existia=True)
+        return JSONResponse(  # type: ignore[return-value]
+            status_code=200, content=corpo.model_dump(mode="json")
+        )
+
+    try:
+        lote = await lote_municipal.enviar(
+            db, tenant, dados, chave=idempotency_key, settings=settings, transporte=transporte
+        )
+        await db.commit()
+    # Subclasses de `ErroDeEmissao` primeiro: o genérico perderia o código e o status específico.
+    except ConfiguracaoFiscalAmbigua as exc:
+        await db.rollback()
+        raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
+    except CertificadoAmbiguo as exc:
+        await db.rollback()
+        raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
+    except RepresentacaoNaoAutorizada as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=HTTP_409,
+            detail=f"representação bloqueada ({exc.situacao}): {exc}",
+            headers={"X-Codigo-Erro": "REPRESENTACAO_BLOQUEADA"},
+        ) from exc
+    except ErroDeEmissao as exc:
+        await db.rollback()
+        raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
+    await db.refresh(lote)
+    return await _saida(db, lote)
+
+
+@router.get(
+    "/nfse/lotes-rps/{lote_id}",
+    response_model=LoteRpsOut,
+    summary="Situação do lote de RPS e de cada item, sem consultar o município",
+    responses={404: {"description": "Lote inexistente ou de outro tenant"}},
+)
+async def detalhar_lote(
+    lote_id: uuid.UUID,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> LoteRpsOut:
+    return await _saida(db, await _lote_do_tenant(db, tenant, lote_id))
+
+
+@router.post(
+    "/nfse/lotes-rps/{lote_id}/consultar",
+    response_model=LoteRpsOut,
+    summary="Consulta o município (ConsultarLoteRps) e conclui as notas do lote já processado",
+    responses={404: {"description": "Lote inexistente ou de outro tenant"}},
+)
+async def consultar_lote(
+    lote_id: uuid.UUID,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    transporte: TransporteSoapAbrasf = Depends(obter_transporte_municipal),
+) -> LoteRpsOut:
+    """Uma consulta por chamada. `enviado` com situação 1 ou 2 é "ainda na fila": consulte de novo.
+
+    Lote `ambiguo` (a recepção não teve desfecho legível) é perguntado por RPS. Lote já concluído devolve o
+    estado gravado, sem falar com o município.
+    """
+    lote = await _lote_do_tenant(db, tenant, lote_id, travar_linha=True)
+    lote = await lote_municipal.consultar(
+        db, tenant, lote, transporte=transporte, settings=settings
+    )
+    await db.commit()
+    await db.refresh(lote)
+    return await _saida(db, lote)

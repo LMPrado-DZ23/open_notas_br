@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import base64
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Protocol
 from urllib.parse import quote
@@ -408,15 +409,26 @@ class DriverAbrasf204:
         return await self._executar(operacao, envio, esperado)
 
     async def consultar_lote(
-        self, protocolo: str, prestador: IdentificacaoPessoa
+        self,
+        protocolo: str,
+        prestador: IdentificacaoPessoa,
+        *,
+        rps: Iterable[IdentificacaoRps] | None = None,
     ) -> ResultadoDriver:
-        """`ConsultarLoteRps` (manual 7.2.6). Situação 1/2 = ainda não processado; consultar de novo."""
+        """`ConsultarLoteRps` (manual 7.2.6). Situação 1/2 = ainda não processado; consultar de novo.
+
+        `rps`, quando informado, é o conjunto enviado no lote: o retorno de sucesso precisa trazer uma
+        NFS-e para cada um deles, nem mais nem menos, senão é `RETORNO_NAO_CORRESPONDE`.
+        """
         operacao = Operacao.CONSULTAR_LOTE_RPS
         try:
             envio = montar_consulta_lote(protocolo, prestador)
         except ErroLeiauteAbrasf as exc:
             return self._falha_local(operacao, exc)
-        esperado = _Esperado(prestador=_documento(prestador.cpf_cnpj))
+        esperado = _Esperado(
+            prestador=_documento(prestador.cpf_cnpj),
+            rps=None if rps is None else frozenset(_id(identificacao) for identificacao in rps),
+        )
         return await self._executar(operacao, envio, esperado)
 
     async def cancelar_nfse(self, pedido: PedidoCancelamento) -> ResultadoDriver:

@@ -13,6 +13,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.db.models.enums import AmbienteFiscal, OrigemFatura, StatusFatura
+from app.db.models.nfse_lote_municipal import StatusLoteMunicipal
 
 
 class EmissaoIn(BaseModel):
@@ -103,3 +104,69 @@ class EmissaoDetalheOut(EmissaoOut):
     """Emissão com o XML autorizado, para conferência e download."""
 
     xml_autorizado: str | None = None
+
+
+#: Itens por lote de RPS. Limite do produto, não do padrão (o XSD 2.04 aceita `QuantidadeRps` de até 4
+#: dígitos): um desfecho ambíguo é resolvido com uma consulta por RPS, e o município pode ter limite menor.
+LIMITE_RPS_POR_LOTE = 50
+
+
+class ItemRpsIn(BaseModel):
+    """Um serviço do lote. Mesmos campos de negócio de `EmissaoIn`; a chave, o ambiente e o município são do lote."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    valor: Decimal = Field(..., gt=0, max_digits=15, decimal_places=2)
+    descricao: str = Field(..., min_length=1, max_length=2000)
+    competencia: str | None = Field(
+        default=None, pattern=r"^[0-9]{4}-[0-9]{2}$", description="AAAA-MM; vazio usa a data atual"
+    )
+    tomador_documento: str | None = Field(default=None, max_length=20)
+    tomador_nome: str | None = Field(default=None, max_length=200)
+    tomador_email: EmailStr | None = None
+    referencia_externa: str | None = Field(default=None, max_length=255)
+
+
+class LoteRpsIn(BaseModel):
+    """Lote de RPS para `RecepcionarLoteRps` (ABRASF 2.04): um único erro rejeita o lote inteiro."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ambiente: AmbienteFiscal = AmbienteFiscal.HOMOLOGACAO
+    municipio_ibge: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{7}$",
+        description="Obrigatório quando o tenant tem configuração fiscal para mais de um município.",
+    )
+    itens: list[ItemRpsIn] = Field(..., min_length=1, max_length=LIMITE_RPS_POR_LOTE)
+
+
+class ItemLoteRpsOut(BaseModel):
+    """Situação da fatura de um RPS do lote."""
+
+    invoice_id: uuid.UUID
+    rps_numero: int
+    rps_serie: str
+    status: StatusFatura
+    chave: str | None = None
+    erro: str | None = None
+
+
+class LoteRpsOut(BaseModel):
+    """Lote de RPS: o protocolo do município, a situação do lote e a de cada item."""
+
+    id: uuid.UUID
+    status: StatusLoteMunicipal
+    municipio_ibge: str
+    ambiente: AmbienteFiscal
+    numero_lote: int
+    protocolo: str | None = None
+    situacao_municipio: str | None = Field(
+        default=None,
+        description="`tsSituacaoLoteRps`: 1 não recebido, 2 não processado, 3 com erro, 4 com sucesso",
+    )
+    mensagem: str | None = None
+    itens: list[ItemLoteRpsOut]
+    ja_existia: bool = Field(
+        default=False, description="True quando a Idempotency-Key já tinha criado este lote."
+    )

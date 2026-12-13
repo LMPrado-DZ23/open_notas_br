@@ -1,0 +1,604 @@
+"""Lote de RPS da NFS-e municipal ABRASF 2.04 pela rota real: `RecepcionarLoteRps` + `ConsultarLoteRps`.
+
+Contra Postgres real e o app inteiro (`POST /v1/nfse/lotes-rps` e vizinhas); a única coisa trocada é o
+transporte do webservice municipal (`obter_transporte_municipal`), que devolve retornos no leiaute oficial
+(validados na errata do XSD 2.04). Cada teste afirma o efeito que uma regra do manual 2.04 (5.2 e 6.1.2)
+exige: sem a regra, o teste falha.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+import pytest
+from app.api.v1 import emissoes
+from app.certificates.service import CertificadoAmbiguo
+from app.db.models.enums import StatusFatura
+from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.db.models.nfse_lote_municipal import NfseLoteMunicipal, StatusLoteMunicipal
+from app.db.models.tenant import TenantFiscalConfig
+from app.nfse import lote_municipal
+from app.nfse.abrasf204.driver import ErroTransporteAbrasf
+from app.nfse.abrasf204.esquema import NS_NFSE, validar
+from app.nfse.abrasf204.soap import Operacao
+from app.nfse.adapter import SefinMockAdapter
+from app.nfse.drivers import CategoriaErro, ResultadoDriver
+from app.nfse.servico import ConfiguracaoFiscalAmbigua
+from sqlalchemy import select
+
+from tests.apoio_abrasf204 import CNPJ_PRESTADOR, IBGE_FICTICIO
+from tests.apoio_emissao_municipal import (
+    PROTOCOLO,
+    TransporteMunicipal,
+    cabecalho,
+    chave_do_rps,
+    configurar_municipal,
+    consulta_lote,
+    consulta_ok,
+    consulta_sem_nota,
+    criar_tenant,
+    dados_do_envio,
+    enviar_certificado,
+    enviar_lote,
+    lote_com_erro,
+    lote_processado,
+    numero_nfse,
+    recepcao_ok,
+    recepcao_recusada,
+    registrar_municipio,
+)
+from tests.test_fase2_certificado import SENHA, gerar_pfx
+
+N = f"{{{NS_NFSE}}}"
+ROTA = "/v1/nfse/lotes-rps"
+
+
+@pytest.fixture
+def transporte(app_teste):
+    duble = TransporteMunicipal(
+        RecepcionarLoteRps=recepcao_ok(),
+        ConsultarLoteRps=consulta_lote(2),
+        ConsultarNfsePorRps=consulta_sem_nota(),
+    )
+    app_teste.dependency_overrides[emissoes.obter_transporte_municipal] = lambda: duble
+    yield duble
+    app_teste.dependency_overrides.pop(emissoes.obter_transporte_municipal, None)
+
+
+@pytest.fixture
+def sem_nacional(monkeypatch):
+    """O lote ABRASF não pode cair no dublê nacional (`NFSE_ADAPTER=mock` no ambiente de teste)."""
+
+    def proibido(self, *_args, **_kwargs):
+        raise AssertionError("o lote municipal chamou o emissor nacional")
+
+    for metodo in ("emitir", "consultar_dps", "consultar_nfse", "registrar_evento"):
+        monkeypatch.setattr(SefinMockAdapter, metodo, proibido)
+
+
+@pytest.fixture
+async def prestador(cliente, sessao_db, sem_nacional):
+    tenant = await criar_tenant(cliente)
+    await configurar_municipal(cliente, sessao_db, tenant)
+    await enviar_certificado(cliente, tenant, gerar_pfx(), SENHA)
+    await registrar_municipio(sessao_db)
+    return tenant
+
+
+async def _lote(sessao, lote_id: str) -> NfseLoteMunicipal:
+    sessao.expire_all()
+    return (
+        await sessao.execute(
+            select(NfseLoteMunicipal).where(NfseLoteMunicipal.id == uuid.UUID(lote_id))
+        )
+    ).scalar_one()
+
+
+async def _faturas(sessao, lote_id: str) -> list[Invoice]:
+    """As faturas do lote, na ordem dos itens."""
+    lote = await _lote(sessao, lote_id)
+    return [
+        (
+            await sessao.execute(select(Invoice).where(Invoice.id == uuid.UUID(item["invoice_id"])))
+        ).scalar_one()
+        for item in lote.itens
+    ]
+
+
+async def _eventos(sessao, invoice_id: uuid.UUID) -> list[InvoiceEvent]:
+    return list(
+        (
+            await sessao.execute(
+                select(InvoiceEvent)
+                .where(InvoiceEvent.invoice_id == invoice_id)
+                .order_by(InvoiceEvent.created_at, InvoiceEvent.id)
+            )
+        ).scalars()
+    )
+
+
+async def _documentos(sessao) -> list[FiscalDocument]:
+    sessao.expire_all()
+    return list((await sessao.execute(select(FiscalDocument))).scalars())
+
+
+async def _config(sessao, tenant) -> TenantFiscalConfig:
+    sessao.expire_all()
+    return (
+        await sessao.execute(
+            select(TenantFiscalConfig).where(
+                TenantFiscalConfig.tenant_id == uuid.UUID(tenant["id"])
+            )
+        )
+    ).scalar_one()
+
+
+async def _nada_gravado(sessao, tenant) -> None:
+    """Recusa local: nenhuma fatura, nenhum lote e o contador de RPS intacto."""
+    sessao.expire_all()
+    assert (await sessao.execute(select(Invoice))).scalars().all() == []
+    assert (await sessao.execute(select(NfseLoteMunicipal))).scalars().all() == []
+    assert (await _config(sessao, tenant)).proximo_numero_dps == 1
+
+
+class TestRecepcao:
+    async def test_envia_o_lote_assinado_valido_e_guarda_o_protocolo(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        resposta = await enviar_lote(cliente, prestador, "lote-0001-aaaa")
+
+        assert resposta.status_code == 201, resposta.text
+        corpo = resposta.json()
+        assert corpo["status"] == "enviado"
+        assert corpo["protocolo"] == PROTOCOLO
+        assert corpo["numero_lote"] == 1
+        assert corpo["municipio_ibge"] == IBGE_FICTICIO
+        assert [item["status"] for item in corpo["itens"]] == ["processing", "processing"]
+        assert [item["rps_numero"] for item in corpo["itens"]] == [1, 2]
+        assert transporte.operacoes() == ["RecepcionarLoteRps"]
+
+        envio = transporte.envios[0]
+        assert envio["acao_soap"] == "http://nfse.abrasf.org.br/RecepcionarLoteRps"
+        dados = dados_do_envio(envio["corpo"], Operacao.RECEPCIONAR_LOTE_RPS)
+        validar(dados, elemento="EnviarLoteRpsEnvio")
+        lote_xml = dados.find(f"{N}LoteRps")
+        assert lote_xml.findtext(f"{N}NumeroLote") == "1"
+        assert lote_xml.findtext(f"{N}QuantidadeRps") == "2"
+        assert lote_xml.findtext(f"{N}Prestador/{N}CpfCnpj/{N}Cnpj") == CNPJ_PRESTADOR
+        rps = lote_xml.findall(f"{N}ListaRps/{N}Rps")
+        assert [
+            r.findtext(f"{N}InfDeclaracaoPrestacaoServico/{N}Rps/{N}IdentificacaoRps/{N}Numero")
+            for r in rps
+        ] == ["1", "2"]
+        assert all(r.find("{http://www.w3.org/2000/09/xmldsig#}Signature") is not None for r in rps)
+        assert dados.find("{http://www.w3.org/2000/09/xmldsig#}Signature") is not None
+
+        lote = await _lote(sessao_db, corpo["id"])
+        assert lote.protocolo == PROTOCOLO
+        assert lote.status is StatusLoteMunicipal.ENVIADO
+        assert "EnviarLoteRpsEnvio" in lote.xml_enviado
+        assert (await _config(sessao_db, prestador)).proximo_numero_dps == 3
+        for fatura in await _faturas(sessao_db, corpo["id"]):
+            assert fatura.status is StatusFatura.PROCESSANDO
+            evento = (await _eventos(sessao_db, fatura.id))[-1]
+            assert evento.tipo == "lote_recepcionado"
+            assert evento.requisicao["protocolo"] == PROTOCOLO
+        assert await _documentos(sessao_db) == []
+
+    async def test_recepcao_recusada_rejeita_todas_as_faturas(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        transporte.respostas["RecepcionarLoteRps"] = [recepcao_recusada("E10")]
+
+        resposta = await enviar_lote(cliente, prestador, "lote-recusa-aaaa")
+
+        assert resposta.status_code == 201, resposta.text
+        corpo = resposta.json()
+        assert corpo["status"] == "rejeitado"
+        assert corpo["protocolo"] is None
+        assert "E10" in corpo["mensagem"]
+        assert [item["status"] for item in corpo["itens"]] == ["rejected", "rejected"]
+        assert all("E10" in item["erro"] for item in corpo["itens"])
+        assert transporte.operacoes() == ["RecepcionarLoteRps"], "recusa definitiva não consulta"
+
+    async def test_mesma_chave_devolve_o_lote_sem_reenviar(
+        self, cliente, prestador, transporte
+    ) -> None:
+        primeira = await enviar_lote(cliente, prestador, "lote-idem-aaaa")
+        segunda = await enviar_lote(cliente, prestador, "lote-idem-aaaa")
+
+        assert segunda.status_code == 200
+        assert segunda.json()["ja_existia"] is True
+        assert segunda.json()["id"] == primeira.json()["id"]
+        assert transporte.operacoes() == ["RecepcionarLoteRps"]
+
+    async def test_mesma_chave_com_outro_conteudo_e_conflito(
+        self, cliente, prestador, transporte
+    ) -> None:
+        await enviar_lote(cliente, prestador, "lote-conflito-aaaa", itens=2)
+        diferente = await enviar_lote(cliente, prestador, "lote-conflito-aaaa", itens=3)
+
+        assert diferente.status_code == 409
+        assert "já foi usada com um lote diferente" in diferente.json()["detail"]
+        assert transporte.operacoes() == ["RecepcionarLoteRps"]
+
+    async def test_lote_vazio_ou_grande_demais_nao_chega_ao_servico(
+        self, cliente, prestador, transporte
+    ) -> None:
+        vazio = await enviar_lote(cliente, prestador, "lote-vazio-aaaa", itens=0)
+        grande = await enviar_lote(cliente, prestador, "lote-grande-aaaa", itens=51)
+        chave_curta = await enviar_lote(cliente, prestador, "curta")
+
+        assert (vazio.status_code, grande.status_code, chave_curta.status_code) == (422, 422, 422)
+        assert transporte.envios == []
+
+
+class TestRecusaLocal:
+    """Falha local: nada sai, nada fica gravado e o número do RPS volta."""
+
+    async def test_um_item_fora_do_leiaute_rejeita_o_lote_inteiro(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        resposta = await cliente.post(
+            ROTA,
+            json={
+                "itens": [
+                    {"valor": "10.00", "descricao": "Item bom"},
+                    {
+                        "valor": "20.00",
+                        "descricao": "Item com tomador inválido",
+                        "tomador_documento": "123456789",
+                        "tomador_nome": "X",
+                    },
+                ]
+            },
+            headers={**cabecalho(prestador), "Idempotency-Key": "lote-local-aaaa"},
+        )
+
+        assert resposta.status_code == 422, resposta.text
+        assert "item 2" in resposta.json()["detail"]
+        assert transporte.envios == []
+        await _nada_gravado(sessao_db, prestador)
+
+    async def test_falha_local_do_driver_desfaz_faturas_e_numeracao(
+        self, cliente, sessao_db, prestador, transporte, monkeypatch
+    ) -> None:
+        async def lote_recusado_antes_de_sair(self, lote):
+            return ResultadoDriver(
+                sucesso=False,
+                mensagem="lote fora do leiaute",
+                erro_categoria=CategoriaErro.VALIDACAO,
+            )
+
+        monkeypatch.setattr(
+            "app.nfse.abrasf204.driver.DriverAbrasf204.recepcionar_lote",
+            lote_recusado_antes_de_sair,
+        )
+        resposta = await enviar_lote(cliente, prestador, "lote-driver-aaaa")
+
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["detail"] == "lote fora do leiaute"
+        await _nada_gravado(sessao_db, prestador)
+
+    async def test_falha_local_sem_mensagem_usa_o_texto_padrao(
+        self, cliente, sessao_db, prestador, transporte, monkeypatch
+    ) -> None:
+        async def sem_mensagem(self, lote):
+            return ResultadoDriver(sucesso=False, erro_categoria=CategoriaErro.INTERNO)
+
+        monkeypatch.setattr(
+            "app.nfse.abrasf204.driver.DriverAbrasf204.recepcionar_lote", sem_mensagem
+        )
+        resposta = await enviar_lote(cliente, prestador, "lote-driver-bbbb")
+
+        assert resposta.status_code == 422, resposta.text
+        assert "montar ou assinar o lote" in resposta.json()["detail"]
+
+    async def test_rota_nacional_nao_aceita_lote_abrasf(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        config = await _config(sessao_db, prestador)
+        config.aderente_emissor_nacional = True
+        await sessao_db.commit()
+
+        resposta = await enviar_lote(cliente, prestador, "lote-nacional-aaaa")
+
+        assert resposta.status_code == 422, resposta.text
+        assert "só atende a rota municipal" in resposta.json()["detail"]
+        assert transporte.envios == []
+        await _nada_gravado(sessao_db, prestador)
+
+    async def test_municipio_sem_registro_recusa_antes_do_numero(
+        self, cliente, sessao_db, sem_nacional, transporte
+    ) -> None:
+        tenant = await criar_tenant(cliente)
+        await configurar_municipal(cliente, sessao_db, tenant, codigo="9999960")
+        await enviar_certificado(cliente, tenant, gerar_pfx(), SENHA)
+
+        resposta = await enviar_lote(cliente, tenant, "lote-sem-registro-aaaa")
+
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["codigo"] == "NFSE_MUNICIPIO_SEM_REGISTRO"
+        assert transporte.envios == []
+        await _nada_gravado(sessao_db, tenant)
+
+    async def test_sem_certificado(self, cliente, sessao_db, sem_nacional, transporte) -> None:
+        tenant = await criar_tenant(cliente)
+        await configurar_municipal(cliente, sessao_db, tenant)
+        await registrar_municipio(sessao_db)
+
+        resposta = await enviar_lote(cliente, tenant, "lote-sem-cert-aaaa")
+
+        assert resposta.status_code == 422, resposta.text
+        assert "certificado A1" in resposta.json()["detail"]
+        await _nada_gravado(sessao_db, tenant)
+
+    async def test_certificado_de_outro_cnpj_sem_procuracao_no_padrao(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        config = await _config(sessao_db, prestador)
+        config.cnpj_prestador = "99888777000166"
+        await sessao_db.commit()
+
+        resposta = await enviar_lote(cliente, prestador, "lote-procuracao-aaaa")
+
+        assert resposta.status_code == 409, resposta.text
+        assert "MUNICIPAL_SEM_PROCURACAO" in resposta.json()["detail"]
+        assert resposta.headers["X-Codigo-Erro"] == "REPRESENTACAO_BLOQUEADA"
+        await _nada_gravado(sessao_db, prestador)
+
+    async def test_configuracao_ambigua_e_certificado_ambiguo(
+        self, cliente, prestador, transporte, monkeypatch
+    ) -> None:
+        async def ambigua(*_args, **_kwargs):
+            raise ConfiguracaoFiscalAmbigua("informe o município")
+
+        async def certificados(*_args, **_kwargs):
+            raise CertificadoAmbiguo("há mais de um certificado ativo")
+
+        monkeypatch.setattr(lote_municipal, "enviar", ambigua)
+        assert (await enviar_lote(cliente, prestador, "lote-ambigua-aaaa")).status_code == 422
+        monkeypatch.setattr(lote_municipal, "enviar", certificados)
+        assert (await enviar_lote(cliente, prestador, "lote-ambigua-bbbb")).status_code == 409
+
+
+class TestConsulta:
+    async def test_consulta_ate_o_fim_conclui_cada_nota_pelo_seu_rps(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        lote_id = (await enviar_lote(cliente, prestador, "lote-consulta-aaaa")).json()["id"]
+        # Situação 2 (não processado), 2 de novo, e então 4 com as notas em ordem trocada.
+        transporte.respostas["ConsultarLoteRps"] = [
+            consulta_lote(2),
+            consulta_lote(2),
+            lote_processado(2, 1),
+        ]
+
+        primeira = await cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador))
+        segunda = await cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador))
+        assert [primeira.json()["status"], segunda.json()["status"]] == ["enviado", "enviado"]
+        assert primeira.json()["situacao_municipio"] == "2"
+        assert "NAO_PROCESSADO" in primeira.json()["mensagem"]
+        assert await _documentos(sessao_db) == []
+
+        final = await cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador))
+
+        assert final.status_code == 200, final.text
+        corpo = final.json()
+        assert corpo["status"] == "processado"
+        assert corpo["situacao_municipio"] == "4"
+        assert corpo["mensagem"] is None
+        assert [(i["status"], i["chave"]) for i in corpo["itens"]] == [
+            ("authorized", chave_do_rps(1)),
+            ("authorized", chave_do_rps(2)),
+        ]
+        consulta = dados_do_envio(transporte.envios[-1]["corpo"], Operacao.CONSULTAR_LOTE_RPS)
+        assert consulta.findtext(f"{N}Protocolo") == PROTOCOLO
+        assert consulta.findtext(f"{N}Prestador/{N}CpfCnpj/{N}Cnpj") == CNPJ_PRESTADOR
+        assert transporte.operacoes() == ["RecepcionarLoteRps", *["ConsultarLoteRps"] * 3]
+
+        documentos = {d.numero: d for d in await _documentos(sessao_db)}
+        assert set(documentos) == {numero_nfse(1), numero_nfse(2)}
+        for rps, documento in ((1, documentos[numero_nfse(1)]), (2, documentos[numero_nfse(2)])):
+            assert documento.protocolo == PROTOCOLO
+            assert documento.resposta_bruta["rps"]["numero"] == rps
+            assert "EnviarLoteRpsEnvio" in documento.xml_assinado
+            assert "<CompNfse" in documento.xml_autorizado
+
+        # Lote concluído não fala mais com o município.
+        de_novo = await cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador))
+        assert de_novo.json()["status"] == "processado"
+        assert transporte.operacoes().count("ConsultarLoteRps") == 3
+
+    async def test_situacao_3_rejeita_o_lote_inteiro_com_o_erro_de_cada_rps(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        lote_id = (await enviar_lote(cliente, prestador, "lote-erro-aaaa")).json()["id"]
+        transporte.respostas["ConsultarLoteRps"] = [lote_com_erro((2, "E50"))]
+
+        resposta = await cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador))
+
+        corpo = resposta.json()
+        assert corpo["status"] == "rejeitado"
+        assert corpo["situacao_municipio"] == "3"
+        assert "E50" in corpo["mensagem"]
+        primeiro, segundo = corpo["itens"]
+        assert (primeiro["status"], segundo["status"]) == ("rejected", "rejected")
+        assert "um único erro rejeita todos os RPS" in primeiro["erro"]
+        assert "E50" not in primeiro["erro"], "o erro do RPS 2 não é do RPS 1"
+        assert "E50" in segundo["erro"]
+        assert await _documentos(sessao_db) == []
+
+    async def test_resposta_ilegivel_ou_divergente_nao_conclui_nada(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        lote_id = (await enviar_lote(cliente, prestador, "lote-diverge-aaaa")).json()["id"]
+
+        transporte.respostas["ConsultarLoteRps"] = [ErroTransporteAbrasf("conexão caiu")]
+        caiu = await cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador))
+        assert caiu.json()["status"] == "enviado"
+        assert "conexão caiu" in caiu.json()["mensagem"]
+
+        # Situação 4 com a nota de OUTRO RPS (7) no lugar da 2: não é sucesso e nada é persistido.
+        transporte.respostas["ConsultarLoteRps"] = [lote_processado(1, 7)]
+        divergente = await cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador))
+        assert divergente.json()["status"] == "enviado"
+        assert "retorno não corresponde ao pedido" in divergente.json()["mensagem"]
+        assert divergente.json()["situacao_municipio"] == "4"
+        assert all(i["status"] == "processing" for i in divergente.json()["itens"])
+        assert await _documentos(sessao_db) == []
+
+    async def test_lote_de_outro_tenant_nao_existe(self, cliente, prestador, transporte) -> None:
+        lote_id = (await enviar_lote(cliente, prestador, "lote-isolado-aaaa")).json()["id"]
+        outro = await criar_tenant(cliente)
+
+        for chamada in (
+            cliente.get(f"{ROTA}/{lote_id}", headers=cabecalho(outro)),
+            cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(outro)),
+        ):
+            assert (await chamada).status_code == 404
+        assert (
+            await cliente.get(f"{ROTA}/{lote_id}", headers=cabecalho(prestador))
+        ).status_code == 200
+        assert transporte.operacoes() == ["RecepcionarLoteRps"]
+
+    async def test_consulta_do_lote_sem_registro_do_municipio(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        lote_id = (await enviar_lote(cliente, prestador, "lote-registro-aaaa")).json()["id"]
+        await registrar_municipio(sessao_db, provedor="ginfes")
+
+        resposta = await cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador))
+
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["codigo"] == "NFSE_PROVEDOR_MUNICIPAL_SEM_DRIVER"
+        await registrar_municipio(sessao_db)
+
+
+class TestDesfechoAmbiguo:
+    """Sem protocolo legível o município pode ter recebido o lote: perguntar por RPS, nunca reenviar."""
+
+    async def _ambiguo(self, cliente, tenant, transporte, chave, falha):
+        transporte.respostas["RecepcionarLoteRps"] = [falha]
+        return await enviar_lote(cliente, tenant, chave)
+
+    @pytest.mark.parametrize(
+        "falha",
+        [ErroTransporteAbrasf("conexão caiu"), b"<html>502</html>", recepcao_ok(numero_lote=9)],
+        ids=["transporte", "ilegivel", "numero-de-lote-diferente"],
+    )
+    async def test_consulta_cada_rps_e_nao_reenvia(
+        self, cliente, sessao_db, prestador, transporte, falha
+    ) -> None:
+        resposta = await self._ambiguo(cliente, prestador, transporte, "lote-ambiguo-aaaa", falha)
+
+        assert resposta.status_code == 201, resposta.text
+        corpo = resposta.json()
+        assert corpo["status"] == "ambiguo"
+        assert corpo["protocolo"] is None
+        assert corpo["mensagem"]
+        assert transporte.operacoes() == [
+            "RecepcionarLoteRps",
+            "ConsultarNfsePorRps",
+            "ConsultarNfsePorRps",
+        ]
+        for fatura in await _faturas(sessao_db, corpo["id"]):
+            assert fatura.status is StatusFatura.PROCESSANDO
+            evento = (await _eventos(sessao_db, fatura.id))[-1]
+            assert evento.tipo == "timeout_ambiguo"
+            assert evento.requisicao["rota"] == "abrasf_2_04"
+            assert evento.requisicao["ambiente"] == "homologacao"
+
+        # A mesma chave devolve o lote que existe: não há segundo envio.
+        de_novo = await enviar_lote(cliente, prestador, "lote-ambiguo-aaaa")
+        assert de_novo.status_code == 200
+        assert transporte.operacoes().count("RecepcionarLoteRps") == 1
+
+    async def test_o_municipio_ja_gerou_as_notas(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(1), rps=1),
+            consulta_ok(numero_nfse(2), rps=2),
+        ]
+
+        resposta = await self._ambiguo(
+            cliente, prestador, transporte, "lote-achou-aaaa", ErroTransporteAbrasf("caiu")
+        )
+
+        corpo = resposta.json()
+        assert corpo["status"] == "processado"
+        assert corpo["mensagem"] is None
+        assert [(i["status"], i["chave"]) for i in corpo["itens"]] == [
+            ("authorized", chave_do_rps(1)),
+            ("authorized", chave_do_rps(2)),
+        ]
+        assert [
+            e.tipo for e in await _eventos(sessao_db, uuid.UUID(corpo["itens"][0]["invoice_id"]))
+        ][-1] == "autorizada"
+
+    async def test_nota_a_nota_ate_concluir_o_lote(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(1), rps=1),
+            consulta_sem_nota(),
+        ]
+        resposta = await self._ambiguo(
+            cliente, prestador, transporte, "lote-parcial-aaaa", ErroTransporteAbrasf("caiu")
+        )
+        corpo = resposta.json()
+        assert corpo["status"] == "ambiguo"
+        assert [i["status"] for i in corpo["itens"]] == ["authorized", "processing"]
+        eventos_2 = await _eventos(sessao_db, uuid.UUID(corpo["itens"][1]["invoice_id"]))
+        assert [e.tipo for e in eventos_2] == ["timeout_ambiguo"]
+
+        # Ainda sem a segunda nota: pergunta só por ela e segue ambíguo, sem novo evento.
+        ainda = await cliente.post(f"{ROTA}/{corpo['id']}/consultar", headers=cabecalho(prestador))
+        assert ainda.json()["status"] == "ambiguo"
+        assert transporte.operacoes()[-1:] == ["ConsultarNfsePorRps"]
+        assert transporte.operacoes().count("ConsultarNfsePorRps") == 3
+        assert len(await _eventos(sessao_db, uuid.UUID(corpo["itens"][1]["invoice_id"]))) == 1
+
+        transporte.respostas["ConsultarNfsePorRps"] = [consulta_ok(numero_nfse(2), rps=2)]
+        final = await cliente.post(f"{ROTA}/{corpo['id']}/consultar", headers=cabecalho(prestador))
+        assert final.json()["status"] == "processado"
+        assert [i["chave"] for i in final.json()["itens"]] == [chave_do_rps(1), chave_do_rps(2)]
+        assert "ConsultarLoteRps" not in transporte.operacoes(), (
+            "sem protocolo, a consulta é por RPS"
+        )
+
+    async def test_a_reconciliacao_da_fatura_conclui_o_item_do_lote(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        corpo = (
+            await self._ambiguo(
+                cliente, prestador, transporte, "lote-reconcilia-aaaa", ErroTransporteAbrasf("caiu")
+            )
+        ).json()
+        transporte.respostas["ConsultarNfsePorRps"] = [consulta_ok(numero_nfse(1), rps=1)]
+
+        concluida = await cliente.post(
+            f"/v1/emissoes/{corpo['itens'][0]['invoice_id']}/reconciliar",
+            headers=cabecalho(prestador),
+        )
+
+        assert concluida.status_code == 200, concluida.text
+        assert concluida.json()["status"] == "authorized"
+        assert concluida.json()["chave"] == chave_do_rps(1)
+
+
+class TestDetalhe:
+    async def test_detalhe_nao_transmite(self, cliente, prestador, transporte) -> None:
+        lote_id = (await enviar_lote(cliente, prestador, "lote-detalhe-aaaa")).json()["id"]
+
+        resposta = await cliente.get(f"{ROTA}/{lote_id}", headers=cabecalho(prestador))
+
+        assert resposta.status_code == 200
+        assert resposta.json()["protocolo"] == PROTOCOLO
+        assert resposta.json()["ja_existia"] is False
+        assert transporte.operacoes() == ["RecepcionarLoteRps"]
+
+    async def test_lote_inexistente(self, cliente, prestador, transporte) -> None:
+        resposta = await cliente.get(f"{ROTA}/{uuid.uuid4()}", headers=cabecalho(prestador))
+        assert resposta.status_code == 404

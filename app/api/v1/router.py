@@ -35,6 +35,7 @@ from app.api.v1 import (
     nfe_inutilizacao,
     nfe_manifestacao,
     nfe_recibo,
+    nfse_lotes_rps,
     observabilidade,
     representacoes,
     tabelas,
@@ -69,6 +70,7 @@ router.include_router(consumidores.router_admin)
 router.include_router(vinculos.router)
 router.include_router(certificados.router)
 router.include_router(emissoes.router)
+router.include_router(nfse_lotes_rps.router)
 router.include_router(cnpj.router)
 router.include_router(tax.router)
 router.include_router(aliquotas_ibscbs.router)

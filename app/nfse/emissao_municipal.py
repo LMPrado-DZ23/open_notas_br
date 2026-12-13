@@ -22,11 +22,12 @@ o identificador interno `NFSE-<IBGE>-<Número>` (único por município), e `resp
 documento como ABRASF — é por ela que cancelamento, eventos e DANFSe sabem que não podem tratá-lo como
 nota nacional.
 
-Fora do fluxo, de propósito (o driver tem as operações, o fluxo não as liga):
+Fora deste fluxo, de propósito:
 
-- `RecepcionarLoteRps`/`RecepcionarLoteRpsSincrono` e `ConsultarLoteRps`: o lote do produto
-  (`/v1/lotes`) é linha a linha, com falha parcial; o lote ABRASF é tudo-ou-nada. Cada linha do lote
-  passa aqui por `GerarNfse`.
+- `RecepcionarLoteRps` e `ConsultarLoteRps`: o lote do produto (`/v1/lotes`) é linha a linha, com falha
+  parcial; o lote ABRASF é tudo-ou-nada. Cada linha do `/v1/lotes` passa aqui por `GerarNfse`; o lote
+  ABRASF tem rota própria (`POST /v1/nfse/lotes-rps`, `app/nfse/lote_municipal.py`), que reaproveita
+  daqui o preparo do RPS e a persistência da nota. `RecepcionarLoteRpsSincrono` fica só no driver.
 - credencial de webservice: o padrão 2.04 não define o mecanismo (ver `CREDENCIAL_SEM_MECANISMO`);
 - substituição, eventos do catálogo nacional e DANFSe nacional: não existem para a nota ABRASF.
 """

@@ -27,6 +27,7 @@ from tests.apoio_abrasf204 import (
     dados_enviados,
     envelope_soap,
     lista_erros,
+    lista_erros_lote,
     resposta,
 )
 
@@ -247,3 +248,70 @@ class TransporteMunicipal:
         if callable(item):
             return item(corpo)
         return item
+
+
+# ---------------------------------------------------------------------------------------------
+# Lote de RPS (RecepcionarLoteRps / ConsultarLoteRps)
+# ---------------------------------------------------------------------------------------------
+PROTOCOLO = "PROTO-0001"
+
+
+def numero_nfse(rps: int) -> str:
+    """Número da NFS-e que o município gera para o RPS `rps` nos retornos sintéticos."""
+    return f"20260000{rps:02d}"
+
+
+def chave_do_rps(rps: int) -> str:
+    return f"NFSE-{IBGE_FICTICIO}-{numero_nfse(rps)}"
+
+
+async def enviar_lote(
+    cliente, tenant: dict[str, Any], chave: str, *, itens: int = 2, **campos: Any
+):
+    """`POST /v1/nfse/lotes-rps` com `itens` serviços."""
+    return await cliente.post(
+        "/v1/nfse/lotes-rps",
+        json={
+            "itens": [
+                {"valor": f"{100 + n}.00", "descricao": f"Serviço {n + 1} do lote"}
+                for n in range(itens)
+            ],
+            **campos,
+        },
+        headers={**cabecalho(tenant), "Idempotency-Key": chave},
+    )
+
+
+def recepcao_ok(protocolo: str = PROTOCOLO, numero_lote: int = 1) -> bytes:
+    return envelope_soap(
+        Operacao.RECEPCIONAR_LOTE_RPS,
+        resposta(
+            "EnviarLoteRpsResposta",
+            f"<NumeroLote>{numero_lote}</NumeroLote>"
+            "<DataRecebimento>2026-12-10T10:00:00</DataRecebimento>"
+            f"<Protocolo>{protocolo}</Protocolo>",
+        ),
+    )
+
+
+def recepcao_recusada(*codigos: str) -> bytes:
+    return envelope_soap(
+        Operacao.RECEPCIONAR_LOTE_RPS, resposta("EnviarLoteRpsResposta", lista_erros(*codigos))
+    )
+
+
+def consulta_lote(situacao: int, conteudo: str = "") -> bytes:
+    return envelope_soap(
+        Operacao.CONSULTAR_LOTE_RPS,
+        resposta("ConsultarLoteRpsResposta", f"<Situacao>{situacao}</Situacao>{conteudo}"),
+    )
+
+
+def lote_processado(*rps: int) -> bytes:
+    """Situação 4 com uma NFS-e por RPS, na ordem dada (a ordem do retorno não é a do envio)."""
+    notas = "".join(comp_nfse(numero_nfse(n), rps=n) for n in rps)
+    return consulta_lote(4, f"<ListaNfse>{notas}</ListaNfse>")
+
+
+def lote_com_erro(*pares: tuple[int, str]) -> bytes:
+    return consulta_lote(3, lista_erros_lote(*pares))
