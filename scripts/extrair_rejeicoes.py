@@ -21,9 +21,11 @@ import hashlib
 import json
 import re
 import sys
+import zipfile
 from pathlib import Path
 from typing import Any
 
+from lxml import etree
 from pypdf import PdfReader
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -49,7 +51,18 @@ FONTES: tuple[dict[str, Any], ...] = (
         "titulo": "MOC MDF-e 3.00b, Anexo I, regras de validação",
         "arquivo": f"{_BASE}/mdfe/manuais/MDFe-Anexo-I-Leiaute-RV.pdf",
     },
+    {
+        "id": "nfse",
+        "modelos": ["nfse-nacional"],
+        "titulo": "NFS-e Padrão Nacional, Anexo I (DPS), planilhas RN_RECEP_DPS e RN DPS_NFS-e 1.01",
+        "arquivo": "sources/oficiais/anexo-i-dps-nfse-prodrest-v1.01-20261124.xlsx",
+    },
 )
+#: Planilha do Anexo I da NFS-e: aba -> (coluna do código, da mensagem, da condição da regra).
+_ABAS_NFSE = {"RN_RECEP_DPS": ("F", "G", "B"), "RN DPS_NFS-e 1.01": ("H", "I", "D")}
+_NS_XLSX = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+_NS_REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+_CODIGO_NFSE = re.compile(r"^E[0-9]{4}$")
 
 _QUEBRA = "=====PAGINA====="
 _TABELA_NFE = re.compile(r"^(?P<cod>[0-9]{3}) (?P<msg>.+)$")
@@ -111,6 +124,49 @@ def extrair_tabelas_nfe(texto: str) -> list[dict[str, Any]]:
         *_tabela_nfe(texto, "4.4.1. Tabela de Códigos de Resultado", "4.4.2. ", "resultado"),
         *_tabela_nfe(texto, "4.4.3. Tabela de Códigos de Denegação", "OBS.:", "denegacao"),
     ]
+
+
+def extrair_planilha_nfse(arquivo: Path) -> list[dict[str, Any]]:
+    """Linhas com código `E####` das abas de regras de negócio do Anexo I da NFS-e."""
+    with zipfile.ZipFile(arquivo) as pacote:
+        textos = [
+            "".join(si.itertext())
+            for si in etree.fromstring(pacote.read("xl/sharedStrings.xml")).findall(
+                "m:si", _NS_XLSX
+            )
+        ]
+        alvos = {
+            r.get("Id"): r.get("Target")
+            for r in etree.fromstring(pacote.read("xl/_rels/workbook.xml.rels"))
+        }
+        itens: list[dict[str, Any]] = []
+        for aba in etree.fromstring(pacote.read("xl/workbook.xml")).find("m:sheets", _NS_XLSX):
+            if aba.get("name") not in _ABAS_NFSE:
+                continue
+            coluna_codigo, coluna_mensagem, coluna_regra = _ABAS_NFSE[aba.get("name")]
+            planilha = etree.fromstring(
+                pacote.read("xl/" + alvos[aba.get(_NS_REL)].removeprefix("/xl/"))
+            )
+            for linha in planilha.iter(f"{{{_NS_XLSX['m']}}}row"):
+                celulas = {}
+                for celula in linha.findall("m:c", _NS_XLSX):
+                    valor = celula.find("m:v", _NS_XLSX)
+                    if valor is not None:
+                        celulas[re.match("[A-Z]+", celula.get("r"))[0]] = (
+                            textos[int(valor.text)] if celula.get("t") == "s" else valor.text
+                        )
+                codigo = celulas.get(coluna_codigo, "").strip()
+                if _CODIGO_NFSE.match(codigo):
+                    itens.append(
+                        {
+                            "codigo": codigo,
+                            "tipo": "rejeicao",
+                            "mensagem": celulas.get(coluna_mensagem, ""),
+                            "regra": f"{aba.get('name')} #{celulas.get('A', '?')}",
+                            "condicao": re.sub(r"\s+", " ", celulas.get(coluna_regra, "")).strip(),
+                        }
+                    )
+    return itens
 
 
 def _depois_da_quebra(linhas: list[str], inicio: int) -> int | None:
@@ -200,6 +256,8 @@ def montar() -> dict[str, Any]:
         arquivo = RAIZ / fonte["arquivo"]
         if fonte["id"] == "nfe":
             itens = extrair_tabelas_nfe(_texto(arquivo, layout=False))
+        elif fonte["id"] == "nfse":
+            itens = extrair_planilha_nfse(arquivo)
         else:
             itens = extrair_regras(_texto(arquivo, layout=True))
         fontes.append({**fonte, "sha256": sha256(arquivo)})

@@ -15,6 +15,7 @@ MODELO_RECEBIDO = {
     "enum": ["nfe", "cte", "mdfe"],
     "description": "documento recebido",
 }
+MODELO_REJEICAO = {"type": "string", "enum": ["55", "65", "57", "67", "58", "nfse-nacional"]}
 AMBIENTE = {"type": "string", "enum": ["homologacao", "producao"]}
 CNPJ = {"type": "string", "pattern": "^([0-9]{14}|[0-9A-Z]{12}[0-9]{2})$"}
 LIMITE = {"type": "integer", "minimum": 1, "maximum": 500}
@@ -79,7 +80,7 @@ FERRAMENTAS: Final = (
         "GET",
         "/v1/rejeicoes",
         {
-            "modelo": {"type": "string", "enum": ["55", "65", "57", "67", "58"]},
+            "modelo": MODELO_REJEICAO,
             "tipo": {"type": "string", "enum": ["rejeicao", "resultado", "denegacao"]},
             "retentavel": {"type": "boolean"},
             "limite": LIMITE,
@@ -92,8 +93,8 @@ FERRAMENTAS: Final = (
         "GET",
         "/v1/rejeicoes/{modelo}/{codigo}",
         {
-            "modelo": {"type": "string", "enum": ["55", "65", "57", "67", "58"]},
-            "codigo": {"type": "string", "pattern": "^[0-9]{3}$"},
+            "modelo": MODELO_REJEICAO,
+            "codigo": {"type": "string", "pattern": "^([0-9]{3}|E[0-9]{4})$"},
         },
         ("modelo", "codigo"),
         ("modelo", "codigo"),

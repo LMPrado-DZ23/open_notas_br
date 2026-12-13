@@ -63,7 +63,9 @@ def montar() -> dict[str, Any]:
 
 def principal(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--check", action="store_true", help="falha se data/capacidades.json divergir")
+    parser.add_argument(
+        "--check", action="store_true", help="falha se data/capacidades.json divergir"
+    )
     args = parser.parse_args(argv)
     conteudo = json.dumps(montar(), ensure_ascii=False, indent=2) + "\n"
     if args.check:

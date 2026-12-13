@@ -165,7 +165,7 @@ class TestBacklog:
 
     def test_backlog_do_repositorio_tem_tudo_o_que_a_pagina_salva_aponta(self) -> None:
         registrados = yaml.safe_load((RAIZ / "docs/BACKLOG-NT.yaml").read_text(encoding="utf-8"))
-        assert NOVAS_DA_PAGINA_SALVA <= {i["nt"] for i in registrados if i["documento"] == "CT-e"}
+        assert {i["nt"] for i in registrados if i["documento"] == "CT-e"} >= NOVAS_DA_PAGINA_SALVA
         assert all(i["regra_ativada"] is False for i in registrados)
 
 

@@ -1696,7 +1696,7 @@ Lista as rejeições do autorizador com causa, ação e se repetir adianta
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `modelo` | query | não | string | modelo: 55, 65, 57, 67 ou 58 |
+| `modelo` | query | não | string | modelo: 55, 65, 57, 67, 58 ou nfse-nacional |
 | `tipo` | query | não | string | rejeicao, resultado ou denegacao |
 | `retentavel` | query | não | boolean |  |
 | `limite` | query | não | integer |  |

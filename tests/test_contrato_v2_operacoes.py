@@ -105,7 +105,9 @@ async def test_inutilizacao_recusada_vira_estado_e_nao_retransmite(
     assert resposta.status_code == 201, resposta.text
     assert resposta.json()["estado"] == "rejeitada"
     assert resposta.json()["rejeicao"]["cStat"] == "241"
-    assert resposta.json()["rejeicao"]["orientacao"]["causa"] == "Um número da faixa já foi utilizado"
+    assert (
+        resposta.json()["rejeicao"]["orientacao"]["causa"] == "Um número da faixa já foi utilizado"
+    )
 
     async def proibido(*, url, corpo, timeout_s):
         raise AssertionError("não devia retransmitir")

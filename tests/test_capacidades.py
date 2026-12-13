@@ -92,7 +92,10 @@ class TestMatriz:
     ) -> None:
         corpo = (await cliente.get("/v1/capacidades", headers=cabecalho)).json()
         operacoes = [o for d in corpo["documentos"] for o in d["operacoes"]]
-        por_estado = {estado: [o for o in operacoes if o["estado"] == estado] for estado in capacidades.ESTADOS}
+        por_estado = {
+            estado: [o for o in operacoes if o["estado"] == estado]
+            for estado in capacidades.ESTADOS
+        }
         assert por_estado["implementado"]
         assert por_estado["dependencia_externa"]
         assert all(o["dependencia"] != "NONE" for o in por_estado["dependencia_externa"])
@@ -155,9 +158,13 @@ class TestRecorte:
         assert (await consulta("55", "go", "producao"))["servicos_registrados"] == []
         assert (await consulta("65", "GO", "homologacao"))["servicos_registrados"] == []
         assert (await consulta("55", "SP", "homologacao"))["servicos_registrados"] == []
-        assert (await consulta("nfse-nacional", "GO", "homologacao"))["servicos_registrados"] is None
+        assert (await consulta("nfse-nacional", "GO", "homologacao"))[
+            "servicos_registrados"
+        ] is None
 
-    async def test_sem_uf_ou_sem_ambiente_nao_ha_recorte(self, cliente, cabecalho, sessao_db) -> None:
+    async def test_sem_uf_ou_sem_ambiente_nao_ha_recorte(
+        self, cliente, cabecalho, sessao_db
+    ) -> None:
         await self._semear(sessao_db)
         so_uf = (await cliente.get("/v1/capacidades?modelo=55&uf=GO", headers=cabecalho)).json()
         assert so_uf["documentos"][0]["servicos_registrados"] is None
@@ -180,7 +187,9 @@ class TestRecorte:
         resposta = await cliente.get(f"/v1/capacidades?{consulta}", headers=cabecalho)
         assert resposta.status_code == 422
 
-    async def test_modelo_e_uf_invalidos_usam_o_codigo_do_catalogo(self, cliente, cabecalho) -> None:
+    async def test_modelo_e_uf_invalidos_usam_o_codigo_do_catalogo(
+        self, cliente, cabecalho
+    ) -> None:
         for consulta in ("modelo=99", "uf=ZZ"):
             resposta = await cliente.get(f"/v1/capacidades?{consulta}", headers=cabecalho)
             assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"

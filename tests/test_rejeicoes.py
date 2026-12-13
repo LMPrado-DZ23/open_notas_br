@@ -37,7 +37,7 @@ class TestFontes:
         manifesto = yaml.safe_load((RAIZ / "sources" / "manifest.yaml").read_text(encoding="utf-8"))
         por_arquivo = {f["arquivo"]: f for f in manifesto["fontes"] if "arquivo" in f}
         fontes = rejeicoes.fontes()
-        assert {f["id"] for f in fontes} == {"nfe", "cte", "mdfe"}
+        assert {f["id"] for f in fontes} == {"nfe", "cte", "mdfe", "nfse"}
         for fonte in fontes:
             conteudo = (RAIZ / fonte["arquivo"]).read_bytes()
             assert hashlib.sha256(conteudo).hexdigest() == fonte["sha256"]
@@ -65,6 +65,12 @@ class TestFontes:
             ("67", "204", "Duplicidade de CTe"),
             ("58", "204", "Duplicidade de MDFe"),
             ("58", "247", "Sigla da UF do Emitente diverge da UF autorizadora"),
+            ("nfse-nacional", "E1200", "Certificado de Transmissão Inválido"),
+            (
+                "nfse-nacional",
+                "E1260",
+                "O prazo de aceitação da versão do leiaute do DF-e expirou.",
+            ),
         ],
     )
     def test_mensagem_e_a_literal_do_anexo(self, modelo, codigo, mensagem) -> None:
@@ -113,6 +119,7 @@ class TestOrientacao:
             ("55", "135", "RESULTADO", False),
             ("55", "215", "CORRIGIR_PEDIDO", False),
             ("58", "656", "CORRIGIR_PEDIDO", False),
+            ("nfse-nacional", "E1200", "CORRIGIR_PEDIDO", False),
             ("57", "999", None, None),
         ],
     )
@@ -172,6 +179,17 @@ class TestRotas:
         fonte = corpo["fonte"]
         assert fonte["arquivo"].endswith("CTe-Anexo-I-Leiaute-RV.pdf")
         assert len(fonte["sha256"]) == 64
+
+    async def test_nfse_nacional_vem_da_planilha_oficial_do_anexo_i(
+        self, cliente, cabecalho
+    ) -> None:
+        resposta = await cliente.get("/v1/rejeicoes/nfse-nacional/E1260", headers=cabecalho)
+        assert resposta.status_code == 200, resposta.text
+        corpo = resposta.json()
+        assert corpo["mensagem"] == "O prazo de aceitação da versão do leiaute do DF-e expirou."
+        assert corpo["regra"] == "RN DPS_NFS-e 1.01 #2" and corpo["retentavel"] is False
+        assert corpo["fonte"]["arquivo"].endswith("anexo-i-dps-nfse-prodrest-v1.01-20261124.xlsx")
+        assert corpo["modelos"] == ["nfse-nacional"]
 
     async def test_codigo_fora_da_fonte_e_404_e_modelo_sem_tabela_e_422(
         self, cliente, cabecalho

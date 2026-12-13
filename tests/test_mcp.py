@@ -20,6 +20,7 @@ import json
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import ClassVar
 
 import pytest
 from app.api.deps import ROTAS_SO_DO_DONO
@@ -311,7 +312,7 @@ async def _escritas(sessao_db) -> int:
 
 
 class TestEscritaComConfirmacao:
-    PEDIDO = {"modelo": "nfe", "ambiente": "homologacao"}
+    PEDIDO: ClassVar[dict[str, str]] = {"modelo": "nfe", "ambiente": "homologacao"}
 
     async def test_sem_confirmar_ou_com_false_nada_chega_a_rota(
         self, cliente, sessao_db, cenario
