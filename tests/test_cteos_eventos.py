@@ -407,7 +407,10 @@ class TestCancelamento:
         assert (await _documento(sessao_db)).cancelado_em is None
         assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, None)]
 
-    async def test_soap_fault_e_504(self, cliente, emitido, capturar, sessao_db) -> None:
+    async def test_soap_fault_e_recusa_502_nao_retentavel(
+        self, cliente, emitido, capturar, sessao_db
+    ) -> None:
+        """SOAP Fault é recusa do autorizador (`AUTORIZADOR_RECUSOU`), não falha de transporte."""
         estado, _enviados = capturar
         estado["resposta"] = (
             b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
@@ -416,8 +419,11 @@ class TestCancelamento:
             b"</soap:Fault></soap:Body></soap:Envelope>"
         )
         resposta = await cancelar(cliente, emitido)
-        assert resposta.status_code == 504, resposta.text
+        assert resposta.status_code == 502, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        assert resposta.json()["retryable"] is False
         assert "SOAP Fault" in resposta.json()["detail"]
+        assert (await _documento(sessao_db)).cancelado_em is None
 
     async def test_resposta_que_nao_e_retevento_e_504(self, cliente, emitido, capturar) -> None:
         estado, _enviados = capturar

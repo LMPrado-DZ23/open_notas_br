@@ -27,7 +27,8 @@ Regras, com a fonte de cada uma (MOC CT-e 4.00, Visão Geral):
 8. **XML fora do XSD** é 422 `REGRA_LEIAUTE`, sem gravar e sem transmitir;
 9. **a intenção é gravada antes do envio** e o retorno é conferido com o que foi enviado (ambiente, chave,
    tipo e sequência, só os que vierem). Registro grava o `procEventoCTe` validado no XSD;
-10. **falha de transporte é 504 `AUTORIZADOR_INACESSIVEL`** (retentável, a tentativa fica pendente); recusa
+10. **falha de transporte é 504 `AUTORIZADOR_INACESSIVEL`** (retentável, a tentativa fica pendente); SOAP Fault é
+    502 `AUTORIZADOR_RECUSOU` (não retentável); recusa
     do autorizador volta como resposta com `aceito = false`, sem retentativa.
 """
 
@@ -427,7 +428,14 @@ async def registrar(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf}; tente em {exc.retry_after_s:.0f}s",
         ) from exc
-    except (ErroTransporte, ErroSefazDefinitivo) as exc:
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o autorizador respondeu e recusou o pedido. Não é falha de transporte, e repetir o
+        # mesmo pedido daria a mesma recusa.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou o pedido de evento ({exc}); nada foi registrado",
+        ) from exc
+    except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=(
