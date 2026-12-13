@@ -49,6 +49,8 @@ class Modelo:
     #: Já existe rota v1 (gerar ou transmitir) para o modelo — informativo para o cliente.
     motor_v1: bool
     eventos: tuple[EventoModelo, ...] = field(default_factory=tuple)
+    #: O motor v2 do modelo tem router próprio (`/v2/nfcom/...`): as rotas genéricas da NF-e não o atendem.
+    rotas_dedicadas: bool = False
 
     def evento(self, tipo: str) -> EventoModelo | None:
         return next((item for item in self.eventos if item.tipo == tipo), None)
@@ -111,7 +113,16 @@ MODELOS: dict[ModeloV2, Modelo] = {
         ),
     ),
     ModeloV2.DCE: Modelo(ModeloV2.DCE, "99", False, False),
-    ModeloV2.NFCOM: Modelo(ModeloV2.NFCOM, "62", False, False),
+    # MOC NFCom 1.00a §3.6.1: o único evento do emitente é o cancelamento; o prazo (§6.1.1, L11: autorizada até
+    # 120 horas do mês seguinte) é conferido pelo autorizador (rejeição 220).
+    ModeloV2.NFCOM: Modelo(
+        ModeloV2.NFCOM,
+        "62",
+        True,
+        True,
+        (EventoModelo("cancelamento", "110111", True),),
+        rotas_dedicadas=True,
+    ),
     ModeloV2.NFGAS: Modelo(ModeloV2.NFGAS, "76", False, False),
     ModeloV2.NF3E: Modelo(ModeloV2.NF3E, None, False, False),
     ModeloV2.NFAG: Modelo(ModeloV2.NFAG, None, False, False),

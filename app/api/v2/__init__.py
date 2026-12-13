@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.v2 import credenciais, documentos, operacoes, recebidos, representacao, webhooks
+from app.api.v2 import credenciais, documentos, nfcom, operacoes, recebidos, representacao, webhooks
 
 router = APIRouter()
+# Antes do genérico: `/{modelo}/documentos` capturaria `nfcom`, que tem router próprio.
+router.include_router(nfcom.router)
 router.include_router(documentos.router)
 router.include_router(operacoes.router)
 router.include_router(representacao.router)

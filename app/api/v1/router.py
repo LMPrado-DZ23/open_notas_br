@@ -24,6 +24,7 @@ from app.api.v1 import (
     lotes,
     municipios,
     nfce,
+    nfcom,
     nfe,
     nfe_consulta,
     nfe_danfe,
@@ -103,3 +104,4 @@ router.include_router(transportes_status.router)
 router.include_router(transportes_consulta.router)
 router.include_router(transportes_mdfe_nao_encerrados.router)
 router.include_router(transportes_mdfe_dfe.router)
+router.include_router(nfcom.router)

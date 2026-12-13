@@ -39,6 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import nfcom
 from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.certificates import service as certificados
@@ -170,6 +171,13 @@ class EventoV2Out(BaseModel):
 
 def _modelo_com_motor(modelo: ModeloV2) -> Modelo:
     cfg = MODELOS[modelo]
+    if cfg.rotas_dedicadas:
+        # O motor do modelo responde no router próprio (`/v2/nfcom/documentos/...`); esta rota genérica é da NF-e.
+        raise ErroDeCliente(
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            detalhe=f"a operação não existe para o modelo {modelo} no contrato v2",
+            capacidade=str(modelo),
+        )
     if not cfg.motor_v2:
         raise ErroDeCliente(
             CodigoErro.MODELO_SEM_MOTOR,
@@ -358,8 +366,23 @@ async def versao_v2() -> dict[str, Any]:
         "api": APP_VERSION,
         "contrato": 2,
         "commit": os.environ.get("GIT_COMMIT") or None,
-        "leiautes": [{"modelo": "nfe", **LEIAUTE_NFE}, {"modelo": "nfce", **LEIAUTE_NFE}],
+        "leiautes": [
+            {"modelo": "nfe", **LEIAUTE_NFE},
+            {"modelo": "nfce", **LEIAUTE_NFE},
+            {"modelo": "nfcom", **nfcom.LEIAUTE},
+        ],
     }
+
+
+def _motor_nfe(cfg: Modelo) -> bool:
+    """Motor das rotas genéricas (NF-e e NFC-e); o modelo com router próprio não passa por elas."""
+    return cfg.motor_v2 and not cfg.rotas_dedicadas
+
+
+def _leiaute(cfg: Modelo) -> dict[str, str] | None:
+    if cfg.rotas_dedicadas:
+        return nfcom.LEIAUTE
+    return LEIAUTE_NFE if cfg.motor_v2 else None
 
 
 @router.get("/capacidades", summary="O que cada modelo faz no contrato v2")
@@ -374,16 +397,23 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                 "motor_v1": cfg.motor_v1,
                 "ambientes": ["simulacao", "homologacao"] if cfg.motor_v2 else [],
                 "producao_habilitada": str(cfg.slug) in (tenant.producao_modelos or []),
-                "leiaute": LEIAUTE_NFE if cfg.motor_v2 else None,
+                "leiaute": _leiaute(cfg),
                 # ONB-042/043: serviços do modelo no v2. Contingência: as modalidades e o que o motor faz
-                # em cada uma estão em GET /v2/{modelo}/contingencia; nenhuma é transmitida ainda.
+                # em cada uma estão em GET /v2/{modelo}/contingencia; nenhuma é transmitida ainda. A NFCom não
+                # tem inutilização (MOC NFCom 1.00a §3.1: recepção, consulta, status e eventos).
                 "servicos": {
-                    "inutilizacao": cfg.motor_v2,
-                    "series": cfg.motor_v2,
-                    "status_servico": cfg.motor_v2,
+                    "inutilizacao": _motor_nfe(cfg),
+                    "series": _motor_nfe(cfg),
+                    "status_servico": _motor_nfe(cfg),
                     "contingencia_transmitida": False,
                 },
-                "conteudo_fiscal": CAPACIDADES if cfg.motor_v2 else None,
+                "conteudo_fiscal": (
+                    nfcom.CAPACIDADES
+                    if cfg.rotas_dedicadas
+                    else CAPACIDADES
+                    if cfg.motor_v2
+                    else None
+                ),
                 "eventos": [
                     {
                         "tipo": evento.tipo,
