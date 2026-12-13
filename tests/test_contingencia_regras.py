@@ -208,3 +208,32 @@ def test_dh_registro_do_epec_fora_do_formato_vira_hora_local() -> None:
     assert _instante("2026-12-02T12:00:00-03:00") == datetime(2026, 12, 2, 15, 0, tzinfo=UTC)
     assert _instante("ontem") is None
     assert _instante(None) is None
+
+
+def test_conteudo_pronto_tambem_leva_dhcont_e_xjust() -> None:
+    """Contrato v2 (conteúdo pronto): `dhCont`/`xJust` entram no `ide` pelo montador do XSD."""
+    from app.nfe.gerador import gerar_nfe
+    from app.nfe.validacao import validar_xsd
+    from lxml import etree
+
+    from tests.test_nfe_conteudo_pronto import _conteudo
+    from tests.test_nfe_conteudo_pronto import _nota as nota_pronta
+
+    xml = gerar_nfe(
+        nota_pronta(
+            _conteudo(),
+            tipo_emissao="6",
+            dh_contingencia=DH_CONT,
+            justificativa_contingencia=JUST,
+        )
+    )
+    ide = etree.fromstring(xml).find(".//{*}ide")
+    assert ide.findtext("{*}tpEmis") == "6"
+    assert ide.findtext("{*}dhCont") == "2026-11-25T05:00:00-03:00"
+    assert ide.findtext("{*}xJust") == JUST
+    from app.certificates.cofre import CertificadoA1
+    from app.nfe.assinatura import assinar_nfe
+
+    from tests.test_fase2_certificado import SENHA, gerar_pfx
+
+    validar_xsd(assinar_nfe(xml, CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())))

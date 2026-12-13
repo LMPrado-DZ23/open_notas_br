@@ -453,3 +453,22 @@ async def test_prazo_vencido_aparece_como_fora_do_prazo(cliente, tenant_pronto, 
     await sessao_db.commit()
     estado = await cliente.get(f"/v1/contingencia/{chave}", headers=tenant_pronto["cabecalho"])
     assert estado.json()["fora_do_prazo"] is True
+
+
+async def test_circuito_aberto_e_a_mesma_venda_sai_off_line_com_a_mesma_idempotency_key(
+    cliente, tenant_pronto, endpoints_nfce, transporte_falso, sessao_db
+) -> None:
+    """PDV: a SEFAZ está fora (circuito aberto, nada enviado); a mesma venda é refeita off-line."""
+    from app.db.models.invoice import Invoice
+
+    circuito = registro_padrao.obter("sefaz:GO:nfce-autorizacao")
+    for _ in range(circuito.limite_falhas):
+        circuito.registrar_falha()
+    cabecalho = _cabecalho(tenant_pronto, "nfce-cont-pdv")
+    normal = await cliente.post("/v1/nfce/emitir", json=_pedido(), headers=cabecalho)
+    assert normal.status_code == 504
+    offline = await cliente.post("/v1/nfce/emitir", json=_offline(), headers=cabecalho)
+    assert offline.status_code == 201, offline.text
+    assert offline.json()["numero"] == 1, "nada foi transmitido: o número não foi gasto"
+    faturas = (await sessao_db.scalars(select(Invoice))).all()
+    assert len(faturas) == 1

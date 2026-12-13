@@ -102,10 +102,6 @@ class RetornoAutorizacao:
     protocolo: str | None
     procnfe: bytes | None
 
-    @property
-    def autorizada(self) -> bool:
-        return self.procnfe is not None
-
 
 def interpretar_autorizacao(
     resposta: RespostaSefaz, assinada: bytes, chave: str
