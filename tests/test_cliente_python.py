@@ -588,6 +588,36 @@ class TestNfceETransportes:
         with pytest.raises(ErroDeRede, match="sem XML"):
             _cliente(transporte).gerar_cteos({"tipo_servico": "6"})
 
+    def test_ciclo_do_cteos(self) -> None:
+        transporte = TransporteFalso(corpo={"situacao": "autorizado"})
+        cliente = _cliente(transporte)
+        base = f"/v1/transportes/cte-os/{self.CHAVE}"
+
+        assert cliente.obter_cteos(self.CHAVE) == {"situacao": "autorizado"}
+        assert transporte.ultima["url"].endswith(base)
+
+        cliente.cancelar_cteos(self.CHAVE, "motivo com tamanho suficiente")
+        assert transporte.ultima["url"].endswith(f"{base}/cancelar")
+        assert json.loads(transporte.ultima["corpo"]) == {
+            "justificativa": "motivo com tamanho suficiente"
+        }
+        cliente.cancelar_cteos(self.CHAVE, "motivo com tamanho suficiente", "homologacao")
+        assert json.loads(transporte.ultima["corpo"])["ambiente"] == "homologacao"
+
+        correcao = {"grupo": "compl", "campo": "xObs", "valor": "NOVO"}
+        cliente.carta_correcao_cteos(self.CHAVE, [correcao])
+        assert transporte.ultima["url"].endswith(f"{base}/carta-correcao")
+        assert json.loads(transporte.ultima["corpo"]) == {"correcoes": [correcao]}
+        cliente.carta_correcao_cteos(self.CHAVE, [correcao], "homologacao")
+        assert json.loads(transporte.ultima["corpo"])["ambiente"] == "homologacao"
+
+        transporte.corpo = b'<?xml version="1.0"?><cteOSProc/>'
+        assert cliente.xml_cteos(self.CHAVE).startswith(b"<?xml")
+        assert transporte.ultima["url"].endswith(f"{base}/xml")
+        transporte.corpo = b"%PDF-1.4"
+        with pytest.raises(ErroDeRede, match="sem XML"):
+            cliente.xml_cteos(self.CHAVE)
+
     def test_cancelar_e_corrigir_cte(self) -> None:
         transporte = TransporteFalso(corpo={"status": "ok"})
         cliente = _cliente(transporte)

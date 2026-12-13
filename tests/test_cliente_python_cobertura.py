@@ -83,6 +83,16 @@ ROTAS_COM_METODO = {
     "/v1/transportes/mdfe/emitir": ("emitir_mdfe", "/v1/transportes/mdfe/emitir"),
     "/v1/transportes/cte-os": ("gerar_cteos", "/v1/transportes/cte-os"),
     "/v1/transportes/cte-os/emitir": ("emitir_cteos", "/v1/transportes/cte-os/emitir"),
+    "/v1/transportes/cte-os/{chave}": ("obter_cteos", "/v1/transportes/cte-os/{chave}"),
+    "/v1/transportes/cte-os/{chave}/xml": ("xml_cteos", "/v1/transportes/cte-os/{chave}/xml"),
+    "/v1/transportes/cte-os/{chave}/cancelar": (
+        "cancelar_cteos",
+        "/v1/transportes/cte-os/{chave}/cancelar",
+    ),
+    "/v1/transportes/cte-os/{chave}/carta-correcao": (
+        "carta_correcao_cteos",
+        "/v1/transportes/cte-os/{chave}/carta-correcao",
+    ),
     "/v1/transportes/cte/{chave}/cancelar": (
         "cancelar_cte",
         "/v1/transportes/cte/{chave}/cancelar",
