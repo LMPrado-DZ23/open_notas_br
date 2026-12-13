@@ -25,6 +25,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from app.contrato_v2.prova import PARSER_SEGURO
 from lxml import etree
 from pypdf import PdfReader
 
@@ -126,35 +127,50 @@ def extrair_tabelas_nfe(texto: str) -> list[dict[str, Any]]:
     ]
 
 
+def _valor_da_celula(celula: etree._Element, textos: list[str]) -> str | None:
+    """Texto da célula: compartilhado (`s`), inline (`inlineStr`) ou número/texto de fórmula; outro tipo falha."""
+    tipo = celula.get("t")
+    if tipo == "inlineStr":
+        return "".join(celula.find("m:is", _NS_XLSX).itertext())
+    valor = celula.find("m:v", _NS_XLSX)
+    if valor is None:
+        return None
+    if tipo == "s":
+        return textos[int(valor.text)]
+    if tipo in (None, "n", "str"):
+        return valor.text
+    raise ValueError(f"célula {celula.get('r')} com tipo {tipo!r} que o extrator não trata")
+
+
 def extrair_planilha_nfse(arquivo: Path) -> list[dict[str, Any]]:
     """Linhas com código `E####` das abas de regras de negócio do Anexo I da NFS-e."""
     with zipfile.ZipFile(arquivo) as pacote:
         textos = [
             "".join(si.itertext())
-            for si in etree.fromstring(pacote.read("xl/sharedStrings.xml")).findall(
+            for si in etree.fromstring(pacote.read("xl/sharedStrings.xml"), PARSER_SEGURO).findall(
                 "m:si", _NS_XLSX
             )
         ]
         alvos = {
             r.get("Id"): r.get("Target")
-            for r in etree.fromstring(pacote.read("xl/_rels/workbook.xml.rels"))
+            for r in etree.fromstring(pacote.read("xl/_rels/workbook.xml.rels"), PARSER_SEGURO)
         }
         itens: list[dict[str, Any]] = []
-        for aba in etree.fromstring(pacote.read("xl/workbook.xml")).find("m:sheets", _NS_XLSX):
+        for aba in etree.fromstring(pacote.read("xl/workbook.xml"), PARSER_SEGURO).find(
+            "m:sheets", _NS_XLSX
+        ):
             if aba.get("name") not in _ABAS_NFSE:
                 continue
             coluna_codigo, coluna_mensagem, coluna_regra = _ABAS_NFSE[aba.get("name")]
             planilha = etree.fromstring(
-                pacote.read("xl/" + alvos[aba.get(_NS_REL)].removeprefix("/xl/"))
+                pacote.read("xl/" + alvos[aba.get(_NS_REL)].removeprefix("/xl/")), PARSER_SEGURO
             )
             for linha in planilha.iter(f"{{{_NS_XLSX['m']}}}row"):
                 celulas = {}
                 for celula in linha.findall("m:c", _NS_XLSX):
-                    valor = celula.find("m:v", _NS_XLSX)
+                    valor = _valor_da_celula(celula, textos)
                     if valor is not None:
-                        celulas[re.match("[A-Z]+", celula.get("r"))[0]] = (
-                            textos[int(valor.text)] if celula.get("t") == "s" else valor.text
-                        )
+                        celulas[re.match("[A-Z]+", celula.get("r"))[0]] = valor
                 codigo = celulas.get(coluna_codigo, "").strip()
                 if _CODIGO_NFSE.match(codigo):
                     itens.append(
@@ -229,7 +245,11 @@ def extrair_regras(texto: str) -> list[dict[str, Any]]:
 
 
 def _reunir(itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Um registro por código: a primeira ocorrência manda, as outras mensagens ficam em `variantes`."""
+    """Um registro por código **de uma fonte**: a primeira ocorrência dá `mensagem`, `regra` e `condicao`.
+
+    As outras mensagens ficam em `variantes` e toda regra (identificador e condição) que aponta o código fica em
+    `regras`, sem repetir o par.
+    """
     por_codigo: dict[str, dict[str, Any]] = {}
     for item in itens:
         mensagem = _limpar(item["mensagem"])
@@ -241,9 +261,13 @@ def _reunir(itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "mensagem": mensagem,
                 "regra": item["regra"],
                 "condicao": item["condicao"],
+                "regras": [],
                 "variantes": [],
             },
         )
+        regra = {"regra": item["regra"], "condicao": item["condicao"]}
+        if item["regra"] is not None and regra not in atual["regras"]:
+            atual["regras"].append(regra)
         if mensagem != atual["mensagem"] and mensagem not in atual["variantes"]:
             atual["variantes"].append(mensagem)
     return [por_codigo[codigo] for codigo in sorted(por_codigo)]

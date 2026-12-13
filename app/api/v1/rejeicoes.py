@@ -33,6 +33,11 @@ class FonteRejeicaoOut(BaseModel):
     sha256: str
 
 
+class RegraOut(BaseModel):
+    regra: str = Field(description="identificador da regra no Anexo I")
+    condicao: str = Field(description="condição da regra, como no Anexo I")
+
+
 class RejeicaoOut(BaseModel):
     modelos: list[str] = Field(description="modelos que o Anexo oficial da fonte cobre")
     codigo: str = Field(description="cStat do autorizador")
@@ -42,6 +47,9 @@ class RejeicaoOut(BaseModel):
         description="condição da regra de validação; a própria mensagem quando o Anexo só lista"
     )
     regra: str | None = Field(description="identificador da regra no Anexo I (CT-e e MDF-e)")
+    regras: list[RegraOut] = Field(
+        description="toda regra do Anexo I que aponta este código (a primeira é `regra` e `causa`)"
+    )
     variantes: list[str] = Field(description="outras mensagens que o Anexo dá ao mesmo código")
     acao: str = Field(description="o que fazer agora (orientação do motor)")
     retentavel: bool = Field(
@@ -65,6 +73,7 @@ def _saida(item: rejeicoes.Rejeicao) -> RejeicaoOut:
         mensagem=item.mensagem,
         causa=item.causa,
         regra=item.regra,
+        regras=[RegraOut(regra=regra, condicao=condicao) for regra, condicao in item.regras],
         variantes=list(item.variantes),
         acao=item.acao,
         retentavel=item.retentavel,

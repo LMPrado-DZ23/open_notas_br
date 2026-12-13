@@ -19,7 +19,9 @@ from pathlib import Path
 
 import pytest
 import yaml
+from app.contrato_v2 import prova
 from app.core import rejeicoes
+from lxml import etree
 from scripts import extrair_rejeicoes
 
 from tests.nfe_comum import tenant_com_escopo
@@ -100,7 +102,82 @@ class TestFontes:
         assert rejeicoes.fonte_do_modelo("99") is None
 
 
+class TestRegras:
+    def test_reunir_guarda_todas_as_regras_de_um_codigo_sem_repetir_o_par(self) -> None:
+        def item(regra, condicao, mensagem="Msg"):
+            return {
+                "codigo": "204",
+                "tipo": "rejeicao",
+                "mensagem": mensagem,
+                "regra": regra,
+                "condicao": condicao,
+            }
+
+        (unico,) = extrair_rejeicoes._reunir(
+            [
+                item("G1", "condição um"),
+                item("H2", "condição dois", "Outra"),
+                item("G1", "condição um"),
+                item("I3", "condição um"),
+                item(None, None),
+            ]
+        )
+        assert (unico["regra"], unico["condicao"]) == ("G1", "condição um")
+        assert unico["regras"] == [
+            {"regra": "G1", "condicao": "condição um"},
+            {"regra": "H2", "condicao": "condição dois"},
+            {"regra": "I3", "condicao": "condição um"},
+        ]
+        assert unico["variantes"] == ["Outra"]
+
+    def test_o_mesmo_codigo_em_fontes_diferentes_e_registro_diferente(self) -> None:
+        dados = json.loads(extrair_rejeicoes.SAIDA.read_text(encoding="utf-8"))
+        chaves = [(r["fonte"], r["codigo"]) for r in dados["rejeicoes"]]
+        assert len(chaves) == len(set(chaves))
+        por_fonte = {r["fonte"]: r["mensagem"] for r in dados["rejeicoes"] if r["codigo"] == "204"}
+        assert set(por_fonte) == {"nfe", "cte", "mdfe"}
+        assert len(set(por_fonte.values())) == 3
+
+    def test_codigo_com_regras_diferentes_nao_perde_nenhuma(self) -> None:
+        dados = json.loads(extrair_rejeicoes.SAIDA.read_text(encoding="utf-8"))
+        varias = [r for r in dados["rejeicoes"] if len({x["condicao"] for x in r["regras"]}) > 1]
+        assert varias, "o Anexo tem código apontado por regras de condições diferentes"
+        for registro in varias:
+            modelo = next(
+                f["modelos"][0] for f in rejeicoes.fontes() if f["id"] == registro["fonte"]
+            )
+            achada = rejeicoes.buscar(modelo, registro["codigo"])
+            assert achada is not None
+            assert len(achada.regras) == len(registro["regras"]) > 1
+
+    def test_celula_da_planilha_trata_inline_e_numero_e_recusa_tipo_desconhecido(self) -> None:
+        def celula(tipo: str, interno: str):
+            ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+            atributo = f' t="{tipo}"' if tipo else ""
+            return etree.fromstring(f'<c xmlns="{ns}" r="A1"{atributo}>{interno}</c>')
+
+        textos = ["compartilhado"]
+        valor = extrair_rejeicoes._valor_da_celula
+        assert valor(celula("s", "<v>0</v>"), textos) == "compartilhado"
+        assert valor(celula("inlineStr", "<is><t>a</t><r><t>b</t></r></is>"), textos) == "ab"
+        assert valor(celula("", "<v>7</v>"), textos) == "7"
+        assert valor(celula("str", "<v>x</v>"), textos) == "x"
+        assert valor(celula("n", ""), textos) is None
+        with pytest.raises(ValueError, match="tipo 'e'"):
+            valor(celula("e", "<v>#N/A</v>"), textos)
+
+    def test_extrator_le_xml_com_o_parser_endurecido_do_projeto(self) -> None:
+        assert extrair_rejeicoes.PARSER_SEGURO is prova.PARSER_SEGURO
+
+
 class TestOrientacao:
+    def test_so_duplicidade_manda_consultar_em_qualquer_fonte(self) -> None:
+        consultar = [r for r in rejeicoes.listar() if r.classe is rejeicoes.CONSULTAR]
+        assert {(r.fonte, r.codigo) for r in consultar} == {
+            (fonte, codigo) for fonte in ("nfe", "cte", "mdfe") for codigo in ("204", "539")
+        }
+        assert all("Duplicidade" in r.mensagem for r in consultar)
+
     @pytest.mark.parametrize(
         ("modelo", "codigo", "classe", "retentavel"),
         [

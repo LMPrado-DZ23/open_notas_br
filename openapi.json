@@ -11004,8 +11004,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "homologacao",
-                    "producao"
+                    "producao",
+                    "homologacao"
                   ],
                   "type": "string"
                 },
@@ -12737,8 +12737,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "homologacao",
-                    "producao"
+                    "producao",
+                    "homologacao"
                   ],
                   "type": "string"
                 },
@@ -12960,8 +12960,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "homologacao",
-                    "producao"
+                    "producao",
+                    "homologacao"
                   ],
                   "type": "string"
                 },
@@ -13060,8 +13060,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "homologacao",
-                    "producao"
+                    "producao",
+                    "homologacao"
                   ],
                   "type": "string"
                 },
@@ -13164,8 +13164,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "homologacao",
-                    "producao"
+                    "producao",
+                    "homologacao"
                   ],
                   "type": "string"
                 },
@@ -13286,8 +13286,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "homologacao",
-                    "producao"
+                    "producao",
+                    "homologacao"
                   ],
                   "type": "string"
                 },
@@ -13424,8 +13424,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "homologacao",
-                    "producao"
+                    "producao",
+                    "homologacao"
                   ],
                   "type": "string"
                 },
@@ -18534,7 +18534,7 @@
               }
             ],
             "title": "Servicos Registrados",
-            "description": "serviços do autorizador cadastrados para (modelo, uf, ambiente); null sem uf e ambiente"
+            "description": "serviços do autorizador cadastrados para (modelo, uf, ambiente); null sem uf e ambiente, ou em modelo que não é de SEFAZ (NFS-e)"
           },
           "credenciamento": {
             "anyOf": [
@@ -29686,6 +29686,26 @@
         ],
         "title": "RegraIn"
       },
+      "RegraOut": {
+        "properties": {
+          "regra": {
+            "type": "string",
+            "title": "Regra",
+            "description": "identificador da regra no Anexo I"
+          },
+          "condicao": {
+            "type": "string",
+            "title": "Condicao",
+            "description": "condição da regra, como no Anexo I"
+          }
+        },
+        "type": "object",
+        "required": [
+          "regra",
+          "condicao"
+        ],
+        "title": "RegraOut"
+      },
       "RegularizacaoOut": {
         "properties": {
           "chave": {
@@ -29817,6 +29837,14 @@
             "title": "Regra",
             "description": "identificador da regra no Anexo I (CT-e e MDF-e)"
           },
+          "regras": {
+            "items": {
+              "$ref": "#/components/schemas/RegraOut"
+            },
+            "type": "array",
+            "title": "Regras",
+            "description": "toda regra do Anexo I que aponta este código (a primeira é `regra` e `causa`)"
+          },
           "variantes": {
             "items": {
               "type": "string"
@@ -29851,6 +29879,7 @@
           "mensagem",
           "causa",
           "regra",
+          "regras",
           "variantes",
           "acao",
           "retentavel",

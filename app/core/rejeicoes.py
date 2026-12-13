@@ -107,6 +107,7 @@ class Rejeicao:
     mensagem: str
     causa: str
     regra: str | None
+    regras: tuple[tuple[str, str], ...]
     variantes: tuple[str, ...]
     classe: Classe
 
@@ -137,6 +138,7 @@ def _catalogo() -> dict[tuple[str, str], Rejeicao]:
             mensagem=item["mensagem"],
             causa=item["condicao"] or item["mensagem"],
             regra=item["regra"],
+            regras=tuple((r["regra"], r["condicao"]) for r in item["regras"]),
             variantes=tuple(item["variantes"]),
             classe=classe_de(item["fonte"], item["codigo"], item["tipo"]),
         )
