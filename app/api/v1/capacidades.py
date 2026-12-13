@@ -133,7 +133,10 @@ async def listar_capacidades(
             )
         )
     return CapacidadesOut(
-        fonte="docs/MATRIZ-CAPACIDADES.md", uf=uf, ambiente=ambiente, documentos=documentos
+        fonte="matriz de capacidades (scripts/matriz.py)",
+        uf=uf,
+        ambiente=ambiente,
+        documentos=documentos,
     )
 
 

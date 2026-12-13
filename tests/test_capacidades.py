@@ -84,7 +84,7 @@ class TestMatriz:
     async def test_sem_modelo_devolve_os_sete_documentos(self, cliente, cabecalho) -> None:
         corpo = (await cliente.get("/v1/capacidades", headers=cabecalho)).json()
         assert [d["modelo"] for d in corpo["documentos"]] == list(DOCUMENTOS)
-        assert corpo["fonte"] == "docs/MATRIZ-CAPACIDADES.md"
+        assert corpo["fonte"] == "matriz de capacidades (scripts/matriz.py)"
         assert corpo["uf"] is None and corpo["ambiente"] is None
 
     async def test_os_tres_estados_da_missao_aparecem_com_dependencia_e_fonte(

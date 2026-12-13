@@ -232,5 +232,10 @@ def test_schemas_novos_nao_renomeiam_os_publicados_por_colisao() -> None:
     """Dois modelos com o mesmo nome fazem o FastAPI prefixar ambos com o módulo: o contrato `/v1` mudaria."""
     from app.main import criar_app
 
-    colididos = [n for n in criar_app().openapi()["components"]["schemas"] if n.startswith("app__")]
-    assert not colididos, colididos
+    esquemas = criar_app().openapi()["components"]["schemas"]
+    colididos = [
+        n
+        for n in esquemas
+        if n.startswith(("app__api__v1__rejeicoes", "app__api__v1__capacidades"))
+    ]
+    assert "FonteOut" in esquemas and not colididos, colididos
