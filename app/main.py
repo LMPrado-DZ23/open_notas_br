@@ -129,6 +129,10 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
         return resposta
 
 
+#: Rótulo da linha de log quando nenhuma rota casou (404 do roteador): nunca o caminho cru.
+ROTA_NAO_CASADA = "<sem rota>"
+
+
 def _rota(request: Request) -> str:
     """Molde da rota (`/v1/emissoes/{invoice_id}`), não o caminho cru (ADR 0015, isolamento em logs).
 
@@ -140,13 +144,13 @@ def _rota(request: Request) -> str:
     do parâmetro no caminho corrompia a rota quando o valor era curto ou igual a um segmento fixo (`/v1/x/1` com
     `{id}=1`, ou o parâmetro valendo `v1`). O FastAPI guarda na rota o molde **relativo** ao `include_router` que a
     montou (`/emissoes/{invoice_id}`, sem o `/v1`); o prefixo de inclusão é recomposto pelos segmentos iniciais do
-    caminho, que são fixos (`/v1`, `/v2`) — nenhum parâmetro mora neles. Caminho que não casou com rota nenhuma não
-    tem parâmetro e sai como veio.
+    caminho, que são fixos (`/v1`, `/v2`) — nenhum parâmetro mora neles. Caminho que não casou com rota nenhuma sai
+    como `ROTA_NAO_CASADA`: o caminho cru é exatamente o que o cliente digitou, inclusive identificador e dado dele.
     """
     rota = request.scope.get("route")
     molde = getattr(rota, "path_format", None) or getattr(rota, "path", None)
     if not isinstance(molde, str):
-        return request.url.path
+        return ROTA_NAO_CASADA
     segmentos_molde = [s for s in molde.split("/") if s]
     segmentos = [s for s in request.url.path.split("/") if s]
     prefixo = segmentos[: max(0, len(segmentos) - len(segmentos_molde))]

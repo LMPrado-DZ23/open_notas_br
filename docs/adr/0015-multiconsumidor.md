@@ -92,8 +92,11 @@ produto, nem deixar dois produtos atenderem a mesma empresa sem duplicar o A1 e 
    `/v2/webhooks/entregas/{id}/reprocessar`) só enxergam as entregas do endpoint do tenant; a URL e o estado da
    entrega do vinculado são dele (`GET /v1/consumidor/webhook/entregas`). A entrega esgotada vai para a DLQ com o
    consumidor dono do endpoint.
-   A entrega extra do vinculado é registrada **depois** da do tenant e em savepoint: erro nesse caminho novo perde
-   só o aviso do vinculado (log `webhook_vinculado_nao_enfileirado`), nunca a transação da emissão. O retorno de
+   A entrega extra do vinculado é registrada **depois** da do tenant e em savepoint: erro nesse caminho novo nunca
+   derruba a transação da emissão. O aviso não some: vai para a DLQ do vinculado (fila `webhook_vinculado`, com o
+   corpo mínimo do aviso), e o replay da plataforma (`POST /v1/admin/dlq/{id}/replay`) refaz a entrega — conferindo o
+   vínculo de novo; sem vínculo ativo, 409 e o item continua pendente. Só se até a DLQ falhar sobra o log
+   `webhook_vinculado_perdido`. O retorno de
    `enfileirar` continua sendo a entrega do tenant (`None` sem endpoint do tenant, mesmo que o vinculado receba), e
    o log `webhook_sem_endpoint` diz de quem é o endpoint ausente (`titular: tenant`).
    **Vínculo revogado (decisão conservadora):** a entrega do vinculado que ainda estava na fila vira `failed` na
@@ -129,7 +132,8 @@ produto, nem deixar dois produtos atenderem a mesma empresa sem duplicar o A1 e 
 11. **Logs.** `FiltroContexto` (instalado por `configurar_logging`) põe `consumidor_id` e `tenant_id` em toda linha;
     a linha `requisicao` — e a `requisicao_falhou` — os traz do estado da requisição. A linha de requisição passou a
     registrar o **molde** da rota (`/v1/emissoes/{invoice_id}`), tirado da rota que o roteador casou (com o prefixo
-    de inclusão recomposto, nunca por troca de texto no caminho), e não o caminho cru: este levava o identificador
+    de inclusão recomposto, nunca por troca de texto no caminho; caminho que não casou com rota sai como
+    `<sem rota>`), e não o caminho cru: este levava o identificador
     que o cliente mandou — inclusive o de recurso de outro consumidor quando ele sonda, e a chave de acesso (com CNPJ) nas rotas de
     documento. O SQLAlchemy (SQL **com parâmetros**), o `httpx`/`httpcore` (URL de saída, que no webhook pode levar
     token) e o access log do uvicorn (caminho cru) ficam em `WARNING`: em `INFO` eles escreviam dado de tenant no
@@ -146,8 +150,11 @@ produto, nem deixar dois produtos atenderem a mesma empresa sem duplicar o A1 e 
     centenas de ms) é ruído. Um contador em Redis com descarga periódica trocaria um custo pequeno por uma janela de
     perda (queda entre descargas) e por um relatório atrasado; fica registrado como otimização possível se a
     medição em carga real (F15) mostrar a linha quente como gargalo.
-14. **FK do escopo de RBAC.** `usuario_papeis.empresa_id`/`estabelecimento_id` apontam para `empresas` e
-    `estabelecimentos` com `ON DELETE CASCADE` (apagar a empresa apaga o papel restrito a ela; `SET NULL` o
+14. **FK do escopo de RBAC.** `usuario_papeis` ganhou `tenant_id` (o do usuário, garantido pela FK composta
+    `(usuario_id, tenant_id) → usuarios` e preenchido por gatilho para quem não informa), e `empresa_id`/
+    `estabelecimento_id` apontam para `empresas`/`estabelecimentos` por FK **composta com o tenant** — um papel do
+    tenant A não aponta para empresa do tenant B. Não há rota que crie papel (o vínculo de papel é provisionado
+    fora da API), então a garantia é do banco. `ON DELETE CASCADE` (apagar a empresa apaga o papel restrito a ela; `SET NULL` o
     transformaria em papel do tenant inteiro). A FK entra `NOT VALID` e só é validada sem órfão; órfão não é anulado.
 
 ### Compatibilidade da segunda fatia

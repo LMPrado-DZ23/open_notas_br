@@ -224,11 +224,26 @@ class TestLinhaDeRequisicao:
         for valor in ("v1", "emissoes", "1"):
             resposta = await cliente.get(f"/v1/emissoes/{valor}", headers=cab)
             assert resposta.status_code == 422
-        sem_rota = await cliente.get("/v1/rota-que-nao-existe", headers=cab)
-        assert sem_rota.status_code == 404
-
         rotas = [linha["rota"] for linha in log_json() if linha.get("mensagem") == "requisicao"]
-        assert rotas == ["/v1/emissoes/{invoice_id}"] * 3 + ["/v1/rota-que-nao-existe"]
+        assert rotas == ["/v1/emissoes/{invoice_id}"] * 3
+
+    async def test_caminho_sem_rota_nao_leva_o_identificador_ao_log(
+        self, cliente, cenario, log_json
+    ) -> None:
+        """Mutação que derruba: devolver `request.url.path` quando nenhuma rota casou."""
+        identificador = "11444777000161-segredo-do-cliente"
+        log_json()
+
+        resposta = await cliente.get(
+            f"/v1/rota-que-nao-existe/{identificador}", headers=cenario["tenant_b"]["cab"]
+        )
+
+        assert resposta.status_code == 404
+        linhas = log_json()
+        assert [linha["rota"] for linha in linhas if linha.get("mensagem") == "requisicao"] == [
+            "<sem rota>"
+        ]
+        assert not [linha for linha in linhas if identificador in json.dumps(linha)]
 
     async def test_requisicao_que_falha_tambem_diz_quem_agiu(
         self, app_teste, cliente, cenario, log_json
