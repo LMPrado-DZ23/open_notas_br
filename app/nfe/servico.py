@@ -31,7 +31,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument
-from app.nfe import numeracao
+from app.nfe import numeracao, responsavel_tecnico_servico
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.base import NS_NFE, VERSAO, NotaFiscal
 from app.nfe.gerador import gerar_nfe
@@ -125,6 +125,10 @@ async def emitir(
     nota: NotaFiscal = montar_nota(pedido, numero=numero, serie=serie, permitir_nfce=eh_nfce)
     # `tpAmb` do XML pela fonte única: o enum da API usa palavra; o leiaute usa dígito.
     nota.ambiente = tp_amb(ambiente)
+    # `infRespTec` em toda nota do tenant que configurou o responsável técnico (V7 §10.10, NT 2018.005).
+    nota.responsavel_tecnico = await responsavel_tecnico_servico.do_tenant(
+        sessao, tenant_id, uf=nota.emitente.uf
+    )
     if ajustar_nota is not None:
         ajustar_nota(nota)
     assinada = assinar_nfe(gerar_nfe(nota), certificado)

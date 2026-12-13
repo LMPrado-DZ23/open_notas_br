@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nfe.base import ConteudoPronto, Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
 from app.nfe.gerador import gerar_nfe
+from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from app.nfe.validacao import ErroValidacaoNFe, validar_xsd
 
 
@@ -278,9 +279,16 @@ def _assinar_no_leiaute(nota: NotaFiscal, certificado: object) -> bytes:
     return assinado
 
 
-def gerar_assinado(pedido: PedidoNfeIn, certificado: object) -> tuple[str, str]:
+def gerar_assinado(
+    pedido: PedidoNfeIn,
+    certificado: object,
+    *,
+    responsavel_tecnico: ResponsavelTecnico | None = None,
+) -> tuple[str, str]:
     """Monta, assina, valida no XSD e devolve `(chave, xml)`. Sem rede, sem transmissão."""
-    assinado = _assinar_no_leiaute(montar_nota(pedido), certificado)
+    nota = montar_nota(pedido)
+    nota.responsavel_tecnico = responsavel_tecnico
+    assinado = _assinar_no_leiaute(nota, certificado)
     chave = _extrair_chave(assinado)
     return chave, assinado.decode("utf-8")
 

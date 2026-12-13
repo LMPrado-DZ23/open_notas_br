@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # pragma: no cover - só tipagem
     from app.nfe.reforma import TributoReforma
+    from app.nfe.responsavel_tecnico import ResponsavelTecnico
 
 from notasbr.cadastros import cnpj_valido, cpf_valido
 
@@ -171,6 +172,8 @@ class NotaFiscal:
     validar_ncm: bool = False
     #: Conteúdo fiscal pronto do contrato v2. `None` preserva o comportamento do contrato v1.
     conteudo: ConteudoPronto | None = None
+    #: Grupo `infRespTec` configurado pelo tenant (NT 2018.005). `None` = tenant sem os dados: o grupo não sai.
+    responsavel_tecnico: ResponsavelTecnico | None = None
 
     def validar(self) -> None:
         if self.modelo not in {"55", "65"}:
