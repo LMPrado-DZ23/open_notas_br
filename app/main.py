@@ -33,12 +33,14 @@ from app.api.v1.router import router as v1_router
 from app.api.v2 import router as v2_router
 from app.certificates.cofre import ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
+from app.consumidores.cota import LimiteDoConsumidor
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings, validar_ambiente_de_execucao
 from app.core.crypto import ErroDeCriptografia
 from app.core.errors import de_http_exception, validacao
 from app.core.logging import configurar_logging
+from app.core.middleware_ratelimit import resposta_de_limite
 from app.core.redis import fechar_redis
 from app.db.session import dispose_engine
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
@@ -104,7 +106,7 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
                 extra={
                     "request_id": request_id,
                     "metodo": request.method,
-                    "rota": request.url.path,
+                    "rota": _rota(request),
                     "duracao_ms": round(duracao, 2),
                 },
             )
@@ -116,13 +118,44 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
             extra={
                 "request_id": request_id,
                 "metodo": request.method,
-                "rota": request.url.path,
+                "rota": _rota(request),
                 "status": resposta.status_code,
                 "duracao_ms": round(duracao, 2),
+                **_quem_agiu(request),
             },
         )
         _observar_metrica(request, resposta.status_code, duracao / 1000)
         return resposta
+
+
+def _rota(request: Request) -> str:
+    """Molde da rota (`/v1/emissoes/{invoice_id}`), não o caminho cru (ADR 0015, isolamento em logs).
+
+    O caminho cru carrega o identificador que o cliente mandou — inclusive o de recurso **de outro consumidor**
+    quando ele sonda, e a chave de acesso (com o CNPJ do emitente) nas rotas de documento. O `request_id`
+    correlaciona a linha com a requisição; o identificador em si não precisa ir para o log. Caminho que não casou
+    com rota nenhuma não tem parâmetro e sai como veio.
+    """
+    caminho = request.url.path
+    for nome, valor in request.path_params.items():
+        caminho = caminho.replace(str(valor), f"{{{nome}}}")
+    return caminho
+
+
+def _quem_agiu(request: Request) -> dict[str, str]:
+    """Consumidor e tenant que a autenticação resolveu, para a linha de log da requisição.
+
+    O contexto da autenticação vive na tarefa da rota; este middleware fica por fora dela e não o enxerga. O estado da
+    requisição é o mesmo dos dois lados — e a linha de resumo é a que mais importa separar por consumidor.
+    """
+    quem: dict[str, str] = {}
+    consumidor = getattr(request.state, "consumidor_id", None)
+    if consumidor is not None:
+        quem["consumidor_id"] = str(consumidor)
+    tenant = getattr(request.state, "tenant_id", None)
+    if tenant is not None:
+        quem["tenant_id"] = str(tenant)
+    return quem
 
 
 def _observar_metrica(request: Request, status: int, segundos: float) -> None:
@@ -312,6 +345,11 @@ def criar_app() -> FastAPI:
             media_type="application/problem+json",
         )
 
+    @app.exception_handler(LimiteDoConsumidor)
+    async def _limite_do_consumidor(request: Request, exc: LimiteDoConsumidor) -> JSONResponse:
+        """Cota do consumidor (contada depois da autenticação): o mesmo 429/503 do middleware de rate limit."""
+        return resposta_de_limite(exc.resultado, alcance=exc.alcance)
+
     @app.exception_handler(ErroRotaMunicipal)
     async def _rota_municipal(request: Request, exc: ErroRotaMunicipal) -> JSONResponse:
         """NFS-e de rota municipal sem emissor utilizável: código estável do catálogo, com a pendência.
@@ -411,7 +449,7 @@ def criar_app() -> FastAPI:
         """
         logger.error(
             "envelope_ilegivel",
-            extra={"rota": request.url.path, "tipo": type(exc).__name__},
+            extra={"rota": _rota(request), "tipo": type(exc).__name__},
         )
         return JSONResponse(
             status_code=422,
