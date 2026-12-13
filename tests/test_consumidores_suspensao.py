@@ -184,3 +184,51 @@ class TestEscopoDeRbacNaHierarquia:
             )
         ).all()
         assert restantes == [], "papel restrito à empresa apagada não pode sobrar com escopo nulo"
+
+    async def test_papel_nao_aponta_para_empresa_nem_estabelecimento_de_outro_tenant(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        """FK composta com o tenant (0044): o papel de um usuário do tenant A com escopo numa empresa ou estabelecimento
+        que **existe**, mas é do tenant B, é recusado pelo banco; e o tenant do vínculo é sempre o do usuário.
+        Mutação que derruba: FK simples `empresa_id → empresas(id)` (a versão anterior)."""
+        tenant_b = await criar_tenant(cliente, cenario["outro"])
+        hierarquia_b = await criar_hierarquia(cliente, cenario["outro"], tenant_b)
+        hierarquia_a = await criar_hierarquia(cliente, cenario["dono"], cenario["tenant"])
+        tenant_a = uuid.UUID(cenario["tenant"]["id"])
+        usuario = Usuario(tenant_id=tenant_a, provedor="idp", sujeito="u-cruzado", nome="U")
+        papel = Papel(nome="PAPEL_ESCOPO_CRUZADO", sistema=True)
+        sessao_db.add_all([usuario, papel])
+        await sessao_db.commit()
+        usuario_id, papel_id = usuario.id, papel.id
+
+        for escopo in (
+            {"empresa_id": uuid.UUID(hierarquia_b["empresa_id"])},
+            {"estabelecimento_id": uuid.UUID(hierarquia_b["estabelecimento_id"])},
+            # Tenant informado à mão diferente do do usuário: a FK `(usuario_id, tenant_id)` recusa.
+            {
+                "tenant_id": uuid.UUID(tenant_b["id"]),
+                "empresa_id": uuid.UUID(hierarquia_b["empresa_id"]),
+            },
+        ):
+            with pytest.raises(IntegrityError):
+                async with sessao_db.begin_nested():
+                    sessao_db.add(UsuarioPapel(usuario_id=usuario_id, papel_id=papel_id, **escopo))
+                    await sessao_db.flush()
+        await sessao_db.rollback()
+
+        sessao_db.add(
+            UsuarioPapel(
+                usuario_id=usuario_id,
+                papel_id=papel_id,
+                empresa_id=uuid.UUID(hierarquia_a["empresa_id"]),
+                estabelecimento_id=uuid.UUID(hierarquia_a["estabelecimento_id"]),
+            )
+        )
+        await sessao_db.commit()
+        sessao_db.expire_all()
+        aceito = await sessao_db.scalar(
+            select(UsuarioPapel).where(UsuarioPapel.usuario_id == usuario_id)
+        )
+        assert aceito is not None and aceito.tenant_id == tenant_a, (
+            "sem tenant informado, o vínculo recebe o tenant do usuário (gatilho)"
+        )

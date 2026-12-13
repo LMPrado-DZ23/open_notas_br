@@ -33,8 +33,9 @@ PAPEL = uuid.UUID("00000000-0000-0000-0000-000000004407")
 VINCULO_ORFAO = uuid.UUID("00000000-0000-0000-0000-000000004408")
 EMPRESA_INEXISTENTE = uuid.UUID("00000000-0000-0000-0000-000000004409")
 FKS_RBAC = (
-    "fk_usuario_papeis_empresa_id_empresas",
-    "fk_usuario_papeis_estabelecimento_id_estabelecimentos",
+    "fk_usuario_papeis_empresa_tenant",
+    "fk_usuario_papeis_estabelecimento_tenant",
+    "fk_usuario_papeis_usuario_tenant",
 )
 
 
@@ -120,6 +121,10 @@ async def _estado() -> dict[str, object]:
             "orfao": await conexao.fetchval(
                 "select empresa_id from usuario_papeis where id = $1", VINCULO_ORFAO
             ),
+            "tenant_do_papel": await conexao.fetchval(
+                "select to_jsonb(p) ->> 'tenant_id' from usuario_papeis p where id = $1",
+                VINCULO_ORFAO,
+            ),
             "fks_rbac": {
                 linha["conname"]: linha["convalidated"]
                 for linha in await conexao.fetch(
@@ -189,9 +194,13 @@ def test_migration_0044_preserva_dado_e_e_reversivel() -> None:
             "órfão não é anulado: escopo nulo é o tenant inteiro"
         )
         assert depois["fks_rbac"] == {
-            "fk_usuario_papeis_empresa_id_empresas": False,
-            "fk_usuario_papeis_estabelecimento_id_estabelecimentos": True,
+            "fk_usuario_papeis_empresa_tenant": False,
+            "fk_usuario_papeis_estabelecimento_tenant": True,
+            "fk_usuario_papeis_usuario_tenant": True,
         }
+        assert depois["tenant_do_papel"] == str(TENANT), (
+            "o vínculo antigo recebe o tenant do usuário"
+        )
 
         assert _rodar(_inserir_entrega("fato:1", None)) == (
             "uq_webhook_deliveries_tenant_chave_evento_tenant"

@@ -171,6 +171,9 @@ class Estabelecimento(Base, MixinId, MixinTimestamps):
             ondelete="CASCADE",
         ),
         Index("ix_estabelecimentos_empresa", "empresa_id"),
+        # Alvo da FK composta do escopo de RBAC (`usuario_papeis`, 0044): o papel aponta para estabelecimento do
+        # **mesmo** tenant.
+        UniqueConstraint("id", "tenant_id", name="uq_estabelecimentos_id_tenant"),
     )
 
 
