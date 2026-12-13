@@ -21,6 +21,7 @@ from pathlib import Path
 
 import app.db.models  # noqa: F401 - importa os modelos e registra as tabelas
 from app.db.base import Base
+from app.db.models.consumidor import CONSUMIDOR_PADRAO_ID, CONSUMIDOR_PADRAO_SLUG
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -146,6 +147,13 @@ async def limpar_tabelas(url: str) -> None:
     try:
         await conexao.execute(
             "TRUNCATE TABLE " + ", ".join(f'"{t}"' for t in TABELAS) + " RESTART IDENTITY CASCADE"
+        )
+        # O consumidor padrão é dado da migration 0043, não do teste: o TRUNCATE o leva junto (é uma tabela do
+        # metadata) e todo tenant novo aponta para ele pelo `DEFAULT` de `tenants.consumidor_id`.
+        await conexao.execute(
+            "INSERT INTO consumidores (id, slug, nome) VALUES ($1, $2, 'Consumidor padrão (teste)')",
+            CONSUMIDOR_PADRAO_ID,
+            CONSUMIDOR_PADRAO_SLUG,
         )
     finally:
         await conexao.close()
