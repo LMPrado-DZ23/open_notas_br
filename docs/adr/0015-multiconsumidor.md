@@ -69,6 +69,11 @@ produto, nem deixar dois produtos atenderem a mesma empresa sem duplicar o A1 e 
    e a autenticação, ao recusar a chave com o IP esgotado, responde 429 em vez de 401. Chave válida nunca consulta
    a cota do IP (NAT não faz um cliente barrar outro). Limite declarado: rota pública chamada com chave falsa é
    contada, não barrada — antes ela também escapava, variando o prefixo.
+   O token de pessoa (`Authorization: Bearer`) segue a mesma regra da chave: válido, conta **só** na cota do
+   consumidor (antes contava também no IP, antes de executar — contagem dupla); recusado, conta no IP e é barrado
+   com 429 quando o IP já esgotou. O limitador só trata como "armazenamento fora" (503 em fail-closed, passe em
+   fail-open) erro de Redis, de rede ou de tempo (`RedisError`, `OSError`, `TimeoutError`); erro de programação sobe
+   como erro.
    A cota de **emissão** (`rl:emissao:`) passou a ser por tenant **e** consumidor: num tenant com vínculo, o laço de
    um não esgota a emissão do outro. Fora de requisição continua só por tenant.
 7. **Webhook por consumidor.** O consumidor tem endpoint e segredo próprios (`POST /v1/consumidor/webhook`, escopo
@@ -87,12 +92,32 @@ produto, nem deixar dois produtos atenderem a mesma empresa sem duplicar o A1 e 
    `/v2/webhooks/entregas/{id}/reprocessar`) só enxergam as entregas do endpoint do tenant; a URL e o estado da
    entrega do vinculado são dele (`GET /v1/consumidor/webhook/entregas`). A entrega esgotada vai para a DLQ com o
    consumidor dono do endpoint.
+   A entrega extra do vinculado é registrada **depois** da do tenant e em savepoint: erro nesse caminho novo perde
+   só o aviso do vinculado (log `webhook_vinculado_nao_enfileirado`), nunca a transação da emissão. O retorno de
+   `enfileirar` continua sendo a entrega do tenant (`None` sem endpoint do tenant, mesmo que o vinculado receba), e
+   o log `webhook_sem_endpoint` diz de quem é o endpoint ausente (`titular: tenant`).
+   **Vínculo revogado (decisão conservadora):** a entrega do vinculado que ainda estava na fila vira `failed` na
+   hora da entrega, com o motivo, **sem** DLQ e sem caminho de reprocesso: o tenant não a alcança
+   (`/v2/webhooks/entregas/{id}/reprocessar` responde 404), a credencial de vínculo revogada não autentica, não
+   existe rota de reprocesso pelo consumidor e um vínculo novo **não** reabre a entrega antiga. O consumidor continua
+   vendo a própria entrega na lista dele (URL, estado e motivo; o corpo do aviso nunca é exposto). Com o vínculo
+   ativo, o consumidor também não reprocessa: a entrega esgotada vai para a DLQ, e o replay é da plataforma (com
+   `consumidor_id`), conferindo o vínculo de novo na entrega. A configuração do webhook do consumidor passa pela
+   mesma validação anti-SSRF do tenant (esquema, loopback, privado, link-local/metadata, CGNAT, nome interno e nome
+   que resolve para interno; revalidação na entrega; sem seguir redirect), e confirmar a rotação do segredo grava
+   `consumidor.webhook.confirmar_rotacao` na trilha.
 8. **Consumidor nas filas e na DLQ.** `batch_jobs`, `dlq`, `invoices` e `documentos_v2` ganharam `consumidor_id`
    de atribuição, preenchido pelo consumidor do contexto (requisição autenticada ou trabalho do worker) sem mudar
    as chamadas existentes. O worker restaura o consumidor e o tenant do lote antes de processar
    (`contexto.usando`): faturas, trilha (`lote.processar`) e log do processamento assíncrono ficam com quem pediu.
    O replay de DLQ da plataforma aceita `consumidor_id` além do `tenant_id`: informado, o item precisa ser dele;
    item de outro tenant, de outro consumidor ou inexistente dão o mesmo 409, sem nada do item no corpo.
+   Na leitura da DLQ (`listar`, `por_id`, `preparar_replay`) o consumidor é argumento **obrigatório**: o id, ou
+   `QUALQUER_CONSUMIDOR` (explícito) para a plataforma e o worker. Nenhuma rota alcançável por chave de tenant,
+   credencial de vínculo ou de consumidor usa o serviço da DLQ (inventário em `test_consumidores_filas.py`).
+   `invoices`, `documentos_v2` e `batch_jobs` não ganharam índice em `consumidor_id`: nenhuma consulta filtra por
+   ele (a coluna é atribuição, lida junto da linha) e não há rota que apague consumidor (o `SET NULL` da FK não
+   varre essas tabelas na prática). Índice entra junto da primeira consulta que filtrar por ele.
 9. **Cache.** Toda chave Redis que guarda contador ligado a consumidor/tenant leva o id no nome (cota do
    consumidor, cota de emissão). Ficam globais, declaradas: a cota do IP de quem não provou quem é, o cache de CEP e
    de CNPJ (dado público) e o batimento do worker.
@@ -102,9 +127,10 @@ produto, nem deixar dois produtos atenderem a mesma empresa sem duplicar o A1 e 
     que o dono recebe, outro consumidor recebe o mesmo que para arquivo inexistente. A exportação é `/v1/me`,
     portanto só do dono.
 11. **Logs.** `FiltroContexto` (instalado por `configurar_logging`) põe `consumidor_id` e `tenant_id` em toda linha;
-    a linha `requisicao` os traz do estado da requisição. A linha de requisição passou a registrar o **molde** da
-    rota (`/v1/emissoes/{invoice_id}`), não o caminho cru: o caminho levava o identificador que o cliente mandou —
-    inclusive o de recurso de outro consumidor quando ele sonda, e a chave de acesso (com CNPJ) nas rotas de
+    a linha `requisicao` — e a `requisicao_falhou` — os traz do estado da requisição. A linha de requisição passou a
+    registrar o **molde** da rota (`/v1/emissoes/{invoice_id}`), tirado da rota que o roteador casou (com o prefixo
+    de inclusão recomposto, nunca por troca de texto no caminho), e não o caminho cru: este levava o identificador
+    que o cliente mandou — inclusive o de recurso de outro consumidor quando ele sonda, e a chave de acesso (com CNPJ) nas rotas de
     documento. O SQLAlchemy (SQL **com parâmetros**), o `httpx`/`httpcore` (URL de saída, que no webhook pode levar
     token) e o access log do uvicorn (caminho cru) ficam em `WARNING`: em `INFO` eles escreviam dado de tenant no
     log de produção.
@@ -133,9 +159,12 @@ produto, nem deixar dois produtos atenderem a mesma empresa sem duplicar o A1 e 
   antes da autenticação (cota do consumidor e do IP no lugar); suspender o consumidor desliga as chaves dos tenants
   dele; a cota de emissão é por tenant e consumidor; a lista e o reprocessamento de entregas do tenant não mostram
   as do webhook do vinculado; a linha de log `requisicao` traz o molde da rota em `rota`; SQL, `httpx` e access log
-  do uvicorn saíram do log em `INFO`.
+  do uvicorn saíram do log em `INFO`; requisição com token de pessoa válido deixou de contar na cota do IP, e o
+  token recusado com o IP esgotado responde 429 em vez de 401; erro que não é de armazenamento no limitador deixou
+  de virar 503/passe livre e sobe como erro (500).
 - Migration `0044` só com coluna nova nula, índice e FK sobre dado que já satisfaz a regra; o downgrade recusa com
-  dado nas colunas novas.
+  dado nas colunas novas. Os índices são criados sem `CONCURRENTLY` (padrão do projeto): bloqueiam **escrita** em
+  `webhook_deliveries` e `dlq` enquanto varrem a tabela — aplicar fora do pico em base grande.
 
 ## Fora destas fatias
 

@@ -5,7 +5,16 @@ Revises: 0043
 Create Date: 2026-12-13
 
 Continua a fase **expand** do ADR 0015. Tudo é coluna nova **nula** (só metadado no PostgreSQL 11+, sem
-reescrever tabela) ou índice/FK sobre dado que já satisfaz a regra:
+reescrever tabela) ou índice/FK sobre dado que já satisfaz a regra.
+
+Custo real de bloqueio, para o operador planejar a janela: as colunas e as FKs `NOT VALID` são instantâneas (o
+`ADD COLUMN`/`ADD CONSTRAINT` pega `ACCESS EXCLUSIVE` só pelo instante do catálogo; o `VALIDATE` usa
+`SHARE UPDATE EXCLUSIVE`, que não bloqueia escrita). Os **índices** não: são criados com `CREATE INDEX` comum
+(sem `CONCURRENTLY`, como em todas as migrations do projeto, que rodam dentro de transação), e cada um segura
+`SHARE` na tabela enquanto lê todas as linhas — **escrita bloqueada** em `webhook_deliveries` (três índices) e em
+`dlq` (um) pelo tempo da varredura. Leitura continua. Em tabela grande, aplicar fora do pico.
+
+Itens:
 
 1. `consumidores` ganha a cota própria (`limite_requisicoes_por_minuto`, nula = padrão da configuração) e o
    webhook próprio (URL e segredo selado, com o anterior na janela de rotação — o mesmo desenho do tenant);
