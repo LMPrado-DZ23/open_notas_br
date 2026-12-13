@@ -80,6 +80,7 @@ ROTAS_COM_METODO = {
     "/v1/tributario/calcular": ("calcularTributo", "/v1/tributario/calcular"),
     "/v1/tributario/simular": ("simularDocumento", "/v1/tributario/simular"),
     "/v1/tributario/simples/previa": ("previaSimples", "/v1/tributario/simples/previa"),
+    "/v1/tributario/regime/calcular": ("calcularPorRegime", "/v1/tributario/regime/calcular"),
     "/v1/nfe/dfe/recebidos": ("recebidosDfe", "/v1/nfe/dfe/recebidos"),
     "/v1/nfe/dfe/controle": ("controleDfe", "/v1/nfe/dfe/controle"),
     "/v1/nfe/dfe/consultar": ("consultarDfe", "/v1/nfe/dfe/consultar"),
