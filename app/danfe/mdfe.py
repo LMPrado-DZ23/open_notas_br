@@ -1,23 +1,28 @@
 """DAMDFE — representação impressa do MDF-e, a partir do XML autorizado.
 
-Blocos:
+Fonte do leiaute: MOC MDF-e 3.00b, Anexo II (`sources/oficiais/insumos-2026-12-03/mdfe/manuais/`
+`MDFe-Anexo-II-Especif-DAMDFE.pdf` e `MOC-MDFe-Anexo-II-DAMDFE-v3.00b.docx`), figura 2.7.1 (modal rodoviário,
+emissão normal). Os caminhos do XML são os do `mdfe_v3.00.xsd` e do `mdfeModalRodoviario_v3.00.xsd`
+(`src/notasbr/schemas/mdfe-3.00/`).
 
-1. Emitente (transportadora): nome, CNPJ, IE, endereço
-2. Identificação: número, série, modelo, emissão, ambiente
-3. Percurso: UF de início, UF de fim, municípios de carregamento e descarga
-4. Modal rodoviário: placa, tara, capacidade (kg e m³)
-5. Documentos vinculados: chaves dos CT-e
-6. Totais: quantidade de CT-e/NF-e, valor da carga, peso
-7. Chave de acesso + protocolo
+Campos da figura 2.7.1, e de onde cada um sai:
 
-**Grau de confiança do leiaute: [A VALIDAR], e mais forte que nos outros
-documentos.** NF-e (4.00) e CT-e (4.00) têm XSD na base de referência local;
-**MDF-e não tem**. Este mapeamento vem de conhecimento geral do leiaute 3.00
-(ide/emit/infModal/infDoc/tot) e precisa ser conferido contra o XSD e o MOC
-oficiais antes de uso em produção.
+1. Emitente: `emit/xNome`, endereço (`enderEmit`), município/UF, CEP, CNPJ, IE e RNTRC (`rodo/infANTT/RNTRC`)
+2. Modelo, série, número, FL n/N, data e hora de emissão, UF de carregamento e de descarregamento (`ide`)
+3. Qtd. CT-e, Qtd. NF-e e peso total (`tot`)
+4. Protocolo de autorização, chave de acesso com código de barras CODE-128C e consulta (QR Code de
+   `infMDFeSupl/qrCodMDFe`, item 2.3)
+5. Veículo: placa e RNTRC de cada veículo — tração e reboques; o RNTRC é o do proprietário (`prop/RNTRC`) quando o
+   veículo é de terceiro, senão o do emitente
+6. Condutor: CPF e nome
+7. Vale-pedágio: responsável (`disp/CNPJPg` ou `CPFPg`), fornecedor (`CNPJForn`) e número do comprovante (`nCompra`)
+8. Observações (`infAdic/infCpl`)
 
-O que o código garante independentemente do leiaute: todo campo sai do XML, e o
-que faltar é impresso como ausente em vez de suposto.
+O item 2.1 permite campos além do padrão, abaixo dele: o motor imprime também modal, tipo de transportador
+(`ide/tpTransp`), percurso, tara e capacidades, e as chaves dos documentos vinculados. **Seguro (`seg`) e produto
+predominante (`prodPred`) não aparecem na figura 2.7.1 e não são impressos** — o anexo não os prevê.
+
+O que falta no XML é impresso como ausente, nunca suposto.
 """
 
 from __future__ import annotations
@@ -55,7 +60,7 @@ class DadosDamdfe:
     modelo: str = ""
     emissao: str = ""
     ambiente: str = ""
-    tipo_transporte: str = ""
+    tipo_transportador: str = ""
     modal: str = ""
 
     emitente_nome: str = ""
@@ -63,6 +68,7 @@ class DadosDamdfe:
     emitente_ie: str = ""
     emitente_endereco: str = ""
     emitente_municipio_uf: str = ""
+    emitente_cep: str = ""
 
     uf_inicio: str = ""
     uf_fim: str = ""
@@ -72,6 +78,11 @@ class DadosDamdfe:
 
     rntrc: str = ""
     placa: str = ""
+    rntrc_tracao: str = ""
+    #: (placa, RNTRC) de cada reboque, na ordem do XML.
+    reboques: list[tuple[str, str]] = field(default_factory=list)
+    #: (responsável, fornecedor, número do comprovante) de cada dispositivo de vale-pedágio.
+    vale_pedagio: list[tuple[str, str, str]] = field(default_factory=list)
     tara: str = ""
     capacidade_kg: str = ""
     capacidade_m3: str = ""
@@ -98,6 +109,9 @@ MODAIS = {
 }
 
 UNIDADES_CARGA = {"01": "KG", "02": "TON"}
+
+#: `tpTransp` (`TTransp`): 1 ETC, 2 TAC, 3 CTC.
+TRANSPORTADORES = {"1": "1-ETC", "2": "2-TAC", "3": "3-CTC"}
 
 VEICULO = "MDFe/infMDFe/infModal/rodo/veicTracao"
 
@@ -161,7 +175,10 @@ def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
             chave = identificador[4:] if identificador.startswith("MDFe") else identificador
             break
 
-    modal = _procurar(raiz, "MDFe/infMDFe/ide/modTransp")
+    # O leiaute 3.00 chama a modalidade de `ide/modal` (`TModalMD`); `modTransp` é do CT-e e nunca vem no MDF-e.
+    modal = _procurar(raiz, "MDFe/infMDFe/ide/modal")
+    transportador = _procurar(raiz, "MDFe/infMDFe/ide/tpTransp")
+    rntrc_emitente = _procurar(raiz, "MDFe/infMDFe/infModal/rodo/infANTT/RNTRC")
     unidade = _procurar(raiz, "MDFe/infMDFe/tot/cUnid")
 
     dados_mdfe = DadosDamdfe(
@@ -174,7 +191,7 @@ def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
         modelo=_procurar(raiz, "MDFe/infMDFe/ide/mod"),
         emissao=_data(_procurar(raiz, "MDFe/infMDFe/ide/dhEmi")),
         ambiente=_procurar(raiz, "MDFe/infMDFe/ide/tpAmb"),
-        tipo_transporte=_procurar(raiz, "MDFe/infMDFe/ide/tpTransp"),
+        tipo_transportador=TRANSPORTADORES.get(transportador, transportador),
         modal=MODAIS.get(modal, modal),
         emitente_nome=_procurar(raiz, "MDFe/infMDFe/emit/xNome"),
         emitente_documento=_documento(
@@ -200,11 +217,13 @@ def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
                 ],
             )
         ),
+        emitente_cep=_procurar(raiz, "MDFe/infMDFe/emit/enderEmit/CEP"),
         uf_inicio=_procurar(raiz, "MDFe/infMDFe/ide/UFIni"),
         uf_fim=_procurar(raiz, "MDFe/infMDFe/ide/UFFim"),
         # No leiaute 3.00b o veículo de tração fica em `rodo/veicTracao`; o caminho antigo, direto
         # em `rodo`, é mantido porque o construtor de teste legado e emissores antigos o usam.
-        rntrc=_procurar(raiz, "MDFe/infMDFe/infModal/rodo/infANTT/RNTRC"),
+        rntrc=rntrc_emitente,
+        rntrc_tracao=_procurar(raiz, f"{VEICULO}/prop/RNTRC") or rntrc_emitente,
         qr_code=_procurar(raiz, "MDFe/infMDFeSupl/qrCodMDFe", "infMDFeSupl/qrCodMDFe"),
         placa=_procurar(raiz, f"{VEICULO}/placa", "MDFe/infMDFe/infModal/rodo/placa"),
         tara=_procurar(raiz, f"{VEICULO}/tara", "MDFe/infMDFe/infModal/rodo/tara"),
@@ -231,7 +250,8 @@ def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
             if nome:
                 dados_mdfe.municipios_descarga.append(nome)
         elif tag == "infPercurso":
-            uf = _procurar(elemento, "UFPerc")
+            # `infPercurso/UFPer` (mdfeTiposBasico_v3.00.xsd).
+            uf = _procurar(elemento, "UFPer")
             if uf:
                 dados_mdfe.ufs_percurso.append(uf)
         elif tag == "infCTe":
@@ -242,6 +262,23 @@ def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
             chave_nfe = _procurar(elemento, "chNFe")
             if chave_nfe:
                 dados_mdfe.chaves_nfe.append(chave_nfe)
+        elif tag == "veicReboque":
+            placa_reboque = _procurar(elemento, "placa")
+            if placa_reboque:
+                dados_mdfe.reboques.append(
+                    (placa_reboque, _procurar(elemento, "prop/RNTRC") or rntrc_emitente)
+                )
+        elif tag == "disp":
+            fornecedor = _procurar(elemento, "CNPJForn")
+            if fornecedor:
+                responsavel = _procurar(elemento, "CNPJPg") or _procurar(elemento, "CPFPg")
+                dados_mdfe.vale_pedagio.append(
+                    (
+                        _documento(responsavel),
+                        _documento(fornecedor),
+                        _procurar(elemento, "nCompra"),
+                    )
+                )
         elif tag == "condutor":
             nome_condutor = _procurar(elemento, "xNome")
             if nome_condutor:
@@ -335,8 +372,8 @@ def _rodape(f: Folhas, dados: DadosDamdfe) -> None:
     pdf.drawString(
         f.margem,
         5 * mm,
-        "Gerado localmente por open_notas_br. Leiaute MDF-e [A VALIDAR]: não há XSD de "
-        "MDF-e na base de referência; conferir contra o MOC antes de produção.",
+        "Gerado localmente por open_notas_br a partir do XML (MOC MDF-e 3.00b, Anexo II, fig. 2.7.1); "
+        "o XML autorizado prevalece.",
     )
     if dados.ausentes:
         pdf.drawString(
@@ -344,6 +381,14 @@ def _rodape(f: Folhas, dados: DadosDamdfe) -> None:
             2.5 * mm,
             f"Campos não encontrados no XML: {', '.join(dados.ausentes)}",
         )
+
+
+def _rotulado(rotulo: str, valor: str) -> str:
+    return f"{rotulo} {valor}" if valor else ""
+
+
+def _junto(*partes: str) -> str:
+    return "   ".join(parte for parte in partes if parte)
 
 
 def _quadros(f: Folhas, dados: DadosDamdfe) -> None:
@@ -355,7 +400,10 @@ def _quadros(f: Folhas, dados: DadosDamdfe) -> None:
             ("INSCRIÇÃO ESTADUAL", dados.emitente_ie),
             ("RNTRC", dados.rntrc),
             ("ENDEREÇO", dados.emitente_endereco),
-            ("MUNICÍPIO/UF", dados.emitente_municipio_uf),
+            (
+                "MUNICÍPIO/UF",
+                _junto(dados.emitente_municipio_uf, _rotulado("CEP", dados.emitente_cep)),
+            ),
         ],
     )
     f.bloco(
@@ -371,12 +419,21 @@ def _quadros(f: Folhas, dados: DadosDamdfe) -> None:
     f.bloco(
         "MODAL RODOVIÁRIO",
         [
-            ("PLACA DO VEÍCULO", dados.placa),
+            ("PLACA DO VEÍCULO", _junto(dados.placa, _rotulado("RNTRC", dados.rntrc_tracao))),
+            *[
+                ("REBOQUE", _junto(placa, _rotulado("RNTRC", rntrc)))
+                for placa, rntrc in dados.reboques
+            ],
             ("TARA (kg)", dados.tara),
             ("CAPACIDADE (kg)", dados.capacidade_kg),
             ("CAPACIDADE (m³)", dados.capacidade_m3),
-            ("TIPO DE TRANSPORTE", dados.tipo_transporte),
-            *[("CONDUTOR", " ".join(filter(None, [nome, cpf]))) for nome, cpf in dados.condutores],
+            ("TIPO DO TRANSPORTADOR", dados.tipo_transportador),
+            *[("CONDUTOR", " ".join(filter(None, [cpf, nome]))) for nome, cpf in dados.condutores],
+            # Vale-pedágio (fig. 2.7.1): responsável / fornecedor / número do comprovante, um por dispositivo.
+            *[
+                ("VALE-PEDÁGIO", " / ".join(valor or "—" for valor in dispositivo))
+                for dispositivo in dados.vale_pedagio
+            ],
         ],
     )
     f.bloco(

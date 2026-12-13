@@ -420,7 +420,8 @@ def mdfe_damdfe(
     chaves_nfe: int = 0,
     condutores: int = 1,
 ) -> bytes:
-    """MDF-e rodoviário no leiaute 3.00b: `infANTT/RNTRC` e `veicTracao` com condutor.
+    """MDF-e rodoviário no leiaute 3.00b: `infANTT/RNTRC` e vale-pedágio, `veicTracao` com condutor e um
+    reboque de terceiro (RNTRC do proprietário).
 
     `chaves_cte` acima de 1 vincula mais CT-e e `chaves_nfe` vincula NF-e, de chaves válidas e
     distintas; `condutores` é o número de condutores do veículo de tração.
@@ -435,7 +436,14 @@ def mdfe_damdfe(
         }
         for nome in legado:
             rodo.remove(_achar(rodo, nome))
-        _filho(_filho(rodo, "infANTT"), "RNTRC", "12345678")
+        antt = _filho(rodo, "infANTT")
+        _filho(antt, "RNTRC", "12345678")
+        # Vale-pedágio (MOC Anexo II, fig. 2.7.1): responsável, fornecedor e número do comprovante.
+        dispositivo = _filho(_filho(antt, "valePed"), "disp")
+        _filho(dispositivo, "CNPJForn", "22333444000181")
+        _filho(dispositivo, "CNPJPg", "11444777000161")
+        _filho(dispositivo, "nCompra", "998877")
+        _filho(dispositivo, "vValePed", "45.90")
         veiculo = _filho(rodo, "veicTracao")
         _filho(veiculo, "placa", legado["placa"])
         _filho(veiculo, "tara", legado["tara"])
@@ -446,6 +454,17 @@ def mdfe_damdfe(
             nome_condutor = "Condutor Exemplo" if numero == 0 else f"Condutor {numero + 1}"
             _filho(condutor, "xNome", nome_condutor)
             _filho(condutor, "CPF", CPF_CONSUMIDOR)
+        # Reboque de terceiro: o RNTRC impresso é o do proprietário (fig. 2.7.1, Veículo: placa e RNTRC).
+        reboque = _filho(rodo, "veicReboque")
+        _filho(reboque, "placa", "DEF4G56")
+        _filho(reboque, "tara", "7000")
+        _filho(reboque, "capKG", "30000")
+        proprietario = _filho(reboque, "prop")
+        _filho(proprietario, "CPF", "11122233396")
+        _filho(proprietario, "RNTRC", "87654321")
+        _filho(proprietario, "xNome", "Proprietario do Reboque")
+        _filho(proprietario, "tpProp", "1")
+        _filho(reboque, "tpCar", "02")
         municipio = _achar(inf, "infDoc", "infMunDescarga")
         for numero in range(chaves_nfe):
             chave_nfe = _chave("55", 3000 + numero, CNPJ_DESTINATARIO)

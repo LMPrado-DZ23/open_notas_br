@@ -460,12 +460,11 @@ def mdfe(
     chaves_cte: tuple[str, ...] | None = None,
     com_protocolo: bool = True,
 ) -> bytes:
-    """Constrói um MDF-e 3.00 sintético.
+    """Constrói um MDF-e 3.00 sintético para a representação impressa (DAMDFE).
 
-    **Marcado [A VALIDAR]**: diferente de NF-e (4.00) e CT-e (4.00), não há XSD de
-    MDF-e na base de referência local. O layout aqui segue o 3.00 de conhecimento
-    geral (ide/emit/infModal/infDoc/tot) e precisa ser conferido contra o XSD
-    oficial antes de uso em produção.
+    Os nomes dos campos que o DAMDFE lê seguem o `mdfeTiposBasico_v3.00.xsd` (`ide/modal`,
+    `infPercurso/UFPer`); a ordem e o modal legado (placa direto em `rodo`) não validam no XSD —
+    para XML de leiaute use o gerador (`app.mdfe.gerador`).
     """
     chave = montar_chave(
         c_uf=c_uf,
@@ -494,7 +493,7 @@ def mdfe(
     _sub(ide, "tpEmis", "1")
     _sub(ide, "tpAmb", "1")
     _sub(ide, "tpTransp", "1")
-    _sub(ide, "modTransp", modal)
+    _sub(ide, "modal", modal)
     _sub(ide, "UFIni", "SP")
     _sub(ide, "UFFim", "RJ")
     # Os municípios e UFs ficam DENTRO dos grupos, não como irmãos deles.
@@ -502,7 +501,7 @@ def mdfe(
     _sub(mun_carrega, "cMunCarrega", "3550308")
     _sub(mun_carrega, "xMunCarrega", "Sao Paulo")
     percurso = _sub(ide, "infPercurso")
-    _sub(percurso, "UFPerc", "MG")
+    _sub(percurso, "UFPer", "MG")
 
     emit = _sub(inf, "emit")
     _sub(emit, "CNPJ", CNPJ_EMITENTE)
