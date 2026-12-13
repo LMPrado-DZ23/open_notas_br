@@ -6,6 +6,12 @@
   certificado que já está a 10 dias recebe o de 15 e nunca, depois, o de 30. `sequencia_aviso` é a posição do
   limiar (30 → 1, 15 → 2, 7 → 3, 1 → 4): cresce a cada aviso do mesmo certificado.
 - `servico.degradado` — o circuito do autorizador de uma UF abriu ou fechou durante uma chamada do tenant.
+- `recebido.novo` — a distribuição DF-e trouxe um documento que o tenant ainda não tinha (V7 E12, "webhook de
+  documento recebido"): **um** aviso por linha nova na visão por chave (`documentos_recebidos`, escopo tenant +
+  modelo + interessado + ambiente + chave). Atualização da mesma linha (resumo → completo, cancelamento), NSU
+  repetido e reprocessamento do lote não avisam; a chave do fato (`chave_evento`) leva o escopo inteiro, então
+  nem um segundo enfileiramento do mesmo documento vira outra entrega. O corpo tem só chave, modelo, direção,
+  ambiente, interessado e tipo de conteúdo (resumo ou completo): nada do XML nem do emitente.
 
 Corpo mínimo e sem dado sensível, como o de documento: quem recebe consulta a API para saber o resto. A entrega,
 a assinatura (`X-Notasbr-Signature`) e o reenvio são os mesmos de qualquer webhook (`app/webhooks/service.py`).
@@ -13,11 +19,15 @@ a assinatura (`X-Notasbr-Signature`) e o reenvio são os mesmos de qualquer webh
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ambiente import ambiente_fiscal
+from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.tenant import Tenant, TenantCertificate
 from app.webhooks import service as webhooks
 
@@ -87,4 +97,43 @@ async def avisar_circuito(
     )
 
 
-__all__ = ["LIMIARES_DIAS", "avisar_certificados_vencendo", "avisar_circuito", "limiar_alcancado"]
+async def avisar_recebidos_novos(
+    sessao: AsyncSession, tenant_id: uuid.UUID, linhas: Sequence[DocumentoRecebido]
+) -> int:
+    """`recebido.novo` para cada linha nova da visão por chave. Devolve quantos foram enfileirados."""
+    if not linhas:
+        return 0
+    tenant = await sessao.get(Tenant, tenant_id)
+    assert tenant is not None, "a linha recebida pertence a um tenant que existe (FK)"
+    momento = datetime.now(UTC).isoformat(timespec="seconds")
+    enfileirados = 0
+    for linha in linhas:
+        ambiente = ambiente_fiscal(linha.ambiente).value
+        entrega = await webhooks.enfileirar(
+            sessao,
+            tenant,
+            tipo_evento="recebido.novo",
+            payload={
+                "chave": linha.chave,
+                "modelo": linha.modelo,
+                "direcao": linha.direcao,
+                "ambiente": ambiente,
+                "interessado": linha.cnpj,
+                "tipo": linha.tipo,
+                "ocorrido_em": momento,
+            },
+            chave_evento=(
+                f"recebido:{linha.modelo}-{ambiente}-{linha.cnpj}-{linha.chave}:recebido.novo:novo"
+            ),
+        )
+        enfileirados += entrega is not None
+    return enfileirados
+
+
+__all__ = [
+    "LIMIARES_DIAS",
+    "avisar_certificados_vencendo",
+    "avisar_circuito",
+    "avisar_recebidos_novos",
+    "limiar_alcancado",
+]

@@ -269,18 +269,22 @@ async def enfileirar(
     tipo_evento: str,
     payload: dict[str, Any],
     url: str | None = None,
+    chave_evento: str | None = None,
 ) -> WebhookDelivery | None:
     """Registra uma entrega pendente. Sem URL configurada, não cria nada.
 
     Devolver ``None`` em vez de levantar é deliberado: a emissão da nota não pode
     falhar porque o cliente não configurou webhook.
+
+    `chave_evento` é a identidade do fato quando a chave fiscal do payload não basta para ele (a mesma chave
+    recebida por dois interessados são dois fatos); omitida, sai do payload (`_chave_do_evento`).
     """
     destino = url or tenant.webhook_url
     if not destino:
         logger.info("webhook_sem_endpoint", extra={"tenant_id": str(tenant.id)})
         return None
 
-    chave_evento = _chave_do_evento(tipo_evento, payload)
+    chave_evento = chave_evento or _chave_do_evento(tipo_evento, payload)
     if chave_evento is not None:
         # `ON CONFLICT DO NOTHING`: o mesmo fato não vira duas entregas. Se já existe, devolve a
         # linha existente — o chamador continua tendo o objeto, e o cliente não recebe duplicata.
