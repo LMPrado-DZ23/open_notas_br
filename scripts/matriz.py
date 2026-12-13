@@ -1109,9 +1109,18 @@ _CELULAS_CTE = (
     _c(
         "CT-e (57)",
         "distribuição DF-e",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CREDENCIAMENTO,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.AUTORIZACAO_DO_DONO,
+        evidencia="tests/test_recebidos_cte.py",
+        nota=(
+            "CTeDistribuicaoDFe (NT CT-e 2015.002 v1.00a): distNSU/consNSU com cUFAutor validados no XSD 1.00 "
+            "do pacote PL_CTeDistDFe_100, retorno validado no retDistDFeInt_v1.00.xsd, controle de NSU por "
+            "tenant/CNPJ/ambiente sem lacuna nem duplicata, retomada após falha no meio do lote, espera "
+            "persistida (uma hora: 137 ou ultNSU=maxNSU, §2.5; 656 sem prazo na NT, piso operacional de uma "
+            "hora) e concorrência; envelope de dois níveis inferido do NFeDistribuicaoDFe (WSDL não lido); "
+            "transporte falso; sem SEFAZ nem AN real"
+        ),
     ),
     _c(
         "CT-e (57)",
@@ -1421,6 +1430,16 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "/v1/transportes/cte-os/{chave} dá a situação e os eventos; 404 para outro tenant e para o CT-e 57 "
         "de mesma chave",
     ),
+    "distribuição DF-e": (
+        Implementacao.IN_PROGRESS,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        "tests/test_recebidos_cte_rotas.py",
+        "o cteOSProc que vier no CTeDistribuicaoDFe é lido (procCTeOS_v4.00.xsd), gravado como modelo=cte e "
+        "sai em DACTE OS em GET /v2/recebidos/{chave}/pdf (rota HTTP, PostgreSQL e transporte falso); a NT "
+        "CT-e 2015.002 v1.00a (2015/2016, anterior ao modelo 67) não cita o CT-e OS: falta fonte oficial de "
+        "que o Ambiente Nacional o distribui",
+    ),
     "numeração": (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
@@ -1552,6 +1571,19 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "ligada à nota recebida, ao RecepcaoEvento do AN; o resumo vira completo na mesma linha. "
             "Respostas sintéticas validadas no XSD; sem A1 real nem AN",
         ),
+        CAPACIDADES_UNIVERSAIS[4]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CERTIFICADO_A1,
+            "tests/test_recebidos_cte_rotas.py",
+            "POST /v2/recebidos/sincronizar com modelo=cte e uf_autor (distNSU/consNSU do CTeDistribuicaoDFe do "
+            "Ambiente Nacional, NT CT-e 2015.002 v1.00a, URL da Relação de Serviços Web do Portal do CT-e) grava "
+            "cteProc, cteOSProc e procEventoCTe validados no XSD oficial, idempotente por NSU e por chave, "
+            "isolado por tenant; o cancelamento muda a situação da mesma linha; detalhe com eventos, XML com "
+            "ETag e DACTE (DACTE OS no modelo 67) pela mesma rota; manifestação do destinatário é 422 "
+            "EVENTO_INEXISTENTE_NO_MODELO (610110 do tomador fora desta rota). Respostas sintéticas validadas no "
+            "XSD; sem A1 real nem AN",
+        ),
         CAPACIDADES_UNIVERSAIS[5]: (
             Implementacao.IMPLEMENTED,
             Validacao.TESTED_INTEGRATION,
@@ -1568,18 +1600,18 @@ def _celulas_universais() -> tuple[Celula, ...]:
             Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
             "tests/test_recebidos_mdfe.py",
-            "NF-e e MDF-e (v2, regra comum em app.recebidos.distribuicao): NSU por tenant + interessado + "
+            "NF-e, MDF-e e CT-e (v2, regra comum em app.recebidos.distribuicao): NSU por tenant + interessado + "
             "ambiente, só para frente, lacunas por consNSU (docZip ilegível ou fora do XSD vira lacuna, sem "
-            "travar o lote), espera de 1 h gravada (137 ou ultNSU=maxNSU; 656 na NF-e, 678 no MDF-e) que "
-            "sobrevive a reinício e barra sem tocar o transporte, duas sincronizações concorrentes sem "
-            "duplicata; faltam CT-e (XSD do CTeDistribuicaoDFe fora do repositório) e NFS-e via ADN",
+            "travar o lote), espera de 1 h gravada (137 ou ultNSU=maxNSU; 656 na NF-e e no CT-e, 678 no MDF-e) "
+            "que sobrevive a reinício e barra sem tocar o transporte, duas sincronizações concorrentes sem "
+            "duplicata (tests/test_recebidos_cte.py para o CT-e); falta a NFS-e via ADN",
         ),
         CAPACIDADES_UNIVERSAIS[8]: (
             Implementacao.IMPLEMENTED,
             Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
             "tests/test_recebidos_webhook.py",
-            "recebido.novo: um aviso por documento novo na visão por chave (NF-e e MDF-e, também pelo /v1 do "
+            "recebido.novo: um aviso por documento novo na visão por chave (NF-e, MDF-e e CT-e, também pelo /v1 do "
             "MDF-e), na mesma transação do lote; NSU repetido, reprocessamento, atualização da linha e "
             "segundo enfileiramento não avisam (chave do fato com modelo, ambiente, interessado e chave); corpo "
             "sem XML nem emitente; entrega assinada (padrão e legado) com retentativa e isolada por tenant",
@@ -1589,9 +1621,9 @@ def _celulas_universais() -> tuple[Celula, ...]:
             Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
             "tests/test_recebidos_rotas.py",
-            "NF-e e MDF-e: GET /v2/recebidos por cursor com filtros (período, emitente, situação, manifestação), "
-            "detalhe com eventos, XML com ETag e DANFE/DAMDFE do recebido completo; resumo é 409 "
-            "RECEBIDO_SEM_XML_COMPLETO; faltam CT-e e NFS-e tomada",
+            "NF-e, MDF-e e CT-e: GET /v2/recebidos por cursor com filtros (período, emitente, situação, "
+            "manifestação), detalhe com eventos, XML com ETag e DANFE/DAMDFE/DACTE/DACTE OS do recebido completo; "
+            "resumo é 409 RECEBIDO_SEM_XML_COMPLETO; falta a NFS-e tomada",
         ),
     }
     celulas.extend(
