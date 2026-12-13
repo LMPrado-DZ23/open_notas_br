@@ -20,7 +20,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nfe.base import ConteudoPronto, Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
@@ -79,6 +79,21 @@ class ItemIn(BaseModel):
         return valor
 
 
+class ContingenciaIn(BaseModel):
+    """`dhCont` e `xJust` da emissão em contingência (B28/B29 do leiaute 4.00).
+
+    Obrigatórios sempre que `tipo_emissao` não é `1`: MOC 7.0 Anexo III §2.1.3.5 (SVC) e §2.1.4 (EPEC), e Anexo
+    IV §3 (off-line da NFC-e). Não são impressos no DANFE NFC-e; no DANFE da NF-e saem no quadro do cabeçalho.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    dh_cont: AwareDatetime = Field(description="data e hora da entrada em contingência, com fuso")
+    justificativa: str = Field(
+        min_length=15, max_length=256, description="motivo da entrada em contingência (15 a 256)"
+    )
+
+
 class PedidoNfeIn(BaseModel):
     """Pedido do ERP. `modelo` existe só para recusar 65 de forma explícita."""
 
@@ -98,6 +113,20 @@ class PedidoNfeIn(BaseModel):
     outras_despesas: Annotated[Decimal, Field(ge=0)] = Decimal("0")
     incluir_ibscbs: bool = False
     validar_ncm: bool = False
+    #: `tpEmis` da NF-e: 1 normal, 4 EPEC, 6 SVC-AN, 7 SVC-RS (MOC 7.0 Anexo III §2.1). Faz parte da chave.
+    tipo_emissao: Literal["1", "4", "6", "7"] = "1"
+    contingencia: ContingenciaIn | None = None
+
+    @model_validator(mode="after")
+    def _contingencia_coerente(self) -> PedidoNfeIn:
+        if self.tipo_emissao != "1" and self.contingencia is None:
+            raise ValueError(
+                f"tipo_emissao {self.tipo_emissao} exige `contingencia` (dh_cont e justificativa: dhCont e "
+                "xJust são obrigatórios na emissão em contingência)"
+            )
+        if self.tipo_emissao == "1" and self.contingencia is not None:
+            raise ValueError("`contingencia` só existe com tipo_emissao diferente de 1")
+        return self
 
 
 class PedidoNfceIn(PedidoNfeIn):
@@ -106,7 +135,7 @@ class PedidoNfceIn(PedidoNfeIn):
     modelo: Literal["65"] = "65"
     url_qrcode: str = Field(min_length=1, max_length=1000)
     url_consulta: str = Field(min_length=21, max_length=85)
-    tipo_emissao: Literal["1", "9"] = "1"
+    tipo_emissao: Literal["1", "9"] = "1"  # type: ignore[assignment]
     #: `False` monta `indSinc=0`; o envio continua proibido neste ambiente e é
     #: exercitado somente com transporte sintético.
     sincrono: bool = True
@@ -237,7 +266,11 @@ def montar_nota(
         ambiente=pedido.ambiente,
         url_qrcode=getattr(pedido, "url_qrcode", None),
         url_consulta=getattr(pedido, "url_consulta", None),
-        tipo_emissao=getattr(pedido, "tipo_emissao", "1"),
+        tipo_emissao=pedido.tipo_emissao,
+        dh_contingencia=pedido.contingencia.dh_cont if pedido.contingencia else None,
+        justificativa_contingencia=(
+            pedido.contingencia.justificativa if pedido.contingencia else None
+        ),
         assinatura_qrcode=getattr(pedido, "assinatura_qrcode", None),
         modalidade_frete=pedido.modalidade_frete,
         valor_frete=pedido.frete,

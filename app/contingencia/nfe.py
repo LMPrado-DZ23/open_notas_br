@@ -1,0 +1,243 @@
+"""NF-e (55) e NFC-e (65) em contingência: emitir sem autorização prévia e registrar o EPEC.
+
+Emissão **sem** autorização prévia (NFC-e off-line, tpEmis 9; NF-e EPEC, tpEmis 4):
+
+1. **reserva um número novo** — "É vedada a reutilização, em contingência, de número de NFC-e transmitida com tipo
+   de emissão 'Normal'" (MOC 7.0 Anexo IV §5); para o EPEC, "com número diferente de qualquer NF-e que tenha sido
+   transmitida com outro tpEmis" (MOC 7.0 §3.3.1). A numeração é a mesma sequência do tenant + série + modelo, então
+   o número nunca se repete;
+2. gera com `tpEmis`, `dhCont` e `xJust` (a chave já nasce com o `tpEmis`), assina e valida no XSD 4.00;
+3. grava o documento **e** a linha de contingência no mesmo commit — nenhum documento fica sem prazo registrado.
+
+EPEC da NF-e: o evento 110140 vai ao Web Service de Registro de Eventos do **Ambiente Nacional** (MOC 7.0 §3.3,
+"O EPEC deve ser enviado para o Ambiente Nacional (AN)"); o sucesso é `cStat 136` — "não existe a possibilidade do
+retorno 135" (§5.12.4) — ou `573` (já registrado).
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from lxml import etree
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.contingencia import servico as contingencia
+from app.core import auditoria, servicos_soap
+from app.core.ambiente import tp_amb
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.fiscal import dh_emi
+from app.db.models.contingencia import DocumentoContingencia
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
+from app.db.models.invoice import FiscalDocument
+from app.db.models.webservice_sefaz import ServicoSefaz
+from app.nfe import epec, numeracao
+from app.nfe.assinatura import assinar_nfe
+from app.nfe.gerador import gerar_nfe
+from app.nfe.pedido import PedidoNfceIn, PedidoNfeIn, _extrair_chave, montar_nota
+from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.validacao import validar_xsd
+
+NS = {"n": "http://www.portalfiscal.inf.br/nfe"}
+
+
+@dataclass(frozen=True, slots=True)
+class EmitidoEmContingencia:
+    documento: FiscalDocument
+    linha: DocumentoContingencia
+    assinada: bytes
+    numero: int
+
+
+def _instante(valor: str | None) -> datetime | None:
+    """`dhRegEvento` (AAAA-MM-DDThh:mm:ssTZD) como instante; fora do formato, `None` (usa-se a hora local)."""
+    try:
+        return datetime.fromisoformat(valor or "")
+    except ValueError:
+        return None
+
+
+def _texto(raiz: etree._Element, caminho: str) -> str | None:
+    valores = raiz.xpath(f"{caminho}/text()", namespaces=NS)
+    return str(valores[0]).strip() if valores else None
+
+
+async def emitir_sem_autorizacao(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    invoice_id: uuid.UUID | None,
+    pedido: PedidoNfeIn,
+    certificado: object,
+    ambiente: AmbienteFiscal,
+) -> EmitidoEmContingencia:
+    """Reserva número, gera, assina, valida e grava documento + contingência. Não transmite e não faz commit."""
+    eh_nfce = isinstance(pedido, PedidoNfceIn)
+    modelo = "65" if eh_nfce else "55"
+    numero = await numeracao.reservar(sessao, tenant_id, serie=pedido.serie, modelo=int(modelo))
+    nota = montar_nota(pedido, numero=numero, serie=pedido.serie, permitir_nfce=eh_nfce)
+    nota.ambiente = tp_amb(ambiente)
+    assinada = assinar_nfe(gerar_nfe(nota), certificado)  # type: ignore[arg-type]
+    validar_xsd(assinada)
+
+    chave = _extrair_chave(assinada)
+    raiz = etree.fromstring(assinada)
+    emissao = datetime.fromisoformat(_texto(raiz, "//n:ide/n:dhEmi") or "")
+    documento = FiscalDocument(
+        tenant_id=tenant_id,
+        invoice_id=invoice_id,
+        tipo_documento=TipoDocumento.NFCE if eh_nfce else TipoDocumento.NFE,
+        ambiente=ambiente,
+        chave=chave,
+        numero=str(numero),
+        serie=str(pedido.serie),
+        xml_assinado=assinada.decode("utf-8"),
+        emitido_em=emissao,
+        mensagem_status=f"emitida em contingência (tpEmis {pedido.tipo_emissao}), sem autorização",
+    )
+    sessao.add(documento)
+    await sessao.flush()
+    assert pedido.contingencia is not None  # garantido pelo validador do pedido
+    linha = contingencia.registrar(
+        sessao,
+        documento=documento,
+        modelo=modelo,
+        tp_emis=pedido.tipo_emissao,
+        uf=pedido.emitente.uf,
+        ambiente=nota.ambiente,
+        emitido_em=emissao,
+        dh_cont=pedido.contingencia.dh_cont,
+        justificativa=pedido.contingencia.justificativa.strip(),
+    )
+    return EmitidoEmContingencia(documento=documento, linha=linha, assinada=assinada, numero=numero)
+
+
+def montar_epec(assinada: bytes, *, id_lote: str, certificado: object) -> bytes:
+    """`envEvento` do EPEC com os dados **da própria NF-e** (MOC 7.0 §3.3.1), assinado e validado no XSD."""
+    raiz = etree.fromstring(assinada)
+    chave = _extrair_chave(assinada)
+    dest_cnpj = _texto(raiz, "//n:dest/n:CNPJ")
+    evento = epec.montar_evento(
+        chave=chave,
+        cnpj=_texto(raiz, "//n:emit/n:CNPJ") or "",
+        uf=_texto(raiz, "//n:emit/n:enderEmit/n:UF") or "",
+        ie=_texto(raiz, "//n:emit/n:IE") or "",
+        valor_nf=_texto(raiz, "//n:total/n:ICMSTot/n:vNF") or "0",
+        valor_icms=_texto(raiz, "//n:total/n:ICMSTot/n:vICMS") or "0",
+        valor_st=_texto(raiz, "//n:total/n:ICMSTot/n:vST") or "0",
+        dest_uf=_texto(raiz, "//n:dest/n:enderDest/n:UF") or "",
+        dest_cnpj=dest_cnpj,
+        dest_cpf=None if dest_cnpj else _texto(raiz, "//n:dest/n:CPF"),
+        dest_ie=_texto(raiz, "//n:dest/n:IE"),
+        tp_nf=_texto(raiz, "//n:ide/n:tpNF") or "1",
+        ambiente=_texto(raiz, "//n:ide/n:tpAmb") or "",
+        dh_emi=_texto(raiz, "//n:ide/n:dhEmi"),
+        dh_evento=dh_emi(datetime.now(UTC)),
+    )
+    return epec.assinar_env_evento(
+        epec.montar_env_evento((evento,), id_lote=id_lote),
+        certificado,
+    )
+
+
+async def registrar_epec(
+    linha: DocumentoContingencia,
+    *,
+    assinada: bytes,
+    certificado: object,
+    transporte: TransporteSOAP,
+    url: str,
+) -> epec.ResultadoEPEC:
+    """Envia o EPEC ao AN e anota o resultado na linha. Erros de transporte sobem para a rota decidir."""
+    pedido = montar_epec(
+        assinada,
+        id_lote=_texto(etree.fromstring(assinada), "//n:ide/n:nNF") or "1",
+        certificado=certificado,
+    )
+    resposta = await ClienteSefaz(transporte).chamar(
+        url=url, xml_fiscal=pedido, servico=servicos_soap.NFE_RECEPCAO_EVENTO
+    )
+    resultado = epec.interpretar_retorno(resposta.elemento)
+    aceito = resultado.aceito and resultado.chave == linha.chave
+    contingencia.anotar_epec(
+        linha,
+        aceito=aceito,
+        cstat=resultado.cstat_evento or resultado.cstat_lote,
+        motivo=resultado.motivo_evento or resultado.motivo_lote,
+        protocolo=resultado.protocolo,
+        registrado_em=_instante(resultado.dh_registro),
+    )
+    return resultado
+
+
+async def registrar_epec_da_nfe(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    ator: str,
+    linha: DocumentoContingencia,
+    documento: FiscalDocument,
+    certificado: object,
+    transporte: TransporteSOAP,
+) -> None:
+    """Envia o EPEC ao AN e anota o resultado, com os erros do catálogo.
+
+    Queda (504) e SOAP Fault (502) gravam o que já existe — o documento e a linha sem EPEC — e mandam repetir
+    `POST /v1/contingencia/{chave}/epec`: o AN responde `573` se o primeiro envio tiver chegado.
+    """
+    url = await contingencia.url_do_servico(
+        sessao,
+        uf="AN",
+        modelo="55",
+        ambiente=linha.ambiente,
+        servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+        rotulo="registro de eventos do Ambiente Nacional",
+    )
+    repetir = f"POST /v1/contingencia/{linha.chave}/epec"
+    try:
+        await registrar_epec(
+            linha,
+            assinada=(documento.xml_assinado or "").encode("utf-8"),
+            certificado=certificado,
+            transporte=transporte,
+            url=url,
+        )
+    except ErroSefazDefinitivo as exc:
+        await sessao.commit()
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o Ambiente Nacional recusou o EPEC ({exc}); nada foi registrado",
+            motivo=str(exc),
+            proxima_acao=f"corrija a causa e repita {repetir}",
+        ) from exc
+    except ErroTransporte as exc:
+        await sessao.commit()
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe="o Ambiente Nacional não respondeu ao EPEC; o documento está gravado sem EPEC",
+            proxima_acao=f"repita {repetir} (573 = já registrado)",
+        ) from exc
+    await auditoria.registrar(
+        sessao,
+        acao="contingencia.epec",
+        recurso_tipo="nfe",
+        recurso_id=linha.chave,
+        ator=ator,
+        tenant_id=tenant_id,
+        resultado=linha.status,
+        detalhe={
+            "chave": linha.chave,
+            "cstat": linha.epec_cstat,
+            "protocolo": linha.epec_protocolo,
+        },
+    )
+
+
+__all__ = [
+    "EmitidoEmContingencia",
+    "emitir_sem_autorizacao",
+    "montar_epec",
+    "registrar_epec",
+    "registrar_epec_da_nfe",
+]

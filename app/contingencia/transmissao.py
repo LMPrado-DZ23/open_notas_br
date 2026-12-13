@@ -1,0 +1,117 @@
+"""Transmissão posterior do documento emitido em contingência, com a **mesma chave** e o mesmo XML assinado.
+
+Os manuais são unânimes: superado o problema, o documento vai ao autorizador normal sem mudar a chave — "deve-se
+manter a mesma chave de acesso, inclusive com a manutenção do mesmo código numérico original" (MOC 7.0 Anexo IV
+§3; MOC MDF-e 3.00b §11.1); "A Chave de Acesso desta NF-e é exatamente a mesma Chave de Acesso do EPEC" (MOC 7.0
+§3.3.1). Por isso aqui não se gera nada: lê-se o `xml_assinado` gravado na emissão e envia-se como está.
+
+Cada modelo muda só o que é dele — serviço da tabela oficial, envelope e leitura do retorno. O resto (trava,
+circuito, erros, gravação) é comum e fica na rota `/v1/contingencia/{chave}/transmitir`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+
+from lxml import etree
+
+from app.core import servicos_soap
+from app.db.models.enums import TipoDocumento
+from app.db.models.webservice_sefaz import ServicoSefaz
+from app.mdfe import autorizacao as mdfe_autorizacao
+from app.mdfe.transmissao import enviar as enviar_mdfe
+from app.nfe.lote import montar_enviNFe
+from app.nfe.servico import interpretar_autorizacao
+from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
+
+
+@dataclass(frozen=True, slots=True)
+class RetornoTransmissao:
+    """Desfecho de uma transmissão: autorizado só com protocolo e `proc` montado (A5)."""
+
+    cstat: str
+    motivo: str | None
+    protocolo: str | None
+    proc: bytes | None
+
+    @property
+    def autorizada(self) -> bool:
+        return self.proc is not None and bool(self.protocolo)
+
+
+@dataclass(frozen=True, slots=True)
+class PerfilTransmissao:
+    modelo: str
+    tipo_documento: str
+    rotulo: str
+    #: Serviço da tabela `webservices_sefaz` no autorizador normal da UF.
+    servico: ServicoSefaz
+    #: Circuito do autorizador: o mesmo da emissão normal, porque é o mesmo autorizador.
+    circuito: str
+    enviar: Callable[[TransporteSOAP, str, bytes], Awaitable[RespostaSefaz]]
+    interpretar: Callable[[RespostaSefaz, bytes, str], RetornoTransmissao]
+
+
+def _numero(assinado: bytes) -> str:
+    achado = etree.fromstring(assinado).findtext(".//{*}ide/{*}nNF")
+    return achado or "1"
+
+
+async def _enviar_nfe(transporte: TransporteSOAP, url: str, assinado: bytes) -> RespostaSefaz:
+    envelope = montar_enviNFe([assinado], id_lote=_numero(assinado), sincrono=True)
+    return await ClienteSefaz(transporte).chamar(
+        url=url, xml_fiscal=envelope, servico=servicos_soap.NFE_AUTORIZACAO
+    )
+
+
+def _interpretar_nfe(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
+    retorno = interpretar_autorizacao(resposta, assinado, chave)
+    return RetornoTransmissao(
+        cstat=retorno.cstat,
+        motivo=retorno.motivo,
+        protocolo=retorno.protocolo,
+        proc=retorno.procnfe,
+    )
+
+
+def _interpretar_mdfe(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
+    resultado = mdfe_autorizacao.interpretar_retorno(resposta.elemento)
+    proc = resultado.proc(assinado)
+    if proc is not None:
+        mdfe_autorizacao.validar_proc(proc)
+    return RetornoTransmissao(resultado.cstat, resultado.motivo, resultado.protocolo, proc)
+
+
+PERFIS: dict[str, PerfilTransmissao] = {
+    "55": PerfilTransmissao(
+        "55",
+        TipoDocumento.NFE.value,
+        "NF-e",
+        ServicoSefaz.NFE_AUTORIZACAO,
+        "autorizacao",
+        _enviar_nfe,
+        _interpretar_nfe,
+    ),
+    "65": PerfilTransmissao(
+        "65",
+        TipoDocumento.NFCE.value,
+        "NFC-e",
+        ServicoSefaz.NFE_AUTORIZACAO,
+        "nfce-autorizacao",
+        _enviar_nfe,
+        _interpretar_nfe,
+    ),
+    "58": PerfilTransmissao(
+        "58",
+        TipoDocumento.MDFE.value,
+        "MDF-e",
+        ServicoSefaz.MDFE_RECEPCAO_SINC,
+        "mdfe",
+        lambda transporte, url, assinado: enviar_mdfe(transporte, url=url, mdfe_assinado=assinado),
+        _interpretar_mdfe,
+    ),
+}
+
+
+__all__ = ["PERFIS", "PerfilTransmissao", "RetornoTransmissao"]

@@ -13,6 +13,7 @@ from app.api.v1 import (
     certificados,
     cnpj,
     consulta,
+    contingencia,
     credenciais,
     emissoes,
     erros,
@@ -70,6 +71,7 @@ router.include_router(aliquotas_ibscbs.router)
 router.include_router(tabelas.router)
 router.include_router(nfe.router)
 router.include_router(nfce.router)
+router.include_router(contingencia.router)
 router.include_router(nfe_consulta.router)
 router.include_router(nfe_danfe.router)
 router.include_router(nfe_dfe.router)
