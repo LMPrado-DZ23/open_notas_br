@@ -177,7 +177,13 @@ async def consultar_distribuicao(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para o autorizador; tente em {exc.retry_after_s:.0f}s",
         ) from exc
-    except (ErroTransporte, ErroSefazDefinitivo) as exc:
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o autorizador respondeu e recusou. Nada é gravado nem o NSU anda, e repetir o mesmo pedido
+        # daria a mesma recusa (o mesmo código do `/v2/recebidos/sincronizar`).
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU, detalhe=f"o autorizador recusou a consulta: {exc}"
+        ) from exc
+    except ErroTransporte as exc:
         raise ErroDeCliente(CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=str(exc)) from exc
     except dfe.ErroDistribuicao as exc:
         raise ErroDeCliente(
