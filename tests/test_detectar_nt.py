@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import shutil
 from pathlib import Path
 
 import pytest
@@ -110,6 +111,17 @@ class TestBacklog:
             False,
             "2027-01-05",
         )
+
+    def test_copia_da_pagina_do_manifesto_acha_a_url_pelos_mesmos_bytes(self, tmp_path) -> None:
+        copia = tmp_path / "outro-nome.html"
+        shutil.copyfile(PAGINA, copia)
+        notas = detectar_nt.notas_da_pagina(copia.read_text(encoding="utf-8"))
+        itens = detectar_nt.itens_de_backlog(
+            detectar_nt.novas(notas, _manifesto()), copia, _manifesto(), detectado_em="2026-12-13"
+        )
+        assert itens and {i["url_pagina"] for i in itens} == {
+            "https://dfe-portal.svrs.rs.gov.br/Cte/Documentos"
+        }
 
     def test_pagina_do_repositorio_cita_a_url_do_portal_pelo_manifesto(self) -> None:
         itens = detectar_nt.itens_de_backlog(

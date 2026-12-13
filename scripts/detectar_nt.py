@@ -107,10 +107,16 @@ def itens_de_backlog(
 ) -> list[dict[str, Any]]:
     """Item por NT nova: arquivo publicado, página de origem, SHA-256 da página. Sempre `ABERTO` e inativo."""
     relativo = _relativo(pagina)
-    url = next(
-        (f.get("url_pagina") for f in manifesto["fontes"] if f.get("arquivo") == relativo), None
-    )
     hash_pagina = hashlib.sha256(pagina.read_bytes()).hexdigest()
+    # A página é a fonte do manifesto pelo caminho ou, se foi copiada para outro lugar, pelos mesmos bytes.
+    url = next(
+        (
+            f.get("url_pagina")
+            for f in manifesto["fontes"]
+            if f.get("arquivo") == relativo or f.get("sha256") == hash_pagina
+        ),
+        None,
+    )
     return [
         {
             **asdict(nota),

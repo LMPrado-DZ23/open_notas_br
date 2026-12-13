@@ -14,6 +14,7 @@ O que se prova:
 from __future__ import annotations
 
 import json
+from enum import StrEnum
 
 import pytest
 from app import capacidades
@@ -84,7 +85,8 @@ class TestMatriz:
     async def test_sem_modelo_devolve_os_sete_documentos(self, cliente, cabecalho) -> None:
         corpo = (await cliente.get("/v1/capacidades", headers=cabecalho)).json()
         assert [d["modelo"] for d in corpo["documentos"]] == list(DOCUMENTOS)
-        assert corpo["fonte"] == "matriz de capacidades (scripts/matriz.py)"
+        arquivo = json.loads(gerar_capacidades.SAIDA.read_text(encoding="utf-8"))
+        assert corpo["fonte"] == arquivo["fonte"] == capacidades.fonte()
         assert corpo["uf"] is None and corpo["ambiente"] is None
 
     async def test_os_tres_estados_da_missao_aparecem_com_dependencia_e_fonte(
@@ -104,6 +106,11 @@ class TestMatriz:
 
 
 class TestArquivoGerado:
+    def test_enums_da_matriz_sao_strenum_e_o_arquivo_traz_o_valor(self) -> None:
+        for celula in CELULAS:
+            for campo in (celula.implementacao, celula.validacao, celula.dependencia):
+                assert isinstance(campo, StrEnum) and str(campo) == campo.value
+
     def test_arquivo_versionado_e_a_matriz(self) -> None:
         versionado = json.loads(gerar_capacidades.SAIDA.read_text(encoding="utf-8"))
         assert gerar_capacidades.montar() == versionado

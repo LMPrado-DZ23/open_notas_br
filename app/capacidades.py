@@ -31,6 +31,11 @@ def _dados() -> dict[str, Any]:
     return dados
 
 
+def fonte() -> str:
+    """De onde o arquivo foi gerado, como ele mesmo declara."""
+    return str(_dados()["fonte"])
+
+
 def estado_de(implementacao: str, dependencia: str) -> str:
     """Estado público da operação: o que o motor oferece, o que espera de fora, o que não se aplica."""
     if implementacao == "NOT_APPLICABLE":

@@ -56,7 +56,10 @@ class DocumentoCapacidadesOut(BaseModel):
     resumo: dict[str, int]
     operacoes: list[OperacaoOut]
     servicos_registrados: list[str] | None = Field(
-        description="serviços do autorizador cadastrados para (modelo, uf, ambiente); null sem uf e ambiente"
+        description=(
+            "serviços do autorizador cadastrados para (modelo, uf, ambiente); null sem uf e ambiente, ou "
+            "em modelo que não é de SEFAZ (NFS-e)"
+        )
     )
     credenciamento: CredenciamentoOut | None = Field(
         description="roteiro de credenciamento da UF; null sem uf ou sem roteiro para o modelo"
@@ -133,7 +136,7 @@ async def listar_capacidades(
             )
         )
     return CapacidadesOut(
-        fonte="matriz de capacidades (scripts/matriz.py)",
+        fonte=capacidades.fonte(),
         uf=uf,
         ambiente=ambiente,
         documentos=documentos,
