@@ -526,7 +526,7 @@ etiquetas.
 | Emissão de NF-e | **geração e assinatura por rota**: `POST /v1/nfe/gerar` devolve XML assinado que valida no XSD 4.00 versionado. **Transmissão não existe** — exige credenciamento do emitente na UF |
 | NF-e com IBS/CBS | **`BLOCKED`** com código `NFE_REFORMA_SEM_FONTE`: o leiaute permite o grupo (`minOccurs=0`), mas falta o PL oficial de vigência com hash em `sources/` |
 | Emissão de NFC-e | representação (cupom, QR local) pronta; **sem CSC e sem transmissão** |
-| Emissão de CT-e / MDF-e | **geração, assinatura e validação contra o XSD oficial** prontas, com rotas `POST /v1/transportes/cte` e `/mdfe`. Transmissão ao autorizador pendente de credenciamento |
+| Emissão de CT-e / CT-e OS / MDF-e | **geração, assinatura e validação contra o XSD oficial** (`POST /v1/transportes/cte`, `/cte-os` e `/mdfe`, sem transmitir); **transmissão implementada** (`POST /v1/transportes/cte/emitir`, `/cte-os/emitir` e `/mdfe/emitir`), com consulta por chave (`GET /v1/transportes/consulta`) e eventos (CT-e e CT-e OS: cancelamento e carta de correção; MDF-e: cancelamento, encerramento, inclusão de condutor e de DF-e). Tudo provado só com transporte falso na suíte: **nenhum documento foi transmitido nem homologado** em autorizador real — falta credenciamento (D2) e autorização escrita do dono. Contingência e distribuição DF-e do CT-e não existem |
 | NFP-e | **fora de escopo** — não há padrão nacional publicado (ver `docs/DOCUMENTOS-FISCAIS.md`) |
 | Etiquetas de volume por volume | **pronto** (`formato=etiquetas`) |
 | MAN/DNA, DAS e guia municipal reais | provedores são determinísticos, sem integração oficial |

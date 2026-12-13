@@ -8005,8 +8005,11 @@
             "required": true,
             "schema": {
               "type": "string",
+              "pattern": "^[0-9]{44}$",
+              "description": "chave de acesso do CT-e (44 dígitos)",
               "title": "Chave"
-            }
+            },
+            "description": "chave de acesso do CT-e (44 dígitos)"
           },
           {
             "name": "X-API-Key",
@@ -8075,8 +8078,11 @@
             "required": true,
             "schema": {
               "type": "string",
+              "pattern": "^[0-9]{44}$",
+              "description": "chave de acesso do CT-e (44 dígitos)",
               "title": "Chave"
-            }
+            },
+            "description": "chave de acesso do CT-e (44 dígitos)"
           },
           {
             "name": "X-API-Key",
@@ -8670,7 +8676,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{44}$",
+              "pattern": "^[0-9]{44}$",
               "description": "chave de acesso do CT-e OS (44 dígitos)",
               "title": "Chave"
             },
@@ -8743,7 +8749,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{44}$",
+              "pattern": "^[0-9]{44}$",
               "description": "chave de acesso do CT-e OS (44 dígitos)",
               "title": "Chave"
             },
@@ -8816,7 +8822,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{44}$",
+              "pattern": "^[0-9]{44}$",
               "description": "chave de acesso do CT-e OS (44 dígitos)",
               "title": "Chave"
             },
@@ -8879,7 +8885,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{44}$",
+              "pattern": "^[0-9]{44}$",
               "description": "chave de acesso do CT-e OS (44 dígitos)",
               "title": "Chave"
             },
@@ -9067,7 +9073,7 @@
               "type": "string",
               "minLength": 44,
               "maxLength": 44,
-              "pattern": "^\\d{44}$",
+              "pattern": "^[0-9]{44}$",
               "title": "Chave"
             }
           },
@@ -12430,7 +12436,7 @@
                 "type": "string",
                 "maxLength": 44,
                 "minLength": 44,
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -12650,7 +12656,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -12960,7 +12966,7 @@
           },
           "chave": {
             "type": "string",
-            "pattern": "^\\d{44}$",
+            "pattern": "^[0-9]{44}$",
             "title": "Chave"
           },
           "tipo_servico": {
@@ -13276,7 +13282,7 @@
             "type": "string",
             "maxLength": 44,
             "minLength": 44,
-            "pattern": "^\\d{44}$",
+            "pattern": "^[0-9]{44}$",
             "title": "Chave"
           },
           "emitente": {
@@ -16237,7 +16243,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{44}$"
+                "pattern": "^[0-9]{44}$"
               },
               {
                 "type": "null"
@@ -29434,11 +29440,18 @@
           "aceito": {
             "type": "boolean",
             "title": "Aceito",
-            "description": "true para 135 (registrado) e 573 (duplicado)"
+            "description": "true para 135, 134 e 136 (registrado) e para 631 (duplicidade) quando ele responde ao pedido: cancelamento, que é único, ou repetição de tentativa pendente de mesmo conteúdo"
           },
           "duplicado": {
             "type": "boolean",
             "title": "Duplicado",
+            "description": "true quando o evento já existia: 631 do autorizador ou evento igual já aceito aqui",
+            "default": false
+          },
+          "comprovado": {
+            "type": "boolean",
+            "title": "Comprovado",
+            "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
             "default": false
           }
         },
