@@ -1,16 +1,12 @@
 """Regras de contingência por modelo (`app.contingencia.regras`), conferidas nos arquivos oficiais versionados.
 
-- prazos: fim do 1º dia útil seguinte (NFC-e, MOC 7.0 Anexo IV §2) e 168 h (MDF-e §11.1; CT-e §11.5.1; EPEC
-  §3.3.8), com os trechos lidos dos PDFs oficiais;
-- mapa UF → SVC do CT-e: extraído da página oficial do portal do CT-e (SHA-256 do manifesto), sem digitação.
+- prazos: fim do 1º dia útil seguinte (NFC-e, MOC 7.0 Anexo IV §2) e 168 h (MDF-e §11.1; EPEC §3.3.8), com os
+  trechos lidos dos PDFs oficiais;
+- CT-e (57) e CT-e OS (67) não têm contingência neste lote: as regras os recusam.
 """
 
 from __future__ import annotations
 
-import hashlib
-import html
-import json
-import re
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
@@ -78,7 +74,7 @@ def test_primeiro_dia_util_pula_o_fim_de_semana() -> None:
 
 def test_168_horas_e_svc_sem_prazo() -> None:
     agora = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
-    assert regras.prazo_de("57", "5", agora) == agora + timedelta(hours=168)
+    assert regras.prazo_de("58", "2", agora) == agora + timedelta(hours=168)
     assert regras.prazo_de("55", "4", agora) == agora + timedelta(hours=168)
     assert regras.prazo_de("55", "6", agora) is None
 
@@ -88,11 +84,16 @@ def test_modalidade_fora_do_manual_e_recusada() -> None:
         regras.modalidade("55", "9")
     with pytest.raises(regras.ContingenciaInvalida, match="aceitos: nenhum"):
         regras.modalidade("99", "1")
-    assert regras.modalidade("67", "5").nome == "FS-DA"
-    assert (
-        "67",
-        "4",
-    ) not in regras.MODALIDADES  # EPEC é "Apenas modelo 57" (MOC CT-e 4.00 §11.3.4)
+
+
+@pytest.mark.parametrize(
+    ("modelo", "tp_emis"), [("57", "5"), ("57", "7"), ("67", "5"), ("67", "8")]
+)
+def test_cte_e_cteos_nao_tem_contingencia_neste_lote(modelo: str, tp_emis: str) -> None:
+    with pytest.raises(regras.ContingenciaInvalida, match="aceitos: nenhum"):
+        regras.modalidade(modelo, tp_emis)
+    with pytest.raises(regras.ContingenciaInvalida, match="sem SVC"):
+        regras.svc_da_uf(modelo, "SP")
 
 
 @pytest.mark.parametrize(
@@ -100,17 +101,13 @@ def test_modalidade_fora_do_manual_e_recusada() -> None:
     [
         ("55", "SP", ("SVC-AN", "6")),
         ("55", "go", ("SVC-RS", "7")),
-        ("57", "SP", ("SVC-RS", "7")),
-        ("57", "GO", ("SVC-SP", "8")),
-        ("67", "PE", ("SVC-RS", "7")),
-        ("67", "MG", ("SVC-SP", "8")),
     ],
 )
 def test_svc_da_uf(modelo: str, uf: str, esperado: tuple[str, str]) -> None:
     assert regras.svc_da_uf(modelo, uf) == esperado
 
 
-@pytest.mark.parametrize(("modelo", "uf"), [("55", "ZZ"), ("57", "ZZ"), ("65", "SP")])
+@pytest.mark.parametrize(("modelo", "uf"), [("55", "ZZ"), ("65", "SP")])
 def test_uf_sem_svc_e_recusada(modelo: str, uf: str) -> None:
     with pytest.raises(regras.ContingenciaInvalida, match="sem SVC"):
         regras.svc_da_uf(modelo, uf)
@@ -120,26 +117,6 @@ def test_conferir_svc() -> None:
     assert regras.conferir_svc("55", "SP", "6") == "SVC-AN"
     with pytest.raises(regras.ContingenciaInvalida, match="outra SVC"):
         regras.conferir_svc("55", "SP", "7")
-
-
-def test_mapa_do_cte_e_o_da_pagina_oficial() -> None:
-    dados = json.loads(regras.ARQUIVO_SVC_CTE.read_text(encoding="utf-8"))
-    origem = RAIZ / dados["arquivo_origem"]
-    assert hashlib.sha256(origem.read_bytes()).hexdigest() == dados["fonte_sha256"]
-    texto = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", origem.read_text("utf-8"))))
-
-    def ufs(rotulo: str) -> set[str]:
-        achado = re.search(rf"{rotulo}: ((?:[A-Z]{{2}}, )*[A-Z]{{2}})", texto)
-        assert achado, rotulo
-        return set(achado.group(1).split(", "))
-
-    svsp = ufs("Estados que utilizam a SVSP - Sefaz Virtual de São Paulo")
-    svrs = ufs("Estados que utilizam a SVRS - Sefaz Virtual do RS")
-    assert "Aqueles que autorizam na SVRS, MG, PR, RS" in texto
-    assert "Aqueles que autorizam na SVSP, MT, MS, SP" in texto
-    assert set(dados["svc_sp"]) == svrs | {"MG", "PR", "RS"}
-    assert set(dados["svc_rs"]) == svsp | {"MT", "MS", "SP"}
-    assert len(set(dados["svc_sp"]) | set(dados["svc_rs"])) == 27
 
 
 # --- domínio da NF-e: `dhCont`/`xJust` (MOC 7.0 Anexo III §2.1.3.5 e §2.1.4; Anexo IV §3) -----------------

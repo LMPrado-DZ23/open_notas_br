@@ -67,7 +67,7 @@ def upgrade() -> None:
             "ambiente IN ('1','2')", name=op.f("ck_documentos_contingencia_ambiente")
         ),
         sa.CheckConstraint(
-            "modelo IN ('55','57','58','65','67')", name=op.f("ck_documentos_contingencia_modelo")
+            "modelo IN ('55','58','65')", name=op.f("ck_documentos_contingencia_modelo")
         ),
         sa.CheckConstraint(
             "status IN ('pendente','autorizada','rejeitada','sem_confirmacao','epec_recusado')",

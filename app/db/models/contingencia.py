@@ -1,14 +1,12 @@
 """Documento emitido em contingência: o que foi emitido fora do fluxo normal e o que falta para regularizar.
 
-Uma linha por chave (tenant + chave), para todos os modelos que têm contingência no manual oficial:
+Uma linha por chave (tenant + chave), para os modelos com contingência implementada (55, 58 e 65; o CT-e entra em lote próprio, com migration):
 
 | Modelo | `tpEmis` | O que a linha guarda | Fonte |
 |---|---|---|---|
 | NF-e 55 | 6 / 7 (SVC-AN / SVC-RS) | autorização obtida na SVC; nada a transmitir depois | MOC 7.0 Anexo III §2.1.3 e §2.3.1 |
 | NF-e 55 | 4 (EPEC) | protocolo do EPEC no AN e o prazo de conciliação (168 h) | MOC 7.0 §3.3 e §3.3.8 |
 | NFC-e 65 | 9 (off-line) | prazo até o fim do 1º dia útil seguinte à emissão | MOC 7.0 Anexo IV §2 e §4 |
-| CT-e 57 | 5 (FS-DA), 4 (EPEC), 7 / 8 (SVC-RS / SVC-SP) | prazo de 168 h (FS-DA e EPEC) ou autorização na SVC | MOC CT-e 4.00 §11.3 e §11.5.1 |
-| CT-e OS 67 | 5 (FS-DA), 7 / 8 (SVC) | idem, sem EPEC (só modelo 57) | MOC CT-e 4.00 §11.2 e §11.3.4 |
 | MDF-e 58 | 2 (off-line) | prazo de 168 h a partir da emissão | MOC MDF-e 3.00b §11.1 |
 
 A linha **não é prova fiscal**: a autorização continua sendo o protocolo e o `proc` no `FiscalDocument`. Ela
@@ -66,7 +64,7 @@ class DocumentoContingencia(Base, MixinId, MixinTimestamps):
     modelo: Mapped[str] = mapped_column(String(2), nullable=False)
     chave: Mapped[str] = mapped_column(String(44), nullable=False)
     tp_emis: Mapped[str] = mapped_column(String(1), nullable=False)
-    #: UF do autorizador normal (NF-e/NFC-e/CT-e: emitente; MDF-e: início da viagem).
+    #: UF do autorizador normal (NF-e/NFC-e: emitente; MDF-e: início da viagem).
     uf: Mapped[str] = mapped_column(String(2), nullable=False)
     #: `tpAmb` do XML: 1 = produção, 2 = homologação.
     ambiente: Mapped[str] = mapped_column(String(1), nullable=False)
@@ -99,7 +97,7 @@ class DocumentoContingencia(Base, MixinId, MixinTimestamps):
             ondelete="CASCADE",
         ),
         UniqueConstraint("tenant_id", "chave", name="uq_documentos_contingencia_tenant_chave"),
-        CheckConstraint("modelo IN ('55','57','58','65','67')", name="modelo"),
+        CheckConstraint("modelo IN ('55','58','65')", name="modelo"),
         CheckConstraint("tp_emis IN ('2','4','5','6','7','8','9')", name="tp_emis"),
         CheckConstraint("ambiente IN ('1','2')", name="ambiente"),
         CheckConstraint(

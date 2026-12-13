@@ -122,7 +122,7 @@ CSTAT_DUPLICIDADE = frozenset({"204"})
 
 
 def perfil_de(modelo: str) -> PerfilTransmissao:
-    """Perfil do modelo, ou erro de domínio: CT-e e CT-e OS têm regra em `regras`, mas não transmissão aqui."""
+    """Perfil do modelo, ou erro de domínio: só 55, 58 e 65 têm transmissão aqui."""
     perfil = PERFIS.get(modelo)
     if perfil is None:
         raise ErroDeCliente(

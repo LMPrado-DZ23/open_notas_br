@@ -215,7 +215,7 @@ async def transmitir(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=(
                 f"documento emitido na {regra.nome}: a SVC já é o autorizador e não há transmissão posterior "
-                "(MOC 7.0 Anexo III §2.3.1; MOC CT-e 4.00 §11.3.3)"
+                "(MOC 7.0 Anexo III §2.3.1)"
             ),
             proxima_acao=f"consulte GET /v1/contingencia/{chave}",
         )
@@ -425,6 +425,7 @@ async def representacao(
         )
     regra = regras.modalidade(linha.modelo, linha.tp_emis)
     info = InfoContingencia(via_estabelecimento=via == "estabelecimento")
+    epec = contingencia.epec_registro(linha)
     if documento.xml_autorizado:
         xml = documento.xml_autorizado.encode("utf-8")
     elif not regra.transmissao_posterior:
@@ -432,7 +433,7 @@ async def representacao(
             CodigoErro.REPRESENTACAO_BLOQUEADA,
             detalhe=f"documento da {regra.nome} sem autorização: não há impresso sem o protocolo da SVC",
         )
-    elif regra.evento_previo and not linha.epec_protocolo:
+    elif regra.evento_previo and epec is None:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA,
             detalhe=(
@@ -443,11 +444,11 @@ async def representacao(
         )
     else:
         xml = _embrulhar(_xml_assinado(documento), raiz, ns, versao)
-        if linha.epec_protocolo and linha.epec_registrado_em is not None:
-            momento = linha.epec_registrado_em.astimezone(FUSO_BRASILIA)
+        if epec is not None:
+            momento = epec[1].astimezone(FUSO_BRASILIA)
             info = InfoContingencia(
                 via_estabelecimento=info.via_estabelecimento,
-                epec_protocolo=linha.epec_protocolo,
+                epec_protocolo=epec[0],
                 epec_data=data_hora_completa(momento.isoformat(timespec="seconds")),
             )
     pdf = gerar_representacao(tipo, xml, formato=formato, contingencia=info)
