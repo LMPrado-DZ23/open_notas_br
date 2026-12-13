@@ -95,6 +95,8 @@ class TestLoteNoWorker:
         assert [(t.recurso_id, t.consumidor_id, t.tenant_id) for t in trilha] == [
             (lote_c, id_c, uuid.UUID(cenario["ta"]["id"]))
         ]
+        # `StatusLote` é `StrEnum`: a trilha grava o valor (`completed`), não `StatusLote.CONCLUIDO`.
+        assert [t.resultado for t in trilha] == [StatusLote.CONCLUIDO.value] == ["completed"]
 
         job_b = await sessao_db.get(BatchJob, uuid.UUID(lote_b))
         assert job_b is not None
@@ -198,9 +200,40 @@ class TestDLQ:
         assert await _foto(sessao_db) == antes
 
         de_a = await dlq_service.listar(sessao_db, tenant_id=ta, consumidor_id=a)
-        do_tenant = await dlq_service.listar(sessao_db, tenant_id=ta)
+        do_tenant = await dlq_service.listar(
+            sessao_db, tenant_id=ta, consumidor_id=dlq_service.QUALQUER_CONSUMIDOR
+        )
         assert [i.id for i in de_a] == [item_a.id]
         assert {i.id for i in do_tenant} == {item_a.id, item_c.id}
+
+    def test_so_rota_de_plataforma_chama_a_dlq(self) -> None:
+        """Sem filtro de consumidor (`QUALQUER_CONSUMIDOR`) só a administração da plataforma: nenhuma rota alcançável
+        por chave de tenant, credencial de vínculo ou de consumidor usa o serviço da DLQ. Mutação que derruba: rota
+        nova de tenant/consumidor que importe `app.worker.dlq` sem a dependência da chave de admin."""
+        import importlib
+        import pkgutil
+
+        import app.api
+        from app.api.admin_auth import exigir_chave_admin
+        from fastapi import APIRouter
+        from fastapi.routing import APIRoute
+
+        rotas_da_dlq: list[APIRoute] = []
+        for info in pkgutil.walk_packages(app.api.__path__, "app.api."):
+            modulo = importlib.import_module(info.name)
+            if dlq_service not in vars(modulo).values():
+                continue
+            for roteador in vars(modulo).values():
+                if isinstance(roteador, APIRouter):
+                    rotas_da_dlq += [r for r in roteador.routes if isinstance(r, APIRoute)]
+
+        assert any(r.path == "/admin/dlq/{item_id}/replay" for r in rotas_da_dlq), (
+            "o inventário precisa enxergar ao menos a rota de replay"
+        )
+        for rota in rotas_da_dlq:
+            dependencias = {dep.call for dep in rota.dependant.dependencies}
+            assert exigir_chave_admin in dependencias, rota.path
+            assert rota.path.startswith("/admin/"), rota.path
 
     async def test_rota_de_replay_da_plataforma_isola_tenant_e_consumidor(
         self, cliente, sessao_db, cenario

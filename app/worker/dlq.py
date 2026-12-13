@@ -3,19 +3,28 @@
 O tenant é sempre exigido. O consumidor (ADR 0015, 2ª fatia) é gravado em todo item — o que originou o trabalho — e,
 quando informado na leitura, também filtra: num tenant com vínculo, quem reprocessa em nome de um consumidor não
 alcança o item do outro.
+
+Na leitura o consumidor é **obrigatório** e explícito: ou o id do consumidor em nome de quem se age, ou
+`QUALQUER_CONSUMIDOR`. Esquecer o filtro não compila na revisão — não há valor padrão que o desligue em silêncio.
 """
 
 from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Final
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.consumidores import contexto as contexto_consumidor
 from app.db.models.dlq import ItemDLQ, StatusDLQ
+
+#: Valor de `consumidor_id` para quem **não** filtra por consumidor: a administração da plataforma, que atravessa
+#: consumidores por natureza (`POST /v1/admin/dlq/{id}/replay` sem `consumidor_id`), e o próprio worker. Nenhuma rota
+#: alcançável por chave de tenant, credencial de vínculo ou credencial de consumidor chama este módulo
+#: (`tests/test_consumidores_filas.py::TestDLQ::test_so_rota_de_plataforma_chama_a_dlq`).
+QUALQUER_CONSUMIDOR: Final[None] = None
 
 
 class ErroDLQ(Exception):
@@ -58,7 +67,7 @@ async def listar(
     status: StatusDLQ | None = StatusDLQ.PENDENTE,
     fila: str | None = None,
     limite: int = 50,
-    consumidor_id: uuid.UUID | None = None,
+    consumidor_id: uuid.UUID | None,
 ) -> list[ItemDLQ]:
     filtros = [ItemDLQ.tenant_id == tenant_id]
     if consumidor_id is not None:
@@ -76,7 +85,7 @@ async def por_id(
     *,
     tenant_id: uuid.UUID,
     item_id: uuid.UUID,
-    consumidor_id: uuid.UUID | None = None,
+    consumidor_id: uuid.UUID | None,
 ) -> ItemDLQ | None:
     consulta = select(ItemDLQ).where(ItemDLQ.id == item_id, ItemDLQ.tenant_id == tenant_id)
     if consumidor_id is not None:
@@ -89,7 +98,7 @@ async def preparar_replay(
     *,
     tenant_id: uuid.UUID,
     item_id: uuid.UUID,
-    consumidor_id: uuid.UUID | None = None,
+    consumidor_id: uuid.UUID | None,
 ) -> ItemDLQ:
     """Valida e marca o item para replay, devolvendo-o.
 
@@ -122,7 +131,9 @@ async def marcar_replay_falhou(
     Sem isto, um replay que falhou ficaria marcado como bem-sucedido e o trabalho se
     perderia em silêncio.
     """
-    item = await por_id(sessao, tenant_id=tenant_id, item_id=item_id)
+    item = await por_id(
+        sessao, tenant_id=tenant_id, item_id=item_id, consumidor_id=QUALQUER_CONSUMIDOR
+    )
     if item is None:
         raise ErroDLQ("item de DLQ não encontrado")
     item.status = StatusDLQ.PENDENTE
@@ -132,7 +143,9 @@ async def marcar_replay_falhou(
 
 
 async def descartar(sessao: AsyncSession, *, tenant_id: uuid.UUID, item_id: uuid.UUID) -> ItemDLQ:
-    item = await por_id(sessao, tenant_id=tenant_id, item_id=item_id)
+    item = await por_id(
+        sessao, tenant_id=tenant_id, item_id=item_id, consumidor_id=QUALQUER_CONSUMIDOR
+    )
     if item is None:
         raise ErroDLQ("item de DLQ não encontrado")
     item.status = StatusDLQ.DESCARTADO
