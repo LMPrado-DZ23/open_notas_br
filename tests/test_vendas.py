@@ -464,6 +464,28 @@ class TestFalhas:
 # ------------------------------------------------------------------------------- multiconsumidor
 
 
+class TestIsolamento:
+    async def test_venda_de_outro_tenant_e_igual_a_inexistente(
+        self, cliente, tenant_pronto, sessao_db
+    ) -> None:
+        cab = tenant_pronto["cabecalho"]
+        await _regras(cliente, cab, REGRA_NFE_PAGAMENTO)
+        corpo = venda(presencial=False)
+        await _registrar(cliente, cab, corpo)
+        outro = (await tenant_com_escopo(cliente))["cabecalho"]
+        lida = await cliente.get(f"/v2/vendas/{corpo['referencia']}", headers=outro)
+        paga = await _pagar(cliente, outro, corpo["referencia"])
+        inexistente = await cliente.get(f"/v2/vendas/{referencia()}", headers=outro)
+        for resposta in (lida, paga):
+            assert resposta.status_code == 404
+            assert (
+                resposta.json()["codigo"] == inexistente.json()["codigo"] == "VENDA_NAO_ENCONTRADA"
+            )
+        assert await _contar(sessao_db, DocumentoV2) == 0, "o gatilho de outro tenant não emite"
+        # A mesma referência no outro tenant é outra venda: o escopo da idempotência é o tenant.
+        assert (await _registrar(cliente, outro, corpo)).status_code == 201
+
+
 class TestVinculado:
     async def test_vinculado_vende_mas_nao_muda_as_regras_do_tenant(
         self, cliente, app_teste

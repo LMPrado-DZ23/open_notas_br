@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from app.api.v1 import responsavel_tecnico as rotas_rt
 from app.core.crypto import ErroDeCriptografia
 from app.core.resiliencia import registro_padrao
 from app.core.vault import obter_cofre
@@ -304,11 +305,19 @@ class TestConfiguracao:
         assert (await _csrt(cliente, cab, "PR", "06")).status_code == 200
 
     async def test_gravacoes_simultaneas_nao_passam_do_limite(
-        self, cliente, tenant_pronto, sessao_db
+        self, cliente, tenant_pronto, sessao_db, monkeypatch
     ) -> None:
         cab = tenant_pronto["cabecalho"]
         for indice in range(1, 5):
             await _csrt(cliente, cab, "PR", f"0{indice}")
+        # Pausa entre contar e gravar: sem a trava por UF, as quatro contariam 4 e gravariam juntas.
+        original = rotas_rt.auditoria.registrar
+
+        async def devagar(*args, **kwargs):
+            await asyncio.sleep(0.3)
+            return await original(*args, **kwargs)
+
+        monkeypatch.setattr(rotas_rt.auditoria, "registrar", devagar)
         respostas = await asyncio.gather(*(_csrt(cliente, cab, "PR", f"1{n}") for n in range(4)))
         assert sorted(r.status_code for r in respostas) == [200, 409, 409, 409]
         sessao_db.expire_all()
