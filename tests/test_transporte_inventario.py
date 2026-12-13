@@ -34,6 +34,7 @@ from app.api.v1 import (
     transportes_mdfe_dfe,
     transportes_mdfe_nao_encerrados,
 )
+from app.api.v2 import recebidos
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
 from app.db.models.certificado_uso import CertificadoUso
@@ -55,6 +56,7 @@ CONHECIDAS = {
     transportes_consulta.obter_transporte_consulta,
     transportes_mdfe_nao_encerrados.obter_transporte,
     transportes_mdfe_dfe.obter_transporte,
+    recebidos.obter_transporte,
 }
 
 #: Únicos lugares de `app/` que constroem `TransporteHTTP` — e ambos com `ssl_context=`.

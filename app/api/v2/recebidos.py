@@ -1,0 +1,781 @@
+"""`/v2/recebidos` — documentos recebidos pela distribuição DF-e (ONB-220 a ONB-224; V7 E12).
+
+Nesta entrega só a NF-e tem motor (`NFeDistribuicaoDFe`, NT 2014.002 v1.40); `modelo` de outro documento
+responde `501 MODELO_SEM_MOTOR` em toda rota (nenhuma rota finge funcionar).
+
+- `POST /v2/recebidos/sincronizar` — um lote: `distNSU` a partir do controle, ou `consNSU` de uma lacuna. Espera
+  gravada ainda valendo é `429 DISTRIBUICAO_EM_ESPERA` **sem tocar o transporte**; resposta fora do XSD é `504`
+  e lote incoerente é `422 LOTE_DFE_INCONSISTENTE`, os dois sem gravar nada (`app.recebidos.distribuicao_nfe`);
+- `GET /v2/recebidos` — um item por chave, em ordem de NSU, com cursor opaco, filtros, `lacunas` e `completo`;
+- `GET /v2/recebidos/controle` — último NSU, maior NSU, lacunas e espera de cada interessado e ambiente;
+- `GET /v2/recebidos/{chave}` — detalhe estruturado, com os eventos distribuídos para a chave;
+- `GET /v2/recebidos/{chave}/xml` e `.../pdf` — a NF-e completa (`nfeProc`) e o DANFE gerado dela. Só resumo
+  (antes da ciência) é `409 RECEBIDO_SEM_XML_COMPLETO`: nunca PDF em branco;
+- `POST /v2/recebidos/{chave}/manifestacao` — ciência, confirmação, desconhecimento ou operação não realizada,
+  ligada à linha recebida (`app.recebidos.manifestacao_nfe`).
+
+O tenant é sempre o da credencial: chave recebida por outro tenant responde exatamente como chave inexistente.
+`ambiente=producao` passa pela mesma trava do envelope de emissão (habilitação do operador, escopo `producao` e,
+por fim, `CAPACIDADE_INDISPONIVEL` até a homologação real): nada deste módulo fala com produção.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Annotated, Literal, cast
+
+from fastapi import APIRouter, Depends, Header, Path, Query, Response
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import tenant_atual, tenant_autenticado
+from app.api.v1.nfe_dfe import _url_distribuicao
+from app.api.v2.documentos import _exigir_producao
+from app.certificates import service as certificados
+from app.contrato_v2.modelos import ModeloV2
+from app.core.ambiente import ambiente_fiscal, tp_amb_do_contrato_v2
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.danfe import ErroRepresentacao
+from app.danfe import gerar as gerar_representacao
+from app.danfe.nfe import registrar_todas as registrar_representacoes
+from app.db.models.distribuicao_dfe import DistribuicaoDfeControle
+from app.db.models.documento_recebido import DocumentoRecebido
+from app.db.models.enums import AmbienteFiscal
+from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from app.db.session import get_session
+from app.nfe.manifestacao import DESCRICOES, ErroManifestacao
+from app.nfe.manifestacao_servico import ManifestacaoRecusada
+from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.transporte_tenant import TransporteDoTenant
+from app.recebidos import distribuicao_nfe, repositorio
+from app.recebidos.manifestacao_nfe import manifestar_recebido
+from app.recebidos.repositorio import SEM_MANIFESTACAO, CursorInvalido, Escopo, Filtros
+
+router = APIRouter(prefix="/recebidos", tags=["contrato-v2"])
+
+#: Operação registrada em `certificado_usos` quando o A1 abre a conexão das rotas de recebidos.
+OPERACAO = "recebidos_nfe"
+LIMITE_PADRAO = 50
+LIMITE_MAXIMO = 100
+UF_AMBIENTE_NACIONAL = "AN"
+MODELO_NFE = "55"
+PADRAO_CHAVE = r"^[0-9]{44}$"
+PADRAO_CNPJ = r"^[0-9]{14}$"
+
+AmbienteV2 = Literal["homologacao", "producao"]
+Situacao = Literal["autorizada", "denegada", "cancelada"]
+TipoConteudo = Literal["resumo", "completo"]
+Manifestacao = Literal["ciencia", "confirmacao", "desconhecimento", "nao_realizada"]
+
+
+async def obter_transporte(
+    tenant: Tenant = Depends(tenant_autenticado),
+    db: AsyncSession = Depends(get_session),
+) -> TransporteSOAP:
+    """Transporte do tenant (mTLS com o A1 do cofre), aberto só na chamada de rede. Testes sobrescrevem."""
+    return TransporteDoTenant(db, tenant.id, operacao=OPERACAO)
+
+
+def agora() -> datetime:
+    """Relógio das rotas (com fuso). Testes sobrescrevem para provar a espera sem dormir."""
+    return datetime.now(UTC)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Contrato
+# ---------------------------------------------------------------------------------------------------------------
+
+
+class EmitenteRecebidoOut(BaseModel):
+    documento: str | None = Field(description="CNPJ ou CPF do emitente")
+    nome: str | None
+
+
+class RecebidoOut(BaseModel):
+    modelo: str
+    direcao: Literal["recebido", "tomado"]
+    chave: str
+    nsu: str = Field(
+        description="último NSU que alterou o documento (resumo, nota completa ou evento)"
+    )
+    ambiente: AmbienteV2
+    interessado: str = Field(description="CNPJ que recebeu o documento na distribuição")
+    tipo: TipoConteudo = Field(description="resumo (resNFe) ou completo (nfeProc)")
+    situacao: Situacao
+    emitente: EmitenteRecebidoOut
+    emissao: datetime | None
+    valor_cents: int | None = Field(description="valor total do documento em centavos")
+    protocolo: str | None
+    autorizado_em: datetime | None
+    manifestacao: Manifestacao | None
+    manifestacao_em: datetime | None
+    xml_completo: bool = Field(
+        description="true quando a NF-e inteira já chegou (XML e PDF disponíveis)"
+    )
+
+
+class LacunaRecebidoOut(BaseModel):
+    interessado: str
+    ambiente: AmbienteV2
+    nsu: str
+
+
+class ListaRecebidosOut(BaseModel):
+    itens: list[RecebidoOut]
+    proximo_cursor: str | None = Field(description="passe em `cursor` para a página seguinte")
+    lacunas: list[LacunaRecebidoOut] = Field(
+        description="NSUs pendentes: peça cada um com `nsu` em /sincronizar"
+    )
+    completo: bool = Field(
+        description=(
+            "true só com ao menos um controle de NSU no filtro e, em todos eles, sem lacuna e sem NSU a "
+            "buscar (ultimo_nsu = max_nsu); sem sincronização nenhuma é false"
+        )
+    )
+
+
+class ControleRecebidosOut(BaseModel):
+    interessado: str
+    ambiente: AmbienteV2
+    ultimo_nsu: str
+    max_nsu: str
+    lacunas: list[str]
+    proxima_consulta_em: datetime | None
+    motivo_espera: Literal["sem_documentos", "consumo_indevido"] | None
+    ultimo_cstat: str | None
+    completo: bool
+
+
+class ControlesRecebidosOut(BaseModel):
+    controles: list[ControleRecebidosOut]
+
+
+class EventoRecebidoOut(BaseModel):
+    nsu: str
+    tipo_evento: str
+    descricao: str | None
+    sequencia: int
+    autor: str
+    ocorrido_em: datetime
+    protocolo: str | None
+    registrado: bool
+
+
+class RecebidoDetalheOut(RecebidoOut):
+    eventos: list[EventoRecebidoOut]
+
+
+class SincronizarRecebidosIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    modelo: ModeloV2 = ModeloV2.NFE
+    ambiente: AmbienteV2 = "homologacao"
+    interessado: str | None = Field(
+        default=None,
+        pattern=PADRAO_CNPJ,
+        description="CNPJ consultado; omitido, vale o do certificado ativo (mesma base obrigatória)",
+    )
+    nsu: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{1,15}$",
+        description="consNSU de uma lacuna; omitido, distNSU a partir do controle",
+    )
+
+
+class SincronizacaoRecebidosOut(BaseModel):
+    modelo: str
+    ambiente: AmbienteV2
+    interessado: str
+    modo: Literal["distNSU", "consNSU"]
+    cstat: str
+    motivo: str | None
+    ultimo_nsu: str
+    max_nsu: str
+    nsus_gravados: int
+    nsus_repetidos: int
+    nsus_recusados: list[str] = Field(
+        description="docZip ilegível ou fora do XSD oficial: virou lacuna"
+    )
+    documentos_novos: int
+    documentos_atualizados: int
+    lacunas: list[str]
+    proxima_consulta_em: datetime | None
+    motivo_espera: Literal["sem_documentos", "consumo_indevido"] | None
+    deve_continuar: bool
+
+
+class ManifestacaoRecebidoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tipo: Manifestacao
+    justificativa: str | None = Field(
+        default=None,
+        max_length=255,
+        description="obrigatória (15 a 255) em desconhecimento e nao_realizada; proibida nas outras",
+    )
+
+
+class ManifestacaoRecebidoOut(BaseModel):
+    chave: str
+    tipo: Manifestacao
+    tipo_evento: str
+    descricao: str
+    sequencia: int
+    cstat: str
+    motivo: str | None
+    protocolo: str | None
+    registrada_em: datetime
+    ja_estava_registrada: bool
+    documento: RecebidoOut
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Apoio
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def _modelo_com_motor(modelo: ModeloV2) -> str:
+    if modelo is not ModeloV2.NFE:
+        raise ErroDeCliente(
+            CodigoErro.MODELO_SEM_MOTOR,
+            detalhe=f"recebimento de {modelo} ainda não tem motor; só nfe nesta versão",
+        )
+    return repositorio.MODELO_NFE
+
+
+def _codigo(ambiente: AmbienteV2 | None) -> str | None:
+    return None if ambiente is None else tp_amb_do_contrato_v2(ambiente)
+
+
+def _nome_ambiente(codigo: str) -> AmbienteV2:
+    # O vocabulário do v2 para recebidos é o próprio `AmbienteFiscal` (sem `simulacao`).
+    return cast(AmbienteV2, ambiente_fiscal(codigo).value)
+
+
+def centavos(valor: Decimal | None) -> int | None:
+    return None if valor is None else int(valor * 100)
+
+
+def _saida(linha: DocumentoRecebido) -> RecebidoOut:
+    return RecebidoOut.model_validate(_campos(linha))
+
+
+def _campos(linha: DocumentoRecebido) -> dict[str, object]:
+    return {
+        "modelo": linha.modelo,
+        "direcao": linha.direcao,
+        "chave": linha.chave,
+        "nsu": linha.nsu,
+        "ambiente": _nome_ambiente(linha.ambiente),
+        "interessado": linha.cnpj,
+        "tipo": linha.tipo,
+        "situacao": linha.situacao,
+        "emitente": EmitenteRecebidoOut(
+            documento=linha.emitente_documento, nome=linha.emitente_nome
+        ),
+        "emissao": linha.emissao,
+        "valor_cents": centavos(linha.valor),
+        "protocolo": linha.protocolo,
+        "autorizado_em": linha.autorizado_em,
+        "manifestacao": linha.manifestacao,
+        "manifestacao_em": linha.manifestacao_em,
+        "xml_completo": linha.xml_completo is not None,
+    }
+
+
+def _completo(controle: DistribuicaoDfeControle) -> bool:
+    return not controle.lacunas and controle.ultimo_nsu == controle.max_nsu
+
+
+async def _interessado(sessao: AsyncSession, tenant: Tenant, *, cnpj: str | None) -> str:
+    """CNPJ consultado: o do A1 ativo, ou outro estabelecimento da mesma base (NT 2014.002 §3.4.2)."""
+    registro = await certificados.ativo(sessao, tenant.id)
+    if registro is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="a distribuição DF-e da NF-e exige certificado A1 ativo (mTLS)",
+        )
+    do_certificado = re.sub(r"[^0-9A-Z]", "", (registro.cnpj or "").upper())
+    if not re.fullmatch(PADRAO_CNPJ, do_certificado):
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                "o certificado ativo não tem CNPJ numérico de 14 dígitos no titular: a distribuição da "
+                "NF-e por este motor só consulta CNPJ numérico"
+            ),
+        )
+    interessado = cnpj or do_certificado
+    if interessado[:8] != do_certificado[:8]:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
+            detalhe=(
+                f"o CNPJ consultado ({interessado}) não tem a base do certificado ativo ({do_certificado}); "
+                "o Ambiente Nacional recusaria a consulta"
+            ),
+        )
+    return interessado
+
+
+async def _url_evento_an(sessao: AsyncSession, *, ambiente: str) -> str:
+    url = await sessao.scalar(
+        select(WebserviceSefaz.url).where(
+            WebserviceSefaz.uf == UF_AMBIENTE_NACIONAL,
+            WebserviceSefaz.modelo == MODELO_NFE,
+            WebserviceSefaz.ambiente == ambiente,
+            WebserviceSefaz.servico == ServicoSefaz.NFE_RECEPCAO_EVENTO,
+        )
+    )
+    if url is None:
+        raise ErroDeCliente(
+            CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+            detalhe=(
+                "sem endpoint de NFeRecepcaoEvento do Ambiente Nacional no ambiente "
+                f"{ambiente}: rode scripts.registrar_endpoints_an"
+            ),
+        )
+    return url
+
+
+async def _linha(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    chave: str,
+    *,
+    ambiente: AmbienteV2 | None,
+    interessado: str | None,
+) -> DocumentoRecebido:
+    linhas = await repositorio.da_chave(
+        sessao,
+        tenant.id,
+        chave,
+        modelo=repositorio.MODELO_NFE,
+        ambiente=_codigo(ambiente),
+        interessado=interessado,
+    )
+    if not linhas:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe="a chave não está entre os documentos recebidos por esta credencial",
+        )
+    if len(linhas) > 1:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="a chave foi recebida por mais de um interessado ou ambiente: informe os dois",
+            detalhes=[
+                {"interessado": linha.cnpj, "ambiente": _nome_ambiente(linha.ambiente)}
+                for linha in linhas
+            ],
+        )
+    return linhas[0]
+
+
+def _xml_completo(linha: DocumentoRecebido) -> str:
+    if linha.xml_completo is None:
+        raise ErroDeCliente(
+            CodigoErro.RECEBIDO_SEM_XML_COMPLETO,
+            detalhe=(
+                "só o resumo (resNFe) desta NF-e chegou: o Ambiente Nacional entrega a nota inteira ao "
+                "destinatário depois da manifestação (NT 2014.002 §2)"
+            ),
+        )
+    return linha.xml_completo
+
+
+def _recusou(operacao: str, exc: ErroSefazDefinitivo) -> ErroDeCliente:
+    """Recusa definitiva do autorizador (SOAP Fault): não retentável, com o motivo que ele devolveu.
+
+    `ErroSefazDefinitivo` só traz a mensagem (código e razão do Fault); não há `cStat` num Fault.
+    """
+    return ErroDeCliente(
+        CodigoErro.AUTORIZADOR_RECUSOU,
+        detalhe=f"{operacao}: o autorizador recusou o pedido: {exc}",
+        motivo=str(exc),
+    )
+
+
+def _resposta_binaria(conteudo: bytes, media: str, if_none_match: str | None) -> Response:
+    resumo = hashlib.sha256(conteudo).hexdigest()
+    cabecalhos = {"ETag": f'"{resumo}"', "X-Sha256": resumo, "Cache-Control": "no-cache"}
+    if if_none_match == cabecalhos["ETag"]:
+        return Response(status_code=304, headers=cabecalhos)
+    return Response(content=conteudo, media_type=media, headers=cabecalhos)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Rotas (`/controle` antes de `/{chave}`: senão a palavra seria lida como chave)
+# ---------------------------------------------------------------------------------------------------------------
+
+
+@router.post(
+    "/sincronizar",
+    response_model=SincronizacaoRecebidosOut,
+    summary="Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio",
+)
+async def sincronizar(
+    pedido: SincronizarRecebidosIn,
+    tenant: Annotated[Tenant, Depends(tenant_atual)],
+    sessao: Annotated[AsyncSession, Depends(get_session)],
+    transporte: Annotated[TransporteSOAP, Depends(obter_transporte)],
+    relogio: Annotated[datetime, Depends(agora)],
+) -> SincronizacaoRecebidosOut:
+    modelo = _modelo_com_motor(pedido.modelo)
+    if pedido.ambiente == "producao":
+        _exigir_producao(tenant, ModeloV2.NFE)
+    codigo = tp_amb_do_contrato_v2(pedido.ambiente)
+    interessado = await _interessado(sessao, tenant, cnpj=pedido.interessado)
+    url = await _url_distribuicao(sessao, ambiente=codigo)
+    escopo = Escopo(tenant_id=tenant.id, cnpj=interessado, ambiente=codigo, modelo=modelo)
+    try:
+        resumo = await distribuicao_nfe.sincronizar(
+            sessao,
+            escopo,
+            url=url,
+            cliente=ClienteSefaz(transporte),
+            agora=relogio,
+            nsu=pedido.nsu,
+        )
+    except distribuicao_nfe.EmEspera as exc:
+        raise ErroDeCliente(
+            CodigoErro.DISTRIBUICAO_EM_ESPERA,
+            detalhe=f"o Ambiente Nacional mandou esperar ({exc.motivo}) até {exc.ate.isoformat()}",
+            proxima_consulta_em=exc.ate.isoformat(),
+            motivo_espera=exc.motivo,
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        raise _recusou("distribuição DF-e", exc) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"distribuição DF-e: {exc}"
+        ) from exc
+    except distribuicao_nfe.RetornoForaDoLeiaute as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"resposta fora do leiaute, nada gravado; repita o mesmo pedido: {exc}",
+        ) from exc
+    except distribuicao_nfe.LoteIncoerente as exc:
+        raise ErroDeCliente(CodigoErro.LOTE_DFE_INCONSISTENTE, detalhe=str(exc)) from exc
+    await sessao.commit()
+    return SincronizacaoRecebidosOut(
+        modelo=modelo,
+        ambiente=pedido.ambiente,
+        interessado=interessado,
+        modo="consNSU" if resumo.modo == "consNSU" else "distNSU",
+        cstat=resumo.cstat,
+        motivo=resumo.motivo,
+        ultimo_nsu=resumo.ultimo_nsu,
+        max_nsu=resumo.max_nsu,
+        nsus_gravados=resumo.gravados,
+        nsus_repetidos=resumo.repetidos,
+        nsus_recusados=list(resumo.recusados),
+        documentos_novos=resumo.documentos_novos,
+        documentos_atualizados=resumo.documentos_atualizados,
+        lacunas=list(resumo.lacunas),
+        proxima_consulta_em=resumo.proxima_consulta_em,
+        motivo_espera=_motivo(resumo.motivo_espera),
+        deve_continuar=resumo.deve_continuar,
+    )
+
+
+def _motivo(valor: str | None) -> Literal["sem_documentos", "consumo_indevido"] | None:
+    if valor == distribuicao_nfe.CONSUMO_INDEVIDO:
+        return "consumo_indevido"
+    if valor == distribuicao_nfe.SEM_DOCUMENTOS:
+        return "sem_documentos"
+    return None
+
+
+@router.get(
+    "",
+    response_model=ListaRecebidosOut,
+    summary="Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas",
+)
+async def listar(
+    tenant: Annotated[Tenant, Depends(tenant_atual)],
+    sessao: Annotated[AsyncSession, Depends(get_session)],
+    modelo: Annotated[ModeloV2, Query()] = ModeloV2.NFE,
+    cursor: Annotated[str | None, Query(max_length=200)] = None,
+    limite: Annotated[int, Query(ge=1, le=LIMITE_MAXIMO)] = LIMITE_PADRAO,
+    ambiente: Annotated[AmbienteV2 | None, Query()] = None,
+    interessado: Annotated[str | None, Query(pattern=PADRAO_CNPJ)] = None,
+    emitente: Annotated[
+        str | None, Query(pattern=r"^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$", description="CNPJ ou CPF")
+    ] = None,
+    situacao: Annotated[Situacao | None, Query()] = None,
+    manifestacao: Annotated[
+        Manifestacao | Literal["nenhuma"] | None,
+        Query(description="`nenhuma` = ainda sem manifestação"),
+    ] = None,
+    tipo: Annotated[TipoConteudo | None, Query()] = None,
+    emitido_de: Annotated[AwareDatetime | None, Query(description="emissão a partir de")] = None,
+    emitido_ate: Annotated[AwareDatetime | None, Query(description="emissão até")] = None,
+) -> ListaRecebidosOut:
+    escolhido = _modelo_com_motor(modelo)
+    try:
+        depois_de = None if cursor is None else repositorio.decodificar_cursor(cursor)
+    except CursorInvalido as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    codigo = _codigo(ambiente)
+    linhas = await repositorio.listar(
+        sessao,
+        tenant.id,
+        modelo=escolhido,
+        filtros=Filtros(
+            ambiente=codigo,
+            interessado=interessado,
+            emitente=emitente,
+            situacao=situacao,
+            manifestacao=SEM_MANIFESTACAO if manifestacao == "nenhuma" else manifestacao,
+            tipo=tipo,
+            emitido_de=emitido_de,
+            emitido_ate=emitido_ate,
+        ),
+        depois_de=depois_de,
+        limite=limite + 1,
+    )
+    pagina = linhas[:limite]
+    controles = await repositorio.controles(
+        sessao,
+        tenant.id,
+        documento=distribuicao_nfe.DOCUMENTO,
+        ambiente=codigo,
+        interessado=interessado,
+    )
+    return ListaRecebidosOut(
+        itens=[_saida(linha) for linha in pagina],
+        proximo_cursor=repositorio.codificar_cursor(pagina[-1]) if len(linhas) > limite else None,
+        lacunas=[
+            LacunaRecebidoOut(
+                interessado=controle.cnpj, ambiente=_nome_ambiente(controle.ambiente), nsu=nsu
+            )
+            for controle in controles
+            for nsu in controle.lacunas
+        ],
+        # Sem controle nenhum (nunca sincronizou) nada prova a lista: `all([])` seria verdadeiro por vacuidade.
+        completo=bool(controles) and all(_completo(controle) for controle in controles),
+    )
+
+
+@router.get(
+    "/controle",
+    response_model=ControlesRecebidosOut,
+    summary="Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente",
+)
+async def controle(
+    tenant: Annotated[Tenant, Depends(tenant_atual)],
+    sessao: Annotated[AsyncSession, Depends(get_session)],
+    modelo: Annotated[ModeloV2, Query()] = ModeloV2.NFE,
+    ambiente: Annotated[AmbienteV2 | None, Query()] = None,
+    interessado: Annotated[str | None, Query(pattern=PADRAO_CNPJ)] = None,
+) -> ControlesRecebidosOut:
+    _modelo_com_motor(modelo)
+    controles = await repositorio.controles(
+        sessao,
+        tenant.id,
+        documento=distribuicao_nfe.DOCUMENTO,
+        ambiente=_codigo(ambiente),
+        interessado=interessado,
+    )
+    return ControlesRecebidosOut(
+        controles=[
+            ControleRecebidosOut(
+                interessado=item.cnpj,
+                ambiente=_nome_ambiente(item.ambiente),
+                ultimo_nsu=item.ultimo_nsu,
+                max_nsu=item.max_nsu,
+                lacunas=list(item.lacunas),
+                proxima_consulta_em=item.proxima_consulta_em,
+                motivo_espera=_motivo(item.motivo_espera),
+                ultimo_cstat=item.ultimo_cstat,
+                completo=_completo(item),
+            )
+            for item in controles
+        ]
+    )
+
+
+ChaveRecebida = Annotated[
+    str, Path(pattern=PADRAO_CHAVE, description="chave de acesso (44 dígitos)")
+]
+AmbienteDaChave = Annotated[
+    AmbienteV2 | None, Query(description="obrigatório só se a chave veio em mais de um ambiente")
+]
+InteressadoDaChave = Annotated[
+    str | None,
+    Query(pattern=PADRAO_CNPJ, description="obrigatório só se a chave veio para mais de um CNPJ"),
+]
+
+
+@router.get(
+    "/{chave}",
+    response_model=RecebidoDetalheOut,
+    summary="Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave",
+)
+async def detalhar(
+    chave: ChaveRecebida,
+    tenant: Annotated[Tenant, Depends(tenant_atual)],
+    sessao: Annotated[AsyncSession, Depends(get_session)],
+    ambiente: AmbienteDaChave = None,
+    interessado: InteressadoDaChave = None,
+) -> RecebidoDetalheOut:
+    linha = await _linha(sessao, tenant, chave, ambiente=ambiente, interessado=interessado)
+    eventos = await repositorio.eventos_da_chave(sessao, linha)
+    return RecebidoDetalheOut.model_validate(
+        {
+            **_campos(linha),
+            "eventos": [
+                EventoRecebidoOut(
+                    nsu=nsu,
+                    tipo_evento=evento.tipo_evento,
+                    descricao=evento.descricao,
+                    sequencia=evento.sequencia,
+                    autor=evento.autor_documento,
+                    ocorrido_em=evento.ocorrido_em,
+                    protocolo=evento.protocolo,
+                    registrado=evento.registrado,
+                )
+                for nsu, evento in eventos
+            ],
+        }
+    )
+
+
+@router.get(
+    "/{chave}/xml",
+    summary="XML completo (nfeProc) recebido, com ETag e X-Sha256; só resumo é 409",
+    response_class=Response,
+    responses={
+        200: {"content": {"application/xml": {}}, "description": "nfeProc como veio no docZip"},
+        304: {"description": "If-None-Match igual ao ETag: o XML não mudou"},
+        409: {"description": "Só o resumo chegou: manifeste ciência e sincronize de novo"},
+    },
+)
+async def xml_recebido(
+    chave: ChaveRecebida,
+    tenant: Annotated[Tenant, Depends(tenant_atual)],
+    sessao: Annotated[AsyncSession, Depends(get_session)],
+    ambiente: AmbienteDaChave = None,
+    interessado: InteressadoDaChave = None,
+    if_none_match: Annotated[str | None, Header(alias="If-None-Match")] = None,
+) -> Response:
+    linha = await _linha(sessao, tenant, chave, ambiente=ambiente, interessado=interessado)
+    return _resposta_binaria(_xml_completo(linha).encode("utf-8"), "application/xml", if_none_match)
+
+
+@router.get(
+    "/{chave}/pdf",
+    summary="DANFE da NF-e recebida, gerado do XML completo; só resumo é 409 (nunca PDF em branco)",
+    response_class=Response,
+    responses={
+        200: {"content": {"application/pdf": {}}, "description": "PDF"},
+        304: {"description": "If-None-Match igual ao ETag: o PDF não mudou"},
+        409: {"description": "Só o resumo chegou: manifeste ciência e sincronize de novo"},
+    },
+)
+async def pdf_recebido(
+    chave: ChaveRecebida,
+    tenant: Annotated[Tenant, Depends(tenant_atual)],
+    sessao: Annotated[AsyncSession, Depends(get_session)],
+    ambiente: AmbienteDaChave = None,
+    interessado: InteressadoDaChave = None,
+    formato: Annotated[Literal["a4", "simplificado"], Query()] = "a4",
+    if_none_match: Annotated[str | None, Header(alias="If-None-Match")] = None,
+) -> Response:
+    linha = await _linha(sessao, tenant, chave, ambiente=ambiente, interessado=interessado)
+    xml = _xml_completo(linha)
+    registrar_representacoes()
+    try:
+        pdf = gerar_representacao(
+            "nfe",
+            xml.encode("utf-8"),
+            formato="danfe" if formato == "a4" else "danfe_simplificado",
+        )
+    except ErroRepresentacao as exc:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
+        ) from exc
+    return _resposta_binaria(pdf, "application/pdf", if_none_match)
+
+
+@router.post(
+    "/{chave}/manifestacao",
+    response_model=ManifestacaoRecebidoOut,
+    summary="Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, "
+    "não realizada)",
+)
+async def manifestar(
+    chave: ChaveRecebida,
+    pedido: ManifestacaoRecebidoIn,
+    tenant: Annotated[Tenant, Depends(tenant_atual)],
+    sessao: Annotated[AsyncSession, Depends(get_session)],
+    transporte: Annotated[TransporteSOAP, Depends(obter_transporte)],
+    relogio: Annotated[datetime, Depends(agora)],
+    ambiente: AmbienteDaChave = None,
+    interessado: InteressadoDaChave = None,
+) -> ManifestacaoRecebidoOut:
+    linha = await _linha(sessao, tenant, chave, ambiente=ambiente, interessado=interessado)
+    if ambiente_fiscal(linha.ambiente) is AmbienteFiscal.PRODUCAO:
+        _exigir_producao(tenant, ModeloV2.NFE)
+    registro = await certificados.ativo(sessao, tenant.id)
+    if registro is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="a manifestação é assinada pelo destinatário: ative um certificado A1",
+        )
+    do_certificado = re.sub(r"[^0-9A-Z]", "", (registro.cnpj or "").upper())
+    if do_certificado[:8] != linha.cnpj[:8]:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
+            detalhe=(
+                f"a nota foi recebida por {linha.cnpj} e o certificado ativo é de {do_certificado}: "
+                "a manifestação tem de ser assinada pela mesma base"
+            ),
+        )
+    url = await _url_evento_an(sessao, ambiente=linha.ambiente)
+    certificado = await certificados.abrir_para_uso(sessao, registro, operacao="assinatura")
+    try:
+        resultado = await manifestar_recebido(
+            sessao,
+            linha,
+            tipo=pedido.tipo,
+            justificativa=pedido.justificativa,
+            url=url,
+            certificado=certificado,
+            transporte=transporte,
+            quando=relogio,
+        )
+    except ErroManifestacao as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    except ManifestacaoRecusada as exc:
+        raise ErroDeCliente(
+            CodigoErro.MANIFESTACAO_RECUSADA,
+            detalhe=f"o Ambiente Nacional recusou a manifestação: {exc.cstat} {exc.motivo or ''}".strip(),
+            cstat=exc.cstat,
+            motivo=exc.motivo,
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        raise _recusou("manifestação", exc) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"manifestação: {exc}"
+        ) from exc
+    return ManifestacaoRecebidoOut(
+        chave=linha.chave,
+        tipo=pedido.tipo,
+        tipo_evento=resultado.tipo_evento,
+        descricao=DESCRICOES[resultado.tipo_evento],
+        sequencia=resultado.sequencia,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        protocolo=resultado.protocolo,
+        registrada_em=resultado.registrada_em,
+        ja_estava_registrada=resultado.ja_estava_registrada,
+        documento=_saida(linha),
+    )
+
+
+__all__ = ["agora", "centavos", "obter_transporte", "router"]

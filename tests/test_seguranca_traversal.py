@@ -52,7 +52,8 @@ def _rotas_com_parametro() -> list[tuple[str, str]]:
 
     rotas: list[tuple[str, str]] = []
     for caminho, operacoes in criar_app().openapi()["paths"].items():
-        if caminho.startswith("/v1") and "{" in caminho:
+        # `/v2/recebidos` entra junto: a chave do caminho é a primeira rota v2 com identificador livre aqui.
+        if caminho.startswith(("/v1", "/v2/recebidos")) and "{" in caminho:
             rotas.extend((metodo.upper(), caminho) for metodo in operacoes)
     return sorted(rotas)
 

@@ -10,6 +10,13 @@
 | `GET` | `/v2/capacidades` | O que cada modelo faz no contrato v2 | — |
 | `GET` | `/v2/nfce/credenciais/csc` | CSC configurados da NFC-e: só metadados (existe, idToken, datas) | — |
 | `PUT` | `/v2/nfce/credenciais/csc` | Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta | — |
+| `GET` | `/v2/recebidos` | Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas | `modelo` (query), `cursor` (query), `limite` (query), `ambiente` (query), `interessado` (query), `emitente` (query), `situacao` (query), `manifestacao` (query), `tipo` (query), `emitido_de` (query), `emitido_ate` (query) |
+| `GET` | `/v2/recebidos/controle` | Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente | `modelo` (query), `ambiente` (query), `interessado` (query) |
+| `POST` | `/v2/recebidos/sincronizar` | Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio | — |
+| `GET` | `/v2/recebidos/{chave}` | Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
+| `POST` | `/v2/recebidos/{chave}/manifestacao` | Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada) | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
+| `GET` | `/v2/recebidos/{chave}/pdf` | DANFE da NF-e recebida, gerado do XML completo; só resumo é 409 (nunca PDF em branco) | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query), `formato` (query), `If-None-Match` (header) |
+| `GET` | `/v2/recebidos/{chave}/xml` | XML completo (nfeProc) recebido, com ETag e X-Sha256; só resumo é 409 | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query), `If-None-Match` (header) |
 | `GET` | `/v2/version` | Versão da API e do contrato | — |
 | `POST` | `/v2/webhooks/entregas/{entrega_id}/reprocessar` | Recoloca na fila uma entrega de webhook que falhou (mesma entrega, sem duplicar aviso) | `entrega_id` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/contingencia` | Modalidades de contingência do modelo e o que o motor faz em cada uma | `modelo` (path, obrigatório), `uf` (query, obrigatório) |
@@ -36,6 +43,22 @@
 | `ambiente` | `homologacao` \| `producao` | sim |
 | `id_token` | string | sim |
 | `csc` | string | sim |
+
+### `SincronizarRecebidosIn` — `POST /v2/recebidos/sincronizar`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `modelo` | ModeloV2 | não |
+| `ambiente` | `homologacao` \| `producao` | não |
+| `interessado` | string ou null | não |
+| `nsu` | string ou null | não |
+
+### `ManifestacaoRecebidoIn` — `POST /v2/recebidos/{chave}/manifestacao`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `tipo` | `ciencia` \| `confirmacao` \| `desconhecimento` \| `nao_realizada` | sim |
+| `justificativa` | string ou null | não |
 
 ### `PedidoV2NumeradoIn` — `POST /v2/{modelo}/documentos`
 
@@ -114,11 +137,13 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 |---|---|---|---|
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | não | use `simulacao` ou `homologacao`; produção depende de habilitação do dono |
 | `AUTORIZADOR_INACESSIVEL` | 504 | sim | repita a MESMA requisição com a mesma Idempotency-Key; antes de reenviar, consulte a situação pelo identificador devolvido |
+| `AUTORIZADOR_RECUSOU` | 502 | não | não repita o mesmo pedido: confira `motivo` (o que o autorizador devolveu) e corrija a causa (certificado, CNPJ consultado, ambiente) antes de tentar de novo |
 | `AUTORIZADOR_TIMEOUT` | 504 | sim | não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida |
 | `CAPACIDADE_INDISPONIVEL` | 409 | não | consulte GET /v2/capacidades; não insista |
 | `CERTIFICADO_AUSENTE` | 422 | não | envie o A1 em POST /v1/me/certificados e ative com POST /v1/me/certificados/{id}/ativar |
 | `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | não | ative o certificado do CNPJ emitente em POST /v1/me/certificados |
 | `COTA_EXCEDIDA` | 429 | sim | aguarde o tempo de `Retry-After` e repita; se a operação é legítima nesse volume, fale com o suporte para revisar a cota do plano |
+| `DISTRIBUICAO_EM_ESPERA` | 429 | sim | consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador rejeita como consumo indevido (656 na NF-e, 678 no MDF-e) |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | não | confira a chave; documentos de outra empresa não são acessíveis por esta credencial |
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | não | reconsulte o documento; XML e PDF só existem com prova |
 | `ENTREGA_NAO_ENCONTRADA` | 404 | não | liste GET /v1/me/webhook/entregas e use o id de uma entrega deste tenant |
@@ -130,9 +155,12 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 | `IDEMPOTENCIA_CABECALHO_DIVERGENTE` | 422 | não | envie o mesmo valor nos dois lugares |
 | `IDEMPOTENCIA_CONFLITO` | 409 | não | gere uma referência nova para um pedido diferente; para a tentativa nova de pedido rejeitado, envie `substitui_referencia` |
 | `LIMITADOR_INDISPONIVEL` | 503 | sim | repita em alguns segundos; se persistir, é incidente de infraestrutura, não cota |
+| `LOTE_DFE_INCONSISTENTE` | 422 | não | não repita a mesma consulta: o mesmo NSU devolve o mesmo lote. Respeite o intervalo mínimo, confira o NSU pedido e, se persistir, registre o caso com o autorizador; lacunas conhecidas se fecham com consNSU |
+| `MANIFESTACAO_RECUSADA` | 422 | não | leia `cstat` e `motivo`; corrija o pedido (tipo, justificativa, prazo) antes de repetir. Repetir o mesmo pedido devolve a mesma recusa |
 | `MODELO_SEM_MOTOR` | 501 | não | consulte GET /v2/capacidades; não insista nesta rota até o modelo aparecer com `motor_v2: true` |
 | `NUMERO_EM_USO` | 409 | não | consulte GET /v2/{modelo}/series/{serie}; para reaproveitar número rejeitado use `substitui_referencia` |
 | `PEDIDO_INVALIDO` | 422 | não | corrija o campo citado em `detail` e envie de novo |
+| `RECEBIDO_SEM_XML_COMPLETO` | 409 | não | manifeste ciência em POST /v2/recebidos/{chave}/manifestacao e sincronize de novo em POST /v2/recebidos/sincronizar depois da espera; o Ambiente Nacional só entrega a NF-e inteira ao destinatário depois da manifestação |
 | `REGRA_LEIAUTE` | 422 | não | corrija o campo citado em `detalhes` |
 | `REPRESENTACAO_BLOQUEADA` | 409 | não | emita com o certificado do próprio emitente; o modelo não guarda o CNPJ do emitente separado do certificado (ADR 0005) |
 | `SIMULACAO_FISCAL_DESABILITADA` | 403 | não | habilite SIMULACAO_FISCAL_HABILITADA somente em ambiente não produtivo controlado |

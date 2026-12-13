@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **204 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 75/193 células concluídas** (38.86%); 11 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 76/193 células concluídas** (39.38%); 11 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -15,20 +15,20 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| implementacao | `IMPLEMENTED` | 81 |
-| implementacao | `IN_PROGRESS` | 4 |
+| implementacao | `IMPLEMENTED` | 82 |
+| implementacao | `IN_PROGRESS` | 6 |
 | implementacao | `NOT_APPLICABLE` | 11 |
-| implementacao | `NOT_STARTED` | 108 |
+| implementacao | `NOT_STARTED` | 105 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 119 |
-| validacao | `TESTED_INTEGRATION` | 69 |
+| validacao | `NONE` | 116 |
+| validacao | `TESTED_INTEGRATION` | 72 |
 | validacao | `TESTED_LOCAL` | 10 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 5 |
-| dependencia | `CERTIFICADO_A1` | 5 |
+| dependencia | `CERTIFICADO_A1` | 6 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
 | dependencia | `CREDENCIAMENTO` | 28 |
 | dependencia | `CSC` | 1 |
-| dependencia | `NONE` | 151 |
+| dependencia | `NONE` | 150 |
 
 ## 2. Células
 
@@ -201,13 +201,13 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 
 | Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
 |---|---|---|---|---|---|---|---|
-| NF-e recebida via DistDFe e manifestação | identidade=NF-e recebida; direcao=recebida | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| NF-e recebida via DistDFe e manifestação | identidade=NF-e recebida; direcao=recebida | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_recebidos_rotas.py`](../tests/test_recebidos_rotas.py) | POST /v2/recebidos/sincronizar (distNSU/consNSU do NFeDistribuicaoDFe, NT 2014.002 v1.40) grava resNFe, nfeProc, resEvento e procEventoNFe validados no XSD oficial, idempotente por NSU e por chave, isolado por tenant; manifestação (ciência, confirmação, desconhecimento, não realizada) ligada à nota recebida, ao RecepcaoEvento do AN; o resumo vira completo na mesma linha. Respostas sintéticas validadas no XSD; sem A1 real nem AN |
 | CT-e recebido via distribuição | identidade=CT-e recebido; direcao=recebida | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
 | MDF-e recebido/distribuído | identidade=MDF-e distribuído; direcao=recebida | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
 | NFS-e tomada via ADN | identidade=NFS-e tomada; direcao=tomada | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| NSU contínuo e cooldown persistido | identidade=documentos fiscais; direcao=recebida/tomada | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| NSU contínuo e cooldown persistido | identidade=documentos fiscais; direcao=recebida/tomada | `PENDENTE` | `IN_PROGRESS` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_recebidos_distribuicao.py`](../tests/test_recebidos_distribuicao.py) | NF-e (v2) e MDF-e (v1): NSU por tenant + interessado + ambiente, só para frente, lacunas por consNSU, espera de 1 h gravada (137/ultNSU=maxNSU e 656) que sobrevive a reinício e barra sem tocar o transporte, duas sincronizações concorrentes sem duplicata; faltam CT-e e NFS-e via ADN |
 | webhook de documento recebido | identidade=documentos fiscais; direcao=recebida/tomada | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| consulta estruturada, XML e PDF | identidade=documentos fiscais; direcao=recebida/tomada | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| consulta estruturada, XML e PDF | identidade=documentos fiscais; direcao=recebida/tomada | `PENDENTE` | `IN_PROGRESS` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_recebidos_rotas.py`](../tests/test_recebidos_rotas.py) | NF-e: GET /v2/recebidos por cursor com filtros (período, emitente, situação, manifestação), detalhe com eventos, XML com ETag e DANFE do recebido completo; resumo é 409 RECEBIDO_SEM_XML_COMPLETO; faltam CT-e, MDF-e e NFS-e tomada |
 
 ### Motor tributário universal
 

@@ -40,6 +40,8 @@ ESCOPOS_ALTERNATIVOS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"^/v2/[^/]+/documentos/[^/]+/eventos(/.*)?$"), "eventos"),
     (re.compile(r"^/v1/nfe/[^/]+/manifestar$"), "recebidos"),
     (re.compile(r"^/v1/nfe/dfe/consultar$"), "recebidos"),
+    (re.compile(r"^/v2/recebidos/sincronizar$"), "recebidos"),
+    (re.compile(r"^/v2/recebidos/[^/]+/manifestacao$"), "recebidos"),
 )
 
 

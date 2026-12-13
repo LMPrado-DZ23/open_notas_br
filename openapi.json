@@ -10466,6 +10466,892 @@
           }
         }
       }
+    },
+    "/v2/recebidos/sincronizar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio",
+        "operationId": "sincronizar_v2_recebidos_sincronizar_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SincronizarRecebidosIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SincronizacaoRecebidosOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/recebidos": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas",
+        "operationId": "listar_v2_recebidos_get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2",
+              "default": "nfe"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "interessado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{14}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Interessado"
+            }
+          },
+          {
+            "name": "emitente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "CNPJ ou CPF",
+              "title": "Emitente"
+            },
+            "description": "CNPJ ou CPF"
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "autorizada",
+                    "denegada",
+                    "cancelada"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Situacao"
+            }
+          },
+          {
+            "name": "manifestacao",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ciencia",
+                    "confirmacao",
+                    "desconhecimento",
+                    "nao_realizada"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "const": "nenhuma",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`nenhuma` = ainda sem manifestação",
+              "title": "Manifestacao"
+            },
+            "description": "`nenhuma` = ainda sem manifestação"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "resumo",
+                    "completo"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "emitido_de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "emissão a partir de",
+              "title": "Emitido De"
+            },
+            "description": "emissão a partir de"
+          },
+          {
+            "name": "emitido_ate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "emissão até",
+              "title": "Emitido Ate"
+            },
+            "description": "emissão até"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaRecebidosOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/recebidos/controle": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente",
+        "operationId": "controle_v2_recebidos_controle_get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2",
+              "default": "nfe"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "interessado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{14}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Interessado"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlesRecebidosOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/recebidos/{chave}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave",
+        "operationId": "detalhar_v2_recebidos__chave__get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$",
+              "description": "chave de acesso (44 dígitos)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 dígitos)"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio em mais de um ambiente",
+              "title": "Ambiente"
+            },
+            "description": "obrigatório só se a chave veio em mais de um ambiente"
+          },
+          {
+            "name": "interessado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{14}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio para mais de um CNPJ",
+              "title": "Interessado"
+            },
+            "description": "obrigatório só se a chave veio para mais de um CNPJ"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecebidoDetalheOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/recebidos/{chave}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML completo (nfeProc) recebido, com ETag e X-Sha256; só resumo é 409",
+        "operationId": "xml_recebido_v2_recebidos__chave__xml_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$",
+              "description": "chave de acesso (44 dígitos)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 dígitos)"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio em mais de um ambiente",
+              "title": "Ambiente"
+            },
+            "description": "obrigatório só se a chave veio em mais de um ambiente"
+          },
+          {
+            "name": "interessado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{14}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio para mais de um CNPJ",
+              "title": "Interessado"
+            },
+            "description": "obrigatório só se a chave veio para mais de um CNPJ"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "nfeProc como veio no docZip",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "304": {
+            "description": "If-None-Match igual ao ETag: o XML não mudou"
+          },
+          "409": {
+            "description": "Só o resumo chegou: manifeste ciência e sincronize de novo"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/recebidos/{chave}/pdf": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "DANFE da NF-e recebida, gerado do XML completo; só resumo é 409 (nunca PDF em branco)",
+        "operationId": "pdf_recebido_v2_recebidos__chave__pdf_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$",
+              "description": "chave de acesso (44 dígitos)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 dígitos)"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio em mais de um ambiente",
+              "title": "Ambiente"
+            },
+            "description": "obrigatório só se a chave veio em mais de um ambiente"
+          },
+          {
+            "name": "interessado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{14}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio para mais de um CNPJ",
+              "title": "Interessado"
+            },
+            "description": "obrigatório só se a chave veio para mais de um CNPJ"
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "a4",
+                "simplificado"
+              ],
+              "type": "string",
+              "default": "a4",
+              "title": "Formato"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "304": {
+            "description": "If-None-Match igual ao ETag: o PDF não mudou"
+          },
+          "409": {
+            "description": "Só o resumo chegou: manifeste ciência e sincronize de novo"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/recebidos/{chave}/manifestacao": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada)",
+        "operationId": "manifestar_v2_recebidos__chave__manifestacao_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$",
+              "description": "chave de acesso (44 dígitos)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 dígitos)"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio em mais de um ambiente",
+              "title": "Ambiente"
+            },
+            "description": "obrigatório só se a chave veio em mais de um ambiente"
+          },
+          {
+            "name": "interessado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{14}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio para mais de um CNPJ",
+              "title": "Interessado"
+            },
+            "description": "obrigatório só se a chave veio para mais de um CNPJ"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManifestacaoRecebidoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManifestacaoRecebidoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -13662,6 +14548,92 @@
         ],
         "title": "ControleOut"
       },
+      "ControleRecebidosOut": {
+        "properties": {
+          "interessado": {
+            "type": "string",
+            "title": "Interessado"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "ultimo_nsu": {
+            "type": "string",
+            "title": "Ultimo Nsu"
+          },
+          "max_nsu": {
+            "type": "string",
+            "title": "Max Nsu"
+          },
+          "lacunas": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lacunas"
+          },
+          "proxima_consulta_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Consulta Em"
+          },
+          "motivo_espera": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "sem_documentos",
+                  "consumo_indevido"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Espera"
+          },
+          "ultimo_cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Cstat"
+          },
+          "completo": {
+            "type": "boolean",
+            "title": "Completo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "interessado",
+          "ambiente",
+          "ultimo_nsu",
+          "max_nsu",
+          "lacunas",
+          "proxima_consulta_em",
+          "motivo_espera",
+          "ultimo_cstat",
+          "completo"
+        ],
+        "title": "ControleRecebidosOut"
+      },
       "ControlesMDFeOut": {
         "properties": {
           "controles": {
@@ -13677,6 +14649,22 @@
           "controles"
         ],
         "title": "ControlesMDFeOut"
+      },
+      "ControlesRecebidosOut": {
+        "properties": {
+          "controles": {
+            "items": {
+              "$ref": "#/components/schemas/ControleRecebidosOut"
+            },
+            "type": "array",
+            "title": "Controles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "controles"
+        ],
+        "title": "ControlesRecebidosOut"
       },
       "CorrecaoIn": {
         "properties": {
@@ -15403,6 +16391,39 @@
         ],
         "title": "EmitenteOSIn"
       },
+      "EmitenteRecebidoOut": {
+        "properties": {
+          "documento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documento",
+            "description": "CNPJ ou CPF do emitente"
+          },
+          "nome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documento",
+          "nome"
+        ],
+        "title": "EmitenteRecebidoOut"
+      },
       "EncerramentoMDFeIn": {
         "properties": {
           "municipio_ibge": {
@@ -16257,6 +17278,69 @@
           "registrado_em"
         ],
         "title": "EventoRTCRegistradoOut"
+      },
+      "EventoRecebidoOut": {
+        "properties": {
+          "nsu": {
+            "type": "string",
+            "title": "Nsu"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "descricao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descricao"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "autor": {
+            "type": "string",
+            "title": "Autor"
+          },
+          "ocorrido_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ocorrido Em"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "registrado": {
+            "type": "boolean",
+            "title": "Registrado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nsu",
+          "tipo_evento",
+          "descricao",
+          "sequencia",
+          "autor",
+          "ocorrido_em",
+          "protocolo",
+          "registrado"
+        ],
+        "title": "EventoRecebidoOut"
       },
       "EventoRegistradoOut": {
         "properties": {
@@ -20180,6 +21264,33 @@
         ],
         "title": "LacreIn"
       },
+      "LacunaRecebidoOut": {
+        "properties": {
+          "interessado": {
+            "type": "string",
+            "title": "Interessado"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "nsu": {
+            "type": "string",
+            "title": "Nsu"
+          }
+        },
+        "type": "object",
+        "required": [
+          "interessado",
+          "ambiente",
+          "nsu"
+        ],
+        "title": "LacunaRecebidoOut"
+      },
       "ListaCestOut": {
         "properties": {
           "total": {
@@ -20298,6 +21409,50 @@
           "procedencia"
         ],
         "title": "ListaNcmOut"
+      },
+      "ListaRecebidosOut": {
+        "properties": {
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/RecebidoOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          },
+          "proximo_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proximo Cursor",
+            "description": "passe em `cursor` para a página seguinte"
+          },
+          "lacunas": {
+            "items": {
+              "$ref": "#/components/schemas/LacunaRecebidoOut"
+            },
+            "type": "array",
+            "title": "Lacunas",
+            "description": "NSUs pendentes: peça cada um com `nsu` em /sincronizar"
+          },
+          "completo": {
+            "type": "boolean",
+            "title": "Completo",
+            "description": "true só com ao menos um controle de NSU no filtro e, em todos eles, sem lacuna e sem NSU a buscar (ultimo_nsu = max_nsu); sem sincronização nenhuma é false"
+          }
+        },
+        "type": "object",
+        "required": [
+          "itens",
+          "proximo_cursor",
+          "lacunas",
+          "completo"
+        ],
+        "title": "ListaRecebidosOut"
       },
       "LocalIn": {
         "properties": {
@@ -20846,6 +22001,122 @@
           "ja_estava_registrada"
         ],
         "title": "ManifestacaoOut"
+      },
+      "ManifestacaoRecebidoIn": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "ciencia",
+              "confirmacao",
+              "desconhecimento",
+              "nao_realizada"
+            ],
+            "title": "Tipo"
+          },
+          "justificativa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Justificativa",
+            "description": "obrigatória (15 a 255) em desconhecimento e nao_realizada; proibida nas outras"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo"
+        ],
+        "title": "ManifestacaoRecebidoIn"
+      },
+      "ManifestacaoRecebidoOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "ciencia",
+              "confirmacao",
+              "desconhecimento",
+              "nao_realizada"
+            ],
+            "title": "Tipo"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "registrada_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Registrada Em"
+          },
+          "ja_estava_registrada": {
+            "type": "boolean",
+            "title": "Ja Estava Registrada"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/RecebidoOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "tipo",
+          "tipo_evento",
+          "descricao",
+          "sequencia",
+          "cstat",
+          "motivo",
+          "protocolo",
+          "registrada_em",
+          "ja_estava_registrada",
+          "documento"
+        ],
+        "title": "ManifestacaoRecebidoOut"
       },
       "ManifestacaoRegistradaOut": {
         "properties": {
@@ -23590,6 +24861,334 @@
         ],
         "title": "ReboqueIn"
       },
+      "RecebidoDetalheOut": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "direcao": {
+            "type": "string",
+            "enum": [
+              "recebido",
+              "tomado"
+            ],
+            "title": "Direcao"
+          },
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "nsu": {
+            "type": "string",
+            "title": "Nsu",
+            "description": "último NSU que alterou o documento (resumo, nota completa ou evento)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "interessado": {
+            "type": "string",
+            "title": "Interessado",
+            "description": "CNPJ que recebeu o documento na distribuição"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "resumo",
+              "completo"
+            ],
+            "title": "Tipo",
+            "description": "resumo (resNFe) ou completo (nfeProc)"
+          },
+          "situacao": {
+            "type": "string",
+            "enum": [
+              "autorizada",
+              "denegada",
+              "cancelada"
+            ],
+            "title": "Situacao"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteRecebidoOut"
+          },
+          "emissao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emissao"
+          },
+          "valor_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Cents",
+            "description": "valor total do documento em centavos"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "autorizado_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autorizado Em"
+          },
+          "manifestacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ciencia",
+                  "confirmacao",
+                  "desconhecimento",
+                  "nao_realizada"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manifestacao"
+          },
+          "manifestacao_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manifestacao Em"
+          },
+          "xml_completo": {
+            "type": "boolean",
+            "title": "Xml Completo",
+            "description": "true quando a NF-e inteira já chegou (XML e PDF disponíveis)"
+          },
+          "eventos": {
+            "items": {
+              "$ref": "#/components/schemas/EventoRecebidoOut"
+            },
+            "type": "array",
+            "title": "Eventos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "direcao",
+          "chave",
+          "nsu",
+          "ambiente",
+          "interessado",
+          "tipo",
+          "situacao",
+          "emitente",
+          "emissao",
+          "valor_cents",
+          "protocolo",
+          "autorizado_em",
+          "manifestacao",
+          "manifestacao_em",
+          "xml_completo",
+          "eventos"
+        ],
+        "title": "RecebidoDetalheOut"
+      },
+      "RecebidoOut": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "direcao": {
+            "type": "string",
+            "enum": [
+              "recebido",
+              "tomado"
+            ],
+            "title": "Direcao"
+          },
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "nsu": {
+            "type": "string",
+            "title": "Nsu",
+            "description": "último NSU que alterou o documento (resumo, nota completa ou evento)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "interessado": {
+            "type": "string",
+            "title": "Interessado",
+            "description": "CNPJ que recebeu o documento na distribuição"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "resumo",
+              "completo"
+            ],
+            "title": "Tipo",
+            "description": "resumo (resNFe) ou completo (nfeProc)"
+          },
+          "situacao": {
+            "type": "string",
+            "enum": [
+              "autorizada",
+              "denegada",
+              "cancelada"
+            ],
+            "title": "Situacao"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteRecebidoOut"
+          },
+          "emissao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emissao"
+          },
+          "valor_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Cents",
+            "description": "valor total do documento em centavos"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "autorizado_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autorizado Em"
+          },
+          "manifestacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ciencia",
+                  "confirmacao",
+                  "desconhecimento",
+                  "nao_realizada"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manifestacao"
+          },
+          "manifestacao_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manifestacao Em"
+          },
+          "xml_completo": {
+            "type": "boolean",
+            "title": "Xml Completo",
+            "description": "true quando a NF-e inteira já chegou (XML e PDF disponíveis)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "direcao",
+          "chave",
+          "nsu",
+          "ambiente",
+          "interessado",
+          "tipo",
+          "situacao",
+          "emitente",
+          "emissao",
+          "valor_cents",
+          "protocolo",
+          "autorizado_em",
+          "manifestacao",
+          "manifestacao_em",
+          "xml_completo"
+        ],
+        "title": "RecebidoOut"
+      },
       "RecebidosMDFeOut": {
         "properties": {
           "total": {
@@ -24426,6 +26025,186 @@
           "lacunas"
         ],
         "title": "SerieOut"
+      },
+      "SincronizacaoRecebidosOut": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "interessado": {
+            "type": "string",
+            "title": "Interessado"
+          },
+          "modo": {
+            "type": "string",
+            "enum": [
+              "distNSU",
+              "consNSU"
+            ],
+            "title": "Modo"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "ultimo_nsu": {
+            "type": "string",
+            "title": "Ultimo Nsu"
+          },
+          "max_nsu": {
+            "type": "string",
+            "title": "Max Nsu"
+          },
+          "nsus_gravados": {
+            "type": "integer",
+            "title": "Nsus Gravados"
+          },
+          "nsus_repetidos": {
+            "type": "integer",
+            "title": "Nsus Repetidos"
+          },
+          "nsus_recusados": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Nsus Recusados",
+            "description": "docZip ilegível ou fora do XSD oficial: virou lacuna"
+          },
+          "documentos_novos": {
+            "type": "integer",
+            "title": "Documentos Novos"
+          },
+          "documentos_atualizados": {
+            "type": "integer",
+            "title": "Documentos Atualizados"
+          },
+          "lacunas": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lacunas"
+          },
+          "proxima_consulta_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Consulta Em"
+          },
+          "motivo_espera": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "sem_documentos",
+                  "consumo_indevido"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Espera"
+          },
+          "deve_continuar": {
+            "type": "boolean",
+            "title": "Deve Continuar"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "ambiente",
+          "interessado",
+          "modo",
+          "cstat",
+          "motivo",
+          "ultimo_nsu",
+          "max_nsu",
+          "nsus_gravados",
+          "nsus_repetidos",
+          "nsus_recusados",
+          "documentos_novos",
+          "documentos_atualizados",
+          "lacunas",
+          "proxima_consulta_em",
+          "motivo_espera",
+          "deve_continuar"
+        ],
+        "title": "SincronizacaoRecebidosOut"
+      },
+      "SincronizarRecebidosIn": {
+        "properties": {
+          "modelo": {
+            "$ref": "#/components/schemas/ModeloV2",
+            "default": "nfe"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente",
+            "default": "homologacao"
+          },
+          "interessado": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interessado",
+            "description": "CNPJ consultado; omitido, vale o do certificado ativo (mesma base obrigatória)"
+          },
+          "nsu": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,15}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nsu",
+            "description": "consNSU de uma lacuna; omitido, distNSU a partir do controle"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SincronizarRecebidosIn"
       },
       "SituacaoOut": {
         "properties": {
