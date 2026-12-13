@@ -1,0 +1,130 @@
+# ADR 0016 — Conector comum do Integra Contador (Serpro)
+
+- **Estado:** proposto (plano; nenhum código neste lote)
+- **Escopo:** futuro módulo `app/integra_contador/`, rota de configuração do dono, catálogo de erros
+  (`app/core/catalogo_erros.py`), cofre do tenant (`app/core/vault.py`)
+- **Data:** 2026-12-13
+- **Origem:** Emenda 02 da missão V7, §2
+- **Base:** só a especificação oficial baixada em `sources/oficiais/integra-contador-2026-12-13/`
+  (`F-IC-*` no `sources/manifest.yaml`). Nenhuma chamada foi feita à API.
+
+## Contexto
+
+O Integra Contador é a plataforma de APIs do Serpro para a Receita Federal. O PGDAS-D da seção 1 da emenda é um dos
+serviços. A documentação oficial publica um OpenAPI só do **envelope** (cinco caminhos `POST`), e o contrato de cada
+serviço (entrada e saída) em páginas HTML. Os serviços compartilham autenticação, envelope, códigos de retorno e
+regras de bilhetagem; por isso o conector é escrito uma vez e cada serviço é um adaptador fino sobre ele.
+
+## Decisão
+
+### 1. Autenticação (`F-IC-DOC-PAGINAS-20261213`, guia rápido)
+
+- OAuth2 com `client_credentials`: `POST https://autenticacao.sapi.serpro.gov.br/authenticate` com o cabeçalho
+  `Authorization: Basic base64(consumerKey:consumerSecret)`, `Role-Type: TERCEIROS`, corpo
+  `application/x-www-form-urlencoded` e **certificado e-CNPJ do contratante em mTLS** (o mesmo da contratação).
+- A resposta traz `access_token`, `jwt_token` e `expires_in`. As chamadas levam `Authorization: Bearer
+  <access_token>` e o cabeçalho `jwt_token`.
+- Renovação: o gateway responde `401` quando o token vence. O conector guarda o token em memória do processo com a
+  validade menos uma folga, renova uma vez sob trava por contratante e repete a chamada **uma** vez, e só se a
+  operação for idempotente (leitura e guia). Transmissão nunca é repetida em silêncio (item 5).
+- O token nunca vai para log, trilha, resposta ou banco. O mTLS usa o A1 do contratante pelo cofre de certificados,
+  sem expor o PFX ao módulo do serviço.
+
+### 2. Envelope
+
+Todo serviço usa a mesma estrutura de corpo (`F-IC-ENVELOPE`, `F-IC-OPENAPI-PROD`):
+
+- `contratante` (CNPJ, tipo 2), `autorPedidoDados` (CPF ou CNPJ) e `contribuinte` (CPF ou CNPJ), cada um com `numero`
+  e `tipo`. O `numero` é **string** e aceita CNPJ alfanumérico, com validação do dígito verificador (`F-IC-FAQ`).
+- `pedidoDados` com `idSistema`, `idServico`, `versaoSistema` e `dados`, que é um **JSON escapado em string**. O
+  conector serializa e lê `dados` com tipos Pydantic por serviço; a resposta tem `status`, `mensagens`
+  (`codigo`, `texto`) e `dados`.
+- O caminho depende do **tipo** do serviço no catálogo (`F-IC-CATALOGO`): `/Consultar`, `/Emitir`, `/Declarar`,
+  `/Apoiar` e `/Monitorar`. Cada adaptador declara `idSistema`, `idServico`, caminho e `versaoSistema`; um teste
+  contra o catálogo baixado impede id inventado.
+- Cabeçalho opcional `X-Request-Tag` (até 32 caracteres) com autor, contribuinte e sequencial do serviço, para casar o
+  relatório de consumo do Serpro com a requisição do motor.
+
+### 3. Procuração e termo de autorização
+
+- Quando o autor do pedido não é o contribuinte, o serviço exige procuração no e-CAC (código na tabela Serviços x
+  Procuração, `F-IC-SERVICOS-X-PROCURACOES`). O adaptador declara o código do serviço; o preflight consulta
+  `PROCURACOES / OBTERPROCURACAO41` antes de chamar, porque o **403 por procuração ausente é cobrado**.
+- Quando o contratante age por terceiro sem procuração própria, o procurador assina um termo XML (XMLDSig, A1 ou A3)
+  enviado a `AUTENTICAPROCURADOR / ENVIOXMLASSINADO81` por `/Apoiar`. O token devolvido segue no cabeçalho
+  `autenticar_procurador_token`, **além** do Bearer e do jwt_token, e vale até a meia-noite do dia seguinte
+  (horário de Brasília). O conector guarda o token por (contratante, procurador) com essa validade.
+- O XML assinado e o certificado do procurador são do procurador: o motor só repassa o que o consumidor entregar, sem
+  guardar a chave dele.
+
+### 4. Erros no catálogo do motor
+
+O conector traduz o retorno do Serpro para o catálogo estável, sem vazar texto cru como contrato:
+
+| Situação oficial | Código novo (proposto) | `retryable` |
+|---|---|---|
+| `400` e `EntradaIncorreta-*` | `INTEGRA_CONTADOR_ENTRADA_INVALIDA` | não |
+| `403` `AcessoNegado-ICGERENCIADOR-*` (credencial, jwt, NI do contratante diferente do certificado) | `INTEGRA_CONTADOR_ACESSO_NEGADO` | não |
+| `403` por autor sem procuração no e-CAC | `INTEGRA_CONTADOR_PROCURACAO_AUSENTE` | não |
+| recusa de negócio do serviço (`mensagens`, status 200 com recusa) | `INTEGRA_CONTADOR_RECUSA_SERPRO`, com `codigo` e `texto` oficiais preservados | não |
+| `401` depois da renovação | `INTEGRA_CONTADOR_CREDENCIAL_INVALIDA` | não |
+| `429`, `500`, `503` | `INTEGRA_CONTADOR_INACESSIVEL` | sim, com espera |
+| `504` em leitura ou guia | `INTEGRA_CONTADOR_INACESSIVEL` | sim |
+| `504` em transmissão | `INTEGRA_CONTADOR_RESULTADO_INDETERMINADO` | não: consultar antes (item 5) |
+| `202` (por exemplo SITFIS, `tempoEspera`) | resposta assíncrona com a espera, não erro | sim, depois da espera |
+
+Os nomes são propostas. O catálogo só ganha código de caminho que existe (regra do `catalogo_erros.py`): os códigos
+entram junto com a primeira rota que os devolve.
+
+### 5. Idempotência, 504 e custo
+
+- Teto síncrono de 30 s e `504` é **estado indeterminado**: a Receita pode ter concluído (`F-IC-TIMEOUT`). Transmissão
+  que der `504` não é reenviada; o motor consulta o serviço de leitura correspondente (por exemplo, a última
+  declaração do PA) e só reenvia se a Receita não tiver recebido.
+- Toda transmissão tem chave de idempotência do motor (tenant, contribuinte, serviço, período e hash do `dados`),
+  gravada antes da chamada, para que reprocesso de fila não transmita duas vezes.
+- Bilhetagem (`F-IC-CODIGOS-RETORNO`, `F-IC-FAQ`): 200, 202 e 403 são cobrados; `/Apoiar` e `/Monitorar` não. Cada
+  tenant tem um teto de requisições por janela e um orçamento definido pelo dono (D36); o conector recusa chamada
+  acima do teto com erro estável e conta o uso por consumidor (a `uso_consumidor` da ADR 0015). Nenhum teste e nenhum
+  cenário de demonstração chama a API real.
+
+### 6. Credenciais e configuração
+
+- `consumerKey` e `consumerSecret` ficam no **cofre do tenant**, cifrados como as demais credenciais (chave mestra
+  fora do banco); o e-CNPJ A1 do contratante já tem cofre (`app/certificates/`) e não é duplicado.
+- Rota de configuração **só do dono do tenant**, com chave de tenant (nunca a credencial de vínculo da ADR 0015, que
+  recusa rotas de administração): grava e substitui o par de credenciais, informa só se está cadastrado e o CNPJ do
+  contratante, e nunca devolve segredo. Alterações vão para a trilha de auditoria. A rota entra no inventário do
+  vinculado como administração.
+- O contratante é um CNPJ por tenant; o CNPJ do certificado tem de ser igual ao `contratante.numero` (a documentação
+  recusa a diferença com `ICGERENCIADOR-016`), e o conector confere isso antes de sair.
+
+### 7. Testes
+
+Transporte falso (`httpx.MockTransport`) com respostas sintéticas no formato das páginas de retorno oficiais, em
+`tests/`, mais PostgreSQL real para cofre, auditoria e idempotência. O conector recebe o transporte por injeção; sem
+contrato, credencial e autorização do dono (D32 a D37) não existe caminho que alcance o gateway real.
+
+## Ordem de implementação (Emenda 02 §2)
+
+Conector comum; Simples (PGDAS-D leitura, conferência da prévia, guia; depois DEFIS e regime); MEI; Procurações;
+situação fiscal e pagamentos; caixa postal (leitura periódica de `INNOVAMSG63`, que é `Monitorar` e não bilhetado,
+alimenta o webhook do motor, porque a plataforma não empurra aviso) e DTE; DCTFWeb e parcelamentos. Transmissão por
+último e só com autorização escrita do dono.
+
+## Consequências
+
+- Um conector, muitos serviços finos; o catálogo baixado vira teste de contrato.
+- Sem OpenAPI por serviço (o contrato está em HTML), os tipos Pydantic são escritos a partir das tabelas de campo e
+  validados contra os exemplos de retorno das páginas oficiais.
+- Custo por requisição existe mesmo em erro 403: o preflight de procuração e o teto por tenant são parte do desenho,
+  não otimização.
+
+## O que a especificação baixada não responde
+
+- Preço do PGDAS-D a partir de 2027 e gratuidade: **sem fonte oficial** (`nao_encontrado` do manifesto, D33).
+- Janela de apuração do consumo para as faixas de preço e texto do contrato: não publicados.
+- IBS e CBS no PGDAS-D pela API: o contrato publicado (changelog de 2026-11-03) não os traz.
+- Especificação dos serviços do catálogo sem página: DCTFWeb 3.4 a 3.7, 3.9, 3.11 e 3.12, PARC-PAEX, PARC-SIPADE e
+  Sicalc `CONSOLIDAR54`: ficam `FONTE_OFICIAL_INDISPONIVEL` na matriz.
+- Limites de requisições por segundo e `429` por serviço: citados sem número.
