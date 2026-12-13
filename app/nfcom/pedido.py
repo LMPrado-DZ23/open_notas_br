@@ -1,0 +1,781 @@
+"""Pedido da NFCom com tributos e totais **já calculados pelo cliente** (ONB-010 a ONB-013, ONB-190).
+
+Os nomes de campo são as tags do leiaute (`MOC NFCom 1.00a Anexo I`, `nfcomTiposBasico_v1.00.xsd`) com o sufixo da
+unidade (ONB-011/012): `_cents` centavos, `_ppm` partes por milhão (1 % = 10 000), `_dec` texto decimal. O mesmo
+corpo serve à rota v1 e ao `/v2/nfcom/documentos`: o serviço **confere e monta, nunca corrige**.
+
+Conferências, todas juntas antes de recusar (o cliente corrige tudo de uma vez), na ordem dos códigos:
+
+1. `PEDIDO_INVALIDO` — esquema (Pydantic, campo desconhecido recusado) e escolhas do leiaute (um destinatário,
+   um grupo de ICMS);
+2. `CAPACIDADE_INDISPONIVEL` — `finNFCom` diferente de 0 e `tpFat` diferente de 0 (fora desta entrega);
+3. `REGRA_LEIAUTE` — regras do Anexo I conferíveis sem o autorizador, cada uma com a regra e a rejeição;
+4. `TRIBUTO_INCONSISTENTE` — `valor == arredonda_par(base x alíquota)` (ABNT NBR 5891, empate para o par) onde o
+   leiaute define a fórmula (G99 a G104 e o grupo IBSCBS); o Anexo tolera R$ 0,10, o contrato exige o exato;
+5. `TOTAL_DIVERGENTE` — cada total informado é a soma dos itens com o sinal do `cClass` (§7.7 do MOC: código que
+   começa com 5 deduz); total aplicável não informado também diverge (ausência não vira zero).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import Field, model_validator
+
+from app.contrato_v2.grupos import Centavos, Estrito, Ppm
+from app.contrato_v2.pedido import arredonda_par
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.ufs import UfDesconhecida, codigo_de
+from app.danfse.localidades import municipio
+
+MILHAO = Decimal(1_000_000)
+QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
+VALOR_UNITARIO = r"^[0-9]{1,13}(\.[0-9]{1,8})?$"
+DATA = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+#: CFOP aceitos na NFCom: MOC NFCom 1.00a, Visão Geral, §7.6 (regra G84, rejeição 433).
+CFOP_NFCOM = frozenset(
+    {"1205", "5301", "5302", "5303", "5304", "5305", "5306", "5307", "5933"}
+    | {"6301", "6302", "6303", "6304", "6305", "6306", "6307", "7301"}
+)
+#: Tolerância da regra G86 (rejeição 435): R$ 0,05 para mais ou para menos.
+TOLERANCIA_G86 = 5
+
+
+# ----------------------------------------------------------------------------------- grupos
+
+
+class EnderecoIn(Estrito):
+    """`TEndeEmi`/`TEndeDest`. `xMun` ausente sai da tabela do IBGE pelo `cMun` (ONB-T24)."""
+
+    xLgr: str = Field(min_length=2, max_length=60)
+    nro: str = Field(min_length=1, max_length=60)
+    xCpl: str | None = Field(default=None, min_length=1, max_length=60)
+    xBairro: str = Field(min_length=2, max_length=60)
+    cMun: str = Field(pattern=r"^[0-9]{7}$")
+    xMun: str | None = Field(default=None, min_length=2, max_length=60)
+    CEP: str = Field(pattern=r"^[0-9]{8}$")
+    UF: str = Field(pattern=r"^[A-Z]{2}$")
+    fone: str | None = Field(default=None, pattern=r"^[0-9]{7,12}$")
+    email: str | None = Field(default=None, min_length=1, max_length=60)
+
+
+class EmitenteNFComIn(Estrito):
+    """Grupo `emit`. CNPJ numérico: a chave de acesso deste motor ainda não monta CNPJ alfanumérico."""
+
+    CNPJ: str = Field(pattern=r"^[0-9]{14}$")
+    IE: str = Field(pattern=r"^[0-9]{2,14}$")
+    CRT: Literal["1", "2", "3"]
+    xNome: str = Field(min_length=2, max_length=60)
+    xFant: str | None = Field(default=None, min_length=1, max_length=60)
+    enderEmit: EnderecoIn
+
+
+class IdeNFComIn(Estrito):
+    """O que o cliente informa do `ide`; série, número, cNF, cDV, tpAmb e tpEmis são do emissor (ONB-023)."""
+
+    mod: Literal["62"] = "62"
+    cMunFG: str = Field(pattern=r"^[0-9]{7}$")
+    finNFCom: str = Field(pattern=r"^[0-9]$")
+    tpFat: str = Field(pattern=r"^[0-9]$")
+    indPrePago: Literal["1"] | None = None
+    indCessaoMeiosRede: Literal["1"] | None = None
+
+
+class DestNFComIn(Estrito):
+    """Grupo `dest`: exatamente um de CNPJ, CPF e idOutros (escolha do XSD)."""
+
+    xNome: str = Field(min_length=2, max_length=60)
+    CNPJ: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
+    idOutros: str | None = Field(default=None, min_length=2, max_length=20)
+    indIEDest: Literal["1", "2", "9"]
+    IE: str | None = Field(default=None, pattern=r"^([0-9]{2,14}|ISENTO)$")
+    IM: str | None = Field(default=None, min_length=1, max_length=15)
+    enderDest: EnderecoIn
+
+    @model_validator(mode="after")
+    def _um_identificador(self) -> DestNFComIn:
+        if sum(valor is not None for valor in (self.CNPJ, self.CPF, self.idOutros)) != 1:
+            raise ValueError("dest: informe exatamente um de CNPJ, CPF e idOutros")
+        return self
+
+
+class AssinanteIn(Estrito):
+    iCodAssinante: str = Field(min_length=1, max_length=30)
+    tpAssinante: str = Field(pattern=r"^([1-8]|99)$")
+    tpServUtil: str = Field(pattern=r"^[1-7]$")
+    nContrato: str | None = Field(default=None, min_length=1, max_length=20)
+    dContratoIni: str | None = Field(default=None, pattern=DATA)
+    dContratoFim: str | None = Field(default=None, pattern=DATA)
+    NroTermPrinc: str | None = Field(default=None, pattern=r"^[0-9]{7,12}$")
+    cUFPrinc: str | None = Field(default=None, pattern=r"^[0-9]{2}$")
+
+    @model_validator(mode="after")
+    def _terminal_completo(self) -> AssinanteIn:
+        if (self.NroTermPrinc is None) != (self.cUFPrinc is None):
+            raise ValueError("assinante: NroTermPrinc e cUFPrinc vão juntos")
+        return self
+
+
+class ProdNFComIn(Estrito):
+    cProd: str = Field(min_length=1, max_length=60)
+    xProd: str = Field(min_length=1, max_length=120)
+    cClass: str = Field(pattern=r"^[0-9]{7}$")
+    CFOP: str | None = Field(default=None, pattern=r"^[0-9]{4}$")
+    uMed: Literal["1", "2", "3", "4"]
+    qFaturada_dec: str = Field(pattern=QUANTIDADE)
+    vItem_cents: Centavos | None = None
+    vItem_dec: str | None = Field(default=None, pattern=VALOR_UNITARIO)
+    vDesc_cents: Centavos | None = None
+    vOutro_cents: Centavos | None = None
+    vProd_cents: Centavos
+
+    @model_validator(mode="after")
+    def _um_valor_unitario(self) -> ProdNFComIn:
+        if (self.vItem_cents is None) == (self.vItem_dec is None):
+            raise ValueError("prod: informe exatamente um de vItem_cents e vItem_dec")
+        return self
+
+    @property
+    def valor_unitario(self) -> Decimal:
+        """`vItem` em reais."""
+        if self.vItem_dec is not None:
+            return Decimal(self.vItem_dec)
+        return Decimal(self.vItem_cents or 0) / 100
+
+
+class Icms00In(Estrito):
+    CST: Literal["00"]
+    vBC_cents: Centavos
+    pICMS_ppm: Ppm
+    vICMS_cents: Centavos
+    pFCP_ppm: Ppm | None = None
+    vFCP_cents: Centavos | None = None
+
+
+class Icms20In(Estrito):
+    CST: Literal["20"]
+    pRedBC_ppm: Ppm
+    vBC_cents: Centavos
+    pICMS_ppm: Ppm
+    vICMS_cents: Centavos
+    vICMSDeson_cents: Centavos | None = None
+    cBenef: str | None = Field(default=None, pattern=r"^([!-ÿ]{8}|[!-ÿ]{10})$")
+    pFCP_ppm: Ppm | None = None
+    vFCP_cents: Centavos | None = None
+
+
+class Icms40In(Estrito):
+    CST: Literal["40", "41"]
+    vICMSDeson_cents: Centavos | None = None
+    cBenef: str | None = Field(default=None, pattern=r"^([!-ÿ]{8}|[!-ÿ]{10})$")
+
+
+class Icms51In(Estrito):
+    CST: Literal["51"]
+    vICMSDeson_cents: Centavos | None = None
+    cBenef: str | None = Field(default=None, pattern=r"^([!-ÿ]{8}|[!-ÿ]{10})$")
+
+
+class Icms90In(Estrito):
+    CST: Literal["90"]
+    vBC_cents: Centavos | None = None
+    pICMS_ppm: Ppm | None = None
+    vICMS_cents: Centavos | None = None
+    vICMSDeson_cents: Centavos | None = None
+    cBenef: str | None = Field(default=None, pattern=r"^([!-ÿ]{8}|[!-ÿ]{10})$")
+    pFCP_ppm: Ppm | None = None
+    vFCP_cents: Centavos | None = None
+
+
+class IcmsSnIn(Estrito):
+    CST: Literal["90"]
+    indSN: Literal["1"]
+
+
+class PisIn(Estrito):
+    CST: Literal["01", "02", "06", "07", "08", "09", "49"]
+    vBC_cents: Centavos
+    pPIS_ppm: Ppm
+    vPIS_cents: Centavos
+
+
+class CofinsIn(Estrito):
+    CST: Literal["01", "02", "06", "07", "08", "09", "49"]
+    vBC_cents: Centavos
+    pCOFINS_ppm: Ppm
+    vCOFINS_cents: Centavos
+
+
+class FustIn(Estrito):
+    vBC_cents: Centavos
+    pFUST_ppm: Ppm
+    vFUST_cents: Centavos
+
+
+class FunttelIn(Estrito):
+    vBC_cents: Centavos
+    pFUNTTEL_ppm: Ppm
+    vFUNTTEL_cents: Centavos
+
+
+class IbsUfIn(Estrito):
+    pIBSUF_ppm: Ppm
+    vIBSUF_cents: Centavos
+
+
+class IbsMunIn(Estrito):
+    pIBSMun_ppm: Ppm
+    vIBSMun_cents: Centavos
+
+
+class CbsIn(Estrito):
+    pCBS_ppm: Ppm
+    vCBS_cents: Centavos
+
+
+class GrupoIbsCbsIn(Estrito):
+    """`gIBSCBS` sem diferimento, devolução nem redução (grupos `gDif`, `gDevTrib`, `gRed` não montados)."""
+
+    vBC_cents: Centavos
+    gIBSUF: IbsUfIn
+    gIBSMun: IbsMunIn
+    vIBS_cents: Centavos
+    gCBS: CbsIn
+
+
+class IbsCbsIn(Estrito):
+    """Grupo `IBSCBS` do item (NT NFCom 2025.001 RTC v1.14a). CST e cClassTrib vêm do cliente (ONB-010)."""
+
+    CST: str = Field(pattern=r"^[0-9]{3}$")
+    cClassTrib: str = Field(pattern=r"^[0-9]{6}$")
+    indDoacao: Literal["1"] | None = None
+    gIBSCBS: GrupoIbsCbsIn | None = None
+
+
+class ImpostoNFComIn(Estrito):
+    """Exatamente um de: um grupo de ICMS ou `indSemCST` (escolha do `TImp`)."""
+
+    ICMS00: Icms00In | None = None
+    ICMS20: Icms20In | None = None
+    ICMS40: Icms40In | None = None
+    ICMS51: Icms51In | None = None
+    ICMS90: Icms90In | None = None
+    ICMSSN: IcmsSnIn | None = None
+    indSemCST: Literal["1"] | None = None
+    PIS: PisIn | None = None
+    COFINS: CofinsIn | None = None
+    FUST: FustIn | None = None
+    FUNTTEL: FunttelIn | None = None
+    IBSCBS: IbsCbsIn | None = None
+
+    @model_validator(mode="after")
+    def _uma_tributacao_de_icms(self) -> ImpostoNFComIn:
+        if sum(grupo is not None for grupo in (*self.grupos_icms(), self.indSemCST)) != 1:
+            raise ValueError(
+                "imposto: informe exatamente um de ICMS00, ICMS20, ICMS40, ICMS51, ICMS90, ICMSSN e indSemCST"
+            )
+        return self
+
+    def grupos_icms(self) -> tuple[Estrito | None, ...]:
+        return (self.ICMS00, self.ICMS20, self.ICMS40, self.ICMS51, self.ICMS90, self.ICMSSN)
+
+    @property
+    def icms(self) -> tuple[str, Estrito] | None:
+        """(tag, grupo) do ICMS informado; `None` com `indSemCST`."""
+        nomes = ("ICMS00", "ICMS20", "ICMS40", "ICMS51", "ICMS90", "ICMSSN")
+        return next(
+            ((nome, grupo) for nome, grupo in zip(nomes, self.grupos_icms(), strict=True) if grupo),
+            None,
+        )
+
+
+class DetNFComIn(Estrito):
+    prod: ProdNFComIn
+    imposto: ImpostoNFComIn
+    infAdProd: str | None = Field(default=None, min_length=1, max_length=500)
+
+
+class IcmsTotIn(Estrito):
+    vBC_cents: Centavos
+    vICMS_cents: Centavos
+    vICMSDeson_cents: Centavos | None = None
+    vFCP_cents: Centavos | None = None
+
+
+class IbsUfTotIn(Estrito):
+    vIBSUF_cents: Centavos
+
+
+class IbsMunTotIn(Estrito):
+    vIBSMun_cents: Centavos
+
+
+class IbsTotIn(Estrito):
+    gIBSUF: IbsUfTotIn
+    gIBSMun: IbsMunTotIn
+    vIBS_cents: Centavos
+
+
+class CbsTotIn(Estrito):
+    vCBS_cents: Centavos
+
+
+class IbsCbsTotIn(Estrito):
+    vBCIBSCBS_cents: Centavos
+    gIBS: IbsTotIn
+    gCBS: CbsTotIn
+
+
+class TotalNFComIn(Estrito):
+    """Totais **informados**; o motor soma os itens e confere cada um (nunca corrige)."""
+
+    vProd_cents: Centavos
+    ICMSTot: IcmsTotIn
+    vCOFINS_cents: Centavos
+    vPIS_cents: Centavos
+    vFUNTTEL_cents: Centavos | None = None
+    vFUST_cents: Centavos | None = None
+    vDesc_cents: Centavos | None = None
+    vOutro_cents: Centavos | None = None
+    vNF_cents: Centavos
+    IBSCBSTot: IbsCbsTotIn | None = None
+    vTotDFe_cents: Centavos | None = None
+
+
+class PixIn(Estrito):
+    urlQRCodePIX: str = Field(min_length=2, max_length=2000)
+
+
+class FaturaIn(Estrito):
+    """Grupo `gFat`: competência (AAAAMM), vencimento, período de uso e código de barras."""
+
+    CompetFat: str = Field(pattern=r"^[0-9]{6}$")
+    dVencFat: str = Field(pattern=DATA)
+    dPerUsoIni: str | None = Field(default=None, pattern=DATA)
+    dPerUsoFim: str | None = Field(default=None, pattern=DATA)
+    codBarras: str = Field(pattern=r"^[0-9]{1,48}$")
+    codDebAuto: str | None = Field(default=None, pattern=r"^[0-9]{1,20}$")
+    gPIX: PixIn | None = None
+
+    @model_validator(mode="after")
+    def _periodo_completo(self) -> FaturaIn:
+        if (self.dPerUsoIni is None) != (self.dPerUsoFim is None):
+            raise ValueError("gFat: dPerUsoIni e dPerUsoFim vão juntos")
+        return self
+
+
+class InfAdicIn(Estrito):
+    infAdFisco: str | None = Field(default=None, min_length=1, max_length=2000)
+    infCpl: list[str] | None = Field(default=None, max_length=5)
+
+
+class DocumentoNFComIn(Estrito):
+    """Corpo do modelo 62 (ONB-012): as tags do leiaute, na mesma árvore do XML."""
+
+    ide: IdeNFComIn
+    dest: DestNFComIn
+    assinante: AssinanteIn
+    det: list[DetNFComIn] = Field(min_length=1, max_length=990)
+    total: TotalNFComIn
+    gFat: FaturaIn | None = None
+    infAdic: InfAdicIn | None = None
+
+
+# ----------------------------------------------------------------------------------- conferência
+
+
+@dataclass(frozen=True, slots=True)
+class TotaisIbsCbs:
+    vBC: int
+    vIBSUF: int
+    vIBSMun: int
+    vIBS: int
+    vCBS: int
+
+
+@dataclass(frozen=True, slots=True)
+class Totais:
+    """Totais calculados pelo motor, em centavos, já conferidos contra os informados."""
+
+    vProd: int
+    vBC: int
+    vICMS: int
+    vICMSDeson: int
+    vFCP: int
+    vPIS: int
+    vCOFINS: int
+    vFUST: int
+    vFUNTTEL: int
+    vDesc: int
+    vOutro: int
+    vNF: int
+    vTotDFe: int
+    ibscbs: TotaisIbsCbs | None
+
+
+@dataclass(slots=True)
+class _Coletor:
+    itens: dict[CodigoErro, list[dict[str, object]]] = field(default_factory=dict)
+
+    def add(self, codigo: CodigoErro, **detalhe: object) -> None:
+        self.itens.setdefault(codigo, []).append(detalhe)
+
+    def levantar(self) -> None:
+        for codigo in (
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            CodigoErro.REGRA_LEIAUTE,
+            CodigoErro.TRIBUTO_INCONSISTENTE,
+            CodigoErro.TOTAL_DIVERGENTE,
+        ):
+            if codigo in self.itens:
+                detalhes = self.itens[codigo]
+                raise ErroDeCliente(
+                    codigo,
+                    detalhe=f"{len(detalhes)} divergência(s); veja `detalhes`",
+                    detalhes=detalhes,
+                )
+
+
+def sinal(det: DetNFComIn) -> int:
+    """MOC NFCom 1.00a, Visão Geral, §7.7: `cClass` que começa com 5 deduz do total."""
+    return -1 if det.prod.cClass.startswith("5") else 1
+
+
+def _calculado(base_cents: int, ppm: int) -> int:
+    return arredonda_par(Decimal(base_cents) * ppm / MILHAO)
+
+
+def _aritmetica(
+    erros: _Coletor, item: int, grupo: str, base: int | None, ppm: int | None, valor: int | None
+) -> None:
+    if base is None or ppm is None or valor is None:
+        return
+    esperado = _calculado(base, ppm)
+    if valor != esperado:
+        erros.add(
+            CodigoErro.TRIBUTO_INCONSISTENTE,
+            item=item,
+            grupo=grupo,
+            esperado=esperado,
+            recebido=valor,
+            regra="NBR 5891 (nbr5891-half-even-v1); MOC NFCom 1.00a Anexo I, G99 a G104",
+        )
+
+
+def _conferir_endereco(erros: _Coletor, onde: str, endereco: EnderecoIn, regras: str) -> None:
+    achado = municipio(endereco.cMun)
+    if achado is None:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE, campo=f"{onde}.cMun", regra=f"{regras}: município inexistente"
+        )
+    elif achado[1] != endereco.UF:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            campo=f"{onde}.cMun",
+            regra=f"{regras}: código de município diverge da UF",
+            recebido=f"{endereco.cMun}/{endereco.UF}",
+        )
+
+
+def _conferir_cabecalho(
+    erros: _Coletor, emitente: EmitenteNFComIn, documento: DocumentoNFComIn
+) -> None:
+    ide, dest, assinante = documento.ide, documento.dest, documento.assinante
+    if ide.finNFCom != "0":
+        erros.add(
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            campo="ide.finNFCom",
+            capacidade=f"finNFCom={ide.finNFCom}",
+            motivo="só a NFCom normal (0) é montada; substituição (3) e ajuste (4) ainda não",
+        )
+    if ide.tpFat != "0":
+        erros.add(
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            campo="ide.tpFat",
+            capacidade=f"tpFat={ide.tpFat}",
+            motivo="só o faturamento normal (0) é montado; centralizado (1) e cofaturamento (2) ainda não",
+        )
+    _conferir_endereco(
+        erros, "emitente.enderEmit", emitente.enderEmit, "G20/G21 (rejeições 407/408)"
+    )
+    _conferir_endereco(erros, "dest.enderDest", dest.enderDest, "G29/G30 (rejeições 405/406)")
+    if municipio(ide.cMunFG) is None:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            campo="ide.cMunFG",
+            regra="município do fato gerador inexistente",
+        )
+    if dest.idOutros is not None and dest.IE is not None:
+        erros.add(CodigoErro.REGRA_LEIAUTE, campo="dest.IE", regra="G24 (rejeição 424)")
+    elif dest.indIEDest == "1" and dest.IE in (None, "ISENTO"):
+        erros.add(CodigoErro.REGRA_LEIAUTE, campo="dest.IE", regra="G25 (rejeição 426)")
+    elif dest.indIEDest == "2" and dest.IE != "ISENTO":
+        erros.add(CodigoErro.REGRA_LEIAUTE, campo="dest.IE", regra="G26 (rejeição 420)")
+    elif dest.indIEDest == "9" and dest.IE is not None:
+        erros.add(CodigoErro.REGRA_LEIAUTE, campo="dest.IE", regra="G27 (rejeição 431)")
+    # G34a (rejeição 537): fora do cofaturamento, número e início do contrato são obrigatórios.
+    for campo in ("nContrato", "dContratoIni"):
+        if getattr(assinante, campo) is None:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE, campo=f"assinante.{campo}", regra="G34a (rejeição 537)"
+            )
+    if (
+        assinante.dContratoIni
+        and assinante.dContratoFim
+        and assinante.dContratoFim < assinante.dContratoIni
+    ):
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE, campo="assinante.dContratoFim", regra="G35 (rejeição 425)"
+        )
+    try:
+        cuf = codigo_de(emitente.enderEmit.UF)
+    except UfDesconhecida:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            campo="emitente.enderEmit.UF",
+            regra="UF fora da tabela do IBGE",
+        )
+    else:
+        if assinante.cUFPrinc is not None and assinante.cUFPrinc != cuf:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE, campo="assinante.cUFPrinc", regra="G36a (rejeição 535)"
+            )
+    # G78 (rejeição 270): faturamento normal exige gFat, salvo pré-pago ou cessão de meios de rede.
+    if documento.gFat is None and not (ide.indPrePago or ide.indCessaoMeiosRede):
+        erros.add(CodigoErro.REGRA_LEIAUTE, campo="gFat", regra="G78 (rejeição 270)")
+
+
+def _conferir_item(erros: _Coletor, n: int, det: DetNFComIn) -> None:
+    prod, imposto = det.prod, det.imposto
+    if imposto.indSemCST and prod.CFOP is not None:
+        erros.add(CodigoErro.REGRA_LEIAUTE, item=n, campo="prod.CFOP", regra="G105b (rejeição 541)")
+    if not imposto.indSemCST and prod.CFOP is None:
+        erros.add(CodigoErro.REGRA_LEIAUTE, item=n, campo="prod.CFOP", regra="G105a (rejeição 540)")
+    if prod.CFOP is not None and prod.CFOP not in CFOP_NFCOM:
+        erros.add(CodigoErro.REGRA_LEIAUTE, item=n, campo="prod.CFOP", regra="G84 (rejeição 433)")
+    bruto = prod.valor_unitario * Decimal(prod.qFaturada_dec) * 100
+    esperado = bruto - (prod.vDesc_cents or 0) + (prod.vOutro_cents or 0)
+    if abs(prod.vProd_cents - esperado) > TOLERANCIA_G86:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            item=n,
+            campo="prod.vProd_cents",
+            regra="G86 (rejeição 435): vItem x qFaturada - vDesc + vOutro, tolerância de R$ 0,05",
+            esperado=str(esperado.quantize(Decimal(1))),
+            recebido=prod.vProd_cents,
+        )
+    icms = imposto.icms
+    if icms is not None:
+        nome, grupo = icms
+        _aritmetica(
+            erros,
+            n,
+            nome,
+            getattr(grupo, "vBC_cents", None),
+            getattr(grupo, "pICMS_ppm", None),
+            getattr(grupo, "vICMS_cents", None),
+        )
+        _aritmetica(
+            erros,
+            n,
+            f"{nome}.FCP",
+            getattr(grupo, "vBC_cents", None),
+            getattr(grupo, "pFCP_ppm", None),
+            getattr(grupo, "vFCP_cents", None),
+        )
+    grupos: tuple[tuple[str, PisIn | CofinsIn | FustIn | FunttelIn | None, str, str], ...] = (
+        ("PIS", imposto.PIS, "pPIS_ppm", "vPIS_cents"),
+        ("COFINS", imposto.COFINS, "pCOFINS_ppm", "vCOFINS_cents"),
+        ("FUST", imposto.FUST, "pFUST_ppm", "vFUST_cents"),
+        ("FUNTTEL", imposto.FUNTTEL, "pFUNTTEL_ppm", "vFUNTTEL_cents"),
+    )
+    for nome, tributo, aliquota, valor in grupos:
+        if tributo is not None:
+            _aritmetica(
+                erros,
+                n,
+                nome,
+                tributo.vBC_cents,
+                getattr(tributo, aliquota),
+                getattr(tributo, valor),
+            )
+    ibscbs = imposto.IBSCBS.gIBSCBS if imposto.IBSCBS else None
+    if ibscbs is not None:
+        _aritmetica(
+            erros,
+            n,
+            "gIBSUF",
+            ibscbs.vBC_cents,
+            ibscbs.gIBSUF.pIBSUF_ppm,
+            ibscbs.gIBSUF.vIBSUF_cents,
+        )
+        _aritmetica(
+            erros,
+            n,
+            "gIBSMun",
+            ibscbs.vBC_cents,
+            ibscbs.gIBSMun.pIBSMun_ppm,
+            ibscbs.gIBSMun.vIBSMun_cents,
+        )
+        _aritmetica(
+            erros, n, "gCBS", ibscbs.vBC_cents, ibscbs.gCBS.pCBS_ppm, ibscbs.gCBS.vCBS_cents
+        )
+        if ibscbs.vIBS_cents != ibscbs.gIBSUF.vIBSUF_cents + ibscbs.gIBSMun.vIBSMun_cents:
+            erros.add(
+                CodigoErro.TRIBUTO_INCONSISTENTE,
+                item=n,
+                grupo="gIBSCBS.vIBS",
+                esperado=ibscbs.gIBSUF.vIBSUF_cents + ibscbs.gIBSMun.vIBSMun_cents,
+                recebido=ibscbs.vIBS_cents,
+                regra="vIBS = vIBSUF + vIBSMun (NT NFCom 2025.001 RTC)",
+            )
+
+
+def _somar(documento: DocumentoNFComIn, valor) -> int:
+    return sum(sinal(det) * (valor(det) or 0) for det in documento.det)
+
+
+def _icms(det: DetNFComIn, campo: str) -> int | None:
+    icms = det.imposto.icms
+    return getattr(icms[1], campo, None) if icms else None
+
+
+def calcular_totais(documento: DocumentoNFComIn, *, ano_emissao: int) -> Totais:
+    """Totais do grupo `total` pela soma dos itens, com o sinal do `cClass` (G106 a G137)."""
+    com_ibscbs = [det for det in documento.det if det.imposto.IBSCBS and det.imposto.IBSCBS.gIBSCBS]
+    ibscbs = None
+    if com_ibscbs:
+
+        def grupo(det: DetNFComIn) -> GrupoIbsCbsIn:
+            return det.imposto.IBSCBS.gIBSCBS  # type: ignore[union-attr,return-value]
+
+        ibscbs = TotaisIbsCbs(
+            vBC=sum(sinal(d) * grupo(d).vBC_cents for d in com_ibscbs),
+            vIBSUF=sum(sinal(d) * grupo(d).gIBSUF.vIBSUF_cents for d in com_ibscbs),
+            vIBSMun=sum(sinal(d) * grupo(d).gIBSMun.vIBSMun_cents for d in com_ibscbs),
+            vIBS=sum(sinal(d) * grupo(d).vIBS_cents for d in com_ibscbs),
+            vCBS=sum(sinal(d) * grupo(d).gCBS.vCBS_cents for d in com_ibscbs),
+        )
+    v_prod = _somar(documento, lambda d: d.prod.vProd_cents)
+    # G137 (rejeição 460): vNF = vProd - retenções; retenção (retTrib) não é montada, então vNF = vProd.
+    v_nf = v_prod
+    # NT 2026.004 v1.02 §4 (rejeição 365): em 2026 vTotDFe = vNF; a partir de 2027 soma IBS e CBS.
+    v_tot_dfe = v_nf + (ibscbs.vIBS + ibscbs.vCBS if ibscbs and ano_emissao >= 2027 else 0)
+    return Totais(
+        vProd=v_prod,
+        vBC=_somar(documento, lambda d: _icms(d, "vBC_cents")),
+        vICMS=_somar(documento, lambda d: _icms(d, "vICMS_cents")),
+        vICMSDeson=_somar(documento, lambda d: _icms(d, "vICMSDeson_cents")),
+        vFCP=_somar(documento, lambda d: _icms(d, "vFCP_cents")),
+        vPIS=_somar(documento, lambda d: d.imposto.PIS and d.imposto.PIS.vPIS_cents),
+        vCOFINS=_somar(documento, lambda d: d.imposto.COFINS and d.imposto.COFINS.vCOFINS_cents),
+        vFUST=_somar(documento, lambda d: d.imposto.FUST and d.imposto.FUST.vFUST_cents),
+        vFUNTTEL=_somar(
+            documento, lambda d: d.imposto.FUNTTEL and d.imposto.FUNTTEL.vFUNTTEL_cents
+        ),
+        vDesc=_somar(documento, lambda d: d.prod.vDesc_cents),
+        vOutro=_somar(documento, lambda d: d.prod.vOutro_cents),
+        vNF=v_nf,
+        vTotDFe=v_tot_dfe,
+        ibscbs=ibscbs,
+    )
+
+
+def _conferir_totais(erros: _Coletor, informado: TotalNFComIn, totais: Totais) -> None:
+    ibscbs = informado.IBSCBSTot
+    pares: list[tuple[str, int | None, int]] = [
+        ("vProd_cents", informado.vProd_cents, totais.vProd),
+        ("ICMSTot.vBC_cents", informado.ICMSTot.vBC_cents, totais.vBC),
+        ("ICMSTot.vICMS_cents", informado.ICMSTot.vICMS_cents, totais.vICMS),
+        ("ICMSTot.vICMSDeson_cents", informado.ICMSTot.vICMSDeson_cents, totais.vICMSDeson),
+        ("ICMSTot.vFCP_cents", informado.ICMSTot.vFCP_cents, totais.vFCP),
+        ("vCOFINS_cents", informado.vCOFINS_cents, totais.vCOFINS),
+        ("vPIS_cents", informado.vPIS_cents, totais.vPIS),
+        ("vFUNTTEL_cents", informado.vFUNTTEL_cents, totais.vFUNTTEL),
+        ("vFUST_cents", informado.vFUST_cents, totais.vFUST),
+        ("vDesc_cents", informado.vDesc_cents, totais.vDesc),
+        ("vOutro_cents", informado.vOutro_cents, totais.vOutro),
+        ("vNF_cents", informado.vNF_cents, totais.vNF),
+    ]
+    # `vTotDFe` é fórmula do vNF (NT 2026.004 §4), não soma de itens: confere só quando informado.
+    if informado.vTotDFe_cents is not None:
+        pares.append(("vTotDFe_cents", informado.vTotDFe_cents, totais.vTotDFe))
+    if totais.ibscbs is not None or ibscbs is not None:
+        calculado = totais.ibscbs or TotaisIbsCbs(0, 0, 0, 0, 0)
+        pares += [
+            (
+                "IBSCBSTot.vBCIBSCBS_cents",
+                ibscbs.vBCIBSCBS_cents if ibscbs else None,
+                calculado.vBC,
+            ),
+            (
+                "IBSCBSTot.gIBS.gIBSUF.vIBSUF_cents",
+                ibscbs.gIBS.gIBSUF.vIBSUF_cents if ibscbs else None,
+                calculado.vIBSUF,
+            ),
+            (
+                "IBSCBSTot.gIBS.gIBSMun.vIBSMun_cents",
+                ibscbs.gIBS.gIBSMun.vIBSMun_cents if ibscbs else None,
+                calculado.vIBSMun,
+            ),
+            (
+                "IBSCBSTot.gIBS.vIBS_cents",
+                ibscbs.gIBS.vIBS_cents if ibscbs else None,
+                calculado.vIBS,
+            ),
+            (
+                "IBSCBSTot.gCBS.vCBS_cents",
+                ibscbs.gCBS.vCBS_cents if ibscbs else None,
+                calculado.vCBS,
+            ),
+        ]
+    for tag, recebido, esperado in pares:
+        # Total opcional não informado só passa se a soma for zero: ausência não vira zero (ONB-013).
+        if recebido is None and esperado == 0:
+            continue
+        if recebido != esperado:
+            erros.add(
+                CodigoErro.TOTAL_DIVERGENTE,
+                tag=f"total.{tag}",
+                esperado=esperado,
+                recebido=recebido,
+            )
+    negativos = [
+        nome for nome, valor in (("vProd", totais.vProd), ("vNF", totais.vNF)) if valor < 0
+    ]
+    for nome in negativos:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            campo=f"total.{nome}",
+            regra="G135 (rejeição 514): soma negativa",
+        )
+
+
+def conferir(
+    emitente: EmitenteNFComIn, documento: DocumentoNFComIn, *, dh_emissao: datetime
+) -> Totais:
+    """Confere o pedido inteiro e devolve os totais do motor; qualquer divergência recusa (nunca corrige)."""
+    erros = _Coletor()
+    _conferir_cabecalho(erros, emitente, documento)
+    for n, det in enumerate(documento.det, start=1):
+        _conferir_item(erros, n, det)
+    totais = calcular_totais(documento, ano_emissao=dh_emissao.year)
+    _conferir_totais(erros, documento.total, totais)
+    erros.levantar()
+    return totais
+
+
+__all__ = [
+    "CFOP_NFCOM",
+    "DocumentoNFComIn",
+    "EmitenteNFComIn",
+    "Totais",
+    "TotaisIbsCbs",
+    "calcular_totais",
+    "conferir",
+    "sinal",
+]

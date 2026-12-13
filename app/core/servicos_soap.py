@@ -779,6 +779,99 @@ MDFE_DISTRIBUICAO_DFE = ServicoSoap(
     ),
 )
 
+# ------------------------------------------------------------------------------------------------ NFCom
+#: MOC NFCom 1.00a, Visão Geral (`sources/oficiais/nfcom-2026-12-13/`): §3.2.2 ("SOAP versão 1.2",
+#: "Document/Literal", "campo NFComDadosMsg", resposta "através do campo NFComResultMsg") e §3.4.1 (recepção em GZip
+#: + Base64; consulta, eventos e status em XML puro; "A área referente ao SOAP Header não deverá ser informada").
+#: Os exemplos do §3.4.1 escrevem o namespace dos serviços de recepção e de eventos como
+#: http://www.portalfiscal.inf.br/NFCom/wsdl/<serviço>, com "NFCom" maiúsculo — o do leiaute é "nfcom". Vale o
+#: exemplo, que é o único documento oficial do envelope; o WSDL (que confirmaria) exige certificado de cliente.
+NS_NFCOM = "http://www.portalfiscal.inf.br/nfcom"
+_WSDL_NFCOM = "http://www.portalfiscal.inf.br/NFCom/wsdl"
+_SCHEMAS_NFCOM = "src/notasbr/schemas/nfcom-1.00"
+_MOC_NFCOM = "sources/oficiais/nfcom-2026-12-13/MOC_NFCOM_VisaoGeral_v1.00a.pdf"
+_SEM_WSDL_NFCOM = (
+    "o WSDL fica nos hosts dos autorizadores, atrás de TLS com certificado de cliente, e este lote não contata "
+    "autorizador (sources/manifest.yaml, nao_encontrado)"
+)
+_ENVELOPE_NFCOM = Fonte(
+    Procedencia.OFICIAL,
+    "MOC NFCom 1.00a, Visão Geral, §3.2.2 (SOAP 1.2, document/literal, NFComDadosMsg) e §3.4.1 (XML sem "
+    "compactação na consulta, nos eventos e no status; sem SOAP Header)",
+    arquivo=_MOC_NFCOM,
+)
+_ENVELOPE_NFCOM_RECEPCAO = Fonte(
+    Procedencia.OFICIAL,
+    "MOC NFCom 1.00a, Visão Geral, §3.4.1 e §4.2 (recepção 'Compactada utilizando GZip (Base64)', SOAP 1.2, "
+    "NFComDadosMsg, sem SOAP Header)",
+    arquivo=_MOC_NFCOM,
+)
+_RETORNO_NFCOM = Fonte(
+    Procedencia.OFICIAL,
+    "MOC NFCom 1.00a, Visão Geral, §3.2.2: 'A resposta [...] será realizada através de uma mensagem XML através "
+    "do campo NFComResultMsg'",
+    arquivo=_MOC_NFCOM,
+)
+
+
+def _servico_nfcom(servico_ws: str, metodo: str, secao: str, *, exemplo_no_moc: bool) -> Fonte:
+    """Fonte do namespace/método/action: oficial onde o §3.4.1 mostra o namespace; inferido nos demais."""
+    if exemplo_no_moc:
+        return Fonte(
+            Procedencia.NAO_CONFIRMADO,
+            f"MOC NFCom 1.00a {secao}: 'Nome Serviço: {servico_ws}', 'Método: {metodo}' e o exemplo "
+            f'<NFComDadosMsg xmlns="{_WSDL_NFCOM}/{servico_ws}"> do §3.4.1 (oficiais); a action '
+            "<namespace>/<método> segue a forma dos demais DF-e, sem WSDL lido",
+            arquivo=_MOC_NFCOM,
+            pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_NFCOM}",
+        )
+    return Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        f"MOC NFCom 1.00a {secao}: 'Nome Serviço: {servico_ws}', 'Método: {metodo}' (oficial); o namespace "
+        f"{_WSDL_NFCOM}/{servico_ws} segue a forma que o §3.4.1 escreve para a recepção e os eventos, e a action "
+        "<namespace>/<método> a dos demais DF-e",
+        arquivo=_MOC_NFCOM,
+        pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_NFCOM}",
+    )
+
+
+def _nfcom(
+    nome: str, servico_ws: str, metodo: str, retorno: str, secao: str, *, recepcao: bool = False
+) -> ServicoSoap:
+    return ServicoSoap(
+        nome=nome,
+        documento="NFCom",
+        servico_ws=servico_ws,
+        metodo=metodo,
+        soap_versao="1.2",
+        ns_servico=f"{_WSDL_NFCOM}/{servico_ws}",
+        elemento_dados="NFComDadosMsg",
+        compactado=recepcao,
+        acao=f"{_WSDL_NFCOM}/{servico_ws}/{metodo}",
+        retorno_fiscal=f"{{{NS_NFCOM}}}{retorno}",
+        retornos_envelope=(("NFComResultMsg",), (f"{metodo}Result",)),
+        fonte_envelope=_ENVELOPE_NFCOM_RECEPCAO if recepcao else _ENVELOPE_NFCOM,
+        fonte_servico=_servico_nfcom(
+            servico_ws,
+            metodo,
+            secao,
+            exemplo_no_moc=servico_ws in ("NFComRecepcao", "NFComRecepcaoEvento"),
+        ),
+        fonte_retorno=_RETORNO_NFCOM,
+        fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_NFCOM}/{retorno}_v1.00.xsd", retorno),
+    )
+
+
+NFCOM_RECEPCAO = _nfcom(
+    "nfcom.recepcao", "NFComRecepcao", "nfcomRecepcao", "retNFCom", "§4.2", recepcao=True
+)
+NFCOM_CONSULTA = _nfcom(
+    "nfcom.consulta", "NFComConsulta", "nfcomConsultaNF", "retConsSitNFCom", "§4.3"
+)
+NFCOM_RECEPCAO_EVENTO = _nfcom(
+    "nfcom.recepcao_evento", "NFComRecepcaoEvento", "nfcomRecepcaoEvento", "retEventoNFCom", "§5"
+)
+
 #: Todas as entradas, na ordem do relatório. O inventário confere que cada uma tem fonte declarada.
 SERVICOS: tuple[ServicoSoap, ...] = (
     NFE_AUTORIZACAO,
@@ -800,6 +893,9 @@ SERVICOS: tuple[ServicoSoap, ...] = (
     MDFE_RECEPCAO_EVENTO,
     MDFE_CONS_NAO_ENC,
     MDFE_DISTRIBUICAO_DFE,
+    NFCOM_RECEPCAO,
+    NFCOM_CONSULTA,
+    NFCOM_RECEPCAO_EVENTO,
 )
 
 __all__ = [
@@ -815,6 +911,9 @@ __all__ = [
     "MDFE_RECEPCAO_EVENTO",
     "MDFE_RECEPCAO_SINC",
     "MDFE_STATUS",
+    "NFCOM_CONSULTA",
+    "NFCOM_RECEPCAO",
+    "NFCOM_RECEPCAO_EVENTO",
     "NFE_AUTORIZACAO",
     "NFE_CONSULTA_PROTOCOLO",
     "NFE_DISTRIBUICAO_DFE",
@@ -824,6 +923,7 @@ __all__ = [
     "NFE_STATUS",
     "NS_CTE",
     "NS_MDFE",
+    "NS_NFCOM",
     "NS_NFE",
     "SERVICOS",
     "Fonte",

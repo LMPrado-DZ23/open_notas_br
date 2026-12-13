@@ -1,0 +1,400 @@
+"""Fluxos da NFCom com banco: gerar, transmitir, consultar e cancelar. Usados pela rota v1 e pelo `/v2/nfcom`.
+
+Ordem da emissão, e por que ela importa:
+
+1. **conferência** do pedido (`app.nfcom.pedido.conferir`), sem efeito colateral;
+2. **certificado** do emitente (CNPJ-base igual ao do emitente: MOC NFCom 1.00a §3.2.4 e regra E03, rejeição 213);
+3. **número** reservado por identidade, modelo, série e ambiente (`app.nfcom.numeracao`), na mesma transação;
+4. **gera, assina e valida** no XSD; fora do leiaute é `REGRA_LEIAUTE` e o rollback devolve o número;
+5. o documento é **gravado antes do envio** (commit de quem chama): se a conexão cai depois de enviar, a NFCom
+   existe aqui, com o XML assinado, e a consulta pela chave resolve o desfecho — reenviar às cegas pode duplicar;
+6. **transmite** pelo circuito da UF e só grava autorizada com `protNFCom` e `nProt` de 16 dígitos; `cStat` de
+   autorização sem protocolo fica `SEM_CONF` (sem prova).
+
+Produção fica **desligada por padrão**, por tenant: exige o modelo `nfcom` habilitado pelo operador
+(`tenants.producao_modelos`) **e** o escopo `producao` na chave de API (mesma regra do `/v2`, ONB-070/074).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.certificates import service as certificados
+from app.core import auditoria
+from app.core.ambiente import tp_amb
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.idempotencia import travar
+from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.ufs import codigo_de, sigla_de
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
+from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from app.nfcom import MODELO, NS, ErroNFCom, consulta, evento, gerador, numeracao, transmissao
+from app.nfcom.autorizacao import CSTAT_AUTORIZADA, ResultadoNFCom, interpretar_retorno, montar_proc
+from app.nfcom.pedido import DocumentoNFComIn, EmitenteNFComIn, Totais
+from app.nfcom.qrcode import SemFonteOficial
+from app.nfe.transporte import ErroTransporte, TransporteSOAP
+
+#: Valor do modelo em `tenants.producao_modelos` (o mesmo slug do `/v2`).
+SLUG = "nfcom"
+SEM_CONFIRMACAO = "SEM_CONF"
+
+
+def exigir_producao(tenant: Tenant) -> None:
+    """Produção exige o modelo habilitado pelo operador **e** o escopo `producao` na chave (desligada por padrão)."""
+    if SLUG not in (tenant.producao_modelos or []):
+        raise ErroDeCliente(
+            CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO,
+            detalhe="produção da NFCom não está habilitada para este tenant",
+        )
+    if "producao" not in (tenant.api_key_escopos or []):
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe="ambiente de produção exige o escopo `producao` na chave de API",
+            escopo_exigido="producao",
+        )
+
+
+def recusa_de_leiaute(exc: ErroNFCom) -> ErroDeCliente:
+    return ErroDeCliente(
+        CodigoErro.REGRA_LEIAUTE,
+        detalhe=str(exc),
+        detalhes=[{"regra": exc.regra, "recebido": str(exc)[:500]}],
+    )
+
+
+def sem_fonte(exc: SemFonteOficial) -> ErroDeCliente:
+    return ErroDeCliente(CodigoErro.CAPACIDADE_INDISPONIVEL, detalhe=str(exc), capacidade="nfcom")
+
+
+async def url_servico(db: AsyncSession, *, uf: str, ambiente: str, servico: ServicoSefaz) -> str:
+    url = await db.scalar(
+        select(WebserviceSefaz.url).where(
+            WebserviceSefaz.modelo == MODELO,
+            WebserviceSefaz.uf == uf.upper(),
+            WebserviceSefaz.ambiente == ambiente,
+            WebserviceSefaz.servico == servico,
+        )
+    )
+    if url is None:
+        raise ErroDeCliente(
+            CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+            detalhe=f"sem endpoint {servico} da NFCom para {uf.upper()} no ambiente {ambiente}",
+        )
+    return url
+
+
+async def certificado_do_emitente(db: AsyncSession, tenant: Tenant, cnpj: str):
+    registro = await certificados.ativo(db, tenant.id)
+    if registro is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="nenhum certificado A1 ativo: a NFCom precisa ser assinada pelo emitente",
+        )
+    certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    do_certificado = re.sub(r"[^0-9A-Z]", "", (getattr(certificado, "cnpj", None) or "").upper())
+    if do_certificado[:8] != cnpj[:8]:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
+            detalhe=(
+                f"CNPJ-base do certificado {do_certificado[:8] or 'ausente'} ≠ CNPJ-base do emitente "
+                f"{cnpj[:8]} (MOC NFCom 1.00a, regra E03, rejeição 213)"
+            ),
+        )
+    return certificado
+
+
+async def gerar_documento(
+    db: AsyncSession,
+    *,
+    tenant: Tenant,
+    emitente: EmitenteNFComIn,
+    documento: DocumentoNFComIn,
+    totais: Totais,
+    serie: int,
+    ambiente: AmbienteFiscal,
+    dh_emissao: datetime,
+    certificado,
+    numero: int | None = None,
+) -> FiscalDocument:
+    """Reserva o número (ou usa o dado), gera, assina, valida e acrescenta o documento à sessão (sem commit)."""
+    tp = tp_amb(ambiente)
+    if numero is None:
+        numero = await numeracao.reservar(
+            db, tenant.id, cnpj=emitente.CNPJ, serie=serie, ambiente=tp
+        )
+    identificacao = gerador.Identificacao(
+        serie=serie, numero=numero, cnf=gerador.cnf_aleatorio(), ambiente=tp, dh_emissao=dh_emissao
+    )
+    try:
+        chave, xml = gerador.gerar_assinado(
+            emitente,
+            documento,
+            identificacao,
+            totais,
+            certificado,
+            cuf=codigo_de(emitente.enderEmit.UF),
+        )
+    except ErroNFCom as exc:
+        raise recusa_de_leiaute(exc) from exc
+    except SemFonteOficial as exc:
+        raise sem_fonte(exc) from exc
+    gravado = FiscalDocument(
+        tenant_id=tenant.id,
+        tipo_documento=TipoDocumento.NFCOM,
+        ambiente=ambiente,
+        chave=chave,
+        numero=str(numero),
+        serie=str(serie),
+        xml_assinado=xml.decode("utf-8"),
+        emitido_em=datetime.now(UTC),
+    )
+    db.add(gravado)
+    await db.flush()
+    return gravado
+
+
+def uf_do_documento(documento: FiscalDocument) -> str:
+    """UF do autorizador: a do emitente, pela posição cUF da chave."""
+    return sigla_de((documento.chave or "")[:2])
+
+
+async def transmitir(
+    documento: FiscalDocument, *, transporte: TransporteSOAP, url: str, circuito: str
+) -> ResultadoNFCom:
+    """Envia a NFCom gravada e anota o desfecho no documento (sem commit).
+
+    Levanta `CircuitoAberto` (nada saiu), `ErroSefazDefinitivo` (SOAP Fault) e `ErroTransporte` (sem resposta).
+    """
+
+    async def chamada():
+        return await transmissao.enviar(
+            transporte, url=url, nfcom_assinada=(documento.xml_assinado or "").encode("utf-8")
+        )
+
+    resposta = await executar(
+        registro_padrao, circuito, chamada, erros_transitorios=(ErroTransporte,)
+    )
+    resultado = interpretar_retorno(resposta.elemento)
+    documento.codigo_status = resultado.cstat
+    documento.mensagem_status = (resultado.motivo or "")[:500] or None
+    proc = _proc(documento, resultado) if resultado.autorizada else None
+    if proc is not None:
+        documento.xml_autorizado = proc
+        documento.protocolo = resultado.protocolo
+    elif resultado.cstat in CSTAT_AUTORIZADA:
+        # Autorização sem protocolo de 16 dígitos, ou com `protNFCom` fora do leiaute, não é autorização (A5):
+        # o desfecho fica sem prova, e a consulta pela chave resolve.
+        documento.codigo_status = SEM_CONFIRMACAO
+        documento.mensagem_status = f"autorizador respondeu {resultado.cstat} sem protocolo válido"
+    return resultado
+
+
+def _proc(documento: FiscalDocument, resultado: ResultadoNFCom) -> str | None:
+    """`nfcomProc` validado no XSD; `protNFCom` que não monta um processado válido não é prova."""
+    assert resultado.protocolo_xml is not None  # só chamado com `autorizada`, que exige o protNFCom
+    try:
+        return montar_proc(
+            (documento.xml_assinado or "").encode("utf-8"), resultado.protocolo_xml
+        ).decode("utf-8")
+    except ErroNFCom:
+        return None
+
+
+def circuito(uf: str) -> str:
+    return chave_sefaz(uf, "nfcom")
+
+
+async def consultar(
+    db: AsyncSession, documento: FiscalDocument, *, transporte: TransporteSOAP, url: str
+) -> consulta.Situacao:
+    """Consulta a situação e completa a prova quando o autorizador a tiver (sem commit).
+
+    NFCom gravada sem desfecho que o autorizador lista como autorizada ganha o `nfcomProc`; cancelamento (101)
+    listado marca `cancelado_em`. Nada que já tem prova é trocado.
+    """
+    situacao = await consulta.consultar(
+        transporte,
+        url=url,
+        chave=documento.chave or "",
+        tp_amb=tp_amb(AmbienteFiscal(documento.ambiente)),
+    )
+    autorizacao = situacao.autorizacao
+    proc = (
+        _proc(documento, autorizacao)
+        if documento.xml_autorizado is None
+        and autorizacao.autorizada
+        and autorizacao.chave == documento.chave
+        else None
+    )
+    if proc is not None:
+        documento.xml_autorizado = proc
+        documento.protocolo = autorizacao.protocolo
+        documento.codigo_status = autorizacao.cstat
+        documento.mensagem_status = autorizacao.motivo
+    if situacao.cstat == consulta.CSTAT_CANCELADA and documento.cancelado_em is None:
+        documento.cancelado_em = datetime.now(UTC)
+    await db.flush()
+    return situacao
+
+
+# ------------------------------------------------------------------------------------------- cancelamento
+
+
+@dataclass(frozen=True, slots=True)
+class Cancelamento:
+    registro: NfeEvento
+    aceito: bool
+    duplicado: bool
+
+
+def _cnpj_emitente(documento: FiscalDocument) -> str:
+    from lxml import etree
+
+    raiz = etree.fromstring((documento.xml_assinado or "").encode("utf-8"))
+    return raiz.findtext(f".//{{{NS}}}emit/{{{NS}}}CNPJ") or ""
+
+
+def _confere(resultado: evento.ResultadoEvento, *, chave: str, ambiente: str) -> bool:
+    """O retorno fala deste evento? Campo opcional ausente não reprova (o `TRetEvento` os deixa 0-1)."""
+    return (
+        resultado.ambiente == ambiente
+        and resultado.chave in (None, chave)
+        and resultado.tipo in (None, evento.TIPO_CANCELAMENTO)
+        and resultado.sequencia in (None, str(evento.SEQUENCIA_CANCELAMENTO))
+    )
+
+
+async def cancelar(
+    db: AsyncSession,
+    *,
+    tenant: Tenant,
+    documento: FiscalDocument,
+    justificativa: str,
+    transporte: TransporteSOAP,
+    url: str,
+) -> Cancelamento:
+    """Registra o cancelamento (110111, sequência 1) e grava a prova. Commit próprio, como o MDF-e.
+
+    A intenção é gravada **antes** do envio (linha com o evento assinado e `cstat` nulo): sem resposta, o pedido
+    repetido reenvia o mesmo evento, e um 631 depois dele vale como aceite — o evento é único por NFCom. Já
+    registrado (135/134/136 ou 631), devolve o gravado sem chamar o autorizador.
+    """
+    chave = documento.chave or ""
+    await travar(db, tenant.id, f"evento:nfcom:{chave}:{evento.TIPO_CANCELAMENTO}")
+    registro = await db.scalar(
+        select(NfeEvento).where(
+            NfeEvento.fiscal_document_id == documento.id,
+            NfeEvento.tipo_evento == evento.TIPO_CANCELAMENTO,
+        )
+    )
+    # Aceite gravado: registro com prova (procEventoNFCom) ou duplicidade (o evento é único por NFCom).
+    if registro is not None and (
+        registro.proc_evento is not None or registro.cstat == evento.CSTAT_DUPLICADO
+    ):
+        return Cancelamento(registro, aceito=True, duplicado=True)
+    if not documento.protocolo or documento.cancelado_em is not None:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe="cancelamento pede NFCom autorizada e não cancelada",
+        )
+    cnpj = _cnpj_emitente(documento)
+    certificado = await certificado_do_emitente(db, tenant, cnpj)
+    ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
+    try:
+        assinado = evento.assinar(
+            evento.montar_cancelamento(
+                chave=chave,
+                cnpj=cnpj,
+                protocolo=documento.protocolo,
+                justificativa=justificativa,
+                tp_amb=ambiente,
+                momento=datetime.now(UTC),
+            ),
+            certificado,
+        )
+    except ErroNFCom as exc:
+        raise recusa_de_leiaute(exc) from exc
+    if registro is None:
+        registro = NfeEvento(
+            tenant_id=tenant.id,
+            fiscal_document_id=documento.id,
+            tipo_evento=evento.TIPO_CANCELAMENTO,
+            sequencia=evento.SEQUENCIA_CANCELAMENTO,
+        )
+        db.add(registro)
+    registro.cstat = None
+    registro.motivo = None
+    registro.xml_evento = assinado.decode("utf-8")
+    await db.commit()
+
+    uf = uf_do_documento(documento)
+
+    async def chamada():
+        return await evento.enviar(transporte, url=url, evento_assinado=assinado)
+
+    resposta = await executar(
+        registro_padrao,
+        chave_sefaz(uf, "nfcom-evento"),
+        chamada,
+        erros_transitorios=(ErroTransporte,),
+    )
+    resultado = evento.interpretar_retorno(resposta.elemento)
+    duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
+    aceito = resultado.registrado or duplicado
+    proc = None
+    try:
+        if aceito and not _confere(resultado, chave=chave, ambiente=ambiente):
+            raise ErroNFCom(
+                "o retorno não corresponde ao evento enviado (ambiente, chave, tipo ou sequência)"
+            )
+        if resultado.registrado:
+            proc = evento.montar_proc(assinado, resposta.elemento).decode("utf-8")
+    except ErroNFCom as exc:
+        # Registro anunciado sem prova que confere não é aceite: a intenção fica pendente, sem desfecho.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"{exc}; o desfecho não foi gravado. Repita o mesmo pedido",
+        ) from exc
+    registro.cstat = resultado.cstat
+    registro.motivo = resultado.motivo
+    registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
+    registro.proc_evento = proc
+    if aceito:
+        documento.cancelado_em = datetime.now(UTC)
+    await auditoria.registrar(
+        db,
+        acao="nfcom.evento",
+        recurso_tipo=SLUG,
+        recurso_id=chave,
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        resultado=resultado.cstat,
+        detalhe={"chave": chave, "tipo_evento": evento.TIPO_CANCELAMENTO, "aceito": aceito},
+    )
+    await db.commit()
+    return Cancelamento(registro, aceito=aceito, duplicado=duplicado)
+
+
+__all__ = [
+    "SEM_CONFIRMACAO",
+    "SLUG",
+    "Cancelamento",
+    "cancelar",
+    "certificado_do_emitente",
+    "circuito",
+    "consultar",
+    "exigir_producao",
+    "gerar_documento",
+    "recusa_de_leiaute",
+    "sem_fonte",
+    "transmitir",
+    "uf_do_documento",
+    "url_servico",
+]
