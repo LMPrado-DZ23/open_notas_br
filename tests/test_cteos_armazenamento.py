@@ -141,6 +141,29 @@ class TestXml:
         for rota in (BASE, f"{BASE}/xml"):
             assert (await cliente.get(rota, headers=tenant_pronto["cabecalho"])).status_code == 404
 
+    async def test_gravado_sem_xml_nenhum_e_409_e_nunca_200_vazio(
+        self, cliente, tenant_pronto, sessao_db
+    ) -> None:
+        """`xml_assinado` aceita nulo no modelo: a rota não depende do invariante das rotas que gravam."""
+        from app.db.models.invoice import FiscalDocument
+
+        sessao_db.add(
+            FiscalDocument(
+                tenant_id=UUID(tenant_pronto["tenant"]["id"]),
+                tipo_documento="cteos",
+                ambiente="homologacao",
+                chave=CHAVE,
+                codigo_status="SEM_CONF",
+            )
+        )
+        await sessao_db.commit()
+
+        resposta = await cliente.get(f"{BASE}/xml", headers=tenant_pronto["cabecalho"])
+
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.json()["codigo"] == "DOCUMENTO_SEM_XML_AUTORIZADO"
+        assert "sem XML" in resposta.json()["detail"]
+
     async def test_chave_torta_e_422_e_sem_credencial_e_401(self, cliente, tenant_pronto) -> None:
         torta = await cliente.get(
             "/v1/transportes/cte-os/123/xml", headers=tenant_pronto["cabecalho"]

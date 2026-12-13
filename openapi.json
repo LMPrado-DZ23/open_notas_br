@@ -8914,6 +8914,9 @@
           "404": {
             "description": "chave sem CT-e OS neste tenant (`DOCUMENTO_NAO_ENCONTRADO`)"
           },
+          "409": {
+            "description": "CT-e OS gravado sem XML nenhum (`DOCUMENTO_SEM_XML_AUTORIZADO`)"
+          },
           "422": {
             "description": "Validation Error",
             "content": {

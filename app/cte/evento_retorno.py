@@ -17,6 +17,7 @@ o registro, e só existe depois de passar no XSD.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cache
 
 from lxml import etree
 
@@ -99,11 +100,20 @@ def montar_proc(evento_assinado: bytes, retorno: bytes | etree._Element) -> byte
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(proc, encoding="utf-8")
 
 
+def _parser() -> etree.XMLParser:
+    return etree.XMLParser(resolve_entities=False, no_network=True)
+
+
+@cache
+def _schema_proc() -> etree.XMLSchema:
+    """Compila o XSD uma vez por processo. Trocar schema em runtime é deploy, não requisição."""
+    return etree.XMLSchema(etree.parse(str(SCHEMA_PROC), _parser()))
+
+
 def validar_proc(xml: bytes) -> None:
     """Valida o `procEventoCTe` no XSD oficial; fora do leiaute não é prova de registro."""
-    parser = etree.XMLParser(resolve_entities=False, no_network=True)
-    schema = etree.XMLSchema(etree.parse(str(SCHEMA_PROC), parser))
-    if not schema.validate(etree.fromstring(xml, parser)):
+    schema = _schema_proc()
+    if not schema.validate(etree.fromstring(xml, _parser())):
         raise ErroValidacaoNFe(f"procEventoCTe fora do leiaute: {schema.error_log.last_error}")
 
 

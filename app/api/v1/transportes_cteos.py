@@ -412,6 +412,7 @@ async def obter_cteos(
             "description": "cteOSProc (CT-e OS assinado + protCTe) quando autorizado; senão, o CT-e OS assinado",
         },
         404: {"description": "chave sem CT-e OS neste tenant (`DOCUMENTO_NAO_ENCONTRADO`)"},
+        409: {"description": "CT-e OS gravado sem XML nenhum (`DOCUMENTO_SEM_XML_AUTORIZADO`)"},
     },
 )
 async def xml_cteos(
@@ -421,7 +422,13 @@ async def xml_cteos(
 ) -> Response:
     documento = await _gravado(db, tenant=tenant, chave=chave)
     # O guardado, byte a byte: o autorizado quando há prova, senão o assinado que foi gerado ou enviado.
-    conteudo = documento.xml_autorizado or documento.xml_assinado or ""
+    conteudo = documento.xml_autorizado or documento.xml_assinado
+    if not conteudo:
+        # As rotas deste módulo sempre gravam o assinado, mas a coluna aceita nulo: 200 vazio nunca sai.
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
+            detalhe=f"o CT-e OS {chave} está gravado sem XML (nem autorizado, nem assinado)",
+        )
     return Response(content=conteudo.encode("utf-8"), media_type=MEDIA_XML)
 
 
