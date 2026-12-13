@@ -27,6 +27,12 @@ orgaos:
   - id: rfb
     nome: "Secretaria Especial da Receita Federal do Brasil"
     site: "https://www.gov.br/receitafederal/pt-br"
+  - id: serpro
+    nome: "Serviço Federal de Processamento de Dados (Serpro): API Center e Loja Serpro"
+    site: "https://www.serpro.gov.br"
+  - id: fazenda
+    nome: "Ministério da Fazenda"
+    site: "https://www.gov.br/fazenda/pt-br"
 
 fontes:
   - id: F-XSD-VIA-1.01
@@ -3830,6 +3836,281 @@ fontes:
     limitacao: >
       Só endereços. Todos os `/docs` do ADN pedem certificado de cliente: o aperto de mão TLS 1.3 termina, e o
       servidor responde `handshake failure` ao pedido sem certificado (teste de 2026-12-13, Python isolado).
+  - id: F-IC-OPENAPI-PROD
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): OpenAPI 3.0.1 do envelope (produção)"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/chamadas/api_reference/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/chamadas/api-integra-contador-sp.yaml"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/api-integra-contador-sp.yaml
+    bytes: 16444
+    sha256: 205a6368a895ba185e598b58aa11c3bae5bbf52765c5142018a6e9394334fa9f
+    data_acesso: "2026-12-13"
+    tipo: "OpenAPI 3.0.1, UTF-8 (YAML, 5 caminhos)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Cinco caminhos POST (/Apoiar, /Consultar, /Declarar, /Emitir, /Monitorar) em https://gateway.apiserpro.serpro.gov.br/integra-contador/v1, cabeçalhos jwt_token e autenticar_procurador_token, esquema DadosEntrada e ProblemDetails.
+    limitacao: >
+      É só o envelope: o campo `dados` é uma string JSON escapada e o contrato de cada serviço (entrada e saída) está nas páginas HTML da documentação, não em OpenAPI. As respostas 200 não têm esquema. A variante trial do YAML não foi baixada: traz uma chave de demonstração em texto e esta execução não chama a API.
+  - id: F-IC-CATALOGO
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): Catálogo de Serviços (roadmap de todos os serviços)"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/catalogo_de_servicos/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/catalogo_de_servicos/"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-catalogo-de-servicos.html
+    bytes: 216043
+    sha256: f1e5c73fe97f1b4ec3e1aeb622ddf011fbd6a1fdf12cbc4598c974f69d1c8f6e
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8 (mkdocs)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      119 serviços (sequencial 001 a 119) por solução: idSistema, idServico, tipo do caminho (Consultar, Declarar, Emitir, Apoiar, Monitorar), descrição e data de implantação. Integra-SN, MEI, DCTFWeb (com MIT), Procurações, Sicalc, Caixa Postal e DTE, Pagamento, Gerenciador, SITFIS, Parcelamentos (8 modalidades mais PARC-PAEX e PARC-SIPADE), Redesim e e-Processo.
+    limitacao: >
+      Serviços sem data de implantação no catálogo (DCTFWeb 3.4 a 3.7, 3.9, 3.11 e 3.12, PARC-PAEX, PARC-SIPADE, e-Processo 27.2 a 27.4) não têm página de especificação publicada.
+  - id: F-IC-SERVICOS-X-PROCURACOES
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): Serviços x Procuração"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/servicos_vs_procuracoes/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/servicos_vs_procuracoes/"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-servicos-x-procuracoes.html
+    bytes: 159824
+    sha256: 099a4353b14a32592cc3b3c51fb057caa171d200f9e26a28b744c9506b5ca667
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8 (mkdocs)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Para cada idServico, o código do serviço de procuração no e-CAC (PGDAS-D e DEFIS 00146, DCTFWeb 00103, Caixa Postal 00006, DTE 00050, Pagamentos 00004, SITFIS 00002, Regime de apuração 00060, DASN-SIMEI 00229 nas consultas, parcelamentos 00076, 00188 e outros) ou n/a.
+    limitacao: >
+      Não diz quem paga o 403 de procuração ausente (ver F-IC-CODIGOS-RETORNO).
+  - id: F-IC-CODIGOS-RETORNO
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): Códigos de retorno HTTP e bilhetagem"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/codigos_retorno/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/codigos_retorno/"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-codigos-de-retorno.html
+    bytes: 143848
+    sha256: 784f23ebfb07ccf67f50a1b75fc9bec70fce30325ccdddc228e0a8fe9ed5c976
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8 (mkdocs)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Códigos não bilhetados (204, 304, 400, 401, 404, 429, 500, 503, 504); /Apoiar e /Monitorar não são bilhetados; 200, 202 e 403 são sucesso ou acesso proibido (procuração ausente).
+    limitacao: >
+      A tabela de preços não diz em que janela o consumo é somado.
+  - id: F-IC-COMO-CONTRATAR
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): Como contratar"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/como_contratar/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/como_contratar/"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-como-contratar.html
+    bytes: 141602
+    sha256: 622d480e26d09292790c664009e5635d3b762a4cc9e8a05942a21b73bfc2e210
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8 (mkdocs)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Pré-requisito e-CNPJ; contratar em "Quero Contratar" na Loja Serpro, assinar contrato, acesso à Área do Cliente em até 10 minutos com as chaves; cancelamento a qualquer momento pela Central de Ajuda.
+    limitacao: >
+      O texto do contrato assinado não é público (ver nao_encontrado, EMENDA-02 termos).
+  - id: F-IC-FAQ
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): Dúvidas/FAQ"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/faq/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/faq/"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-faq.html
+    bytes: 157656
+    sha256: 321f5084149a21f5a0cbac1ed29695b037b05a0bf0514c088fab14a1c026859d
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8 (mkdocs)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Cobrança: todas as solicitações com retorno 200, 202 e 403 são cobradas, exceto serviços gratuitos acionados por /Apoiar ou /Monitorar; CNPJ alfanumérico aceito; erro 403 ICGERENCIADOR-016 (NI do contratante diferente do certificado); credenciais na Área do Cliente (cliente.serpro.gov.br).
+    limitacao: >
+      Não traz preço nem menciona gratuidade do PGDAS-D.
+  - id: F-IC-TIMEOUT
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): Política de Timeout"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/timeout/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/timeout/"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-timeout.html
+    bytes: 145517
+    sha256: e768c34f4c91640193bc7ed290c688234eec1db456f062eceeaae3ec1494d7ed
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8 (mkdocs)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Teto síncrono de 30 s; 504 é estado indeterminado (a operação pode ter sido concluída na RFB): não reenviar sem consultar o status.
+  - id: F-IC-ENVELOPE
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): Integra Contador, base URL, caminhos e corpo do pedido"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/integra_contador/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/integra_contador/"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-integra-contador-envelope.html
+    bytes: 152410
+    sha256: 95e24b80d12a064cd7174dd8b9dc67e5117ad4356ac2be93aa2eb2a1050f34c2
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8 (mkdocs)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Base https://gateway.apiserpro.serpro.gov.br/integra-contador/v1/; método POST; objetos contratante (CNPJ, tipo 2), autorPedidoDados, contribuinte e pedidoDados (idSistema, idServico, versaoSistema, dados como string JSON escapada).
+  - id: F-IC-MENSAGENS-GERENCIADOR
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): Mensagens do Gerenciador"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/mensagens/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/mensagens/"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-mensagens-do-gerenciador.html
+    bytes: 155671
+    sha256: ca6187fd29f1ee57eb0451d42529753d9c9893dc4c3bc5edffa610fa0a8218cb
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8 (mkdocs)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Códigos [Erro|AcessoNegado|EntradaIncorreta]-ICGERENCIADOR-nnn com ação recomendada e status HTTP.
+  - id: F-IC-LOJA-PRODUTO
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Loja Serpro: produto Integra Contador (JSON da vitrine, inclui tabela de preços e lista de funcionalidades por faixa)"
+    url_pagina: "https://loja.serpro.gov.br/product/integracontador"
+    url_arquivo: "https://loja.serpro.gov.br/ccstore/v1/products/integracontador?storePriceListGroupId=PrecosSerproJaneiro2022"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/loja-serpro-produto-integracontador.json
+    bytes: 1324569
+    sha256: e01c68d298d2e1b2fda3b062902a8e2c03c10a3fa27b5fe5e47a965c356c0455
+    data_acesso: "2026-12-13"
+    tipo: "JSON UTF-8 (resposta pública que a própria página da Loja consome; sem credencial)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Tabela de preços por faixa de consumo em três categorias (Consulta R$ 0,24 a R$ 0,06; Emissão R$ 0,32 a R$ 0,08; Declaração R$ 0,40 a R$ 0,12), pós-pago, sem taxa de instalação, sem mensalidade, cancelamento sem multa, e a lista de funcionalidades de cada categoria (campos x_formasDeContratacaoColuna1 de um produto relacionado e x_caracteristicasColuna1).
+    limitacao: >
+      Os campos de preço estão em HTML dentro do JSON; a página renderizada mostra os mesmos valores (conferido no navegador em 2026-12-13). A tabela não diz a janela de apuração do consumo; a página tem uma calculadora "por mês". A lista da Loja não inclui os DAS de cobrança, processo e avulso do PGDAS-D.
+  - id: F-IC-RECEITA-NOTICIA-2022
+    requisito: [EMENDA-02]
+    orgao: rfb
+    titulo: "Receita Federal: \"Integra Contador já está disponível\" (2022-09-23, atualizada 2026-11-06)"
+    url_pagina: "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2022/setembro/receita-federal-e-serpro-disponibilizam-nova-plataforma-de-prestacao-de-servicos-contabeis-e-fiscais"
+    url_arquivo: "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2022/setembro/receita-federal-e-serpro-disponibilizam-nova-plataforma-de-prestacao-de-servicos-contabeis-e-fiscais"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/receita-noticia-integra-contador-20220923.html
+    bytes: 209011
+    sha256: eac5b1323ed2ab96a4e79496494bb1249bc888eef3059d21d363f751d4974d64
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Plataforma Receita e Serpro; exige e-CNPJ; o acesso a dados de terceiros só com procuração digital outorgada previamente; descrição das funcionalidades Integra SN (entrega e consulta do PGDAS-D e geração do DAS).
+    limitacao: >
+      Não cita custo.
+  - id: F-IC-SERPRO-NOTICIA-2024
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Serpro: novidades do Integra Contador para o Simples Nacional (2024)"
+    url_pagina: "https://www.serpro.gov.br/menu/noticias/noticias-2024/novidades-integra-contador"
+    url_arquivo: "https://www.serpro.gov.br/menu/noticias/noticias-2024/novidades-integra-contador"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/serpro-noticia-novidades-integra-contador-2024.html
+    bytes: 61904
+    sha256: c130a73c491bb129e266ab41f497975964f7dae1cebe4c443e6ee77b37b159c5
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      DAS de cobrança, de processo e avulso do PGDAS-D e novos serviços do Simples Nacional; remete ao catálogo de serviços.
+    limitacao: >
+      Notícia, não é especificação.
+  - id: F-IC-SERPRO-NOTICIA-2025
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Serpro: Integra Contador amplia funcionalidades (DCTFWeb e MIT, 2025)"
+    url_pagina: "https://www.serpro.gov.br/menu/noticias/noticias-2025/integra-contador-novas-funcionalidades"
+    url_arquivo: "https://www.serpro.gov.br/menu/noticias/noticias-2025/integra-contador-novas-funcionalidades"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/serpro-noticia-novas-funcionalidades-2025.html
+    bytes: 63726
+    sha256: 780951518fc802bff7d1c67d5699e63425f33e45e5cc60a4b4c65bb6714d1aa0
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Novos serviços de DCTFWeb e do Módulo de Inclusão de Tributos (MIT).
+    limitacao: >
+      Notícia, não é especificação.
+  - id: F-PGDASD-REFORMA-FAZENDA-20261113
+    requisito: [EMENDA-02]
+    orgao: fazenda
+    titulo: "Ministério da Fazenda: PGDAS-D atualizado para a Reforma Tributária a partir de novembro de 2026"
+    url_pagina: "https://www.gov.br/fazenda/pt-br/assuntos/noticias/2026/novembro/programa-gerador-do-documento-de-arrecadacao-do-simples-nacional-pgdas-d-e-atualizado-para-atender-a-reforma-tributaria-a-partir-de-novembro-de-2026"
+    url_arquivo: "https://www.gov.br/fazenda/pt-br/assuntos/noticias/2026/novembro/programa-gerador-do-documento-de-arrecadacao-do-simples-nacional-pgdas-d-e-atualizado-para-atender-a-reforma-tributaria-a-partir-de-novembro-de-2026"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/fazenda-noticia-pgdas-d-reforma-20261113.html
+    bytes: 143104
+    sha256: 2d601002389249564837d543340abd4aa929b41ae411e75f44d7aaf398394a2e
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      A partir dos PA 11/2026 e 12/2026: fim da escolha entre caixa e competência (de 2027 só competência) e folha de salários dos últimos 12 meses (FS12); as informações do PGDAS-D passam a determinar as alíquotas efetivas de IBS e CBS dos documentos fiscais eletrônicos.
+    limitacao: >
+      Publicada 13/11/2026, atualizada 03/12/2026. O texto diz FS12 "para todas as atividades"; a versão do Portal do Simples Nacional (F-PGDASD-REFORMA-SIMPLES-20261113) restringe a exigência aos PA 11 e 12/2026. A divergência não foi resolvida.
+  - id: F-PGDASD-REFORMA-SIMPLES-20261113
+    requisito: [EMENDA-02]
+    orgao: rfb
+    titulo: "Portal do Simples Nacional: PGDAS-D é atualizado para atender à Reforma Tributária a partir de novembro de 2026"
+    url_pagina: "https://www8.receita.fazenda.gov.br/simplesnacional/noticias/NoticiaCompleta.aspx?id=92a6104d-cbde-490c-9aa0-aebcca3d3310"
+    url_arquivo: "https://www8.receita.fazenda.gov.br/simplesnacional/noticias/NoticiaCompleta.aspx?id=92a6104d-cbde-490c-9aa0-aebcca3d3310"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/simples-portal-noticia-pgdas-d-reforma-20261113.html
+    bytes: 30743
+    sha256: b3a63ae45822f8307401d7d3eea9a5d369654b1480ba23731a4e5608bd44e587
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Mesma notícia no portal do Simples Nacional (publicada 13/11/2026, modificada 16/11/2026): regime de competência único a partir de 2027; FS12 exclusivamente nos PA nov e dez/2026; informações do PGDAS-D determinam as alíquotas efetivas de IBS e CBS.
+    limitacao: >
+      Ver a divergência anotada em F-PGDASD-REFORMA-FAZENDA-20261113.
+  - id: F-IC-DOC-PAGINAS-20261213
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): 315 páginas da documentação técnica (soluções, serviços, mensagens, glossários, changelogs e exemplos de retorno)"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/ (as 315 URLs estão em doc-integra-contador-indice-paginas.tsv)"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-integra-contador-paginas-20261213.tar.xz
+    bytes: 3988876
+    sha256: 032659c21b099a4a31e87da28fb086980f0681c5be86a92e4d4d6a040e43b97f
+    data_acesso: "2026-12-13"
+    tipo: "tar.xz com 315 arquivos HTML (UTF-8, mkdocs), bytes como baixados, mtime zerado no tar"
+    indice: sources/oficiais/integra-contador-2026-12-13/doc-integra-contador-indice-paginas.tsv
+    indice_bytes: 92870
+    indice_sha256: bf6173c505a989abe4e70c6a26e1bce798bfc0340ecbdd7a04fc30f669cafa82
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Para PGDAS-D, DEFIS, Regime de Apuração, PGMEI, CCMEI, DASN-SIMEI, Procurações, Autentica Procurador, SITFIS,
+      Sicalc, PagtoWeb, Caixa Postal, DTE, DCTFWeb, MIT e as oito modalidades de parcelamento: introdução, uma página
+      por serviço (pedidoDados, dados de entrada e de saída com campo, tipo e obrigatoriedade), mensagens de negócio,
+      dados de domínio, glossário, changelog e exemplos de retorno. Arquivo por URL no índice, com sha256 de cada página.
+    limitacao: >
+      Fora do recorte da Emenda 02 e não baixados: e-Processo, PNRCONTADOR (Redesim), EVENTOSATUALIZACAO e os
+      cenários de demonstração (cenarios_trial). A página guia rápido (quick_start) está só dentro do arquivo: traz
+      credenciais de exemplo da própria documentação. O contrato dos serviços é tabela HTML, não OpenAPI.
+
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"
@@ -3922,3 +4203,47 @@ nao_encontrado:
       com lote vazio (docs/REFERENCIAS.md §7.2 e §11), não de documento oficial; nenhum deles traz último NSU nem
       maior NSU, de que a regra de espera depende. A NFS-e tomada em /v2/recebidos não foi implementada.
     encaminhamento: "D31 em DEPENDENCIAS-DO-DONO: Swagger oficial da API de contribuintes do ADN."
+  - requisito: EMENDA-02
+    procurado: >
+      confirmação oficial de que o PGDAS-D pela API do Integra Contador é gratuito a partir de janeiro de 2027
+      (informação do dono, Emenda 02 §1) e a data de início
+    onde_procurei:
+      - "https://loja.serpro.gov.br/product/integracontador (aba Preço e JSON da vitrine, F-IC-LOJA-PRODUTO)"
+      - "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/ (315 páginas, F-IC-DOC-PAGINAS-20261213; busca por gratuit, isen, 2027, sem custo)"
+      - "FAQ, códigos de retorno e catálogo do Integra Contador (F-IC-FAQ, F-IC-CODIGOS-RETORNO, F-IC-CATALOGO)"
+      - "notícias do Serpro (2024 e 2025) e da Receita (2022); notícias do Ministério da Fazenda e do Portal do Simples Nacional sobre o PGDAS-D de nov/2026"
+      - "buscas na web por 'PGDAS-D gratuita janeiro 2027', 'Integra Contador gratuito 2027' em gov.br, serpro.gov.br e cgsn.gov.br"
+    resultado: >
+      Não encontrado em fonte oficial. A tabela de preços oficial da Loja Serpro não exclui o PGDAS-D: os serviços
+      PGDASD (consultas, Gerar DAS, Entregar Declaração) aparecem nas categorias Consulta, Emissão e Declaração, cobradas
+      por requisição com retorno 200, 202 e 403. Nenhuma página oficial menciona gratuidade, data de início em janeiro de
+      2027 ou isenção. A informação só aparece em repositório de terceiro não oficial (README do pacote
+      github.com/caioagiani/pgdas, que a descreve como previsão), não baixado nem usado como fonte.
+    encaminhamento: "D33 em DEPENDENCIAS-DO-DONO: comprovante oficial da gratuidade (ofício, comunicado ou tabela de preços atualizada) ou aceitar o preço da tabela vigente."
+  - requisito: EMENDA-02
+    procurado: "termos de uso e contrato de adesão do Integra Contador (texto do contrato da Loja Serpro)"
+    onde_procurei:
+      - "https://loja.serpro.gov.br/product/integracontador (JSON da vitrine e aba Forma de Contratação)"
+      - "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/como_contratar/"
+      - "busca na web em serpro.gov.br, loja.serpro.gov.br e gov.br por contrato de adesão e termo de uso do Integra Contador"
+    resultado: >
+      Não localizado. A contratação é online e o contrato é assinado com o e-CNPJ no fluxo da Loja; o texto não é
+      publicado antes do aceite. Só há páginas de termos de outros produtos do Serpro (Assinador, CSS), que não valem para o
+      Integra Contador e não foram baixadas. Fazer o fluxo de contratação para ler o contrato foi descartado: é cadastro,
+      aceite e potencial custo, atos do dono.
+    encaminhamento: "D32 em DEPENDENCIAS-DO-DONO: o dono lê e aceita o contrato na Loja; o texto assinado deve ser guardado fora do Git."
+  - requisito: EMENDA-02
+    procurado: "especificação oficial dos serviços do Catálogo sem página publicada (DCTFWeb 3.4 a 3.7, 3.9, 3.11 e 3.12; PARC-PAEX; PARC-SIPADE)"
+    onde_procurei:
+      - "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/catalogo_de_servicos/ (F-IC-CATALOGO)"
+      - "índice das 315 páginas (doc-integra-contador-indice-paginas.tsv): não há página para esses idServico"
+    resultado: "listados no catálogo sem data de implantação e sem página de especificação; as células ficam FONTE_OFICIAL_INDISPONIVEL"
+  - requisito: EMENDA-02
+    procurado: "campos de IBS e CBS na saída ou na entrada do PGDAS-D pela API do Integra Contador"
+    onde_procurei:
+      - "páginas pgdasd da documentação (serviços, dados de domínio, glossário, mensagens, changelog, exemplos de retorno)"
+    resultado: >
+      A especificação publicada (changelog de 2026-11-03) só acrescenta `folhasSalario` obrigatório para PA posterior a
+      10/2026. O domínio de tributos do PGDAS-D lista IRPJ, CSLL, COFINS, PIS, INSS/CPP, ICMS, IPI e ISS: nenhum código
+      de IBS ou CBS. O que a Receita informa (F-PGDASD-REFORMA-*) é que o PGDAS-D passa a determinar as alíquotas efetivas
+      de IBS e CBS dos documentos fiscais, sem dizer como a API as devolve.

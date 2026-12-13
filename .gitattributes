@@ -39,3 +39,6 @@ sources/oficiais/cte-distdfe-2026-12-13/* -text
 # Fontes oficiais da distribuição do ADN (manuais dos municípios, Anexo IV e a página de endereços das APIs): o sha256
 # em sources/manifest.yaml é dos bytes baixados. Mesma correção.
 sources/oficiais/adn-distribuicao-2026-12-13/* -text
+
+# Integra Contador: bytes como baixados
+sources/oficiais/integra-contador-2026-12-13/** -text
