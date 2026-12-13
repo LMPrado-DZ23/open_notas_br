@@ -453,6 +453,16 @@ _CELULAS_NFSE_NACIONAL = (
 #: leiaute oficial, validados na errata do XSD 2.04) e do transporte mTLS do tenant contra servidor local.
 _EVIDENCIA_ABRASF_FLUXO = "tests/test_nfse_emissao_municipal.py"
 _EVIDENCIA_ABRASF_MTLS = "tests/test_abrasf204_transporte_tenant.py"
+_EVIDENCIA_ABRASF_LOTE = "tests/test_nfse_lote_municipal.py"
+#: Prova de que o padrão 2.04 não traz a operação: lê o WSDL e o XSD oficiais versionados.
+_EVIDENCIA_ABRASF_ESCOPO = "tests/test_abrasf204_escopo_wsdl.py"
+_FONTE_ABRASF_WSDL = (
+    "WSDL oficial ABRASF 2.04 (sources/oficiais/abrasf-nfse-2.04/ABRASF-NFSe-2.04-wsdl.zip, nfse.wsdl): "
+    "o portType tem só GerarNfse, RecepcionarLoteRps, RecepcionarLoteRpsSincrono, CancelarNfse, "
+    "SubstituirNfse, ConsultarLoteRps, ConsultarNfsePorRps, ConsultarNfseServicoPrestado, "
+    "ConsultarNfseServicoTomado e ConsultarNfsePorFaixa; o manual 2.04 lista as mesmas funcionalidades "
+    "(7.2.1 a 7.2.10)"
+)
 _NOTA_SEM_ENDPOINT = (
     "cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma "
     "prefeitura exercitada"
@@ -509,23 +519,30 @@ _CELULAS_NFSE_MUNICIPAL = (
     _c(
         "NFS-e municipal (ABRASF)",
         "autorização assíncrona",
-        Implementacao.IN_PROGRESS,
-        Validacao.TESTED_LOCAL,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CONTRATO_MUNICIPAL,
-        evidencia="tests/test_abrasf204_driver.py",
+        evidencia=_EVIDENCIA_ABRASF_LOTE,
         nota=(
-            "RecepcionarLoteRps[Sincrono] no driver, fora do fluxo: o lote ABRASF é tudo-ou-nada e o "
-            "/v1/lotes é linha a linha com falha parcial (cada linha vai por GerarNfse)"
+            "POST /v1/nfse/lotes-rps: RecepcionarLoteRps com RPS e lote assinados e validados no XSD "
+            "antes de sair (um erro rejeita o lote inteiro, manual 5.2), protocolo persistido "
+            "(nfse_lotes_municipais) e desfecho ambíguo consultado por RPS antes de qualquer conclusão, "
+            "sem reenvio; RecepcionarLoteRpsSincrono segue só no driver. " + _NOTA_SEM_ENDPOINT
         ),
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "consulta de recibo",
-        Implementacao.IN_PROGRESS,
-        Validacao.TESTED_LOCAL,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CONTRATO_MUNICIPAL,
-        evidencia="tests/test_abrasf204_driver.py",
-        nota="ConsultarLoteRps no driver, fora do fluxo: depende do lote assíncrono, que não é ligado",
+        evidencia=_EVIDENCIA_ABRASF_LOTE,
+        nota=(
+            "POST /v1/nfse/lotes-rps/{id}/consultar: ConsultarLoteRps pelo protocolo, uma consulta por "
+            "chamada até a situação 3 ou 4 (1 e 2 mantêm o lote enviado); as NFS-e são conferidas contra "
+            "os RPS enviados. O 2.04 não tem ConsultarSituacaoLoteRps: a situação vem na própria "
+            "ConsultarLoteRpsResposta. " + _NOTA_SEM_ENDPOINT
+        ),
     ),
     _c(
         "NFS-e municipal (ABRASF)",
@@ -554,30 +571,34 @@ _CELULAS_NFSE_MUNICIPAL = (
     _c(
         "NFS-e municipal (ABRASF)",
         "carta de correção",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CONTRATO_MUNICIPAL,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_ABRASF_ESCOPO,
+        fonte=_FONTE_ABRASF_WSDL
+        + "; o padrão não tem carta de correção: a NFS-e gerada não é alterada, só cancelada ou substituída (manual 5.1; SubstituirNfse, 7.2.5)",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "inutilização",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CONTRATO_MUNICIPAL,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_ABRASF_ESCOPO,
+        fonte=_FONTE_ABRASF_WSDL
+        + "; o padrão não tem inutilização: a numeração do RPS é do contribuinte (manual 5.2) e não é reservada junto à administração",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "manifestação do destinatário",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CONTRATO_MUNICIPAL,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_ABRASF_ESCOPO,
+        fonte=_FONTE_ABRASF_WSDL
+        + "; o padrão não tem manifestação do destinatário: o tomador só aparece nas consultas de serviços tomados (manual 7.2.9)",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "distribuição DF-e",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CONTRATO_MUNICIPAL,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_ABRASF_ESCOPO,
+        fonte=_FONTE_ABRASF_WSDL
+        + "; o padrão não tem distribuição por NSU: só consultas por filtro (ConsultarNfseServicoPrestado, ServicoTomado e PorFaixa, manual 7.2.8 a 7.2.10), que são outra capacidade e não estão implementadas",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
@@ -585,15 +606,26 @@ _CELULAS_NFSE_MUNICIPAL = (
         Implementacao.NOT_STARTED,
         Validacao.NONE,
         Dependencia.CONTRATO_MUNICIPAL,
+        evidencia=_EVIDENCIA_ABRASF_ESCOPO,
+        nota=(
+            "o manual 2.04 (capítulo 4) prevê o RPS como contingência, a critério de cada administração "
+            "municipal, com conversão em NFS-e no prazo da legislação municipal: o prazo e a circulação "
+            "do RPS são do município e não estão em fonte versionada. A conversão (lote de RPS) existe em "
+            "POST /v1/nfse/lotes-rps; emitir RPS com o webservice fora do ar não está implementado"
+        ),
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "representação (PDF)",
         Implementacao.NOT_STARTED,
+        Validacao.NONE,
+        Dependencia.CONTRATO_MUNICIPAL,
         evidencia=_EVIDENCIA_ABRASF_FLUXO,
         nota=(
-            "DANFSe nacional recusado (422) para a nota ABRASF: com o XML 2.04 sairia em branco; não há "
-            "leiaute oficial de representação municipal no repositório"
+            'o manual 2.04 define só o XML (a nota fica "disponível para consulta e visualização", '
+            "6.1.1 e 6.1.7) e nenhum leiaute de impressão: cada prefeitura tem o seu, e nenhum está em fonte "
+            "versionada, então nenhum é inventado. DANFSe nacional recusado (422) para a nota ABRASF: com "
+            "o XML 2.04 sairia em branco"
         ),
     ),
     _c(
@@ -1653,6 +1685,13 @@ _ABRASF_204_NO_FLUXO = {
 }
 
 
+_NOTA_DRIVER_ESPECIFICO = (
+    "sem padrão documentado e sem município indicado pelo dono não há driver a escrever (D4 e D12 em "
+    "docs/DEPENDENCIAS-DO-DONO.md); Goiânia é aderente ao Emissor Nacional e não ganha driver ABRASF "
+    "sem confirmação (missão V7, E13)"
+)
+
+
 def _celulas_universais() -> tuple[Celula, ...]:
     celulas: list[Celula] = []
 
@@ -1672,6 +1711,10 @@ def _celulas_universais() -> tuple[Celula, ...]:
                     documento,
                     capacidade,
                     Implementacao.NOT_STARTED,
+                    Validacao.NONE,
+                    Dependencia.CONTRATO_MUNICIPAL,
+                    evidencia="docs/DEPENDENCIAS-DO-DONO.md",
+                    nota=_NOTA_DRIVER_ESPECIFICO,
                     escopo=Escopo(padrao=padrao, versao=versao, operacao=operacao),
                 )
                 if ligada is None
