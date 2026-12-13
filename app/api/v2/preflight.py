@@ -1,0 +1,415 @@
+"""`GET /v2/preflight` — o que falta para a empresa emitir o documento pretendido (V7 §10.3, ADR 0016).
+
+Só leitura: nada é reservado, aberto do cofre nem enviado. Cada item diz a situação e se **bloqueia**:
+
+- `ok` — conferido pelo motor (certificado, CSC, configuração, série, regra de rota);
+- `falta` — o motor sabe que falta (bloqueia), com a ação e a dependência da matriz;
+- `pendente_confirmacao_oficial` — a fonte oficial não confirmou a regra (bloqueia): RJ, SE, RR, AL, AP, PA e PB
+  na NF-e/NFC-e, e o município sem par seguro na planilha de adesão na NFS-e. Não aparecem como prontas;
+- `acao_externa` — ato fora do motor que ele não consegue ver (credenciamento na SEFAZ, adesão municipal): não
+  bloqueia, mas o roteiro e a fonte vão no detalhe;
+- `opcional` e `nao_se_aplica` — não bloqueiam.
+
+As regras vêm dos dados versionados (`data/ufs-credenciamento.json`, `data/municipios-nfse.json`) e das mesmas
+funções que a emissão usa (`_exigir_ambiente` do `/v2`, `decidir_rota` da NFS-e).
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import tenant_atual
+from app.api.v2 import documentos
+from app.assessment.service import competencia_de
+from app.cadastro import credenciamento, municipios
+from app.certificates import service as certificados
+from app.contrato_v2.modelos import ModeloV2
+from app.core.ambiente import tp_amb_do_contrato_v2
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.config import Settings, get_settings
+from app.core.ufs import siglas
+from app.danfse import localidades
+from app.db.models.contrato_v2 import CredencialNfce
+from app.db.models.credencial_municipal import CredencialMunicipalTenant
+from app.db.models.enums import AmbienteFiscal
+from app.db.models.municipio import MunicipioNFSe
+from app.db.models.responsavel_tecnico import CsrtTenant, ResponsavelTecnicoTenant
+from app.db.models.tenant import Tenant, TenantFiscalConfig
+from app.db.session import get_session
+from app.nfe import numeracao
+from app.nfse.roteamento import decidir_rota
+from notasbr.cadastros import cnpj_valido, normalizar_cnpj
+
+router = APIRouter(tags=["preflight"])
+
+Situacao = Literal[
+    "ok", "falta", "pendente_confirmacao_oficial", "acao_externa", "opcional", "nao_se_aplica"
+]
+BLOQUEIAM = frozenset({"falta", "pendente_confirmacao_oficial"})
+CODIGO_DO_MODELO = {"nfe": "55", "nfce": "65"}
+FONTE_MUNICIPIOS = "data/municipios-nfse.json (planilha gov.br de municípios aderentes, 24/11/2026)"
+
+
+class ItemOut(BaseModel):
+    item: str
+    situacao: Situacao
+    bloqueia: bool
+    detalhe: str
+    dependencia: str | None = Field(
+        default=None, description="dependência da matriz de capacidades"
+    )
+    fonte: str | None = None
+
+
+class PreflightOut(BaseModel):
+    modelo: str
+    ambiente: str
+    cnpj: str
+    uf: str
+    municipio: str | None = None
+    pronto: bool = Field(description="nenhum item bloqueia")
+    itens: list[ItemOut]
+
+
+def _item(
+    item: str,
+    situacao: Situacao,
+    detalhe: str,
+    *,
+    dependencia: str | None = None,
+    fonte: str | None = None,
+) -> ItemOut:
+    return ItemOut(
+        item=item,
+        situacao=situacao,
+        bloqueia=situacao in BLOQUEIAM,
+        detalhe=detalhe,
+        dependencia=dependencia,
+        fonte=fonte,
+    )
+
+
+def _invalido(detalhe: str) -> ErroDeCliente:
+    return ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=detalhe)
+
+
+# ------------------------------------------------------------------------------------------- itens
+
+
+def _ambiente(modelo: str, ambiente: str, tenant: Tenant, settings: Settings) -> ItemOut:
+    if modelo == "nfse":
+        if ambiente == "simulacao":
+            return _item(
+                "ambiente", "falta", "simulação é do contrato v2 (NF-e e NFC-e), não da NFS-e"
+            )
+        if ambiente == "producao":
+            return _item(
+                "ambiente",
+                "acao_externa",
+                "produção da NFS-e nunca foi exercitada por este motor: exige AUT-x vigente do dono (V7 §14)",
+                dependencia="AUTORIZACAO_DO_DONO",
+            )
+        return _item("ambiente", "ok", "homologação (Produção Restrita do Emissor Nacional)")
+    try:
+        documentos._exigir_ambiente(ambiente, settings, tenant, ModeloV2(modelo))
+    except ErroDeCliente as exc:
+        return _item("ambiente", "falta", str(exc), dependencia="AUTORIZACAO_DO_DONO")
+    return _item("ambiente", "ok", f"{ambiente} disponível para {modelo} neste tenant")
+
+
+async def _certificado(db: AsyncSession, tenant: Tenant, cnpj: str) -> ItemOut:
+    registro = await certificados.ativo(db, tenant.id)
+    if registro is None:
+        return _item(
+            "certificado",
+            "falta",
+            "nenhum certificado A1 ativo: envie o .pfx em POST /v1/me/certificados",
+            dependencia="CERTIFICADO_A1",
+        )
+    if registro.valido_ate is not None and registro.valido_ate <= datetime.now(UTC):
+        return _item(
+            "certificado",
+            "falta",
+            f"certificado ativo venceu em {registro.valido_ate.date().isoformat()}",
+            dependencia="CERTIFICADO_A1",
+        )
+    if (registro.cnpj or "")[:8] != cnpj[:8]:
+        return _item(
+            "certificado",
+            "falta",
+            f"CNPJ-base do certificado ({(registro.cnpj or 'ausente')[:8]}) ≠ CNPJ-base do emitente "
+            f"({cnpj[:8]}): regra 213 do MOC 7.0",
+            dependencia="CERTIFICADO_A1",
+        )
+    return _item("certificado", "ok", f"A1 ativo do CNPJ-base {cnpj[:8]}")
+
+
+def _credenciamento_uf(modelo: str, uf: str) -> ItemOut:
+    codigo = CODIGO_DO_MODELO[modelo]
+    tipo, nota = credenciamento.credenciamento_nfe(uf)
+    fonte = credenciamento.fonte_credenciamento_nfe()
+    if tipo == "pendente_confirmacao_oficial":
+        return _item(
+            "credenciamento",
+            "pendente_confirmacao_oficial",
+            f"a regra de credenciamento em {uf} não foi confirmada em fonte oficial: confira no portal da "
+            f"SEFAZ da UF antes de emitir",
+            dependencia="CREDENCIAMENTO",
+            fonte=fonte,
+        )
+    pendencia = credenciamento.acao_da_software_house(uf, codigo)
+    if pendencia is not None:
+        return _item(
+            "credenciamento",
+            "falta",
+            f"{uf} exige ação da software house para o modelo {codigo}: {pendencia}",
+            dependencia="CREDENCIAMENTO",
+            fonte="docs/DEPENDENCIAS-DO-DONO.md",
+        )
+    return _item(
+        "credenciamento",
+        "acao_externa",
+        f"credenciamento {tipo} do emitente na SEFAZ de {uf} (o motor não enxerga o cadastro da SEFAZ); "
+        f"roteiro em GET /v1/cadastro/credenciamento/{uf}" + (f". {nota}" if nota else ""),
+        dependencia="CREDENCIAMENTO",
+        fonte=fonte,
+    )
+
+
+def _adesao_municipal(municipio: str) -> ItemOut:
+    adesao = municipios.por_ibge(municipio)
+    if adesao is None:
+        return _item(
+            "credenciamento",
+            "pendente_confirmacao_oficial",
+            f"o município {municipio} não tem par seguro na planilha de adesão: confirme a adesão no portal "
+            "da NFS-e",
+            fonte=FONTE_MUNICIPIOS,
+        )
+    if adesao.atende_padrao_nacional:
+        return _item(
+            "credenciamento",
+            "ok",
+            f"{adesao.nome}/{adesao.uf} aderente ao Emissor Nacional",
+            fonte=FONTE_MUNICIPIOS,
+        )
+    return _item(
+        "credenciamento",
+        "acao_externa",
+        f"{adesao.nome}/{adesao.uf} sem Emissor Nacional ({adesao.status_convenio}): a emissão segue a "
+        "integração municipal (item cadastro_municipal)",
+        fonte=FONTE_MUNICIPIOS,
+    )
+
+
+async def _csc(db: AsyncSession, tenant: Tenant, modelo: str, uf: str, ambiente: str) -> ItemOut:
+    if modelo != "nfce":
+        return _item("csc", "nao_se_aplica", "CSC é só da NFC-e")
+    if ambiente == "simulacao":
+        return _item("csc", "nao_se_aplica", "a SEFAZ simulada não confere o CSC")
+    existe = await db.scalar(
+        select(CredencialNfce.id).where(
+            CredencialNfce.tenant_id == tenant.id,
+            CredencialNfce.uf == uf,
+            CredencialNfce.ambiente == tp_amb_do_contrato_v2(ambiente),
+        )
+    )
+    if existe is None:
+        return _item(
+            "csc",
+            "falta",
+            f"sem CSC de {uf} em {ambiente}: gere no portal da UF e grave em PUT /v2/nfce/credenciais/csc",
+            dependencia="CSC",
+        )
+    return _item("csc", "ok", f"CSC de {uf} em {ambiente} no cofre")
+
+
+async def _responsavel_tecnico(db: AsyncSession, tenant: Tenant, modelo: str, uf: str) -> ItemOut:
+    """Só NF-e/NFC-e: o infRespTec é do leiaute delas (NT 2018.005)."""
+    fonte = "sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2018.005-v.1.52.pdf"
+    dados = await db.scalar(
+        select(ResponsavelTecnicoTenant.id).where(ResponsavelTecnicoTenant.tenant_id == tenant.id)
+    )
+    if dados is None:
+        if credenciamento.responsavel_tecnico_exigido(uf):
+            return _item(
+                "responsavel_tecnico",
+                "falta",
+                f"{uf} valida o grupo infRespTec (ZD01-10): grave em PUT /v1/me/responsavel-tecnico",
+                dependencia="OUTRA_DEPENDENCIA",
+                fonte=fonte,
+            )
+        return _item(
+            "responsavel_tecnico",
+            "opcional",
+            f"{uf} ainda não valida o infRespTec; sem os dados (D23) o grupo não sai",
+            fonte=fonte,
+        )
+    exigencia = credenciamento.csrt_exigido(uf, CODIGO_DO_MODELO[modelo])
+    tem_csrt = await db.scalar(
+        select(CsrtTenant.id).where(CsrtTenant.tenant_id == tenant.id, CsrtTenant.uf == uf).limit(1)
+    )
+    if exigencia is not None and tem_csrt is None:
+        return _item(
+            "responsavel_tecnico",
+            "falta",
+            f"{uf} exige o CSRT no modelo {CODIGO_DO_MODELO[modelo]}: grave em "
+            "PUT /v1/me/responsavel-tecnico/csrt",
+            dependencia="CSRT",
+            fonte=exigencia,
+        )
+    return _item(
+        "responsavel_tecnico",
+        "ok",
+        "infRespTec configurado" + (" com CSRT da UF" if tem_csrt is not None else ""),
+        fonte=fonte,
+    )
+
+
+async def _config_fiscal(
+    db: AsyncSession, tenant: Tenant, ambiente: str, municipio: str
+) -> TenantFiscalConfig | None:
+    return await db.scalar(
+        select(TenantFiscalConfig).where(
+            TenantFiscalConfig.tenant_id == tenant.id,
+            TenantFiscalConfig.ambiente == AmbienteFiscal(ambiente),
+            TenantFiscalConfig.municipio_ibge == municipio,
+        )
+    )
+
+
+async def _cadastro_municipal(
+    db: AsyncSession, tenant: Tenant, config: TenantFiscalConfig | None, municipio: str
+) -> ItemOut:
+    if config is None:
+        return _item(
+            "cadastro_municipal",
+            "falta",
+            f"sem configuração fiscal do município {municipio} neste ambiente: PUT /v1/me/config-fiscal",
+        )
+    decisao = decidir_rota(
+        aderente_emissor_nacional=config.aderente_emissor_nacional,
+        aderente_confirmado=config.aderente_confirmado_em is not None,
+        simples_nacional=config.simples_nacional,
+        optante_mei=config.optante_mei,
+        competencia=competencia_de(),
+        ambiente=config.ambiente.value,
+    )
+    if decisao.rota == "municipal":
+        registro = await db.get(MunicipioNFSe, municipio)
+        if registro is None or not registro.homologado:
+            return _item(
+                "cadastro_municipal",
+                "falta",
+                f"rota municipal sem registro homologado do município {municipio}: {decisao.pendencia}",
+                dependencia="CONTRATO_MUNICIPAL",
+            )
+        credencial = await db.scalar(
+            select(CredencialMunicipalTenant.id).where(
+                CredencialMunicipalTenant.tenant_id == tenant.id,
+                CredencialMunicipalTenant.codigo_ibge == municipio,
+                CredencialMunicipalTenant.ativa.is_(True),
+            )
+        )
+        if registro.exige_credencial_municipal and credencial is None:
+            return _item(
+                "cadastro_municipal",
+                "falta",
+                f"o município {municipio} exige credencial municipal: POST /v1/credenciais-municipais",
+                dependencia="CREDENCIAL_MUNICIPAL",
+            )
+        return _item("cadastro_municipal", "ok", f"rota municipal ABRASF 2.04 de {registro.nome}")
+    if not decisao.permitido:
+        return _item("cadastro_municipal", "falta", f"{decisao.motivo}: {decisao.pendencia}")
+    return _item("cadastro_municipal", "ok", decisao.motivo)
+
+
+async def _serie(
+    db: AsyncSession,
+    tenant: Tenant,
+    modelo: str,
+    serie: int,
+    config: TenantFiscalConfig | None,
+) -> ItemOut:
+    if modelo != "nfse":
+        proximo = await numeracao.proximo(
+            db, tenant.id, serie=serie, modelo=int(CODIGO_DO_MODELO[modelo])
+        )
+        return _item("serie", "ok", f"série {serie}: próximo número {proximo} (nada foi reservado)")
+    if config is None:
+        return _item("serie", "falta", "a série da DPS vem da configuração fiscal do município")
+    return _item(
+        "serie",
+        "ok",
+        f"série da DPS {config.serie_dps}: próximo número {config.proximo_numero_dps}",
+    )
+
+
+# ------------------------------------------------------------------------------------------- rota
+
+
+@router.get(
+    "/preflight",
+    response_model=PreflightOut,
+    summary="O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente",
+    responses={422: {"description": "CNPJ, UF ou município inválido para o modelo"}},
+)
+async def preflight(
+    modelo: Literal["nfe", "nfce", "nfse"],
+    ambiente: Literal["simulacao", "homologacao", "producao"],
+    cnpj: str = Query(min_length=14, max_length=18),
+    uf: str | None = Query(default=None, pattern=r"^[A-Za-z]{2}$"),
+    municipio: str | None = Query(default=None, pattern=r"^[0-9]{7}$"),
+    serie: int = Query(default=1, ge=1, le=999),
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> PreflightOut:
+    if not cnpj_valido(cnpj):
+        raise _invalido("cnpj inválido (dígito verificador)")
+    cnpj = normalizar_cnpj(cnpj)
+    config: TenantFiscalConfig | None = None
+    if modelo == "nfse":
+        localidade = localidades.municipio(municipio) if municipio else None
+        if municipio is None or localidade is None:
+            raise _invalido("NFS-e: informe `municipio` com o código IBGE de 7 dígitos")
+        sigla = localidade[1]
+        if ambiente != "simulacao":
+            config = await _config_fiscal(db, tenant, ambiente, municipio)
+        itens = [
+            _ambiente(modelo, ambiente, tenant, settings),
+            await _certificado(db, tenant, cnpj),
+            _adesao_municipal(municipio),
+            await _cadastro_municipal(db, tenant, config, municipio),
+            await _serie(db, tenant, modelo, serie, config),
+        ]
+    else:
+        if uf is None or uf.upper() not in siglas():
+            raise _invalido(f"{modelo}: informe `uf` com a sigla da UF do emitente")
+        sigla = uf.upper()
+        itens = [
+            _ambiente(modelo, ambiente, tenant, settings),
+            await _certificado(db, tenant, cnpj),
+            _credenciamento_uf(modelo, sigla),
+            await _csc(db, tenant, modelo, sigla, ambiente),
+            await _responsavel_tecnico(db, tenant, modelo, sigla),
+            await _serie(db, tenant, modelo, serie, config),
+        ]
+    return PreflightOut(
+        modelo=modelo,
+        ambiente=ambiente,
+        cnpj=cnpj,
+        uf=sigla,
+        municipio=municipio,
+        pronto=not any(item.bloqueia for item in itens),
+        itens=itens,
+    )
+
+
+__all__ = ["BLOQUEIAM", "router"]

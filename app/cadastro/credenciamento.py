@@ -127,6 +127,50 @@ def roteiro(uf: str, documento: str = "55") -> RoteiroUf:
     )
 
 
+#: Tipos de credenciamento da NF-e na ordem do arquivo; o último é o das UFs que a fonte não confirmou.
+TIPOS_CREDENCIAMENTO: Final = (
+    "automatico",
+    "autoatendimento",
+    "requerimento",
+    "pendente_confirmacao_oficial",
+)
+
+
+def credenciamento_nfe(uf: str) -> tuple[str, str | None]:
+    """`(tipo, nota)` do credenciamento da NF-e na UF, pela seção `credenciamento_nfe` do arquivo.
+
+    Toda UF das 27 está em exatamente um tipo (conferido no teste). Sigla fora delas é `UfSemRoteiro`.
+    """
+    dados = _dados()["credenciamento_nfe"]
+    sigla = uf.upper()
+    tipo = next((t for t in TIPOS_CREDENCIAMENTO if sigla in dados[t]), None)
+    if tipo is None:
+        raise UfSemRoteiro(f"UF desconhecida: {uf!r}")
+    return tipo, dados["notas"].get(sigla)
+
+
+def fonte_credenciamento_nfe() -> str:
+    return str(_dados()["credenciamento_nfe"]["fonte"])
+
+
+def responsavel_tecnico_exigido(uf: str) -> bool:
+    """O grupo `infRespTec` é validado na UF (regras ZD01-10/ZD02-10, NT 2018.005 §1.5)?"""
+    return uf.upper() in _dados()["responsavel_tecnico"]["grupo_exigido_em"]["ufs"]
+
+
+def csrt_exigido(uf: str, modelo: str) -> str | None:
+    """Fonte da exigência de CSRT na UF para o modelo (`55`/`65`); `None` quando a UF não exige."""
+    regra = _dados()["responsavel_tecnico"]["csrt_exigido_em"].get(uf.upper())
+    if regra is None or modelo not in regra["modelos"]:
+        return None
+    return str(regra["fonte"])
+
+
+def acao_da_software_house(uf: str, modelo: str) -> str | None:
+    """Pendência do dono como software house para o modelo na UF (D25, D26); `None` sem pendência."""
+    return _dados()["acoes_da_software_house"].get(uf.upper(), {}).get(modelo)
+
+
 def documentos_da_uf(uf: str) -> tuple[str, ...]:
     """Documentos com roteiro próprio nesta UF (vazio quando a UF nem aparece no arquivo)."""
     alvo = _dados()["ufs"].get(uf.upper())
@@ -137,10 +181,16 @@ def documentos_da_uf(uf: str) -> tuple[str, ...]:
 
 __all__ = [
     "DOCUMENTOS",
+    "TIPOS_CREDENCIAMENTO",
     "Passo",
     "RoteiroUf",
     "UfSemRoteiro",
+    "acao_da_software_house",
+    "credenciamento_nfe",
+    "csrt_exigido",
     "documentos_da_uf",
+    "fonte_credenciamento_nfe",
+    "responsavel_tecnico_exigido",
     "roteiro",
     "ufs_com_roteiro",
     "ufs_conferidas",
