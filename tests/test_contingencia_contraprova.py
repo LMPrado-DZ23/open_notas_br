@@ -12,6 +12,8 @@
 | 10 | a fatura da NFC-e off-line fecha `AUTORIZADA`/`REJEITADA` como na emissão normal |
 | 11 | `/v1/nfce/gerar` off-line devolve a contingência e grava trilha |
 | 13 | `proc` de desenho com `versao`; XML assinado ausente é erro do catálogo |
+| C1 | CT-e (57) e CT-e OS (67) não têm contingência neste lote: o banco recusa a linha |
+| C4 | EPEC só conta registrado com protocolo e data/hora juntos (MOC 7.0 Anexo II §3.9.3) |
 """
 
 from __future__ import annotations
@@ -29,8 +31,10 @@ from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
 from lxml import etree
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from tests.contrato_v2_comum import situacao
+from tests.golden_pdf import colapsar, texto_normalizado
 from tests.nfe_comum import NS, retorno_evento, retorno_nfe
 from tests.test_contingencia_mdfe import CHAVE as CHAVE_MDFE
 from tests.test_contingencia_mdfe import payload as payload_mdfe
@@ -441,3 +445,124 @@ def test_modelo_sem_perfil_de_transmissao_e_erro_de_dominio() -> None:
     with pytest.raises(ErroDeCliente) as erro:
         perfil_de("57")
     assert erro.value.codigo.value == "CONTINGENCIA_NAO_SUPORTADA"
+
+
+# ---------------------------------------------------------------- C1: só 55, 58 e 65 têm linha
+
+
+@pytest.mark.parametrize("modelo", ["57", "67"])
+async def test_banco_recusa_linha_de_cte_e_cteos(
+    cliente, tenant_pronto, endpoints_nfce, sessao_db, modelo: str
+) -> None:
+    await _emitir_offline(cliente, tenant_pronto, f"c1-banco-{modelo}")
+    linha = await sessao_db.scalar(select(DocumentoContingencia))
+    linha.modelo = modelo
+    with pytest.raises(IntegrityError, match="ck_documentos_contingencia_modelo"):
+        await sessao_db.commit()
+    await sessao_db.rollback()
+
+
+# ---------------------------------------------------------------- C4: EPEC com protocolo e data juntos
+
+
+def _sem_data(texto: bytes) -> bytes:
+    return texto.replace(b"<dhRegEvento>2026-12-02T12:00:00-03:00</dhRegEvento>", b"")
+
+
+def _data_sem_fuso(texto: bytes) -> bytes:
+    return texto.replace(b"2026-12-02T12:00:00-03:00", b"2026-12-02T12:00:00")
+
+
+def _epec_com(ajuste, **kwargs):
+    async def responde(*, url, corpo, timeout_s):
+        texto = retorno_evento(chave=_chave_do_epec(corpo), tipo="110140", **kwargs)
+        return ajuste(texto)
+
+    return responde
+
+
+async def _danfe(cliente, tenant_pronto, chave: str):
+    return await cliente.get(
+        f"/v1/contingencia/{chave}/representacao", headers=tenant_pronto["cabecalho"]
+    )
+
+
+@pytest.mark.parametrize("ajuste", [_sem_data, _data_sem_fuso], ids=["sem-data", "data-sem-fuso"])
+async def test_epec_sem_data_do_registro_nao_conta_como_registrado(
+    cliente, tenant_pronto, endpoints, roteador: Roteador, sessao_db, ajuste
+) -> None:
+    roteador.respostas[URL_AN] = _epec_com(ajuste, cstat="136", motivo="Evento registrado")
+    resposta = await cliente.post(
+        "/v1/nfe/emitir", json=_pedido("4"), headers=_cab(tenant_pronto, f"c4-{ajuste.__name__}")
+    )
+    cont = resposta.json()["contingencia"]
+    chave = resposta.json()["chave"]
+    assert cont["status"] == "pendente" and cont["epec_cstat"] == "136"
+    assert cont["epec_protocolo"] is None and cont["epec_registrado_em"] is None
+    assert resposta.json()["motivo"].startswith("EPEC não registrado")
+
+    bloqueado = await _danfe(cliente, tenant_pronto, chave)
+    assert bloqueado.status_code == 409
+    assert bloqueado.json()["codigo"] == "REPRESENTACAO_BLOQUEADA"
+
+    # Repetido o envio, com protocolo e data, o DANFE sai com os dois no campo 2.
+    roteador.respostas[URL_AN] = _epec_com(lambda texto: texto, cstat="573", motivo="Duplicidade")
+    reenvio = await cliente.post(
+        f"/v1/contingencia/{chave}/epec", headers=tenant_pronto["cabecalho"]
+    )
+    assert reenvio.status_code == 200, reenvio.text
+    danfe = await _danfe(cliente, tenant_pronto, chave)
+    assert danfe.status_code == 200
+    assert "135260000000099 02/12/2026 12:00:00" in colapsar(texto_normalizado(danfe.content))
+
+
+@pytest.mark.parametrize(
+    ("ajuste", "kwargs"),
+    [
+        (_sem_data, {"protocolo": "135260000000077"}),
+        (lambda texto: texto.replace(b"<nProt>135260000000099</nProt>", b""), {}),
+        (_sem_data, {}),
+    ],
+    ids=["protocolo-novo-sem-data", "data-sem-protocolo", "retorno-vazio"],
+)
+async def test_573_incompleto_nao_apaga_nem_mistura_o_que_ja_esta_gravado(
+    cliente, tenant_pronto, endpoints, roteador: Roteador, ajuste, kwargs
+) -> None:
+    roteador.respostas[URL_AN] = _epec_com(lambda texto: texto, cstat="136", motivo="Registrado")
+    resposta = await cliente.post(
+        "/v1/nfe/emitir", json=_pedido("4"), headers=_cab(tenant_pronto, "c4-573")
+    )
+    chave = resposta.json()["chave"]
+    gravado = resposta.json()["contingencia"]
+    assert gravado["epec_protocolo"] == "135260000000099"
+
+    roteador.respostas[URL_AN] = _epec_com(
+        lambda texto: ajuste(texto).replace(
+            b"2026-12-02T12:00:00-03:00", b"2026-12-03T09:00:00-03:00"
+        ),
+        cstat="573",
+        motivo="Duplicidade de evento",
+        **kwargs,
+    )
+    repetido = await cliente.post(
+        f"/v1/contingencia/{chave}/epec", headers=tenant_pronto["cabecalho"]
+    )
+    assert repetido.status_code == 200, repetido.text
+    assert repetido.json()["epec_protocolo"] == gravado["epec_protocolo"]
+    assert datetime.fromisoformat(repetido.json()["epec_registrado_em"]) == datetime.fromisoformat(
+        gravado["epec_registrado_em"]
+    )
+    danfe = await _danfe(cliente, tenant_pronto, chave)
+    assert "135260000000099 02/12/2026 12:00:00" in colapsar(texto_normalizado(danfe.content))
+
+
+def test_danfe_de_epec_exige_protocolo_e_data_na_informacao() -> None:
+    from app.danfe.comum import InfoContingencia, dados_de_contingencia, epec_registrado
+
+    for info, esperado in (
+        (InfoContingencia(epec_protocolo="1", epec_data="02/12/2026 12:00:00"), True),
+        (InfoContingencia(epec_protocolo="1"), False),
+        (InfoContingencia(epec_data="02/12/2026 12:00:00"), False),
+    ):
+        with dados_de_contingencia(info):
+            assert epec_registrado("nfe", "4", "") is esperado

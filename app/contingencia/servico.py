@@ -232,6 +232,13 @@ def anotar_sem_confirmacao(linha: DocumentoContingencia, *, motivo: str) -> None
     linha.ultimo_motivo = motivo[:500] or None
 
 
+def epec_registro(linha: DocumentoContingencia) -> tuple[str, datetime] | None:
+    """`(protocolo, data/hora do registro)` do EPEC; `None` sem os dois (o EPEC só conta registrado com ambos)."""
+    if linha.epec_protocolo and linha.epec_registrado_em is not None:
+        return linha.epec_protocolo, linha.epec_registrado_em
+    return None
+
+
 def anotar_epec(
     linha: DocumentoContingencia,
     *,
@@ -243,17 +250,24 @@ def anotar_epec(
 ) -> None:
     """Resultado do registro do EPEC. Recusado: o documento não pode circular com DANFE de EPEC.
 
-    `573` (duplicidade) também é aceite: o EPEC já estava registrado, e o retorno pode vir sem `nProt`. O protocolo
-    já guardado não é apagado por uma resposta que não o repete.
+    `573` (duplicidade) também é aceite: o EPEC já estava registrado, e o retorno pode vir sem `nProt`. O que já
+    está guardado não é apagado por uma resposta que não o repete.
+
+    O DANFE de EPEC leva "número e data e hora do protocolo" (MOC 7.0 Anexo II §3.9.3): protocolo e data/hora do
+    registro só são gravados juntos. Retorno com um sem o outro não grava nenhum e não inventa a hora.
     """
     linha.epec_cstat = (cstat or "")[:4] or None
     linha.epec_motivo = (motivo or "")[:500] or None
     if not aceito:
         linha.status = STATUS_EPEC_RECUSADO
         return
-    if protocolo:
+    if protocolo and registrado_em is not None:
         linha.epec_protocolo = protocolo[:20]
-        linha.epec_registrado_em = registrado_em or datetime.now(UTC)
+        linha.epec_registrado_em = registrado_em
+    elif epec_registro(linha) is None:
+        linha.epec_motivo = (
+            f"EPEC não registrado: retorno sem protocolo ou sem data/hora do registro ({linha.epec_motivo or 'sem motivo'})"
+        )[:500]
     linha.status = STATUS_PENDENTE
 
 
@@ -264,6 +278,7 @@ __all__ = [
     "anotar_epec",
     "anotar_sem_confirmacao",
     "anotar_tentativa",
+    "epec_registro",
     "listar",
     "obter",
     "para_saida",

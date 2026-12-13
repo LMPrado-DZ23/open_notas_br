@@ -134,12 +134,13 @@ def contingencia_atual() -> InfoContingencia:
 
 
 def epec_registrado(documento: str, tipo_emissao: str, protocolo: str) -> bool:
-    """NF-e com EPEC registrado e ainda sem a autorização de uso da própria NF-e."""
+    """NF-e com EPEC registrado (protocolo e data/hora, Anexo II §3.9.3) e ainda sem a autorização de uso da NF-e."""
     return (
         documento == "nfe"
         and tipo_emissao == TIPO_EMISSAO_EPEC
         and not protocolo
         and bool(contingencia_atual().epec_protocolo)
+        and bool(contingencia_atual().epec_data)
     )
 
 

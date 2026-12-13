@@ -233,7 +233,7 @@ async def emitir_nfe(
         if linha is not None and linha.tp_emis == TPEMIS_EPEC:
             # EPEC: o documento existe de propósito sem autorização; a regularização é outra rota. Sem protocolo do
             # EPEC, a resposta diz que ele está pendente e como reenviar — nunca parece EPEC registrado.
-            sem_epec = linha.epec_protocolo is None
+            sem_epec = contingencia.epec_registro(linha) is None
             return NfeEmitidaOut(
                 chave=existente.chave or "",
                 numero=int(existente.numero or 0),

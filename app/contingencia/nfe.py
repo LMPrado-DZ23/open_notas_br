@@ -51,11 +51,12 @@ class EmitidoEmContingencia:
 
 
 def _instante(valor: str | None) -> datetime | None:
-    """`dhRegEvento` (AAAA-MM-DDThh:mm:ssTZD) como instante; fora do formato, `None` (usa-se a hora local)."""
+    """`dhRegEvento` (AAAA-MM-DDThh:mm:ssTZD) como instante; sem fuso ou fora do formato, `None`."""
     try:
-        return datetime.fromisoformat(valor or "")
+        instante = datetime.fromisoformat(valor or "")
     except ValueError:
         return None
+    return instante if instante.tzinfo is not None else None
 
 
 def _texto(raiz: etree._Element, caminho: str) -> str | None:
