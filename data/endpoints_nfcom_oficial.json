@@ -1,0 +1,322 @@
+[
+  {
+    "uf": "MG",
+    "modelo": "62",
+    "ambiente": "1",
+    "servico": "NFComConsulta",
+    "url": "https://nfcom.fazenda.mg.gov.br/nfcom/services/NFComConsulta",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MG"
+  },
+  {
+    "uf": "MG",
+    "modelo": "62",
+    "ambiente": "1",
+    "servico": "NFComRecepcao",
+    "url": "https://nfcom.fazenda.mg.gov.br/nfcom/services/NFComRecepcao",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MG"
+  },
+  {
+    "uf": "MG",
+    "modelo": "62",
+    "ambiente": "1",
+    "servico": "NFComRecepcaoEvento",
+    "url": "https://nfcom.fazenda.mg.gov.br/nfcom/services/NFComRecepcaoEvento",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MG"
+  },
+  {
+    "uf": "MG",
+    "modelo": "62",
+    "ambiente": "1",
+    "servico": "NFComStatusServico",
+    "url": "https://nfcom.fazenda.mg.gov.br/nfcom/services/NFComStatusServico",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MG"
+  },
+  {
+    "uf": "MG",
+    "modelo": "62",
+    "ambiente": "2",
+    "servico": "NFComConsulta",
+    "url": "https://hnfcom.fazenda.mg.gov.br/nfcom/services/NFComConsulta",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MG"
+  },
+  {
+    "uf": "MG",
+    "modelo": "62",
+    "ambiente": "2",
+    "servico": "NFComRecepcao",
+    "url": "https://hnfcom.fazenda.mg.gov.br/nfcom/services/NFComRecepcao",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MG"
+  },
+  {
+    "uf": "MG",
+    "modelo": "62",
+    "ambiente": "2",
+    "servico": "NFComRecepcaoEvento",
+    "url": "https://hnfcom.fazenda.mg.gov.br/nfcom/services/NFComRecepcaoEvento",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MG"
+  },
+  {
+    "uf": "MG",
+    "modelo": "62",
+    "ambiente": "2",
+    "servico": "NFComStatusServico",
+    "url": "https://hnfcom.fazenda.mg.gov.br/nfcom/services/NFComStatusServico",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MG"
+  },
+  {
+    "uf": "MS",
+    "modelo": "62",
+    "ambiente": "1",
+    "servico": "NFComConsulta",
+    "url": "https://nfcom.sefaz.ms.gov.br/ws/NFComConsulta",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "62",
+    "ambiente": "1",
+    "servico": "NFComRecepcao",
+    "url": "https://nfcom.sefaz.ms.gov.br/ws/NFComRecepcao",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "62",
+    "ambiente": "1",
+    "servico": "NFComRecepcaoEvento",
+    "url": "https://nfcom.sefaz.ms.gov.br/ws/NFComRecepcaoEvento",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "62",
+    "ambiente": "1",
+    "servico": "NFComStatusServico",
+    "url": "https://nfcom.sefaz.ms.gov.br/ws/NFComStatusServico",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "62",
+    "ambiente": "2",
+    "servico": "NFComConsulta",
+    "url": "https://hom.nfcom.sefaz.ms.gov.br/ws/NFComConsulta",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "62",
+    "ambiente": "2",
+    "servico": "NFComRecepcao",
+    "url": "https://hom.nfcom.sefaz.ms.gov.br/ws/NFComRecepcao",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "62",
+    "ambiente": "2",
+    "servico": "NFComRecepcaoEvento",
+    "url": "https://hom.nfcom.sefaz.ms.gov.br/ws/NFComRecepcaoEvento",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "62",
+    "ambiente": "2",
+    "servico": "NFComStatusServico",
+    "url": "https://hom.nfcom.sefaz.ms.gov.br/ws/NFComStatusServico",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MS"
+  },
+  {
+    "uf": "MT",
+    "modelo": "62",
+    "ambiente": "1",
+    "servico": "NFComConsulta",
+    "url": "https://www.sefaz.mt.gov.br/nfcom/services/NFComConsulta",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MT"
+  },
+  {
+    "uf": "MT",
+    "modelo": "62",
+    "ambiente": "1",
+    "servico": "NFComRecepcao",
+    "url": "https://www.sefaz.mt.gov.br/nfcom/services/NFComRecepcao",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MT"
+  },
+  {
+    "uf": "MT",
+    "modelo": "62",
+    "ambiente": "1",
+    "servico": "NFComRecepcaoEvento",
+    "url": "https://www.sefaz.mt.gov.br/nfcom/services/NFComRecepcaoEvento",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MT"
+  },
+  {
+    "uf": "MT",
+    "modelo": "62",
+    "ambiente": "1",
+    "servico": "NFComStatusServico",
+    "url": "https://www.sefaz.mt.gov.br/nfcom/services/NFComStatusServico",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MT"
+  },
+  {
+    "uf": "MT",
+    "modelo": "62",
+    "ambiente": "2",
+    "servico": "NFComConsulta",
+    "url": "https://homologacao.sefaz.mt.gov.br/nfcom/services/NFComConsulta",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MT"
+  },
+  {
+    "uf": "MT",
+    "modelo": "62",
+    "ambiente": "2",
+    "servico": "NFComRecepcao",
+    "url": "https://homologacao.sefaz.mt.gov.br/nfcom/services/NFComRecepcao",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MT"
+  },
+  {
+    "uf": "MT",
+    "modelo": "62",
+    "ambiente": "2",
+    "servico": "NFComRecepcaoEvento",
+    "url": "https://homologacao.sefaz.mt.gov.br/nfcom/services/NFComRecepcaoEvento",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MT"
+  },
+  {
+    "uf": "MT",
+    "modelo": "62",
+    "ambiente": "2",
+    "servico": "NFComStatusServico",
+    "url": "https://homologacao.sefaz.mt.gov.br/nfcom/services/NFComStatusServico",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "MT"
+  },
+  {
+    "uf": "RS",
+    "modelo": "62",
+    "ambiente": "1",
+    "servico": "NFComConsulta",
+    "url": "https://nfcom.svrs.rs.gov.br/WS/NFComConsulta/NFComConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "62",
+    "ambiente": "1",
+    "servico": "NFComRecepcao",
+    "url": "https://nfcom.svrs.rs.gov.br/WS/NFComRecepcao/NFComRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "62",
+    "ambiente": "1",
+    "servico": "NFComRecepcaoEvento",
+    "url": "https://nfcom.svrs.rs.gov.br/WS/NFComRecepcaoEvento/NFComRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "62",
+    "ambiente": "1",
+    "servico": "NFComStatusServico",
+    "url": "https://nfcom.svrs.rs.gov.br/WS/NFComStatusServico/NFComStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "62",
+    "ambiente": "2",
+    "servico": "NFComConsulta",
+    "url": "https://nfcom-homologacao.svrs.rs.gov.br/WS/NFComConsulta/NFComConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "62",
+    "ambiente": "2",
+    "servico": "NFComRecepcao",
+    "url": "https://nfcom-homologacao.svrs.rs.gov.br/WS/NFComRecepcao/NFComRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "62",
+    "ambiente": "2",
+    "servico": "NFComRecepcaoEvento",
+    "url": "https://nfcom-homologacao.svrs.rs.gov.br/WS/NFComRecepcaoEvento/NFComRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "62",
+    "ambiente": "2",
+    "servico": "NFComStatusServico",
+    "url": "https://nfcom-homologacao.svrs.rs.gov.br/WS/NFComStatusServico/NFComStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "autorizador": "SVRS"
+  }
+]

@@ -1,4 +1,4 @@
-"""Extrai a página oficial "Serviços" do Portal SVRS (CT-e e MDF-e) para dado estruturado.
+"""Extrai a página oficial "Serviços" do Portal SVRS (CT-e, MDF-e e NFCom) para dado estruturado.
 
 As duas páginas têm o mesmo formato (o portal é um só, `dfe-portal.svrs.rs.gov.br`): uma tabela por autorizador e
 ambiente, com `caption` "<nome> (<siglas>) - Produção|Homologação" e linhas de quatro células (vazia, serviço,
@@ -93,6 +93,9 @@ UFS = frozenset(
 )
 
 RE_CAPTION = re.compile(r"^(?P<nome>.+) \((?P<siglas>[A-Z]{2,4}(?:/[A-Z]{2,4})*)\) - (?P<amb>\S+)$")
+#: Caption sem siglas entre parênteses ("SEFAZ Minas Gerais - Produção", página da NFCom): a sigla vem de
+#: `Portal.siglas_sem_parenteses`, nunca adivinhada do nome.
+RE_CAPTION_SEM_SIGLA = re.compile(r"^(?P<nome>[^()]+) - (?P<amb>\S+)$")
 RE_URL = re.compile(r"^https?://[^\s]+$")
 REGRA_SERVICO = (
     "o último segmento do caminho da URL (sem .asmx) identifica o serviço; divergência com o rótulo "
@@ -122,6 +125,14 @@ class Portal:
     #: Autorizador -> UFs que ele atende, quando a **página** não as nomeia; vem de `fonte_ufs_fora_da_pagina`.
     ufs_fora_da_pagina: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     fonte_ufs_fora_da_pagina: str | None = None
+    #: Rótulo e versão da linha de QR Code. CT-e e MDF-e: "QR Code" sem versão; NFCom: "QRCode" com "1.00".
+    rotulo_qr: str = ROTULO_QR
+    versao_qr: str = ""
+    #: Autorizador e ambiente sem linha de QR Code são aceitos (a NFCom de MG em homologação não publica a URL);
+    #: o dado extraído grava `qrcode: null`, e quem emite recusa em vez de inventar o endereço.
+    qr_opcional: bool = False
+    #: Nome do autorizador -> sigla, para caption sem siglas entre parênteses (índice de âncoras da página).
+    siglas_sem_parenteses: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def servicos(self) -> tuple[str, ...]:
@@ -195,7 +206,38 @@ MDFE = Portal(
     fonte_ufs_fora_da_pagina=FONTE_UFS_MDFE,
 )
 
-PORTAIS = {"cte": CTE, "mdfe": MDFE}
+#: NFCom: página de 2026-12-13, indicada pelo MOC NFCom 1.00a §4 (c), §9.2.1, §12 e pela regra G142 do Anexo I. Só
+#: quatro autorizadores (MG, MS, MT e RS/SVRS) e nenhuma fonte oficial diz quais outras UFs a SVRS atende: o
+#: catálogo fica nessas quatro UFs (`sources/manifest.yaml`, `nao_encontrado`).
+NFCOM = Portal(
+    documento="NFCom",
+    arquivo_origem="sources/oficiais/nfcom-2026-12-13/nfcom-servicos.html",
+    sha256="f4a24242a7a572cf4ffb842d52ce9d66a48c3074291e3892442d09b6ac4ebe21",
+    url_pagina="https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    data_acesso="2026-12-13",
+    versoes={
+        "NFComRecepcao": "1.00",
+        "NFComConsulta": "1.00",
+        "NFComRecepcaoEvento": "1.00",
+        "NFComStatusServico": "1.00",
+    },
+    catalogo={
+        "NFComRecepcao": ("NFComRecepcao", ("62",)),
+        "NFComConsulta": ("NFComConsulta", ("62",)),
+        "NFComRecepcaoEvento": ("NFComRecepcaoEvento", ("62",)),
+        "NFComStatusServico": ("NFComStatusServico", ("62",)),
+    },
+    destino_servicos=RAIZ / "data" / "nfcom_servicos_svrs.json",
+    destino_endpoints=RAIZ / "data" / "endpoints_nfcom_oficial.json",
+    rotulo_qr="QRCode",
+    versao_qr="1.00",
+    qr_opcional=True,
+    # Índice "Autorizadores Produção/Homologação" da página: <a title="SEFAZ Minas Gerais">MG</a> e
+    # <a title="SEFAZ Mato Grosso">MT</a>, os dois títulos de tabela sem siglas.
+    siglas_sem_parenteses={"SEFAZ Minas Gerais": "MG", "SEFAZ Mato Grosso": "MT"},
+)
+
+PORTAIS = {"cte": CTE, "mdfe": MDFE, "nfcom": NFCOM}
 
 
 def _texto(celula: Any) -> str:
@@ -222,9 +264,14 @@ def _tabela(
         raise ErroExtracao("tabela sem caption única")
     caption = _texto(captions[0])
     achado = RE_CAPTION.match(caption)
-    if achado is None or achado["amb"] not in AMBIENTES:
+    if achado is not None:
+        siglas = achado["siglas"].split("/")
+    else:
+        achado = RE_CAPTION_SEM_SIGLA.match(caption)
+        sigla = portal.siglas_sem_parenteses.get(achado["nome"]) if achado else None
+        siglas = [sigla] if sigla else []
+    if achado is None or not siglas or achado["amb"] not in AMBIENTES:
         raise ErroExtracao(f"caption fora do formato: {caption!r}")
-    siglas = achado["siglas"].split("/")
     autorizador = siglas[-1]
     ambiente = AMBIENTES[achado["amb"]]
     ufs = sorted(sigla for sigla in siglas if sigla in UFS)
@@ -243,9 +290,9 @@ def _tabela(
             raise ErroExtracao(f"{caption}: primeira célula deveria ser vazia: {vazia!r}")
         if not RE_URL.match(url):
             raise ErroExtracao(f"{caption}: URL inválida na linha {rotulo!r}: {url!r}")
-        if rotulo == ROTULO_QR:
-            if versao or qrcode is not None:
-                raise ErroExtracao(f"{caption}: linha de QR Code repetida ou com versão")
+        if rotulo == portal.rotulo_qr:
+            if versao != portal.versao_qr or qrcode is not None:
+                raise ErroExtracao(f"{caption}: linha de QR Code repetida ou com versão inesperada")
             qrcode = url
             continue
         if rotulo not in portal.versoes:
@@ -274,7 +321,7 @@ def _tabela(
         if pela_url in servicos and servicos[pela_url] != url:
             raise ErroExtracao(f"{caption}: duas URLs diferentes para {pela_url}")
         servicos[pela_url] = url
-    if qrcode is None:
+    if qrcode is None and not portal.qr_opcional:
         raise ErroExtracao(f"{caption}: sem URL de QR Code")
     corpo = {"qrcode": qrcode, "servicos": dict(sorted(servicos.items()))}
     return autorizador, achado["nome"], ambiente, ufs, corpo, anomalias
@@ -423,7 +470,7 @@ def argumentos(
 ) -> argparse.Namespace:
     """`--apply`/`--check` e `--documento` (sempre presente; `None` = todos os de `escolhas`)."""
     parser = argparse.ArgumentParser(
-        description="Extrai os serviços da página oficial do Portal SVRS (CT-e e MDF-e)."
+        description="Extrai os serviços da página oficial do Portal SVRS (CT-e, MDF-e e NFCom)."
     )
     grupo = parser.add_mutually_exclusive_group(required=True)
     grupo.add_argument("--apply", action="store_true", help="grava os JSON")

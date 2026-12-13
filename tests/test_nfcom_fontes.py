@@ -1,0 +1,170 @@
+"""Fontes oficiais da NFCom: bytes com o sha256 do manifesto, XSD sem alteração de bytes, as frases do MOC que
+sustentam as células `NOT_APPLICABLE` da matriz e a extração da página oficial de serviços.
+
+Lê os bytes versionados em `sources/oficiais/nfcom-2026-12-13/` (a citação na matriz não basta): se o arquivo mudar
+ou a frase não estiver lá, o teste reprova.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import zipfile
+from dataclasses import replace
+from functools import cache
+from io import BytesIO
+from pathlib import Path
+
+import pytest
+import yaml
+from pypdf import PdfReader
+from scripts import extrair_servicos_svrs as svrs
+
+RAIZ = Path(__file__).resolve().parent.parent
+PASTA = RAIZ / "sources" / "oficiais" / "nfcom-2026-12-13"
+SCHEMAS = RAIZ / "src" / "notasbr" / "schemas" / "nfcom-1.00"
+NFCOM = svrs.NFCOM
+
+
+@cache
+def _manifesto() -> dict:
+    return yaml.safe_load((RAIZ / "sources" / "manifest.yaml").read_text(encoding="utf-8"))
+
+
+@cache
+def _texto_pdf(nome: str) -> str:
+    leitor = PdfReader(BytesIO((PASTA / nome).read_bytes()))
+    return " ".join(" ".join((pagina.extract_text() or "").split()) for pagina in leitor.pages)
+
+
+def test_cada_arquivo_da_pasta_tem_entrada_com_o_sha256_dos_bytes() -> None:
+    entradas = {
+        f["arquivo"]: f
+        for f in _manifesto()["fontes"]
+        if "nfcom-2026-12-13" in f.get("arquivo", "")
+    }
+    arquivos = sorted(p.name for p in PASTA.iterdir())
+
+    assert sorted(Path(a).name for a in entradas) == arquivos
+    for relativo, entrada in entradas.items():
+        dados = (RAIZ / relativo).read_bytes()
+        assert len(dados) == entrada["bytes"], relativo
+        assert hashlib.sha256(dados).hexdigest() == entrada["sha256"], relativo
+        assert entrada["status_coleta"] == "coletado"
+
+
+def test_xsd_versionados_sao_os_bytes_do_pacote_oficial() -> None:
+    with zipfile.ZipFile(PASTA / "PL_NFCOM_1.00_NT2026.005-RTC-SN-1.01.zip") as pacote:
+        do_pacote = {
+            Path(nome).name: pacote.read(nome)
+            for nome in pacote.namelist()
+            if nome.endswith(".xsd")
+        }
+
+    versionados = {p.name: p.read_bytes() for p in SCHEMAS.glob("*.xsd")}
+    assert versionados == do_pacote
+    assert len(versionados) == 22
+
+
+def test_pesquisa_registrada_do_que_nao_ha_fonte_oficial() -> None:
+    procurados = " ".join(item["procurado"] for item in _manifesto()["nao_encontrado"])
+
+    assert "UF -> autorizador da NFCom" in procurados
+    assert "cClass" in procurados
+    assert "WSDL dos serviços da NFCom" in procurados
+
+
+@pytest.mark.parametrize(
+    "frase",
+    [
+        # §3.1: os quatro serviços — sem inutilização, sem lote e sem distribuição DF-e.
+        "a) Recepção de NFCom (Modelo 62) \u2013 Modelo síncrono (uma nota); b) Consulta da Situação Atual da NFCom; "
+        "c) Consulta do status do serviço. d) Registro de Eventos",
+        # §4.2: recepção síncrona sem lote (não há recibo a consultar).
+        "A forma de processamento do serviço de recepção de NFCom é síncrona sem a formação de lotes.",
+        # §3.6.1: o único evento do emitente é o cancelamento.
+        "*** Evento: Empresa Emitente 110111 Cancelamento 1-Empresa Emitente 1=via WS Evento Sim "
+        "*** Evento: Fisco Emitente",
+        # §3.4.1: recepção em GZip + Base64; os demais serviços em XML puro.
+        "Para os serviços de recepção, a mensagem deverá ser compactada no padrão GZip",
+        # §7.4: protocolo de 16 dígitos.
+        "10 posições numéricas sequenciais no ano.",
+        # §11: contingência off-line com tpEmis = 2.
+        "Alterar XML da NFCom com tpEmis = 2 (Contingência Off-line)",
+    ],
+)
+def test_frases_do_moc_que_a_matriz_cita(frase: str) -> None:
+    assert frase in _texto_pdf("MOC_NFCOM_VisaoGeral_v1.00a.pdf")
+
+
+def test_frases_do_anexo_ii_e_da_nt_2026_004() -> None:
+    assert "EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO \u2013 SEM VALOR FISCAL" in _texto_pdf(
+        "MOC_NFCOM_Anexo-II_DANFE-COM_v1.00.pdf"
+    )
+    nt = _texto_pdf("NT-2026.004-v1.02.pdf")
+    assert re.search(
+        r"Exceção: Em 2026 não somar IBS e CBS, usar a fórmula: vTotDFe = total/vNF", nt
+    )
+
+
+class TestServicosOficiais:
+    def test_fonte_e_dado_extraido(self) -> None:
+        entrada = next(f for f in _manifesto()["fontes"] if f["id"] == "F-SVRS-NFCOM-SERVICOS")
+        assert entrada["sha256"] == NFCOM.sha256 and entrada["arquivo"] == NFCOM.arquivo_origem
+        assert b"\r\n" in NFCOM.origem.read_bytes(), "a página foi baixada com CRLF"
+        assert svrs.main(["--documento", "nfcom", "--check"]) == 0
+
+    def test_quatro_autorizadores_e_so_as_quatro_ufs_que_a_pagina_nomeia(self) -> None:
+        dado = json.loads(NFCOM.destino_servicos.read_text(encoding="utf-8"))
+
+        assert sorted(dado["autorizadores"]) == ["MG", "MS", "MT", "SVRS"]
+        assert dado["uf_autorizador"] == {"MG": "MG", "MS": "MS", "MT": "MT", "RS": "SVRS"}
+        assert "uf_autorizador_fora_da_pagina" not in dado
+        assert dado["autorizadores"]["MG"]["ambientes"]["2"]["qrcode"] is None
+        assert dado["autorizadores"]["SVRS"]["ambientes"]["2"]["qrcode"] == (
+            "https://dfe-portal.svrs.rs.gov.br/nfcom/qrCode"
+        )
+        linhas = json.loads(NFCOM.destino_endpoints.read_text(encoding="utf-8"))
+        assert len(linhas) == 4 * 2 * 4
+        assert {linha["modelo"] for linha in linhas} == {"62"}
+        assert {
+            "uf": "RS",
+            "modelo": "62",
+            "ambiente": "2",
+            "servico": "NFComRecepcao",
+            "url": "https://nfcom-homologacao.svrs.rs.gov.br/WS/NFComRecepcao/NFComRecepcao.asmx",
+            "versao_soap": "1.2",
+            "fonte_url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+            "autorizador": "SVRS",
+        } in linhas
+
+    @staticmethod
+    def _pagina(caption: str, *linhas: str) -> bytes:
+        return (
+            '<html><body><div class="artigo__texto">'
+            f"<table><caption><strong>{caption}</strong></caption><tbody>{''.join(linhas)}</tbody></table>"
+            "</div></body></html>"
+        ).encode()
+
+    @staticmethod
+    def _linha(rotulo: str, versao: str, url: str) -> str:
+        return f"<tr><td>\n</td><td>{rotulo} </td><td>{versao} </td><td>{url}</td></tr>"
+
+    def test_caption_sem_sigla_so_com_o_nome_do_indice(self) -> None:
+        recepcao = self._linha("NFComRecepcao", "1.00", "https://a/nfcom/services/NFComRecepcao")
+        desconhecido = self._pagina("SEFAZ Outra UF - Produção", recepcao)
+        with pytest.raises(svrs.ErroExtracao, match="caption fora do formato"):
+            svrs.extrair_de_bytes(desconhecido, NFCOM)
+        malformado = self._pagina("SEFAZ (minúscula) - Produção", recepcao)
+        with pytest.raises(svrs.ErroExtracao, match="caption fora do formato"):
+            svrs.extrair_de_bytes(malformado, NFCOM)
+
+    def test_qr_code_com_versao_errada_e_obrigatorio_fora_da_nfcom(self) -> None:
+        qr = self._linha("QRCode", "2.00", "https://a/nfcom/qrcode")
+        with pytest.raises(svrs.ErroExtracao, match="versão inesperada"):
+            svrs.extrair_de_bytes(self._pagina("SEFAZ Mato Grosso - Produção", qr), NFCOM)
+        recepcao = self._linha("NFComRecepcao", "1.00", "https://a/nfcom/services/NFComRecepcao")
+        sem_qr = self._pagina("SEFAZ Mato Grosso - Produção", recepcao)
+        with pytest.raises(svrs.ErroExtracao, match="sem URL de QR Code"):
+            svrs.extrair_de_bytes(sem_qr, replace(NFCOM, qr_opcional=False))
