@@ -3869,7 +3869,7 @@ fontes:
     conteudo: >
       119 serviços (sequencial 001 a 119) por solução: idSistema, idServico, tipo do caminho (Consultar, Declarar, Emitir, Apoiar, Monitorar), descrição e data de implantação. Integra-SN, MEI, DCTFWeb (com MIT), Procurações, Sicalc, Caixa Postal e DTE, Pagamento, Gerenciador, SITFIS, Parcelamentos (8 modalidades mais PARC-PAEX e PARC-SIPADE), Redesim e e-Processo.
     limitacao: >
-      Serviços sem data de implantação no catálogo (DCTFWeb 3.4 a 3.7, 3.9, 3.11 e 3.12, PARC-PAEX, PARC-SIPADE, e-Processo 27.2 a 27.4) não têm página de especificação publicada.
+      Sem página de especificação publicada: DCTFWeb 3.4 a 3.7, 3.9, 3.11 e 3.12, PARC-PAEX, PARC-SIPADE e e-Processo 27.2 a 27.4 (sem data de implantação no catálogo) e Sicalc CONSOLIDAR54 (implantado em 15/10/2026).
   - id: F-IC-SERVICOS-X-PROCURACOES
     requisito: [EMENDA-02]
     orgao: serpro
@@ -4233,11 +4233,11 @@ nao_encontrado:
       aceite e potencial custo, atos do dono.
     encaminhamento: "D32 em DEPENDENCIAS-DO-DONO: o dono lê e aceita o contrato na Loja; o texto assinado deve ser guardado fora do Git."
   - requisito: EMENDA-02
-    procurado: "especificação oficial dos serviços do Catálogo sem página publicada (DCTFWeb 3.4 a 3.7, 3.9, 3.11 e 3.12; PARC-PAEX; PARC-SIPADE)"
+    procurado: "especificação oficial dos serviços do Catálogo sem página publicada (DCTFWeb 3.4 a 3.7, 3.9, 3.11 e 3.12; PARC-PAEX; PARC-SIPADE; Sicalc CONSOLIDAR54)"
     onde_procurei:
       - "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/catalogo_de_servicos/ (F-IC-CATALOGO)"
       - "índice das 315 páginas (doc-integra-contador-indice-paginas.tsv): não há página para esses idServico"
-    resultado: "listados no catálogo sem data de implantação e sem página de especificação; as células ficam FONTE_OFICIAL_INDISPONIVEL"
+    resultado: "listados no catálogo (os dois primeiros grupos sem data de implantação; CONSOLIDAR54 com data de 15/10/2026) e sem página de especificação; as células ficam FONTE_OFICIAL_INDISPONIVEL"
   - requisito: EMENDA-02
     procurado: "campos de IBS e CBS na saída ou na entrada do PGDAS-D pela API do Integra Contador"
     onde_procurei:
