@@ -211,6 +211,28 @@ export interface PreviaSimples {
   fontes: Array<{ documento: string; referencia: string; arquivo: string; sha256: string }>;
 }
 
+/** Resposta de `POST /v1/tributario/regime/calcular`: valores em texto decimal, nunca number. */
+export interface CalculoPorRegime {
+  regime: "lucro_presumido" | "lucro_real";
+  tributos: Array<{
+    tributo: string;
+    situacao: "calculado" | "pendente";
+    base: string | null;
+    aliquota: string | null;
+    reducao_base: string | null;
+    valor: string | null;
+    fundamento: string;
+    passos: string[];
+    detalhes: Record<string, string>;
+    motivo: string | null;
+    fonte_faltante: string | null;
+    fontes: Array<{ documento: string; arquivo: string; sha256: string }>;
+  }>;
+  grupos_nfe: Record<string, Record<string, unknown>> | null;
+  versao_regra: string;
+  regra_arredondamento: string;
+}
+
 export interface SimulacaoDocumento {
   itens: Array<{
     descricao: string | null;
@@ -340,7 +362,8 @@ export type CodigoErro =
   | "TENTATIVA_ANTERIOR_NAO_FINAL"
   | "TOTAL_DIVERGENTE"
   | "TRANSMISSAO_NAO_DISPONIVEL"
-  | "TRIBUTO_INCONSISTENTE";
+  | "TRIBUTO_INCONSISTENTE"
+  | "TRIBUTO_NAO_SUPORTADO";
 
 /** Ambiente do contrato v2 para documentos recebidos (não há simulação de distribuição). */
 export type AmbienteRecebido = "homologacao" | "producao";
@@ -1730,6 +1753,22 @@ export class ClienteNotas {
     receita_mes: string;
   }): Promise<PreviaSimples> {
     return this.pedir<PreviaSimples>("/v1/tributario/simples/previa", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
+   * `POST /v1/tributario/regime/calcular` — tributos do item no Lucro Presumido ou no Lucro Real.
+   *
+   * Valores e alíquotas em texto decimal (alíquota em percentual: `"18"` = 18%). Cada tributo volta
+   * `calculado` (base, alíquota, valor, fundamento, passos e fontes com sha256) ou `pendente` (com `motivo`
+   * e `fonte_faltante`), nunca zero no lugar do dado que falta. `grupos_nfe` traz os grupos do item no
+   * formato do pedido `/v2`. Simples Nacional e MEI voltam 422 `TRIBUTO_NAO_SUPORTADO`.
+   */
+  calcularPorRegime(pedido: Record<string, unknown>): Promise<CalculoPorRegime> {
+    return this.pedir<CalculoPorRegime>("/v1/tributario/regime/calcular", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),

@@ -13,6 +13,7 @@ from app.api.v1 import (
     certificados,
     cnpj,
     consulta,
+    consumidores,
     contingencia,
     credenciais,
     emissoes,
@@ -50,6 +51,7 @@ from app.api.v1 import (
     transportes_status,
     transportes_transmissao,
     tributario,
+    vinculos,
 )
 
 router = APIRouter()
@@ -63,6 +65,9 @@ router.include_router(observabilidade.router)
 router.include_router(admin.router)
 router.include_router(fretes.router)
 router.include_router(tenants.router)
+router.include_router(consumidores.router)
+router.include_router(consumidores.router_admin)
+router.include_router(vinculos.router)
 router.include_router(certificados.router)
 router.include_router(emissoes.router)
 router.include_router(cnpj.router)

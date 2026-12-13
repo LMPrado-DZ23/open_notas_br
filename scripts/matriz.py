@@ -1550,6 +1550,120 @@ _TRIBUTOS_UNIVERSAIS = (
 )
 
 
+_EVIDENCIA_REGIMES = "tests/test_motor_tributario_regimes.py"
+_EVIDENCIA_SIMPLES_DAS = "tests/test_motor_tributario_simples_das.py"
+_EVIDENCIA_NAO_APLICAVEL_TRIBUTOS = "tests/test_motor_tributario_nao_aplicavel.py"
+_ROTA_REGIMES = "POST /v1/tributario/regime/calcular"
+#: Lucro Presumido e Lucro Real: o que o cálculo por regime faz por tributo (`app/tributario/regimes.py`).
+_REGIMES_LP_LR = {
+    "ICMS": (
+        "base = produto + frete + seguro + outras - desconto incondicional (+ IPI quando "
+        "`ipi_na_base`), com redução informada (LC 87/1996, art. 13, I e §§1º e 2º); grupo ICMS00/20 "
+        "validado no XSD pelo /v2"
+    ),
+    "ICMS-ST": (
+        "base da ST com IPI e MVA informada, redução da ST, menos o ICMS próprio (LC 87/1996, art. 8º, "
+        "II e §5º; Convênio ICMS 142/2018, cl. 11ª e 13ª); ICMS10/70 aceito pela conferência do /v2"
+    ),
+    "FCP": (
+        "FCP próprio na base do ICMS (MOC N17c), FCP-ST na base da ST e FCP do destino no DIFAL; "
+        "alíquota da UF informada"
+    ),
+    "DIFAL": (
+        "venda interestadual a não contribuinte: base única (Convênio ICMS 236/2021) ou base dupla "
+        "(LC 87/1996, art. 13, IX, b, e §6º, redação da LC 190/2022), escolhida pelo chamador; partilha "
+        "100% ao destino (EC 87/2015, ADCT art. 99, V); ICMSUFDest validado no XSD pelo /v2"
+    ),
+    "IPI": (
+        "valor total da operação com frete e despesas (RIPI, art. 190, §1º) x alíquota da TIPI informada; "
+        "com desconto fica pendente até a base vir no pedido (art. 190, §3º sem fonte de validade)"
+    ),
+    "PIS": "",
+    "COFINS": "",
+    "ISS": (
+        "preço do serviço (LC 116/2003, art. 7º) x alíquota municipal informada, máximo de 5% (art. 8º, II)"
+    ),
+}
+_PIS_COFINS_POR_REGIME = {
+    "Lucro Presumido": (
+        "cumulativo (Lei 10.637/2002, art. 8º, II; Lei 10.833/2003, art. 10, II): PIS 0,65% (Lei "
+        "9.715/1998, art. 8º, I) e COFINS 3% (Lei 9.718/1998, art. 8º) por padrão; a exclusão do ICMS da "
+        "base é informada pelo chamador (sem ela o tributo fica pendente)"
+    ),
+    "Lucro Real": (
+        "não cumulativo: PIS 1,65% (Lei 10.637/2002, art. 2º) e COFINS 7,6% (Lei 10.833/2003, art. 2º) por "
+        "padrão, ICMS da operação fora da base (art. 1º, §3º, XIV)"
+    ),
+}
+#: Simples Nacional: parcela do tributo no DAS pela prévia (`app/tributario/simples_previa.py`).
+_SIMPLES_DAS = {
+    "ICMS": "Anexos I e II",
+    "IPI": "Anexo II",
+    "PIS": "Anexos I a V",
+    "COFINS": "Anexos I a V",
+    "ISS": "Anexos III a V",
+}
+#: MEI: LC 123/2006, art. 18-A, §3º (texto conferido em `tests/test_motor_tributario_nao_aplicavel.py`).
+_MEI_NAO_APLICAVEL = {
+    "ICMS": "V, b: ICMS em valor fixo mensal no DAS, sem cálculo por operação",
+    "ISS": "V, c: ISS em valor fixo mensal no DAS, sem cálculo por operação",
+    "IPI": "VI: isenção do IPI (art. 13, II), ressalvado o §1º do art. 13 (importação)",
+    "PIS": "VI: isenção do PIS (art. 13, V), ressalvado o §1º do art. 13 (importação)",
+    "COFINS": "VI: isenção da COFINS (art. 13, IV), ressalvado o §1º do art. 13 (importação)",
+}
+
+
+def _celula_tributaria(regime: str, tributo: str) -> Celula:
+    escopo = Escopo(regime=regime, tributo=tributo)
+    capacidade = CAPACIDADES_UNIVERSAIS[10]
+    documento = "Motor tributário universal"
+    if regime in _PIS_COFINS_POR_REGIME and tributo in _REGIMES_LP_LR:
+        detalhe = _REGIMES_LP_LR[tributo] or _PIS_COFINS_POR_REGIME[regime]
+        return _c(
+            documento,
+            capacidade,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            evidencia=_EVIDENCIA_REGIMES,
+            nota=(
+                f"{_ROTA_REGIMES}: {detalhe}. Memória com base, alíquota, redução, valor, fundamento, passos, "
+                "versão da regra e fontes com sha256; parâmetro que falta = pendente com fonte_faltante"
+            ),
+            escopo=escopo,
+        )
+    if regime == "Simples Nacional" and tributo in _SIMPLES_DAS:
+        return _c(
+            documento,
+            capacidade,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            evidencia=_EVIDENCIA_SIMPLES_DAS,
+            nota=(
+                f"POST /v1/tributario/simples/previa: parcela do {tributo} no DAS pela partilha da LC "
+                f"123/2006 ({_SIMPLES_DAS[tributo]}, art. 18); fora do DAS (art. 13, §1º: ST, DIFAL) e "
+                "segregação de ST/monofásico/fator R recusados com SIMPLES_NAO_SUPORTADO"
+            ),
+            escopo=escopo,
+        )
+    if regime == "MEI" and tributo in _MEI_NAO_APLICAVEL:
+        return _c(
+            documento,
+            capacidade,
+            Implementacao.NOT_APPLICABLE,
+            evidencia=_EVIDENCIA_NAO_APLICAVEL_TRIBUTOS,
+            fonte=f"LC 123/2006, art. 18-A, §3º, {_MEI_NAO_APLICAVEL[tributo]}",
+            nota="POST /v1/tributario/regime/calcular com regime=mei volta 422 TRIBUTO_NAO_SUPORTADO",
+            escopo=escopo,
+        )
+    return _c(
+        documento,
+        capacidade,
+        Implementacao.NOT_STARTED,
+        nota="combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial",
+        escopo=escopo,
+    )
+
+
 #: Operações ABRASF 2.04 ligadas ao fluxo de emissão (`app/nfse/emissao_municipal.py`).
 _ABRASF_204_NO_FLUXO = {
     "emissão": "GerarNfse por POST /v1/emissoes e por linha do /v1/lotes",
@@ -1682,23 +1796,100 @@ def _celulas_universais() -> tuple[Celula, ...]:
     )
 
     celulas.extend(
-        _c(
-            "Motor tributário universal",
-            CAPACIDADES_UNIVERSAIS[10],
-            Implementacao.NOT_STARTED,
-            nota="combinação candidata; aplicabilidade por operação/vigência será classificada no E11 com fonte oficial",
-            escopo=Escopo(regime=regime, tributo=tributo),
-        )
+        _celula_tributaria(regime, tributo)
         for regime in _REGIMES_TRIBUTARIOS
         for tributo in _TRIBUTOS_UNIVERSAIS
     )
 
     multiconsumidor = CAPACIDADES_UNIVERSAIS[11:25]
+    #: E10, primeira fatia (ADR 0015). Cada promovida tem rota HTTP + PostgreSQL real e um teste que falha se o
+    #: isolamento ou a regra forem removidos (mutações relatadas no PR).
+    multiconsumidor_trabalhadas: dict[
+        str, tuple[Implementacao, Validacao, Dependencia, str, str]
+    ] = {
+        CAPACIDADES_UNIVERSAIS[11]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores.py",
+            "consumidores → tenants (tenants.consumidor_id) → empresas (CNPJ raiz) → estabelecimentos (CNPJ "
+            "completo, FK composta com o tenant); GET /v1/consumidor/tenants/{id}/empresas/{id}/"
+            "estabelecimentos/{id} percorre a hierarquia; só o dono altera, o vinculado lê",
+        ),
+        CAPACIDADES_UNIVERSAIS[12]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores.py",
+            "credencial nbc_ guardada só como SHA-256, várias por consumidor (rotação sem janela), escopo por rota "
+            "(leitura, tenants, vinculos, credenciais; lista vazia nega tudo), revogação, expiração, suspensão; "
+            "chave de tenant e de consumidor não se substituem (401)",
+        ),
+        CAPACIDADES_UNIVERSAIS[14]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores.py",
+            "consumidor resolvido na autenticação: auditoria_eventos.consumidor_id em toda trilha (inclusive "
+            "nfe.emitir pelo vinculado, tests/test_consumidores_vinculo.py) e GET /v1/consumidor/auditoria; "
+            "GET /v1/consumidor/uso com requisições por dia, tenant e leitura/escrita (contador atômico)",
+        ),
+        CAPACIDADES_UNIVERSAIS[15]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores_vinculo.py",
+            "o tenant autoriza (POST /v1/me/vinculos, auditado) e o consumidor emite a própria credencial; dono e "
+            "vinculado emitem NFS-e e NF-e no mesmo tenant com o mesmo A1 (1 linha no cofre) e o mesmo "
+            "contador (DPS e numeracao_nfe), também em paralelo; vinculado não administra o tenant nem herda o "
+            "escopo do dono; revogar mata a credencial",
+        ),
+        CAPACIDADES_UNIVERSAIS[16]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_migration_multiconsumidor.py",
+            "0043 (expand): consumidor padrão de id fixo, tenants.consumidor_id NOT NULL DEFAULT padrão (só "
+            "metadado), FK NOT VALID + VALIDATE; tenant anterior vira do padrão, insert antigo sem a coluna "
+            "continua válido, downgrade preserva tenants e recusa com consumidor extra; POST /v1/tenants e chave "
+            "de tenant inalterados (contrato aditivo). Contract (remover o DEFAULT) fica para migration futura",
+        ),
+        CAPACIDADES_UNIVERSAIS[17]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores_isolamento.py",
+            "toda leitura multiconsumidor filtra pelo consumidor no SQL (service.tenant_acessivel: dono ou "
+            "vínculo ativo); chamadas de serviço com o consumidor B e ids de A não devolvem nada; foto das "
+            "tabelas protegidas intacta após cada ataque",
+        ),
+        CAPACIDADES_UNIVERSAIS[18]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores_isolamento.py",
+            "inventário: toda rota multiconsumidor com identificador tem ataque (e entra no inventário BOLA); "
+            "recurso de A e inexistente dão o mesmo 404 e o mesmo corpo, também com o tenant de B no caminho e o "
+            "recurso de A no fim; listagens de B sem nenhum id de A",
+        ),
+        CAPACIDADES_UNIVERSAIS[24]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores_isolamento.py",
+            "camadas DB e API: consumidores A e B em paralelo (clientes independentes) lendo o seu e atacando o "
+            "do outro sem vazamento; dono e vinculado emitindo juntos no mesmo tenant sem duplicar número; "
+            "contador de uso exato sob 20 requisições simultâneas. Cache, storage, filas, DLQ e logs têm células "
+            "próprias, ainda não iniciadas",
+        ),
+    }
     celulas.extend(
         _c(
             "Multiconsumidor",
             capacidade,
-            Implementacao.NOT_STARTED,
+            *multiconsumidor_trabalhadas.get(
+                capacidade, (Implementacao.NOT_STARTED, Validacao.NONE, Dependencia.NONE, "", "")
+            ),
             escopo=Escopo(consumidor="escopo universal"),
         )
         for capacidade in multiconsumidor

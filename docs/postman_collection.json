@@ -725,67 +725,10 @@
       ]
     },
     {
-      "name": "contingencia",
+      "name": "consumidores",
       "item": [
         {
-          "name": "Documentos emitidos em contingência, com prazo de transmissão e situação",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "X-API-Key",
-                "value": "{{api_key}}",
-                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/v1/contingencia",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "v1",
-                "contingencia"
-              ]
-            },
-            "description": ""
-          }
-        },
-        {
-          "name": "Situação da contingência de um documento",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "X-API-Key",
-                "value": "{{api_key}}",
-                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/v1/contingencia/{chave}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "v1",
-                "contingencia",
-                "{chave}"
-              ]
-            },
-            "description": ""
-          }
-        },
-        {
-          "name": "(Re)envia o EPEC da NF-e ao Ambiente Nacional",
+          "name": "Cria um consumidor e a primeira credencial (operação de plataforma)",
           "request": {
             "method": "POST",
             "header": [
@@ -800,52 +743,30 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/v1/contingencia/{chave}/epec",
+              "raw": "{{base_url}}/v1/admin/consumidores",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "v1",
-                "contingencia",
-                "{chave}",
-                "epec"
+                "admin",
+                "consumidores"
               ]
             },
-            "description": ""
-          }
-        },
-        {
-          "name": "DANFE, DANFE NFC-e ou DAMDFE do documento em contingência",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "X-API-Key",
-                "value": "{{api_key}}",
-                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"brizu\",\n  \"nome\": \"Brizu\",\n  \"escopos\": [\n    \"\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
               }
-            ],
-            "url": {
-              "raw": "{{base_url}}/v1/contingencia/{chave}/representacao",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "v1",
-                "contingencia",
-                "{chave}",
-                "representacao"
-              ]
-            },
-            "description": ""
+            }
           }
         },
         {
-          "name": "Transmite ao autorizador normal o documento emitido em contingência (mesma chave)",
+          "name": "Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)",
           "request": {
             "method": "POST",
             "header": [
@@ -860,15 +781,674 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/v1/contingencia/{chave}/transmitir",
+              "raw": "{{base_url}}/v1/admin/consumidores/{consumidor_id}/credenciais",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "v1",
-                "contingencia",
-                "{chave}",
-                "transmitir"
+                "admin",
+                "consumidores",
+                "{consumidor_id}",
+                "credenciais"
+              ]
+            },
+            "description": "Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Consumidor da credencial",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Trilha de auditoria das ações deste consumidor (mais novas primeiro)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/auditoria",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "auditoria"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Credenciais do consumidor",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/credenciais",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "credenciais"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Emite outra credencial do consumidor (rotação sem janela), com escopos que a atual já tem",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/credenciais",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "credenciais"
+              ]
+            },
+            "description": "A credencial nova só recebe escopos que a credencial que a emite já tem (subconjunto). Pedir escopo a mais responde `403 ESCOPO_INSUFICIENTE` e não cria credencial. Ampliar escopo é operação de plataforma: `POST /v1/admin/consumidores/{consumidor_id}/credenciais`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Revoga uma credencial do consumidor",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/credenciais/{credencial_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "credenciais",
+                "{credencial_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"barbearia-centro\",\n  \"nome\": \"Barbearia Centro LTDA\",\n  \"email_contato\": \"\",\n  \"webhook_url\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Tenants que o consumidor alcança (dono ou vinculado)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Um tenant alcançável",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cria empresa (CNPJ raiz) no tenant — só o consumidor dono",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/empresas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "empresas"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cnpj_raiz\": \"11222333\",\n  \"nome\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Empresas do tenant",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/empresas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "empresas"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Uma empresa",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "empresas",
+                "{empresa_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cria estabelecimento (CNPJ completo da raiz da empresa) — só o consumidor dono",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "empresas",
+                "{empresa_id}",
+                "estabelecimentos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cnpj\": \"11222333000181\",\n  \"nome\": \"\",\n  \"uf\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Estabelecimentos da empresa",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "empresas",
+                "{empresa_id}",
+                "estabelecimentos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Um estabelecimento",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos/{estabelecimento_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "empresas",
+                "{empresa_id}",
+                "estabelecimentos",
+                "{estabelecimento_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Requisições autenticadas por dia, tenant e operação (leitura/escrita)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/uso",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "uso"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Vínculos que tenants autorizaram para este consumidor",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/vinculos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "vinculos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Emite a credencial deste consumidor para o tenant do vínculo (uma única vez)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/vinculos/{vinculo_id}/credencial",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "vinculos",
+                "{vinculo_id}",
+                "credencial"
+              ]
+            },
+            "description": "Devolve a chave de tenant (`X-API-Key`) deste consumidor para o tenant vinculado, exibida uma única vez. **Emitir de novo invalida a anterior**: só a chave da última emissão autentica. Emissões simultâneas do mesmo vínculo são serializadas; cada uma responde com a sua chave, e só a da última a gravar continua valendo."
+          }
+        },
+        {
+          "name": "Autoriza outro consumidor a operar este tenant (sem duplicar certificado nem numeração)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/vinculos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "vinculos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"consumidor\": \"brizu\",\n  \"escopos\": [\n    \"\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Vínculos deste tenant",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/vinculos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "vinculos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Revoga o vínculo; a credencial do consumidor vinculado deixa de valer na hora",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/vinculos/{vinculo_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "vinculos",
+                "{vinculo_id}"
               ]
             },
             "description": ""
@@ -3055,7 +3635,7 @@
             "description": "Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"assinatura_qrcode\": \"\"\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"tipo_emissao\": \"1\",\n  \"sincrono\": true,\n  \"assinatura_qrcode\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3093,7 +3673,7 @@
             "description": "Devolve o XML NFC-e assinado; não há chamada a autorizador.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"assinatura_qrcode\": \"\"\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"tipo_emissao\": \"1\",\n  \"sincrono\": true,\n  \"assinatura_qrcode\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3673,7 +4253,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"55\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"55\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3711,7 +4291,7 @@
             "description": "Monta, assina e devolve o XML. A chave de acesso vai junto para o ERP guardar.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"55\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"55\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5177,7 +5757,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {},\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\"\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {},\n  \"ambiente\": \"homologacao\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5795,6 +6375,45 @@
               ]
             },
             "description": ""
+          }
+        },
+        {
+          "name": "Tributos do item no Lucro Presumido ou no Lucro Real, com memória, fundamento e fontes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tributario/regime/calcular",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tributario",
+                "regime",
+                "calcular"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"regime\": {},\n  \"tributos\": [\n    {}\n  ],\n  \"operacao\": {},\n  \"icms\": {},\n  \"icms_st\": {},\n  \"fcp\": {},\n  \"difal\": {},\n  \"ipi\": {},\n  \"pis_cofins\": {},\n  \"iss\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         },
         {

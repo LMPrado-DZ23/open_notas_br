@@ -73,6 +73,13 @@ oficial.
 TAGS_METADATA = [
     {"name": "meta", "description": "Saúde, versão e metadados do serviço."},
     {"name": "tenants", "description": "Contas, credenciais e configuração fiscal."},
+    {
+        "name": "consumidores",
+        "description": (
+            "Multiconsumidor (ADR 0015): consumidor → tenant → empresa → estabelecimento, credenciais de "
+            "consumidor, vínculos autorizados pelo tenant, relatório de uso e trilha por consumidor."
+        ),
+    },
 ]
 
 HTTP_500 = 500

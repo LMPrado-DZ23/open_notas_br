@@ -19,6 +19,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.consumidores import contexto as contexto_consumidor
 from app.db.models.auditoria import AuditoriaEvento
 
 #: Campos aceitos em `detalhe`. Qualquer outro é descartado — a lista é a defesa, não o chamador.
@@ -79,10 +80,16 @@ async def registrar(
     recurso_id: str | None = None,
     resultado: str | None = None,
     detalhe: dict[str, Any] | None = None,
+    consumidor_id: uuid.UUID | None = None,
 ) -> AuditoriaEvento:
-    """Grava um evento. Não faz commit: entra na transação de quem chamou."""
+    """Grava um evento. Não faz commit: entra na transação de quem chamou.
+
+    `consumidor_id` omitido = o consumidor que a autenticação desta requisição resolveu (ADR 0015): o dono do
+    tenant ou o vinculado, conforme a credencial usada. Fora de requisição (worker) fica `NULL`.
+    """
     evento = AuditoriaEvento(
         tenant_id=tenant_id,
+        consumidor_id=consumidor_id or contexto_consumidor.atual(),
         acao=acao,
         recurso_tipo=recurso_tipo,
         recurso_id=recurso_id,

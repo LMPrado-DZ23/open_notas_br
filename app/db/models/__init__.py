@@ -7,6 +7,14 @@ autogenerate nem para o `create_all` de teste, e o erro aparece só em runtime.
 
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.certificado_uso import CertificadoUso
+from app.db.models.consumidor import (
+    Consumidor,
+    CredencialConsumidor,
+    Empresa,
+    Estabelecimento,
+    UsoConsumidor,
+    VinculoConsumidor,
+)
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.credencial_municipal import CredencialMunicipalTenant
@@ -60,6 +68,8 @@ __all__ = [
     "BatchJob",
     "CalculoAudit",
     "CertificadoUso",
+    "Consumidor",
+    "CredencialConsumidor",
     "CredencialMunicipalTenant",
     "CredencialServico",
     "DistribuicaoDfeControle",
@@ -67,6 +77,8 @@ __all__ = [
     "DocumentoContingencia",
     "DocumentoRecebido",
     "DocumentoV2",
+    "Empresa",
+    "Estabelecimento",
     "EventoV2",
     "FiscalDocument",
     "FreteCredencial",
@@ -100,8 +112,10 @@ __all__ = [
     "TenantCertificate",
     "TenantFiscalConfig",
     "TipoDocumento",
+    "UsoConsumidor",
     "Usuario",
     "UsuarioPapel",
+    "VinculoConsumidor",
     "WebhookDelivery",
     "WebserviceSefaz",
 ]

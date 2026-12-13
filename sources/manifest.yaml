@@ -3545,6 +3545,118 @@ fontes:
       SVRS vem do MOC MDF-e 3.00b §3.9 e é gravada separada no JSON extraído. A URL de QR Code publicada
       (`https://dfe-portal.svrs.rs.gov.br/mdfe/qrCode`) difere em esquema e caixa do exemplo do MOC §9.2.1
       (`http://.../mdfe/QRCode`); a regra F115 manda não considerar a caixa, e vale a página.
+  - id: F-MT-LC87-1996
+    requisito: [REQ-2]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "LC 87/1996 (Lei Kandir), texto compilado com a redacao da LC 190/2022"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp87.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp87.htm"
+    arquivo: sources/oficiais/motor-tributario-2026-12-13/lcp87-1996-compilado.htm
+    bytes: 270282
+    sha256: dcb438eac1863fc59c63fd5ee8d6ad8b1495f259e2f9a4b53e7b6fea345bb16b
+    data_acesso: "2026-12-13"
+    tipo: "HTML windows-1252, CRLF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Base do ICMS (art. 13, I e §1º: imposto por dentro, seguros, frete, descontos sob condicao; §2º: IPI fora da base entre contribuintes), base da ST (art. 8º, II e §5º) e DIFAL a nao contribuinte (art. 13, IX, §3º e §6º, redacao da LC 190/2022). Usado por app/tributario/regimes.py.
+  - id: F-MT-EC87-2015
+    requisito: [REQ-2]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "Emenda Constitucional 87/2015 (partilha do ICMS a consumidor final nao contribuinte; ADCT art. 99)"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc87.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc87.htm"
+    arquivo: sources/oficiais/motor-tributario-2026-12-13/emc87-2015.htm
+    bytes: 12879
+    sha256: 627f1b30b703ca1ca08525d1f7c888f504a0567b8c524ef9f1f531ab94bccbe1
+    data_acesso: "2026-12-13"
+    tipo: "HTML windows-1252, CRLF"
+    status_coleta: coletado
+    uso: >
+      ADCT art. 99, V: a partir de 2019, 100% da diferenca de aliquotas para o Estado de destino (pICMSInterPart = 100).
+  - id: F-MT-CONFAZ-CV236-21
+    requisito: [REQ-2]
+    orgao: "CONFAZ"
+    titulo: "Convenio ICMS 236/2021 (DIFAL a consumidor final nao contribuinte, apos a LC 190/2022)"
+    url_pagina: "https://www.confaz.fazenda.gov.br/legislacao/convenios/2021/CV236_21"
+    url_arquivo: "https://www.confaz.fazenda.gov.br/legislacao/convenios/2021/CV236_21"
+    arquivo: sources/oficiais/motor-tributario-2026-12-13/confaz-cv236-21.html
+    bytes: 177492
+    sha256: 64d5681c928d83f2ab6b7eb5627f11d1978a612c1eaa7ed14728a9f0132151e0
+    data_acesso: "2026-12-13"
+    tipo: "HTML UTF-8"
+    status_coleta: coletado
+    uso: >
+      Clausula segunda, I (a)-(c): ICMS total pela aliquota interna do destino menos o ICMS pela interestadual; §1º: base unica; §4º: FCP do destino considerado na aliquota interna. O motor nao escolhe entre base unica (convenio) e base dupla (LC 87, art. 13, §6º): o chamador informa.
+  - id: F-MT-LEI-9715-1998
+    requisito: [REQ-2]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "Lei 9.715/1998 (PIS/Pasep)"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/leis/l9715.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/leis/l9715.htm"
+    arquivo: sources/oficiais/motor-tributario-2026-12-13/l9715-1998.htm
+    bytes: 22739
+    sha256: 0071e25747229fd8feb5b381a6d479b0dc73f7aed81497d70e6afc1f5f235abd
+    data_acesso: "2026-12-13"
+    tipo: "HTML ISO-8859-1, CRLF"
+    status_coleta: coletado
+    uso: >
+      Art. 8º, I: PIS cumulativo de 0,65% sobre o faturamento (padrao do Lucro Presumido).
+  - id: F-MT-LEI-9718-1998
+    requisito: [REQ-2]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "Lei 9.718/1998, texto compilado (PIS/COFINS cumulativos)"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/leis/l9718compilada.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/leis/l9718compilada.htm"
+    arquivo: sources/oficiais/motor-tributario-2026-12-13/l9718-1998-compilado.htm
+    bytes: 75858
+    sha256: 79b8c471f84ec9d702e6e6ef8cb28198143c0cbc4db59a14714c5c5d1b188906
+    data_acesso: "2026-12-13"
+    tipo: "HTML windows-1252, CRLF"
+    status_coleta: coletado
+    uso: >
+      Art. 8º: COFINS cumulativa de 3%; art. 3º, §2º, I: exclusao das vendas canceladas e dos descontos incondicionais.
+  - id: F-MT-LEI-10637-2002
+    requisito: [REQ-2]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "Lei 10.637/2002, texto compilado (PIS/Pasep nao cumulativo)"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/leis/2002/l10637.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/leis/2002/l10637.htm"
+    arquivo: sources/oficiais/motor-tributario-2026-12-13/l10637-2002.htm
+    bytes: 238160
+    sha256: c764766a7d68048e5a543c5dac30538af2f195a4c5d56a5417ee2ce12e57fb7b
+    data_acesso: "2026-12-13"
+    tipo: "HTML windows-1252, CRLF"
+    status_coleta: coletado
+    uso: >
+      Art. 2º: 1,65%; art. 1º, §3º, V, a (descontos incondicionais) e XIV (ICMS da operacao, Lei 14.592/2023) fora da base; art. 8º, II: Lucro Presumido fica no cumulativo.
+  - id: F-MT-LEI-10833-2003
+    requisito: [REQ-2]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "Lei 10.833/2003, texto compilado (COFINS nao cumulativa)"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/leis/2003/l10.833.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/leis/2003/l10.833.htm"
+    arquivo: sources/oficiais/motor-tributario-2026-12-13/l10833-2003.htm
+    bytes: 533449
+    sha256: 81200669648747d528559d725dd3890efee158c661869dc0c6e2f97a0d2d935d
+    data_acesso: "2026-12-13"
+    tipo: "HTML windows-1252, CRLF"
+    status_coleta: coletado
+    uso: >
+      Art. 2º: 7,6%; art. 1º, §3º (descontos incondicionais e ICMS da operacao fora da base); art. 10, II: Lucro Presumido fica no cumulativo.
+  - id: F-MT-DECRETO-7212-2010
+    requisito: [REQ-2]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "Decreto 7.212/2010 (Regulamento do IPI)"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2010/decreto/d7212.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2010/decreto/d7212.htm"
+    arquivo: sources/oficiais/motor-tributario-2026-12-13/d7212-2010-ripi.htm
+    bytes: 3461037
+    sha256: e9430e4ad8af8d0d4f449cc6d6574f97ca2f48fd2b207447e84afc47cd78b3a2
+    data_acesso: "2026-12-13"
+    tipo: "HTML windows-1252, CRLF"
+    status_coleta: coletado
+    uso: >
+      Art. 190, II e §1º: valor tributavel do IPI e o valor total da operacao com frete e despesas acessorias; §3º: o texto manda nao deduzir descontos. Com desconto o motor deixa o IPI pendente (base informada pelo chamador), porque a validade do §3º nao tem fonte versionada.
   - id: F-CTE-DISTDFE-PL-100
     requisito: [REQ-2]
     orgao: SVRS
@@ -3639,6 +3751,85 @@ fontes:
       (PL_CTeDistDFe_100.zip) e "Nota Técnica 2015.002 - WS Distribuição Interessados (v1.00a)"
       (CTe_Nota_Tecnica_2015_002.pdf). Os links são montados por JavaScript (download_arquivo_estatico).
     limitacao: "Página de índice; o conteúdo normativo está nos dois arquivos registrados acima."
+  - id: F-ADN-MANUAL-MUNICIPIOS-2.0
+    requisito: [REQ-19]
+    orgao: cgnfs-e
+    titulo: "Manual dos Municípios Conveniados — Guia das APIs do ADN, v2.0 (2025-11-25)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual"
+    url_arquivo: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/manual-municipios-api-adn-snnfse-v2.0-20251125.pdf"
+    arquivo: sources/oficiais/adn-distribuicao-2026-12-13/manual-municipios-api-adn-snnfse-v2.0-20251125.pdf
+    bytes: 324649
+    sha256: 58961f610d204a8cccc872b42cfbf1cadd55f0e502855a3065e303dd9993271c
+    data_acesso: "2026-12-13"
+    versao_declarada: "2.0 / 25/11/2025"
+    status_coleta: coletado
+    conteudo: >
+      §1.3.4: quatro NSUs no ADN, entre eles o "NSU de Distribuição para os atores da NFS-e (por CPF/CNPJ)"
+      (prestador, tomador e intermediário). §1.4.1: "O Ambiente de Dados Nacional gera um número sequencial
+      único (NSU) para cada interessado [...] sem intervalos"; b) distribuição a partir do ultNSU, "a partir do
+      primeiro disponível" quando o NSU pedido é anterior; c) consulta pontual de NSU faltante. §1.4.2 b)
+      GET /DFe/{UltimoNSU}: até 50 DF-e em ordem crescente de NSU, informa o último NSU da sequência; respostas
+      Rejeição / Nenhum documento localizado / Documento localizado; "O interessado nos DF-e deverá aguardar um
+      tempo mínimo de uma hora [...] Se o NSU informado (ultNSU) for igual ao maior NSU do Ambiente Nacional
+      (maxNSU), então não existem mais documentos". §1.4.2 c) GET /DFe/{NSU}.
+    limitacao: >
+      É o manual da API de distribuição **dos municípios**: a dos contribuintes (`/contribuintes`) só aparece no
+      manual F-MANUAL-ADN-1.1-20261103. Não traz o corpo JSON da resposta (nomes das propriedades do lote, do
+      item, do XML compactado, do último NSU e do maior NSU), nem o parâmetro que separa "a partir do NSU" de
+      "o NSU": remete ao Swagger, que exige certificado de cliente (ver `nao_encontrado`, REQ-19 ADN).
+  - id: F-ADN-MANUAL-MUNICIPIOS-2.1-PRODREST
+    requisito: [REQ-19]
+    orgao: cgnfs-e
+    titulo: "Manual dos Municípios — APIs do ADN, v2.1 (produção restrita, 2026-11-23)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita"
+    url_arquivo: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita/prod-res-manual-municipios-apis-adn-snnfse-v2-1-20261123.pdf"
+    arquivo: sources/oficiais/adn-distribuicao-2026-12-13/prod-res-manual-municipios-apis-adn-snnfse-v2-1-20261123.pdf
+    bytes: 342393
+    sha256: 34fd821da3c3ecdbfa9603ad3925863cffc7e8b92c42d1e670dd7c4c705fa718
+    data_acesso: "2026-12-13"
+    versao_declarada: "2.1 / 23/11/2026"
+    status_coleta: coletado
+    conteudo: >
+      Mesmo texto da v2.0 (comparado com `fc` sobre o texto extraído) mais o item d) GET /DFe/PrimeiroNSU/{data}
+      da API dos municípios: primeiro NSU gerado para o município na data informada.
+    limitacao: "Mesmas lacunas da v2.0: sem corpo JSON e sem a API dos contribuintes."
+  - id: F-ADN-ANEXO-IV-1.00
+    requisito: [REQ-19]
+    orgao: cgnfs-e
+    titulo: "Anexo IV — Leiautes e regras de negócio do ADN (SNNFSe v1.00, 2025-12-16)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual"
+    url_arquivo: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/anexo-iv-adn-snnfse-v1.00-20251216.xlsx"
+    arquivo: sources/oficiais/adn-distribuicao-2026-12-13/anexo-iv-adn-snnfse-v1.00-20251216.xlsx
+    bytes: 26231
+    sha256: fa778d0b6e58d62d90d72225b0495805108a4f4983ac77076044a21d8036302f
+    data_acesso: "2026-12-13"
+    versao_declarada: "v1.00 / 2025-12-16"
+    status_coleta: coletado
+    conteudo: >
+      Planilhas RN_RECEPCAO_LOTE_DF-e, ADN-GERACAO_NSU_DFe (quais DF-e geram NSU de distribuição para emitente e
+      não emitente: NFS-e e todos os eventos, inclusive manifestação; bloqueio e desbloqueio por ofício não vão
+      ao não emitente) e ADN-RN_DISTRIB_MUN_CONTRIB ("Validação da Distribuição para NSU dos Atores da NFS-e":
+      E2215 a partir do NSU, E2230 por NSU, E2240/E2241 por chave). Lido com openpyxl em Python isolado (-I).
+    limitacao: "Regras e códigos; nenhum leiaute de resposta da API de distribuição."
+  - id: F-ADN-APIS-ENDERECOS-20261213
+    requisito: [REQ-19]
+    orgao: cgnfs-e
+    titulo: "APIs - Prod. Restrita e Produção (endereços oficiais das APIs da NFS-e)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/apis-prod-restrita-e-producao"
+    arquivo: sources/oficiais/adn-distribuicao-2026-12-13/apis-prod-restrita-e-producao.html
+    bytes: 95516
+    sha256: 0a0b2bc24d9fa1c39df39fc6e9a3a1bc59020475a1090f128065531bbe8cc4a9
+    data_acesso: "2026-12-13"
+    versao_declarada: "Atualizado em 08/12/2026 22h44"
+    tipo: "HTML, UTF-8, LF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Tabela "ADN": API dos contribuintes em https://adn.producaorestrita.nfse.gov.br/contribuintes/docs/index.html
+      (produção restrita, Ambiente 1 v1.01) e https://adn.nfse.gov.br/contribuintes/docs/index.html (produção),
+      além de https://adn.nfse.gov.br/v2/docs/index.html (Ambiente 2, v1.02, Releases 1, 2 e 3).
+    limitacao: >
+      Só endereços. Todos os `/docs` do ADN pedem certificado de cliente: o aperto de mão TLS 1.3 termina, e o
+      servidor responde `handshake failure` ao pedido sem certificado (teste de 2026-12-13, Python isolado).
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"
@@ -3710,3 +3901,24 @@ nao_encontrado:
       oficiais para emitir EPEC, e inventar isso violaria a regra A4. A contingen cia SVC-AN/SVC-RS (mapa UF ->
       autorizador) e o que da para fazer com fonte oficial disponivel: o mapa veio da pagina do portal NF-e.
     encaminhamento: "D28 em DEPENDENCIAS-DO-DONO: pacote de schemas do EPEC (e110140)."
+  - requisito: REQ-19
+    procurado: >
+      contrato oficial da API de distribuição do ADN para contribuintes (GET /contribuintes/DFe/{NSU}): corpo JSON
+      da resposta (propriedades do lote, de cada documento, do XML compactado, do último NSU e do maior NSU) e o
+      parâmetro que separa a distribuição "a partir do NSU" da consulta "do NSU"
+    onde_procurei:
+      - "sources/oficiais/manual-contribuintes-api-adn-snnfse-v1-1-20261103.pdf (métodos, cnpjConsulta/cpfConsulta, Erros/Alertas, TipoConsulta e códigos E2210 a E2247; sem corpo de resposta)"
+      - "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual (manual dos municípios v2.0 e Anexo IV)"
+      - "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita (manual dos municípios v2.1)"
+      - "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/apis-prod-restrita-e-producao (endereços)"
+      - "sources/oficiais/faq-nfse-v1.5-20261123.html (19.2 e 19.3: fluxo contínuo e até 50 documentos)"
+      - "https://adn.producaorestrita.nfse.gov.br/contribuintes/docs/index.html (Swagger: exige certificado de cliente)"
+      - "https://adn.nfse.gov.br/contribuintes/docs/index.html, /v2/docs, /municipios/docs e /docs (idem)"
+    resultado: >
+      Endereços, códigos de erro, NSU por interessado, lote de até 50 em ordem crescente e a espera de uma hora
+      têm fonte oficial. O corpo JSON não: os manuais remetem ao Swagger, e todo `/docs` do ADN encerra a conexão
+      sem certificado de cliente ICP-Brasil. Os nomes que o `app/nfse/adapter.py` usa (`StatusProcessamento`,
+      `LoteDFe`, `ArquivoXml`, `lote=true`) vêm da implementação de referência de terceiro e de uma chamada real
+      com lote vazio (docs/REFERENCIAS.md §7.2 e §11), não de documento oficial; nenhum deles traz último NSU nem
+      maior NSU, de que a regra de espera depende. A NFS-e tomada em /v2/recebidos não foi implementada.
+    encaminhamento: "D31 em DEPENDENCIAS-DO-DONO: Swagger oficial da API de contribuintes do ADN."
