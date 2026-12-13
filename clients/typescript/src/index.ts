@@ -1175,7 +1175,11 @@ export class ClienteNotas {
    *
    * Mudança não aditiva: o corpo exige `modal_rodoviario` (veículo de tração com placa, tara, tipo de rodado e
    * de carroceria e de 1 a 10 condutores; opcionais `antt`, `reboques`, `codigo_agendamento_porto`, `lacres`).
-   * MDF-e fora do leiaute volta 422 `REGRA_LEIAUTE`, sem transmitir.
+   * Mudança não aditiva: o corpo exige `tipo_emitente` ("1" prestador com `descargas[].chaves_cte`, "2" carga
+   * própria com `chaves_nfe`, "3" CT-e globalizado com `chaves_nfe`); opcionais `tipo_transportador`,
+   * `ufs_percurso`, `seguros` e `produto_predominante`, exigidos pelo MOC conforme o tipo.
+   * MDF-e fora do leiaute volta 422 `REGRA_LEIAUTE`, sem transmitir; SOAP Fault do autorizador é 502
+   * `AUTORIZADOR_RECUSOU` (não retentável).
    */
   emitirMdfe(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
     return this.pedir<DocumentoTransporte>("/v1/transportes/mdfe/emitir", {
