@@ -3751,6 +3751,63 @@ fontes:
       (PL_CTeDistDFe_100.zip) e "Nota Técnica 2015.002 - WS Distribuição Interessados (v1.00a)"
       (CTe_Nota_Tecnica_2015_002.pdf). Os links são montados por JavaScript (download_arquivo_estatico).
     limitacao: "Página de índice; o conteúdo normativo está nos dois arquivos registrados acima."
+  - id: F-MT2-RES-CGSN-140-2018
+    requisito: [REQ-2]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 140/2018, visao vigente (JSON da consulta externa do Sistema Normas)"
+    url_pagina: "https://normas.receita.fazenda.gov.br/sijut2consulta/link.action?idAto=92278&visao=compilado"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/92278/visao/vigente"
+    arquivo: sources/oficiais/motor-tributario-2-2026-12-13/resolucao-cgsn-140-2018-vigente.json
+    bytes: 1736770
+    sha256: 65a0fb7732b77baf60b5e33c407949339f5559421886151e426449281eaa9608
+    data_acesso: "2026-12-13"
+    tipo: "JSON UTF-8 (bytes como baixados; a pagina do Sistema Normas monta o texto por JavaScript a partir dele)"
+    status_coleta: coletado
+    uso: >
+      ICMS-ST do optante substituto fora do DAS (art. 5º, XII, a; art. 28, §§1º a 3º: imposto devido =
+      base x (1 + MVA) x aliquota interna - deducao pela aliquota interna ou interestadual), DIFAL do optante na
+      aquisicao de outra UF (art. 5º, XII, h), MEI sem atribuicao de substituto (art. 103, V) e MEI sujeito ao
+      art. 5º (art. 103, §2º). Usado por app/tributario/regimes.py.
+  - id: F-MT2-EC31-2000
+    requisito: [REQ-2]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "Emenda Constitucional 31/2000 (ADCT arts. 79 a 83: Fundos de Combate a Pobreza)"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc31.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc31.htm"
+    arquivo: sources/oficiais/motor-tributario-2-2026-12-13/emc31-2000.htm
+    bytes: 13635
+    sha256: cf1266897b711375ce3dfe997ac08b45265a2cf5066900484216ea5959a14168
+    data_acesso: "2026-12-13"
+    tipo: "HTML (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      ADCT art. 82: os Estados instituem Fundos de Combate a Pobreza, financiados por adicional de ate dois
+      pontos na aliquota do ICMS (§1º). E o fundo do grupo FCP do leiaute da NF-e (NT 2016.002) e o FECOP do Ceara.
+  - id: F-MT2-CE-LCP76-2009
+    requisito: [REQ-2]
+    orgao: "Assembleia Legislativa do Estado do Ceara (BELT)"
+    titulo: "Lei Complementar CE 76/2009 (altera a LC 37/2003, que institui o FECOP)"
+    url_arquivo: "https://belt.al.ce.gov.br/index.php/legislacao-do-ceara/organizacao-tematica/orcamento-financas-e-tributacao/item/download/4902_56da0e0db8fe8717c382adc3e72a7546"
+    arquivo: sources/oficiais/motor-tributario-2-2026-12-13/ce-lcp76-2009-fecop.pdf
+    bytes: 61149
+    sha256: 43800efa59527474b3e34a3da2e679cf6a99c394c16424294fff156692402f29
+    data_acesso: "2026-12-13"
+    tipo: "PDF 1.4, 2 paginas"
+    status_coleta: coletado
+    uso: "Art. 1º da LC 37/2003 na redacao dada: o Fundo Estadual de Combate a Pobreza - FECOP e o fundo do art. 82 do ADCT."
+    limitacao: "A LC 37/2003 consolidada nao foi localizada no site oficial; a redacao do art. 1º vem desta lei alteradora."
+  - id: F-MT2-CE-LCP148-2014
+    requisito: [REQ-2]
+    orgao: "Assembleia Legislativa do Estado do Ceara (BELT)"
+    titulo: "Lei Complementar CE 148/2014 (altera a LC 37/2003, FECOP, nos termos da EC 31/2000)"
+    url_arquivo: "https://belt.al.ce.gov.br/index.php/legislacao-do-ceara/organizacao-tematica/orcamento-financas-e-tributacao/item/download/4914_e78ea5d30e62bb1d08ba438a06723628"
+    arquivo: sources/oficiais/motor-tributario-2-2026-12-13/ce-lcp148-2014-fecop.pdf
+    bytes: 43332
+    sha256: dac357d36457d05f2e8bcc87ba39bd57873dc39f6f318044b4a70bf58465f16a
+    data_acesso: "2026-12-13"
+    tipo: "PDF 1.4, 1 pagina"
+    status_coleta: coletado
+    uso: "Ementa: a LC 37/2003 institui o FECOP nos termos da EC 31/2000 (fundo ainda em vigor em 2014)."
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"
