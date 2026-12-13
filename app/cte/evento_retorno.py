@@ -4,11 +4,16 @@ O leiaute separa dois níveis, e confundir os dois é o erro clássico:
 
 - **lote**: `cStat 128` = "Lote de Evento Processado" — diz que o pedido foi processado, **não** que o evento
   vale;
-- **evento**: `cStat 135` = "Evento registrado e vinculado ao CT-e" — esse sim é o registro;
-  `cStat 573` = "Duplicidade de evento" — já estava registrado, e tratar como falha faria o cliente reenviar
-  para sempre.
+- **evento**: `cStat 135`, `134` ou `136` — o registro. O MOC CT-e 4.00 (Visão Geral, §5, leiaute do
+  `retEventoCTe`, p. 53) torna `dhRegEvento` e `nProt` obrigatórios "no caso de homologação do evento
+  cStat=135, 134 ou cStat=136";
+- `cStat 631` = "Rejeição: Duplicidade de evento" (§5, regra N16, p. 55: duplicidade por `cOrgao + tpEvento +
+  chCTe + nSeqEvento`) — **já existe** um evento naquela sequência. O `573` é a duplicidade da NF-e; o MOC do
+  CT-e não o usa, e tratá-lo como duplicidade aqui aceitava rejeição como se fosse registro.
 
-`135` e `573` são sucesso, com significados diferentes; o resto é recusa, e o motivo vem no `xMotivo`.
+Se um 631 vale como aceite do pedido é decisão do serviço (`app.cte.evento_registro`): no cancelamento, que é
+único, sim; na carta de correção, só repetindo tentativa pendente de mesmo conteúdo. O resto é recusa, e o
+motivo vem no `xMotivo`.
 
 O `procEventoCTe` (`procEventoCTe_v4.00.xsd`, `TProcEvento`) é o par evento assinado + retorno: é ele que prova
 o registro, e só existe depois de passar no XSD.
@@ -27,8 +32,10 @@ from app.nfe.validacao import ErroValidacaoNFe
 NS = "http://www.portalfiscal.inf.br/cte"
 VERSAO = "4.00"
 SCHEMA_PROC = raiz_schemas() / "cte-4.00" / "procEventoCTe_v4.00.xsd"
-CSTAT_REGISTRADO = {"135"}
-CSTAT_DUPLICADO = {"573"}
+#: MOC CT-e 4.00 §5 (retorno do evento): registro homologado.
+CSTAT_REGISTRADO = frozenset({"135", "134", "136"})
+#: MOC CT-e 4.00 §5, regra N16: "Rejeição: Duplicidade de evento".
+CSTAT_DUPLICADO = frozenset({"631"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,7 +53,10 @@ class ResultadoEventoCTe:
 
     @property
     def aceito(self) -> bool:
-        """Registrado ou duplicado: nos dois casos o evento existe no autorizador."""
+        """Registrado ou duplicado: nos dois casos existe evento naquela sequência no autorizador.
+
+        Não diz se o pedido foi atendido: um 631 na carta de correção pode ser de outro conteúdo.
+        """
         return self.registrado or self.duplicado
 
 

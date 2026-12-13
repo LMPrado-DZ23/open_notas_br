@@ -277,11 +277,14 @@ class TestConsulta:
     async def test_chave_fora_do_tchdfe_e_422_sem_enviar(
         self, cliente, tenant_pronto, endpoints, consulta_falsa
     ) -> None:
-        """O `\\d` do pydantic é Unicode e deixa passar '٣'; o XSD do pedido recusa antes de sair."""
+        """Dígito de outro alfabeto ('٣') não chega a sair: o padrão da chave é `[0-9]{44}`.
+
+        Antes o `\\d` do pydantic (Unicode) deixava passar e só o XSD do pedido recusava (422
+        `PEDIDO_INVALIDO`, "consSitCTe fora do leiaute"); agora a validação da própria rota recusa.
+        """
         resposta = await cliente.get(
             ROTA, params=parametros(chave="٣" * 44), headers=tenant_pronto["cabecalho"]
         )
         assert resposta.status_code == 422, resposta.text
-        assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
-        assert "consSitCTe fora do leiaute" in resposta.json()["detail"]
+        assert [erro["loc"] for erro in resposta.json()["detail"]] == [["query", "chave"]]
         assert consulta_falsa["enviados"] == []

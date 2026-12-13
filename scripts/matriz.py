@@ -1007,6 +1007,15 @@ _NOTA_NUMERACAO_TRANSPORTE = (
     "próprios, recebem 1 a 5 sem repetir nem pular; chave composta quando a identidade é omitida"
 )
 
+#: Capacidades que o leiaute 4.00 não tem para o CT-e 57, com a fonte oficial; o teste citado em `evidencia`
+#: lê os bytes oficiais (SHA-256 do manifesto) e confere cada frase citada.
+_FONTE_SINCRONO_CTE = (
+    "MOC CT-e 4.00, Visão Geral, p. 7 (histórico 4.00a: 'Eliminação do Serviço de Autorização Assíncrono') "
+    "e §3.3 ('A forma de processamento das solicitações de serviços no CTe será síncrona'); a recepção do "
+    "modelo 57 é o CTeRecepcaoSincV4, 'Processo: síncrono' (§4.2)"
+)
+_EVIDENCIA_NAO_APLICAVEL_CTE = "tests/test_cte_nao_aplicavel.py"
+
 _CELULAS_CTE = (
     _c(
         "CT-e (57)",
@@ -1053,16 +1062,17 @@ _CELULAS_CTE = (
     _c(
         "CT-e (57)",
         "autorização assíncrona",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CREDENCIAMENTO,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_NAO_APLICAVEL_CTE,
+        fonte=_FONTE_SINCRONO_CTE,
     ),
     _c(
         "CT-e (57)",
         "consulta de recibo",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CREDENCIAMENTO,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_NAO_APLICAVEL_CTE,
+        fonte=_FONTE_SINCRONO_CTE
+        + "; sem lote não há recibo, e o PL 4.00 (NT 2026.001 v1.01) não tem consReciCTe nem retConsReciCTe",
     ),
     _c(
         "CT-e (57)",
@@ -1080,7 +1090,11 @@ _CELULAS_CTE = (
         Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_cte_evento_rotas.py",
-        nota="evento 110111 com retEventoCTe 135/573; falta credenciamento para homologar (D2)",
+        nota=(
+            "evento 110111 sempre com nSeqEvento=1 (MOC 4.00 §6.2.1 O01); registro 135/134/136 com "
+            "procEventoCTe no XSD, duplicidade 631 (§5 N16); intenção gravada antes do envio e pedido "
+            "repetido sem retransmitir; falta credenciamento para homologar (D2)"
+        ),
     ),
     _c(
         "CT-e (57)",
@@ -1089,7 +1103,10 @@ _CELULAS_CTE = (
         Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_cte_evento_rotas.py",
-        nota="evento 110110 com xCondUso copiado do XSD; falta credenciamento para homologar (D2)",
+        nota=(
+            "evento 110110 com xCondUso copiado do XSD, sequência 1 a 20 (§6.4.1 O01), igual à última "
+            "registrada não retransmite; falta credenciamento para homologar (D2)"
+        ),
     ),
     _c(
         "CT-e (57)",

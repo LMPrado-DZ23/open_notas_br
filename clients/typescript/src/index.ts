@@ -672,8 +672,8 @@ export interface EventoTransporte {
   aceito: boolean;
   duplicado?: boolean;
   /**
-   * MDF-e e CT-e OS: há protocolo e `procEventoMDFe`/`procEventoCTe` gravados. Aceite por 631 vem com
-   * `false`.
+   * MDF-e, CT-e e CT-e OS: há protocolo e `procEventoMDFe`/`procEventoCTe` gravados. Aceite por 631 vem
+   * com `false`.
    */
   comprovado?: boolean;
 }
@@ -1299,10 +1299,13 @@ export class ClienteNotas {
     );
   }
 
-  /** `POST /v1/transportes/cte/{chave}/carta-correcao` — correções do CT-e. */
+  /**
+   * `POST /v1/transportes/cte/{chave}/carta-correcao` — evento 110110 (carta de correção do CT-e).
+   * Cada correção é um objeto `CorrecaoIn` (`grupo`, `campo`, `valor`, `item?`), como no CT-e OS.
+   */
   cartaCorrecaoCte(
     chave: string,
-    correcoes: string[],
+    correcoes: CorrecaoTransporte[],
     ambiente: "homologacao" | "producao" = "homologacao",
   ): Promise<EventoTransporte> {
     return this.pedir<EventoTransporte>(

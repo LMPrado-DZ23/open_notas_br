@@ -386,7 +386,8 @@ async def test_evento_de_cte_sem_ambiente_no_corpo_vai_ao_ambiente_do_documento(
     documento.ambiente = ambiente
     await sessao_db.commit()
 
-    enviados = _gravador(transporte_falso, ret_evento())
+    # O retorno do autorizador ecoa o `tpAmb` do evento; o serviço confere os dois.
+    enviados = _gravador(transporte_falso, ret_evento(tp_amb=tp_amb(ambiente)))
     resposta = await cliente.post(
         f"/v1/transportes/cte/{CHAVE}/cancelar",
         json={"justificativa": JUSTIFICATIVA},
