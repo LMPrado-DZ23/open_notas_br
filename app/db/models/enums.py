@@ -94,6 +94,8 @@ class TipoDocumento(enum.StrEnum):
     MDFE = "mdfe"
     #: CT-e OS (modelo 67). Tipo próprio para as rotas do CT-e 57 não lerem um modelo 67 como se fosse 57.
     CTE_OS = "cteos"
+    #: NFCom (modelo 62), Nota Fiscal Fatura de Serviço de Comunicação Eletrônica.
+    NFCOM = "nfcom"
 
 
 class AmbienteFiscal(enum.StrEnum):

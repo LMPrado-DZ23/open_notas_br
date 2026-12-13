@@ -47,7 +47,7 @@ from app.db.models.municipio import MunicipioNFSe
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
 from app.db.models.nfce_regularizacao import NfceRegularizacao
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
 from app.db.models.ops import BatchJob, TaxAssessment, WebhookDelivery
 from app.db.models.procuracao import Procuracao
 from app.db.models.rbac import (
@@ -89,6 +89,7 @@ __all__ = [
     "NfceRegularizacao",
     "NfeEventoRTC",
     "NfeManifestacao",
+    "NumeracaoIdentidade",
     "NumeracaoNFe",
     "OrigemFatura",
     "Papel",

@@ -1,0 +1,162 @@
+"""Migration 0049 (NFCom): CHECK de modelo com 62, protocolo de evento de 16 posições e `numeracao_identidade`.
+
+Banco dedicado (`notasbr_migracoes`), como o roundtrip geral. O que se prova:
+
+1. depois do upgrade o modelo 62 entra no catálogo, o protocolo de 16 dígitos cabe e a tabela nova existe;
+2. o downgrade **recusa** com número reservado ou com protocolo de 16 posições, e não desfaz nada;
+3. sem esses dados, desce (endpoint 62 removido, CHECK e coluna como antes) e sobe de novo.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import subprocess
+import sys
+import uuid
+
+import asyncpg
+
+from tests.test_migration_roundtrip import RAIZ, _alembic, _rodar, _url_banco_dedicado
+
+TENANT = uuid.UUID("00000000-0000-0000-0000-000000004901")
+DOCUMENTO = uuid.UUID("00000000-0000-0000-0000-000000004902")
+EVENTO = uuid.UUID("00000000-0000-0000-0000-000000004903")
+
+
+def _anterior_a_0049() -> str:
+    """`down_revision` lido do arquivo: o teste acompanha a renumeração na integração."""
+    caminho = RAIZ / "alembic" / "versions" / "0049_nfcom.py"
+    especificacao = importlib.util.spec_from_file_location("migracao_0049", caminho)
+    assert especificacao is not None and especificacao.loader is not None
+    modulo = importlib.util.module_from_spec(especificacao)
+    especificacao.loader.exec_module(modulo)
+    assert modulo.revision == "0049"
+    return str(modulo.down_revision)
+
+
+async def _sql(*comandos: str) -> object:
+    conexao = await asyncpg.connect(_url_banco_dedicado().replace("+asyncpg", ""))
+    try:
+        resultado = None
+        for comando in comandos:
+            resultado = await conexao.fetchval(comando)
+        return resultado
+    finally:
+        await conexao.close()
+
+
+async def _aceita_endpoint_62() -> bool:
+    conexao = await asyncpg.connect(_url_banco_dedicado().replace("+asyncpg", ""))
+    try:
+        transacao = conexao.transaction()
+        await transacao.start()
+        try:
+            await conexao.execute(
+                "insert into webservices_sefaz (uf, ambiente, servico, url, versao_soap, fonte_url, modelo) "
+                "values ('RS', '2', 'NFComRecepcao', 'https://exemplo.invalido/nfcom', '1.2', "
+                "'https://exemplo.invalido/fonte', '62')"
+            )
+        except asyncpg.CheckViolationError:
+            return False
+        finally:
+            await transacao.rollback()
+        return True
+    finally:
+        await conexao.close()
+
+
+def _semear_tenant() -> None:
+    _rodar(
+        _sql(
+            f"insert into tenants (id, slug, nome, api_key_prefix, api_key_hash) values ('{TENANT}', "
+            "'mig-0049', 'Migração 0049', 'mig0049', 'h-0049') on conflict (id) do nothing"
+        )
+    )
+
+
+def _limpar() -> None:
+    _rodar(
+        _sql(
+            f"delete from tenants where id = '{TENANT}'",
+            "delete from webservices_sefaz where url = 'https://exemplo.invalido/nfcom-gravado'",
+        )
+    )
+
+
+def _tamanho_do_protocolo() -> object:
+    return _rodar(
+        _sql(
+            "select character_maximum_length from information_schema.columns "
+            "where table_name = 'nfe_eventos' and column_name = 'protocolo_evento'"
+        )
+    )
+
+
+def _tabela_existe() -> object:
+    return _rodar(
+        _sql(
+            "select count(*) from information_schema.tables where table_name = 'numeracao_identidade'"
+        )
+    )
+
+
+def test_migration_0049_e_reversivel_e_nao_desce_com_dado_da_nfcom() -> None:
+    preparar = subprocess.run(
+        [sys.executable, "-m", "scripts.preparar_banco_migracoes"],
+        cwd=RAIZ,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert preparar.returncode == 0, preparar.stderr
+    anterior = _anterior_a_0049()
+    assert _alembic("upgrade", "head").returncode == 0
+    _limpar()
+    try:
+        assert _rodar(_aceita_endpoint_62()) is True
+        assert _tamanho_do_protocolo() == 16 and _tabela_existe() == 1
+
+        _semear_tenant()
+        _rodar(
+            _sql(
+                "insert into numeracao_identidade (id, tenant_id, cnpj_emitente, modelo, serie, ambiente) "
+                f"values ('{uuid.uuid4()}', '{TENANT}', '11222333000181', 62, 1, '2')"
+            )
+        )
+        recusada = _alembic("downgrade", anterior)
+        assert recusada.returncode != 0
+        assert "downgrade da 0049 recusado" in recusada.stderr
+        assert _tabela_existe() == 1, "downgrade recusado não pode desfazer nada"
+
+        _rodar(_sql("delete from numeracao_identidade"))
+        _rodar(
+            _sql(
+                f"insert into fiscal_documents (id, tenant_id, tipo_documento, ambiente) values "
+                f"('{DOCUMENTO}', '{TENANT}', 'nfcom', 'homologacao')",
+                "insert into nfe_eventos (id, tenant_id, fiscal_document_id, tipo_evento, sequencia, "
+                f"protocolo_evento) values ('{EVENTO}', '{TENANT}', '{DOCUMENTO}', '110111', 1, "
+                "'3432600000000456')",
+            )
+        )
+        com_protocolo = _alembic("downgrade", anterior)
+        assert com_protocolo.returncode != 0
+        assert "protocolo de evento com 16 posições (1)" in com_protocolo.stderr
+
+        _rodar(
+            _sql(
+                f"delete from nfe_eventos where id = '{EVENTO}'",
+                "insert into webservices_sefaz (uf, ambiente, servico, url, versao_soap, fonte_url, modelo) "
+                "values ('RS', '2', 'NFComRecepcao', 'https://exemplo.invalido/nfcom-gravado', '1.2', "
+                "'https://exemplo.invalido/fonte', '62')",
+            )
+        )
+        descida = _alembic("downgrade", anterior)
+        assert descida.returncode == 0, descida.stderr
+        assert _rodar(_aceita_endpoint_62()) is False
+        assert _tamanho_do_protocolo() == 15 and _tabela_existe() == 0
+        assert _rodar(_sql("select count(*) from webservices_sefaz where modelo = '62'")) == 0
+    finally:
+        _limpar()
+        final = _alembic("upgrade", "head")
+        assert final.returncode == 0, final.stderr
+    assert _rodar(_aceita_endpoint_62()) is True

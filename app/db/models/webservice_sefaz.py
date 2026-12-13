@@ -46,6 +46,12 @@ class ServicoSefaz(enum.StrEnum):
     MDFE_CONS_NAO_ENC = "MDFeConsNaoEnc"
     #: Distribuição de DF-e de interesse dos atores do MDF-e (NT MDF-e 2015.002 v1.03, `MDFeDistribuicaoDFe`).
     MDFE_DISTRIBUICAO = "MDFeDistribuicaoDFe"
+    #: NFCom (modelo 62), MOC NFCom 1.00a §4.2 a §4.4 e §5: recepção síncrona, consulta, eventos e status.
+    #: Linhas com `modelo='62'` (CHECK ampliado na migration 0049).
+    NFCOM_RECEPCAO = "NFComRecepcao"
+    NFCOM_CONSULTA = "NFComConsulta"
+    NFCOM_RECEPCAO_EVENTO = "NFComRecepcaoEvento"
+    NFCOM_STATUS = "NFComStatusServico"
 
 
 class VersaoSOAP(enum.StrEnum):
@@ -81,7 +87,7 @@ class WebserviceSefaz(Base, MixinTimestamps):
     #: Autorizador que responde de fato (ex.: "SVRS", "SP", "MG"). Útil na operação.
     autorizador: Mapped[str | None] = mapped_column(String(32))
 
-    #: Modelo do documento: "55" (NF-e), "65" (NFC-e), "57" (CT-e), "58" (MDF-e) ou "67" (CT-e OS). Entra na chave porque o mesmo
+    #: Modelo do documento: "55" (NF-e), "65" (NFC-e), "57" (CT-e), "58" (MDF-e), "67" (CT-e OS) ou "62" (NFCom). Entra na chave porque o mesmo
     #: serviço (`NFeAutorizacao`) tem hosts **diferentes** em algumas UFs: em SP, NF-e usa
     #: `nfe.fazenda.sp.gov.br` e NFC-e usa `nfce.fazenda.sp.gov.br`. Sem esta coluna,
     #: cadastrar NFC-e sobrescreveria o endpoint de NF-e e a nota iria para o host errado.
@@ -92,7 +98,9 @@ class WebserviceSefaz(Base, MixinTimestamps):
             "uf", "modelo", "ambiente", "servico", name="uq_webservices_sefaz_endpoint"
         ),
         CheckConstraint("ambiente IN ('1','2')", name="ck_webservices_sefaz_ambiente"),
-        CheckConstraint("modelo IN ('55','65','57','58','67')", name="ck_webservices_sefaz_modelo"),
+        CheckConstraint(
+            "modelo IN ('55','65','57','58','67','62')", name="ck_webservices_sefaz_modelo"
+        ),
         CheckConstraint("url LIKE 'https://%'", name="ck_webservices_sefaz_url_https"),
         CheckConstraint("fonte_url LIKE 'https://%'", name="ck_webservices_sefaz_fonte_https"),
     )
