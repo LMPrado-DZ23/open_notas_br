@@ -159,7 +159,7 @@ class TestDamdfe:
         """Município/UF/chave de CT-e vazios não entram na rota: a ordem impressa é a
         ordem de conferência, e item em branco nela é pior que item faltando."""
         xml = _esvaziar(mdfe(), "MDFe/infMDFe/ide/infMunCarrega/xMunCarrega")
-        xml = _esvaziar(xml, "MDFe/infMDFe/ide/infPercurso/UFPerc")
+        xml = _esvaziar(xml, "MDFe/infMDFe/ide/infPercurso/UFPer")
         xml = _esvaziar(xml, "MDFe/infMDFe/infDoc/infMunDescarga/xMunDescarga")
         xml = _esvaziar(xml, "MDFe/infMDFe/infDoc/infMunDescarga/infCTe/chCTe")
 

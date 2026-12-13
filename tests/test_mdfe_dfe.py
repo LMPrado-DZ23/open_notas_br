@@ -434,14 +434,108 @@ class TestLoteIncoerente:
         await sessao_db.rollback()
         assert await _documentos(sessao_db, tenant_id) == []
 
-    async def test_ult_nsu_que_volta_atras(self, sessao_db, tenant_id) -> None:
+    async def test_documento_num_137_com_ult_nsu_menor_que_o_pedido_e_recusado(
+        self, sessao_db, tenant_id
+    ) -> None:
+        """`ultNSU` menor que o pedido só é aceito sem documento: um docZip ali estaria fora do intervalo."""
         duble = _Duble(
-            ret_dist("138", ult=5, maximo=9, nsus=(1, 2, 3, 4, 5)), ret_dist("137", ult=4, maximo=9)
+            ret_dist("138", ult=5, maximo=9, nsus=(1, 2, 3, 4, 5)),
+            ret_dist("138", ult=4, maximo=9, nsus=(4,)),
         )
         await _consultar(sessao_db, tenant_id, duble)
         await sessao_db.commit()
-        with pytest.raises(dfe.ErroDistribuicao, match="incoerentes"):
+        with pytest.raises(dfe.ErroDistribuicao, match="fora de"):
             await _consultar(sessao_db, tenant_id, duble)
+
+
+class TestSemDocumentos:
+    """NT MDF-e 2015.002 v1.03 §3.5: 137 no `distNSU` é "não existe documentos fiscais para o CNPJ/CPF"."""
+
+    @pytest.mark.parametrize("ult", [0, 4])
+    async def test_137_com_ult_nsu_menor_que_o_pedido_grava_a_espera_sem_voltar(
+        self, sessao_db, tenant_id, ult
+    ) -> None:
+        duble = _Duble(
+            ret_dist("138", ult=5, maximo=9, nsus=(1, 2, 3, 4, 5)),
+            ret_dist("137", ult=ult, maximo=ult, motivo="Nenhum documento localizado"),
+        )
+        await _consultar(sessao_db, tenant_id, duble)
+        await sessao_db.commit()
+
+        resumo = await _consultar(sessao_db, tenant_id, duble)
+        await sessao_db.commit()
+
+        assert resumo.cstat == "137"
+        assert resumo.ultimo_nsu == f"{5:015d}", "o NSU do controle não volta"
+        # Regra comum do /v2: o maxNSU acompanha o retorno, nunca abaixo do último NSU do controle.
+        assert resumo.max_nsu == f"{5:015d}"
+        assert resumo.lacunas == ()
+        assert resumo.proxima_consulta_em == AGORA + timedelta(hours=1)
+        assert resumo.motivo_espera == servico.SEM_DOCUMENTOS
+        assert resumo.deve_continuar is False
+        controle = await servico.ler_controle(
+            sessao_db, tenant_id=tenant_id, cnpj=CNPJ, ambiente="2"
+        )
+        assert controle.ultimo_nsu == f"{5:015d}" and controle.ultimo_cstat == "137"
+        # A espera vale: o próximo distNSU não sai.
+        with pytest.raises(servico.EmEspera):
+            await _consultar(sessao_db, tenant_id, duble, agora=AGORA + timedelta(minutes=10))
+        assert len(duble.pedidos) == 2
+
+    async def test_137_com_ult_nsu_adiante_nao_abre_lacuna(self, sessao_db, tenant_id) -> None:
+        """Sem documento não há "primeiro NSU entregue": nada a contar, nada pendente."""
+        duble = _Duble(
+            ret_dist("138", ult=5, maximo=9, nsus=(1, 2, 3, 4, 5)),
+            ret_dist("137", ult=9, maximo=9, motivo="Nenhum documento localizado"),
+        )
+        await _consultar(sessao_db, tenant_id, duble)
+        resumo = await _consultar(sessao_db, tenant_id, duble)
+        assert resumo.lacunas == ()
+        assert resumo.ultimo_nsu == f"{9:015d}"
+        assert resumo.motivo_espera == servico.SEM_DOCUMENTOS
+
+    async def test_138_sem_documento_com_ult_nsu_menor_nao_volta(
+        self, sessao_db, tenant_id
+    ) -> None:
+        """Regra 1 da distribuição comum: `ultNSU` menor que o pedido não faz o controle voltar."""
+        duble = _Duble(
+            ret_dist("138", ult=5, maximo=9, nsus=(1, 2, 3, 4, 5)),
+            ret_dist("138", ult=3, maximo=9),
+        )
+        await _consultar(sessao_db, tenant_id, duble)
+        resumo = await _consultar(sessao_db, tenant_id, duble)
+        assert (resumo.ultimo_nsu, resumo.max_nsu) == (f"{5:015d}", f"{9:015d}")
+        assert resumo.lacunas == () and resumo.proxima_consulta_em is None
+
+
+class TestPrimeiroNsuEntregue:
+    async def test_intervalo_antes_do_primeiro_entregue_nao_e_lacuna(
+        self, sessao_db, tenant_id
+    ) -> None:
+        """NT §3.4/§3.5: pedido anterior ao primeiro disponível recebe "a partir do primeiro disponível".
+
+        Os NSUs 6 a 8 expiraram (ou não existem): marcá-los como lacuna deixaria uma pendência que nunca fecha e
+        a listagem nunca ficaria completa. Só o 11, entre entregues, é lacuna. Mesma regra 3 do `/v2`.
+        """
+        duble = _Duble(
+            ret_dist("138", ult=5, maximo=12, nsus=(1, 2, 3, 4, 5)),
+            ret_dist("138", ult=12, maximo=12, nsus=(9, 10, 12)),
+        )
+        await _consultar(sessao_db, tenant_id, duble)
+        resumo = await _consultar(sessao_db, tenant_id, duble)
+        assert resumo.lacunas == tuple(_n(11))
+        assert resumo.ultimo_nsu == f"{12:015d}"
+
+    async def test_lacuna_ja_pendente_continua_e_a_nova_comeca_no_entregue(
+        self, sessao_db, tenant_id
+    ) -> None:
+        duble = _Duble(
+            ret_dist("138", ult=3, maximo=20, nsus=(1, 3)),
+            ret_dist("138", ult=10, maximo=20, nsus=(8, 10)),
+        )
+        await _consultar(sessao_db, tenant_id, duble)
+        resumo = await _consultar(sessao_db, tenant_id, duble)
+        assert resumo.lacunas == tuple(_n(2, 9))
 
 
 class TestRetomada:
@@ -662,6 +756,61 @@ class TestRotas:
         )
         assert resposta.status_code == 504, resposta.text
         assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert resposta.json()["retryable"] is True
+
+    async def test_soap_fault_e_502_autorizador_recusou_sem_gravar(
+        self, cliente, tenant_pronto, catalogo_mdfe, autorizador_falso, relogio
+    ) -> None:
+        """SOAP Fault é recusa do autorizador: 502 não retentável, nada gravado e o NSU não anda."""
+        autorizador_falso["respostas"] = [
+            b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+            b"<soap:Fault><soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
+            b'<soap:Reason><soap:Text xml:lang="pt">certificado recusado</soap:Text></soap:Reason>'
+            b"</soap:Fault></soap:Body></soap:Envelope>"
+        ]
+        resposta = await cliente.post(
+            f"{ROTA}/consultar", json={"uf": "GO"}, headers=tenant_pronto["cabecalho"]
+        )
+        assert resposta.status_code == 502, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        assert resposta.json()["retryable"] is False
+        assert "SOAP Fault" in resposta.json()["detail"]
+        controle = await cliente.get(f"{ROTA}/controle", headers=tenant_pronto["cabecalho"])
+        assert controle.json()["controles"] == []
+
+    async def test_137_com_ult_nsu_menor_e_200_com_espera(
+        self, cliente, tenant_pronto, catalogo_mdfe, autorizador_falso, relogio
+    ) -> None:
+        """O que era 504 ("incoerente") é "sem documentos" (NT §3.5): 200, espera gravada, NSU parado."""
+        autorizador_falso["respostas"] = [envelope(ret_dist("138", ult=5, maximo=5, nsus=(5,)))]
+        primeira = await cliente.post(
+            f"{ROTA}/consultar", json={"uf": "GO"}, headers=tenant_pronto["cabecalho"]
+        )
+        assert primeira.status_code == 200, primeira.text
+        relogio["agora"] = AGORA + timedelta(hours=2)
+        autorizador_falso["respostas"] = [
+            envelope(ret_dist("137", ult=0, maximo=0, motivo="Nenhum documento localizado"))
+        ]
+        resposta = await cliente.post(
+            f"{ROTA}/consultar", json={"uf": "GO"}, headers=tenant_pronto["cabecalho"]
+        )
+        assert resposta.status_code == 200, resposta.text
+        corpo = resposta.json()
+        assert corpo.pop("proxima_consulta_em").startswith("2026-12-10T18:00:00")
+        assert corpo == {
+            "cnpj": CNPJ,
+            "ambiente": "2",
+            "modo": "distNSU",
+            "cstat": "137",
+            "motivo": "Nenhum documento localizado",
+            "ultimo_nsu": f"{5:015d}",
+            "max_nsu": f"{5:015d}",
+            "documentos_gravados": 0,
+            "documentos_repetidos": 0,
+            "lacunas": [],
+            "motivo_espera": "sem_documentos",
+            "deve_continuar": False,
+        }
 
     async def test_circuito_aberto_e_504(
         self, cliente, tenant_pronto, catalogo_mdfe, autorizador_falso, relogio, monkeypatch

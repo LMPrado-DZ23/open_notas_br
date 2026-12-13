@@ -441,11 +441,11 @@ class RefEcfIn(Estrito):
 class NfRefIn(Estrito):
     """Uma ocorrência de `NFref` (grupo BA): exatamente uma das referências (escolha do XSD)."""
 
-    refNFe: str | None = Field(default=None, pattern=r"^\d{44}$")
-    refNFeSig: str | None = Field(default=None, pattern=r"^\d{44}$")
+    refNFe: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
+    refNFeSig: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
     refNF: RefNfIn | None = None
     refNFP: RefNfpIn | None = None
-    refCTe: str | None = Field(default=None, pattern=r"^\d{44}$")
+    refCTe: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
     refECF: RefEcfIn | None = None
 
 

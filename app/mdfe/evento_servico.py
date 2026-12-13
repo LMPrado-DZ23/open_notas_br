@@ -401,7 +401,12 @@ async def registrar(
             ),
         ) from exc
     except ErroSefazDefinitivo as exc:
-        raise ErroDeCliente(CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=str(exc)) from exc
+        # SOAP Fault: o autorizador respondeu e recusou o envelope. Não é queda de transporte, e repetir o
+        # mesmo pedido daria a mesma recusa. A tentativa fica gravada sem aceite (cstat nulo), como a do CT-e OS.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou o pedido de evento ({exc}); nada foi registrado como aceite",
+        ) from exc
 
     try:
         resultado = interpretar_retorno(resposta.elemento)

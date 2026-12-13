@@ -22,7 +22,7 @@ from app.nfe.validacao import MAX_XML_BYTES, _base, _parse_xml, _parser_seguro
 
 NS_NFE = "http://www.portalfiscal.inf.br/nfe"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
-_ID_RE = re.compile(r"^NFe(?P<chave>\d{44})$")
+_ID_RE = re.compile(r"^NFe(?P<chave>[0-9]{44})$")
 _C14N = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315"
 _ENVELOPED = "http://www.w3.org/2000/09/xmldsig#enveloped-signature"
 _RSA_SHA1 = "http://www.w3.org/2000/09/xmldsig#rsa-sha1"

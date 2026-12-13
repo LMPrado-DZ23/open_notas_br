@@ -12,15 +12,17 @@ Ordem do fluxo, e por que ela importa:
    `REGRA_LEIAUTE`, sem gravar nem transmitir;
 4. **URL da tabela oficial** — por UF e ambiente; nenhum endereço literal no código;
 5. **circuito por UF** — autorizador de CT-e/MDF-e caindo não pode derrubar a NF-e;
-6. **interpreta** o retorno e **só marca autorizado com protocolo presente**; `103`/`105` são processamento;
+6. **interpreta** o retorno e **só marca autorizado com protocolo presente**; `103`/`105` são processamento.
+   Timeout é 504 `AUTORIZADOR_INACESSIVEL` (grava `SEM_CONF`); SOAP Fault é 502 `AUTORIZADOR_RECUSOU`
+   (não retentável, nada gravado);
 7. **grava o `proc`** (documento assinado + protocolo) validado no schema, e audita.
 
 Sem retentativa automática: reenviar às cegas pode duplicar documento fiscal. Timeout depois do envio grava
 `SEM_CONF` e a mensagem manda consultar a chave antes de reenviar (504 `AUTORIZADOR_INACESSIVEL`).
 
 SOAP Fault (`ErroSefazDefinitivo`) é outra coisa: o autorizador respondeu e recusou o pedido no envelope, sem
-receber o documento. Para o CT-e (57 e 67) sai 502 `AUTORIZADOR_RECUSOU`, não retentável e sem gravar nada
-(`_Perfil.recusas_definitivas`). O perfil do MDF-e não declara a recusa, e a exceção segue como antes.
+receber o documento. Para CT-e (57), CT-e OS (67) e MDF-e (58) sai 502 `AUTORIZADOR_RECUSOU`, não retentável e
+sem gravar nada (`_Perfil.recusas_definitivas`).
 """
 
 from __future__ import annotations
@@ -82,7 +84,7 @@ class CTeTransmissaoIn(CTeIn):
 
 class MDFeTransmissaoIn(MDFeIn):
     numero: int = Field(ge=1, le=999_999_999)
-    chave: str = Field(min_length=44, max_length=44, pattern=r"^\d{44}$")
+    chave: str = Field(min_length=44, max_length=44, pattern=r"^[0-9]{44}$")
     ambiente: str = Field(
         default="homologacao",
         pattern="^(homologacao|producao)$",
@@ -136,6 +138,7 @@ PERFIL_MDFE = _Perfil(
     erros_de_leiaute=(ErroMDFe,),
     regra_leiaute=REGRA_XSD_MDFE,
     erros_de_geracao=(ValueError,),
+    recusas_definitivas=(ErroSefazDefinitivo,),
 )
 
 

@@ -7,22 +7,28 @@ As regras, cada uma com a fonte:
    pedir o mesmo intervalo de novo, que é o normal depois de uma falha, não duplica nem falha.
 2. **Sem lacuna** — o lote inteiro (documentos + controle) vai numa transação só. Se algo falha no meio, nada fica:
    o `ultimo_nsu` não anda e o próximo `distNSU` pede o mesmo lote de novo (retomada). O `ultimo_nsu` gravado é o
-   `ultNSU` que o autorizador devolveu, nunca "o maior que chegou".
+   `ultNSU` que o autorizador devolveu, nunca "o maior que chegou" — e só anda para frente: um `ultNSU` menor que
+   o pedido não o faz voltar (regra 1 da distribuição comum, `app.recebidos.distribuicao`).
 3. **Lacuna detectada vira pendência** — o Ambiente Nacional "gera NSU sem lacunas" (NT 2015.002 §3.6); um número
-   entre o NSU pedido e o `ultNSU` devolvido que não veio no lote vai para `lacunas`, para ser pedido com
+   entre o primeiro NSU entregue e o `ultNSU` devolvido que não veio no lote vai para `lacunas`, para ser pedido com
    `consNSU`. `138` fecha a lacuna com o documento; `137` a fecha sem documento ("o interessado deve
-   desconsiderá-lo", §3.6). Na primeira consulta (`ultNSU` zero) o autorizador começa nos últimos 6 meses (NT §3.1,
-   AP07), então a contagem começa no primeiro NSU entregue.
-4. **Lote inconsistente é recusado inteiro** — NSU fora de `(pedido, ultNSU]`, fora de ordem ou repetido, `ultNSU`
-   que volta atrás, `maxNSU` menor que `ultNSU`, ou mais lacunas do que cabe num lote (50, §3.5): nada é gravado.
-5. **Espera persistida** — "A empresa deverá aguardar um tempo mínimo de uma hora para efetuar uma nova solicitação
+   desconsiderá-lo", §3.6). A contagem começa no **primeiro NSU entregue**, nunca no pedido: o AN entrega "a partir
+   do primeiro disponível" quando o NSU pedido é anterior a ele (§3.4 e §3.5), e na primeira consulta só os últimos
+   6 meses (AP07). O intervalo antes do primeiro entregue é NSU que expirou ou não existe — marcá-lo como lacuna
+   deixaria uma pendência que nunca fecha. É a mesma regra 3 da distribuição comum do `/v2`.
+4. **`137` no `distNSU` é "sem documentos"** — "não existe documentos fiscais para o CNPJ/CPF informado" (§3.5): não
+   abre lacuna, grava a espera da regra 6, e um `ultNSU` menor que o pedido (o retorno do 137 pode vir zerado) não é
+   recusa nem faz o controle voltar.
+5. **Lote inconsistente é recusado inteiro** — NSU fora de `(pedido, ultNSU]`, fora de ordem ou repetido, `maxNSU`
+   menor que `ultNSU`, ou mais lacunas do que cabe num lote (50, §3.5): nada é gravado.
+6. **Espera persistida** — "A empresa deverá aguardar um tempo mínimo de uma hora para efetuar uma nova solicitação
    de distribuição caso receba a indicação que não existem mais documentos [...] Se o NSU informado (ultNSU) for
-   igual ao maior NSU do Ambiente Nacional (maxNSU)" (§3.5): grava `proxima_consulta_em` = agora + 1 h, motivo
-   `sem_documentos`, que barra o próximo `distNSU` (o `consNSU` de lacuna continua livre — a regra é da
-   distribuição). `678` (consumo indevido, §3.11) barra os dois modos; a NT não fixa prazo para ele, e o motor usa o
-   mesmo piso de uma hora da §3.5 (escolha operacional, declarada).
-6. **Rejeição não mexe no NSU** — outro `cStat` só fica em `ultimo_cstat`.
-7. **Mesma visão do `/v2`** — o documento novo que valida no XSD oficial (`app.recebidos.leitura_mdfe`) também
+   igual ao maior NSU do Ambiente Nacional (maxNSU)" (§3.5): o `137` ou `ultNSU == maxNSU` grava
+   `proxima_consulta_em` = agora + 1 h, motivo `sem_documentos`, que barra o próximo `distNSU` (o `consNSU` de
+   lacuna continua livre — a regra é da distribuição). `678` (consumo indevido, §3.11) barra os dois modos; a NT não
+   fixa prazo para ele, e o motor usa o mesmo piso de uma hora da §3.5 (escolha operacional, declarada).
+7. **Rejeição não mexe no NSU** — outro `cStat` só fica em `ultimo_cstat`.
+8. **Mesma visão do `/v2`** — o documento novo que valida no XSD oficial (`app.recebidos.leitura_mdfe`) também
    entra na visão por chave de `GET /v2/recebidos?modelo=mdfe`, com o aviso `recebido.novo`
    (`app.recebidos.distribuicao.projetar`). O controle de NSU é o mesmo dos dois caminhos: o que o `/v1` buscou o
    `/v2` não busca de novo, e vice-versa. O que não valida continua gravado aqui como sempre foi (o `/v1` não
@@ -30,6 +36,11 @@ As regras, cada uma com a fonte:
 
 Uma trava por escopo (`pg_advisory_xact_lock`) serializa consultas simultâneas do mesmo interessado: duas ao mesmo
 tempo consumiriam a mesma janela e disputariam a mesma linha.
+
+**Por que o `/v1` não chama `app.recebidos.distribuicao.sincronizar`.** As regras de NSU (1, 3, 4 e 6) são as
+mesmas, mas a resposta HTTP do `/v1` depende de duas diferenças que a troca apagaria: o `/v1` grava o documento que
+não valida no XSD (o `/v2` o recusa e o devolve como lacuna, o que muda `documentos_gravados` e `lacunas`), e não
+confere o `retDistDFeInt` no XSD (o `/v2` recusa o lote inteiro). Por isso a regra é aplicada aqui, no lugar.
 """
 
 from __future__ import annotations
@@ -137,13 +148,20 @@ def _conferir_lote(
             raise dfe.ErroDistribuicao(f"consNSU {por_nsu} devolveu outro NSU: {numeros}")
         return ()
     ultimo = int(resultado.ultimo_nsu)
-    if ultimo < pedido or int(resultado.max_nsu) < ultimo:
+    if int(resultado.max_nsu) < ultimo:
         raise dfe.ErroDistribuicao(
             f"ultNSU {resultado.ultimo_nsu} / maxNSU {resultado.max_nsu} incoerentes com o pedido {pedido}"
         )
     if any(numero <= pedido or numero > ultimo for numero in numeros):
         raise dfe.ErroDistribuicao(f"lote com NSU fora de ({pedido}, {ultimo}]")
-    inicio = pedido if pedido > 0 else (numeros[0] - 1 if numeros else ultimo)
+    # Regra 3: a contagem começa no primeiro NSU entregue (nunca antes do pedido). Sem documento, o 137 é "sem
+    # documentos" e não abre lacuna (regra 4); um `ultimo` menor que o pedido dá intervalo vazio.
+    if numeros:
+        inicio = max(pedido, numeros[0] - 1)
+    elif resultado.cstat == dfe.CSTAT_SEM_DOCUMENTO:
+        inicio = ultimo
+    else:
+        inicio = pedido
     # Conta antes de enumerar: todo NSU entregue está em (inicio, ultimo], então as lacunas são o tamanho do
     # intervalo menos os entregues. Um ultNSU absurdo (15 dígitos) é recusado aqui, sem montar a lista.
     quantas = (ultimo - inicio) - len(numeros)
@@ -260,9 +278,10 @@ async def consultar(
         if por_nsu is not None:
             lacunas.discard(por_nsu)
         else:
-            estado.ultimo_nsu = resultado.ultimo_nsu
-            estado.max_nsu = resultado.max_nsu
-            if resultado.ultimo_nsu == resultado.max_nsu:
+            # Os dois têm 15 dígitos (`nsu_15`): comparar o texto é comparar o número. O controle só anda para frente.
+            estado.ultimo_nsu = max(estado.ultimo_nsu, resultado.ultimo_nsu)
+            estado.max_nsu = max(resultado.max_nsu, estado.ultimo_nsu)
+            if resultado.cstat == dfe.CSTAT_SEM_DOCUMENTO or estado.ultimo_nsu == estado.max_nsu:
                 estado.proxima_consulta_em = agora + ESPERA_SEM_DOCUMENTOS
                 estado.motivo_espera = SEM_DOCUMENTOS
             else:
