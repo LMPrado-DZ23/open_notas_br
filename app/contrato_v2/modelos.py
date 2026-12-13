@@ -10,6 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import timedelta
 from enum import StrEnum
+from typing import Any
+
+from app.nf3e.pedido import CAPACIDADES as CAPACIDADES_NF3E
 
 
 class ModeloV2(StrEnum):
@@ -49,6 +52,12 @@ class Modelo:
     #: Já existe rota v1 (gerar ou transmitir) para o modelo — informativo para o cliente.
     motor_v1: bool
     eventos: tuple[EventoModelo, ...] = field(default_factory=tuple)
+    #: Modelo com motor próprio no v2 (rotas literais `/v2/<modelo>/...`, incluídas antes das genéricas): as
+    #: rotas genéricas do motor da NF-e recusam o modelo, e a operação que o motor próprio não tem responde
+    #: `409 CAPACIDADE_INDISPONIVEL`.
+    motor_proprio: bool = False
+    leiaute: dict[str, str] | None = None
+    conteudo_fiscal: dict[str, Any] | None = None
 
     def evento(self, tipo: str) -> EventoModelo | None:
         return next((item for item in self.eventos if item.tipo == tipo), None)
@@ -113,7 +122,22 @@ MODELOS: dict[ModeloV2, Modelo] = {
     ModeloV2.DCE: Modelo(ModeloV2.DCE, "99", False, False),
     ModeloV2.NFCOM: Modelo(ModeloV2.NFCOM, "62", False, False),
     ModeloV2.NFGAS: Modelo(ModeloV2.NFGAS, "76", False, False),
-    ModeloV2.NF3E: Modelo(ModeloV2.NF3E, None, False, False),
+    ModeloV2.NF3E: Modelo(
+        ModeloV2.NF3E,
+        "66",
+        True,
+        True,
+        (
+            # MOC NF3e 1.00a, Visão Geral §6.1. O prazo (L11: até o último dia do mês anterior, mais 120 h a
+            # critério da UF) é decidido pela autoridade.
+            EventoModelo("cancelamento", "110111", True),
+            # NT NF3e 2026.001 v1.01 §3 (evVincPgto).
+            EventoModelo("vinculacao_pagamento", "110300", False),
+        ),
+        motor_proprio=True,
+        leiaute={"versao": "1.00", "pacote": "PL_NF3E_1.00a NT 2026.004 v1.02"},
+        conteudo_fiscal=CAPACIDADES_NF3E,
+    ),
     ModeloV2.NFAG: Modelo(ModeloV2.NFAG, None, False, False),
     ModeloV2.BPE: Modelo(ModeloV2.BPE, None, False, False),
     ModeloV2.GTVE: Modelo(ModeloV2.GTVE, "64", False, False),
