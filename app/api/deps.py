@@ -9,15 +9,23 @@ from __future__ import annotations
 
 import logging
 import re
+import uuid
 
 from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.api.admin_auth import exigir_admin_bootstrap
+from app.consumidores import contexto as contexto_consumidor
+from app.consumidores import service as consumidor_service
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
+from app.core.security import hash_api_key
+from app.db.models.consumidor import VinculoConsumidor
+from app.db.models.enums import StatusTenant
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
+from app.tenants import repository as tenant_repo
 from app.tenants import service as tenant_service
 from app.tenants.service import (
     CredencialExpirada,
@@ -76,6 +84,71 @@ def _exigir_escopo(tenant: Tenant, metodo: str, caminho: str = "") -> None:
         )
 
 
+#: Rotas que administram o tenant — credencial, cofre, webhook, configuração, procuração. São do **dono**: uma
+#: credencial de vínculo (outro consumidor) opera documentos com o certificado e a numeração do tenant, mas não
+#: troca a chave do dono, não lê nem grava cofre, não muda para onde vão os webhooks e não autoriza um terceiro
+#: (ADR 0015). Lista de bloqueio por prefixo: rota nova debaixo destes caminhos já nasce protegida.
+ROTAS_SO_DO_DONO: tuple[re.Pattern[str], ...] = (
+    re.compile(r"^/v1/me/"),
+    re.compile(r"^/v1/credenciais-municipais(/|$)"),
+    re.compile(r"^/v1/representacoes(/|$)"),
+    re.compile(r"^/v1/fretes/(oauth|credencial)(/|$)"),
+    re.compile(r"^/v2/nfce/credenciais(/|$)"),
+    re.compile(r"^/v2/webhooks(/|$)"),
+)
+
+
+async def _autenticar_chave_de_tenant(
+    db: AsyncSession, chave: str
+) -> tuple[Tenant, VinculoConsumidor | None]:
+    """Chave do próprio tenant ou credencial de vínculo de outro consumidor (ADR 0015).
+
+    A chave do tenant é procurada primeiro, pelo caminho de sempre: quem já usa `X-API-Key` não passa por
+    nada novo. Só a chave que não casa com nenhum tenant é procurada entre os vínculos **ativos**.
+    """
+    try:
+        return await tenant_service.autenticar(db, chave), None
+    except CredencialInvalida:
+        vinculo = await consumidor_service.vinculo_por_hash(db, hash_api_key(chave))
+        if vinculo is None:
+            raise
+    tenant = await tenant_repo.por_id(db, vinculo.tenant_id)
+    if tenant is None or tenant.status is not StatusTenant.ATIVO:
+        raise TenantSuspenso("conta suspensa")
+    # Escopo e identificação da credencial passam a ser os do vínculo **nesta requisição**: toda checagem que
+    # lê `tenant.api_key_escopos` (método, transmissão, produção) e toda trilha que grava
+    # `tenant.api_key_prefix` como ator enxergam a credencial do vinculado. `set_committed_value` muda o objeto
+    # em memória sem marcá-lo como alterado — nada disso é gravado na linha do tenant.
+    set_committed_value(tenant, "api_key_escopos", list(vinculo.escopos))
+    set_committed_value(tenant, "api_key_prefix", vinculo.chave_prefixo)
+    return tenant, vinculo
+
+
+def _recusar_rota_do_dono(caminho: str) -> None:
+    if any(padrao.match(caminho) for padrao in ROTAS_SO_DO_DONO):
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe=(
+                "credencial de vínculo não administra o tenant (chave, cofre, webhook, configuração e "
+                "procuração são do consumidor dono)"
+            ),
+        )
+
+
+async def marcar_consumidor(
+    request: Request, db: AsyncSession, consumidor_id: uuid.UUID, tenant_id: uuid.UUID | None
+) -> None:
+    """Grava o consumidor que agiu (estado da requisição e trilha) e soma a requisição ao relatório de uso.
+
+    O commit aqui fecha só o contador: a autenticação é a primeira coisa da requisição, não há escrita de rota
+    pendente na sessão. Contar antes da rota é deliberado — uso é requisição autenticada, com ou sem sucesso.
+    """
+    request.state.consumidor_id = consumidor_id
+    contexto_consumidor.definir(consumidor_id)
+    await consumidor_service.registrar_uso(db, consumidor_id, tenant_id, request.method)
+    await db.commit()
+
+
 def registrar_tenant_autenticado(request: Request, tenant: Tenant) -> None:
     """Guarda o tenant já autenticado na requisição, para dependências que não autenticam por conta própria."""
     request.state.tenant_autenticado = tenant
@@ -113,9 +186,17 @@ async def tenant_atual(
             headers={"WWW-Authenticate": "ApiKey"},
         )
     try:
-        tenant = await tenant_service.autenticar(db, x_api_key)
+        tenant, vinculo = await _autenticar_chave_de_tenant(db, x_api_key)
+        if vinculo is not None:
+            _recusar_rota_do_dono(request.url.path)
         _exigir_escopo(tenant, request.method, request.url.path)
         registrar_tenant_autenticado(request, tenant)
+        await marcar_consumidor(
+            request,
+            db,
+            vinculo.consumidor_id if vinculo is not None else tenant.consumidor_id,
+            tenant.id,
+        )
         return tenant
     except CredencialInvalida as exc:
         raise HTTPException(

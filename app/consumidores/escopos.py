@@ -1,0 +1,29 @@
+"""Escopos fechados: da credencial de consumidor e da credencial de vínculo.
+
+Credencial de **consumidor** (`nbc_`), exigida rota a rota (não por método HTTP, ao contrário da chave de tenant):
+
+- `leitura` — consultar o próprio consumidor, os tenants que alcança, a hierarquia, vínculos, uso e auditoria;
+- `tenants` — criar tenant próprio e a hierarquia dele (empresa, estabelecimento);
+- `vinculos` — emitir a credencial de um vínculo que um tenant autorizou;
+- `credenciais` — emitir e revogar credenciais do próprio consumidor.
+
+Credencial de **vínculo** (`nb_`, chave de tenant): só os escopos operacionais da chave de tenant. `producao` fica
+de fora de propósito — produção é habilitação do dono do tenant, não algo que ele delega a outro produto.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+EscopoConsumidor = Literal["leitura", "tenants", "vinculos", "credenciais"]
+ESCOPOS_CONSUMIDOR: tuple[EscopoConsumidor, ...] = ("leitura", "tenants", "vinculos", "credenciais")
+
+EscopoVinculo = Literal["leitura", "emissao", "eventos", "recebidos"]
+ESCOPOS_VINCULO: tuple[EscopoVinculo, ...] = ("leitura", "emissao", "eventos", "recebidos")
+
+__all__ = [
+    "ESCOPOS_CONSUMIDOR",
+    "ESCOPOS_VINCULO",
+    "EscopoConsumidor",
+    "EscopoVinculo",
+]
