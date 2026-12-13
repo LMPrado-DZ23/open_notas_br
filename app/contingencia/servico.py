@@ -178,6 +178,7 @@ async def listar(
     consulta = consulta.order_by(
         DocumentoContingencia.prazo_transmissao.asc().nulls_last(),
         DocumentoContingencia.emitido_em.asc(),
+        DocumentoContingencia.chave.asc(),  # desempate: a chave é única por tenant (ordem estável)
     )
     return list((await sessao.scalars(consulta)).all())
 
@@ -190,7 +191,12 @@ def anotar_tentativa(
     autorizada: bool,
     agora: datetime | None = None,
 ) -> None:
-    """Registra o desfecho de uma transmissão ao autorizador (normal ou SVC)."""
+    """Registra o desfecho de uma transmissão ao autorizador (normal ou SVC).
+
+    Autorizada não regride: a prova já gravada (protocolo e `proc`) vale mais que um retorno posterior.
+    """
+    if linha.status == STATUS_AUTORIZADA:
+        return
     momento = agora or datetime.now(UTC)
     linha.tentativas += 1
     linha.transmitido_em = momento
@@ -201,6 +207,21 @@ def anotar_tentativa(
         linha.autorizado_em = momento
     else:
         linha.status = STATUS_REJEITADA
+
+
+def anotar_duplicidade(linha: DocumentoContingencia, *, cstat: str, motivo: str | None) -> None:
+    """O autorizador já tem a chave (204): desfecho por consulta, nunca `rejeitada`."""
+    linha.tentativas += 1
+    linha.transmitido_em = datetime.now(UTC)
+    linha.status = STATUS_SEM_CONFIRMACAO
+    linha.ultimo_cstat = cstat[:4] or None
+    linha.ultimo_motivo = (motivo or "")[:500] or None
+
+
+def anotar_autorizada_por_consulta(linha: DocumentoContingencia) -> None:
+    """O documento recebeu protocolo por consulta/reconciliação: a linha passa a autorizada."""
+    linha.status = STATUS_AUTORIZADA
+    linha.autorizado_em = datetime.now(UTC)
 
 
 def anotar_sem_confirmacao(linha: DocumentoContingencia, *, motivo: str) -> None:
@@ -238,6 +259,8 @@ def anotar_epec(
 
 __all__ = [
     "ContingenciaOut",
+    "anotar_autorizada_por_consulta",
+    "anotar_duplicidade",
     "anotar_epec",
     "anotar_sem_confirmacao",
     "anotar_tentativa",

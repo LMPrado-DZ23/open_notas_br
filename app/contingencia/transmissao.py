@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from lxml import etree
 
 from app.core import servicos_soap
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.enums import TipoDocumento
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.mdfe import autorizacao as mdfe_autorizacao
@@ -114,4 +115,21 @@ PERFIS: dict[str, PerfilTransmissao] = {
 }
 
 
-__all__ = ["PERFIS", "PerfilTransmissao", "RetornoTransmissao"]
+#: Duplicidade da mesma chave: NF-e/NFC-e "204 Duplicidade de NF-e" (MOC 7.0 Anexo I, regra 2B08-20) e MDF-e
+#: "204 Duplicidade de MDFe [nProt][dhAut]" (MOC MDF-e 3.00b Anexo I, regra F82). O documento pode estar autorizado:
+#: o desfecho é por consulta da chave, nunca rejeição. 539 (mesmo número, outra chave) é rejeição de verdade.
+CSTAT_DUPLICIDADE = frozenset({"204"})
+
+
+def perfil_de(modelo: str) -> PerfilTransmissao:
+    """Perfil do modelo, ou erro de domínio: CT-e e CT-e OS têm regra em `regras`, mas não transmissão aqui."""
+    perfil = PERFIS.get(modelo)
+    if perfil is None:
+        raise ErroDeCliente(
+            CodigoErro.CONTINGENCIA_NAO_SUPORTADA,
+            detalhe=f"transmissão posterior não implementada para o modelo {modelo}",
+        )
+    return perfil
+
+
+__all__ = ["CSTAT_DUPLICIDADE", "PERFIS", "PerfilTransmissao", "RetornoTransmissao", "perfil_de"]

@@ -227,7 +227,9 @@ class TestRetorno:
     def test_evento_diferente_de_epec_nao_e_aceito(self) -> None:
         assert interpretar_retorno(self.retorno(tp_evento="110111")).aceito is False
 
-    def test_aceito_exige_chave_do_documento(self) -> None:
+    def test_sem_chnfe_no_retorno_continua_aceito(self) -> None:
+        """`chNFe` é opcional em `retEvento/infEvento` (leiauteEPEC_v1.00.xsd, minOccurs=0): quem conhece a chave
+        enviada é que confere a igualdade (`app.contingencia.nfe.registrar_epec`)."""
         resultado = ResultadoEPEC(
             cstat_lote="128",
             motivo_lote="Lote processado",
@@ -236,7 +238,7 @@ class TestRetorno:
             protocolo="152260000000001",
             tp_evento=TIPO_EVENTO,
         )
-        assert resultado.aceito is False
+        assert resultado.aceito is True
 
     def test_aceita_elemento_ja_na_raiz(self) -> None:
         """Resposta desenvelopada pelo cliente SOAP chega como `retEnvEvento` na raiz."""

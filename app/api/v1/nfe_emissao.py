@@ -43,7 +43,7 @@ from app.core.cota_emissao import (
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.db.models.contingencia import DocumentoContingencia
+from app.db.models.contingencia import STATUS_REJEITADA, DocumentoContingencia
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
@@ -85,6 +85,9 @@ class NfeEmitidaOut(BaseModel):
     contingencia: ContingenciaOut | None = Field(
         default=None,
         description="presente quando a emissão foi em contingência (tpEmis 4, 6, 7 ou 9): prazo e situação",
+    )
+    proxima_acao: str | None = Field(
+        default=None, description="o que fazer a seguir quando a contingência ainda depende de ação"
     )
 
 
@@ -228,14 +231,37 @@ async def emitir_nfe(
                 contingencia=saida,
             )
         if linha is not None and linha.tp_emis == TPEMIS_EPEC:
-            # EPEC: o documento existe de propósito sem autorização; a regularização é outra rota.
+            # EPEC: o documento existe de propósito sem autorização; a regularização é outra rota. Sem protocolo do
+            # EPEC, a resposta diz que ele está pendente e como reenviar — nunca parece EPEC registrado.
+            sem_epec = linha.epec_protocolo is None
             return NfeEmitidaOut(
                 chave=existente.chave or "",
                 numero=int(existente.numero or 0),
                 serie=int(existente.serie or 1),
                 cstat=linha.epec_cstat or "",
                 autorizada=False,
-                motivo=linha.epec_motivo,
+                motivo=(
+                    f"EPEC não registrado ({linha.epec_motivo or 'sem resposta do AN'})"
+                    if sem_epec
+                    else linha.epec_motivo
+                ),
+                ja_existia=True,
+                contingencia=saida,
+                proxima_acao=(
+                    f"reenvie o EPEC em POST /v1/contingencia/{linha.chave}/epec"
+                    if sem_epec
+                    else f"transmita em POST /v1/contingencia/{linha.chave}/transmitir"
+                ),
+            )
+        if linha is not None and linha.status == STATUS_REJEITADA:
+            # SVC que respondeu e recusou: o desfecho é conhecido e está gravado; não é "sem confirmação".
+            return NfeEmitidaOut(
+                chave=existente.chave or "",
+                numero=int(existente.numero or 0),
+                serie=int(existente.serie or 1),
+                cstat=existente.codigo_status or linha.ultimo_cstat or "",
+                autorizada=False,
+                motivo=existente.mensagem_status or linha.ultimo_motivo,
                 ja_existia=True,
                 contingencia=saida,
             )
@@ -463,6 +489,7 @@ async def _emitir_com_epec(
             pedido=pedido,
             certificado=certificado,
             ambiente=ambiente,
+            ator=tenant.api_key_prefix,
         )
     except ErroValidacaoNFe as exc:
         raise erro_de_leiaute(exc) from exc
@@ -577,7 +604,8 @@ async def _emitir_na_svc(
     )
     await _exigir_svc_em_operacao(db, transporte, uf=uf, ambiente=ambiente, svc=svc)
     contingencia_pedido = pedido.contingencia
-    assert contingencia_pedido is not None  # garantido pelo validador do pedido
+    # Inalcançável: `PedidoNfeIn._contingencia_coerente` recusa tpEmis diferente de 1 sem `contingencia` (422).
+    assert contingencia_pedido is not None
     linhas: list[DocumentoContingencia] = []
 
     def ao_persistir(documento: FiscalDocument) -> None:
@@ -622,6 +650,8 @@ async def _emitir_na_svc(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para a {svc}; tente em {exc.retry_after_s:.0f}s",
         ) from exc
+    # `ao_persistir` roda uma vez, antes de qualquer envio (`emitir`: reserva, gera, persiste e só então transmite;
+    # `executar` não repete a ação). Transporte e SOAP Fault só existem depois dele: `linhas` tem a linha.
     except ErroSefazDefinitivo as exc:
         contingencia.anotar_tentativa(
             linhas[0], cstat="", motivo=f"SOAP Fault: {exc}", autorizada=False

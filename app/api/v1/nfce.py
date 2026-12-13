@@ -501,6 +501,7 @@ async def _emitir_offline(
             pedido=pedido,
             certificado=certificado,
             ambiente=ambiente,
+            ator=tenant.api_key_prefix,
         )
     except ErroValidacaoNFe as exc:
         raise erro_de_leiaute(exc) from exc
@@ -568,6 +569,7 @@ async def gerar_nfce_assinada(
                 pedido=pedido,
                 certificado=certificado,
                 ambiente=ambiente,
+                ator=tenant.api_key_prefix,
             )
         except ErroValidacaoNFe as exc:
             raise erro_de_leiaute(exc) from exc
@@ -577,6 +579,7 @@ async def gerar_nfce_assinada(
             xml=emitido.assinada.decode("utf-8"),
             assinado=True,
             transmitido=False,
+            contingencia=contingencia.para_saida(emitido.linha),
         )
     numero = await numeracao.reservar(db, tenant.id, serie=pedido.serie, modelo=65)
     chave, xml = gerar_nfce_assinado(pedido, certificado, numero=numero, serie=pedido.serie)

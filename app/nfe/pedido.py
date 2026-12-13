@@ -22,6 +22,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.contingencia.servico import ContingenciaOut
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nfe.base import ConteudoPronto, Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
 from app.nfe.gerador import gerar_nfe
@@ -167,6 +168,10 @@ class NfeGeradaOut(BaseModel):
     xml: str
     assinado: bool = True
     transmitido: bool = False
+    contingencia: ContingenciaOut | None = Field(
+        default=None,
+        description="NFC-e off-line (tpEmis 9): prazo e situação da transmissão posterior",
+    )
 
 
 def _recusar_extras(pedido: PedidoNfeIn, *, permitir_nfce: bool = False) -> None:

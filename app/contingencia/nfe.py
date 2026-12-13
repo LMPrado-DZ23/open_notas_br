@@ -71,6 +71,7 @@ async def emitir_sem_autorizacao(
     pedido: PedidoNfeIn,
     certificado: object,
     ambiente: AmbienteFiscal,
+    ator: str,
 ) -> EmitidoEmContingencia:
     """Reserva número, gera, assina, valida e grava documento + contingência. Não transmite e não faz commit."""
     eh_nfce = isinstance(pedido, PedidoNfceIn)
@@ -98,7 +99,8 @@ async def emitir_sem_autorizacao(
     )
     sessao.add(documento)
     await sessao.flush()
-    assert pedido.contingencia is not None  # garantido pelo validador do pedido
+    # Inalcançável: `PedidoNfeIn._contingencia_coerente` recusa tpEmis diferente de 1 sem `contingencia` (422).
+    assert pedido.contingencia is not None
     linha = contingencia.registrar(
         sessao,
         documento=documento,
@@ -109,6 +111,24 @@ async def emitir_sem_autorizacao(
         emitido_em=emissao,
         dh_cont=pedido.contingencia.dh_cont,
         justificativa=pedido.contingencia.justificativa.strip(),
+    )
+    # Trilha na mesma transação do documento: toda emissão em contingência fica registrada, seja qual for a rota.
+    await auditoria.registrar(
+        sessao,
+        acao="contingencia.emitir",
+        recurso_tipo=documento.tipo_documento,
+        recurso_id=chave,
+        ator=ator,
+        tenant_id=tenant_id,
+        resultado=linha.status,
+        detalhe={
+            "chave": chave,
+            "modelo": modelo,
+            "tp_emis": pedido.tipo_emissao,
+            "uf": pedido.emitente.uf.upper(),
+            "serie": pedido.serie,
+            "numero": numero,
+        },
     )
     return EmitidoEmContingencia(documento=documento, linha=linha, assinada=assinada, numero=numero)
 
@@ -159,7 +179,9 @@ async def registrar_epec(
         url=url, xml_fiscal=pedido, servico=servicos_soap.NFE_RECEPCAO_EVENTO
     )
     resultado = epec.interpretar_retorno(resposta.elemento)
-    aceito = resultado.aceito and resultado.chave == linha.chave
+    # `chNFe` e `tpEvento` são opcionais no retorno (leiauteEPEC_v1.00.xsd, `retEvento/infEvento`, minOccurs=0):
+    # ausente quer dizer "não veio", não divergência. Chave presente e diferente é recusa.
+    aceito = resultado.aceito and resultado.chave in (None, linha.chave)
     contingencia.anotar_epec(
         linha,
         aceito=aceito,

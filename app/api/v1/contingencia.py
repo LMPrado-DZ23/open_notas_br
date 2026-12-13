@@ -32,7 +32,7 @@ from app.certificates import service as certificados
 from app.contingencia import nfe as contingencia_nfe
 from app.contingencia import regras
 from app.contingencia import servico as contingencia
-from app.contingencia.transmissao import PERFIS
+from app.contingencia.transmissao import CSTAT_DUPLICIDADE, perfil_de
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
@@ -42,7 +42,8 @@ from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.comum import InfoContingencia, data_hora_completa
 from app.db.models.contingencia import STATUS, STATUS_AUTORIZADA, DocumentoContingencia
-from app.db.models.invoice import FiscalDocument
+from app.db.models.enums import StatusFatura
+from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
@@ -55,11 +56,11 @@ StatusContingencia = Literal[
 ]
 assert set(StatusContingencia.__args__) == set(STATUS)  # type: ignore[attr-defined]
 
-#: Representação por modelo: (documento, formato, raiz do `proc`, namespace).
-_REPRESENTACAO: dict[str, tuple[str, str, str, str]] = {
-    "55": ("nfe", "danfe", "nfeProc", "http://www.portalfiscal.inf.br/nfe"),
-    "65": ("nfce", "cupom", "nfeProc", "http://www.portalfiscal.inf.br/nfe"),
-    "58": ("mdfe", "damdfe", "mdfeProc", "http://www.portalfiscal.inf.br/mdfe"),
+#: Representação por modelo: (documento, formato, raiz do `proc`, namespace, versão do leiaute).
+_REPRESENTACAO: dict[str, tuple[str, str, str, str, str]] = {
+    "55": ("nfe", "danfe", "nfeProc", "http://www.portalfiscal.inf.br/nfe", "4.00"),
+    "65": ("nfce", "cupom", "nfeProc", "http://www.portalfiscal.inf.br/nfe", "4.00"),
+    "58": ("mdfe", "damdfe", "mdfeProc", "http://www.portalfiscal.inf.br/mdfe", "3.00"),
 }
 
 
@@ -72,6 +73,10 @@ class TransmissaoContingenciaOut(BaseModel):
     protocolo: str | None = None
     autorizado: bool = False
     ja_autorizado: bool = Field(default=False, description="já estava autorizado: nada foi enviado")
+    proxima_acao: str | None = Field(
+        default=None,
+        description="o que fazer quando o desfecho não é conclusivo (duplicidade: consultar a situação)",
+    )
 
 
 async def _linha(db: AsyncSession, tenant: Tenant, chave: str, *, para_atualizar: bool = False):
@@ -93,8 +98,65 @@ async def _documento(db: AsyncSession, linha: DocumentoContingencia) -> FiscalDo
             FiscalDocument.id == linha.fiscal_document_id,
         )
     )
-    assert documento is not None  # chave estrangeira composta: a linha não existe sem o documento
+    # Inalcançável: a chave estrangeira composta (tenant_id, fiscal_document_id) com CASCADE impede a linha órfã.
+    assert documento is not None
     return documento
+
+
+def _xml_assinado(documento: FiscalDocument) -> bytes:
+    if not documento.xml_assinado:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA,
+            detalhe="documento em contingência sem o XML assinado gravado na emissão",
+        )
+    return documento.xml_assinado.encode("utf-8")
+
+
+async def _atualizar_fatura(
+    db: AsyncSession, documento: FiscalDocument, status: StatusFatura
+) -> None:
+    """A fatura da emissão em contingência fecha no mesmo estado que a emissão normal deixaria."""
+    if documento.invoice_id is None:
+        return
+    fatura = await db.get(Invoice, documento.invoice_id)
+    if fatura is not None:
+        fatura.status = status
+
+
+async def _sincronizar(
+    db: AsyncSession, tenant: Tenant, linha: DocumentoContingencia, documento: FiscalDocument
+) -> bool:
+    """Documento autorizado por outro caminho (reconciliação/consulta depois de uma duplicidade): a linha
+    acompanha. Devolve `True` se a linha está autorizada."""
+    if linha.status == STATUS_AUTORIZADA:
+        return True
+    if not documento.protocolo:
+        return False
+    contingencia.anotar_autorizada_por_consulta(linha)
+    await _atualizar_fatura(db, documento, StatusFatura.AUTORIZADA)
+    await auditoria.registrar(
+        db,
+        acao="contingencia.sincronizar",
+        recurso_tipo=documento.tipo_documento,
+        recurso_id=linha.chave,
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        resultado="autorizada",
+        detalhe={"chave": linha.chave, "modelo": linha.modelo, "protocolo": documento.protocolo},
+    )
+    await db.commit()
+    return True
+
+
+def _como_consultar(linha: DocumentoContingencia) -> str:
+    """Rota que consulta a chave e grava o `proc` quando o autorizador acusa duplicidade."""
+    if linha.modelo == "58":
+        return (
+            f"GET /v1/transportes/consulta?documento=mdfe&chave={linha.chave}&uf={linha.uf}"
+            f"&ambiente={linha.ambiente}"
+        )
+    rota = "nfce" if linha.modelo == "65" else "nfe"
+    return f"POST /v1/{rota}/{linha.chave}/reconciliar?uf={linha.uf}"
 
 
 @router.get(
@@ -122,7 +184,9 @@ async def consultar(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> contingencia.ContingenciaOut:
-    return contingencia.para_saida(await _linha(db, tenant, chave))
+    linha = await _linha(db, tenant, chave)
+    await _sincronizar(db, tenant, linha, await _documento(db, linha))
+    return contingencia.para_saida(linha)
 
 
 @router.post(
@@ -155,19 +219,19 @@ async def transmitir(
             ),
             proxima_acao=f"consulte GET /v1/contingencia/{chave}",
         )
-    if linha.status == STATUS_AUTORIZADA:
+    documento = await _documento(db, linha)
+    if await _sincronizar(db, tenant, linha, documento):
         return TransmissaoContingenciaOut(
             contingencia=contingencia.para_saida(linha),
-            cstat=linha.ultimo_cstat or "",
+            cstat=documento.codigo_status or linha.ultimo_cstat or "",
             motivo=linha.ultimo_motivo,
-            protocolo=(await _documento(db, linha)).protocolo,
+            protocolo=documento.protocolo,
             autorizado=True,
             ja_autorizado=True,
         )
 
-    perfil = PERFIS[linha.modelo]
-    documento = await _documento(db, linha)
-    assinado = (documento.xml_assinado or "").encode("utf-8")
+    perfil = perfil_de(linha.modelo)
+    assinado = _xml_assinado(documento)
     url = await contingencia.url_do_servico(
         db,
         uf=linha.uf,
@@ -201,6 +265,16 @@ async def transmitir(
     except ErroTransporte as exc:
         contingencia.anotar_sem_confirmacao(linha, motivo=str(exc) or "sem resposta")
         documento.codigo_status = "SEM_CONF"
+        await auditoria.registrar(
+            db,
+            acao="contingencia.transmitir",
+            recurso_tipo=perfil.tipo_documento,
+            recurso_id=chave,
+            ator=tenant.api_key_prefix,
+            tenant_id=tenant.id,
+            resultado="sem_confirmacao",
+            detalhe={"chave": chave, "modelo": linha.modelo, "tp_emis": linha.tp_emis},
+        )
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -212,15 +286,27 @@ async def transmitir(
 
     retorno = perfil.interpretar(resposta, assinado, chave)
     fora_do_prazo = contingencia.para_saida(linha).fora_do_prazo
-    contingencia.anotar_tentativa(
-        linha, cstat=retorno.cstat, motivo=retorno.motivo, autorizada=retorno.autorizada
-    )
     documento.codigo_status = retorno.cstat[:10]
     documento.mensagem_status = (retorno.motivo or "")[:500] or None
-    if retorno.autorizada:
-        assert retorno.proc is not None  # `autorizada` exige o proc
+    proxima_acao: str | None = None
+    proc = retorno.proc if retorno.autorizada else None
+    if proc is not None:
+        contingencia.anotar_tentativa(
+            linha, cstat=retorno.cstat, motivo=retorno.motivo, autorizada=True
+        )
         documento.protocolo = retorno.protocolo
-        documento.xml_autorizado = retorno.proc.decode("utf-8")
+        documento.xml_autorizado = proc.decode("utf-8")
+        await _atualizar_fatura(db, documento, StatusFatura.AUTORIZADA)
+    elif retorno.cstat in CSTAT_DUPLICIDADE:
+        # 204: a mesma chave já está no autorizador (MOC 7.0 Anexo I 2B08-20; MOC MDF-e Anexo I F82) — o
+        # documento pode estar AUTORIZADO lá. Não é rejeição: consultar a chave e gravar o `proc`.
+        proxima_acao = f"consulte a situação e grave a prova: {_como_consultar(linha)}"
+        contingencia.anotar_duplicidade(linha, cstat=retorno.cstat, motivo=retorno.motivo)
+    else:
+        contingencia.anotar_tentativa(
+            linha, cstat=retorno.cstat, motivo=retorno.motivo, autorizada=False
+        )
+        await _atualizar_fatura(db, documento, StatusFatura.REJEITADA)
     await auditoria.registrar(
         db,
         acao="contingencia.transmitir",
@@ -228,7 +314,7 @@ async def transmitir(
         recurso_id=chave,
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
-        resultado="autorizada" if retorno.autorizada else retorno.cstat,
+        resultado="autorizada" if proc is not None else retorno.cstat,
         detalhe={
             "chave": chave,
             "modelo": linha.modelo,
@@ -242,8 +328,9 @@ async def transmitir(
         contingencia=contingencia.para_saida(linha),
         cstat=retorno.cstat,
         motivo=retorno.motivo,
-        protocolo=retorno.protocolo if retorno.autorizada else None,
-        autorizado=retorno.autorizada,
+        protocolo=retorno.protocolo if proc is not None else None,
+        autorizado=proc is not None,
+        proxima_acao=proxima_acao,
     )
 
 
@@ -298,10 +385,13 @@ async def enviar_epec(
     return contingencia.para_saida(linha)
 
 
-def _embrulhar(xml_assinado: str, raiz: str, ns: str) -> bytes:
-    """Põe o documento assinado dentro do `proc` (sem protocolo) para o gerador ler os mesmos caminhos."""
-    proc = etree.Element(f"{{{ns}}}{raiz}", nsmap={None: ns})
-    proc.append(etree.fromstring(xml_assinado.encode("utf-8")))
+def _embrulhar(xml_assinado: bytes, raiz: str, ns: str, versao: str) -> bytes:
+    """Põe o documento assinado dentro do `proc` (sem protocolo) para o gerador ler os mesmos caminhos.
+
+    Só para desenhar o impresso: sem `protNFe`/`protMDFe` o resultado não é um `proc` válido e nunca é gravado.
+    """
+    proc = etree.Element(f"{{{ns}}}{raiz}", nsmap={None: ns}, versao=versao)
+    proc.append(etree.fromstring(xml_assinado))
     return etree.tostring(proc, xml_declaration=True, encoding="UTF-8")
 
 
@@ -327,7 +417,7 @@ async def representacao(
 ) -> Response:
     linha = await _linha(db, tenant, chave)
     documento = await _documento(db, linha)
-    tipo, formato, raiz, ns = _REPRESENTACAO[linha.modelo]
+    tipo, formato, raiz, ns, versao = _REPRESENTACAO[linha.modelo]
     if via == "estabelecimento" and linha.modelo != "65":
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
@@ -352,7 +442,7 @@ async def representacao(
             proxima_acao=f"envie o EPEC em POST /v1/contingencia/{chave}/epec",
         )
     else:
-        xml = _embrulhar(documento.xml_assinado or "", raiz, ns)
+        xml = _embrulhar(_xml_assinado(documento), raiz, ns, versao)
         if linha.epec_protocolo and linha.epec_registrado_em is not None:
             momento = linha.epec_registrado_em.astimezone(FUSO_BRASILIA)
             info = InfoContingencia(

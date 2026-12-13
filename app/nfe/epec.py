@@ -70,11 +70,12 @@ class ResultadoEPEC:
         NF-e' porque este evento somente é autorizado se não existir uma NF-e" (MOC 7.0 §5.12.4). A versão anterior
         aceitava `135` e recusava o `136`, que é justamente o sucesso.
         """
+        # `chNFe` e `tpEvento` são opcionais em `retEvento/infEvento` (leiauteEPEC_v1.00.xsd, minOccurs=0): ausente
+        # não recusa; presente e diferente, sim. Quem conhece a chave enviada confere a igualdade.
         return (
             self.cstat_lote == "128"
             and self.cstat_evento in CSTAT_EPEC_ACEITO
-            and self.tp_evento == TIPO_EVENTO
-            and self.chave is not None
+            and self.tp_evento in (None, TIPO_EVENTO)
         )
 
 
