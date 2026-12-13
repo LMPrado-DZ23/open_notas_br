@@ -1539,11 +1539,45 @@ def _celulas_universais() -> tuple[Celula, ...]:
         ("documentos fiscais", CAPACIDADES_UNIVERSAIS[8], "recebida/tomada"),
         ("documentos fiscais", CAPACIDADES_UNIVERSAIS[9], "recebida/tomada"),
     )
+    #: Estado das células de recebidas já trabalhadas: (implementação, validação, dependência, evidência, nota).
+    recebidas_trabalhadas = {
+        CAPACIDADES_UNIVERSAIS[3]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CERTIFICADO_A1,
+            "tests/test_recebidos_rotas.py",
+            "POST /v2/recebidos/sincronizar (distNSU/consNSU do NFeDistribuicaoDFe, NT 2014.002 v1.40) grava "
+            "resNFe, nfeProc, resEvento e procEventoNFe validados no XSD oficial, idempotente por NSU e por "
+            "chave, isolado por tenant; manifestação (ciência, confirmação, desconhecimento, não realizada) "
+            "ligada à nota recebida, ao RecepcaoEvento do AN; o resumo vira completo na mesma linha. "
+            "Respostas sintéticas validadas no XSD; sem A1 real nem AN",
+        ),
+        CAPACIDADES_UNIVERSAIS[7]: (
+            Implementacao.IN_PROGRESS,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_recebidos_distribuicao.py",
+            "NF-e (v2) e MDF-e (v1): NSU por tenant + interessado + ambiente, só para frente, lacunas por "
+            "consNSU, espera de 1 h gravada (137/ultNSU=maxNSU e 656) que sobrevive a reinício e barra sem "
+            "tocar o transporte, duas sincronizações concorrentes sem duplicata; faltam CT-e e NFS-e via ADN",
+        ),
+        CAPACIDADES_UNIVERSAIS[9]: (
+            Implementacao.IN_PROGRESS,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_recebidos_rotas.py",
+            "NF-e: GET /v2/recebidos por cursor com filtros (período, emitente, situação, manifestação), "
+            "detalhe com eventos, XML com ETag e DANFE do recebido completo; resumo é 409 "
+            "RECEBIDO_SEM_XML_COMPLETO; faltam CT-e, MDF-e e NFS-e tomada",
+        ),
+    }
     celulas.extend(
         _c(
             "Recebidas e tomadas",
             capacidade,
-            Implementacao.NOT_STARTED,
+            *recebidas_trabalhadas.get(
+                capacidade, (Implementacao.NOT_STARTED, Validacao.NONE, Dependencia.NONE, "", "")
+            ),
             escopo=Escopo(identidade=tipo_documento, direcao=direcao),
         )
         for tipo_documento, capacidade, direcao in recebidas

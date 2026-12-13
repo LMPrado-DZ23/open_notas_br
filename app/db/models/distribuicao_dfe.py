@@ -12,6 +12,9 @@ por interessado, e produção e homologação são bases diferentes).
   `consNSU` e a **espera persistida** (`proxima_consulta_em`, `motivo_espera`) quando o autorizador manda esperar;
 - `DistribuicaoDfeDocumento`: o XML descompactado de cada `docZip`, único por NSU no mesmo escopo — reprocessar
   o mesmo lote não duplica.
+
+Desde a migration 0041 a NF-e (`NFeDistribuicaoDFe`, NT 2014.002) usa as mesmas tabelas pelo contrato
+`/v2/recebidos` (`app.recebidos`). As tabelas por tenant da 0020 continuam servindo só o `/v1/nfe/dfe`.
 """
 
 from __future__ import annotations
@@ -38,7 +41,7 @@ from app.db.base import Base, MixinId, MixinTimestamps
 
 NSU_ZERO = "000000000000000"
 #: Documentos com distribuição implementada sobre estas tabelas.
-DOCUMENTOS = ("mdfe",)
+DOCUMENTOS = ("mdfe", "nfe")
 MOTIVOS_ESPERA = ("sem_documentos", "consumo_indevido")
 
 
@@ -74,7 +77,7 @@ class DistribuicaoDfeControle(Base, MixinId, MixinTimestamps):
             "ambiente",
             name="uq_dfe_distribuicao_controle_escopo",
         ),
-        CheckConstraint("documento IN ('mdfe')", name="documento"),
+        CheckConstraint("documento IN ('mdfe','nfe')", name="documento"),
         CheckConstraint("ambiente IN ('1','2')", name="ambiente"),
         CheckConstraint(
             "motivo_espera IS NULL OR motivo_espera IN ('sem_documentos','consumo_indevido')",
@@ -111,7 +114,7 @@ class DistribuicaoDfeDocumento(Base, MixinId, MixinTimestamps):
             name="uq_dfe_distribuicao_documentos_escopo_nsu",
         ),
         Index("ix_dfe_distribuicao_documentos_tenant_chave", "tenant_id", "documento", "chave"),
-        CheckConstraint("documento IN ('mdfe')", name="documento"),
+        CheckConstraint("documento IN ('mdfe','nfe')", name="documento"),
         CheckConstraint("ambiente IN ('1','2')", name="ambiente"),
     )
 

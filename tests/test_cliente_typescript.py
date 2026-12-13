@@ -210,10 +210,26 @@ ROTAS_COM_METODO = {
     ),
     "/v1/transportes/cte": ("gerarCte", "/v1/transportes/cte"),
     "/v1/transportes/mdfe": ("gerarMdfe", "/v1/transportes/mdfe"),
+    "/v2/recebidos": ("recebidos", "/v2/recebidos${sufixo}"),
+    "/v2/recebidos/sincronizar": ("sincronizarRecebidos", "/v2/recebidos/sincronizar"),
+    "/v2/recebidos/controle": ("controleRecebidos", "/v2/recebidos/controle${sufixo}"),
+    "/v2/recebidos/{chave}": ("recebido", "/v2/recebidos/${encodeURIComponent(chave)}${sufixo}"),
+    "/v2/recebidos/{chave}/xml": (
+        "xmlRecebido",
+        "/v2/recebidos/${encodeURIComponent(chave)}/xml",
+    ),
+    "/v2/recebidos/{chave}/pdf": (
+        "pdfRecebido",
+        "/v2/recebidos/${encodeURIComponent(chave)}/pdf",
+    ),
+    "/v2/recebidos/{chave}/manifestacao": (
+        "manifestarRecebido",
+        "/v2/recebidos/${encodeURIComponent(chave)}/manifestacao",
+    ),
 }
 
 #: Famílias cujas rotas o cliente tipado precisa cobrir. NF-e era a única verificada.
-FAMILIAS = ("/v1/nfe/", "/v1/nfce/", "/v1/transportes/")
+FAMILIAS = ("/v1/nfe/", "/v1/nfce/", "/v1/transportes/", "/v2/recebidos")
 
 
 class TestRotas:

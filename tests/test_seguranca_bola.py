@@ -232,6 +232,8 @@ class TestAtaque:
             ("referencia_v2", lambda i: f"/v2/nfe/documentos/{i}"),
             ("referencia_v2", lambda i: f"/v2/nfe/documentos/{i}/eventos"),
             ("referencia_v2", lambda i: f"/v2/nfe/documentos/{i}/eventos/cancelamento/1/xml"),
+            ("recebido", lambda i: f"/v2/recebidos/{i}"),
+            ("recebido", lambda i: f"/v2/recebidos/{i}/xml"),
         ]
         for recurso, montar in caminhos:
             resposta = await cliente.get(montar(ids[recurso][0]), headers=cab)

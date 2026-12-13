@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
+from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.enums import (
     AmbienteFiscal,
     StatusCancelamentoNfce,
@@ -213,6 +214,11 @@ CASOS.update(
         "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
             "referencia_v2", fixos={**_NFE_V2, "tipo": "cancelamento", "sequencia": "1"}
         ),
+        # Recebidos: a chave identifica a nota recebida pelo tenant; a de outro tenant é igual a inexistente.
+        "GET /v2/recebidos/{chave}": Caso("recebido"),
+        "GET /v2/recebidos/{chave}/xml": Caso("recebido"),
+        "GET /v2/recebidos/{chave}/pdf": Caso("recebido"),
+        "POST /v2/recebidos/{chave}/manifestacao": Caso("recebido", json={"tipo": "ciencia"}),
     }
 )
 
@@ -225,17 +231,19 @@ class _Duble:
 
 
 def _sobrescrever_transportes(app) -> None:
-    """Toda dependência `obter_transporte*` das rotas v1 vira dublê: nenhum teste sai para a rede."""
+    """Toda dependência `obter_transporte*` das rotas v1 e v2 vira dublê: nenhum teste sai para a rede."""
     import importlib
     import pkgutil
 
-    import app.api.v1 as pacote
+    import app.api.v1 as v1
+    import app.api.v2 as v2
 
-    for info in pkgutil.iter_modules(pacote.__path__):
-        modulo = importlib.import_module(f"app.api.v1.{info.name}")
-        for nome in dir(modulo):
-            if nome.startswith("obter_transporte"):
-                app.dependency_overrides[getattr(modulo, nome)] = lambda: _Duble()
+    for pacote in (v1, v2):
+        for info in pkgutil.iter_modules(pacote.__path__):
+            modulo = importlib.import_module(f"{pacote.__name__}.{info.name}")
+            for nome in dir(modulo):
+                if nome.startswith("obter_transporte"):
+                    app.dependency_overrides[getattr(modulo, nome)] = lambda: _Duble()
 
 
 def _documento(tenant_id: uuid.UUID, tipo: TipoDocumento, chave: str) -> FiscalDocument:
@@ -423,7 +431,20 @@ async def cenario(cliente, app_teste, sessao_db):
         status=StatusWebhook.FALHOU,
         tentativas=8,
     )
-    sessao_db.add_all([documento_v2, nfe_evento, entrega_a])
+    chave_recebida = _chave("55", 5)
+    recebido_a = DocumentoRecebido(
+        tenant_id=tenant_a,
+        modelo="nfe",
+        direcao="recebido",
+        cnpj=CNPJ,
+        ambiente="2",
+        chave=chave_recebida,
+        nsu="000000000000001",
+        tipo="completo",
+        situacao="autorizada",
+        xml_completo="<nfeProc/>",
+    )
+    sessao_db.add_all([documento_v2, nfe_evento, entrega_a, recebido_a])
     await sessao_db.flush()
     sessao_db.add(
         EventoV2(
@@ -460,6 +481,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "serie_v2": ("41", "998"),
             "entrega_v2": (str(entrega_a.id), str(uuid.uuid4())),
             "aliquota_ano": ("2027", "2028"),
+            "recebido": (chave_recebida, _chave("55", 96)),
         },
     }
     registro_padrao.resetar()
