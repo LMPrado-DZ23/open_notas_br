@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**204 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 114/182 células concluídas** (62.64%); 22 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
+**221 células cadastradas** — 8 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 124/193 células concluídas** (64.25%); 28 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 221/221 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -15,21 +15,21 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| implementacao | `IMPLEMENTED` | 119 |
+| implementacao | `IMPLEMENTED` | 129 |
 | implementacao | `IN_PROGRESS` | 7 |
-| implementacao | `NOT_APPLICABLE` | 22 |
-| implementacao | `NOT_STARTED` | 56 |
+| implementacao | `NOT_APPLICABLE` | 28 |
+| implementacao | `NOT_STARTED` | 57 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 78 |
-| validacao | `TESTED_INTEGRATION` | 111 |
+| validacao | `NONE` | 85 |
+| validacao | `TESTED_INTEGRATION` | 121 |
 | validacao | `TESTED_LOCAL` | 9 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
-| dependencia | `CREDENCIAMENTO` | 28 |
+| dependencia | `CREDENCIAMENTO` | 32 |
 | dependencia | `CSC` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 1 |
-| dependencia | `NONE` | 146 |
+| dependencia | `NONE` | 159 |
 
 ## 2. Células
 
@@ -189,6 +189,28 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_golden_representacoes.py`](../tests/test_golden_representacoes.py) | golden do DAMDFE conferido campo a campo contra a figura 2.7.1 do anexo II do MOC 3.00b: chave, protocolo com data, emitente com CEP e RNTRC, modal (ide/modal), veículos de tração e reboques com placa e RNTRC, condutores (CPF e nome), vale-pedágio (responsável, fornecedor, comprovante), listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infMDFeSupl/qrCodMDFe; seguro e produto predominante não constam da figura e não são impressos; fora: modais aéreo, aquaviário e ferroviário. O XML do golden é montado em tests/golden_documentos.py; o DAMDFE do XML do gerador (tests/test_damdfe.py) e pela rota /v1/representacoes a partir do mdfeProc que a emissão grava imprime placa, RNTRC e condutores (tests/test_mdfe_modal_rodoviario.py) |
 | armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_transportes.py`](../tests/test_integracao_transportes.py) | XML assinado gravado sem protocolo (rota local), relido depois de descartar o pool byte a byte igual à resposta; a rota de evento acha o documento do tenant e devolve 404 a outro tenant, sem transmitir. Prova a guarda fiel e isolada do que foi gerado: o MDF-e com o modal aceito pelo XSD do modal |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_transportes.py`](../tests/test_integracao_transportes.py) | reserva atômica por tenant+série+modelo; cinco requisições simultâneas, cada uma com app, cliente e sessão próprios, recebem 1 a 5 sem repetir nem pular; chave composta quando a identidade é omitida. A evidência antiga (tests/test_transporte_emissao_rota.py) só tinha reserva sequencial |
+
+### NFCom (62)
+
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfcom_rotas_v1.py`](../tests/test_nfcom_rotas_v1.py) | POST /v1/nfcom e /v2/nfcom/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais somados com o sinal do cClass (§7.7) e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 (TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar (tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py). Fora: tpEmis 2, finNFCom 3/4, tpFat 1/2, ICMSUFDest, retTrib e gDif/gDevTrib/gRed (409 CAPACIDADE_INDISPONIVEL); endpoints e QR Code só de MG, MS, MT e RS (página oficial de serviços): para as outras 23 UFs não há fonte oficial de qual autorizador as atende (sources/manifest.yaml, nao_encontrado), e a emissão recusa |
+| validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfcom_rotas_v1.py`](../tests/test_nfcom_rotas_v1.py) | XML da rota validado no nfcom_v1.00.xsd (PL_NFCOM_1.00 NT 2026.005 RTC SN 1.01, bytes do pacote oficial) carregado pelo teste; o XSD também roda em produção antes de gravar, e fora do leiaute é 422 REGRA_LEIAUTE sem gravar e sem consumir número; nfcomProc, procEventoNFCom e consSitNFCom no XSD |
+| assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfcom_rotas_v1.py`](../tests/test_nfcom_rotas_v1.py) | infNFCom assinado (RSA-SHA1, C14N, MOC §3.2.4); DigestValue e SignatureValue recalculados sem signxml com a chave do A1 de teste; um byte adulterado invalida; CNPJ-base do certificado = emitente (E03) |
+| transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfcom_rotas_v1.py`](../tests/test_nfcom_rotas_v1.py) | POST /v1/nfcom/emitir e /v2/nfcom/documentos: SOAP 1.2 com NFComDadosMsg em GZip + Base64 (MOC §3.4.1) para a URL do catálogo; documento gravado antes do envio; timeout é SEM_CONF (504), SOAP Fault 502 AUTORIZADOR_RECUSOU, circuito aberto não envia; produção desligada por padrão (modelo nfcom habilitado no tenant e escopo producao); transporte falso, sem SVRS real; endpoints e QR Code só de MG, MS, MT e RS (página oficial de serviços): para as outras 23 UFs não há fonte oficial de qual autorizador as atende (sources/manifest.yaml, nao_encontrado), e a emissão recusa |
+| autorização síncrona | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfcom_rotas_v1.py`](../tests/test_nfcom_rotas_v1.py) | retNFCom 100/150 só autoriza com protNFCom e nProt de 16 dígitos (§7.4) e nfcomProc válido no XSD; rejeição, 100 sem protocolo, nProt de 15 e protNFCom fora do leiaute não autorizam; /v2 ONB-031 (tests/test_nfcom_v2.py); retorno sintético |
+| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfcom_fontes.py`](../tests/test_nfcom_fontes.py) | MOC NFCom 1.00a, Visão Geral, §3.1: o autorizador oferece só recepção síncrona de uma nota, consulta da situação, status do serviço e registro de eventos e §4.2 ('síncrona sem a formação de lotes') |
+| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfcom_fontes.py`](../tests/test_nfcom_fontes.py) | MOC NFCom 1.00a, Visão Geral, §3.1: o autorizador oferece só recepção síncrona de uma nota, consulta da situação, status do serviço e registro de eventos; sem lote não há recibo |
+| consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfcom_rotas_v1.py`](../tests/test_nfcom_rotas_v1.py) | POST /v1/nfcom/{chave}/consultar e /v2 reconsultar: consSitNFCom no XSD, retConsSitNFCom completa a prova de NFCom sem confirmação e marca o cancelamento (101); 217 depois da emissão vira erro_envio no /v2; eventos do fisco lidos do procEventoNFCom (tests/test_nfcom_soap.py); retorno sintético |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfcom_rotas_v1.py`](../tests/test_nfcom_rotas_v1.py) | evento 110111 sequência 1 (§6.1, L02) no eventoNFCom/evCancNFCom; 135 grava procEventoNFCom válido, 631 é aceite sem prova, rejeição permite nova tentativa, retorno de outra chave/tipo/sequência/ambiente não é gravado; intenção gravada antes do envio; /v2 ONB-040/041/052 (tests/test_nfcom_v2.py) |
+| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfcom_fontes.py`](../tests/test_nfcom_fontes.py) | MOC NFCom 1.00a, Visão Geral, §3.6.1: o único evento do emitente é o cancelamento (110111); os demais são do fisco |
+| inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfcom_fontes.py`](../tests/test_nfcom_fontes.py) | MOC NFCom 1.00a, Visão Geral, §3.1: o autorizador oferece só recepção síncrona de uma nota, consulta da situação, status do serviço e registro de eventos; não há serviço de inutilização |
+| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfcom_fontes.py`](../tests/test_nfcom_fontes.py) | MOC NFCom 1.00a, Visão Geral, §3.6.1: o único evento do emitente é o cancelamento (110111); os demais são do fisco; não há evento do destinatário |
+| distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfcom_fontes.py`](../tests/test_nfcom_fontes.py) | MOC NFCom 1.00a, Visão Geral, §3.1: o autorizador oferece só recepção síncrona de uma nota, consulta da situação, status do serviço e registro de eventos; não há serviço de distribuição de DF-e |
+| contingência | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | plano: contingência off-line do MOC §11 (tpEmis 2, dhCont/xJust, chave nova com o mesmo cNF, QR Code com sign RSA-SHA1 da chave, DANFE-COM 'EMITIDO EM CONTINGÊNCIA', transmissão até o fim do primeiro dia útil); hoje tpEmis 2 é 409 CAPACIDADE_INDISPONIVEL |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_danfecom.py`](../tests/test_danfecom.py) | DANFE-COM pelo MOC NFCom Anexo II v1.00, divisões I a VII (posições não reguladas), golden do texto e conteúdo conferido divisão a divisão: sinal negativo de cClass de dedução, '(Devolução)', protocolo com data, chave em 11 blocos, QR Code do XML, marca de homologação e de sem protocolo; GET /v1/nfcom/{chave}/danfecom e /v2 pdf (ONB-051) |
+| armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfcom_rotas_v1.py`](../tests/test_nfcom_rotas_v1.py) | XML assinado e nfcomProc gravados, relidos depois de descartar o pool byte a byte iguais à resposta, com ETag/X-Sha256; outro tenant recebe 404 |
+| numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfcom_rotas_v1.py`](../tests/test_nfcom_rotas_v1.py) | reserva atômica por tenant + CNPJ emitente + modelo + série + ambiente (tabela numeracao_identidade, migration 0049); cinco requisições simultâneas, cada uma com app e sessão próprios, recebem 1 a 5; erro de leiaute devolve o número; /v2 reaproveita o número da rejeitada (ONB-022) |
 
 ### NFS-e municipal por padrão
 

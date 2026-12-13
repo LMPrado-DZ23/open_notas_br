@@ -86,6 +86,7 @@ DOCUMENTOS: tuple[str, ...] = (
     "CT-e (57)",
     "CT-e OS (67)",
     "MDF-e (58)",
+    "NFCom (62)",
 )
 
 CAPACIDADES: tuple[str, ...] = (
@@ -1356,6 +1357,185 @@ _CELULAS_MDFE = (
     ),
 )
 
+#: NFCom (modelo 62), E17.1: rota real `/v1/nfcom` e `/v2/nfcom/documentos`, PostgreSQL real e transporte falso.
+_EVIDENCIA_NFCOM = "tests/test_nfcom_rotas_v1.py"
+_EVIDENCIA_NFCOM_V2 = "tests/test_nfcom_v2.py"
+_EVIDENCIA_NFCOM_FONTES = "tests/test_nfcom_fontes.py"
+_NOTA_UFS_NFCOM = (
+    "; endpoints e QR Code só de MG, MS, MT e RS (página oficial de serviços): para as outras 23 UFs não há fonte "
+    "oficial de qual autorizador as atende (sources/manifest.yaml, nao_encontrado), e a emissão recusa"
+)
+_FONTE_SERVICOS_NFCOM = (
+    "MOC NFCom 1.00a, Visão Geral, §3.1: o autorizador oferece só recepção síncrona de uma nota, consulta da "
+    "situação, status do serviço e registro de eventos"
+)
+_FONTE_EVENTOS_NFCOM = (
+    "MOC NFCom 1.00a, Visão Geral, §3.6.1: o único evento do emitente é o cancelamento (110111); os demais são "
+    "do fisco"
+)
+
+
+def _nfcom(
+    capacidade: str,
+    implementacao: Implementacao = Implementacao.IMPLEMENTED,
+    validacao: Validacao = Validacao.TESTED_INTEGRATION,
+    dependencia: Dependencia = Dependencia.NONE,
+    *,
+    evidencia: str = _EVIDENCIA_NFCOM,
+    nota: str = "",
+    fonte: str = "",
+) -> Celula:
+    return _c(
+        "NFCom (62)", capacidade, implementacao, validacao, dependencia, evidencia, nota, fonte
+    )
+
+
+_CELULAS_NFCOM = (
+    _nfcom(
+        "geração",
+        nota=(
+            "POST /v1/nfcom e /v2/nfcom/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + "
+            "sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais "
+            "somados com o sinal do cClass (§7.7) e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 "
+            "(TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar "
+            "(tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py). Fora: tpEmis 2, finNFCom 3/4, tpFat 1/2, "
+            "ICMSUFDest, retTrib e gDif/gDevTrib/gRed (409 CAPACIDADE_INDISPONIVEL)"
+            + _NOTA_UFS_NFCOM
+        ),
+    ),
+    _nfcom(
+        "validação XSD",
+        nota=(
+            "XML da rota validado no nfcom_v1.00.xsd (PL_NFCOM_1.00 NT 2026.005 RTC SN 1.01, bytes do pacote "
+            "oficial) carregado pelo teste; o XSD também roda em produção antes de gravar, e fora do leiaute é 422 "
+            "REGRA_LEIAUTE sem gravar e sem consumir número; nfcomProc, procEventoNFCom e consSitNFCom no XSD"
+        ),
+    ),
+    _nfcom(
+        "assinatura",
+        nota=(
+            "infNFCom assinado (RSA-SHA1, C14N, MOC §3.2.4); DigestValue e SignatureValue recalculados sem signxml "
+            "com a chave do A1 de teste; um byte adulterado invalida; CNPJ-base do certificado = emitente (E03)"
+        ),
+    ),
+    _nfcom(
+        "transmissão",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/nfcom/emitir e /v2/nfcom/documentos: SOAP 1.2 com NFComDadosMsg em GZip + Base64 (MOC "
+            "§3.4.1) para a URL do catálogo; documento gravado antes do envio; timeout é SEM_CONF (504), SOAP Fault "
+            "502 AUTORIZADOR_RECUSOU, circuito aberto não envia; produção desligada por padrão (modelo nfcom "
+            "habilitado no tenant e escopo producao); transporte falso, sem SVRS real"
+            + _NOTA_UFS_NFCOM
+        ),
+    ),
+    _nfcom(
+        "autorização síncrona",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "retNFCom 100/150 só autoriza com protNFCom e nProt de 16 dígitos (§7.4) e nfcomProc válido no XSD; "
+            "rejeição, 100 sem protocolo, nProt de 15 e protNFCom fora do leiaute não autorizam; /v2 ONB-031 "
+            "(tests/test_nfcom_v2.py); retorno sintético"
+        ),
+    ),
+    _nfcom(
+        "autorização assíncrona",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFCOM_FONTES,
+        fonte=_FONTE_SERVICOS_NFCOM + " e §4.2 ('síncrona sem a formação de lotes')",
+    ),
+    _nfcom(
+        "consulta de recibo",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFCOM_FONTES,
+        fonte=_FONTE_SERVICOS_NFCOM + "; sem lote não há recibo",
+    ),
+    _nfcom(
+        "consulta por chave/situação",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/nfcom/{chave}/consultar e /v2 reconsultar: consSitNFCom no XSD, retConsSitNFCom completa a "
+            "prova de NFCom sem confirmação e marca o cancelamento (101); 217 depois da emissão vira erro_envio "
+            "no /v2; eventos do fisco lidos do procEventoNFCom (tests/test_nfcom_soap.py); retorno sintético"
+        ),
+    ),
+    _nfcom(
+        "cancelamento",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "evento 110111 sequência 1 (§6.1, L02) no eventoNFCom/evCancNFCom; 135 grava procEventoNFCom válido, "
+            "631 é aceite sem prova, rejeição permite nova tentativa, retorno de outra chave/tipo/sequência/ambiente "
+            "não é gravado; intenção gravada antes do envio; /v2 ONB-040/041/052 (tests/test_nfcom_v2.py)"
+        ),
+    ),
+    _nfcom(
+        "carta de correção",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFCOM_FONTES,
+        fonte=_FONTE_EVENTOS_NFCOM,
+    ),
+    _nfcom(
+        "inutilização",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFCOM_FONTES,
+        fonte=_FONTE_SERVICOS_NFCOM + "; não há serviço de inutilização",
+    ),
+    _nfcom(
+        "manifestação do destinatário",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFCOM_FONTES,
+        fonte=_FONTE_EVENTOS_NFCOM + "; não há evento do destinatário",
+    ),
+    _nfcom(
+        "distribuição DF-e",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFCOM_FONTES,
+        fonte=_FONTE_SERVICOS_NFCOM + "; não há serviço de distribuição de DF-e",
+    ),
+    _nfcom(
+        "contingência",
+        Implementacao.NOT_STARTED,
+        Validacao.NONE,
+        evidencia="",
+        nota=(
+            "plano: contingência off-line do MOC §11 (tpEmis 2, dhCont/xJust, chave nova com o mesmo cNF, QR Code "
+            "com sign RSA-SHA1 da chave, DANFE-COM 'EMITIDO EM CONTINGÊNCIA', transmissão até o fim do primeiro "
+            "dia útil); hoje tpEmis 2 é 409 CAPACIDADE_INDISPONIVEL"
+        ),
+    ),
+    _nfcom(
+        "representação (PDF)",
+        evidencia="tests/test_danfecom.py",
+        nota=(
+            "DANFE-COM pelo MOC NFCom Anexo II v1.00, divisões I a VII (posições não reguladas), golden do texto e "
+            "conteúdo conferido divisão a divisão: sinal negativo de cClass de dedução, '(Devolução)', protocolo "
+            "com data, chave em 11 blocos, QR Code do XML, marca de homologação e de sem protocolo; GET "
+            "/v1/nfcom/{chave}/danfecom e /v2 pdf (ONB-051)"
+        ),
+    ),
+    _nfcom(
+        "armazenamento",
+        nota=(
+            "XML assinado e nfcomProc gravados, relidos depois de descartar o pool byte a byte iguais à resposta, "
+            "com ETag/X-Sha256; outro tenant recebe 404"
+        ),
+    ),
+    _nfcom(
+        "numeração",
+        nota=(
+            "reserva atômica por tenant + CNPJ emitente + modelo + série + ambiente (tabela numeracao_identidade, "
+            "migration 0049); cinco requisições simultâneas, cada uma com app e sessão próprios, recebem 1 a 5; "
+            "erro de leiaute devolve o número; /v2 reaproveita o número da rejeitada (ONB-022)"
+        ),
+    ),
+)
+
 #: Estado comprovado do CT-e OS por capacidade; o que não está aqui continua `NOT_STARTED`.
 _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] = {
     "geração": (
@@ -1898,6 +2078,7 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_CTE,
     *_CELULAS_CTE_OS,
     *_CELULAS_MDFE,
+    *_CELULAS_NFCOM,
     *CELULAS_UNIVERSAIS,
 )
 
