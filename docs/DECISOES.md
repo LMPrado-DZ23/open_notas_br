@@ -513,3 +513,47 @@ Fonte registrada em `sources/manifest.yaml` (`F-NFSE-GUIA-PROCURACAO-1.4`, sha25
 - **manter a exclusão** — contradiz a documentação oficial que o proprietário enviou;
 - **usar `00233` sem confirmação** — violaria A4 e criaria uma constante que ninguém consegue rastrear;
 - **liberar por flag** — flag não é verificação de procuração.
+
+## ADR-017 — Cálculo por regime (Lucro Presumido e Lucro Real): o que o motor decide e o que ele pede (2026-12-13)
+
+Status: aceita. Código: `app/tributario/regimes.py`, rota `POST /v1/tributario/regime/calcular` (E11).
+
+### Contexto
+
+A matriz tem 48 células "cálculo tributário" (regime x tributo). A regra A4 proíbe inventar alíquota ou benefício,
+e quatro pontos da lei admitem mais de uma leitura ou dependem de dado que só o contribuinte tem. Cada um vira
+entrada explícita ou pendência, nunca escolha silenciosa do motor.
+
+### Decisão
+
+1. **Arredondamento**: 2 casas (TDec_1302), empate para o par (ABNT NBR 5891), cada valor sobre a base já
+   arredondada. É a regra da conferência do `/v2` (`nbr5891-half-even-v1`); com o `ROUND_HALF_UP` do ADR-009 um
+   grupo devolvido pelo cálculo seria recusado pelo próprio `/v2` no empate. O ADR-009 continua valendo para
+   `POST /v1/tributario/calcular` (aritmética avulsa).
+2. **DIFAL**: o Convênio ICMS 236/2021 (cl. 2ª, §1º) fala em base única; a LC 87/1996 (art. 13, IX, b, e §6º, II,
+   redação da LC 190/2022) manda usar a alíquota interna para a base do destino (base dupla). A UF decide pela lei
+   dela; o pedido traz `difal.metodo`. Sem método, `pendente`. Na base dupla o FCP do destino entra na alíquota do
+   gross-up (Convênio 236/2021, cl. 2ª, §4º). Redução de base no DIFAL fica pendente (Convênio 153/2015 fora das
+   fontes). Partilha 100% ao destino (EC 87/2015, ADCT art. 99, V).
+3. **PIS/COFINS**: padrões legais por regime (Presumido cumulativo 0,65%/3%; Real não cumulativo 1,65%/7,6%),
+   alíquota informada prevalece. No não cumulativo o ICMS da operação sai da base por lei (art. 1º, §3º, XIV). No
+   cumulativo a Lei 9.718/1998 não lista essa exclusão; ela vem de decisão judicial sem fonte versionada, então
+   `pis_cofins.excluir_icms` é obrigatório (sem ele, `pendente`).
+4. **IPI com desconto**: o RIPI (art. 190, §3º) diz que o desconto não se deduz; a validade desse texto não tem
+   fonte versionada. Com desconto e sem `ipi.base`, o IPI fica `pendente`.
+5. **Simples Nacional e MEI** não passam por esta rota: o Simples tem a prévia do DAS (`/simples/previa`); o MEI
+   recolhe valor fixo e é isento de IPI, PIS e COFINS (LC 123/2006, art. 18-A, §3º, V e VI). Erro estável
+   `TRIBUTO_NAO_SUPORTADO`.
+
+### Consequências
+
+- 16 células de Lucro Presumido e Lucro Real (ICMS, ICMS-ST, FCP, DIFAL, IPI, PIS, COFINS, ISS) e 5 do Simples
+  (parcela no DAS) passam a `IMPLEMENTED` + `TESTED_INTEGRATION`; 5 do MEI ficam `NOT_APPLICABLE` com fonte;
+- os grupos devolvidos em `grupos_nfe` são emitidos pelo `/v2` em simulação nos testes, e o XSD 4.00 os aceita;
+- percentual de FCP zero não vai para o XML (MOC N18-10 e N23b, regras 880 e 881): a memória mostra o zero.
+
+### Alternativas descartadas
+
+- **escolher base única ou dupla por UF** — exigiria tabela de lei estadual que não está nas fontes;
+- **excluir o ICMS da base do cumulativo por padrão** — seria regra sem fonte versionada;
+- **deduzir o desconto do IPI** — contradiz o texto do RIPI que está nas fontes.
