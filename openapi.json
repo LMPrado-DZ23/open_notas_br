@@ -950,7 +950,7 @@
           "admin"
         ],
         "summary": "Reprocessar Dlq",
-        "description": "Marca o item para replay.\n\n`tenant_id` é **explícito** e obrigatório: operação de admin atravessa tenants por\nnatureza, e deixar implícito esconderia qual tenant está sendo afetado. O serviço\ncontinua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.\n\nNão executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é\nlegítimo (o serviço recusa replay duplo e item descartado).",
+        "description": "Marca o item para replay.\n\n`tenant_id` é **explícito** e obrigatório: operação de admin atravessa tenants por\nnatureza, e deixar implícito esconderia qual tenant está sendo afetado. O serviço\ncontinua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.\n\nNão executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é\nlegítimo (o serviço recusa replay duplo e item descartado).\n\nItem de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem\nnada do item no corpo.",
         "operationId": "reprocessar_dlq_v1_admin_dlq__item_id__replay_post",
         "parameters": [
           {
@@ -972,6 +972,25 @@
               "format": "uuid",
               "title": "Tenant Id"
             }
+          },
+          {
+            "name": "consumidor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Consumidor em nome de quem o replay é feito (ADR 0015). Informado, o item precisa ser dele: num tenant com vínculo, o item de um consumidor não é reprocessado em nome de outro",
+              "title": "Consumidor Id"
+            },
+            "description": "Consumidor em nome de quem o replay é feito (ADR 0015). Informado, o item precisa ser dele: num tenant com vínculo, o item de um consumidor não é reprocessado em nome de outro"
           },
           {
             "name": "X-Admin-Key",
@@ -2122,6 +2141,236 @@
         }
       }
     },
+    "/v1/consumidor/webhook": {
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Configura o webhook do consumidor e devolve o segredo uma única vez",
+        "description": "O webhook do consumidor recebe os avisos dos documentos que **ele** criou pela credencial de vínculo, enquanto o vínculo estiver ativo, assinados com o segredo dele. Avisos de documentos do dono do tenant e avisos do tenant (certificado, documento recebido) não chegam aqui: continuam só no webhook do tenant.",
+        "operationId": "configurar_webhook_v1_consumidor_webhook_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookConfigIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookConfigOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Mostra o webhook do consumidor (sem expor o segredo)",
+        "operationId": "ver_webhook_v1_consumidor_webhook_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookConfigOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/webhook/confirmar-rotacao": {
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Confirma que o receptor já usa o segredo novo: o anterior deixa de valer",
+        "operationId": "confirmar_rotacao_webhook_v1_consumidor_webhook_confirmar_rotacao_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookConfigOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/webhook/entregas": {
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Entregas de webhook destinadas a este consumidor",
+        "description": "Só as entregas cujo destino é o endpoint **deste** consumidor — nunca as do tenant nem as de outro.",
+        "operationId": "listar_entregas_v1_consumidor_webhook_entregas_get",
+        "parameters": [
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EntregaOut"
+                  },
+                  "title": "Response Listar Entregas V1 Consumidor Webhook Entregas Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/consumidor/tenants": {
       "post": {
         "tags": [
@@ -3122,6 +3371,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CredencialConsumidorEmitidaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/consumidores/{consumidor_id}": {
+      "patch": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Suspende/reativa o consumidor e define a cota dele (operação de plataforma)",
+        "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa; reativar religa. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração.",
+        "operationId": "ajustar_consumidor_v1_admin_consumidores__consumidor_id__patch",
+        "parameters": [
+          {
+            "name": "consumidor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Consumidor Id"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsumidorAjusteIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumidorOut"
                 }
               }
             }
@@ -16317,6 +16636,41 @@
         ],
         "title": "ConsultaReciboNfceSimuladaIn"
       },
+      "ConsumidorAjusteIn": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ativo",
+                  "suspenso"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "limite_requisicoes_por_minuto": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite Requisicoes Por Minuto"
+          }
+        },
+        "type": "object",
+        "title": "ConsumidorAjusteIn",
+        "description": "Ajuste de plataforma: suspender/reativar e definir a cota. Campo ausente não muda; `null` na cota volta ao\npadrão da configuração. Suspender desliga a credencial do consumidor **e** as chaves dos tenants dele."
+      },
       "ConsumidorCreate": {
         "properties": {
           "slug": {
@@ -16344,7 +16698,8 @@
                 "leitura",
                 "tenants",
                 "vinculos",
-                "credenciais"
+                "credenciais",
+                "webhooks"
               ]
             },
             "type": "array",
@@ -16382,6 +16737,17 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "limite_requisicoes_por_minuto": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite Requisicoes Por Minuto"
           },
           "credencial": {
             "$ref": "#/components/schemas/CredencialConsumidorEmitidaOut"
@@ -16421,6 +16787,17 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "limite_requisicoes_por_minuto": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite Requisicoes Por Minuto"
           }
         },
         "type": "object",
@@ -17086,7 +17463,8 @@
                 "leitura",
                 "tenants",
                 "vinculos",
-                "credenciais"
+                "credenciais",
+                "webhooks"
               ]
             },
             "type": "array",
