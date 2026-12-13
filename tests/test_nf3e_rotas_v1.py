@@ -35,8 +35,6 @@ from tests.nf3e_comum import (
 )
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.verificacao_xmldsig import (
-    AssinaturaInvalida,
-    adulterar_um_byte,
     certificado_der,
     verificar_assinatura,
 )

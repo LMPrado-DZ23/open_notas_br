@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**204 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 114/182 células concluídas** (62.64%); 22 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
+**221 células cadastradas** — 8 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 124/193 células concluídas** (64.25%); 28 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 221/221 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -15,21 +15,21 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| implementacao | `IMPLEMENTED` | 119 |
+| implementacao | `IMPLEMENTED` | 129 |
 | implementacao | `IN_PROGRESS` | 7 |
-| implementacao | `NOT_APPLICABLE` | 22 |
-| implementacao | `NOT_STARTED` | 56 |
+| implementacao | `NOT_APPLICABLE` | 28 |
+| implementacao | `NOT_STARTED` | 57 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 78 |
-| validacao | `TESTED_INTEGRATION` | 111 |
+| validacao | `NONE` | 85 |
+| validacao | `TESTED_INTEGRATION` | 121 |
 | validacao | `TESTED_LOCAL` | 9 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
-| dependencia | `CREDENCIAMENTO` | 28 |
+| dependencia | `CREDENCIAMENTO` | 32 |
 | dependencia | `CSC` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 1 |
-| dependencia | `NONE` | 146 |
+| dependencia | `NONE` | 159 |
 
 ## 2. Células
 
@@ -189,6 +189,28 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_golden_representacoes.py`](../tests/test_golden_representacoes.py) | golden do DAMDFE conferido campo a campo contra a figura 2.7.1 do anexo II do MOC 3.00b: chave, protocolo com data, emitente com CEP e RNTRC, modal (ide/modal), veículos de tração e reboques com placa e RNTRC, condutores (CPF e nome), vale-pedágio (responsável, fornecedor, comprovante), listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infMDFeSupl/qrCodMDFe; seguro e produto predominante não constam da figura e não são impressos; fora: modais aéreo, aquaviário e ferroviário. O XML do golden é montado em tests/golden_documentos.py; o DAMDFE do XML do gerador (tests/test_damdfe.py) e pela rota /v1/representacoes a partir do mdfeProc que a emissão grava imprime placa, RNTRC e condutores (tests/test_mdfe_modal_rodoviario.py) |
 | armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_transportes.py`](../tests/test_integracao_transportes.py) | XML assinado gravado sem protocolo (rota local), relido depois de descartar o pool byte a byte igual à resposta; a rota de evento acha o documento do tenant e devolve 404 a outro tenant, sem transmitir. Prova a guarda fiel e isolada do que foi gerado: o MDF-e com o modal aceito pelo XSD do modal |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_transportes.py`](../tests/test_integracao_transportes.py) | reserva atômica por tenant+série+modelo; cinco requisições simultâneas, cada uma com app, cliente e sessão próprios, recebem 1 a 5 sem repetir nem pular; chave composta quando a identidade é omitida. A evidência antiga (tests/test_transporte_emissao_rota.py) só tinha reserva sequencial |
+
+### NF3e (66)
+
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nf3e_rotas_v1.py`](../tests/test_nf3e_rotas_v1.py) | POST /v1/nf3e/emitir e POST /v2/nf3e/documentos: ide, emit, dest, acessante, gSub, gMed, itens com ICMS00/40/90, PIS, COFINS, efetivos e IBSCBS, totais, gFat, gANEEL e infAdic; conferências do MOC (G110, G118-G120, G157, NT 2026.004 §7) e da ONB-013 com códigos estáveis; chave com DV ASCII-48 (CNPJ alfanumérico); QR Code das UFs com endereço publicado (MG, MT, RS, SC). Fora: ajuste (descontinuado), contingência, dedução, retenções, ICMS-ST, tarifas, bandeiras, SCEE, valor líquido |
+| validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nf3e_gerador.py`](../tests/test_nf3e_gerador.py) | nf3e_v1.00.xsd do pacote da NT 2026.004 v1.02 (bytes oficiais, tests/test_nf3e_fontes.py) antes de gravar; retNF3e, retConsSitNF3e, retEventoNF3e, nf3eProc e procEventoNF3e validados ao chegar; fora do XSD é 422 REGRA_LEIAUTE sem gravar nem transmitir |
+| assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nf3e_rotas_v1.py`](../tests/test_nf3e_rotas_v1.py) | RSA-SHA1 + C14N em infNF3e (Visão Geral §3.2), Reference #NF3e<chave>; NF3e e evento conferidos sem signxml contra o A1 de TESTE do tenant (tests/verificacao_xmldsig.py), um byte adulterado reprova |
+| transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nf3e_rotas_v1.py`](../tests/test_nf3e_rotas_v1.py) | NF3eRecepcaoSinc com GZip + Base64 (Visão Geral §3.4.1, §4.3), transporte dublê; endpoints de MG, MS, MT, PR e RS/SVRS da página Serviços (data/endpoints_nf3e_oficial.json); namespace do WSDL não lido (mTLS), a relação UF -> SVRS das demais UFs é FONTE_OFICIAL_INDISPONIVEL; queda grava SEM_CONF, Fault grava FAULT, circuito aberto não grava; produção desligada por tenant e ambiente |
+| autorização síncrona | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nf3e_contrato_v2.py`](../tests/test_nf3e_contrato_v2.py) | retNF3e sintético autorizado (100 com nProt de 16), rejeitado e 100 sem protocolo; prova da ONB-031 (cStat, nProt 16, chave 66 com DV, tpAmb, dhRecbto); nf3eProc validado; /v2 idempotente por referência, substituição reaproveita o número; sem SEFAZ real |
+| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nf3e_fontes.py`](../tests/test_nf3e_fontes.py) | NF3e NT 2024.002 v1.01 §1 (Desativação do Serviço de Recepção de Lotes, produção 07/10/2024: 'Migrar para recepção síncrona!') |
+| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nf3e_fontes.py`](../tests/test_nf3e_fontes.py) | NF3e NT 2024.002 v1.01 §1 (o retorno recepção também foi desativado) |
+| consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nf3e_rotas_v1.py`](../tests/test_nf3e_rotas_v1.py) | POST /v1/nf3e/{chave}/consultar e /v2/.../reconsultar: consSitNF3e validado no XSD; SEM_CONF vira autorizada com nf3eProc, 217 vira não autorizada (erro_envio no v2 depois da janela), 101 grava o cancelamento listado; protocolo de outra chave recusado sem gravar; prova gravada nunca é trocada |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nf3e_rotas_v1.py`](../tests/test_nf3e_rotas_v1.py) | evento 110111 (Visão Geral §6.1) validado em eventoNF3e e evCancNF3e, nSeqEvento 1 (L02), 135/134/136 gravam procEventoNF3e validado; 631 fica sem prova até a consulta; intenção gravada antes do envio; substituição recusada sem chamar o autorizador (L08, 505); /v2 com idempotência e reconsulta do evento incerto. Vinculação de pagamento (110300, NT 2026.001) ainda não transmitida |
+| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nf3e_fontes.py`](../tests/test_nf3e_fontes.py) | MOC NF3e 1.00a, Visão Geral, Relação dos Tipos de Evento (p. 25): do emitente só 110111 Cancelamento; os demais (240140, 240150, 240170) são do Fisco |
+| inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nf3e_fontes.py`](../tests/test_nf3e_fontes.py) | MOC NF3e 1.00a, Visão Geral, §3.3 (serviços: recepção de lote, retorno, recepção síncrona, consulta situação, registro de evento e status; não há inutilização nem distribuição de DF-e) |
+| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nf3e_fontes.py`](../tests/test_nf3e_fontes.py) | MOC NF3e 1.00a, Visão Geral, Relação dos Tipos de Evento (p. 25): do emitente só 110111 Cancelamento; os demais (240140, 240150, 240170) são do Fisco |
+| distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nf3e_fontes.py`](../tests/test_nf3e_fontes.py) | MOC NF3e 1.00a, Visão Geral, §3.3 (serviços: recepção de lote, retorno, recepção síncrona, consulta situação, registro de evento e status; não há inutilização nem distribuição de DF-e) |
+| contingência | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | tpEmis 2 (off-line, Visão Geral §9.2 e Anexo II 2.7) existe no leiaute e não foi montada; plano: dhCont/xJust, QR Code com sign e regularização |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nf3e_danf3e.py`](../tests/test_nf3e_danf3e.py) | DANF3E (MOC NF3e 1.00a, Anexo II): divisões I, II, III (chave em 11 blocos, protocolo com data, QR Code do qrCodNF3e), IV com TOTAL, V, VIII (marca de homologação, sem protocolo e simulação), IX e X/XI conferidas no texto do PDF; determinístico; fora: posições e medidas (o anexo só tem figuras) |
+| armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nf3e_rotas_v1.py`](../tests/test_nf3e_rotas_v1.py) | GET /v1/nf3e/{chave}/xml devolve o nf3eProc gravado (o assinado quando não autorizada) com X-Sha256; /v2/.../xml só com prova, com ETag; 404 para outro tenant |
+| numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nf3e_rotas_v1.py`](../tests/test_nf3e_rotas_v1.py) | numeracao_nf3e (migration 0050) por tenant + CNPJ + série + tpAmb; sem duplicidade sob 5 requisições simultâneas; recusa local devolve o número; circuito aberto não consome; série esgotada recusada |
 
 ### NFS-e municipal por padrão
 

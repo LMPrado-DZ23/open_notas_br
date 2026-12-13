@@ -86,6 +86,7 @@ DOCUMENTOS: tuple[str, ...] = (
     "CT-e (57)",
     "CT-e OS (67)",
     "MDF-e (58)",
+    "NF3e (66)",
 )
 
 CAPACIDADES: tuple[str, ...] = (
@@ -1514,6 +1515,148 @@ def _celula_cte_os(capacidade: str) -> Celula:
 
 _CELULAS_CTE_OS = tuple(_celula_cte_os(capacidade) for capacidade in CAPACIDADES)
 
+#: NF3e (modelo 66), E17.2: provas pela rota real `/v1/nf3e` e `/v2/nf3e/documentos`, PostgreSQL real e
+#: autorizador dublê (nada sai da máquina). Fontes em `sources/oficiais/nf3e-2026-12-13/`.
+_EVIDENCIA_NF3E_V1 = "tests/test_nf3e_rotas_v1.py"
+_EVIDENCIA_NF3E_V2 = "tests/test_nf3e_contrato_v2.py"
+_EVIDENCIA_NF3E_GERADOR = "tests/test_nf3e_gerador.py"
+_ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] = {
+    "geração": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        _EVIDENCIA_NF3E_V1,
+        "POST /v1/nf3e/emitir e POST /v2/nf3e/documentos: ide, emit, dest, acessante, gSub, gMed, itens com "
+        "ICMS00/40/90, PIS, COFINS, efetivos e IBSCBS, totais, gFat, gANEEL e infAdic; conferências do MOC "
+        "(G110, G118-G120, G157, NT 2026.004 §7) e da ONB-013 com códigos estáveis; chave com DV ASCII-48 "
+        "(CNPJ alfanumérico); QR Code das UFs com endereço publicado (MG, MT, RS, SC). Fora: ajuste "
+        "(descontinuado), contingência, dedução, retenções, ICMS-ST, tarifas, bandeiras, SCEE, valor líquido",
+    ),
+    "validação XSD": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        _EVIDENCIA_NF3E_GERADOR,
+        "nf3e_v1.00.xsd do pacote da NT 2026.004 v1.02 (bytes oficiais, tests/test_nf3e_fontes.py) antes de "
+        "gravar; retNF3e, retConsSitNF3e, retEventoNF3e, nf3eProc e procEventoNF3e validados ao chegar; fora "
+        "do XSD é 422 REGRA_LEIAUTE sem gravar nem transmitir",
+    ),
+    "assinatura": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        _EVIDENCIA_NF3E_V1,
+        "RSA-SHA1 + C14N em infNF3e (Visão Geral §3.2), Reference #NF3e<chave>; NF3e e evento conferidos sem "
+        "signxml contra o A1 de TESTE do tenant (tests/verificacao_xmldsig.py), um byte adulterado reprova",
+    ),
+    "transmissão": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        _EVIDENCIA_NF3E_V1,
+        "NF3eRecepcaoSinc com GZip + Base64 (Visão Geral §3.4.1, §4.3), transporte dublê; endpoints de MG, "
+        "MS, MT, PR e RS/SVRS da página Serviços (data/endpoints_nf3e_oficial.json); namespace do WSDL não "
+        "lido (mTLS), a relação UF -> SVRS das demais UFs é FONTE_OFICIAL_INDISPONIVEL; queda grava SEM_CONF, "
+        "Fault grava FAULT, circuito aberto não grava; produção desligada por tenant e ambiente",
+    ),
+    "autorização síncrona": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        _EVIDENCIA_NF3E_V2,
+        "retNF3e sintético autorizado (100 com nProt de 16), rejeitado e 100 sem protocolo; prova da ONB-031 "
+        "(cStat, nProt 16, chave 66 com DV, tpAmb, dhRecbto); nf3eProc validado; /v2 idempotente por "
+        "referência, substituição reaproveita o número; sem SEFAZ real",
+    ),
+    "consulta por chave/situação": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        _EVIDENCIA_NF3E_V1,
+        "POST /v1/nf3e/{chave}/consultar e /v2/.../reconsultar: consSitNF3e validado no XSD; SEM_CONF vira "
+        "autorizada com nf3eProc, 217 vira não autorizada (erro_envio no v2 depois da janela), 101 grava o "
+        "cancelamento listado; protocolo de outra chave recusado sem gravar; prova gravada nunca é trocada",
+    ),
+    "cancelamento": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        _EVIDENCIA_NF3E_V1,
+        "evento 110111 (Visão Geral §6.1) validado em eventoNF3e e evCancNF3e, nSeqEvento 1 (L02), "
+        "135/134/136 gravam procEventoNF3e validado; 631 fica sem prova até a consulta; intenção gravada "
+        "antes do envio; substituição recusada sem chamar o autorizador (L08, 505); /v2 com idempotência e "
+        "reconsulta do evento incerto. Vinculação de pagamento (110300, NT 2026.001) ainda não transmitida",
+    ),
+    "representação (PDF)": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        "tests/test_nf3e_danf3e.py",
+        "DANF3E (MOC NF3e 1.00a, Anexo II): divisões I, II, III (chave em 11 blocos, protocolo com data, QR "
+        "Code do qrCodNF3e), IV com TOTAL, V, VIII (marca de homologação, sem protocolo e simulação), IX e "
+        "X/XI conferidas no texto do PDF; determinístico; fora: posições e medidas (o anexo só tem figuras)",
+    ),
+    "armazenamento": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        _EVIDENCIA_NF3E_V1,
+        "GET /v1/nf3e/{chave}/xml devolve o nf3eProc gravado (o assinado quando não autorizada) com X-Sha256; "
+        "/v2/.../xml só com prova, com ETag; 404 para outro tenant",
+    ),
+    "numeração": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        _EVIDENCIA_NF3E_V1,
+        "numeracao_nf3e (migration 0050) por tenant + CNPJ + série + tpAmb; sem duplicidade sob 5 requisições "
+        "simultâneas; recusa local devolve o número; circuito aberto não consome; série esgotada recusada",
+    ),
+    "contingência": (
+        Implementacao.NOT_STARTED,
+        Validacao.NONE,
+        Dependencia.NONE,
+        "",
+        "tpEmis 2 (off-line, Visão Geral §9.2 e Anexo II 2.7) existe no leiaute e não foi montada; plano: "
+        "dhCont/xJust, QR Code com sign e regularização",
+    ),
+}
+_SERVICOS_NF3E = (
+    "MOC NF3e 1.00a, Visão Geral, §3.3 (serviços: recepção de lote, retorno, recepção síncrona, consulta "
+    "situação, registro de evento e status; não há inutilização nem distribuição de DF-e)"
+)
+_EVENTOS_NF3E = (
+    "MOC NF3e 1.00a, Visão Geral, Relação dos Tipos de Evento (p. 25): do emitente só 110111 "
+    "Cancelamento; os demais (240140, 240150, 240170) são do Fisco"
+)
+_NAO_APLICAVEL_NF3E: dict[str, str] = {
+    "autorização assíncrona": (
+        "NF3e NT 2024.002 v1.01 §1 (Desativação do Serviço de Recepção de Lotes, produção 07/10/2024: "
+        "'Migrar para recepção síncrona!')"
+    ),
+    "consulta de recibo": "NF3e NT 2024.002 v1.01 §1 (o retorno recepção também foi desativado)",
+    "inutilização": _SERVICOS_NF3E,
+    "distribuição DF-e": _SERVICOS_NF3E,
+    "carta de correção": _EVENTOS_NF3E,
+    "manifestação do destinatário": _EVENTOS_NF3E,
+}
+_EVIDENCIA_NAO_APLICAVEL_NF3E = "tests/test_nf3e_fontes.py"
+
+
+def _celula_nf3e(capacidade: str) -> Celula:
+    if capacidade in _NAO_APLICAVEL_NF3E:
+        return _c(
+            "NF3e (66)",
+            capacidade,
+            Implementacao.NOT_APPLICABLE,
+            evidencia=_EVIDENCIA_NAO_APLICAVEL_NF3E,
+            fonte=_NAO_APLICAVEL_NF3E[capacidade],
+        )
+    return _c("NF3e (66)", capacidade, *_ESTADO_NF3E[capacidade])
+
+
+_CELULAS_NF3E = tuple(_celula_nf3e(capacidade) for capacidade in CAPACIDADES)
+
 _REGIMES_TRIBUTARIOS = ("Simples Nacional", "MEI", "Lucro Presumido", "Lucro Real")
 _TRIBUTOS_UNIVERSAIS = (
     "ICMS",
@@ -1898,6 +2041,7 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_CTE,
     *_CELULAS_CTE_OS,
     *_CELULAS_MDFE,
+    *_CELULAS_NF3E,
     *CELULAS_UNIVERSAIS,
 )
 
