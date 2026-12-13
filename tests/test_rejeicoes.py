@@ -226,3 +226,11 @@ class TestRotas:
         assert primeira["total"] == segunda["total"] == len(rejeicoes.listar())
         chaves = [(i["fonte"]["id"], i["codigo"]) for i in (*primeira["itens"], *segunda["itens"])]
         assert len(chaves) == len(set(chaves)) == 10
+
+
+def test_schemas_novos_nao_renomeiam_os_publicados_por_colisao() -> None:
+    """Dois modelos com o mesmo nome fazem o FastAPI prefixar ambos com o módulo: o contrato `/v1` mudaria."""
+    from app.main import criar_app
+
+    colididos = [n for n in criar_app().openapi()["components"]["schemas"] if n.startswith("app__")]
+    assert not colididos, colididos

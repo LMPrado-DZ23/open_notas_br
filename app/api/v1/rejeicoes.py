@@ -25,7 +25,7 @@ router = APIRouter(prefix="/rejeicoes", tags=["rejeicoes"])
 MODELOS = "55, 65, 57, 67, 58 ou nfse-nacional"
 
 
-class FonteOut(BaseModel):
+class FonteRejeicaoOut(BaseModel):
     id: str
     modelos: list[str]
     titulo: str
@@ -48,7 +48,7 @@ class RejeicaoOut(BaseModel):
         description="repetir o mesmo pedido, sem mudar nada, pode dar outro resultado"
     )
     classe: str
-    fonte: FonteOut
+    fonte: FonteRejeicaoOut
 
 
 class ListaRejeicoesOut(BaseModel):
@@ -69,7 +69,7 @@ def _saida(item: rejeicoes.Rejeicao) -> RejeicaoOut:
         acao=item.acao,
         retentavel=item.retentavel,
         classe=item.classe.nome,
-        fonte=FonteOut(**fonte),
+        fonte=FonteRejeicaoOut(**fonte),
     )
 
 

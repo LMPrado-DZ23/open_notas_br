@@ -20907,6 +20907,34 @@
         "title": "FonteAliquotaIbsCbsOut",
         "description": "De onde veio a alíquota de IBS/CBS usada na consolidação — copiada no momento em que ela rodou."
       },
+      "FonteOut": {
+        "properties": {
+          "documento": {
+            "type": "string",
+            "title": "Documento"
+          },
+          "referencia": {
+            "type": "string",
+            "title": "Referencia"
+          },
+          "arquivo": {
+            "type": "string",
+            "title": "Arquivo"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documento",
+          "referencia",
+          "arquivo",
+          "sha256"
+        ],
+        "title": "FonteOut"
+      },
       "FonteRegimeOut": {
         "properties": {
           "documento": {
@@ -20929,6 +20957,42 @@
           "sha256"
         ],
         "title": "FonteRegimeOut"
+      },
+      "FonteRejeicaoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "modelos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Modelos"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "arquivo": {
+            "type": "string",
+            "title": "Arquivo"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "modelos",
+          "titulo",
+          "arquivo",
+          "sha256"
+        ],
+        "title": "FonteRejeicaoOut"
       },
       "FretamentoIn": {
         "properties": {
@@ -28303,7 +28367,7 @@
           },
           "fontes": {
             "items": {
-              "$ref": "#/components/schemas/app__api__v1__tributario__FonteOut"
+              "$ref": "#/components/schemas/FonteOut"
             },
             "type": "array",
             "title": "Fontes"
@@ -29776,7 +29840,7 @@
             "title": "Classe"
           },
           "fonte": {
-            "$ref": "#/components/schemas/app__api__v1__rejeicoes__FonteOut"
+            "$ref": "#/components/schemas/FonteRejeicaoOut"
           }
         },
         "type": "object",
@@ -33567,42 +33631,6 @@
         ],
         "title": "EventoOut"
       },
-      "app__api__v1__rejeicoes__FonteOut": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "modelos": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Modelos"
-          },
-          "titulo": {
-            "type": "string",
-            "title": "Titulo"
-          },
-          "arquivo": {
-            "type": "string",
-            "title": "Arquivo"
-          },
-          "sha256": {
-            "type": "string",
-            "title": "Sha256"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "modelos",
-          "titulo",
-          "arquivo",
-          "sha256"
-        ],
-        "title": "FonteOut"
-      },
       "app__api__v1__transportes_eventos__CancelamentoIn": {
         "properties": {
           "justificativa": {
@@ -33771,34 +33799,6 @@
           "aliquota"
         ],
         "title": "CalculoIn"
-      },
-      "app__api__v1__tributario__FonteOut": {
-        "properties": {
-          "documento": {
-            "type": "string",
-            "title": "Documento"
-          },
-          "referencia": {
-            "type": "string",
-            "title": "Referencia"
-          },
-          "arquivo": {
-            "type": "string",
-            "title": "Arquivo"
-          },
-          "sha256": {
-            "type": "string",
-            "title": "Sha256"
-          }
-        },
-        "type": "object",
-        "required": [
-          "documento",
-          "referencia",
-          "arquivo",
-          "sha256"
-        ],
-        "title": "FonteOut"
       },
       "app__api__v1__tributario__SimulacaoIn": {
         "properties": {
