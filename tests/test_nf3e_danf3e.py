@@ -1,0 +1,148 @@
+"""DANF3E conferido contra o MOC NF3e 1.00a, Anexo II: cada divisão obrigatória aparece no PDF, com o texto
+tirado do XML; homologação e documento sem protocolo levam a marca de sem valor fiscal (item 2.7).
+
+O PDF é lido com `pypdf` (texto) — a conferência é do conteúdo, não das medidas, que o anexo não regula.
+"""
+
+from __future__ import annotations
+
+import io
+
+import pytest
+from app.certificates.cofre import CertificadoA1
+from app.danfe import ErroRepresentacao
+from app.danfe.comum import TEXTO_HOMOLOGACAO, TEXTO_SEM_PROTOCOLO, TEXTO_SIMULACAO
+from app.danfe.nf3e import TITULO, gerar_danf3e
+from app.nf3e.autorizacao import interpretar_retorno
+from app.nf3e.gerador import Identidade, gerar_assinado
+from app.nf3e.pedido import NF3eIn
+from pypdf import PdfReader
+
+from tests.nf3e_comum import PROTOCOLO, item, pedido, ret_nf3e
+from tests.test_fase2_certificado import SENHA, gerar_pfx
+
+IDENTIDADE = Identidade(numero=42, tp_amb="2", c_nf="7654321")
+
+
+@pytest.fixture(scope="module")
+def certificado() -> CertificadoA1:
+    return CertificadoA1.de_pfx(gerar_pfx(), SENHA)
+
+
+def _texto(pdf: bytes) -> str:
+    return " ".join(
+        " ".join((pagina.extract_text() or "").split())
+        for pagina in PdfReader(io.BytesIO(pdf)).pages
+    )
+
+
+def _proc(certificado, tp_amb: str = "2", **extra) -> tuple[str, bytes]:
+    gerada = gerar_assinado(
+        NF3eIn.model_validate(pedido(**extra)),
+        Identidade(numero=42, tp_amb=tp_amb, c_nf="7654321"),
+        certificado,
+    )
+    retorno = ret_nf3e(gerada.chave, soap=False)
+    if tp_amb == "1":
+        retorno = retorno.replace(b"<tpAmb>2</tpAmb>", b"<tpAmb>1</tpAmb>")
+    from app.nf3e import ler_xml
+
+    proc = interpretar_retorno(ler_xml(retorno)).proc(gerada.xml)
+    assert proc is not None
+    return gerada.chave, proc
+
+
+def test_divisoes_obrigatorias_do_anexo_ii(certificado) -> None:
+    chave, proc = _proc(certificado)
+    texto = _texto(gerar_danf3e(proc))
+    blocos = " ".join(chave[i : i + 4] for i in range(0, 44, 4))
+    for esperado in (
+        # I (2.2)
+        "DISTRIBUIDORA DE ENERGIA TESTE",
+        "CNPJ 11.222.333/0001-81",
+        "AVENIDA BORGES DE MEDEIROS, 1501, CENTRO, PORTO ALEGRE/RS, CEP 90110150",
+        TITULO,
+        # II (2.3)
+        "CONSUMIDOR TESTE",
+        "123.456.789-09",
+        "UC123456",
+        "28/12/2026",
+        "R$ 120,00",
+        "12/2026",
+        "Monofásico",
+        "anterior 09/11/2026, atual 09/12/2026",
+        "09/01/2027",
+        "Dias faturados 30",
+        # III (2.4)
+        "42 / 1",
+        "10/12/2026",
+        "123456",
+        "Consulte pela Chave de Acesso em https://dfe-portal.svrs.rs.gov.br/nf3e/qrCode",
+        blocos,
+        f"Protocolo de autorização: {PROTOCOLO} 10/12/2026 10:00:05",
+        # IV (2.5) e linha TOTAL
+        "CONSUMO DE ENERGIA ELETRICA",
+        "PIS/COFINS R$ 11,10",
+        "alíq. 17.00%",
+        "ICMS R$ 20,40",
+        "TOTAL",
+        # V (2.6)
+        "base R$ 120,00 | alíq. 1.65% | valor R$ 1,98",
+        "IBS UF",
+        "CBS",
+        # VIII (2.7): homologação
+        TEXTO_HOMOLOGACAO["nf3e"],
+        # IX (2.8) e X/XI (2.9, 2.10)
+        "CONTA DE TESTE",
+        "CONSUMO KWH",
+        "11/2025 150.00 (30 dias)",
+    ):
+        assert esperado in texto, esperado
+
+
+def test_producao_autorizada_sem_marca(certificado) -> None:
+    _, proc = _proc(certificado, tp_amb="1")
+    texto = _texto(gerar_danf3e(proc))
+    assert "SEM VALOR FISCAL" not in texto
+
+
+def test_sem_protocolo_e_simulacao_levam_marca(certificado) -> None:
+    assinado = gerar_assinado(NF3eIn.model_validate(pedido()), IDENTIDADE, certificado).xml
+    assert TEXTO_SEM_PROTOCOLO in _texto(gerar_danf3e(assinado))
+    assert TEXTO_SIMULACAO in _texto(gerar_danf3e(assinado, simulacao=True))
+
+
+def test_variacoes_de_destinatario_e_tributos(certificado) -> None:
+    dados = pedido(
+        itens=[
+            item(
+                PIS=None,
+                COFINS=None,
+                IBSCBS=None,
+                PISEfet={"vBCPISEfet_cents": 12000, "pPISEfet_ppm": 16500, "vPISEfet_cents": 198},
+                COFINSEfet={
+                    "vBCCOFINSEfet_cents": 12000,
+                    "pCOFINSEfet_ppm": 76000,
+                    "vCOFINSEfet_cents": 912,
+                },
+            )
+        ],
+        gMed=[],
+        infAdic=None,
+    )
+    dados["dest"] = {**dados["dest"], "CPF": None, "idOutros": "PASSAPORTE1"}
+    _, proc = _proc(certificado, **dados)
+    texto = _texto(gerar_danf3e(proc))
+    assert "PASSAPORTE1" in texto and "PIS/COFINS R$ 11,10" in texto
+    assert "IBS UF" not in texto and "Dias faturados" not in texto
+
+
+def test_deterministico(certificado) -> None:
+    _, proc = _proc(certificado)
+    assert gerar_danf3e(proc) == gerar_danf3e(proc)
+
+
+@pytest.mark.parametrize("xml", [b"<x>", b"<outro/>"])
+def test_xml_que_nao_e_nf3e(xml) -> None:
+    with pytest.raises(ErroRepresentacao):
+        gerar_danf3e(xml)
