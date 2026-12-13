@@ -170,7 +170,7 @@ def _credenciamento_uf(modelo: str, uf: str) -> ItemOut:
             "falta",
             f"{uf} exige ação da software house para o modelo {codigo}: {pendencia}",
             dependencia="CREDENCIAMENTO",
-            fonte="docs/DEPENDENCIAS-DO-DONO.md",
+            fonte=credenciamento.fonte_acoes_da_software_house(),
         )
     return _item(
         "credenciamento",
@@ -232,7 +232,7 @@ async def _csc(db: AsyncSession, tenant: Tenant, modelo: str, uf: str, ambiente:
 
 async def _responsavel_tecnico(db: AsyncSession, tenant: Tenant, modelo: str, uf: str) -> ItemOut:
     """Só NF-e/NFC-e: o infRespTec é do leiaute delas (NT 2018.005)."""
-    fonte = "sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2018.005-v.1.52.pdf"
+    fonte = credenciamento.fonte_responsavel_tecnico()
     dados = await db.scalar(
         select(ResponsavelTecnicoTenant.id).where(ResponsavelTecnicoTenant.tenant_id == tenant.id)
     )

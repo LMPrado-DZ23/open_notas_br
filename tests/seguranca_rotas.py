@@ -34,6 +34,8 @@ from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
 from app.db.models.nfce_regularizacao import NfceRegularizacao
 from app.db.models.ops import WebhookDelivery
+from app.db.models.responsavel_tecnico import CsrtTenant
+from app.db.models.vendas import Venda
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
 from notasbr.chave import montar_chave
@@ -229,6 +231,14 @@ CASOS.update(
         "GET /v2/recebidos/{chave}/xml": Caso("recebido"),
         "GET /v2/recebidos/{chave}/pdf": Caso("recebido"),
         "POST /v2/recebidos/{chave}/manifestacao": Caso("recebido", json={"tipo": "ciencia"}),
+        # Venda → documento (ADR 0016): a referência é da venda do tenant; a de A é igual a inexistente para B.
+        "GET /v2/vendas/{referencia}": Caso("venda"),
+        "POST /v2/vendas/{referencia}/pagamento-confirmado": Caso("venda"),
+        # Apagar CSRT é idempotente (204 com ou sem o registro): B apaga no próprio espaço, e a foto prova
+        # que o CSRT PR/01 de A continua lá.
+        "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}": Caso(
+            "csrt", espera_404=False, fixos={"uf": "PR"}
+        ),
     }
 )
 
@@ -455,7 +465,16 @@ async def cenario(cliente, app_teste, sessao_db):
         situacao="autorizada",
         xml_completo="<nfeProc/>",
     )
-    sessao_db.add_all([documento_v2, nfe_evento, entrega_a, recebido_a])
+    referencia_venda = uuid.uuid4().hex
+    venda_a = Venda(
+        tenant_id=tenant_a,
+        referencia=referencia_venda,
+        hash_pedido="0" * 64,
+        estado="aguardando_gatilho",
+        corpo={},
+    )
+    csrt_a = CsrtTenant(tenant_id=tenant_a, uf="PR", id_csrt="01", csrt_selado=b"\x00")
+    sessao_db.add_all([documento_v2, nfe_evento, entrega_a, recebido_a, venda_a, csrt_a])
     await sessao_db.flush()
     sessao_db.add(
         EventoV2(
@@ -494,6 +513,8 @@ async def cenario(cliente, app_teste, sessao_db):
             "entrega_v2": (str(entrega_a.id), str(uuid.uuid4())),
             "aliquota_ano": ("2027", "2028"),
             "recebido": (chave_recebida, _chave("55", 96)),
+            "venda": (referencia_venda, uuid.uuid4().hex),
+            "csrt": ("01", "99"),
         },
     }
     registro_padrao.resetar()

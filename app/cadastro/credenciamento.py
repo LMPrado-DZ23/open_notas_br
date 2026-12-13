@@ -153,6 +153,15 @@ def fonte_credenciamento_nfe() -> str:
     return str(_dados()["credenciamento_nfe"]["fonte"])
 
 
+def fonte_responsavel_tecnico() -> str:
+    """Caminho da NT 2018.005 no repositório: citado na resposta, nunca aberto em tempo de execução."""
+    return str(_dados()["responsavel_tecnico"]["fonte_nt"])
+
+
+def fonte_acoes_da_software_house() -> str:
+    return str(_dados()["acoes_da_software_house"]["fonte"])
+
+
 def responsavel_tecnico_exigido(uf: str) -> bool:
     """O grupo `infRespTec` é validado na UF (regras ZD01-10/ZD02-10, NT 2018.005 §1.5)?"""
     return uf.upper() in _dados()["responsavel_tecnico"]["grupo_exigido_em"]["ufs"]
