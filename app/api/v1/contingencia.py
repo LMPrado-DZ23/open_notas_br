@@ -153,6 +153,7 @@ async def transmitir(
                 f"documento emitido na {regra.nome}: a SVC já é o autorizador e não há transmissão posterior "
                 "(MOC 7.0 Anexo III §2.3.1; MOC CT-e 4.00 §11.3.3)"
             ),
+            proxima_acao=f"consulte GET /v1/contingencia/{chave}",
         )
     if linha.status == STATUS_AUTORIZADA:
         return TransmissaoContingenciaOut(
@@ -268,11 +269,13 @@ async def enviar_epec(
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe="EPEC só existe para NF-e emitida com tpEmis 4 (MOC 7.0 §3.3)",
+            proxima_acao=f"consulte GET /v1/contingencia/{chave}",
         )
     if linha.status == STATUS_AUTORIZADA:
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe="a NF-e já foi autorizada: o EPEC não se registra depois da autorização (MOC 7.0 §5.12.4)",
+            proxima_acao=f"consulte GET /v1/contingencia/{chave}",
         )
     documento = await _documento(db, linha)
     registro = await certificados.ativo(db, tenant.id)
