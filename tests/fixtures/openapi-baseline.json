@@ -1099,6 +1099,22 @@
     ],
     "resposta": "#/components/schemas/SituacaoOut"
   },
+  "GET /v1/nfse/lotes-rps/{lote_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "lote_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/LoteRpsOut"
+  },
   "GET /v1/representacoes": {
     "corpo_obrigatorio": [],
     "parametros": [],
@@ -2360,6 +2376,40 @@
       ]
     ],
     "resposta": "#/components/schemas/ReconciliacaoOut"
+  },
+  "POST /v1/nfse/lotes-rps": {
+    "corpo_obrigatorio": [
+      "itens"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/nfse/lotes-rps/{lote_id}/consultar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "lote_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/LoteRpsOut"
   },
   "POST /v1/representacoes": {
     "corpo_obrigatorio": [],

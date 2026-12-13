@@ -97,6 +97,20 @@ if (nota.autorizada) {
 | `consultarReciboNfe(recibo, uf)` | `POST /v1/nfe/recibos/{recibo}` | desfecho do lote assíncrono (`105`) |
 | `danfeNfe(chave)` | `GET /v1/nfe/{chave}/danfe` | PDF do DANFE; só documento autorizado |
 
+## NFS-e municipal em lote (ABRASF 2.04)
+
+Para município de rota municipal, o lote de RPS é **assíncrono e tudo-ou-nada**: um erro rejeita o lote inteiro
+e o município só devolve um protocolo. As notas saem depois, por consulta.
+
+| Método | Rota | Para quê |
+|---|---|---|
+| `enviarLoteRps(lote, idempotencyKey)` | `POST /v1/nfse/lotes-rps` | `RecepcionarLoteRps`; a mesma chave devolve o lote existente, sem reenviar |
+| `obterLoteRps(id)` | `GET /v1/nfse/lotes-rps/{id}` | situação gravada, sem falar com o município |
+| `consultarLoteRps(id)` | `POST /v1/nfse/lotes-rps/{id}/consultar` | `ConsultarLoteRps`: uma consulta por chamada; repita enquanto `status` for `enviado` |
+
+Lote `ambiguo` (a recepção não teve resposta legível) nunca é reenviado: `consultarLoteRps` pergunta ao município
+por RPS.
+
 ## NFC-e (modelo 65)
 
 A NFC-e transmite de verdade. Ela exige duas URLs públicas no pedido (`url_qrcode`, `url_consulta`) e

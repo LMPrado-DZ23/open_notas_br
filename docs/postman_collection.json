@@ -4706,6 +4706,110 @@
       ]
     },
     {
+      "name": "nfse-municipal",
+      "item": [
+        {
+          "name": "Envia um lote de RPS ao município (RecepcionarLoteRps, assíncrono)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfse/lotes-rps",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfse",
+                "lotes-rps"
+              ]
+            },
+            "description": "Cada item vira uma fatura. Um único erro de leiaute (ou do município) rejeita o lote inteiro.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"homologacao\",\n  \"municipio_ibge\": \"\",\n  \"itens\": [\n    {}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Situação do lote de RPS e de cada item, sem consultar o município",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfse/lotes-rps/{lote_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfse",
+                "lotes-rps",
+                "{lote_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Consulta o município (ConsultarLoteRps) e conclui as notas do lote já processado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfse/lotes-rps/{lote_id}/consultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfse",
+                "lotes-rps",
+                "{lote_id}",
+                "consultar"
+              ]
+            },
+            "description": "Uma consulta por chamada. `enviado` com situação 1 ou 2 é \"ainda na fila\": consulte de novo.\n\nLote `ambiguo` (a recepção não teve desfecho legível) é perguntado por RPS. Lote já concluído devolve o\nestado gravado, sem falar com o município."
+          }
+        }
+      ]
+    },
+    {
       "name": "representacao",
       "item": [
         {

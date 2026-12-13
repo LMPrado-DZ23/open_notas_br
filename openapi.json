@@ -4303,6 +4303,209 @@
         }
       }
     },
+    "/v1/nfse/lotes-rps": {
+      "post": {
+        "tags": [
+          "nfse-municipal"
+        ],
+        "summary": "Envia um lote de RPS ao município (RecepcionarLoteRps, assíncrono)",
+        "description": "Cada item vira uma fatura. Um único erro de leiaute (ou do município) rejeita o lote inteiro.",
+        "operationId": "enviar_lote_v1_nfse_lotes_rps_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "description": "Chave idempotente por tenant: a mesma chave devolve o lote que já existe, sem reenviar.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Chave idempotente por tenant: a mesma chave devolve o lote que já existe, sem reenviar."
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoteRpsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoteRpsOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "A Idempotency-Key já havia criado este lote"
+          },
+          "409": {
+            "description": "Chave reutilizada com outro conteúdo, certificado ambíguo ou sem procuração"
+          },
+          "422": {
+            "description": "Rota não municipal, configuração, certificado ou RPS inválido"
+          }
+        }
+      }
+    },
+    "/v1/nfse/lotes-rps/{lote_id}": {
+      "get": {
+        "tags": [
+          "nfse-municipal"
+        ],
+        "summary": "Situação do lote de RPS e de cada item, sem consultar o município",
+        "operationId": "detalhar_lote_v1_nfse_lotes_rps__lote_id__get",
+        "parameters": [
+          {
+            "name": "lote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Lote Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoteRpsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lote inexistente ou de outro tenant"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfse/lotes-rps/{lote_id}/consultar": {
+      "post": {
+        "tags": [
+          "nfse-municipal"
+        ],
+        "summary": "Consulta o município (ConsultarLoteRps) e conclui as notas do lote já processado",
+        "description": "Uma consulta por chamada. `enviado` com situação 1 ou 2 é \"ainda na fila\": consulte de novo.\n\nLote `ambiguo` (a recepção não teve desfecho legível) é perguntado por RPS. Lote já concluído devolve o\nestado gravado, sem falar com o município.",
+        "operationId": "consultar_lote_v1_nfse_lotes_rps__lote_id__consultar_post",
+        "parameters": [
+          {
+            "name": "lote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Lote Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoteRpsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lote inexistente ou de outro tenant"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/cnpj/{cnpj}": {
       "get": {
         "tags": [
@@ -23571,6 +23774,57 @@
         ],
         "title": "ItemIn"
       },
+      "ItemLoteRpsOut": {
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Invoice Id"
+          },
+          "rps_numero": {
+            "type": "integer",
+            "title": "Rps Numero"
+          },
+          "rps_serie": {
+            "type": "string",
+            "title": "Rps Serie"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StatusFatura"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "erro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erro"
+          }
+        },
+        "type": "object",
+        "required": [
+          "invoice_id",
+          "rps_numero",
+          "rps_serie",
+          "status"
+        ],
+        "title": "ItemLoteRpsOut",
+        "description": "Situação da fatura de um RPS do lote."
+      },
       "ItemNbsOut": {
         "properties": {
           "codigo": {
@@ -23631,6 +23885,97 @@
           "vigente"
         ],
         "title": "ItemNcmOut"
+      },
+      "ItemRpsIn": {
+        "properties": {
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "descricao": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Descricao"
+          },
+          "competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Competencia",
+            "description": "AAAA-MM; vazio usa a data atual"
+          },
+          "tomador_documento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Documento"
+          },
+          "tomador_nome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Nome"
+          },
+          "tomador_email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Email"
+          },
+          "referencia_externa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencia Externa"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valor",
+          "descricao"
+        ],
+        "title": "ItemRpsIn",
+        "description": "Um serviço do lote. Mesmos campos de negócio de `EmissaoIn`; a chave, o ambiente e o município são do lote."
       },
       "ItemSimulacaoIn": {
         "properties": {
@@ -24695,6 +25040,124 @@
           "falhas"
         ],
         "title": "LoteOut"
+      },
+      "LoteRpsIn": {
+        "properties": {
+          "ambiente": {
+            "$ref": "#/components/schemas/AmbienteFiscal",
+            "default": "homologacao"
+          },
+          "municipio_ibge": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Municipio Ibge",
+            "description": "Obrigatório quando o tenant tem configuração fiscal para mais de um município."
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemRpsIn"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Itens"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "itens"
+        ],
+        "title": "LoteRpsIn",
+        "description": "Lote de RPS para `RecepcionarLoteRps` (ABRASF 2.04): um único erro rejeita o lote inteiro."
+      },
+      "LoteRpsOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StatusLoteMunicipal"
+          },
+          "municipio_ibge": {
+            "type": "string",
+            "title": "Municipio Ibge"
+          },
+          "ambiente": {
+            "$ref": "#/components/schemas/AmbienteFiscal"
+          },
+          "numero_lote": {
+            "type": "integer",
+            "title": "Numero Lote"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "situacao_municipio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Situacao Municipio",
+            "description": "`tsSituacaoLoteRps`: 1 não recebido, 2 não processado, 3 com erro, 4 com sucesso"
+          },
+          "mensagem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mensagem"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemLoteRpsOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "description": "True quando a Idempotency-Key já tinha criado este lote.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "municipio_ibge",
+          "ambiente",
+          "numero_lote",
+          "itens"
+        ],
+        "title": "LoteRpsOut",
+        "description": "Lote de RPS: o protocolo do município, a situação do lote e a de cada item."
       },
       "MDFeIn": {
         "properties": {
@@ -30053,6 +30516,17 @@
         ],
         "title": "StatusFatura",
         "description": "Ciclo de vida da fatura que originará o documento fiscal."
+      },
+      "StatusLoteMunicipal": {
+        "type": "string",
+        "enum": [
+          "enviado",
+          "processado",
+          "rejeitado",
+          "ambiguo"
+        ],
+        "title": "StatusLoteMunicipal",
+        "description": "Onde o lote está. Só `ENVIADO` e `AMBIGUO` aceitam nova consulta ao município."
       },
       "StatusOut": {
         "properties": {

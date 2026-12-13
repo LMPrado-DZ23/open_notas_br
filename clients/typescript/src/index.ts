@@ -528,6 +528,44 @@ export interface Emissao {
   idempotency_key?: string;
 }
 
+/** Um serviço do lote de RPS (`POST /v1/nfse/lotes-rps`): os campos de negócio de `Emissao`. */
+export interface ItemLoteRps {
+  valor: number;
+  descricao: string;
+  competencia?: string;
+  tomador_documento?: string;
+  tomador_nome?: string;
+  tomador_email?: string;
+  referencia_externa?: string;
+}
+
+export interface LoteRps {
+  itens: ItemLoteRps[];
+  ambiente?: "homologacao" | "producao";
+  municipio_ibge?: string;
+}
+
+/** Lote de RPS da NFS-e municipal ABRASF 2.04: `enviado` espera `consultarLoteRps` até sair da fila. */
+export interface LoteRpsSituacao {
+  id: string;
+  status: "enviado" | "processado" | "rejeitado" | "ambiguo";
+  municipio_ibge: string;
+  ambiente: "homologacao" | "producao";
+  numero_lote: number;
+  protocolo: string | null;
+  situacao_municipio: "1" | "2" | "3" | "4" | null;
+  mensagem: string | null;
+  itens: {
+    invoice_id: string;
+    rps_numero: number;
+    rps_serie: string;
+    status: string;
+    chave: string | null;
+    erro: string | null;
+  }[];
+  ja_existia: boolean;
+}
+
 export interface Cancelamento {
   c_motivo: string;
   x_motivo: string;
@@ -879,6 +917,32 @@ export class ClienteNotas {
   /** `GET /v1/emissoes/{invoice_id}` */
   obterEmissao(invoiceId: string): Promise<unknown> {
     return this.pedir(`/v1/emissoes/${encodeURIComponent(invoiceId)}`);
+  }
+
+  /**
+   * `POST /v1/nfse/lotes-rps` — envia o lote de RPS ao município (`RecepcionarLoteRps`, assíncrono).
+   *
+   * O lote é tudo-ou-nada e devolve o protocolo; repetir a **mesma** `Idempotency-Key` devolve o lote que
+   * já existe, sem reenviar. Só para município de rota municipal (ABRASF 2.04).
+   */
+  enviarLoteRps(lote: LoteRps, idempotencyKey: string): Promise<LoteRpsSituacao> {
+    return this.pedir<LoteRpsSituacao>("/v1/nfse/lotes-rps", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(lote),
+    });
+  }
+
+  /** `GET /v1/nfse/lotes-rps/{lote_id}` — situação gravada, sem falar com o município. */
+  obterLoteRps(loteId: string): Promise<LoteRpsSituacao> {
+    return this.pedir<LoteRpsSituacao>(`/v1/nfse/lotes-rps/${encodeURIComponent(loteId)}`);
+  }
+
+  /** `POST /v1/nfse/lotes-rps/{lote_id}/consultar` — uma consulta ao município por chamada (`ConsultarLoteRps`). */
+  consultarLoteRps(loteId: string): Promise<LoteRpsSituacao> {
+    return this.pedir<LoteRpsSituacao>(`/v1/nfse/lotes-rps/${encodeURIComponent(loteId)}/consultar`, {
+      method: "POST",
+    });
   }
 
   /** `POST /v1/emissoes/{invoice_id}/cancelamento` (NFS-e nacional) */
