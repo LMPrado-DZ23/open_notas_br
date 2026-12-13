@@ -171,9 +171,14 @@ def _incerto(exc: Exception, chave: str) -> ErroDeCliente:
         422: {"description": "Pedido inválido, tributo ou total divergente, fora do leiaute"},
         501: {"description": "Sem endpoint da NF3e para a UF e o ambiente"},
         502: {
-            "description": "O autorizador recusou o envelope (SOAP Fault) ou respondeu fora do leiaute"
+            "description": "O autorizador recusou o envelope (SOAP Fault): o documento não foi recebido"
         },
-        503: {"description": "Circuito aberto: nada foi enviado"},
+        504: {
+            "description": (
+                "Sem resposta válida (queda ou retorno fora do leiaute): consulte antes de reenviar; com "
+                "`pode_ter_sido_processada: false`, circuito aberto e nada foi enviado"
+            )
+        },
     },
 )
 async def emitir_nf3e(
