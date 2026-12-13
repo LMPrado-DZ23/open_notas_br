@@ -64,6 +64,8 @@ ROTAS_ADMIN: dict[str, str] = {
     "PUT /v1/admin/tenants/{tenant_id}/producao": "produção do v2 habilitada pelo operador (ONB-070)",
     "POST /v1/admin/consumidores/{consumidor_id}/credenciais": "credencial de consumidor emitida pelo operador "
     "(ADR 0015)",
+    "PATCH /v1/admin/consumidores/{consumidor_id}": "suspensão e cota do consumidor definidas pelo operador "
+    "(ADR 0015, 2ª fatia)",
 }
 
 

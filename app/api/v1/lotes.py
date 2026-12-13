@@ -255,7 +255,9 @@ async def listar_entregas(
 ) -> list[EntregaOut]:
     resultado = await db.execute(
         select(WebhookDelivery)
-        .where(WebhookDelivery.tenant_id == tenant.id)
+        # Só as entregas do endpoint do tenant: a que vai para o webhook de um consumidor vinculado é dele (URL e
+        # estado), e o tenant já recebe o mesmo aviso no próprio endpoint (ADR 0015).
+        .where(WebhookDelivery.tenant_id == tenant.id, WebhookDelivery.consumidor_id.is_(None))
         .order_by(WebhookDelivery.created_at.desc())
         .limit(limite)
     )

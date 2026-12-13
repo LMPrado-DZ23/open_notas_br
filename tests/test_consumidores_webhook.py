@@ -1,0 +1,387 @@
+"""Webhook por consumidor (ADR 0015, 2ª fatia) — PostgreSQL real, endpoint de destino controlado, sem rede.
+
+Regra: o webhook do **tenant** recebe todo aviso do tenant, inclusive dos documentos que um vinculado criou (o dono
+dos dados não perde a visão do que acontece nele). O webhook do **consumidor vinculado** recebe, além disso, só os
+avisos dos documentos que ele mesmo criou pelo vínculo, enquanto o vínculo estiver ativo, assinados com o segredo
+dele. O vinculado nunca recebe aviso de documento do dono.
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+import httpx
+import pytest
+from app.core.crypto import Cofre, ErroDeCriptografia
+from app.db.models.auditoria import AuditoriaEvento
+from app.db.models.consumidor import Consumidor
+from app.db.models.dlq import ItemDLQ
+from app.db.models.enums import StatusWebhook
+from app.db.models.invoice import Invoice
+from app.db.models.ops import WebhookDelivery
+from app.db.models.tenant import Tenant
+from app.webhooks import service as webhook_service
+from app.webhooks import standard
+from sqlalchemy import select
+
+from tests.consumidor_comum import (
+    CORPO_NFSE,
+    criar_consumidor,
+    criar_tenant,
+    ligar_admin,
+    preparar_emissao_nfse,
+    vincular,
+)
+
+URL_TENANT = "https://erp-do-dono.example.com/hook"
+URL_VINCULADO = "https://brizu.example.com/hook"
+
+
+@pytest.fixture
+async def cenario(cliente, app_teste):
+    ligar_admin(app_teste)
+    dono = await criar_consumidor(cliente, f"dono-{uuid.uuid4().hex[:6]}")
+    vinculado = await criar_consumidor(cliente, f"vinc-{uuid.uuid4().hex[:6]}")
+    tenant = await criar_tenant(cliente, dono, escopos=["leitura", "emissao"])
+    await preparar_emissao_nfse(cliente, tenant["cab"])
+    hook_tenant = await cliente.post(
+        "/v1/me/webhook", json={"url": URL_TENANT}, headers=tenant["cab"]
+    )
+    assert hook_tenant.status_code == 200, hook_tenant.text
+    vinculo = await vincular(cliente, tenant, vinculado, ["leitura", "emissao"])
+    hook_vinculado = await cliente.post(
+        "/v1/consumidor/webhook", json={"url": URL_VINCULADO}, headers=vinculado["cab"]
+    )
+    assert hook_vinculado.status_code == 200, hook_vinculado.text
+    yield {
+        "dono": dono,
+        "vinculado": vinculado,
+        "tenant": tenant,
+        "vinculo": vinculo,
+        "segredo_tenant": hook_tenant.json()["segredo"],
+        "segredo_vinculado": hook_vinculado.json()["segredo"],
+    }
+    app_teste.dependency_overrides.clear()
+
+
+async def _emitir(cliente, cab: dict, chave: str) -> str:
+    resposta = await cliente.post(
+        "/v1/emissoes", json=CORPO_NFSE, headers={**cab, "Idempotency-Key": chave}
+    )
+    assert resposta.status_code == 201, resposta.text
+    return resposta.json()["invoice_id"]
+
+
+async def _entregas(sessao_db) -> list[WebhookDelivery]:
+    sessao_db.expire_all()
+    return list((await sessao_db.scalars(select(WebhookDelivery))).all())
+
+
+def _confere(segredo: str, pedido: dict[str, Any]) -> bool:
+    try:
+        standard.verificar(
+            standard.de_bytes(segredo.encode("utf-8")),
+            pedido["corpo"],
+            entrega_id=pedido["id"],
+            timestamp=pedido["timestamp"],
+            assinatura=pedido["assinatura"],
+        )
+    except standard.AssinaturaInvalida:
+        return False
+    return True
+
+
+async def _processar(sessao_db, status: int = 200) -> list[dict[str, Any]]:
+    recebidos: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        recebidos.append(
+            {
+                "url": str(request.url),
+                "corpo": request.content,
+                "id": request.headers[standard.CABECALHO_ID],
+                "timestamp": request.headers[standard.CABECALHO_TIMESTAMP],
+                "assinatura": request.headers[standard.CABECALHO_ASSINATURA],
+            }
+        )
+        return httpx.Response(status)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        await webhook_service.processar_pendentes(sessao_db, cliente=http)
+    await sessao_db.commit()
+    return recebidos
+
+
+class TestDestino:
+    async def test_vinculado_recebe_so_os_avisos_dos_documentos_dele(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        """Mutações que derrubam: avisar todo vinculado do tenant (sem conferir a origem do documento); listar
+        entregas do consumidor sem filtrar pelo consumidor; listar as do tenant sem excluir as do consumidor."""
+        nota_do_dono = await _emitir(cliente, cenario["tenant"]["cab"], "wh-dono-1")
+        nota_do_vinculado = await _emitir(cliente, cenario["vinculo"]["cab"], "wh-vinc-1")
+
+        entregas = await _entregas(sessao_db)
+        do_tenant = [e for e in entregas if e.consumidor_id is None]
+        do_vinculado = [e for e in entregas if e.consumidor_id is not None]
+        assert sorted(e.payload["invoice_id"] for e in do_tenant) == sorted(
+            [nota_do_dono, nota_do_vinculado]
+        ), "o tenant recebe os avisos de todos os documentos dele"
+        assert [e.payload["invoice_id"] for e in do_vinculado] == [nota_do_vinculado]
+        assert do_vinculado[0].consumidor_id == uuid.UUID(cenario["vinculado"]["id"])
+        assert do_vinculado[0].url_destino == URL_VINCULADO
+        assert {e.url_destino for e in do_tenant} == {URL_TENANT}
+
+        lista_vinculado = await cliente.get(
+            "/v1/consumidor/webhook/entregas", headers=cenario["vinculado"]["cab"]
+        )
+        lista_tenant = await cliente.get(
+            "/v1/me/webhook/entregas", headers=cenario["tenant"]["cab"]
+        )
+        lista_dono = await cliente.get(
+            "/v1/consumidor/webhook/entregas", headers=cenario["dono"]["cab"]
+        )
+        assert [e["id"] for e in lista_vinculado.json()] == [str(do_vinculado[0].id)]
+        assert {e["url_destino"] for e in lista_tenant.json()} == {URL_TENANT}
+        assert len(lista_tenant.json()) == 2
+        assert lista_dono.json() == []
+
+        faturas = {
+            str(i.id): i.consumidor_id for i in (await sessao_db.scalars(select(Invoice))).all()
+        }
+        assert faturas[nota_do_dono] == uuid.UUID(cenario["dono"]["id"])
+        assert faturas[nota_do_vinculado] == uuid.UUID(cenario["vinculado"]["id"])
+
+    async def test_cada_destino_assinado_com_o_proprio_segredo(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        await _emitir(cliente, cenario["vinculo"]["cab"], "wh-vinc-assina")
+
+        recebidos = await _processar(sessao_db)
+
+        por_url = {r["url"]: r for r in recebidos}
+        assert set(por_url) == {URL_TENANT, URL_VINCULADO}
+        assert _confere(cenario["segredo_vinculado"], por_url[URL_VINCULADO])
+        assert not _confere(cenario["segredo_tenant"], por_url[URL_VINCULADO])
+        assert _confere(cenario["segredo_tenant"], por_url[URL_TENANT])
+        assert not _confere(cenario["segredo_vinculado"], por_url[URL_TENANT])
+        assert {e.status for e in await _entregas(sessao_db)} == {StatusWebhook.ENTREGUE}
+
+    async def test_reprocessar_pelo_tenant_nao_alcanca_a_entrega_do_vinculado(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        await _emitir(cliente, cenario["vinculo"]["cab"], "wh-vinc-reproc")
+        do_vinculado = next(e for e in await _entregas(sessao_db) if e.consumidor_id is not None)
+
+        resposta = await cliente.post(
+            f"/v2/webhooks/entregas/{do_vinculado.id}/reprocessar", headers=cenario["tenant"]["cab"]
+        )
+
+        assert resposta.status_code == 404, resposta.text
+
+    async def test_dono_com_webhook_de_consumidor_nao_recebe_duplicado(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        configurado = await cliente.post(
+            "/v1/consumidor/webhook",
+            json={"url": "https://dono-consumidor.example.com/hook"},
+            headers=cenario["dono"]["cab"],
+        )
+        assert configurado.status_code == 200
+
+        await _emitir(cliente, cenario["tenant"]["cab"], "wh-dono-dup")
+
+        entregas = await _entregas(sessao_db)
+        assert [e.consumidor_id for e in entregas] == [None], (
+            "o dono já recebe no webhook do tenant; o do consumidor é para documento de vínculo"
+        )
+
+    async def test_vinculado_sem_webhook_proprio_nao_ganha_entrega(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        consumidor = await sessao_db.get(Consumidor, uuid.UUID(cenario["vinculado"]["id"]))
+        consumidor.webhook_url = None
+        await sessao_db.commit()
+
+        await _emitir(cliente, cenario["vinculo"]["cab"], "wh-vinc-sem-hook")
+
+        assert [e.consumidor_id for e in await _entregas(sessao_db)] == [None]
+
+    async def test_tenant_sem_webhook_ainda_entrega_ao_vinculado(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        tenant = await sessao_db.get(Tenant, uuid.UUID(cenario["tenant"]["id"]))
+        invoice_id = await _emitir(cliente, cenario["vinculo"]["cab"], "wh-vinc-so-ele")
+        await sessao_db.execute(WebhookDelivery.__table__.delete())
+        tenant.webhook_url = None
+        await sessao_db.commit()
+
+        devolvida = await webhook_service.enfileirar(
+            sessao_db,
+            tenant,
+            tipo_evento="nfse.autorizada",
+            payload={"invoice_id": invoice_id},
+            consumidor_origem=uuid.UUID(cenario["vinculado"]["id"]),
+        )
+        await sessao_db.commit()
+
+        assert devolvida is None, "sem endpoint do tenant, não há entrega do tenant para devolver"
+        assert [e.url_destino for e in await _entregas(sessao_db)] == [URL_VINCULADO]
+
+    async def test_mesmo_fato_nao_duplica_por_destino(self, sessao_db, cenario) -> None:
+        tenant = await sessao_db.get(Tenant, uuid.UUID(cenario["tenant"]["id"]))
+        origem = uuid.UUID(cenario["vinculado"]["id"])
+        for _ in range(2):
+            await webhook_service.enfileirar(
+                sessao_db,
+                tenant,
+                tipo_evento="nfse.autorizada",
+                payload={"chave": "1" * 44, "cstat": "100"},
+                consumidor_origem=origem,
+            )
+        await sessao_db.commit()
+
+        entregas = await _entregas(sessao_db)
+        assert sorted(str(e.consumidor_id) for e in entregas) == sorted(["None", str(origem)])
+
+
+class TestVinculoRevogado:
+    async def test_revogar_corta_o_aviso_que_ja_estava_na_fila(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        """Mutação que derruba: entregar ao consumidor sem conferir o vínculo na hora da entrega."""
+        invoice_id = await _emitir(cliente, cenario["vinculo"]["cab"], "wh-vinc-revoga")
+        revogado = await cliente.delete(
+            f"/v1/me/vinculos/{cenario['vinculo']['id']}", headers=cenario["tenant"]["cab"]
+        )
+        assert revogado.status_code == 200, revogado.text
+
+        recebidos = await _processar(sessao_db)
+
+        assert [r["url"] for r in recebidos] == [URL_TENANT]
+        do_vinculado = next(e for e in await _entregas(sessao_db) if e.consumidor_id is not None)
+        assert do_vinculado.status is StatusWebhook.FALHOU
+        assert "vínculo do consumidor revogado" in (do_vinculado.ultimo_erro or "")
+
+        tenant = await sessao_db.get(Tenant, uuid.UUID(cenario["tenant"]["id"]))
+        await webhook_service.enfileirar(
+            sessao_db,
+            tenant,
+            tipo_evento="nfse.cancelada",
+            payload={"invoice_id": invoice_id},
+            consumidor_origem=uuid.UUID(cenario["vinculado"]["id"]),
+        )
+        await sessao_db.commit()
+        novas = [e for e in await _entregas(sessao_db) if e.tipo_evento == "nfse.cancelada"]
+        assert [e.consumidor_id for e in novas] == [None], (
+            "sem vínculo, aviso novo só vai ao tenant"
+        )
+
+
+class TestSegredoEDLQ:
+    async def test_segredo_do_consumidor_selado_com_contexto_proprio(
+        self, sessao_db, cenario
+    ) -> None:
+        from app.core.config import get_settings
+
+        consumidor = await sessao_db.get(Consumidor, uuid.UUID(cenario["vinculado"]["id"]))
+        selado = consumidor.webhook_secret_selado
+        assert selado is not None
+        assert cenario["segredo_vinculado"].encode() not in selado
+        assert webhook_service.obter_segredo(consumidor) == cenario["segredo_vinculado"].encode()
+        cofre = Cofre(get_settings().master_key())
+        with pytest.raises(ErroDeCriptografia):
+            cofre.abrir(selado, aad=webhook_service._aad(consumidor.id))
+
+    async def test_falha_definitiva_vai_para_a_dlq_do_dono_do_endpoint(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        await _emitir(cliente, cenario["vinculo"]["cab"], "wh-vinc-dlq")
+
+        await _processar(sessao_db, status=410)
+
+        itens = {
+            i.payload["url_destino"]: i for i in (await sessao_db.scalars(select(ItemDLQ))).all()
+        }
+        assert itens[URL_VINCULADO].consumidor_id == uuid.UUID(cenario["vinculado"]["id"])
+        assert itens[URL_TENANT].consumidor_id == uuid.UUID(cenario["dono"]["id"])
+
+    async def test_consumidor_sem_segredo_ou_com_segredo_ilegivel_falha_sem_enviar(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        await _emitir(cliente, cenario["vinculo"]["cab"], "wh-vinc-segredo")
+        do_vinculado = next(e for e in await _entregas(sessao_db) if e.consumidor_id is not None)
+        consumidor = await sessao_db.get(Consumidor, uuid.UUID(cenario["vinculado"]["id"]))
+
+        consumidor.webhook_secret_selado = b"lixo-que-nao-abre"
+        await sessao_db.flush()
+        ilegivel = await webhook_service.entregar(sessao_db, do_vinculado)
+        assert ilegivel.status is StatusWebhook.FALHOU
+        assert "POST /v1/consumidor/webhook" in (ilegivel.ultimo_erro or "")
+
+        consumidor.webhook_secret_selado = None
+        do_vinculado.status = StatusWebhook.PENDENTE
+        await sessao_db.flush()
+        sem_segredo = await webhook_service.entregar(sessao_db, do_vinculado)
+        assert sem_segredo.ultimo_erro == "consumidor sem segredo de webhook configurado"
+
+
+class TestConfiguracao:
+    async def test_ciclo_de_configuracao_e_rotacao(self, cliente, sessao_db, cenario) -> None:
+        cab = cenario["vinculado"]["cab"]
+
+        lido = await cliente.get("/v1/consumidor/webhook", headers=cab)
+        de_novo = await cliente.post(
+            "/v1/consumidor/webhook", json={"url": URL_VINCULADO}, headers=cab
+        )
+        rotacionado = await cliente.post(
+            "/v1/consumidor/webhook",
+            json={"url": URL_VINCULADO, "rotacionar_segredo": True},
+            headers=cab,
+        )
+        confirmada = await cliente.post("/v1/consumidor/webhook/confirmar-rotacao", headers=cab)
+        sem_rotacao = await cliente.post("/v1/consumidor/webhook/confirmar-rotacao", headers=cab)
+
+        assert lido.json() == {
+            "url": URL_VINCULADO,
+            "tem_segredo": True,
+            "segredo": None,
+            "aviso": "o segredo não é recuperável; rotacione se perdeu",
+        }
+        assert de_novo.json()["segredo"] is None
+        novo = rotacionado.json()["segredo"]
+        assert novo and novo != cenario["segredo_vinculado"]
+        assert confirmada.json()["aviso"].startswith("segredo anterior descartado")
+        assert sem_rotacao.json()["aviso"] == "não havia rotação em andamento"
+        acoes = (
+            await sessao_db.scalars(
+                select(AuditoriaEvento.resultado).where(
+                    AuditoriaEvento.acao == "consumidor.webhook.configurar",
+                    AuditoriaEvento.consumidor_id == uuid.UUID(cenario["vinculado"]["id"]),
+                )
+            )
+        ).all()
+        assert sorted(acoes) == ["configurado", "configurado", "rotacionado"]
+
+    async def test_destino_interno_e_recusado(self, cliente, cenario) -> None:
+        resposta = await cliente.post(
+            "/v1/consumidor/webhook",
+            json={"url": "http://127.0.0.1:8080/hook"},
+            headers=cenario["vinculado"]["cab"],
+        )
+
+        assert resposta.status_code == 422
+
+    async def test_configurar_exige_o_escopo_webhooks(self, cliente, cenario) -> None:
+        so_leitura = await criar_consumidor(cliente, escopos=["leitura"])
+
+        lido = await cliente.get("/v1/consumidor/webhook", headers=so_leitura["cab"])
+        recusado = await cliente.post(
+            "/v1/consumidor/webhook", json={"url": URL_VINCULADO}, headers=so_leitura["cab"]
+        )
+
+        assert lido.status_code == 200
+        assert lido.json()["url"] is None and lido.json()["tem_segredo"] is False
+        assert recusado.status_code == 403
+        assert recusado.json()["codigo"] == "ESCOPO_INSUFICIENTE"
