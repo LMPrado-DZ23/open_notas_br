@@ -1,11 +1,12 @@
 """Um lote da distribuição DF-e com NSU contínuo e espera persistida, para qualquer documento com motor.
 
 O escopo de um NSU é **tenant + documento + CNPJ interessado + ambiente**: o Ambiente Nacional "gera um número
-sequencial único (NSU) para cada interessado" (NT NF-e 2014.002 v1.40 §3.4; NT MDF-e 2015.002 v1.03 §3.4), e
-produção e homologação são bases diferentes. O controle mora em `dfe_distribuicao_controle` (`documento` =
-`Motor.documento`). O que muda de um documento para outro — leiaute do pedido e do retorno, serviço SOAP, leitor
+sequencial único (NSU) para cada interessado" (NT NF-e 2014.002 v1.40 §3.4; NT MDF-e 2015.002 v1.03 §3.4; NT
+CT-e 2015.002 v1.00a §2.4), e produção e homologação são bases diferentes. O controle mora em
+`dfe_distribuicao_controle` (`documento` = `Motor.documento`). O que muda de um documento para outro — leiaute do pedido e do retorno, serviço SOAP, leitor
 do conteúdo, código e prazo do consumo indevido — vem do `Motor` (`distribuicao_nfe.MOTOR`,
-`distribuicao_mdfe.MOTOR`). As regras, iguais nas duas NTs:
+`distribuicao_mdfe.MOTOR`, `distribuicao_cte.MOTOR`). As regras, iguais nas três NTs (na do CT-e, §2.4 a §2.6 no
+lugar de §3.4 a §3.6):
 
 1. **NSU contínuo** — o `distNSU` sai sempre do `ultimo_nsu` gravado (NT NF-e §3.11.4.1 item 2; NT MDF-e §3.4
    a.1: "informar o último número sequencial único (ultNSU) que possui"), e o `ultimo_nsu` só anda para frente:
