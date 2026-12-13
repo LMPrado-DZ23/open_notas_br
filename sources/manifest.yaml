@@ -3545,6 +3545,118 @@ fontes:
       SVRS vem do MOC MDF-e 3.00b §3.9 e é gravada separada no JSON extraído. A URL de QR Code publicada
       (`https://dfe-portal.svrs.rs.gov.br/mdfe/qrCode`) difere em esquema e caixa do exemplo do MOC §9.2.1
       (`http://.../mdfe/QRCode`); a regra F115 manda não considerar a caixa, e vale a página.
+  - id: F-MT-LC87-1996
+    requisito: [REQ-2]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "LC 87/1996 (Lei Kandir), texto compilado com a redacao da LC 190/2022"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp87.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp87.htm"
+    arquivo: sources/oficiais/motor-tributario-2026-12-13/lcp87-1996-compilado.htm
+    bytes: 270282
+    sha256: dcb438eac1863fc59c63fd5ee8d6ad8b1495f259e2f9a4b53e7b6fea345bb16b
+    data_acesso: "2026-12-13"
+    tipo: "HTML windows-1252, CRLF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Base do ICMS (art. 13, I e §1º: imposto por dentro, seguros, frete, descontos sob condicao; §2º: IPI fora da base entre contribuintes), base da ST (art. 8º, II e §5º) e DIFAL a nao contribuinte (art. 13, IX, §3º e §6º, redacao da LC 190/2022). Usado por app/tributario/regimes.py.
+  - id: F-MT-EC87-2015
+    requisito: [REQ-2]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "Emenda Constitucional 87/2015 (partilha do ICMS a consumidor final nao contribuinte; ADCT art. 99)"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc87.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc87.htm"
+    arquivo: sources/oficiais/motor-tributario-2026-12-13/emc87-2015.htm
+    bytes: 12879
+    sha256: 627f1b30b703ca1ca08525d1f7c888f504a0567b8c524ef9f1f531ab94bccbe1
+    data_acesso: "2026-12-13"
+    tipo: "HTML windows-1252, CRLF"
+    status_coleta: coletado
+    uso: >
+      ADCT art. 99, V: a partir de 2019, 100% da diferenca de aliquotas para o Estado de destino (pICMSInterPart = 100).
+  - id: F-MT-CONFAZ-CV236-21
+    requisito: [REQ-2]
+    orgao: "CONFAZ"
+    titulo: "Convenio ICMS 236/2021 (DIFAL a consumidor final nao contribuinte, apos a LC 190/2022)"
+    url_pagina: "https://www.confaz.fazenda.gov.br/legislacao/convenios/2021/CV236_21"
+    url_arquivo: "https://www.confaz.fazenda.gov.br/legislacao/convenios/2021/CV236_21"
+    arquivo: sources/oficiais/motor-tributario-2026-12-13/confaz-cv236-21.html
+    bytes: 177492
+    sha256: 64d5681c928d83f2ab6b7eb5627f11d1978a612c1eaa7ed14728a9f0132151e0
+    data_acesso: "2026-12-13"
+    tipo: "HTML UTF-8"
+    status_coleta: coletado
+    uso: >
+      Clausula segunda, I (a)-(c): ICMS total pela aliquota interna do destino menos o ICMS pela interestadual; §1º: base unica; §4º: FCP do destino considerado na aliquota interna. O motor nao escolhe entre base unica (convenio) e base dupla (LC 87, art. 13, §6º): o chamador informa.
+  - id: F-MT-LEI-9715-1998
+    requisito: [REQ-2]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "Lei 9.715/1998 (PIS/Pasep)"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/leis/l9715.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/leis/l9715.htm"
+    arquivo: sources/oficiais/motor-tributario-2026-12-13/l9715-1998.htm
+    bytes: 22739
+    sha256: 0071e25747229fd8feb5b381a6d479b0dc73f7aed81497d70e6afc1f5f235abd
+    data_acesso: "2026-12-13"
+    tipo: "HTML ISO-8859-1, CRLF"
+    status_coleta: coletado
+    uso: >
+      Art. 8º, I: PIS cumulativo de 0,65% sobre o faturamento (padrao do Lucro Presumido).
+  - id: F-MT-LEI-9718-1998
+    requisito: [REQ-2]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "Lei 9.718/1998, texto compilado (PIS/COFINS cumulativos)"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/leis/l9718compilada.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/leis/l9718compilada.htm"
+    arquivo: sources/oficiais/motor-tributario-2026-12-13/l9718-1998-compilado.htm
+    bytes: 75858
+    sha256: 79b8c471f84ec9d702e6e6ef8cb28198143c0cbc4db59a14714c5c5d1b188906
+    data_acesso: "2026-12-13"
+    tipo: "HTML windows-1252, CRLF"
+    status_coleta: coletado
+    uso: >
+      Art. 8º: COFINS cumulativa de 3%; art. 3º, §2º, I: exclusao das vendas canceladas e dos descontos incondicionais.
+  - id: F-MT-LEI-10637-2002
+    requisito: [REQ-2]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "Lei 10.637/2002, texto compilado (PIS/Pasep nao cumulativo)"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/leis/2002/l10637.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/leis/2002/l10637.htm"
+    arquivo: sources/oficiais/motor-tributario-2026-12-13/l10637-2002.htm
+    bytes: 238160
+    sha256: c764766a7d68048e5a543c5dac30538af2f195a4c5d56a5417ee2ce12e57fb7b
+    data_acesso: "2026-12-13"
+    tipo: "HTML windows-1252, CRLF"
+    status_coleta: coletado
+    uso: >
+      Art. 2º: 1,65%; art. 1º, §3º, V, a (descontos incondicionais) e XIV (ICMS da operacao, Lei 14.592/2023) fora da base; art. 8º, II: Lucro Presumido fica no cumulativo.
+  - id: F-MT-LEI-10833-2003
+    requisito: [REQ-2]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "Lei 10.833/2003, texto compilado (COFINS nao cumulativa)"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/leis/2003/l10.833.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/leis/2003/l10.833.htm"
+    arquivo: sources/oficiais/motor-tributario-2026-12-13/l10833-2003.htm
+    bytes: 533449
+    sha256: 81200669648747d528559d725dd3890efee158c661869dc0c6e2f97a0d2d935d
+    data_acesso: "2026-12-13"
+    tipo: "HTML windows-1252, CRLF"
+    status_coleta: coletado
+    uso: >
+      Art. 2º: 7,6%; art. 1º, §3º (descontos incondicionais e ICMS da operacao fora da base); art. 10, II: Lucro Presumido fica no cumulativo.
+  - id: F-MT-DECRETO-7212-2010
+    requisito: [REQ-2]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "Decreto 7.212/2010 (Regulamento do IPI)"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2010/decreto/d7212.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2010/decreto/d7212.htm"
+    arquivo: sources/oficiais/motor-tributario-2026-12-13/d7212-2010-ripi.htm
+    bytes: 3461037
+    sha256: e9430e4ad8af8d0d4f449cc6d6574f97ca2f48fd2b207447e84afc47cd78b3a2
+    data_acesso: "2026-12-13"
+    tipo: "HTML windows-1252, CRLF"
+    status_coleta: coletado
+    uso: >
+      Art. 190, II e §1º: valor tributavel do IPI e o valor total da operacao com frete e despesas acessorias; §3º: o texto manda nao deduzir descontos. Com desconto o motor deixa o IPI pendente (base informada pelo chamador), porque a validade do §3º nao tem fonte versionada.
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"
