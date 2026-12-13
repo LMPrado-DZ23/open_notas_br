@@ -1470,23 +1470,46 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "ligada à nota recebida, ao RecepcaoEvento do AN; o resumo vira completo na mesma linha. "
             "Respostas sintéticas validadas no XSD; sem A1 real nem AN",
         ),
+        CAPACIDADES_UNIVERSAIS[5]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CERTIFICADO_A1,
+            "tests/test_recebidos_mdfe_rotas.py",
+            "POST /v2/recebidos/sincronizar com modelo=mdfe (distNSU/consNSU do MDFeDistribuicaoDFe, NT MDF-e "
+            "2015.002 v1.03) grava mdfeProc e procEventoMDFe validados no XSD oficial, idempotente por NSU e "
+            "por chave, isolado por tenant; o cancelamento muda a situação da mesma linha; detalhe com eventos, "
+            "XML e DAMDFE pela mesma rota; mesmo controle de NSU do /v1, que passa a alimentar a mesma visão. "
+            "Respostas sintéticas validadas no XSD; sem A1 real nem AN",
+        ),
         CAPACIDADES_UNIVERSAIS[7]: (
             Implementacao.IN_PROGRESS,
             Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
-            "tests/test_recebidos_distribuicao.py",
-            "NF-e (v2) e MDF-e (v1): NSU por tenant + interessado + ambiente, só para frente, lacunas por "
-            "consNSU, espera de 1 h gravada (137/ultNSU=maxNSU e 656) que sobrevive a reinício e barra sem "
-            "tocar o transporte, duas sincronizações concorrentes sem duplicata; faltam CT-e e NFS-e via ADN",
+            "tests/test_recebidos_mdfe.py",
+            "NF-e e MDF-e (v2, regra comum em app.recebidos.distribuicao): NSU por tenant + interessado + "
+            "ambiente, só para frente, lacunas por consNSU (docZip ilegível ou fora do XSD vira lacuna, sem "
+            "travar o lote), espera de 1 h gravada (137 ou ultNSU=maxNSU; 656 na NF-e, 678 no MDF-e) que "
+            "sobrevive a reinício e barra sem tocar o transporte, duas sincronizações concorrentes sem "
+            "duplicata; faltam CT-e (XSD do CTeDistribuicaoDFe fora do repositório) e NFS-e via ADN",
+        ),
+        CAPACIDADES_UNIVERSAIS[8]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_recebidos_webhook.py",
+            "recebido.novo: um aviso por documento novo na visão por chave (NF-e e MDF-e, também pelo /v1 do "
+            "MDF-e), na mesma transação do lote; NSU repetido, reprocessamento, atualização da linha e "
+            "segundo enfileiramento não avisam (chave do fato com modelo, ambiente, interessado e chave); corpo "
+            "sem XML nem emitente; entrega assinada (padrão e legado) com retentativa e isolada por tenant",
         ),
         CAPACIDADES_UNIVERSAIS[9]: (
             Implementacao.IN_PROGRESS,
             Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
             "tests/test_recebidos_rotas.py",
-            "NF-e: GET /v2/recebidos por cursor com filtros (período, emitente, situação, manifestação), "
-            "detalhe com eventos, XML com ETag e DANFE do recebido completo; resumo é 409 "
-            "RECEBIDO_SEM_XML_COMPLETO; faltam CT-e, MDF-e e NFS-e tomada",
+            "NF-e e MDF-e: GET /v2/recebidos por cursor com filtros (período, emitente, situação, manifestação), "
+            "detalhe com eventos, XML com ETag e DANFE/DAMDFE do recebido completo; resumo é 409 "
+            "RECEBIDO_SEM_XML_COMPLETO; faltam CT-e e NFS-e tomada",
         ),
     }
     celulas.extend(
