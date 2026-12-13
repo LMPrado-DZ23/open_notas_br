@@ -411,6 +411,51 @@ def test_retorno_do_dfe_de_mdfe_aceita_so_os_nomes_declarados_e_so_no_namespace_
             desenvelopar(errado, servico)
 
 
+def test_envelope_do_dfe_de_cte_e_o_de_dois_niveis_do_an() -> None:
+    """CT-e: a NT CT-e 2015.002 §2 fixa serviço e método (`cteDistDFeInteresse`); a forma de dois níveis é a do
+    NFeDistribuicaoDFe do mesmo Ambiente Nacional (registro `nao_confirmado`, com pendência do WSDL)."""
+    ns_cte = "http://www.portalfiscal.inf.br/cte"
+    pedido = f'<distDFeInt xmlns="{ns_cte}" versao="1.00"><tpAmb>2</tpAmb></distDFeInt>'.encode()
+    ns = "http://www.portalfiscal.inf.br/cte/wsdl/CTeDistribuicaoDFe"
+    esperado = (
+        f'<soap12:Envelope xmlns:soap12="{NS_SOAP12}"><soap12:Body>'
+        f'<cteDistDFeInteresse xmlns="{ns}"><cteDadosMsg>'
+        f'<distDFeInt xmlns="{ns_cte}" versao="1.00"><tpAmb>2</tpAmb></distDFeInt>'
+        "</cteDadosMsg></cteDistDFeInteresse></soap12:Body></soap12:Envelope>"
+    ).encode()
+    servico = servicos_soap.CTE_DISTRIBUICAO_DFE
+    assert _c14n(envelopar(pedido, servico)) == _c14n(esperado)
+    assert servico.procedencia is servicos_soap.Procedencia.NAO_CONFIRMADO
+
+
+@pytest.mark.parametrize(
+    "caminho",
+    [("cteDistDFeInteresseResponse", "cteDistDFeInteresseResult"), ("cteDistDFeInteresseResult",)],
+)
+def test_retorno_do_dfe_de_cte_aceita_so_os_caminhos_declarados(caminho) -> None:
+    from app.nfe.soap import RetornoForaDoServico
+
+    servico = servicos_soap.CTE_DISTRIBUICAO_DFE
+    fiscal = '<retDistDFeInt xmlns="http://www.portalfiscal.inf.br/cte" versao="1.00"><cStat>137</cStat></retDistDFeInt>'
+    abre = "".join(f"<{nome}>" for nome in caminho[1:])
+    fecha = "".join(f"</{nome}>" for nome in reversed(caminho[1:]))
+    ok = _soap(f'<{caminho[0]} xmlns="{servico.ns_servico}">{abre}{fiscal}{fecha}</{caminho[0]}>')
+    assert desenvelopar(ok, servico).tag == servico.retorno_fiscal
+    for errado in (
+        _soap(
+            f'<{caminho[0]} xmlns="{servicos_soap.NFE_DISTRIBUICAO_DFE.ns_servico}">{fiscal}</{caminho[0]}>'
+        ),
+        _soap(f'<cteResultMsg xmlns="{servico.ns_servico}">{fiscal}</cteResultMsg>'),
+        _soap(
+            f'<cteDistDFeInteresseResult xmlns="{servico.ns_servico}">'
+            '<retDistDFeInt xmlns="http://www.portalfiscal.inf.br/mdfe" versao="1.00"/>'
+            "</cteDistDFeInteresseResult>"
+        ),
+    ):
+        with pytest.raises(RetornoForaDoServico):
+            desenvelopar(errado, servico)
+
+
 # ------------------------------------------------------------ (8) nenhum importador das constantes removidas
 def test_nenhum_importador_das_constantes_removidas() -> None:
     """Achado (8): varredura em app/, src/, scripts/, tests/, docs/, examples/ e clients/."""
