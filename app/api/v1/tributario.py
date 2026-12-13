@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
@@ -340,6 +340,12 @@ class IbsCbsIn(BaseModel):
     simples_regime_regular: bool | None = Field(
         default=None,
         description="optante do Simples que apura IBS e CBS pelo regime regular (LC 214/2025, art. 41, §3º)",
+    )
+    nao_incidentes: set[Literal["ICMS", "FCP", "DIFAL", "PIS", "COFINS", "ISS"]] = Field(
+        default_factory=set,
+        description="tributos que saem da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V; NT 2025.002, "
+        "UB16-10) e não incidem neste item, declarados pelo chamador (DIFAL inclui o FCP do destino). O dedutível "
+        "nem pedido, nem declarado, nem afastado pela regra do regime ou da operação deixa IBS e CBS `pendente`",
     )
 
 

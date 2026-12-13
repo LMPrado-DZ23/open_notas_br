@@ -10,7 +10,9 @@ Regras (LC 214/2025 em `sources/oficiais/insumos-2026-12-03/lc-214-2025.htm`; NT
 | 2029 em diante | `pendente` (art. 18, §8º, II) | `pendente` | `pendente` (art. 18, §8º, I) |
 
 Base (art. 12; NT 2025.002, UB16-10): produto + frete + seguro + outras - desconto incondicional - ICMS - FCP -
-DIFAL - FCP do destino - PIS - COFINS - ISS, com os tributos calculados no mesmo pedido. CST 000 e cClassTrib
+DIFAL - FCP do destino - PIS - COFINS - ISS, com os tributos calculados no mesmo pedido. O dedutível não pedido
+sai da conta só se for declarado em `ibs_cbs.nao_incidentes` ou afastado pela regra do regime (Simples: DAS sobre
+a receita bruta do mês) ou da operação (grupo U01, regras 695 e 876); senão IBS e CBS pendem. CST 000 e cClassTrib
 000001 ("Situações tributadas integralmente pelo IBS e CBS", vigência desde 2026-01-01) pela tabela da IT.
 
 Simples e MEI: em 2026 `nao_aplicavel` (art. 348, III, c). De 2027 em diante o MEI recolhe valor fixo (LC
@@ -58,7 +60,7 @@ async def test_lucro_presumido_2026_ibs_cbs_com_deducoes_e_xml(cliente, tenant_p
             "operacao": {"valor_produto": "1000.00"},
             "icms": {"origem": "0", "aliquota": "18"},
             "pis_cofins": {"excluir_icms": False},
-            "ibs_cbs": {"data_fato_gerador": "2026-12-13"},
+            "ibs_cbs": {"data_fato_gerador": "2026-12-13", "nao_incidentes": ["FCP", "DIFAL"]},
         },
     )
     assert _valores(corpo) == {
@@ -80,7 +82,8 @@ async def test_lucro_presumido_2026_ibs_cbs_com_deducoes_e_xml(cliente, tenant_p
     assert "art. 346" in linhas["CBS"]["fundamento"]
     passos = " ".join(linhas["CBS"]["passos"])
     assert "- ICMS 180.00" in passos and "- COFINS 30.00" in passos
-    assert "DIFAL" in passos  # não pedido: a memória diz que ficou fora da dedução
+    assert "DIFAL fora da dedução: declarado não incidente" in passos
+    assert "ISS fora da dedução: item de mercadoria" in passos  # regra do grupo U01, sem declaração
     assert corpo["grupos_nfe"]["IBSCBS"] == {
         "CST": "000",
         "cClassTrib": "000001",
@@ -145,7 +148,7 @@ async def test_lucro_real_2027_ibs_do_art_344_e_cbs_informada(cliente, tenant_pr
         "tributos": ["ICMS", "PIS", "COFINS", "IBS", "CBS"],
         "operacao": {"valor_produto": "2000.00"},
         "icms": {"origem": "0", "aliquota": "12"},
-        "ibs_cbs": {"data_fato_gerador": "2027-03-10"},
+        "ibs_cbs": {"data_fato_gerador": "2027-03-10", "nao_incidentes": ["FCP", "DIFAL"]},
     }
     corpo = await _calcular(cliente, tenant_pronto, pedido)
     valores = _valores(corpo)
@@ -176,7 +179,11 @@ async def test_2029_em_diante_fica_pendente(cliente, tenant_pronto) -> None:
             "regime": "lucro_real",
             "tributos": ["IBS", "CBS"],
             "operacao": {"valor_produto": "100.00"},
-            "ibs_cbs": {"data_fato_gerador": "2029-01-02", "aliquota_cbs": "8.8"},
+            "ibs_cbs": {
+                "data_fato_gerador": "2029-01-02",
+                "aliquota_cbs": "8.8",
+                "nao_incidentes": ["ICMS", "FCP", "DIFAL", "PIS", "COFINS", "ISS"],
+            },
         },
     )
     linhas = _linhas(corpo)
@@ -247,7 +254,8 @@ async def test_simples_2027_sem_regime_regular_fica_pendente(
 async def test_simples_2027_no_regime_regular_calcula_como_o_regular(
     cliente, tenant_pronto
 ) -> None:
-    """Art. 41, §3º: optante que apura pelo regime regular. 100,00 sem tributos deduzidos pedidos:
+    """Art. 41, §3º: optante que apura pelo regime regular. 100,00 sem dedução: ICMS, FCP, PIS, COFINS e ISS vão
+    no DAS sobre a receita bruta do mês (LC 123/2006, art. 18, §3º), e o DIFAL é declarado não incidente.
     IBS 0,05% + 0,05% = 0,05 + 0,05 = 0,10; CBS informada 8,8% = 8,80."""
     corpo = await _calcular(
         cliente,
@@ -260,11 +268,15 @@ async def test_simples_2027_no_regime_regular_calcula_como_o_regular(
                 "data_fato_gerador": "2027-05-01",
                 "simples_regime_regular": True,
                 "aliquota_cbs": "8.8",
+                "nao_incidentes": ["DIFAL"],
             },
         },
     )
     assert _valores(corpo) == {"IBS": ("calculado", "0.10"), "CBS": ("calculado", "8.80")}
     assert "art. 41, §3º" in _linhas(corpo)["IBS"]["fundamento"]
+    passos = " ".join(_linhas(corpo)["IBS"]["passos"])
+    for tributo in ("ICMS", "FCP", "PIS", "COFINS", "ISS"):
+        assert f"{tributo} fora da dedução: no Simples vai no DAS" in passos
     assert corpo["grupos_nfe"]["IBSCBS"]["gIBSCBS"]["vBC_cents"] == 10000
 
 
@@ -325,7 +337,7 @@ async def test_dependencia_e_base_negativa_ficam_pendentes(
         {
             "regime": "lucro_presumido",
             "operacao": {"valor_produto": "100.00"},
-            "ibs_cbs": {"data_fato_gerador": "2026-10-01"},
+            "ibs_cbs": {"data_fato_gerador": "2026-10-01", "nao_incidentes": ["FCP", "DIFAL"]},
             **pedido,
         },
     )
@@ -335,10 +347,11 @@ async def test_dependencia_e_base_negativa_ficam_pendentes(
 
 
 async def test_iss_e_difal_saem_da_base(cliente, tenant_pronto) -> None:
-    """Serviço de 200,00 com ISS 5% = 10,00 (Lucro Real, PIS/COFINS não pedidos): base 190,00;
-    IBS 0,1% = 0,19; CBS 0,9% = 1,71. Venda a não contribuinte de outra UF: ICMS 12% de 1.000,00 = 120,00;
-    DIFAL base única 18% = 60,00; FCP do destino 2% = 20,00; base = 1.000 - 120 - 60 - 20 = 800,00;
-    IBS 0,80; CBS 7,20."""
+    """Serviço de 200,00 com ISS 5% = 10,00 (Lucro Real, PIS/COFINS declarados não incidentes): base 190,00;
+    IBS 0,1% = 0,19; CBS 0,9% = 1,71. ICMS, FCP e DIFAL saem pela regra do grupo U01 (item de serviço).
+    Venda a não contribuinte de outra UF: ICMS 12% de 1.000,00 = 120,00; DIFAL base única 18% = 60,00; FCP do
+    destino 2% = 20,00; base = 1.000 - 120 - 60 - 20 = 800,00; IBS 0,80; CBS 7,20. O FCP próprio sai pela
+    regra 876 (vai ao destino) e o ISS pela U01."""
     servico = await _calcular(
         cliente,
         tenant_pronto,
@@ -347,11 +360,14 @@ async def test_iss_e_difal_saem_da_base(cliente, tenant_pronto) -> None:
             "tributos": ["ISS", "IBS", "CBS"],
             "operacao": {"valor_produto": "200.00"},
             "iss": {"aliquota": "5"},
-            "ibs_cbs": {"data_fato_gerador": "2026-08-01"},
+            "ibs_cbs": {"data_fato_gerador": "2026-08-01", "nao_incidentes": ["PIS", "COFINS"]},
         },
     )
     assert _valores(servico)["IBS"] == ("calculado", "0.19")
     assert _valores(servico)["CBS"] == ("calculado", "1.71")
+    passos = " ".join(_linhas(servico)["CBS"]["passos"])
+    for tributo in ("ICMS", "FCP", "DIFAL", "FCP_UF_DESTINO"):
+        assert f"{tributo} fora da dedução: item de serviço" in passos
     venda = await _calcular(
         cliente,
         tenant_pronto,
@@ -365,10 +381,13 @@ async def test_iss_e_difal_saem_da_base(cliente, tenant_pronto) -> None:
                 "aliquota_interna_destino": "18",
                 "aliquota_fcp_destino": "2",
             },
-            "ibs_cbs": {"data_fato_gerador": "2026-08-01"},
+            "ibs_cbs": {"data_fato_gerador": "2026-08-01", "nao_incidentes": ["PIS", "COFINS"]},
         },
     )
     assert _linhas(venda)["CBS"]["base"] == "800.00"
+    assert "FCP fora da dedução: na venda a não contribuinte" in " ".join(
+        _linhas(venda)["CBS"]["passos"]
+    )
     assert _valores(venda)["CBS"] == ("calculado", "7.20")
     assert set(venda["grupos_nfe"]) == {"ICMS", "ICMSUFDest", "IBSCBS"}
 
@@ -499,3 +518,120 @@ async def test_simples_regime_regular_com_st_nao_deduz_a_st(cliente, tenant_pron
     assert _linhas(corpo)["CBS"]["base"] == "100.00"
     assert set(corpo["grupos_nfe"]) == {"ICMS", "IBSCBS"}
     assert corpo["grupos_nfe"]["ICMS"]["CSOSN"] == "202"
+    passos = " ".join(_linhas(corpo)["CBS"]["passos"])
+    assert "DIFAL fora da dedução: operação com ICMS-ST" in passos  # sem declaração: regra 695
+
+
+# ------------------------------------------------- dedutível da base (art. 12, §2º, V; UB16-10): ausência não é zero
+
+_VENDA_LP = {
+    "regime": "lucro_presumido",
+    "tributos": ["ICMS", "IBS", "CBS"],
+    "operacao": {"valor_produto": "1000.00"},
+    "icms": {"origem": "0", "aliquota": "18"},
+}
+
+
+async def test_pis_cofins_incidentes_nao_pedidos_nem_declarados_pendem(
+    cliente, tenant_pronto
+) -> None:
+    """Lucro Presumido: PIS e COFINS incidem na venda e não foram pedidos nem declarados. A base sem eles seria
+    1.000,00 - 180,00 = 820,00, maior que a legal: IBS e CBS pendentes, dizendo o que falta."""
+    corpo = await _calcular(
+        cliente,
+        tenant_pronto,
+        {
+            **_VENDA_LP,
+            "ibs_cbs": {"data_fato_gerador": "2026-12-13", "nao_incidentes": ["FCP", "DIFAL"]},
+        },
+    )
+    assert _valores(corpo)["ICMS"] == ("calculado", "180.00")
+    linhas = _linhas(corpo)
+    for tributo in ("IBS", "CBS"):
+        linha = linhas[tributo]
+        assert (linha["situacao"], linha["valor"]) == ("pendente", None)
+        assert linha["motivo"] == "IBS_CBS_DEDUCAO_NAO_INFORMADA"
+        assert linha["fonte_faltante"].startswith("PIS, COFINS:")
+        assert "ibs_cbs.nao_incidentes" in linha["fonte_faltante"]
+        assert "art. 12, §2º, V" in linha["fundamento"]
+    assert corpo["grupos_nfe"] is None
+
+
+async def test_difal_e_fcp_do_destino_nao_informados_pendem_uma_vez(cliente, tenant_pronto) -> None:
+    """DIFAL e FCP do destino vêm do mesmo pedido: a falta aparece uma vez só."""
+    corpo = await _calcular(
+        cliente,
+        tenant_pronto,
+        {
+            **_VENDA_LP,
+            "ibs_cbs": {
+                "data_fato_gerador": "2026-12-13",
+                "nao_incidentes": ["FCP", "PIS", "COFINS"],
+            },
+        },
+    )
+    assert _linhas(corpo)["IBS"]["fonte_faltante"].startswith("DIFAL:")
+
+
+async def test_pis_cofins_declarados_nao_incidentes_calcula_sem_deduzir(
+    cliente, tenant_pronto
+) -> None:
+    """Declarados não incidentes: base 1.000,00 - ICMS 180,00 = 820,00; IBS 0,1% = 0,82; CBS 0,9% = 7,38."""
+    corpo = await _calcular(
+        cliente,
+        tenant_pronto,
+        {
+            **_VENDA_LP,
+            "ibs_cbs": {
+                "data_fato_gerador": "2026-12-13",
+                "nao_incidentes": ["FCP", "DIFAL", "PIS", "COFINS"],
+            },
+        },
+    )
+    assert _valores(corpo)["IBS"] == ("calculado", "0.82")
+    assert _valores(corpo)["CBS"] == ("calculado", "7.38")
+    assert _linhas(corpo)["CBS"]["base"] == "820.00"
+    passos = " ".join(_linhas(corpo)["CBS"]["passos"])
+    assert "PIS fora da dedução: declarado não incidente" in passos
+    assert "COFINS fora da dedução: declarado não incidente" in passos
+
+
+async def test_pis_cofins_pedidos_saem_da_base(cliente, tenant_pronto) -> None:
+    """Pedidos juntos: base 1.000,00 - 180,00 - 6,50 - 30,00 = 783,50; CBS 0,9% = 7,05."""
+    corpo = await _calcular(
+        cliente,
+        tenant_pronto,
+        {
+            **_VENDA_LP,
+            "tributos": ["ICMS", "PIS", "COFINS", "IBS", "CBS"],
+            "pis_cofins": {"excluir_icms": False},
+            "ibs_cbs": {"data_fato_gerador": "2026-12-13", "nao_incidentes": ["FCP", "DIFAL"]},
+        },
+    )
+    assert _linhas(corpo)["CBS"]["base"] == "783.50"
+    assert _valores(corpo)["CBS"] == ("calculado", "7.05")
+
+
+async def test_declarado_nao_incidente_e_pedido_e_recusa_estavel(cliente, tenant_pronto) -> None:
+    resposta = await cliente.post(
+        ROTA,
+        json={
+            **_VENDA_LP,
+            "ibs_cbs": {"data_fato_gerador": "2026-12-13", "nao_incidentes": ["ICMS"]},
+        },
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert resposta.status_code == 422
+    assert resposta.json()["motivo"] == "NAO_INCIDENTE_PEDIDO"
+
+
+async def test_nao_incidente_fora_da_ub16_10_e_422(cliente, tenant_pronto) -> None:
+    resposta = await cliente.post(
+        ROTA,
+        json={
+            **_VENDA_LP,
+            "ibs_cbs": {"data_fato_gerador": "2026-12-13", "nao_incidentes": ["IPI"]},
+        },
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert resposta.status_code == 422

@@ -590,13 +590,31 @@ falta; sem incidência por lei, `nao_aplicavel` com o dispositivo.
    FCP, com teste próprio e as fontes na memória.
 6. **IBS e CBS**: alíquotas só onde a LC 214 dá número (2026: IBS 0,1% estadual, art. 343, CBS 0,9%, art. 346;
    2027-2028: IBS 0,05% + 0,05%, art. 344). CBS de 2027-2028 só com a alíquota informada (art. 347); 2029 em diante
-   `pendente` (art. 18, §8º). Base do art. 12 menos os tributos da UB16-10 da NT 2025.002 calculados no pedido; os
-   não pedidos ficam fora da dedução e a memória diz quais. CST 000 / cClassTrib 000001 pela tabela da IT 2025.002
+   `pendente` (art. 18, §8º). Base do art. 12 menos os tributos da UB16-10 da NT 2025.002 calculados no pedido; o
+   não pedido segue o item 9. CST 000 / cClassTrib 000001 pela tabela da IT 2025.002
    v1.71. IBS sem CBS (ou o contrário) é recusa: o grupo gIBSCBS leva os dois. Simples em 2027: regime regular se
    `ibs_cbs.simples_regime_regular` (art. 41, §3º); no DAS, `pendente` até a partilha dos Anexos XVIII a XXII.
 7. **IS**: sempre `pendente` (alíquotas de lei ordinária, arts. 419, 421 e 422).
 8. **Correção**: `app/tributario/reforma.py` citava o art. 294, III (que é do TEF, futebol) para o IBS de 2029-2032 e
    dizia que 2026 não tinha IBS. Passa a seguir os arts. 343 e 344; de 2029 em diante, recusa declarada.
+9. **Dedutível não pedido não é zero** (contraprova do Codex): a LC 214/2025, art. 12, §2º, V, tira da base "o
+   montante incidente na operação" do ICMS, do ISS, do PIS e da COFINS, e a UB16-10 subtrai vICMS, vFCP,
+   vICMSUFDest, vFCPUFDest, vPIS, vCOFINS e vISSQN. A primeira versão calculava com a base cheia quando um deles
+   não era pedido, e só a memória avisava. Agora cada dedutível sem linha no pedido precisa de um destes
+   fundamentos, nesta ordem, e a memória registra qual foi usado:
+   - **regime**: no Simples, ICMS, FCP próprio, PIS, COFINS e ISS vão no DAS, que incide sobre a receita bruta do
+     mês (LC 123/2006, art. 13 e art. 18, §3º): não há montante incidente na operação;
+   - **operação**: o item da NF-e tem ICMS ou ISSQN, não os dois (MOC 7.0, Anexo I, grupo U01): com tributo de
+     mercadoria pedido o ISS não incide, e com ISS pedido o ICMS, o FCP e o DIFAL não incidem; com ICMS-ST o
+     DIFAL não incide (NA01, regra 695); com DIFAL de venda o FCP próprio vai ao destino (N17c, regra 876). São as
+     mesmas regras que já recusam essas combinações no pedido;
+   - **declaração**: campo opcional `ibs_cbs.nao_incidentes` (ICMS, FCP, DIFAL, PIS, COFINS, ISS; DIFAL cobre o
+     FCP do destino). Declarar e pedir o mesmo tributo é `PEDIDO_INVALIDO` (`NAO_INCIDENTE_PEDIDO`).
+   Sem fundamento, IBS e CBS ficam `pendente` (`IBS_CBS_DEDUCAO_NAO_INFORMADA`), com a lista do que falta em
+   `fonte_faltante`. `versao_regra` passa a `regimes-2026.12-v3`. Alternativa descartada: presumir não incidência
+   pela ausência no pedido (é a falha apontada). Ponto aberto: a leitura do Simples (DAS sem montante por
+   operação) é do motor sobre o art. 18, §3º; as orientações do CRT 1 virão em NT futura (NT 2025.002,
+   cronograma) e podem mudá-la.
 
 ### Consequências
 

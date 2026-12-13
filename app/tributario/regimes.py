@@ -25,7 +25,10 @@ O que ele **não** faz, de propósito (regra A4: o motor não inventa alíquota 
 - não calcula por item o que o Simples recolhe no DAS (ICMS, IPI, PIS, COFINS e ISS: use a prévia do DAS) nem o
   que o MEI recolhe em valor fixo (LC 123/2006, art. 18-A, §3º, V e VI): pedir isso aqui é erro estável;
 - não fixa alíquota de IBS e CBS fora do que a LC 214/2025 fixa em número (arts. 343, 344 e 346): a CBS de 2027
-  e 2028 só sai com a alíquota informada pelo chamador; o IS fica pendente até a lei ordinária (arts. 419 a 422).
+  e 2028 só sai com a alíquota informada pelo chamador; o IS fica pendente até a lei ordinária (arts. 419 a 422);
+- não supõe que um tributo que sai da base do IBS e da CBS (art. 12, §2º, V; UB16-10) deixou de incidir porque não
+  foi pedido: ele é pedido junto, declarado em `ibs_cbs.nao_incidentes` ou afastado pela regra do regime ou da
+  operação; sem nenhum dos três, IBS e CBS ficam pendentes.
 
 Situação de cada linha: `calculado`, `pendente` (falta dado ou regra: `motivo` e `fonte_faltante`) ou
 `nao_aplicavel` (a lei diz que o tributo não incide na operação; `fundamento` cita o dispositivo).
@@ -37,6 +40,7 @@ e cada valor sai da base **já arredondada**. É a mesma conta que a conferênci
 
 from __future__ import annotations
 
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
@@ -45,7 +49,7 @@ from typing import Final
 
 from app.tributario.reforma import AliquotaNaoFixadaEmLei, aliquota_cbs, ibs_por_ente
 
-VERSAO_REGRA: Final = "regimes-2026.12-v2"
+VERSAO_REGRA: Final = "regimes-2026.12-v3"
 REGRA_ARREDONDAMENTO: Final = (
     "nbr5891-half-even-v1: 2 casas (leiaute NF-e 4.00, TDec_1302), empate para o par (ABNT NBR 5891); "
     "o valor sai da base já arredondada, como na conferência do /v2 (MOC 7.0, Anexo I, N17c-10)"
@@ -319,6 +323,8 @@ class ParamIbsCbs:
     aliquota_cbs: Decimal | None = None
     #: Optante do Simples que escolheu apurar IBS e CBS pelo regime regular (LC 214/2025, art. 41, §3º).
     simples_regime_regular: bool | None = None
+    #: Tributos da UB16-10 que o chamador declara não incidentes no item (nomes de `TributoRegime`).
+    nao_incidentes: AbstractSet[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -446,20 +452,25 @@ def _exigir_regime(regime: Regime, pedidos: set[TributoRegime]) -> None:
         )
 
 
-def _conferir_combinacao(pedidos: set[TributoRegime], operacao: Operacao) -> None:
-    if operacao.bruto < 0:
-        raise ErroDeEntrada(
-            "DESCONTO_MAIOR_QUE_OPERACAO",
-            f"desconto incondicional maior que a operação: valor da operação {operacao.bruto}",
-        )
-    mercadoria = {
+#: Tributos de mercadoria: o item da NF-e tem ICMS ou ISSQN, não os dois (MOC 7.0, Anexo I, grupo U01).
+_MERCADORIA: Final = frozenset(
+    {
         TributoRegime.ICMS,
         TributoRegime.ICMS_ST,
         TributoRegime.FCP,
         TributoRegime.DIFAL,
         TributoRegime.IPI,
     }
-    if TributoRegime.ISS in pedidos and pedidos & mercadoria:
+)
+
+
+def _conferir_combinacao(pedidos: set[TributoRegime], operacao: Operacao) -> None:
+    if operacao.bruto < 0:
+        raise ErroDeEntrada(
+            "DESCONTO_MAIOR_QUE_OPERACAO",
+            f"desconto incondicional maior que a operação: valor da operação {operacao.bruto}",
+        )
+    if TributoRegime.ISS in pedidos and pedidos & _MERCADORIA:
         raise ErroDeEntrada(
             "ISS_COM_TRIBUTO_DE_MERCADORIA",
             "o item da NF-e tem ICMS ou ISSQN, não os dois (MOC 7.0, Anexo I, grupo U01): calcule o serviço "
@@ -1293,6 +1304,30 @@ _PEDIDO_DA_LINHA: Final = {
 }
 
 
+def _fora_do_item(
+    regime: Regime, pedidos: set[TributoRegime], tributo: TributoRegime
+) -> str | None:
+    """Fundamento pelo qual o dedutível não incide no item, pela regra do regime ou da operação; `None` se só o
+    chamador sabe."""
+    if regime is Regime.SIMPLES_NACIONAL and tributo in _NO_DAS | {TributoRegime.FCP}:
+        return (
+            "no Simples vai no DAS, que incide sobre a receita bruta do mês (LC 123/2006, art. 13 e art. 18, §3º): "
+            "não há montante incidente na operação"
+        )
+    if tributo is TributoRegime.ISS and pedidos & _MERCADORIA:
+        return "item de mercadoria: o item da NF-e tem ICMS ou ISSQN, não os dois (MOC 7.0, Anexo I, grupo U01)"
+    if tributo in _MERCADORIA and TributoRegime.ISS in pedidos:
+        return "item de serviço: o item da NF-e tem ICMS ou ISSQN, não os dois (MOC 7.0, Anexo I, grupo U01)"
+    if tributo is TributoRegime.DIFAL and TributoRegime.ICMS_ST in pedidos:
+        return (
+            "operação com ICMS-ST é com contribuinte; o ICMSUFDest é só da venda a não contribuinte (MOC 7.0, "
+            "Anexo I, NA01, regra 695)"
+        )
+    if tributo is TributoRegime.FCP and TributoRegime.DIFAL in pedidos:
+        return "na venda a não contribuinte de outra UF o FCP vai ao destino (MOC 7.0, Anexo I, N17c, regra 876)"
+    return None
+
+
 def _nao_aplicavel(tributo: str, fundamento: str, *fontes: Fonte) -> Memoria:
     return Memoria(tributo=tributo, situacao="nao_aplicavel", fundamento=fundamento, fontes=fontes)
 
@@ -1350,6 +1385,12 @@ def _ibs_cbs(
     anteriores: dict[str, Memoria],
 ) -> tuple[Memoria, Memoria]:
     p = p or ParamIbsCbs()
+    contraditos = sorted(tributo for tributo in pedidos if tributo in p.nao_incidentes)
+    if contraditos:
+        raise ErroDeEntrada(
+            "NAO_INCIDENTE_PEDIDO",
+            f"{', '.join(contraditos)} pedido no cálculo e declarado não incidente em `ibs_cbs.nao_incidentes`",
+        )
     if p.data_fato_gerador is None:
         pendencia = (
             "IBS_CBS_SEM_DATA_DO_FATO_GERADOR",
@@ -1369,12 +1410,20 @@ def _ibs_cbs(
         f"{op.desconto_incondicional} = {op.bruto}"
     ]
     base = op.bruto
-    fora_do_pedido: list[str] = []
+    sem_fundamento: list[str] = []
     for tributo in _DEDUZIDOS_DA_BASE_IBS_CBS:
         linha = anteriores.get(tributo)
         if linha is None:
-            if _PEDIDO_DA_LINHA[tributo] not in pedidos:
-                fora_do_pedido.append(tributo)
+            pedido = _PEDIDO_DA_LINHA[tributo]
+            fundamento = _fora_do_item(regime, pedidos, pedido)
+            if fundamento is None and pedido in p.nao_incidentes:
+                fundamento = (
+                    "declarado não incidente no item pelo chamador (`ibs_cbs.nao_incidentes`)"
+                )
+            if fundamento is None:
+                sem_fundamento.append(pedido)
+            else:
+                passos.append(f"{tributo} fora da dedução: {fundamento}")
             continue
         if linha.pendente:
             pendencia = (
@@ -1396,12 +1445,17 @@ def _ibs_cbs(
             LC214,
         )
         return _pendente("IBS", *pendencia), _pendente("CBS", *pendencia)
-    # Sempre há algum fora do pedido: o item da NF-e não tem ICMS e ISSQN juntos, e o Simples não pede os do DAS.
-    passos.append(
-        "não pedidos neste cálculo, fora da dedução: "
-        + ", ".join(fora_do_pedido)
-        + " (peça-os juntos se incidirem no item; ICMS-ST e FCP-ST não saem da base pela UB16-10)"
-    )
+    if sem_fundamento:
+        faltam = ", ".join(dict.fromkeys(sem_fundamento))
+        sem_deducao = (
+            "IBS_CBS_DEDUCAO_NAO_INFORMADA",
+            "o montante incidente na operação do ICMS, do ISS, do PIS e da COFINS sai da base do IBS e da CBS (LC "
+            f"214/2025, art. 12, §2º, V; NT 2025.002, UB16-10); {faltam} não foi pedido nem declarado não incidente",
+            f"{faltam}: peça-os no mesmo cálculo ou declare em `ibs_cbs.nao_incidentes` o que não incide no item",
+            LC214,
+            NT_2025_002,
+        )
+        return _pendente("IBS", *sem_deducao), _pendente("CBS", *sem_deducao)
     base = q(base)
     if base < 0:
         pendencia = (
