@@ -32,6 +32,7 @@ o que resta aqui são credenciais e habilitações externas.
 | D5 | **Gateway de cobrança** (escolha comercial) | planos e cobrança | F14 só planeja; nada integra | F14 |
 | D29 | **Contrato/credencial da NFS-e de Goiânia** (ABRASF 2.04) | emissão e consulta municipais reais | `HOMOLOGATED` de NFS-e de Goiânia | F9 |
 | D30 | **Contrato da API Integra Contador (SERPRO)** | consulta de procurações por serviço | representação por procuração automatizada; hoje só implementável o que a NFS-e nacional já expõe | F10 |
+| D31 | **Swagger oficial da API de contribuintes do ADN** (`https://adn.producaorestrita.nfse.gov.br/contribuintes/docs/index.html`, com o JSON da especificação). O `/docs` só abre com certificado de cliente ICP-Brasil; baixar a documentação **não** transmite documento. Alternativa: documento oficial com o corpo da resposta de `GET /contribuintes/DFe/{NSU}` | corpo JSON da distribuição (lote, item, XML compactado, último e maior NSU) e o parâmetro de lote, sem os quais a regra de espera não tem dado | NFS-e tomada em `/v2/recebidos` (célula "NFS-e tomada via ADN"); o que já tem fonte está em `sources/oficiais/adn-distribuicao-2026-12-13/` e no `nao_encontrado` REQ-19 do manifesto | E12 |
 
 
 ## D2 — Roteiro de Goiás (informado pelo dono em 2026-12-03)

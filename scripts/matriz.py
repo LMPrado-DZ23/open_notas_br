@@ -1901,11 +1901,94 @@ def _celulas_universais() -> tuple[Celula, ...]:
     )
 
     multiconsumidor = CAPACIDADES_UNIVERSAIS[11:25]
+    #: E10, primeira fatia (ADR 0015). Cada promovida tem rota HTTP + PostgreSQL real e um teste que falha se o
+    #: isolamento ou a regra forem removidos (mutações relatadas no PR).
+    multiconsumidor_trabalhadas: dict[
+        str, tuple[Implementacao, Validacao, Dependencia, str, str]
+    ] = {
+        CAPACIDADES_UNIVERSAIS[11]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores.py",
+            "consumidores → tenants (tenants.consumidor_id) → empresas (CNPJ raiz) → estabelecimentos (CNPJ "
+            "completo, FK composta com o tenant); GET /v1/consumidor/tenants/{id}/empresas/{id}/"
+            "estabelecimentos/{id} percorre a hierarquia; só o dono altera, o vinculado lê",
+        ),
+        CAPACIDADES_UNIVERSAIS[12]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores.py",
+            "credencial nbc_ guardada só como SHA-256, várias por consumidor (rotação sem janela), escopo por rota "
+            "(leitura, tenants, vinculos, credenciais; lista vazia nega tudo), revogação, expiração, suspensão; "
+            "chave de tenant e de consumidor não se substituem (401)",
+        ),
+        CAPACIDADES_UNIVERSAIS[14]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores.py",
+            "consumidor resolvido na autenticação: auditoria_eventos.consumidor_id em toda trilha (inclusive "
+            "nfe.emitir pelo vinculado, tests/test_consumidores_vinculo.py) e GET /v1/consumidor/auditoria; "
+            "GET /v1/consumidor/uso com requisições por dia, tenant e leitura/escrita (contador atômico)",
+        ),
+        CAPACIDADES_UNIVERSAIS[15]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores_vinculo.py",
+            "o tenant autoriza (POST /v1/me/vinculos, auditado) e o consumidor emite a própria credencial; dono e "
+            "vinculado emitem NFS-e e NF-e no mesmo tenant com o mesmo A1 (1 linha no cofre) e o mesmo "
+            "contador (DPS e numeracao_nfe), também em paralelo; vinculado não administra o tenant nem herda o "
+            "escopo do dono; revogar mata a credencial",
+        ),
+        CAPACIDADES_UNIVERSAIS[16]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_migration_multiconsumidor.py",
+            "0043 (expand): consumidor padrão de id fixo, tenants.consumidor_id NOT NULL DEFAULT padrão (só "
+            "metadado), FK NOT VALID + VALIDATE; tenant anterior vira do padrão, insert antigo sem a coluna "
+            "continua válido, downgrade preserva tenants e recusa com consumidor extra; POST /v1/tenants e chave "
+            "de tenant inalterados (contrato aditivo). Contract (remover o DEFAULT) fica para migration futura",
+        ),
+        CAPACIDADES_UNIVERSAIS[17]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores_isolamento.py",
+            "toda leitura multiconsumidor filtra pelo consumidor no SQL (service.tenant_acessivel: dono ou "
+            "vínculo ativo); chamadas de serviço com o consumidor B e ids de A não devolvem nada; foto das "
+            "tabelas protegidas intacta após cada ataque",
+        ),
+        CAPACIDADES_UNIVERSAIS[18]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores_isolamento.py",
+            "inventário: toda rota multiconsumidor com identificador tem ataque (e entra no inventário BOLA); "
+            "recurso de A e inexistente dão o mesmo 404 e o mesmo corpo, também com o tenant de B no caminho e o "
+            "recurso de A no fim; listagens de B sem nenhum id de A",
+        ),
+        CAPACIDADES_UNIVERSAIS[24]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_consumidores_isolamento.py",
+            "camadas DB e API: consumidores A e B em paralelo (clientes independentes) lendo o seu e atacando o "
+            "do outro sem vazamento; dono e vinculado emitindo juntos no mesmo tenant sem duplicar número; "
+            "contador de uso exato sob 20 requisições simultâneas. Cache, storage, filas, DLQ e logs têm células "
+            "próprias, ainda não iniciadas",
+        ),
+    }
     celulas.extend(
         _c(
             "Multiconsumidor",
             capacidade,
-            Implementacao.NOT_STARTED,
+            *multiconsumidor_trabalhadas.get(
+                capacidade, (Implementacao.NOT_STARTED, Validacao.NONE, Dependencia.NONE, "", "")
+            ),
             escopo=Escopo(consumidor="escopo universal"),
         )
         for capacidade in multiconsumidor

@@ -725,6 +725,738 @@
       ]
     },
     {
+      "name": "consumidores",
+      "item": [
+        {
+          "name": "Cria um consumidor e a primeira credencial (operação de plataforma)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/consumidores",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "consumidores"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"brizu\",\n  \"nome\": \"Brizu\",\n  \"escopos\": [\n    \"\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/consumidores/{consumidor_id}/credenciais",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "consumidores",
+                "{consumidor_id}",
+                "credenciais"
+              ]
+            },
+            "description": "Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Consumidor da credencial",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Trilha de auditoria das ações deste consumidor (mais novas primeiro)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/auditoria",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "auditoria"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Credenciais do consumidor",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/credenciais",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "credenciais"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Emite outra credencial do consumidor (rotação sem janela), com escopos que a atual já tem",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/credenciais",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "credenciais"
+              ]
+            },
+            "description": "A credencial nova só recebe escopos que a credencial que a emite já tem (subconjunto). Pedir escopo a mais responde `403 ESCOPO_INSUFICIENTE` e não cria credencial. Ampliar escopo é operação de plataforma: `POST /v1/admin/consumidores/{consumidor_id}/credenciais`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Revoga uma credencial do consumidor",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/credenciais/{credencial_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "credenciais",
+                "{credencial_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"barbearia-centro\",\n  \"nome\": \"Barbearia Centro LTDA\",\n  \"email_contato\": \"\",\n  \"webhook_url\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Tenants que o consumidor alcança (dono ou vinculado)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Um tenant alcançável",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cria empresa (CNPJ raiz) no tenant — só o consumidor dono",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/empresas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "empresas"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cnpj_raiz\": \"11222333\",\n  \"nome\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Empresas do tenant",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/empresas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "empresas"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Uma empresa",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "empresas",
+                "{empresa_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cria estabelecimento (CNPJ completo da raiz da empresa) — só o consumidor dono",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "empresas",
+                "{empresa_id}",
+                "estabelecimentos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cnpj\": \"11222333000181\",\n  \"nome\": \"\",\n  \"uf\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Estabelecimentos da empresa",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "empresas",
+                "{empresa_id}",
+                "estabelecimentos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Um estabelecimento",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos/{estabelecimento_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "tenants",
+                "{tenant_id}",
+                "empresas",
+                "{empresa_id}",
+                "estabelecimentos",
+                "{estabelecimento_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Requisições autenticadas por dia, tenant e operação (leitura/escrita)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/uso",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "uso"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Vínculos que tenants autorizaram para este consumidor",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/vinculos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "vinculos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Emite a credencial deste consumidor para o tenant do vínculo (uma única vez)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/vinculos/{vinculo_id}/credencial",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "vinculos",
+                "{vinculo_id}",
+                "credencial"
+              ]
+            },
+            "description": "Devolve a chave de tenant (`X-API-Key`) deste consumidor para o tenant vinculado, exibida uma única vez. **Emitir de novo invalida a anterior**: só a chave da última emissão autentica. Emissões simultâneas do mesmo vínculo são serializadas; cada uma responde com a sua chave, e só a da última a gravar continua valendo."
+          }
+        },
+        {
+          "name": "Autoriza outro consumidor a operar este tenant (sem duplicar certificado nem numeração)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/vinculos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "vinculos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"consumidor\": \"brizu\",\n  \"escopos\": [\n    \"\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Vínculos deste tenant",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/vinculos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "vinculos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Revoga o vínculo; a credencial do consumidor vinculado deixa de valer na hora",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/vinculos/{vinculo_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "vinculos",
+                "{vinculo_id}"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
       "name": "contrato-v2",
       "item": [
         {

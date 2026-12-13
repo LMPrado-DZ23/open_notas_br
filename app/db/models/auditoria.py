@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import DateTime, ForeignKey, Index, String, Uuid, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -24,6 +24,10 @@ class AuditoriaEvento(Base, MixinId):
     tenant_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("tenants.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    #: Consumidor que agiu (dono do tenant ou vinculado), resolvido na autenticação (ADR 0015). Sem FK de
+    #: propósito: a linha é imutável e não pode depender do consumidor continuar existindo. `NULL` = ação sem
+    #: credencial de consumidor (worker, plataforma, linhas anteriores à 0043).
+    consumidor_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     acao: Mapped[str] = mapped_column(String(60), nullable=False)
     recurso_tipo: Mapped[str] = mapped_column(String(40), nullable=False)
     recurso_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
@@ -33,3 +37,5 @@ class AuditoriaEvento(Base, MixinId):
     criado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
     )
+
+    __table_args__ = (Index("ix_auditoria_eventos_consumidor", "consumidor_id", "criado_em"),)

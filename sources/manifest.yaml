@@ -3808,6 +3808,85 @@ fontes:
     tipo: "PDF 1.4, 1 pagina"
     status_coleta: coletado
     uso: "Ementa: a LC 37/2003 institui o FECOP nos termos da EC 31/2000 (fundo ainda em vigor em 2014)."
+  - id: F-ADN-MANUAL-MUNICIPIOS-2.0
+    requisito: [REQ-19]
+    orgao: cgnfs-e
+    titulo: "Manual dos Municípios Conveniados — Guia das APIs do ADN, v2.0 (2025-11-25)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual"
+    url_arquivo: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/manual-municipios-api-adn-snnfse-v2.0-20251125.pdf"
+    arquivo: sources/oficiais/adn-distribuicao-2026-12-13/manual-municipios-api-adn-snnfse-v2.0-20251125.pdf
+    bytes: 324649
+    sha256: 58961f610d204a8cccc872b42cfbf1cadd55f0e502855a3065e303dd9993271c
+    data_acesso: "2026-12-13"
+    versao_declarada: "2.0 / 25/11/2025"
+    status_coleta: coletado
+    conteudo: >
+      §1.3.4: quatro NSUs no ADN, entre eles o "NSU de Distribuição para os atores da NFS-e (por CPF/CNPJ)"
+      (prestador, tomador e intermediário). §1.4.1: "O Ambiente de Dados Nacional gera um número sequencial
+      único (NSU) para cada interessado [...] sem intervalos"; b) distribuição a partir do ultNSU, "a partir do
+      primeiro disponível" quando o NSU pedido é anterior; c) consulta pontual de NSU faltante. §1.4.2 b)
+      GET /DFe/{UltimoNSU}: até 50 DF-e em ordem crescente de NSU, informa o último NSU da sequência; respostas
+      Rejeição / Nenhum documento localizado / Documento localizado; "O interessado nos DF-e deverá aguardar um
+      tempo mínimo de uma hora [...] Se o NSU informado (ultNSU) for igual ao maior NSU do Ambiente Nacional
+      (maxNSU), então não existem mais documentos". §1.4.2 c) GET /DFe/{NSU}.
+    limitacao: >
+      É o manual da API de distribuição **dos municípios**: a dos contribuintes (`/contribuintes`) só aparece no
+      manual F-MANUAL-ADN-1.1-20261103. Não traz o corpo JSON da resposta (nomes das propriedades do lote, do
+      item, do XML compactado, do último NSU e do maior NSU), nem o parâmetro que separa "a partir do NSU" de
+      "o NSU": remete ao Swagger, que exige certificado de cliente (ver `nao_encontrado`, REQ-19 ADN).
+  - id: F-ADN-MANUAL-MUNICIPIOS-2.1-PRODREST
+    requisito: [REQ-19]
+    orgao: cgnfs-e
+    titulo: "Manual dos Municípios — APIs do ADN, v2.1 (produção restrita, 2026-11-23)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita"
+    url_arquivo: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita/prod-res-manual-municipios-apis-adn-snnfse-v2-1-20261123.pdf"
+    arquivo: sources/oficiais/adn-distribuicao-2026-12-13/prod-res-manual-municipios-apis-adn-snnfse-v2-1-20261123.pdf
+    bytes: 342393
+    sha256: 34fd821da3c3ecdbfa9603ad3925863cffc7e8b92c42d1e670dd7c4c705fa718
+    data_acesso: "2026-12-13"
+    versao_declarada: "2.1 / 23/11/2026"
+    status_coleta: coletado
+    conteudo: >
+      Mesmo texto da v2.0 (comparado com `fc` sobre o texto extraído) mais o item d) GET /DFe/PrimeiroNSU/{data}
+      da API dos municípios: primeiro NSU gerado para o município na data informada.
+    limitacao: "Mesmas lacunas da v2.0: sem corpo JSON e sem a API dos contribuintes."
+  - id: F-ADN-ANEXO-IV-1.00
+    requisito: [REQ-19]
+    orgao: cgnfs-e
+    titulo: "Anexo IV — Leiautes e regras de negócio do ADN (SNNFSe v1.00, 2025-12-16)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual"
+    url_arquivo: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/anexo-iv-adn-snnfse-v1.00-20251216.xlsx"
+    arquivo: sources/oficiais/adn-distribuicao-2026-12-13/anexo-iv-adn-snnfse-v1.00-20251216.xlsx
+    bytes: 26231
+    sha256: fa778d0b6e58d62d90d72225b0495805108a4f4983ac77076044a21d8036302f
+    data_acesso: "2026-12-13"
+    versao_declarada: "v1.00 / 2025-12-16"
+    status_coleta: coletado
+    conteudo: >
+      Planilhas RN_RECEPCAO_LOTE_DF-e, ADN-GERACAO_NSU_DFe (quais DF-e geram NSU de distribuição para emitente e
+      não emitente: NFS-e e todos os eventos, inclusive manifestação; bloqueio e desbloqueio por ofício não vão
+      ao não emitente) e ADN-RN_DISTRIB_MUN_CONTRIB ("Validação da Distribuição para NSU dos Atores da NFS-e":
+      E2215 a partir do NSU, E2230 por NSU, E2240/E2241 por chave). Lido com openpyxl em Python isolado (-I).
+    limitacao: "Regras e códigos; nenhum leiaute de resposta da API de distribuição."
+  - id: F-ADN-APIS-ENDERECOS-20261213
+    requisito: [REQ-19]
+    orgao: cgnfs-e
+    titulo: "APIs - Prod. Restrita e Produção (endereços oficiais das APIs da NFS-e)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/apis-prod-restrita-e-producao"
+    arquivo: sources/oficiais/adn-distribuicao-2026-12-13/apis-prod-restrita-e-producao.html
+    bytes: 95516
+    sha256: 0a0b2bc24d9fa1c39df39fc6e9a3a1bc59020475a1090f128065531bbe8cc4a9
+    data_acesso: "2026-12-13"
+    versao_declarada: "Atualizado em 08/12/2026 22h44"
+    tipo: "HTML, UTF-8, LF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Tabela "ADN": API dos contribuintes em https://adn.producaorestrita.nfse.gov.br/contribuintes/docs/index.html
+      (produção restrita, Ambiente 1 v1.01) e https://adn.nfse.gov.br/contribuintes/docs/index.html (produção),
+      além de https://adn.nfse.gov.br/v2/docs/index.html (Ambiente 2, v1.02, Releases 1, 2 e 3).
+    limitacao: >
+      Só endereços. Todos os `/docs` do ADN pedem certificado de cliente: o aperto de mão TLS 1.3 termina, e o
+      servidor responde `handshake failure` ao pedido sem certificado (teste de 2026-12-13, Python isolado).
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"
@@ -3879,3 +3958,24 @@ nao_encontrado:
       oficiais para emitir EPEC, e inventar isso violaria a regra A4. A contingen cia SVC-AN/SVC-RS (mapa UF ->
       autorizador) e o que da para fazer com fonte oficial disponivel: o mapa veio da pagina do portal NF-e.
     encaminhamento: "D28 em DEPENDENCIAS-DO-DONO: pacote de schemas do EPEC (e110140)."
+  - requisito: REQ-19
+    procurado: >
+      contrato oficial da API de distribuição do ADN para contribuintes (GET /contribuintes/DFe/{NSU}): corpo JSON
+      da resposta (propriedades do lote, de cada documento, do XML compactado, do último NSU e do maior NSU) e o
+      parâmetro que separa a distribuição "a partir do NSU" da consulta "do NSU"
+    onde_procurei:
+      - "sources/oficiais/manual-contribuintes-api-adn-snnfse-v1-1-20261103.pdf (métodos, cnpjConsulta/cpfConsulta, Erros/Alertas, TipoConsulta e códigos E2210 a E2247; sem corpo de resposta)"
+      - "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual (manual dos municípios v2.0 e Anexo IV)"
+      - "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita (manual dos municípios v2.1)"
+      - "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/apis-prod-restrita-e-producao (endereços)"
+      - "sources/oficiais/faq-nfse-v1.5-20261123.html (19.2 e 19.3: fluxo contínuo e até 50 documentos)"
+      - "https://adn.producaorestrita.nfse.gov.br/contribuintes/docs/index.html (Swagger: exige certificado de cliente)"
+      - "https://adn.nfse.gov.br/contribuintes/docs/index.html, /v2/docs, /municipios/docs e /docs (idem)"
+    resultado: >
+      Endereços, códigos de erro, NSU por interessado, lote de até 50 em ordem crescente e a espera de uma hora
+      têm fonte oficial. O corpo JSON não: os manuais remetem ao Swagger, e todo `/docs` do ADN encerra a conexão
+      sem certificado de cliente ICP-Brasil. Os nomes que o `app/nfse/adapter.py` usa (`StatusProcessamento`,
+      `LoteDFe`, `ArquivoXml`, `lote=true`) vêm da implementação de referência de terceiro e de uma chamada real
+      com lote vazio (docs/REFERENCIAS.md §7.2 e §11), não de documento oficial; nenhum deles traz último NSU nem
+      maior NSU, de que a regra de espera depende. A NFS-e tomada em /v2/recebidos não foi implementada.
+    encaminhamento: "D31 em DEPENDENCIAS-DO-DONO: Swagger oficial da API de contribuintes do ADN."

@@ -29,6 +29,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, MixinId, MixinTimestamps
+from app.db.models.consumidor import CONSUMIDOR_PADRAO_ID
 from app.db.models.enums import (
     AmbienteFiscal,
     ProvedorFiscal,
@@ -43,6 +44,15 @@ class Tenant(Base, MixinId, MixinTimestamps):
     __tablename__ = "tenants"
 
     slug: Mapped[str] = mapped_column(String(80), unique=True, nullable=False)
+    #: Consumidor **dono** do tenant (ADR 0015). O `server_default` é o consumidor padrão da migration 0043:
+    #: código que insere tenant sem informar o consumidor (deploy em andamento, carga manual) continua válido.
+    consumidor_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("consumidores.id", ondelete="RESTRICT"),
+        nullable=False,
+        server_default=text(f"'{CONSUMIDOR_PADRAO_ID}'::uuid"),
+        index=True,
+    )
     nome: Mapped[str] = mapped_column(String(200), nullable=False)
     email_contato: Mapped[str | None] = mapped_column(String(255))
     status: Mapped[StatusTenant] = mapped_column(

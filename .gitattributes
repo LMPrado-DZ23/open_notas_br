@@ -38,3 +38,6 @@ sources/oficiais/motor-tributario-2026-12-13/* -text
 sources/oficiais/cte-distdfe-2026-12-13/* -text
 # Fontes do motor tributário, lote 2 (E11): o sha256 em sources/manifest.yaml é dos bytes baixados.
 sources/oficiais/motor-tributario-2-2026-12-13/* -text
+# Fontes oficiais da distribuição do ADN (manuais dos municípios, Anexo IV e a página de endereços das APIs): o sha256
+# em sources/manifest.yaml é dos bytes baixados. Mesma correção.
+sources/oficiais/adn-distribuicao-2026-12-13/* -text

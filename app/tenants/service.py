@@ -23,6 +23,7 @@ from app.core.security import (
     hash_api_key,
 )
 from app.core.vault import selar
+from app.db.models.consumidor import CONSUMIDOR_PADRAO_ID
 from app.db.models.enums import StatusTenant
 from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.tenants import repository as repo
@@ -53,11 +54,19 @@ class CredencialRevogada(ErroDeTenant):
     """API key revogada (vazamento, desligamento). Não volta a valer por rotação."""
 
 
-async def criar_tenant(sessao: AsyncSession, dados: TenantCreate) -> tuple[Tenant, str, str | None]:
+async def criar_tenant(
+    sessao: AsyncSession,
+    dados: TenantCreate,
+    *,
+    consumidor_id: uuid.UUID = CONSUMIDOR_PADRAO_ID,
+) -> tuple[Tenant, str, str | None]:
     """Cria tenant, API key e segredo de webhook.
 
     Devolve ``(tenant, api_key_em_claro, webhook_secret_em_claro)``. Os dois
     segredos não são recuperáveis depois desta chamada.
+
+    `consumidor_id` é o consumidor **dono** (ADR 0015). Gravado sempre de forma explícita: o `DEFAULT` da coluna
+    existe só para código antigo durante o deploy, e a fase contract da migration o remove.
     """
     if await repo.por_slug(sessao, dados.slug) is not None:
         raise SlugJaExiste(f"já existe tenant com o slug {dados.slug!r}")
@@ -72,6 +81,7 @@ async def criar_tenant(sessao: AsyncSession, dados: TenantCreate) -> tuple[Tenan
 
     tenant = Tenant(
         slug=dados.slug,
+        consumidor_id=consumidor_id,
         nome=dados.nome,
         email_contato=str(dados.email_contato) if dados.email_contato else None,
         status=StatusTenant.ATIVO,

@@ -11,8 +11,8 @@ O cliente cobre as famílias que o motor expõe hoje para integração: **NF-e (
 `/v1/nfe`, `/v1/nfce` ou `/v1/transportes` sem método correspondente **reprova o build**, e método
 que aponta para rota inexistente também.
 
-Ainda sem método: `/v1/admin/*`, `/v1/apuracoes/*`, `/v1/fretes/*` e `/v1/tenants` — operação e
-back-office, não integração de emitente.
+Ainda sem método: `/v1/admin/*`, `/v1/apuracoes/*`, `/v1/fretes/*`, `/v1/tenants`, `/v1/consumidor/*` e
+`/v1/me/vinculos` (multiconsumidor, ADR 0015) — operação e back-office, não integração de emitente.
 
 ## Honestidade de contrato
 

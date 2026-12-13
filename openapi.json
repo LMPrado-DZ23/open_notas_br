@@ -1895,6 +1895,1425 @@
         }
       }
     },
+    "/v1/consumidor": {
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Consumidor da credencial",
+        "operationId": "meu_consumidor_v1_consumidor_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumidorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/credenciais": {
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Credenciais do consumidor",
+        "operationId": "listar_credenciais_v1_consumidor_credenciais_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CredencialConsumidorOut"
+                  },
+                  "title": "Response Listar Credenciais V1 Consumidor Credenciais Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Emite outra credencial do consumidor (rotação sem janela), com escopos que a atual já tem",
+        "description": "A credencial nova só recebe escopos que a credencial que a emite já tem (subconjunto). Pedir escopo a mais responde `403 ESCOPO_INSUFICIENTE` e não cria credencial. Ampliar escopo é operação de plataforma: `POST /v1/admin/consumidores/{consumidor_id}/credenciais`.",
+        "operationId": "emitir_credencial_v1_consumidor_credenciais_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredencialConsumidorIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredencialConsumidorEmitidaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/credenciais/{credencial_id}": {
+      "delete": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Revoga uma credencial do consumidor",
+        "operationId": "revogar_credencial_v1_consumidor_credenciais__credencial_id__delete",
+        "parameters": [
+          {
+            "name": "credencial_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Credencial Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredencialConsumidorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/tenants": {
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)",
+        "operationId": "criar_tenant_v1_consumidor_tenants_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenantCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDoConsumidorCriadoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Tenants que o consumidor alcança (dono ou vinculado)",
+        "operationId": "listar_tenants_v1_consumidor_tenants_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TenantDoConsumidorOut"
+                  },
+                  "title": "Response Listar Tenants V1 Consumidor Tenants Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/tenants/{tenant_id}": {
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Um tenant alcançável",
+        "operationId": "obter_tenant_v1_consumidor_tenants__tenant_id__get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDoConsumidorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/tenants/{tenant_id}/empresas": {
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Cria empresa (CNPJ raiz) no tenant — só o consumidor dono",
+        "operationId": "criar_empresa_v1_consumidor_tenants__tenant_id__empresas_post",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmpresaIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmpresaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Empresas do tenant",
+        "operationId": "listar_empresas_v1_consumidor_tenants__tenant_id__empresas_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EmpresaOut"
+                  },
+                  "title": "Response Listar Empresas V1 Consumidor Tenants  Tenant Id  Empresas Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}": {
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Uma empresa",
+        "operationId": "obter_empresa_v1_consumidor_tenants__tenant_id__empresas__empresa_id__get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "empresa_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Empresa Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmpresaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos": {
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Cria estabelecimento (CNPJ completo da raiz da empresa) — só o consumidor dono",
+        "operationId": "criar_estabelecimento_v1_consumidor_tenants__tenant_id__empresas__empresa_id__estabelecimentos_post",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "empresa_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Empresa Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EstabelecimentoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstabelecimentoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Estabelecimentos da empresa",
+        "operationId": "listar_estabelecimentos_v1_consumidor_tenants__tenant_id__empresas__empresa_id__estabelecimentos_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "empresa_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Empresa Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EstabelecimentoOut"
+                  },
+                  "title": "Response Listar Estabelecimentos V1 Consumidor Tenants  Tenant Id  Empresas  Empresa Id  Estabelecimentos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos/{estabelecimento_id}": {
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Um estabelecimento",
+        "operationId": "obter_estabelecimento_v1_consumidor_tenants__tenant_id__empresas__empresa_id__estabelecimentos__estabelecimento_id__get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "empresa_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Empresa Id"
+            }
+          },
+          {
+            "name": "estabelecimento_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Estabelecimento Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstabelecimentoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/vinculos": {
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Vínculos que tenants autorizaram para este consumidor",
+        "operationId": "listar_vinculos_v1_consumidor_vinculos_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VinculoOut"
+                  },
+                  "title": "Response Listar Vinculos V1 Consumidor Vinculos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/vinculos/{vinculo_id}/credencial": {
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Emite a credencial deste consumidor para o tenant do vínculo (uma única vez)",
+        "description": "Devolve a chave de tenant (`X-API-Key`) deste consumidor para o tenant vinculado, exibida uma única vez. **Emitir de novo invalida a anterior**: só a chave da última emissão autentica. Emissões simultâneas do mesmo vínculo são serializadas; cada uma responde com a sua chave, e só a da última a gravar continua valendo.",
+        "operationId": "emitir_credencial_de_vinculo_v1_consumidor_vinculos__vinculo_id__credencial_post",
+        "parameters": [
+          {
+            "name": "vinculo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Vinculo Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VinculoCredencialOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/uso": {
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Requisições autenticadas por dia, tenant e operação (leitura/escrita)",
+        "operationId": "relatorio_uso_v1_consumidor_uso_get",
+        "parameters": [
+          {
+            "name": "inicio",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Primeiro dia (UTC); padrão: 30 dias atrás",
+              "title": "Inicio"
+            },
+            "description": "Primeiro dia (UTC); padrão: 30 dias atrás"
+          },
+          {
+            "name": "fim",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Último dia (UTC), inclusive; padrão: hoje",
+              "title": "Fim"
+            },
+            "description": "Último dia (UTC), inclusive; padrão: hoje"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelatorioUsoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/auditoria": {
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Trilha de auditoria das ações deste consumidor (mais novas primeiro)",
+        "operationId": "auditoria_do_consumidor_v1_consumidor_auditoria_get",
+        "parameters": [
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoAuditoriaOut"
+                  },
+                  "title": "Response Auditoria Do Consumidor V1 Consumidor Auditoria Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/consumidores": {
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Cria um consumidor e a primeira credencial (operação de plataforma)",
+        "operationId": "criar_consumidor_v1_admin_consumidores_post",
+        "parameters": [
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsumidorCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumidorCriadoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/consumidores/{consumidor_id}/credenciais": {
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)",
+        "description": "Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor.",
+        "operationId": "emitir_credencial_admin_v1_admin_consumidores__consumidor_id__credenciais_post",
+        "parameters": [
+          {
+            "name": "consumidor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Consumidor Id"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredencialConsumidorIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredencialConsumidorEmitidaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/vinculos": {
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Autoriza outro consumidor a operar este tenant (sem duplicar certificado nem numeração)",
+        "operationId": "autorizar_vinculo_v1_me_vinculos_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VinculoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VinculoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Vínculos deste tenant",
+        "operationId": "listar_vinculos_v1_me_vinculos_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VinculoOut"
+                  },
+                  "title": "Response Listar Vinculos V1 Me Vinculos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/vinculos/{vinculo_id}": {
+      "delete": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Revoga o vínculo; a credencial do consumidor vinculado deixa de valer na hora",
+        "operationId": "revogar_vinculo_v1_me_vinculos__vinculo_id__delete",
+        "parameters": [
+          {
+            "name": "vinculo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Vinculo Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VinculoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/certificados": {
       "post": {
         "tags": [
@@ -14918,6 +16337,122 @@
         ],
         "title": "ConsultaReciboNfceSimuladaIn"
       },
+      "ConsumidorCreate": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Slug",
+            "examples": [
+              "brizu"
+            ]
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Nome",
+            "examples": [
+              "Brizu"
+            ]
+          },
+          "escopos": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "leitura",
+                "tenants",
+                "vinculos",
+                "credenciais"
+              ]
+            },
+            "type": "array",
+            "title": "Escopos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slug",
+          "nome"
+        ],
+        "title": "ConsumidorCreate",
+        "description": "Consumidor novo (operação de plataforma). Sem `escopos`, a primeira credencial recebe todos."
+      },
+      "ConsumidorCriadoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "credencial": {
+            "$ref": "#/components/schemas/CredencialConsumidorEmitidaOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "nome",
+          "status",
+          "created_at",
+          "credencial"
+        ],
+        "title": "ConsumidorCriadoOut"
+      },
+      "ConsumidorOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "nome",
+          "status",
+          "created_at"
+        ],
+        "title": "ConsumidorOut"
+      },
       "ContingenciaOut": {
         "properties": {
           "modelo": {
@@ -15487,6 +17022,179 @@
           "cCredPres"
         ],
         "title": "CredPresOperIn"
+      },
+      "CredencialConsumidorEmitidaOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "prefixo": {
+            "type": "string",
+            "title": "Prefixo"
+          },
+          "escopos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Escopos"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "revogada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revogada Em"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "chave": {
+            "type": "string",
+            "title": "Chave",
+            "description": "Chave em claro. Guarde agora: o servidor guarda só o hash e não a exibe de novo."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "prefixo",
+          "escopos",
+          "created_at",
+          "chave"
+        ],
+        "title": "CredencialConsumidorEmitidaOut"
+      },
+      "CredencialConsumidorIn": {
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Nome"
+          },
+          "escopos": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "leitura",
+                "tenants",
+                "vinculos",
+                "credenciais"
+              ]
+            },
+            "type": "array",
+            "title": "Escopos"
+          },
+          "dias_validade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dias Validade"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nome",
+          "escopos"
+        ],
+        "title": "CredencialConsumidorIn",
+        "description": "Credencial adicional. `escopos` vazio é aceito e nega tudo — ausência não vira acesso amplo."
+      },
+      "CredencialConsumidorOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "prefixo": {
+            "type": "string",
+            "title": "Prefixo"
+          },
+          "escopos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Escopos"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "revogada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revogada Em"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "prefixo",
+          "escopos",
+          "created_at"
+        ],
+        "title": "CredencialConsumidorOut"
       },
       "CredencialIn": {
         "properties": {
@@ -17110,6 +18818,68 @@
         ],
         "title": "EmitenteRecebidoOut"
       },
+      "EmpresaIn": {
+        "properties": {
+          "cnpj_raiz": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 8,
+            "title": "Cnpj Raiz",
+            "examples": [
+              "11222333"
+            ]
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Nome"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cnpj_raiz",
+          "nome"
+        ],
+        "title": "EmpresaIn",
+        "description": "Empresa pelo CNPJ raiz (8 posições; alfanumérico a partir de julho/2026)."
+      },
+      "EmpresaOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "cnpj_raiz": {
+            "type": "string",
+            "title": "Cnpj Raiz"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "cnpj_raiz",
+          "nome",
+          "created_at"
+        ],
+        "title": "EmpresaOut"
+      },
       "EncerramentoMDFeIn": {
         "properties": {
           "municipio_ibge": {
@@ -17461,6 +19231,108 @@
         ],
         "title": "ErroOut"
       },
+      "EstabelecimentoIn": {
+        "properties": {
+          "cnpj": {
+            "type": "string",
+            "maxLength": 18,
+            "minLength": 14,
+            "title": "Cnpj",
+            "examples": [
+              "11222333000181"
+            ]
+          },
+          "nome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome"
+          },
+          "uf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uf"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cnpj"
+        ],
+        "title": "EstabelecimentoIn"
+      },
+      "EstabelecimentoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "empresa_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Empresa Id"
+          },
+          "cnpj": {
+            "type": "string",
+            "title": "Cnpj"
+          },
+          "nome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome"
+          },
+          "uf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uf"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "empresa_id",
+          "cnpj",
+          "created_at"
+        ],
+        "title": "EstabelecimentoOut"
+      },
       "EstadoDependencia": {
         "properties": {
           "ok": {
@@ -17543,6 +19415,75 @@
           "vCBSEstCred_cents"
         ],
         "title": "EstornoCredIn"
+      },
+      "EventoAuditoriaOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "tenant_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenant Id"
+          },
+          "acao": {
+            "type": "string",
+            "title": "Acao"
+          },
+          "recurso_tipo": {
+            "type": "string",
+            "title": "Recurso Tipo"
+          },
+          "recurso_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recurso Id"
+          },
+          "ator": {
+            "type": "string",
+            "title": "Ator"
+          },
+          "resultado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultado"
+          },
+          "criado_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Criado Em"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "acao",
+          "recurso_tipo",
+          "ator",
+          "criado_em"
+        ],
+        "title": "EventoAuditoriaOut"
       },
       "EventoCTeOSOut": {
         "properties": {
@@ -27110,6 +29051,59 @@
         ],
         "title": "RegularizacaoSimuladaIn"
       },
+      "Relacao": {
+        "type": "string",
+        "enum": [
+          "dono",
+          "vinculado"
+        ],
+        "title": "Relacao",
+        "description": "Como o consumidor chega ao tenant."
+      },
+      "RelatorioUsoOut": {
+        "properties": {
+          "consumidor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Consumidor Id"
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date",
+            "title": "Inicio"
+          },
+          "fim": {
+            "type": "string",
+            "format": "date",
+            "title": "Fim"
+          },
+          "total_leitura": {
+            "type": "integer",
+            "title": "Total Leitura"
+          },
+          "total_escrita": {
+            "type": "integer",
+            "title": "Total Escrita"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/UsoItemOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "consumidor_id",
+          "inicio",
+          "fim",
+          "total_leitura",
+          "total_escrita",
+          "itens"
+        ],
+        "title": "RelatorioUsoOut"
+      },
       "ResultadoReciboOut": {
         "properties": {
           "recibo": {
@@ -28304,6 +30298,102 @@
         ],
         "title": "TenantCriadoOut",
         "description": "Resposta da criação: inclui a API key em claro, uma única vez."
+      },
+      "TenantDoConsumidorCriadoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "relacao": {
+            "$ref": "#/components/schemas/Relacao"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "api_key": {
+            "type": "string",
+            "title": "Api Key",
+            "description": "Chave do tenant, em claro, exibida uma única vez."
+          },
+          "webhook_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Secret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "nome",
+          "status",
+          "relacao",
+          "created_at",
+          "api_key"
+        ],
+        "title": "TenantDoConsumidorCriadoOut"
+      },
+      "TenantDoConsumidorOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "relacao": {
+            "$ref": "#/components/schemas/Relacao"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "nome",
+          "status",
+          "relacao",
+          "created_at"
+        ],
+        "title": "TenantDoConsumidorOut",
+        "description": "O tenant como o consumidor o enxerga: `relacao` diz se ele é dono ou vinculado."
       },
       "TenantFiscalConfigIn": {
         "properties": {
@@ -29833,6 +31923,42 @@
         "title": "UsoCertificadoOut",
         "description": "Uma linha de auditoria de uso. Sem mensagem de erro, sem segredo, sem XML."
       },
+      "UsoItemOut": {
+        "properties": {
+          "dia": {
+            "type": "string",
+            "format": "date",
+            "title": "Dia"
+          },
+          "tenant_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenant Id"
+          },
+          "operacao": {
+            "type": "string",
+            "title": "Operacao"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dia",
+          "operacao",
+          "total"
+        ],
+        "title": "UsoItemOut"
+      },
       "ValePedagioIn": {
         "properties": {
           "dispositivos": {
@@ -30122,6 +32248,206 @@
           "ambiente"
         ],
         "title": "VersaoOut"
+      },
+      "VinculoCredencialOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "consumidor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Consumidor Id"
+          },
+          "escopos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Escopos"
+          },
+          "autorizado_por": {
+            "type": "string",
+            "title": "Autorizado Por"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "revogado_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revogado Em"
+          },
+          "chave_prefixo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Prefixo"
+          },
+          "chave_emitida_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Emitida Em"
+          },
+          "api_key": {
+            "type": "string",
+            "title": "Api Key",
+            "description": "Chave de tenant (X-API-Key) deste consumidor para o tenant vinculado, exibida uma única vez. Emitir de novo invalida a anterior."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "consumidor_id",
+          "escopos",
+          "autorizado_por",
+          "created_at",
+          "api_key"
+        ],
+        "title": "VinculoCredencialOut"
+      },
+      "VinculoIn": {
+        "properties": {
+          "consumidor": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Consumidor",
+            "examples": [
+              "brizu"
+            ]
+          },
+          "escopos": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "leitura",
+                "emissao",
+                "eventos",
+                "recebidos"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Escopos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "consumidor",
+          "escopos"
+        ],
+        "title": "VinculoIn",
+        "description": "O tenant autoriza outro consumidor. `escopos` precisa de pelo menos um: vínculo sem escopo não serve."
+      },
+      "VinculoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "consumidor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Consumidor Id"
+          },
+          "escopos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Escopos"
+          },
+          "autorizado_por": {
+            "type": "string",
+            "title": "Autorizado Por"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "revogado_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revogado Em"
+          },
+          "chave_prefixo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Prefixo"
+          },
+          "chave_emitida_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Emitida Em"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "consumidor_id",
+          "escopos",
+          "autorizado_por",
+          "created_at"
+        ],
+        "title": "VinculoOut"
       },
       "VivoOut": {
         "properties": {
@@ -31629,6 +33955,10 @@
     {
       "name": "tenants",
       "description": "Contas, credenciais e configuração fiscal."
+    },
+    {
+      "name": "consumidores",
+      "description": "Multiconsumidor (ADR 0015): consumidor → tenant → empresa → estabelecimento, credenciais de consumidor, vínculos autorizados pelo tenant, relatório de uso e trilha por consumidor."
     }
   ]
 }
