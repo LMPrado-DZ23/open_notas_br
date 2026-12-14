@@ -469,3 +469,32 @@ def test_danfe_total_exibido_e_o_vnftot_mesmo_diferente_do_vnf():
         b"<vNFTot>100.00</vNFTot>", b"<vNFTot>101.00</vNFTot>"
     )
     assert extrair_danfe_a4(_proc(xml)).valor_total == "101,00"
+
+
+def test_i07_ndpi_na_nfce_e_ndpi_valido_com_ii():
+    det = {"prod": {"nDPI": NDPI}, "imposto": {"II": {"vII": D("1")}}}
+    assert "I07" not in _conferir([det], ETAPA2)
+    assert "I07-10" not in _conferir([det], ANTES2, modelo="65")
+    assert "I07-10" in _conferir([det], ETAPA2, modelo="65")
+
+
+def test_sem_dhemi_a_data_e_a_de_hoje_em_brasilia(monkeypatch):
+    """Sem `dhEmi`, a vigência usa o dia corrente em Brasília (o gerador também emite com a hora atual)."""
+    from datetime import datetime as dt
+
+    from app.contrato_v2 import pedido
+
+    def relogio(dia: int):
+        class Relogio(dt):
+            @classmethod
+            def now(cls, tz=None):
+                return dt(2027, 4, dia, 12, tzinfo=tz)
+
+        return Relogio
+
+    corpo = _ibs()
+    del corpo["dhEmi"]
+    monkeypatch.setattr(pedido, "datetime", relogio(25))
+    _converter(corpo)  # véspera da etapa 3
+    monkeypatch.setattr(pedido, "datetime", relogio(26))
+    assert "VB01-05" in _regras(_recusa(corpo))

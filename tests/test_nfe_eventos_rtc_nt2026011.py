@@ -94,7 +94,7 @@ def test_211122_vai_ao_ambiente_nacional_com_um_grupo_por_item():
 def test_211134_aceite_do_destinatario():
     det = _det(_evento("211134", ind_aceitacao="0"))
     assert det.findtext(f"{{{NS}}}tpAutor") == "2" and det.findtext(f"{{{NS}}}indAceitacao") == "0"
-    with pytest.raises(ErroEventoRTC, match="tpAutor"):
+    with pytest.raises(ErroEventoRTC, match="tpAutor .* não é aceito"):
         _evento("211134", tipo_autor="1")
     with pytest.raises(ErroEventoRTC, match="indAceitacao"):
         _evento("211134", ind_aceitacao="2")
@@ -103,9 +103,9 @@ def test_211134_aceite_do_destinatario():
 def test_211122_exige_credito_e_autor_valido():
     with pytest.raises(ErroEventoRTC, match="gCreditoCBS"):
         _evento("211122", creditos_cbs={})
-    with pytest.raises(ErroEventoRTC, match="tpAutor"):
+    with pytest.raises(ErroEventoRTC, match="tpAutor .* não é aceito"):
         _evento("211122", tipo_autor="3")
-    with pytest.raises(ErroEventoRTC, match="tpAutor"):
+    with pytest.raises(ErroEventoRTC, match="tpAutor .* não é aceito"):
         _evento("112150", tipo_autor="2", data_previsao_entrega="2027-02-01")
 
 
