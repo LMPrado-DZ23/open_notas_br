@@ -561,3 +561,26 @@ async def test_evento_134_registra_sem_cancelar_a_nfcom(cliente, tenant, transpo
     assert evento.json()["estado"] == "registrado"
     documento = await cliente.get(f"/v2/nfcom/documentos/{ref}", headers=tenant["cabecalho"])
     assert documento.json()["estado"] == "autorizado"
+
+
+async def test_soap_fault_na_primeira_tentativa_do_evento_e_rejeicao_gravada(
+    cliente, tenant, transporte_falso
+) -> None:
+    _autorizador(transporte_falso, lambda corpo: c.ret_nfcom(c.chave_do_envio(corpo)))
+    corpo = await TestEventos()._autorizada(cliente, tenant, ambiente="homologacao")
+    ref = corpo["referencia"]
+    transporte_falso["impl"] = None
+    transporte_falso["resposta"] = (
+        b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><soap:Fault>'
+        b"<soap:Reason><soap:Text>recusado</soap:Text></soap:Reason></soap:Fault></soap:Body>"
+        b"</soap:Envelope>"
+    )
+
+    fault = await TestEventos()._evento(cliente, tenant, ref)
+
+    assert fault.status_code == 502 and fault.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+    repetido = await TestEventos()._evento(cliente, tenant, ref)
+    assert repetido.status_code == 200 and repetido.json()["estado"] == "rejeitado"
+    assert repetido.json()["rejeicao"]["cStat"] is None
+    documento = await cliente.get(f"/v2/nfcom/documentos/{ref}", headers=tenant["cabecalho"])
+    assert documento.json()["estado"] == "autorizado"

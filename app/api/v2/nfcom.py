@@ -626,6 +626,8 @@ async def pedir_evento(
     assert documento is not None  # `autorizado` (ou evento já pedido) só existe com documento
     uf = servico.uf_do_documento(documento)
     url = await _url(db, registro, uf, ServicoSefaz.NFCOM_RECEPCAO_EVENTO)
+    #: Primeira tentativa deste pedido: nenhuma transmissão anterior pode ter registrado o evento.
+    primeira = item is None
     if item is None:
         item = EventoV2(
             tenant_id=tenant.id,
@@ -655,6 +657,13 @@ async def pedir_evento(
             referencia=referencia,
         ) from exc
     except ErroSefazDefinitivo as exc:
+        # SOAP Fault na primeira tentativa: o autorizador respondeu e nada registrou (o pedido é rejeitado). Numa
+        # repetição, a tentativa anterior pode ter registrado: o evento continua sem desfecho.
+        if primeira:
+            item.estado = "rejeitado"
+            item.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
+            await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
+            await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe=f"o autorizador recusou o envelope do evento ({exc}); nada foi registrado",
