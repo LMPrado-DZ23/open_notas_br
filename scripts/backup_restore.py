@@ -562,10 +562,20 @@ async def restaurar(
 
 XML_SINTETICO = (
     '<?xml version="1.0" encoding="UTF-8"?><NFe xmlns="http://www.portalfiscal.inf.br/nfe">'
-    '<infNFe Id="NFe{chave}" versao="4.00"><ide><nNF>{numero}</nNF></ide>'
-    "<det>{itens}</det></infNFe></NFe>"
+    '<infNFe Id="NFe{chave}" versao="4.00"><ide><nNF>{numero}</nNF></ide><det>{itens}</det>'
+    "</infNFe></NFe>"
 )
-ITEM_SINTETICO = "<prod><xProd>Item sintético de ensaio çãõ</xProd><vProd>10.00</vProd></prod>"
+ITENS_POR_DOCUMENTO = 30
+
+
+def _xml_sintetico(chave: str, numero: int) -> str:
+    """XML falso com conteúdo que não se repete: texto repetido comprimiria no dump e esconderia o custo real."""
+    itens = "".join(
+        f"<prod><cProd>{hashlib.sha256(f'{numero}-{i}'.encode()).hexdigest()}</cProd>"
+        f"<xProd>Item sintético {i} çãõ</xProd><vProd>10.00</vProd></prod>"
+        for i in range(ITENS_POR_DOCUMENTO)
+    )
+    return XML_SINTETICO.format(chave=chave, numero=numero, itens=itens)
 
 
 def _alvo_do_ensaio(url_admin: str, nome: str) -> Alvo:
@@ -596,7 +606,7 @@ async def _semear(
     """Documentos, eventos e numeração **sintéticos** (nenhum dado real). Numeração acompanha os documentos."""
     for numero in range(inicio, inicio + quantidade):
         chave = f"{numero:044d}"
-        xml = XML_SINTETICO.format(chave=chave, numero=numero, itens=ITEM_SINTETICO * 20)
+        xml = _xml_sintetico(chave, numero)
         fatura = uuid.uuid4()
         documento = uuid.uuid4()
         await conexao.execute(
