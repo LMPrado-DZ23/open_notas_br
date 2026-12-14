@@ -464,6 +464,9 @@ class TestRotasGenericas:
             "capacidade": "tpEmis=2",
             "motivo": "contingência off-line (MOC §11) ainda não emitida",
         } in nfcom["conteudo_fiscal"]["indisponiveis"]
+        assert "CNPJ alfanumérico do emitente" in {
+            i["capacidade"] for i in nfcom["conteudo_fiscal"]["indisponiveis"]
+        }
         versao = (await cliente.get("/v2/version")).json()
         assert {
             "modelo": "nfcom",

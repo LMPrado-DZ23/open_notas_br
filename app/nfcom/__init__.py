@@ -53,6 +53,10 @@ CAPACIDADES = {
             "capacidade": "UF sem autorizador publicado",
             "motivo": "só MG, MS, MT e RS têm fonte oficial",
         },
+        {
+            "capacidade": "CNPJ alfanumérico do emitente",
+            "motivo": "o emitente é recusado (422) até a chave de acesso montar o CNPJ alfanumérico",
+        },
     ],
 }
 
