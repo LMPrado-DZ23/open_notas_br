@@ -85,7 +85,7 @@ INDISPONIVEIS_DOCUMENTO = {
     ),
     "gCompraGov": "compra governamental (NT 2025.002) ainda não montada",
     "gPagAntecipado": (
-        "grupo de antecipação de pagamento do cabeçalho: não deve mais ser preenchido (NT 2025.002 v1.60, BC01-10, "
+        "grupo de antecipação de pagamento do cabeçalho: não deve mais ser preenchido (NT 2025.002-RTC v1.61, BC01-10, "
         "1290); o grupo do item (det/gPagAntecipado, VD01) ainda não é montado"
     ),
 }
@@ -97,7 +97,7 @@ INDISPONIVEIS_ITEM = {
     "rastro": "rastreabilidade (grupo I80) ainda não montada",
     "detExport": "exportação do item (grupo I03) ainda não montada",
     "gCred": "crédito presumido do ICMS (gCred) ainda não montado",
-    "DFeReferenciado": "documento referenciado no item (NT 2025.002 v1.60, VC01 a VC04) ainda não montado",
+    "DFeReferenciado": "documento referenciado no item (NT 2025.002-RTC v1.61, VC01 a VC04) ainda não montado",
     "vProdLiq_cents": "valor líquido do produto (NT 2026.008) ainda não montado",
 }
 #: Finalidades do XSD que o motor ainda não monta: nota de débito e de crédito exigem `tpNFDebito` e
@@ -118,8 +118,8 @@ CAPACIDADES = {
         "IS e ISTot",
         "IBSCBS (gIBSCBS com gRedBC e indTransicao408, gIBSCBSMono, gTransfCred com competApur, gAjusteCompet, "
         "gTribSN, gEstornoCred com dPerda, gCredPresOper com xDecPag, gCredPresIBSZFM) e IBSCBSTot",
-        "vItem por item e vNFTot (NT 2025.002 v1.60: obrigatórios com IBS/CBS a partir de 26/04/2027)",
-        "nDPI e indBemMovelUsado 1 a 3 no produto (NT 2025.002 v1.60)",
+        "vItem por item e vNFTot (NT 2025.002-RTC v1.61: obrigatórios com IBS/CBS a partir de 26/04/2027)",
+        "nDPI e indBemMovelUsado 1 a 3 no produto (NT 2025.002-RTC v1.61)",
         "impostoDevol",
         "vFrete, vSeg, vDesc, vOutro por item",
         "transp (transporta, retTransp, veicTransp, reboque, vagao, balsa, vol)",
@@ -184,7 +184,7 @@ class ItemV2In(Estrito):
     nDPI: str | None = Field(
         default=None,
         pattern=r"^20\d{13}$",
-        description="número do DPI na internação (NT 2025.002 v1.60, I07); só NF-e, com grupo II",
+        description="número do DPI na internação (NT 2025.002-RTC v1.61, I07); só NF-e, com grupo II",
     )
     indBemMovelUsado: str | None = Field(
         default=None,
@@ -234,7 +234,7 @@ class ItemV2In(Estrito):
     vItem_cents: Centavos | None = Field(
         default=None,
         description=(
-            "valor total do item (NT 2025.002 v1.60, VB01): conferido pela fórmula da VB01-10; obrigatório no item "
+            "valor total do item (NT 2025.002-RTC v1.61, VB01): conferido pela fórmula da VB01-10; obrigatório no item "
             "com gIBSCBS a partir de 26/04/2027 (VB01-05)"
         ),
     )
@@ -302,7 +302,7 @@ class TotalV2In(Estrito):
     vNFTot_cents: Centavos | None = Field(
         default=None,
         description=(
-            "total da NF-e com IBS/CBS/IS = soma dos vItem (NT 2025.002 v1.60, W60-10); obrigatório com IBSCBSTot "
+            "total da NF-e com IBS/CBS/IS = soma dos vItem (NT 2025.002-RTC v1.61, W60-10); obrigatório com IBSCBSTot "
             "a partir de 26/04/2027 (W60-05)"
         ),
     )
@@ -753,7 +753,7 @@ def _conferir_totais(
 
 
 def _conferir_v_item(det: Mapping[str, object], n: int, erros: _Coletor) -> None:
-    """VB01-10 (NT 2025.002 v1.60): `vItem` informado é a soma dos valores que compõem o item."""
+    """VB01-10 (NT 2025.002-RTC v1.61): `vItem` informado é a soma dos valores que compõem o item."""
     recebido = det.get("vItem")
     if not isinstance(recebido, Decimal):
         return
@@ -771,9 +771,12 @@ def _conferir_v_item(det: Mapping[str, object], n: int, erros: _Coletor) -> None
 
 
 def _data_emissao(pedido: PedidoV2In) -> date:
-    """Data da emissão para as regras com vigência: a do `dhEmi` no fuso dele, ou hoje em Brasília."""
+    """Data da emissão para as regras com vigência, **em Brasília**: a do `dhEmi` convertido, ou hoje.
+
+    As datas do cronograma da NT são datas de Brasília: `2027-04-26T02:00:00+00:00` é 25/04 às 23h em Brasília.
+    """
     if pedido.dhEmi is not None:
-        return pedido.dhEmi.date()
+        return pedido.dhEmi.astimezone(FUSO_BRASILIA).date()
     return datetime.now(FUSO_BRASILIA).date()
 
 

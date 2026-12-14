@@ -501,3 +501,120 @@ def test_sem_dhemi_a_data_e_a_de_hoje_em_brasilia(monkeypatch):
     _converter(corpo)  # véspera da etapa 3
     monkeypatch.setattr(pedido, "datetime", relogio(26))
     assert "VB01-05" in _regras(_recusa(corpo))
+
+
+# ------------------------------------------------------------------ contraprova Codex + DeepSeek (2026-12-14)
+
+
+@pytest.mark.parametrize(
+    ("caminho", "existe"),
+    [("det/imposto/IBSCBS/cClassTrib", True), ("det/imposto/IBSCBS/gCredPresOper/cCredPres", True),
+     ("det/imposto/IBSCBS/gIBSCBS/vBC", True), ("det/imposto/IBSCBS/gIBSCBS/gRedBC", True),
+     ("det/imposto/IBSCBS/gIBSCBS/gCBS/indTransicao408", True),
+     ("det/imposto/IBSCBS/gIBSCBS/cClassTrib", False), ("det/imposto/IBSCBS/gIBSCBS/gCredPresOper", False)],
+)  # fmt: skip
+def test_achado_1_posicoes_lidas_pelas_regras_sao_as_do_pl_010i(caminho, existe):
+    """`cClassTrib` e `gCredPresOper` são filhos de `IBSCBS` (TTribNFe); `vBC`/`gRedBC`/`gCBS` de `gIBSCBS`."""
+    from app.nfe import leiaute
+
+    if existe:
+        assert leiaute.elemento(caminho).nome == caminho.rsplit("/", 1)[1]
+    else:
+        with pytest.raises(KeyError):
+            leiaute.elemento(caminho)
+
+
+@pytest.mark.parametrize(
+    ("c_cred", "c_class", "regra"),
+    [("03", "000001", "UB122-20"), ("01", "410016", "UB122-30"), ("04", "000001", "UB122-40")],
+)
+def test_achado_1_ub122_dispara_pelo_pedido_inteiro(c_cred, c_class, regra):
+    corpo = _com_v_item(_ibs("2027-04-26T10:00:00-03:00", "producao"))
+    ibscbs = corpo["itens"][0]["IBSCBS"]
+    ibscbs["cClassTrib"] = c_class
+    ibscbs["gCredPresOper"] = {"vBCCredPres_cents": 0, "cCredPres": c_cred}
+    assert regra in _regras(_recusa(corpo))
+    corpo["dhEmi"] = "2027-04-25T10:00:00-03:00"
+    _converter(corpo)
+
+
+def test_achado_2_nota_mista_zera_o_ii_da_nota_inteira():
+    """W11-10 (v1.61): "Se houver qualquer item da NF-e com o campo nDPI informado (operações de internação), o
+    Total do vII (id:W11) deve ser zero" — a regra é da nota, não do item. W16-10, exceção 4: vII fora do vNF."""
+    com = {
+        "prod": {"vProd": D("100"), "indTot": "1", "nDPI": NDPI},
+        "imposto": {"II": {"vII": D("5")}, "IBSCBS": {}},
+    }
+    sem = {
+        "prod": {"vProd": D("50"), "indTot": "1"},
+        "imposto": {"II": {"vII": D("3")}, "IBSCBS": {}},
+    }
+    icms_tot = totais.calcular([com, sem]).grupo["ICMSTot"]
+    assert icms_tot["vII"] == D("0") and icms_tot["vNF"] == D("150")
+    icms_tot = totais.calcular([sem]).grupo["ICMSTot"]
+    assert icms_tot["vII"] == D("3") and icms_tot["vNF"] == D("53")
+
+
+def test_achado_2_ndpi_vazio_nao_chega_a_arvore():
+    from pydantic import ValidationError
+
+    corpo = _ibs()
+    corpo["itens"][0]["nDPI"] = ""
+    with pytest.raises(ValidationError):
+        PedidoV2In.model_validate(corpo)
+
+
+def test_achado_2_vitem_zero_ainda_gera_vnftot():
+    det = {"prod": {"vProd": D("0"), "indTot": "1"}, "imposto": {"IBSCBS": {}}, "vItem": D("0")}
+    assert totais.calcular([det]).grupo["vNFTot"] == D("0")
+
+
+@pytest.mark.parametrize(
+    ("dh", "vigente"),
+    [("2027-04-26T02:59:59+00:00", False), ("2027-04-26T03:00:00+00:00", True),
+     ("2027-04-25T23:30:00-03:00", False), ("2027-04-25T22:00:00-05:00", True)],
+)  # fmt: skip
+def test_achado_4_data_de_vigencia_em_brasilia(dh, vigente):
+    corpo = _ibs(dh, "producao")
+    if vigente:
+        assert "VB01-05" in _regras(_recusa(corpo))
+    else:
+        _converter(corpo)
+
+
+def test_achado_8_danfe_le_gmono_e_istot_nos_caminhos_do_pl_010i():
+    from app.danfe.a4 import TOTAIS_RTC, extrair_danfe_a4
+    from app.nfe import leiaute
+
+    for _, tag in TOTAIS_RTC:
+        assert leiaute.elemento(f"total/{tag}").nome == tag.rsplit("/", 1)[1]
+    assert leiaute.elemento("total/vNFTot").nome == "vNFTot"
+    xml = c.gerar(_com_v_item(_ibs()), "55")
+    mono = (
+        b"<gMono><vIBSMono>1.11</vIBSMono><vCBSMono>2.22</vCBSMono><vIBSMonoReten>3.33</vIBSMonoReten>"
+        b"<vCBSMonoReten>4.44</vCBSMonoReten><vIBSMonoRet>0.00</vIBSMonoRet><vCBSMonoRet>0.00</vCBSMonoRet></gMono>"
+    )
+    xml = xml.replace(b"</IBSCBSTot>", mono + b"</IBSCBSTot>").replace(
+        b"<IBSCBSTot>", b"<ISTot><vIS>5.55</vIS></ISTot><IBSCBSTot>"
+    )
+    rotulos = dict(extrair_danfe_a4(_proc(xml)).totais_rtc)
+    assert rotulos["VALOR DO IMPOSTO SELETIVO"] == "5,55"
+    assert (
+        rotulos["VALOR DO IBS MONOFÁSICO"] == "1,11"
+        and rotulos["VALOR DA CBS MONOFÁSICA"] == "2,22"
+    )
+    assert rotulos["VALOR DO IBS MONOFÁSICO POR RETENÇÃO"] == "3,33"
+    assert rotulos["VALOR DA CBS MONOFÁSICA POR RETENÇÃO"] == "4,44"
+
+
+def test_achado_9_citacao_padronizada_da_nt():
+    corpo = _com_v_item(_ibs())
+    corpo["itens"][0]["vItem_cents"] = 10001
+    corpo["total"]["vNFTot_cents"] = 10001
+    regras = [d.get("regra", "") for d in _recusa(corpo).extras["detalhes"]]
+    assert any(r.startswith("NT 2025.002-RTC v1.61, VB01-10") for r in regras)
+    import inspect
+
+    from app.contrato_v2 import pedido
+
+    assert "NT 2025.002 v1.60" not in inspect.getsource(pedido)

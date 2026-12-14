@@ -88,6 +88,7 @@ async def registrar(
     ind_quitacao: str | None = None,
     data_previsao_entrega: str | None = None,
     tipo_autor: str | None = None,
+    uf_autor: str | None = None,
     creditos_cbs: dict[str, Decimal | str | int] | None = None,
     ind_aceitacao: str | None = None,
     quando: datetime | None = None,
@@ -117,6 +118,7 @@ async def registrar(
         ind_quitacao=ind_quitacao,
         data_previsao_entrega=data_previsao_entrega,
         tipo_autor=tipo_autor,
+        uf_autor=uf_autor,
         creditos_cbs=creditos_cbs,
         ind_aceitacao=ind_aceitacao,
     )

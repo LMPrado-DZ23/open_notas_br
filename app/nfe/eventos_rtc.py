@@ -29,13 +29,13 @@ assinatura é por evento, como em todos os eventos da NF-e.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from lxml import etree
 
 from app.core.ambiente import ambiente_fiscal
-from app.core.fiscal import dh_emi
+from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.core.schemas import raiz_schemas
 from app.core.ufs import codigo_de
 from app.db.models.enums import AmbienteFiscal
@@ -70,8 +70,12 @@ EVENTOS: dict[str, tuple[str, str]] = {
 }
 
 #: `tpAutor` de cada evento (NT 2026.011): 1 = emitente; 2 = destinatário. O 211122 aceita os dois, e o autor depende
-#: do `tpNF` da nota (2P21-30/40): quem chama informa.
+#: do `tpNF` da nota (2P21-30/40: saída -> 2, entrada -> 1): quem chama **tem** de informar (`EXIGE_AUTOR`).
 AUTOR_PADRAO: dict[str, str] = {"211134": "2"}
+EXIGE_AUTOR = frozenset({"211122"})
+#: Tolerância do relógio para `dhEvento` à frente do servidor. A barreira de disponibilidade usa o relógio do
+#: servidor (Brasília), nunca o `dhEvento` do chamador; `dhEvento` futuro além disto é recusado.
+TOLERANCIA_RELOGIO = timedelta(minutes=5)
 AUTORES_ACEITOS: dict[str, frozenset[str]] = {
     "211122": frozenset({"1", "2"}),
     "211134": frozenset({"2"}),
@@ -220,8 +224,9 @@ def montar_evento(
     valor_cbs_estorno: Decimal | str | int = "0.00",
     # 112150
     data_previsao_entrega: str | None = None,
-    # 211122 e 211134: autor (1 emitente, 2 destinatário)
+    # 211122 e 211134: autor (1 emitente, 2 destinatário) e a UF dele (`cOrgaoAutor`, P20: "UF do autor")
     tipo_autor: str | None = None,
+    uf_autor: str | None = None,
     # 211122: {nItem: vCredCBS}
     creditos_cbs: dict[str, Decimal | str | int] | None = None,
     # 211134: 0 = não aceite, 1 = aceite
@@ -244,11 +249,24 @@ def montar_evento(
         raise ErroEventoRTC(f"sequência do evento vai de 1 a 20: {sequencia}")
 
     descricao, _arquivo = EVENTOS[tipo]
-    momento = dh_evento or dh_emi(datetime.now(UTC))
-    _conferir_disponibilidade(tipo, ambiente, date.fromisoformat(momento[:10]))
+    agora = _agora()
+    momento = _dh_evento(dh_evento, agora)
+    _conferir_disponibilidade(tipo, ambiente, agora.astimezone(FUSO_BRASILIA).date())
+    if tipo in EXIGE_AUTOR and tipo_autor is None:
+        raise ErroEventoRTC(
+            f"{tipo} exige tipo_autor (1 emitente na NF-e de entrada, 2 destinatário na de saída)"
+        )
     autor = tipo_autor or AUTOR_PADRAO.get(tipo, "1")
     if autor not in AUTORES_ACEITOS.get(tipo, frozenset({"1"})):
         raise ErroEventoRTC(f"tpAutor {autor!r} não é aceito no evento {tipo}")
+    if autor == "2" and uf_autor is None:
+        raise ErroEventoRTC(
+            "com tpAutor 2 (destinatário), informe uf_autor: cOrgaoAutor é a UF do autor"
+        )
+    try:
+        orgao_autor = codigo_de(uf_autor or uf)
+    except ValueError as exc:
+        raise ErroEventoRTC(f"UF do autor fora da tabela do IBGE: {uf_autor or uf!r}") from exc
 
     evento = etree.Element(f"{{{NS}}}evento", nsmap={None: NS}, versao=VERSAO)
     inf = etree.SubElement(evento, f"{{{NS}}}infEvento")
@@ -265,7 +283,7 @@ def montar_evento(
     det = etree.SubElement(inf, f"{{{NS}}}detEvento")
     det.set("versao", VERSAO)
     etree.SubElement(det, f"{{{NS}}}descEvento").text = descricao
-    etree.SubElement(det, f"{{{NS}}}cOrgaoAutor").text = codigo_de(uf)
+    etree.SubElement(det, f"{{{NS}}}cOrgaoAutor").text = orgao_autor
     etree.SubElement(det, f"{{{NS}}}tpAutor").text = autor
     etree.SubElement(det, f"{{{NS}}}verAplic").text = ver_aplic
 
@@ -311,9 +329,11 @@ def montar_evento(
         if not creditos_cbs:
             raise ErroEventoRTC("211122 exige ao menos um item com o crédito de CBS (gCreditoCBS)")
         for n_item, valor in creditos_cbs.items():
+            if not str(n_item).isdigit() or not 1 <= int(n_item) <= 990:
+                raise ErroEventoRTC(f"nItem do gCreditoCBS vai de 1 a 990: {n_item!r}")
             credito = etree.SubElement(det, f"{{{NS}}}gCreditoCBS")
-            credito.set("nItem", _numero_item(n_item))
-            etree.SubElement(credito, f"{{{NS}}}vCredCBS").text = _dec(valor, rotulo="vCredCBS")
+            credito.set("nItem", str(int(n_item)))
+            etree.SubElement(credito, f"{{{NS}}}vCredCBS").text = _centavos_exatos(valor)
     elif tipo == "211134":
         if ind_aceitacao not in {"0", "1"}:
             raise ErroEventoRTC(f"211134 exige indAceitacao 0 ou 1: {ind_aceitacao!r}")
@@ -325,6 +345,40 @@ def montar_evento(
 
     _validar_det(det, EVENTOS[tipo][1])
     return evento
+
+
+def _agora() -> datetime:
+    """Relógio do servidor (ponto único, para o teste fixar a data)."""
+    return datetime.now(UTC)
+
+
+def _dh_evento(dh_evento: str | None, agora: datetime) -> str:
+    """`dhEvento` informado: com fuso e não à frente do relógio do servidor além da tolerância."""
+    if dh_evento is None:
+        return dh_emi(agora)
+    try:
+        quando = datetime.fromisoformat(dh_evento)
+    except ValueError as exc:
+        raise ErroEventoRTC(f"dhEvento não é data e hora ISO 8601: {dh_evento!r}") from exc
+    if quando.tzinfo is None:
+        raise ErroEventoRTC(f"dhEvento precisa de fuso (AAAA-MM-DDThh:mm:ss-03:00): {dh_evento!r}")
+    if quando > agora + TOLERANCIA_RELOGIO:
+        raise ErroEventoRTC(f"dhEvento à frente do relógio do servidor: {dh_evento!r}")
+    return dh_emi(quando)
+
+
+def _centavos_exatos(valor: object) -> str:
+    """`vCredCBS` (`TDec_1302`): número não negativo com no máximo 2 casas; mais casas é recusa, não arredondamento."""
+    if isinstance(valor, bool) or not isinstance(valor, Decimal | str | int):
+        raise ErroEventoRTC(f"vCredCBS precisa ser número: {valor!r}")
+    try:
+        numero = Decimal(str(valor))
+    except Exception as exc:
+        raise ErroEventoRTC(f"vCredCBS não é número: {valor!r}") from exc
+    expoente = numero.as_tuple().exponent
+    if not numero.is_finite() or (isinstance(expoente, int) and expoente < -2):
+        raise ErroEventoRTC(f"vCredCBS tem no máximo 2 casas decimais: {valor!r}")
+    return _dec(numero, rotulo="vCredCBS")
 
 
 def _conferir_disponibilidade(tipo: str, ambiente: str, dia: date) -> None:
@@ -382,12 +436,24 @@ def montar_proc_evento(env_assinado: bytes, retorno: bytes) -> bytes:
     Só com o evento registrado (`cStat` 135/136, ou duplicidade 573): sem isso não há prova a guardar.
     """
     parser = etree.XMLParser(resolve_entities=False, no_network=True)
-    if b"<!DOCTYPE" in retorno.upper():
-        raise ErroEventoRTC("resposta com DOCTYPE: recusada (ADR-005)")
-    evento = etree.fromstring(env_assinado, parser).find(f"{{{NS}}}evento")
-    ret = etree.fromstring(retorno, parser).find(f".//{{{NS}}}retEvento")
-    if evento is None or ret is None:
-        raise ErroEventoRTC("procEventoNFe exige o evento assinado e o retEvento do autorizador")
+    for rotulo, xml in (("envEvento", env_assinado), ("resposta", retorno)):
+        if b"<!DOCTYPE" in xml.upper():
+            raise ErroEventoRTC(f"{rotulo} com DOCTYPE: recusado (ADR-005)")
+    # `registrar` envia **um** evento por lote (NT 2026.011, 2.2: "não compor Lote"); a prova é de um evento só.
+    eventos = etree.fromstring(env_assinado, parser).findall(f"{{{NS}}}evento")
+    rets = etree.fromstring(retorno, parser).findall(f".//{{{NS}}}retEvento")
+    if len(eventos) != 1 or len(rets) != 1:
+        raise ErroEventoRTC(
+            f"procEventoNFe é de um evento só: o lote tem {len(eventos)} evento(s) e {len(rets)} retEvento(s)"
+        )
+    evento, ret = eventos[0], rets[0]
+    for campo in ("chNFe", "nSeqEvento", "tpEvento"):
+        enviado = evento.findtext(f"{{{NS}}}infEvento/{{{NS}}}{campo}")
+        recebido = ret.findtext(f"{{{NS}}}infEvento/{{{NS}}}{campo}")
+        if enviado != recebido:
+            raise ErroEventoRTC(
+                f"retEvento não é deste evento: {campo} {recebido!r} != {enviado!r}"
+            )
     cstat = ret.findtext(f"{{{NS}}}infEvento/{{{NS}}}cStat")
     if cstat not in CSTAT_SUCESSO | CSTAT_JA_REGISTRADO:
         raise ErroEventoRTC(f"evento não registrado (cStat {cstat}): não há procEventoNFe")

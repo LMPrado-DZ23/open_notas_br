@@ -266,7 +266,7 @@ class AlcZfmCbsIn(Estrito):
 
 class CbsIn(Estrito):
     pCBS_ppm: Ppm
-    #: UB56a (NT 2025.002 v1.60): fornecimento do art. 408 da LC 214/25, tributado pelo PIS/COFINS. Só "1".
+    #: UB56a (NT 2025.002-RTC v1.61): fornecimento do art. 408 da LC 214/25, tributado pelo PIS/COFINS. Só "1".
     indTransicao408: str | None = Field(default=None, pattern=r"^1$")
     gDif: DifIn | None = None
     gDevTrib: DevTribIn | None = None
@@ -296,7 +296,7 @@ class TribCompraGovIn(Estrito):
 
 
 class RedBcIn(Estrito):
-    """`gRedBC` (UB16a, NT 2025.002 v1.60): redução da base dos arts. 406 e 407 da LC 214/25.
+    """`gRedBC` (UB16a, NT 2025.002-RTC v1.61): redução da base dos arts. 406 e 407 da LC 214/25.
 
     Só com `indBemMovelUsado` 2 ou 3 (regra UB16a-10, conferida em `app.contrato_v2.regras_rtc`).
     """
@@ -319,7 +319,7 @@ class GIbsCbsIn(Estrito):
 class ValoresIbsCbsIn(Estrito):
     """`gTransfCred`: competência de apuração e valores do IBS e da CBS transferidos.
 
-    `competApur` (UB106a) entrou no PL 010i (NT 2025.002 v1.60) como **obrigatório** no XSD. Fica opcional aqui
+    `competApur` (UB106a) entrou no PL 010i (NT 2025.002-RTC v1.61) como **obrigatório** no XSD. Fica opcional aqui
     para que a ausência volte como `422 REGRA_LEIAUTE` com o caminho da tag, conferida pelo próprio XSD.
     """
 
@@ -352,7 +352,7 @@ class TribSnIn(Estrito):
 class EstornoCredIn(Estrito):
     vIBSEstCred_cents: Centavos
     vCBSEstCred_cents: Centavos
-    #: UB118a (NT 2025.002 v1.60): data do perecimento, perda, roubo ou furto (AAAA-MM-DD).
+    #: UB118a (NT 2025.002-RTC v1.61): data do perecimento, perda, roubo ou furto (AAAA-MM-DD).
     dPerda: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -365,7 +365,7 @@ class CredPresIn(Estrito):
 class CredPresOperIn(Estrito):
     vBCCredPres_cents: Centavos
     cCredPres: str = Field(min_length=1, max_length=2)
-    #: UB122a (NT 2025.002 v1.60): declaração de pagamento ao fornecedor. O texto literal é a enumeração do XSD.
+    #: UB122a (NT 2025.002-RTC v1.61): declaração de pagamento ao fornecedor. O texto literal é a enumeração do XSD.
     xDecPag: str | None = Field(default=None, min_length=1, max_length=1000)
     gIBSCredPres: CredPresIn | None = None
     gCBSCredPres: CredPresIn | None = None
