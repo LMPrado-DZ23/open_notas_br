@@ -185,8 +185,9 @@ def extrair_danfecom(xml: bytes) -> DadosDanfeCom:
         emitente_ie=_valor(emit, "IE"),
         emitente_endereco=_endereco(primeiro(emit, "enderEmit")),
         destinatario_nome=_valor(dest, "xNome"),
-        destinatario_documento=_cnpj_cpf(
-            _valor(dest, "CNPJ") or _valor(dest, "CPF") or _valor(dest, "idOutros")
+        # Máscara só para CNPJ e CPF: o `idOutros` (estrangeiro) sai como veio, qualquer que seja o tamanho.
+        destinatario_documento=(
+            _cnpj_cpf(_valor(dest, "CNPJ") or _valor(dest, "CPF")) or _valor(dest, "idOutros")
         ),
         destinatario_endereco=_endereco(primeiro(dest, "enderDest")),
         codigo_assinante=_valor(inf, "assinante/iCodAssinante"),

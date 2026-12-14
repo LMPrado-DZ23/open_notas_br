@@ -105,7 +105,8 @@ def test_divisoes_do_anexo_ii() -> None:
 
 def test_sem_protocolo_imprime_a_marca_e_destinatario_estrangeiro() -> None:
     documento = c.documento()
-    documento["dest"].update({"CPF": None, "idOutros": "PASSAPORTE12345"})
+    # 11 caracteres: o tamanho de um CPF; documento estrangeiro sai como veio, sem máscara de CPF.
+    documento["dest"].update({"CPF": None, "idOutros": "PASSAPORTE1"})
     documento["det"][0]["prod"]["xProd"] = "PLANO"
     xml = _xml(documento, protocolo=False).replace(
         b"</vProd></prod>", b"</vProd><indDevolucao>1</indDevolucao></prod>"
@@ -114,7 +115,7 @@ def test_sem_protocolo_imprime_a_marca_e_destinatario_estrangeiro() -> None:
     dados = extrair_danfecom(xml)
     texto = texto_normalizado(gerar("nfcom", xml, formato="danfecom"))
 
-    assert dados.destinatario_documento == "PASSAPORTE12345"
+    assert dados.destinatario_documento == "PASSAPORTE1"
     assert dados.itens[0].descricao == "PLANO (Devolução)"
     assert (
         "sem protocolo no XML" in texto and "DOCUMENTO SEM PROTOCOLO DE AUTORIZAÇÃO DE USO" in texto
