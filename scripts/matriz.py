@@ -1163,8 +1163,8 @@ _CELULAS_CTE = (
             "chave e tpAmb); SVC-RS/SVC-SP (tpEmis 7/8, §11.3.3) só na SVC da UF (mapa oficial do portal CT-e) e "
             "com status 113 (§4.6.5 M04), sem transmissão posterior; transporte falso. EPEC (4) e FS-DA (5) "
             "saíram com a NT 2026.004 (células por modalidade). Pendente só a expressão do DACTE do off-line: nem a "
-            "NT nem o Anexo II a fixam; sai a da FS-DA que o off-line substituiu (MOC §11.3.2) e o quadro com o "
-            "dhCont/xJust do XML, titulado pelo tpEmis lido do XML"
+            "NT nem o Anexo II a fixam; sem protocolo sai o aviso de documento sem protocolo e o quadro com o "
+            "dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML"
         ),
     ),
     _c(
@@ -1173,7 +1173,7 @@ _CELULAS_CTE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DACTE conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, o DACTE sai com 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC CT-e 4.00 §11.3.2, a expressão da FS-DA; a NT 2026.004 e o Anexo II não fixam uma para o off-line) e o quadro do dhCont/xJust do XML pelo tpEmis lido do XML em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários",
+        nota="golden do DACTE conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, o DACTE sai com o aviso de documento sem protocolo e o quadro do dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML (a NT 2026.004 e o Anexo II não fixam expressão para o off-line: pendência) em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários",
     ),
     _c(
         "CT-e (57)",
@@ -1587,7 +1587,7 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "SVC-RS/SVC-SP (7/8) da UF (mapa oficial do portal CT-e, MOC CT-e 4.00 §11.2 c) e §11.3.3) com status 113 "
         "e autorização na SVC; transporte falso. EPEC nunca existiu no modelo 67 e FS-DA saiu (células por "
         "modalidade). Pendente só a expressão do DACTE OS do off-line (nem a NT nem o Anexo II a fixam: "
-        "sai a da FS-DA, MOC §11.3.2)",
+        "sai o aviso de documento sem protocolo)",
     ),
     "numeração": (
         Implementacao.IMPLEMENTED,
