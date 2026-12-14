@@ -61,6 +61,8 @@ REGRA_ARREDONDAMENTO: Final = (
 CENTAVO: Final = Decimal("0.01")
 CEM: Final = Decimal(100)
 ZERO: Final = Decimal("0.00")
+#: Casas dos percentuais do contrato (`Percentual`, até 4 casas): quantize exato, só fixa o formato da saída.
+CASAS_PERCENTUAL: Final = Decimal("0.0001")
 
 
 class Regime(StrEnum):
@@ -913,7 +915,7 @@ def _difal(
             fontes=fontes,
             base=base,
             aliquota=p.aliquota_interna_destino,
-            reducao_base=reducao or ZERO,
+            reducao_base=reducao.quantize(CASAS_PERCENTUAL),
             valor=valor,
             passos=(
                 *passos_base,

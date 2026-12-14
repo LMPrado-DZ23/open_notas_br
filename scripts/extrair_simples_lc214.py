@@ -151,10 +151,10 @@ def _vigencia(texto: str) -> tuple[date, date | None] | None:
 def _faixas_de_aliquota(tabela: _Tabela, rotulo: str) -> list[dict[str, object]]:
     faixas: list[dict[str, object]] = []
     for linha in tabela.linhas:
-        celulas = [c for c in linha]
-        if not celulas or not _RE_FAIXA.match(celulas[0]):
+        celulas = list(linha)
+        if not celulas or (rotulo_faixa := _RE_FAIXA.match(celulas[0])) is None:
             continue
-        numero = int(_RE_FAIXA.match(celulas[0]).group(1))  # type: ignore[union-attr]
+        numero = int(rotulo_faixa.group(1))
         if numero != len(faixas) + 1 or len(celulas) != 4:
             raise ExtracaoInvalida(f"{rotulo}: faixa de alíquota fora do padrão {celulas}")
         receita, aliquota, deduzir = celulas[1:]
@@ -197,9 +197,9 @@ def _partilha(tabela: _Tabela, rotulo: str) -> dict[str, object]:
     colunas = [c for c in tabela.linhas[cabecalho - 1] if c and c != "Faixas"]
     faixas: list[dict[str, object]] = []
     for linha in tabela.linhas[cabecalho:]:
-        if not linha or not _RE_FAIXA.match(linha[0]):
+        if not linha or (rotulo_faixa := _RE_FAIXA.match(linha[0])) is None:
             break
-        numero = int(_RE_FAIXA.match(linha[0]).group(1))  # type: ignore[union-attr]
+        numero = int(rotulo_faixa.group(1))
         celulas = linha[1:]
         if numero != len(faixas) + 1 or len(celulas) != len(colunas):
             raise ExtracaoInvalida(f"{rotulo}: faixa {numero} fora do padrão {linha} x {colunas}")

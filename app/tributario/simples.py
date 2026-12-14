@@ -187,7 +187,15 @@ def faixa_de(
     receita = dinheiro_de(rbt12, rotulo="RBT12")
     if receita < 0:
         raise SimplesInvalido(f"RBT12 não pode ser negativa: {receita}")
-    tabela = tabela or faixas(anexo)
+    if tabela is None:
+        tabela = faixas(anexo)
+    if not tabela:
+        # Tabela vazia não é "a da LC 123": é dado de vigência sem faixas, recusado com código.
+        raise SemTabelaVigente(
+            f"tabela de faixas vazia para o anexo {anexo.upper()}",
+            codigo="SIMPLES_TABELA_VAZIA",
+            fonte_faltante=f"faixas de alíquota do anexo {anexo.upper()} na vigência da competência",
+        )
     for faixa in tabela:
         if faixa.de <= receita <= faixa.ate:
             return faixa

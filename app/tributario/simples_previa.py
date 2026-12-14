@@ -489,7 +489,8 @@ def percentuais_da_faixa(
 
     `tabela` é a partilha do anexo na vigência; sem ela, a da LC 123 até 2026.
     """
-    tabela = tabela or partilhas()[anexo]
+    if tabela is None:
+        tabela = partilhas()[anexo]
     linha = tabela.faixas[faixa]
     ausentes = [nome for nome, valor in linha if valor is None]
     if ausentes:

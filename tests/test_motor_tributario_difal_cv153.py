@@ -46,7 +46,7 @@ async def test_base_unica_com_reducao_do_destino(cliente, tenant_pronto) -> None
     corpo = await _calcular(cliente, tenant_pronto, _difal(reducao_base_destino="10"))
     assert _valores(corpo) == {"ICMS": "120.00", "DIFAL": "42.00", "FCP_UF_DESTINO": "0.00"}
     difal = _linhas(corpo)["DIFAL"]
-    assert (difal["base"], difal["reducao_base"]) == ("900.00", "10")
+    assert (difal["base"], difal["reducao_base"]) == ("900.00", "10.0000")
     assert "Convênio ICMS 153/2015, cl. 1ª, §1º" in difal["passos"][1]
     assert "1000.00 x (1 - 10%) = 900.00" in difal["passos"][1]
     assert {f["arquivo"]: f["sha256"] for f in difal["fontes"]}[
@@ -95,7 +95,7 @@ async def test_base_dupla_com_reducao_do_destino(cliente, tenant_pronto) -> None
 async def test_sem_reducao_a_memoria_nao_cita_o_convenio_153(cliente, tenant_pronto) -> None:
     corpo = await _calcular(cliente, tenant_pronto, _difal())
     difal = _linhas(corpo)["DIFAL"]
-    assert (difal["valor"], difal["reducao_base"]) == ("60.00", "0.00")
+    assert (difal["valor"], difal["reducao_base"]) == ("60.00", "0.0000")
     assert regimes.CV153.arquivo not in {f["arquivo"] for f in difal["fontes"]}
     assert "153/2015" not in difal["fundamento"]
 
