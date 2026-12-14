@@ -1115,6 +1115,169 @@
     ],
     "resposta": "#/components/schemas/LoteRpsOut"
   },
+  "GET /v1/nfse/municipal/faixa": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
+        "municipio_ibge",
+        "query",
+        false
+      ],
+      [
+        "numero_final",
+        "query",
+        true
+      ],
+      [
+        "numero_inicial",
+        "query",
+        true
+      ],
+      [
+        "pagina",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsultaNfseOut"
+  },
+  "GET /v1/nfse/municipal/prestadas": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
+        "competencia_ate",
+        "query",
+        false
+      ],
+      [
+        "competencia_de",
+        "query",
+        false
+      ],
+      [
+        "emissao_ate",
+        "query",
+        false
+      ],
+      [
+        "emissao_de",
+        "query",
+        false
+      ],
+      [
+        "intermediario_documento",
+        "query",
+        false
+      ],
+      [
+        "municipio_ibge",
+        "query",
+        false
+      ],
+      [
+        "numero_nfse",
+        "query",
+        false
+      ],
+      [
+        "pagina",
+        "query",
+        false
+      ],
+      [
+        "tomador_documento",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsultaNfseOut"
+  },
+  "GET /v1/nfse/municipal/tomadas": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
+        "competencia_ate",
+        "query",
+        false
+      ],
+      [
+        "competencia_de",
+        "query",
+        false
+      ],
+      [
+        "emissao_ate",
+        "query",
+        false
+      ],
+      [
+        "emissao_de",
+        "query",
+        false
+      ],
+      [
+        "intermediario_documento",
+        "query",
+        false
+      ],
+      [
+        "municipio_ibge",
+        "query",
+        false
+      ],
+      [
+        "numero_nfse",
+        "query",
+        false
+      ],
+      [
+        "pagina",
+        "query",
+        false
+      ],
+      [
+        "prestador_documento",
+        "query",
+        false
+      ],
+      [
+        "tomador_documento",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsultaNfseOut"
+  },
   "GET /v1/representacoes": {
     "corpo_obrigatorio": [],
     "parametros": [],
@@ -1858,6 +2021,31 @@
       ]
     ],
     "resposta": "#/components/schemas/EmissaoDetalheOut"
+  },
+  "POST /v1/emissoes/{invoice_id}/substituicao": {
+    "corpo_obrigatorio": [
+      "codigo_cancelamento",
+      "descricao",
+      "valor"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "invoice_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
   },
   "POST /v1/fretes/cotacao": {
     "corpo_obrigatorio": [

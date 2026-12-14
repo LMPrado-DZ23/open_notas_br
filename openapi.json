@@ -4506,6 +4506,659 @@
         }
       }
     },
+    "/v1/emissoes/{invoice_id}/substituicao": {
+      "post": {
+        "tags": [
+          "nfse-municipal"
+        ],
+        "summary": "Substitui a NFS-e municipal por outra (SubstituirNfse), idempotente por Idempotency-Key",
+        "description": "A substituta é uma fatura nova; a substituída só vira `cancelled` quando o município confirma.",
+        "operationId": "substituir_nfse_v1_emissoes__invoice_id__substituicao_post",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubstituicaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmissaoOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "A Idempotency-Key já havia criado a substituta"
+          },
+          "404": {
+            "description": "Emissão inexistente ou de outro tenant"
+          },
+          "409": {
+            "description": "NFS-e não substituível, chave reutilizada com outro corpo ou sem procuração"
+          },
+          "422": {
+            "description": "Configuração, certificado ou RPS inválido"
+          },
+          "502": {
+            "description": "O município recusou ou não confirmou a substituição"
+          }
+        }
+      }
+    },
+    "/v1/nfse/municipal/prestadas": {
+      "get": {
+        "tags": [
+          "nfse-municipal"
+        ],
+        "summary": "NFS-e prestadas pelo tenant no município (ConsultarNfseServicoPrestado)",
+        "description": "Exatamente um filtro: `numero_nfse`, o par `emissao_de`/`emissao_ate` ou o par de competência.",
+        "operationId": "consultar_prestadas_v1_nfse_municipal_prestadas_get",
+        "parameters": [
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AmbienteFiscal",
+              "description": "Ambiente da configuração fiscal",
+              "default": "homologacao"
+            },
+            "description": "Ambiente da configuração fiscal"
+          },
+          {
+            "name": "municipio_ibge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{7}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Obrigatório com mais de um município configurado",
+              "title": "Municipio Ibge"
+            },
+            "description": "Obrigatório com mais de um município configurado"
+          },
+          {
+            "name": "numero_nfse",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Numero Nfse"
+            }
+          },
+          {
+            "name": "emissao_de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Emissao De"
+            }
+          },
+          {
+            "name": "emissao_ate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Emissao Ate"
+            }
+          },
+          {
+            "name": "competencia_de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Competencia De"
+            }
+          },
+          {
+            "name": "competencia_ate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Competencia Ate"
+            }
+          },
+          {
+            "name": "tomador_documento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tomador Documento"
+            }
+          },
+          {
+            "name": "intermediario_documento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Intermediario Documento"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 999999,
+              "minimum": 1,
+              "default": 1,
+              "title": "Pagina"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultaNfseOut"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O município não respondeu no leiaute"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfse/municipal/tomadas": {
+      "get": {
+        "tags": [
+          "nfse-municipal"
+        ],
+        "summary": "NFS-e em que o tenant é tomador ou intermediário (ConsultarNfseServicoTomado)",
+        "description": "O consulente é o próprio tenant; os documentos opcionais só restringem o resultado.",
+        "operationId": "consultar_tomadas_v1_nfse_municipal_tomadas_get",
+        "parameters": [
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AmbienteFiscal",
+              "description": "Ambiente da configuração fiscal",
+              "default": "homologacao"
+            },
+            "description": "Ambiente da configuração fiscal"
+          },
+          {
+            "name": "municipio_ibge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{7}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Obrigatório com mais de um município configurado",
+              "title": "Municipio Ibge"
+            },
+            "description": "Obrigatório com mais de um município configurado"
+          },
+          {
+            "name": "numero_nfse",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Numero Nfse"
+            }
+          },
+          {
+            "name": "emissao_de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Emissao De"
+            }
+          },
+          {
+            "name": "emissao_ate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Emissao Ate"
+            }
+          },
+          {
+            "name": "competencia_de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Competencia De"
+            }
+          },
+          {
+            "name": "competencia_ate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Competencia Ate"
+            }
+          },
+          {
+            "name": "prestador_documento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Prestador Documento"
+            }
+          },
+          {
+            "name": "tomador_documento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tomador Documento"
+            }
+          },
+          {
+            "name": "intermediario_documento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Intermediario Documento"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 999999,
+              "minimum": 1,
+              "default": 1,
+              "title": "Pagina"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultaNfseOut"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O município não respondeu no leiaute"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfse/municipal/faixa": {
+      "get": {
+        "tags": [
+          "nfse-municipal"
+        ],
+        "summary": "NFS-e do tenant entre dois números (ConsultarNfsePorFaixa)",
+        "operationId": "consultar_faixa_v1_nfse_municipal_faixa_get",
+        "parameters": [
+          {
+            "name": "numero_inicial",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Numero Inicial"
+            }
+          },
+          {
+            "name": "numero_final",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Numero Final"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AmbienteFiscal",
+              "description": "Ambiente da configuração fiscal",
+              "default": "homologacao"
+            },
+            "description": "Ambiente da configuração fiscal"
+          },
+          {
+            "name": "municipio_ibge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{7}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Obrigatório com mais de um município configurado",
+              "title": "Municipio Ibge"
+            },
+            "description": "Obrigatório com mais de um município configurado"
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 999999,
+              "minimum": 1,
+              "default": 1,
+              "title": "Pagina"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultaNfseOut"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O município não respondeu no leiaute"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/cnpj/{cnpj}": {
       "get": {
         "tags": [
@@ -16332,6 +16985,42 @@
         "type": "object",
         "title": "ConsultaIn"
       },
+      "ConsultaNfseOut": {
+        "properties": {
+          "pagina": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pagina"
+          },
+          "notas": {
+            "items": {
+              "$ref": "#/components/schemas/NotaMunicipalOut"
+            },
+            "type": "array",
+            "title": "Notas"
+          },
+          "mensagens": {
+            "items": {
+              "$ref": "#/components/schemas/MensagemMunicipioOut"
+            },
+            "type": "array",
+            "title": "Mensagens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notas",
+          "mensagens"
+        ],
+        "title": "ConsultaNfseOut",
+        "description": "Página de NFS-e (até 50) ou as mensagens do município quando ele não achou nada."
+      },
       "ConsultaOut": {
         "properties": {
           "cstat": {
@@ -25068,6 +25757,12 @@
             "maxItems": 50,
             "minItems": 1,
             "title": "Itens"
+          },
+          "sincrono": {
+            "type": "boolean",
+            "title": "Sincrono",
+            "description": "`RecepcionarLoteRpsSincrono`: as NFS-e voltam na própria chamada, sem protocolo para consultar. O padrão é o assíncrono (`RecepcionarLoteRps`).",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -25976,6 +26671,35 @@
         ],
         "title": "MemoriaRegimeOut"
       },
+      "MensagemMunicipioOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "mensagem": {
+            "type": "string",
+            "title": "Mensagem"
+          },
+          "correcao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correcao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "mensagem"
+        ],
+        "title": "MensagemMunicipioOut"
+      },
       "MetodoDifal": {
         "type": "string",
         "enum": [
@@ -26549,6 +27273,69 @@
         ],
         "title": "NfeStatusOut",
         "description": "Status do serviço de autorização. `cStat 107` NÃO é autorização (A5)."
+      },
+      "NotaMunicipalOut": {
+        "properties": {
+          "numero": {
+            "type": "string",
+            "title": "Numero"
+          },
+          "codigo_verificacao": {
+            "type": "string",
+            "title": "Codigo Verificacao"
+          },
+          "data_emissao": {
+            "type": "string",
+            "title": "Data Emissao"
+          },
+          "cancelada": {
+            "type": "boolean",
+            "title": "Cancelada"
+          },
+          "prestador": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prestador",
+            "description": "CNPJ ou CPF do prestador da nota"
+          },
+          "rps_numero": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rps Numero"
+          },
+          "rps_serie": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rps Serie"
+          }
+        },
+        "type": "object",
+        "required": [
+          "numero",
+          "codigo_verificacao",
+          "data_emissao",
+          "cancelada"
+        ],
+        "title": "NotaMunicipalOut",
+        "description": "Uma NFS-e municipal devolvida por consulta (leitura; nada é gravado)."
       },
       "OpcaoOut": {
         "properties": {
@@ -30683,6 +31470,104 @@
           "suspended"
         ],
         "title": "StatusTenant"
+      },
+      "SubstituicaoIn": {
+        "properties": {
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "descricao": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Descricao"
+          },
+          "competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Competencia",
+            "description": "AAAA-MM; vazio usa a data atual"
+          },
+          "tomador_documento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Documento"
+          },
+          "tomador_nome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Nome"
+          },
+          "tomador_email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Email"
+          },
+          "referencia_externa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencia Externa"
+          },
+          "codigo_cancelamento": {
+            "type": "string",
+            "pattern": "^[1-5]$",
+            "title": "Codigo Cancelamento",
+            "description": "`tsCodigoCancelamentoNfse` da substituída: 1 erro na emissão, 2 serviço não prestado, 3 erro de assinatura, 4 duplicidade, 5 erro de processamento"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valor",
+          "descricao",
+          "codigo_cancelamento"
+        ],
+        "title": "SubstituicaoIn",
+        "description": "`SubstituirNfse`: o serviço da NFS-e nova e o motivo do cancelamento da substituída."
       },
       "TenantCreate": {
         "properties": {

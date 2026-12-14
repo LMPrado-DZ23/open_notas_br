@@ -4709,6 +4709,45 @@
       "name": "nfse-municipal",
       "item": [
         {
+          "name": "Substitui a NFS-e municipal por outra (SubstituirNfse), idempotente por Idempotency-Key",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/emissoes/{invoice_id}/substituicao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "emissoes",
+                "{invoice_id}",
+                "substituicao"
+              ]
+            },
+            "description": "A substituta é uma fatura nova; a substituída só vira `cancelled` quando o município confirma.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"codigo_cancelamento\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Envia um lote de RPS ao município (RecepcionarLoteRps, assíncrono)",
           "request": {
             "method": "POST",
@@ -4737,7 +4776,7 @@
             "description": "Cada item vira uma fatura. Um único erro de leiaute (ou do município) rejeita o lote inteiro.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"ambiente\": \"homologacao\",\n  \"municipio_ibge\": \"\",\n  \"itens\": [\n    {}\n  ]\n}",
+              "raw": "{\n  \"ambiente\": \"homologacao\",\n  \"municipio_ibge\": \"\",\n  \"itens\": [\n    {}\n  ],\n  \"sincrono\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4805,6 +4844,96 @@
               ]
             },
             "description": "Uma consulta por chamada. `enviado` com situação 1 ou 2 é \"ainda na fila\": consulte de novo.\n\nLote `ambiguo` (a recepção não teve desfecho legível) é perguntado por RPS. Lote já concluído devolve o\nestado gravado, sem falar com o município."
+          }
+        },
+        {
+          "name": "NFS-e do tenant entre dois números (ConsultarNfsePorFaixa)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfse/municipal/faixa",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfse",
+                "municipal",
+                "faixa"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "NFS-e prestadas pelo tenant no município (ConsultarNfseServicoPrestado)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfse/municipal/prestadas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfse",
+                "municipal",
+                "prestadas"
+              ]
+            },
+            "description": "Exatamente um filtro: `numero_nfse`, o par `emissao_de`/`emissao_ate` ou o par de competência."
+          }
+        },
+        {
+          "name": "NFS-e em que o tenant é tomador ou intermediário (ConsultarNfseServicoTomado)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfse/municipal/tomadas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfse",
+                "municipal",
+                "tomadas"
+              ]
+            },
+            "description": "O consulente é o próprio tenant; os documentos opcionais só restringem o resultado."
           }
         }
       ]

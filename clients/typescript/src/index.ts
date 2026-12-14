@@ -543,6 +543,8 @@ export interface LoteRps {
   itens: ItemLoteRps[];
   ambiente?: "homologacao" | "producao";
   municipio_ibge?: string;
+  /** `RecepcionarLoteRpsSincrono`: as notas voltam na própria chamada. */
+  sincrono?: boolean;
 }
 
 /** Lote de RPS da NFS-e municipal ABRASF 2.04: `enviado` espera `consultarLoteRps` até sair da fila. */
@@ -564,6 +566,25 @@ export interface LoteRpsSituacao {
     erro: string | null;
   }[];
   ja_existia: boolean;
+}
+
+/** Serviço da NFS-e substituta e motivo (`tsCodigoCancelamentoNfse`, "1" a "5") da substituída. */
+export interface SubstituicaoNfse extends ItemLoteRps {
+  codigo_cancelamento: "1" | "2" | "3" | "4" | "5";
+}
+
+export interface ConsultaNfseMunicipal {
+  pagina: number | null;
+  notas: {
+    numero: string;
+    codigo_verificacao: string;
+    data_emissao: string;
+    cancelada: boolean;
+    prestador: string | null;
+    rps_numero: number | null;
+    rps_serie: string | null;
+  }[];
+  mensagens: { codigo: string; mensagem: string; correcao: string | null }[];
 }
 
 export interface Cancelamento {
@@ -943,6 +964,35 @@ export class ClienteNotas {
     return this.pedir<LoteRpsSituacao>(`/v1/nfse/lotes-rps/${encodeURIComponent(loteId)}/consultar`, {
       method: "POST",
     });
+  }
+
+  /**
+   * `POST /v1/emissoes/{invoice_id}/substituicao` — `SubstituirNfse` (NFS-e municipal ABRASF 2.04).
+   *
+   * A substituta é uma emissão nova, idempotente por `Idempotency-Key`; a antiga só é cancelada quando o
+   * município confirma. Resposta 502 com `ambigua` não se repete com outra chave: reconcilie a substituta.
+   */
+  substituirEmissao(
+    invoiceId: string,
+    substituicao: SubstituicaoNfse,
+    idempotencyKey: string,
+  ): Promise<unknown> {
+    return this.pedir(`/v1/emissoes/${encodeURIComponent(invoiceId)}/substituicao`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(substituicao),
+    });
+  }
+
+  /** `GET /v1/nfse/municipal/{prestadas|tomadas|faixa}` — consulta de leitura ao município. */
+  consultarNfseMunicipal(
+    tipo: "prestadas" | "tomadas" | "faixa",
+    filtros: Record<string, string | number>,
+  ): Promise<ConsultaNfseMunicipal> {
+    const parametros = new URLSearchParams(
+      Object.entries(filtros).map(([chave, valor]) => [chave, String(valor)]),
+    );
+    return this.pedir<ConsultaNfseMunicipal>(`/v1/nfse/municipal/${tipo}?${parametros.toString()}`);
   }
 
   /** `POST /v1/emissoes/{invoice_id}/cancelamento` (NFS-e nacional) */

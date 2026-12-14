@@ -108,6 +108,10 @@ e o município só devolve um protocolo. As notas saem depois, por consulta.
 | `obterLoteRps(id)` | `GET /v1/nfse/lotes-rps/{id}` | situação gravada, sem falar com o município |
 | `consultarLoteRps(id)` | `POST /v1/nfse/lotes-rps/{id}/consultar` | `ConsultarLoteRps`: uma consulta por chamada; repita enquanto `status` for `enviado` |
 
+Também para município de rota municipal: `substituirEmissao(id, corpo, chave)` (`POST /v1/emissoes/{id}/substituicao`,
+`SubstituirNfse`) e `consultarNfseMunicipal("prestadas" | "tomadas" | "faixa", filtros)` (`GET /v1/nfse/municipal/...`,
+só leitura, sempre como o próprio tenant). `enviarLoteRps` aceita `sincrono: true` (`RecepcionarLoteRpsSincrono`).
+
 Lote `ambiguo` (a recepção não teve resposta legível) nunca é reenviado: `consultarLoteRps` pergunta ao município
 por RPS.
 
