@@ -58,9 +58,12 @@ class _Serie:
     def observar(self, segundos: float) -> None:
         self.total += 1
         self.soma_segundos += segundos
+        # Só a primeira faixa que comporta a amostra: `renderizar` acumula. Contar em todas as faixas
+        # aqui e acumular lá somava duas vezes e o bucket passava do total (`le=5` > `count`).
         for indice, limite in enumerate(FAIXAS_SEGUNDOS):
             if segundos <= limite:
                 self.por_faixa[indice] += 1
+                break
 
 
 class Registro:

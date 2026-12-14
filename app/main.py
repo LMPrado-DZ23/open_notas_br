@@ -14,11 +14,13 @@ Pontos de projeto que importam em produção:
 from __future__ import annotations
 
 import logging
+import re
 import time
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -104,10 +106,12 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
                 extra={
                     "request_id": request_id,
                     "metodo": request.method,
-                    "rota": request.url.path,
+                    "rota": _rota(request),
                     "duracao_ms": round(duracao, 2),
                 },
             )
+            # Exceção não tratada vira 500 lá fora: sem esta linha o erro mais grave ficava fora da métrica.
+            _observar_metrica(request, HTTP_500, duracao / 1000)
             raise
         duracao = (time.perf_counter() - inicio) * 1000
         resposta.headers["X-Request-ID"] = request_id
@@ -116,7 +120,7 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
             extra={
                 "request_id": request_id,
                 "metodo": request.method,
-                "rota": request.url.path,
+                "rota": _rota(request),
                 "status": resposta.status_code,
                 "duracao_ms": round(duracao, 2),
             },
@@ -125,20 +129,38 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
         return resposta
 
 
-def _observar_metrica(request: Request, status: int, segundos: float) -> None:
-    """Contabiliza a requisição **sem** abrir cardinalidade.
+def _rota(request: Request) -> str:
+    """Template completo da rota (`/v1/emissoes/{invoice_id}`), nunca o caminho cru.
 
-    O rótulo é o template da rota (`/v1/emissoes/{invoice_id}`), nunca o caminho cru: um label
-    por UUID cresce sem limite e derruba o scraper. Sem template, o rótulo é `desconhecida`.
+    Serve ao log e à métrica. O caminho cru carrega identificador (chave de acesso, CNPJ, UUID): no log
+    seria dado de cliente, na métrica seria cardinalidade sem limite.
+
+    `route.path` vem **sem** o prefixo do `include_router` (FastAPI 0.16x / Starlette 1.x monta o router
+    em vez de copiar as rotas): `/v1/x` e `/v2/x` saíam como `/x`. O prefixo é recuperado do caminho da
+    requisição, tirando o trecho que a rota casou. Sem rota (404, `/painel`), o rótulo é `desconhecida`.
+    """
+    from app.core.metrics import ROTA_DESCONHECIDA
+
+    rota: Any = request.scope.get("route")
+    modelo = getattr(rota, "path_format", None)
+    if not modelo:
+        return ROTA_DESCONHECIDA
+    # O regex da rota é ancorado no começo e no fim do trecho **local**; sem o `^`, o que sobra da
+    # substituição é exatamente o prefixo. Serve também a conversor que muda o texto (`{n:int}` com `007`).
+    prefixo = re.sub(rota.path_regex.pattern.removeprefix("^"), "", request.scope["path"], count=1)
+    return prefixo + modelo
+
+
+def _observar_metrica(request: Request, status: int, segundos: float) -> None:
+    """Contabiliza a requisição **sem** abrir cardinalidade (rótulo de rota: ver `_rota`).
+
     O próprio `/metrics` fica fora da conta, senão cada scrape polui a série.
     """
-    from app.core.metrics import ROTA_DESCONHECIDA, registro
+    from app.core.metrics import registro
 
-    caminho = request.url.path
-    if caminho == "/metrics":
+    if request.url.path == "/metrics":
         return
-    rota = getattr(request.scope.get("route"), "path", None) or ROTA_DESCONHECIDA
-    registro.observar(metodo=request.method, rota=rota, status=status, segundos=segundos)
+    registro.observar(metodo=request.method, rota=_rota(request), status=status, segundos=segundos)
 
 
 @asynccontextmanager

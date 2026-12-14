@@ -11,6 +11,7 @@ import logging
 
 import pytest
 from app.core.logging import (
+    BIBLIOTECAS_QUE_VAZAM_DADO,
     CAMPOS_SENSIVEIS,
     FormatadorJSON,
     FormatadorTexto,
@@ -110,10 +111,7 @@ class TestConfiguracao:
         """`configurar_logging` mexe no logger raiz; sem restaurar, o resto da suíte herda DEBUG."""
         raiz = logging.getLogger()
         nivel, handlers = raiz.level, list(raiz.handlers)
-        niveis = {
-            nome: logging.getLogger(nome).level
-            for nome in ("uvicorn.access", "sqlalchemy.engine.Engine", "asyncpg")
-        }
+        niveis = {nome: logging.getLogger(nome).level for nome in BIBLIOTECAS_QUE_VAZAM_DADO}
         yield
         raiz.setLevel(nivel)
         for manipulador in list(raiz.handlers):
@@ -143,8 +141,11 @@ class TestConfiguracao:
 
         assert len(logging.getLogger().handlers) == 1
 
-    def test_bibliotecas_ruidosas_ficam_em_info(self) -> None:
-        configurar_logging("DEBUG")
+    @pytest.mark.parametrize("nivel", ["DEBUG", "INFO", "WARNING", "ERROR"])
+    def test_bibliotecas_que_vazam_dado_ficam_em_warning_no_minimo(self, nivel: str) -> None:
+        """INFO do SQLAlchemy grava SQL com parâmetros e DEBUG do signxml grava o XML: nenhum nível libera."""
+        configurar_logging(nivel)
 
-        assert logging.getLogger("sqlalchemy.engine.Engine").level == logging.INFO
-        assert logging.getLogger("asyncpg").level == logging.INFO
+        piso = max(logging.WARNING, logging.getLevelName(nivel))
+        for nome in BIBLIOTECAS_QUE_VAZAM_DADO:
+            assert logging.getLogger(nome).level == piso, nome

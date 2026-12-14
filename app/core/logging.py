@@ -34,6 +34,24 @@ CAMPOS_SENSIVEIS = frozenset(
     }
 )
 
+#: Bibliotecas cujo log, em INFO ou DEBUG, carrega **dado de cliente**, não só ruído:
+#: - `sqlalchemy.engine`: em INFO grava cada SQL com os parâmetros (CNPJ, CPF, XML inteiro do documento);
+#: - `signxml`: em DEBUG imprime o XML canonicalizado (emitente, destinatário, itens);
+#: - `uvicorn.access`: a linha de acesso traz o caminho cru (chave de acesso, CNPJ) — o log da requisição
+#:   (`app.main`) já registra o *template* da rota;
+#: - `httpx`/`httpcore`: URL de cada chamada de saída (consulta de CNPJ, webhook do cliente);
+#: - `asyncpg`: texto de consulta e valores em caso de erro.
+#: Ficam em WARNING no mínimo, qualquer que seja o `LOG_LEVEL`: nenhum nível de diagnóstico as libera.
+BIBLIOTECAS_QUE_VAZAM_DADO = (
+    "sqlalchemy.engine",
+    "sqlalchemy.engine.Engine",
+    "signxml",
+    "uvicorn.access",
+    "httpx",
+    "httpcore",
+    "asyncpg",
+)
+
 _RESERVADOS = frozenset(vars(logging.LogRecord("", 0, "", 0, "", (), None)).keys()) | {
     "asctime",
     "message",
@@ -94,6 +112,5 @@ def configurar_logging(nivel: str = "INFO", *, json_output: bool = True) -> None
     destino.setFormatter(FormatadorJSON() if json_output else FormatadorTexto())
     raiz.addHandler(destino)
 
-    # Bibliotecas que falam demais em DEBUG.
-    for ruidoso in ("uvicorn.access", "sqlalchemy.engine.Engine", "asyncpg"):
-        logging.getLogger(ruidoso).setLevel(max(logging.INFO, raiz.level))
+    for ruidoso in BIBLIOTECAS_QUE_VAZAM_DADO:
+        logging.getLogger(ruidoso).setLevel(max(logging.WARNING, raiz.level))
