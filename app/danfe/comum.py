@@ -101,9 +101,13 @@ TIPO_EMISSAO_MDFE_OFFLINE = "2"
 TEXTO_MDFE_CONTINGENCIA = "EMISSÃO EM CONTINGÊNCIA"
 
 
-#: CT-e e CT-e OS off-line (`tpEmis` 2, NT CT-e 2026.004 v1.02 §6). Sem protocolo, o DACTE leva o aviso genérico de
-#: documento sem protocolo: nem a NT nem o Anexo II fixam expressão própria para o off-line (pendência na matriz).
+#: CT-e e CT-e OS off-line (`tpEmis` 2), ainda sem protocolo: o DACTE acompanha a prestação antes da autorização,
+#: como na FS-DA, e não leva "SEM VALOR FISCAL". A expressão é a da FS-DA no MOC CT-e 4.00 §11.3.2 ("DACTE em
+#: Contingência - impresso em decorrência de problemas técnicos"); a NT CT-e 2026.004 v1.02 §6, nas regras
+#: G008/G009 e H004/H005, troca "5 (FS-DA)" por "2 (Contingência OffLine)" no mesmo lugar: o off-line é o sucessor
+#: normativo da FS-DA. Falta só a confirmação por um Anexo II (DACTE) atualizado.
 TIPO_EMISSAO_CTE_OFFLINE = "2"
+TEXTO_CTE_CONTINGENCIA = "DACTE em Contingência - impresso em decorrência de problemas técnicos"
 
 
 def titulo_contingencia_cte(tipo_emissao: str) -> str:
@@ -170,6 +174,11 @@ def epec_registrado(documento: str, tipo_emissao: str, protocolo: str) -> bool:
     )
 
 
+def cte_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
+    """CT-e ou CT-e OS emitido off-line e ainda sem protocolo de autorização."""
+    return documento == "cte" and tipo_emissao == TIPO_EMISSAO_CTE_OFFLINE and not protocolo
+
+
 def mdfe_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
     """MDF-e emitido off-line e ainda sem protocolo de autorização."""
     return documento == "mdfe" and tipo_emissao == TIPO_EMISSAO_MDFE_OFFLINE and not protocolo
@@ -215,6 +224,8 @@ def avisos_sem_valor_fiscal(
         avisos.append(TEXTO_EPEC)
     elif mdfe_em_contingencia(documento, tipo_emissao, protocolo):
         avisos.append(TEXTO_MDFE_CONTINGENCIA)
+    elif cte_em_contingencia(documento, tipo_emissao, protocolo):
+        avisos.append(TEXTO_CTE_CONTINGENCIA)
     elif not protocolo:
         prefixo = "" if avisos else f"SEM VALOR FISCAL {TRAVESSAO} "
         avisos.append(prefixo + TEXTO_SEM_PROTOCOLO)

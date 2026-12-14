@@ -11,7 +11,12 @@ from app.certificates.cofre import CertificadoA1
 from app.core.fiscal import FUSO_BRASILIA
 from app.cte import ErroCTe, PapelTomador
 from app.cte.gerador import DadosCTe, Parte, gerar, gerar_assinado
-from app.danfe.comum import linhas_contingencia, titulo_contingencia_cte
+from app.danfe.comum import (
+    TEXTO_CTE_CONTINGENCIA,
+    avisos_sem_valor_fiscal,
+    linhas_contingencia,
+    titulo_contingencia_cte,
+)
 from app.danfe.cte import extrair_dacte, gerar_dacte
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -327,6 +332,14 @@ class TestDacteDaContingencia:
         # Anexo II §2.3: só o que o XML traz; o dhCont vazio não vira linha nem texto inventado.
         assert titulo_contingencia_cte("2") in texto and "justificativa sem data valida" in texto
         assert "ENTRADA EM CONTINGÊNCIA" not in texto and "não informada" not in texto
+
+    def test_offline_sem_protocolo_em_producao_nao_leva_sem_valor_fiscal(self) -> None:
+        """O off-line acompanha a prestação antes da autorização (MOC §11.3.2; NT 2026.004 §6, G008/G009)."""
+        assert avisos_sem_valor_fiscal("cte", "1", "", tipo_emissao="2") == [TEXTO_CTE_CONTINGENCIA]
+        assert avisos_sem_valor_fiscal("cte", "1", "123", tipo_emissao="2", status="100") == []
+        assert avisos_sem_valor_fiscal("cte", "1", "", tipo_emissao="1")[0].startswith(
+            "SEM VALOR FISCAL"
+        )
 
     def test_titulo_sem_tpemis(self) -> None:
         assert titulo_contingencia_cte("") == "DADOS DE CONTINGÊNCIA DO XML (tpEmis ausente)"

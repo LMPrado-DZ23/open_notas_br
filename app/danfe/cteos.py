@@ -289,7 +289,13 @@ def _cabecalho(f: Folhas, dados: DadosDacteOS) -> float:
     pdf.drawRightString(f.largura - margem, y - 8 * mm, f"FOLHA {f.folha:02d}/{f.total:02d}")
     desenhar_avisos(
         pdf,
-        avisos_sem_valor_fiscal("cte", dados.ambiente, dados.protocolo, status=dados.status),
+        avisos_sem_valor_fiscal(
+            "cte",
+            dados.ambiente,
+            dados.protocolo,
+            tipo_emissao=dados.tipo_emissao,
+            status=dados.status,
+        ),
         x_inicio=ZONA_AVISO_PAISAGEM[0],
         x_fim=ZONA_AVISO_PAISAGEM[1],
         y=y,
