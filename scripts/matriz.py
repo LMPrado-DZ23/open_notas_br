@@ -1621,11 +1621,136 @@ _NOTA_SIMPLES_CBS_IBS = (
     "manifesto, EMENDA-02). Classificação por operação e vigência segue no E11"
 )
 
+_EVIDENCIA_SIMPLES_MEI = "tests/test_motor_tributario_simples_mei.py"
+_EVIDENCIA_IBS_CBS = "tests/test_motor_tributario_ibs_cbs.py"
+_EVIDENCIA_FECOP = "tests/test_motor_tributario_fecop.py"
+#: Simples e MEI fora do DAS (`app/tributario/regimes.py`, Resolução CGSN 140/2018 versionada).
+_FORA_DO_DAS = {
+    ("Simples Nacional", "ICMS-ST"): (
+        "substituto optante: [base x (1 + MVA) x alíquota interna] - dedução pela alíquota interna ou "
+        "interestadual (Res. CGSN 140/2018, art. 5º, XII, a, e art. 28, §§1º a 3º); grupo ICMSSN201/202 validado no "
+        "XSD pelo /v2 com CRT 1"
+    ),
+    ("Simples Nacional", "FCP"): (
+        "FCP-ST sobre a base da ST (NT 2016.002, N23d) e FCP do destino no DIFAL da entrada; o FCP próprio segue o "
+        "ICMS no DAS e o pedido é recusado com FCP_PROPRIO_DO_SIMPLES_NO_DAS"
+    ),
+    ("Simples Nacional", "DIFAL"): (
+        "entrada de outra UF: diferença entre a alíquota interna e a interestadual (Res. CGSN 140/2018, art. 5º, "
+        "XII, h), base única ou dupla (LC 87/1996, art. 13, IX, b, e §6º); a venda a não contribuinte sai pendente "
+        "(o art. 5º, XII, não a lista)"
+    ),
+    ("MEI", "DIFAL"): (
+        "entrada de outra UF pelo art. 5º, XII, h, que o MEI observa (Res. CGSN 140/2018, art. 103, §2º); venda a "
+        "não contribuinte pendente"
+    ),
+    ("MEI", "FCP"): (
+        "FCP do destino no DIFAL da entrada; o FCP próprio está no valor fixo (LC 123/2006, art. 18-A, §3º, V, b) e "
+        "o FCP-ST não existe sem substituição (Res. CGSN 140/2018, art. 103, V): pedido recusado com "
+        "REGIME_MEI_FCP_SO_NO_DIFAL"
+    ),
+}
+#: Não aplicáveis com o dispositivo lido no texto versionado.
+_NAO_APLICAVEL_REFORMA_MEI = {
+    "ICMS-ST": (
+        _EVIDENCIA_SIMPLES_MEI,
+        "Resolução CGSN 140/2018, art. 103, V: não se aplicam ao MEI as atribuições da qualidade de substituto "
+        "tributário (LC 123/2006, art. 18-A, §14)",
+        "POST /v1/tributario/regime/calcular com regime=mei e ICMS_ST volta 422 REGIME_MEI_SEM_SUBSTITUICAO_TRIBUTARIA",
+    ),
+    "CBS": (
+        _EVIDENCIA_IBS_CBS,
+        "LC 214/2025, art. 348, III, c (2026: alíquotas não se aplicam ao optante) e LC 123/2006, art. 18-A, §3º, "
+        "V, d, na redação do art. 517 da LC 214/2025 (2027 em diante: valor fixo mensal do Anexo VII)",
+        "a rota devolve a linha CBS com situacao=nao_aplicavel e o dispositivo",
+    ),
+    "IBS": (
+        _EVIDENCIA_IBS_CBS,
+        "LC 214/2025, art. 348, III, c (2026: alíquotas não se aplicam ao optante) e LC 123/2006, art. 18-A, §3º, "
+        "V, d, na redação do art. 517 da LC 214/2025 (2027 em diante: valor fixo mensal do Anexo VII)",
+        "a rota devolve a linha IBS com situacao=nao_aplicavel e o dispositivo",
+    ),
+}
+_IBS_CBS_REGULAR = (
+    "base do art. 12 da LC 214/2025 menos ICMS, FCP, DIFAL, FCP do destino, PIS, COFINS e ISS do pedido (NT "
+    "2025.002, UB16-10); o não pedido sem declaração em ibs_cbs.nao_incidentes nem regra do regime ou da "
+    "operação deixa IBS e CBS pendentes; 2026: IBS 0,1% estadual (art. 343) e CBS 0,9% (art. 346); 2027-2028: IBS 0,05% + 0,05% "
+    "(art. 344) e CBS só com a alíquota informada (art. 347), senão pendente; 2029 em diante pendente (art. 18, "
+    "§8º); CST 000 e cClassTrib 000001 pela tabela da IT 2025.002 v1.71; grupo IBSCBS validado no XSD pelo /v2"
+)
+_PENDENTES_REFORMA = {
+    ("Simples Nacional", "CBS"): (
+        "2026 não aplicável (LC 214/2025, art. 348, III, c) e 2027 pelo regime regular quando o optante escolhe o "
+        "art. 41, §3º, testados; falta a parcela no DAS: partilha dos Anexos XVIII a XXII da LC 214/2025 (redação "
+        "dos Anexos I a V da LC 123 a partir de 2027) não extraída, e o leiaute para CRT 1 espera NT futura"
+    ),
+    ("Simples Nacional", "IBS"): (
+        "2026 não aplicável (LC 214/2025, art. 348, III, c) e 2027 pelo regime regular quando o optante escolhe o "
+        "art. 41, §3º, testados; falta a parcela no DAS: partilha dos Anexos XVIII a XXII da LC 214/2025 (redação "
+        "dos Anexos I a V da LC 123 a partir de 2027) não extraída, e o leiaute para CRT 1 espera NT futura"
+    ),
+}
+_IS_PENDENTE = (
+    "a rota devolve IS pendente com fonte_faltante: as alíquotas são de lei ordinária (LC 214/2025, arts. 419, 421 e "
+    "422), não publicada nas fontes versionadas; o grupo IS é implementação futura na NT 2025.002"
+)
+
 
 def _celula_tributaria(regime: str, tributo: str) -> Celula:
     escopo = Escopo(regime=regime, tributo=tributo)
     capacidade = CAPACIDADES_UNIVERSAIS[10]
     documento = "Motor tributário universal"
+    implementada = None
+    if (regime, tributo) in _FORA_DO_DAS:
+        implementada = (_EVIDENCIA_SIMPLES_MEI, _FORA_DO_DAS[(regime, tributo)])
+    elif tributo == "FECOP":
+        implementada = (
+            _EVIDENCIA_FECOP,
+            "FECOP é o fundo estadual do ADCT, art. 82 (EC 31/2000; LC CE 37/2003 na redação da LC CE 76/2009) e sai "
+            "pelos campos do FCP do leiaute (NT 2016.002), como o FCP do regime",
+        )
+    elif regime in _PIS_COFINS_POR_REGIME and tributo in ("CBS", "IBS"):
+        implementada = (_EVIDENCIA_IBS_CBS, _IBS_CBS_REGULAR)
+    if implementada is not None:
+        return _c(
+            documento,
+            capacidade,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            evidencia=implementada[0],
+            nota=(
+                f"{_ROTA_REGIMES}: {implementada[1]}. Memória com fundamento, passos, versão da regra e fontes com "
+                "sha256; parâmetro que falta = pendente com fonte_faltante"
+            ),
+            escopo=escopo,
+        )
+    if regime == "MEI" and tributo in _NAO_APLICAVEL_REFORMA_MEI:
+        evidencia, fonte, nota = _NAO_APLICAVEL_REFORMA_MEI[tributo]
+        return _c(
+            documento,
+            capacidade,
+            Implementacao.NOT_APPLICABLE,
+            evidencia=evidencia,
+            fonte=fonte,
+            nota=nota,
+            escopo=escopo,
+        )
+    if (regime, tributo) in _PENDENTES_REFORMA or tributo == "IS":
+        nota = _PENDENTES_REFORMA.get((regime, tributo), _IS_PENDENTE)
+        dependencia = Dependencia.NONE
+        if regime == "Simples Nacional" and tributo in ("CBS", "IBS"):
+            # Emenda 02: o estado e a evidência são do motor tributário; aqui entram só a nota e a dependência.
+            nota = f"{nota}. {_NOTA_SIMPLES_CBS_IBS}"
+            dependencia = Dependencia.FONTE_OFICIAL_INDISPONIVEL
+        return _c(
+            documento,
+            capacidade,
+            Implementacao.IMPLEMENTATION_PENDING,
+            dependencia=dependencia,
+            evidencia=_EVIDENCIA_IBS_CBS,
+            nota=nota,
+            escopo=escopo,
+        )
     if regime in _PIS_COFINS_POR_REGIME and tributo in _REGIMES_LP_LR:
         detalhe = _REGIMES_LP_LR[tributo] or _PIS_COFINS_POR_REGIME[regime]
         return _c(
@@ -1652,15 +1777,6 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
                 f"123/2006 ({_SIMPLES_DAS[tributo]}, art. 18); fora do DAS (art. 13, §1º: ST, DIFAL) e "
                 "segregação de ST/monofásico/fator R recusados com SIMPLES_NAO_SUPORTADO"
             ),
-            escopo=escopo,
-        )
-    if regime == "Simples Nacional" and tributo in ("CBS", "IBS"):
-        return _c(
-            documento,
-            capacidade,
-            Implementacao.NOT_STARTED,
-            dependencia=Dependencia.FONTE_OFICIAL_INDISPONIVEL,
-            nota=_NOTA_SIMPLES_CBS_IBS,
             escopo=escopo,
         )
     if regime == "MEI" and tributo in _MEI_NAO_APLICAVEL:

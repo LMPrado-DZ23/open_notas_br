@@ -337,14 +337,16 @@ def test_simples_x_cbs_e_ibs_reavaliadas_com_dependencia_e_nota() -> None:
     ]
     assert {c.escopo.tributo for c in celulas} == {"CBS", "IBS"}
     for celula in celulas:
-        # O estado não é rebaixado nem promovido aqui; muda só a dependência (e a nota).
+        # O estado e a evidência são os do motor tributário (pendente, com teste); aqui mudam só a dependência e a nota.
+        assert celula.implementacao is matriz.Implementacao.IMPLEMENTATION_PENDING
+        assert celula.evidencia == "tests/test_motor_tributario_ibs_cbs.py"
         assert celula.dependencia is matriz.Dependencia.FONTE_OFICIAL_INDISPONIVEL
         assert celula.validacao is matriz.Validacao.NONE
         assert "reavaliada em 2026-12-13" in celula.nota
         assert "PGDAS de 2027" in celula.nota
         assert "não calcula IBS nem CBS" in celula.nota
         assert "FONTE_OFICIAL_INDISPONIVEL" in celula.nota
-        assert not celula.evidencia
+        assert "2026 não aplicável" in celula.nota  # a nota do motor tributário continua na frente
     assert matriz.validar() == []
 
 
