@@ -1,17 +1,20 @@
 """Domínio "Integra Contador" da matriz (Emenda 02 §2): as células conferem com as fontes oficiais baixadas.
 
 Nada aqui chama API: o teste lê os bytes versionados em `sources/oficiais/integra-contador-2026-12-13/`, confere o
-hash do manifesto e cruza cada `idServico` da matriz com o catálogo e com as páginas de especificação.
+hash do manifesto e cruza cada `idServico` da matriz com o catálogo e com as páginas de especificação. A leitura do
+HTML usa a estrutura da página (linhas de tabela e nós de texto), não troca de tags por espaço.
 """
 
 from __future__ import annotations
 
 import hashlib
-import io
+import json
 import re
 import tarfile
-from dataclasses import replace
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from functools import cache
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -23,10 +26,90 @@ DIR = RAIZ / "sources" / "oficiais" / "integra-contador-2026-12-13"
 CATALOGO = DIR / "doc-catalogo-de-servicos.html"
 PAGINAS = DIR / "doc-integra-contador-paginas-20261213.tar.xz"
 INDICE = DIR / "doc-integra-contador-indice-paginas.tsv"
+LOJA = DIR / "loja-serpro-produto-integracontador.json"
+ADR = RAIZ / "docs" / "adr" / "0016-conector-integra-contador.md"
+_PADRAO_ID_SERVICO = re.compile(r"\b[A-Z][A-Z0-9]{3,}\d{2,3}\b")
+
+
+@dataclass
+class _Estrutura:
+    """O que interessa de uma página HTML: nós de texto, tabelas (com o título `h3` anterior) e linhas."""
+
+    textos: list[str] = field(default_factory=list)
+    tabelas: list[tuple[str, list[list[str]]]] = field(default_factory=list)
+
+
+class _Extrator(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.estrutura = _Estrutura()
+        self._titulo = ""
+        self._em_h3 = False
+        self._tabela: list[list[str]] | None = None
+        self._linha: list[str] | None = None
+        self._celula: list[str] | None = None
+        self._ignorar = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in ("script", "style"):
+            self._ignorar += 1
+        elif tag == "h3":
+            self._em_h3, self._titulo = True, ""
+        elif tag == "table":
+            self._tabela = []
+        elif tag == "tr" and self._tabela is not None:
+            self._linha = []
+        elif tag in ("td", "th") and self._linha is not None:
+            self._celula = []
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ("script", "style"):
+            self._ignorar -= 1
+        elif tag == "h3":
+            self._em_h3 = False
+        elif tag in ("td", "th") and self._linha is not None and self._celula is not None:
+            self._linha.append(" ".join(self._celula))
+            self._celula = None
+        elif tag == "tr" and self._tabela is not None and self._linha is not None:
+            self._tabela.append(self._linha)
+            self._linha = None
+        elif tag == "table" and self._tabela is not None:
+            self.estrutura.tabelas.append((self._titulo.strip(), self._tabela))
+            self._tabela = None
+
+    def handle_data(self, data: str) -> None:
+        texto = " ".join(data.split())
+        if self._ignorar or not texto:
+            return
+        self.estrutura.textos.append(texto)
+        if self._em_h3:
+            self._titulo += texto
+        if self._celula is not None:
+            self._celula.append(texto)
+
+
+def _estrutura(html: str) -> _Estrutura:
+    extrator = _Extrator()
+    extrator.feed(html)
+    return extrator.estrutura
 
 
 def _celulas() -> list[matriz.Celula]:
     return [c for c in matriz.CELULAS if c.documento == matriz.DOMINIO_INTEGRA_CONTADOR]
+
+
+def _ids(celula: matriz.Celula) -> set[str]:
+    """Os `idServico` de uma célula; célula de serviço sem id falha dizendo qual é."""
+    assert celula.escopo.operacao.strip(), (
+        f"célula sem operacao: {celula.capacidade} x {celula.escopo}"
+    )
+    ids = {i.strip() for i in celula.escopo.operacao.split(",")}
+    assert "" not in ids, f"operacao com id vazio: {celula.capacidade} x {celula.escopo}"
+    return ids
+
+
+def _celulas_de_servico() -> list[matriz.Celula]:
+    return [c for c in _celulas() if c.capacidade != "conector comum"]
 
 
 @cache
@@ -40,14 +123,26 @@ def _paginas() -> dict[str, bytes]:
     return membros
 
 
-def _texto(pagina: bytes) -> str:
-    return re.sub(r"<[^>]+>", " ", pagina.decode("utf-8"))
+@cache
+def _linhas_do_catalogo() -> list[list[str]]:
+    tabelas = _estrutura(CATALOGO.read_bytes().decode("utf-8")).tabelas
+    linhas = [
+        linha
+        for _, tabela in tabelas
+        for linha in tabela
+        if linha and re.fullmatch(r"\d{3}", linha[0])
+    ]
+    # A extração tem de achar toda a lista: sequencial contínuo de 001 até a última linha.
+    assert [int(linha[0]) for linha in linhas] == list(range(1, len(linhas) + 1))
+    assert len(linhas) >= 119
+    return linhas
 
 
 @cache
 def _ids_do_catalogo() -> frozenset[str]:
-    texto = _texto(CATALOGO.read_bytes())
-    return frozenset(re.findall(r"\b[A-Z][A-Z0-9]{3,}\d{2,3}\b", texto))
+    ids = [linha[3] for linha in _linhas_do_catalogo()]
+    assert all(_PADRAO_ID_SERVICO.fullmatch(i) for i in ids), ids
+    return frozenset(ids)
 
 
 @cache
@@ -55,8 +150,29 @@ def _ids_com_pagina_de_servico() -> frozenset[str]:
     achados: set[str] = set()
     for nome, pagina in _paginas().items():
         if "__servicos__" in nome and "__exemplos__" not in nome:
-            achados.update(re.findall(r"idServico:\s*([A-Z0-9]+)", _texto(pagina)))
+            for texto in _estrutura(pagina.decode("utf-8")).textos:
+                achados.update(re.findall(r"idServico:\s*([A-Z0-9]+)", texto))
     return frozenset(achados)
+
+
+@cache
+def _manifesto() -> dict[str, dict[str, object]]:
+    dados = yaml.safe_load((RAIZ / "sources/manifest.yaml").read_text(encoding="utf-8"))
+    return {f["id"]: f for f in dados["fontes"]}
+
+
+@cache
+def _nao_encontrado() -> list[dict[str, object]]:
+    dados = yaml.safe_load((RAIZ / "sources/manifest.yaml").read_text(encoding="utf-8"))
+    return list(dados["nao_encontrado"])
+
+
+def test_extracao_do_catalogo_acha_todos_os_servicos_da_pagina() -> None:
+    """A extração por linha de tabela coincide com cada `<code>idServico</code>` do HTML bruto."""
+    bruto = CATALOGO.read_bytes().decode("utf-8")
+    por_regex = re.findall(r"<code>([A-Z][A-Z0-9]{3,}\d{2,3})</code>", bruto)
+    assert len(por_regex) == len(set(por_regex)) == len(_linhas_do_catalogo())
+    assert set(por_regex) == _ids_do_catalogo()
 
 
 def test_dominio_declara_um_conector_e_os_servicos_da_secao_2() -> None:
@@ -70,6 +186,7 @@ def test_dominio_declara_um_conector_e_os_servicos_da_secao_2() -> None:
         "CCMEI",
         "DASNSIMEI",
         "PROCURACOES",
+        "AUTENTICAPROCURADOR",
         "SITFIS",
         "SICALC",
         "PAGTOWEB",
@@ -86,17 +203,28 @@ def test_dominio_declara_um_conector_e_os_servicos_da_secao_2() -> None:
     assert matriz.validar() == []
 
 
-def test_pgdasd_tem_leitura_guia_e_transmissao_com_contrato_serpro() -> None:
-    por_capacidade = {c.capacidade: c for c in _celulas() if c.escopo.identidade == "PGDASD"}
-    assert set(por_capacidade) == {"leitura", "geração de guia", "transmissão"}
-    for celula in por_capacidade.values():
+def test_nenhuma_celula_do_dominio_se_repete() -> None:
+    chaves = Counter((c.capacidade, c.escopo) for c in _celulas())
+    repetidas = {chave: n for chave, n in chaves.items() if n > 1}
+    assert not repetidas, repetidas
+    # O mesmo idServico também não pode aparecer em duas células da mesma capacidade.
+    por_id = Counter((c.capacidade, i) for c in _celulas_de_servico() for i in _ids(c))
+    assert not {chave: n for chave, n in por_id.items() if n > 1}
+
+
+def test_pgdasd_tem_exatamente_leitura_guia_transmissao_e_apoio_nenhum() -> None:
+    celulas = [c for c in _celulas() if c.escopo.identidade == "PGDASD"]
+    assert sorted(c.capacidade for c in celulas) == ["geração de guia", "leitura", "transmissão"]
+    for celula in celulas:
         assert celula.dependencia is matriz.Dependencia.CONTRATO_SERPRO
         assert celula.implementacao is matriz.Implementacao.NOT_STARTED
         assert celula.validacao is matriz.Validacao.NONE
         assert "nenhuma chamada foi feita" in celula.nota
-    assert "TRANSDECLARACAO11" in por_capacidade["transmissão"].escopo.operacao
-    assert "autorização escrita do dono" in por_capacidade["transmissão"].nota
-    assert "autorização escrita" not in por_capacidade["leitura"].nota
+    transmissao = next(c for c in celulas if c.capacidade == "transmissão")
+    leitura = next(c for c in celulas if c.capacidade == "leitura")
+    assert _ids(transmissao) == {"TRANSDECLARACAO11"}
+    assert "autorização escrita do dono" in transmissao.nota
+    assert "autorização escrita" not in leitura.nota
 
 
 def test_servicos_sem_pagina_de_especificacao_ficam_fonte_oficial_indisponivel() -> None:
@@ -117,26 +245,47 @@ def test_ids_da_matriz_existem_no_catalogo_oficial_baixado() -> None:
     catalogo = _ids_do_catalogo()
     # Caixa Postal 64, 65 e 66 têm página de especificação mas ainda não constam do catálogo.
     fora_do_catalogo = {"QTQMSG64", "ANEXOSMSG65", "URLANEXOMSG66"}
-    ids = {
-        i.strip()
-        for c in _celulas()
-        if c.escopo.operacao and c.capacidade != "conector comum"
-        for i in c.escopo.operacao.split(",")
-    }
+    ids = {i for c in _celulas_de_servico() for i in _ids(c)}
     assert ids - catalogo == fora_do_catalogo
     assert fora_do_catalogo <= _ids_com_pagina_de_servico()
 
 
 def test_servico_publicado_tem_pagina_e_o_indisponivel_nao_tem() -> None:
     com_pagina = _ids_com_pagina_de_servico()
-    for celula in _celulas():
-        if celula.capacidade == "conector comum":
-            continue
-        ids = {i.strip() for i in celula.escopo.operacao.split(",")}
+    for celula in _celulas_de_servico():
+        ids = _ids(celula)
         if celula.dependencia is matriz.Dependencia.FONTE_OFICIAL_INDISPONIVEL:
-            assert ids.isdisjoint(com_pagina), celula.escopo
+            assert ids.isdisjoint(com_pagina), (celula.capacidade, celula.escopo)
         else:
-            assert ids <= com_pagina, celula.escopo
+            assert ids <= com_pagina, (celula.capacidade, celula.escopo, ids - com_pagina)
+
+
+def test_todo_servico_que_o_adr_usa_tem_celula() -> None:
+    """O ADR cita `idServico` de apoio e de preflight (Autentica Procurador, Procurações, indicador): cada um precisa de célula."""
+    texto = ADR.read_text(encoding="utf-8")
+    citados = set(_PADRAO_ID_SERVICO.findall(texto)) & (
+        _ids_do_catalogo() | _ids_com_pagina_de_servico()
+    )
+    assert {"ENVIOXMLASSINADO81", "OBTERPROCURACAO41", "INNOVAMSG63"} <= citados
+    com_celula = {i for c in _celulas_de_servico() for i in _ids(c)}
+    assert citados - com_celula == set()
+    autentica = next(c for c in _celulas() if c.escopo.identidade == "AUTENTICAPROCURADOR")
+    assert autentica.capacidade == "apoio"
+    assert autentica.dependencia is matriz.Dependencia.CONTRATO_SERPRO
+
+
+def test_apoio_e_monitorar_do_catalogo_tem_celula_quando_o_sistema_esta_no_dominio() -> None:
+    """Todo serviço Apoiar ou Monitorar dos sistemas do domínio (exceto o descontinuado) tem célula de apoio."""
+    sistemas = {c.escopo.identidade for c in _celulas_de_servico()}
+    esperado = {
+        linha[3]
+        for linha in _linhas_do_catalogo()
+        if linha[2] in sistemas
+        and linha[5] in ("Apoiar", "Monitorar")
+        and "Descontinuado" not in linha[4]
+    }
+    com_apoio = {i for c in _celulas_de_servico() if c.capacidade == "apoio" for i in _ids(c)}
+    assert esperado == com_apoio
 
 
 def test_validar_detecta_celula_do_dominio_ausente(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -169,7 +318,18 @@ def test_validar_recusa_estado_do_dominio_sem_contrato(
     assert any(trecho in erro for erro in matriz.validar())
 
 
-def test_simples_x_cbs_e_ibs_reavaliadas_so_no_texto() -> None:
+def test_celula_de_servico_sem_operacao_falha_dizendo_qual_e() -> None:
+    vazia = replace(_celulas_de_servico()[0], escopo=matriz.Escopo(identidade="PGDASD"))
+    with pytest.raises(AssertionError, match=r"célula sem operacao: leitura"):
+        _ids(vazia)
+    com_vazio = replace(
+        _celulas_de_servico()[0], escopo=matriz.Escopo(identidade="PGDASD", operacao="A1, ,B2")
+    )
+    with pytest.raises(AssertionError, match="operacao com id vazio"):
+        _ids(com_vazio)
+
+
+def test_simples_x_cbs_e_ibs_reavaliadas_com_dependencia_e_nota() -> None:
     celulas = [
         c
         for c in matriz.CELULAS
@@ -177,20 +337,15 @@ def test_simples_x_cbs_e_ibs_reavaliadas_so_no_texto() -> None:
     ]
     assert {c.escopo.tributo for c in celulas} == {"CBS", "IBS"}
     for celula in celulas:
-        assert (celula.implementacao, celula.validacao, celula.dependencia) == (
-            matriz.Implementacao.NOT_STARTED,
-            matriz.Validacao.NONE,
-            matriz.Dependencia.NONE,
-        )
+        # O estado não é rebaixado nem promovido aqui; muda só a dependência (e a nota).
+        assert celula.dependencia is matriz.Dependencia.FONTE_OFICIAL_INDISPONIVEL
+        assert celula.validacao is matriz.Validacao.NONE
         assert "reavaliada em 2026-12-13" in celula.nota
         assert "PGDAS de 2027" in celula.nota
         assert "não calcula IBS nem CBS" in celula.nota
+        assert "FONTE_OFICIAL_INDISPONIVEL" in celula.nota
         assert not celula.evidencia
-
-
-def _manifesto() -> dict[str, dict[str, object]]:
-    dados = yaml.safe_load((RAIZ / "sources/manifest.yaml").read_text(encoding="utf-8"))
-    return {f["id"]: f for f in dados["fontes"]}
+    assert matriz.validar() == []
 
 
 def test_manifesto_registra_cada_fonte_com_os_bytes_baixados() -> None:
@@ -234,9 +389,8 @@ def test_indice_de_paginas_confere_com_o_arquivo_e_so_tem_html_de_documentacao()
 
 
 def test_openapi_oficial_e_so_o_envelope_com_cinco_caminhos() -> None:
-    especificacao = yaml.safe_load(
-        (DIR / "api-integra-contador-sp.yaml").read_text(encoding="utf-8")
-    )
+    texto = (DIR / "api-integra-contador-sp.yaml").read_text(encoding="utf-8")
+    especificacao = yaml.safe_load(texto)
     assert especificacao["openapi"].startswith("3.0")
     assert sorted(especificacao["paths"]) == [
         "/Apoiar",
@@ -248,52 +402,150 @@ def test_openapi_oficial_e_so_o_envelope_com_cinco_caminhos() -> None:
     assert especificacao["servers"][0]["url"] == (
         "https://gateway.apiserpro.serpro.gov.br/integra-contador/v1"
     )
-    assert "integra-contador-trial" not in (DIR / "api-integra-contador-sp.yaml").read_text(
-        encoding="utf-8"
-    )
+    assert "integra-contador-trial" not in texto
+
+
+@cache
+def _strings_da_loja() -> tuple[str, ...]:
+    achados: list[str] = []
+
+    def percorrer(valor: object) -> None:
+        if isinstance(valor, dict):
+            for item in valor.values():
+                percorrer(item)
+        elif isinstance(valor, list):
+            for item in valor:
+                percorrer(item)
+        elif isinstance(valor, str):
+            achados.append(valor)
+
+    percorrer(json.loads(LOJA.read_bytes().decode("utf-8")))
+    return tuple(achados)
+
+
+def _tabelas_de_preco() -> dict[str, list[list[str]]]:
+    """Acha a tabela de preços pela estrutura: cada `h3` de categoria seguido da sua `table` de faixas."""
+    achados = [s for s in _strings_da_loja() if "Tabela de preços" in s]
+    assert achados, "tabela de preços não está no JSON da Loja"
+    categorias: dict[str, list[list[str]]] = {}
+    for html in achados:
+        for titulo, linhas in _estrutura(html).tabelas:
+            if titulo in ("Consulta", "Emissão", "Declaração"):
+                categorias[titulo] = linhas
+    return categorias
 
 
 def test_tabela_de_precos_oficial_tem_tres_categorias_de_oito_faixas() -> None:
-    produto = (DIR / "loja-serpro-produto-integracontador.json").read_bytes().decode("utf-8")
-    assert "Você paga apenas pelo que consumir" in produto
-    for categoria, primeira, ultima in (
-        ("Consulta", "R$ 0,24", "R$ 0,06"),
-        ("Emissão", "R$ 0,32", "R$ 0,08"),
-        ("Declaração", "R$ 0,40", "R$ 0,12"),
-    ):
-        inicio = produto.index(f"<strong>{categoria}</strong>")
-        faixas = re.findall(r"R\$ \d,\d\d", produto[inicio : inicio + 2600])
-        assert faixas[:8][0] == primeira
-        assert faixas[:8][7] == ultima
-        assert len(set(faixas[:8])) == 8
+    categorias = _tabelas_de_preco()
+    assert set(categorias) == {"Consulta", "Emissão", "Declaração"}
+    esperado = {
+        "Consulta": ("R$ 0,24", "R$ 0,06"),
+        "Emissão": ("R$ 0,32", "R$ 0,08"),
+        "Declaração": ("R$ 0,40", "R$ 0,12"),
+    }
+    for categoria, linhas in categorias.items():
+        assert linhas[0] == ["Faixa", "Consumo", "Preço"]
+        faixas = linhas[1:]
+        assert [f[0] for f in faixas] == [str(n) for n in range(1, 9)]
+        precos = [f[2] for f in faixas]
+        assert all(re.fullmatch(r"R\$ \d,\d\d", p) for p in precos)
+        assert (precos[0], precos[-1]) == esperado[categoria]
+        valores = [float(p[3:].replace(",", ".")) for p in precos]
+        assert valores == sorted(valores, reverse=True)
+        assert len(set(precos)) == 8
+        assert faixas[-1][1].startswith("Acima de")
+    assert "Você paga apenas pelo que consumir" in LOJA.read_bytes().decode("utf-8")
 
 
-def test_catalogo_e_loja_nao_dao_gratuidade_ao_pgdasd() -> None:
-    """A afirmação "gratuito a partir de janeiro de 2027" não tem fonte oficial baixada (nao_encontrado)."""
-    for nome in ("doc-catalogo-de-servicos.html", "doc-faq.html", "doc-codigos-de-retorno.html"):
-        texto = _texto((DIR / nome).read_bytes()).lower()
-        assert "janeiro de 2027" not in texto
-        assert "pgdas-d gratuito" not in texto
-    loja = (DIR / "loja-serpro-produto-integracontador.json").read_text(encoding="utf-8").lower()
-    assert "pgdasd - gerar das" in loja
-    nao_encontrado = yaml.safe_load((RAIZ / "sources/manifest.yaml").read_text(encoding="utf-8"))[
-        "nao_encontrado"
-    ]
+def _frases(texto: str) -> list[str]:
+    return [f.strip() for f in re.split(r"(?<=[.!?])\s+|\n", texto) if f.strip()]
+
+
+def test_nenhuma_pagina_oficial_dá_gratuidade_ao_pgdasd_em_2027() -> None:
+    """ "Gratuito a partir de janeiro de 2027" não tem fonte oficial baixada (`nao_encontrado`).
+
+    Vale para as 315 páginas e para o JSON da Loja: nenhuma frase junta gratuidade com PGDAS-D ou com 2027.
+    """
+    nos: list[str] = []
+    for pagina in _paginas().values():
+        nos.extend(_estrutura(pagina.decode("utf-8")).textos)
+    for texto in _strings_da_loja():
+        nos.extend(_estrutura(texto).textos)
+    verificadas = 0
+    for no in nos:
+        for frase in _frases(no):
+            minuscula = frase.lower()
+            if "gratuit" in minuscula or "sem custo" in minuscula or "sem cobran" in minuscula:
+                verificadas += 1
+                assert "pgdas" not in minuscula, frase
+                assert "janeiro de 2027" not in minuscula, frase
+    assert (
+        verificadas > 0
+    )  # a varredura enxerga as frases de gratuidade que existem (FAQ, MIT, Datavalid)
+    # A Loja lista o PGDAS-D nas categorias cobradas.
+    assert "PGDASD - Gerar DAS" in LOJA.read_bytes().decode("utf-8")
     assert any(
-        n.get("requisito") == "EMENDA-02" and "gratuito" in n["procurado"] for n in nao_encontrado
+        n.get("requisito") == "EMENDA-02" and "gratuito" in str(n["procurado"])
+        for n in _nao_encontrado()
     )
 
 
 def test_pgdasd_oficial_nao_expoe_ibs_nem_cbs_no_dominio_de_tributos() -> None:
-    dominio = _texto(_paginas()["pt__solucoes__integra-sn__pgdasd__dados_de_dominio.html"])
-    codigos = re.findall(r"\b(10\d\d)\s+(IRPJ|CSLL|COFINS|PIS|INSS/CPP|ICMS|IPI|ISS)\b", dominio)
-    assert len(codigos) == 8
-    assert not re.search(r"\b(?:IBS|CBS)\b", dominio)
-    log = _texto(_paginas()["pt__solucoes__integra-sn__pgdasd__changelog.html"])
-    assert "folhasSalario passa a ser obrigatório para PA posterior a 10/2026" in re.sub(
-        r"\s+", " ", log
+    dominio = _estrutura(
+        _paginas()["pt__solucoes__integra-sn__pgdasd__dados_de_dominio.html"].decode("utf-8")
     )
+    tributos = next(
+        tabela
+        for _, tabela in dominio.tabelas
+        if tabela and tabela[0][:2] == ["Código", "Descrição"]
+    )
+    assert {linha[1] for linha in tributos[1:]} == {
+        "IRPJ",
+        "CSLL",
+        "COFINS",
+        "PIS",
+        "INSS/CPP",
+        "ICMS",
+        "IPI",
+        "ISS",
+    }
+    log = " ".join(
+        _estrutura(
+            _paginas()["pt__solucoes__integra-sn__pgdasd__changelog.html"].decode("utf-8")
+        ).textos
+    )
+    assert "folhasSalario passa a ser obrigatório para PA posterior a 10/2026" in log
 
 
-def test_arquivo_tar_xz_abre_como_arquivo_regular() -> None:
-    assert tarfile.is_tarfile(io.BytesIO(PAGINAS.read_bytes()))
+def _linhas_da_tabela_de_erros_do_adr() -> list[list[str]]:
+    texto = ADR.read_text(encoding="utf-8")
+    secao = texto.split("### 4. Erros no catálogo do motor", 1)[1].split("### 5.", 1)[0]
+    linhas = [
+        [c.strip() for c in linha.strip().strip("|").split("|")]
+        for linha in secao.splitlines()
+        if linha.startswith("|") and not linha.startswith("|---")
+    ]
+    assert linhas[0][0] == "Situação oficial"
+    return linhas[1:]
+
+
+def test_adr_so_repete_sozinha_a_leitura_e_trata_falha_de_transmissao_como_indeterminada() -> None:
+    """Falha depois do envio em `/Declarar` ou `/Emitir` é resultado indeterminado, nunca retentável às cegas."""
+    linhas = _linhas_da_tabela_de_erros_do_adr()
+    for situacao, codigo, retentavel in linhas:
+        if "/Declarar" in situacao or "/Emitir" in situacao:
+            assert codigo == "`INTEGRA_CONTADOR_RESULTADO_INDETERMINADO`", situacao
+            assert retentavel.startswith("não"), situacao
+        if re.search(r"\b(429|500|503|504)\b", situacao) and "/Consultar" in situacao:
+            assert codigo == "`INTEGRA_CONTADOR_INACESSIVEL`"
+            assert retentavel.startswith("sim")
+    # Nenhuma linha com 429, 500, 503 ou 504 fica sem dizer a que caminho se refere.
+    for situacao, _, _ in linhas:
+        if re.search(r"\b(429|500|503|504)\b", situacao):
+            assert "/Consultar" in situacao or "/Declarar" in situacao, situacao
+    cobertas = " ".join(s for s, _, _ in linhas)
+    for codigo_http in ("429", "500", "503", "504"):
+        assert codigo_http in cobertas
+    adr = " ".join(ADR.read_text(encoding="utf-8").split())
+    assert "Nunca reenvia às cegas" in adr
+    assert "mesma que o motor aplica à SEFAZ" in adr

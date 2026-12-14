@@ -165,6 +165,7 @@ CAPACIDADES_INTEGRA_CONTADOR: tuple[str, ...] = (
     "leitura",
     "geração de guia",
     "transmissão",
+    "apoio",
     "conector comum",
 )
 
@@ -1608,7 +1609,7 @@ _MEI_NAO_APLICAVEL = {
 }
 
 
-#: Reavaliação de 2026-12-13 (Emenda 02): só o texto muda; o motor tributário não ganhou código.
+#: Reavaliação de 2026-12-13 (Emenda 02): mudam só a nota e a dependência; o motor tributário não ganhou código.
 _NOTA_SIMPLES_CBS_IBS = (
     "reavaliada em 2026-12-13 com a regra do PGDAS de 2027: a Receita informa que o PGDAS-D passa a determinar as "
     "alíquotas efetivas de IBS e CBS do Simples Nacional a partir dos PA 11/2026 e 12/2026, com regime de competência "
@@ -1616,7 +1617,7 @@ _NOTA_SIMPLES_CBS_IBS = (
     "F-PGDASD-REFORMA-SIMPLES-20261113). A prévia local (POST /v1/tributario/simples/previa) não calcula IBS nem CBS e "
     "continua sem código. Pela API do Integra Contador o contrato publicado do PGDAS-D (changelog de 2026-11-03) só "
     "acrescenta folhasSalario e o domínio de tributos não tem IBS nem CBS: a apuração assistida desses dois tributos "
-    "não tem contrato de API oficial (FONTE_OFICIAL_INDISPONIVEL para a leitura pela API; `nao_encontrado` do "
+    "não tem contrato de API oficial (dependência FONTE_OFICIAL_INDISPONIVEL; `nao_encontrado` do "
     "manifesto, EMENDA-02). Classificação por operação e vigência segue no E11"
 )
 
@@ -1658,6 +1659,7 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
             documento,
             capacidade,
             Implementacao.NOT_STARTED,
+            dependencia=Dependencia.FONTE_OFICIAL_INDISPONIVEL,
             nota=_NOTA_SIMPLES_CBS_IBS,
             escopo=escopo,
         )
@@ -1931,10 +1933,13 @@ _DIR_INTEGRA = "sources/oficiais/integra-contador-2026-12-13/"
 #: Fonte citada em todas as células do domínio: o catálogo oficial baixado (existência conferida em `validar()`).
 _FONTE_INTEGRA = _DIR_INTEGRA + "doc-catalogo-de-servicos.html"
 _PRECO_POR_CAPACIDADE = {
-    "leitura": "Consulta",
-    "geração de guia": "Emissão",
-    "transmissão": "Declaração",
+    "leitura": "faixa de preço da Loja: Consulta",
+    "geração de guia": "faixa de preço da Loja: Emissão",
+    "transmissão": "faixa de preço da Loja: Declaração",
+    "apoio": "caminho /Apoiar ou /Monitorar, não bilhetado (F-IC-CODIGOS-RETORNO)",
 }
+#: Capacidades por serviço, na ordem em que as células são geradas (o conector comum é uma célula à parte).
+_CAPACIDADES_POR_SERVICO = ("leitura", "geração de guia", "transmissão", "apoio")
 _NOTA_INTEGRA_BASE = (
     "nenhuma chamada foi feita: a especificação foi lida das páginas oficiais baixadas (F-IC-DOC-PAGINAS-20261213) "
     "e nada roda sem contrato, credencial e e-CNPJ do dono (D30 e D32 a D37)"
@@ -1952,6 +1957,8 @@ class _ServicoIntegra:
     leitura: tuple[str, ...] = ()
     guia: tuple[str, ...] = ()
     transmissao: tuple[str, ...] = ()
+    #: Tipos Apoiar e Monitorar do catálogo (autenticação do procurador, protocolo, indicadores).
+    apoio: tuple[str, ...] = ()
     #: `False` = o catálogo lista os serviços, mas não há página de especificação publicada.
     publicado: bool = True
     obs: str = ""
@@ -2032,11 +2039,24 @@ _SERVICOS_INTEGRA: tuple[_ServicoIntegra, ...] = (
         ),
     ),
     _ServicoIntegra(
+        "2.3",
+        "Integra-Contador-Gerenciador",
+        "AUTENTICAPROCURADOR",
+        "n/a",
+        apoio=("ENVIOXMLASSINADO81",),
+        obs=(
+            "envia o termo de autorização XML assinado pelo procurador (A1 ou A3, XMLDSig) por /Apoiar e devolve o "
+            "token do cabeçalho autenticar_procurador_token, válido até a meia-noite do dia seguinte; "
+            "EXPIRARAUTORIZACAO82 foi descontinuado em 01/04/2024"
+        ),
+    ),
+    _ServicoIntegra(
         "2.4",
         "Integra-SITFIS",
         "SITFIS",
         "00002 (Situação Fiscal do Contribuinte)",
         guia=("RELATORIOSITFIS92",),
+        apoio=("SOLICITARPROTOCOLO91",),
         obs=(
             "SOLICITARPROTOCOLO91 é do tipo Apoiar (não bilhetado pela regra dos códigos de retorno, mas a Loja o "
             "lista em Emissão: confirmar com o Serpro); o relatório é assíncrono (202 com tempoEspera)"
@@ -2048,6 +2068,7 @@ _SERVICOS_INTEGRA: tuple[_ServicoIntegra, ...] = (
         "SICALC",
         "n/a",
         guia=("CONSOLIDARGERARDARF51", "GERARDARFCODBARRA53"),
+        apoio=("CONSULTAAPOIORECEITAS52",),
         obs="CONSULTAAPOIORECEITAS52 é do tipo Apoiar (consulta de receitas)",
     ),
     _ServicoIntegra(
@@ -2082,6 +2103,7 @@ _SERVICOS_INTEGRA: tuple[_ServicoIntegra, ...] = (
             "ANEXOSMSG65",
             "URLANEXOMSG66",
         ),
+        apoio=("INNOVAMSG63",),
         obs=(
             "INNOVAMSG63 (indicador de novas mensagens) é do tipo Monitorar, não bilhetado: é o gatilho para o "
             "webhook do motor por consulta periódica, porque a plataforma não empurra aviso; 64, 65 e 66 têm "
@@ -2126,6 +2148,7 @@ _SERVICOS_INTEGRA: tuple[_ServicoIntegra, ...] = (
         "não consta da tabela Serviços x Procuração",
         leitura=("CONSAPURACAO316", "LISTAAPURACOES317"),
         transmissao=("ENCAPURACAO314",),
+        apoio=("SITUACAOENC315",),
         obs="SITUACAOENC315 (situação do encerramento) é do tipo Apoiar, gratuito segundo a página do serviço",
     ),
     _ServicoIntegra(
@@ -2210,19 +2233,24 @@ _SERVICOS_INTEGRA: tuple[_ServicoIntegra, ...] = (
 )
 
 
-def _celula_integra_servico(servico: _ServicoIntegra, capacidade: str) -> Celula:
-    ids = {
+def _ids_integra(servico: _ServicoIntegra, capacidade: str) -> tuple[str, ...]:
+    return {
         "leitura": servico.leitura,
         "geração de guia": servico.guia,
         "transmissão": servico.transmissao,
+        "apoio": servico.apoio,
     }[capacidade]
+
+
+def _celula_integra_servico(servico: _ServicoIntegra, capacidade: str) -> Celula:
+    ids = _ids_integra(servico, capacidade)
     escopo = Escopo(
         identidade=servico.sistema,
         operacao=", ".join(ids),
         requisito=f"Emenda 02 §2 item {servico.secao.split('.')[1]}",
     )
     partes = [
-        f"{servico.solucao}, idSistema {servico.sistema}; faixa de preço da Loja: {_PRECO_POR_CAPACIDADE[capacidade]}",
+        f"{servico.solucao}, idSistema {servico.sistema}; {_PRECO_POR_CAPACIDADE[capacidade]}",
         f"serviço de procuração no e-CAC: {servico.procuracao}",
     ]
     if servico.publicado:
@@ -2283,12 +2311,8 @@ _CELULAS_INTEGRA_CONTADOR: tuple[Celula, ...] = (
     *(
         _celula_integra_servico(servico, capacidade)
         for servico in _SERVICOS_INTEGRA
-        for capacidade in ("leitura", "geração de guia", "transmissão")
-        if {
-            "leitura": servico.leitura,
-            "geração de guia": servico.guia,
-            "transmissão": servico.transmissao,
-        }[capacidade]
+        for capacidade in _CAPACIDADES_POR_SERVICO
+        if _ids_integra(servico, capacidade)
     ),
 )
 
@@ -2457,8 +2481,15 @@ def validar() -> list[str]:
         )
         # A célula sai do estado inicial quando o trabalho chega: com evidência que existe no
         # repositório, ou como N/A com fonte. Sem isso a regra congelaria o escopo novo para sempre.
-        sustentada = _evidencia_existe(celula) or (
-            celula.implementacao is Implementacao.NOT_APPLICABLE and bool(celula.fonte)
+        # `FONTE_OFICIAL_INDISPONIVEL` com a pesquisa registrada na nota também sustenta a dependência.
+        sustentada = (
+            _evidencia_existe(celula)
+            or (celula.implementacao is Implementacao.NOT_APPLICABLE and bool(celula.fonte))
+            or (
+                celula.dependencia is Dependencia.FONTE_OFICIAL_INDISPONIVEL
+                and celula.validacao is Validacao.NONE
+                and bool(celula.nota)
+            )
         )
         if not inicial and not sustentada:
             erros.append(
