@@ -24,7 +24,7 @@ from app.contingencia.cte import AUTORIZADOR_DA_SVC
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.resiliencia import registro_padrao
 from app.cte import qrcode
-from app.danfe.comum import TITULO_CONTINGENCIA_CTE
+from app.danfe.comum import TEXTO_CTE_CONTINGENCIA, TEXTO_SEM_PROTOCOLO, titulo_contingencia_cte
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.invoice import FiscalDocument
@@ -257,7 +257,9 @@ async def test_cte_offline_emite_sem_transmitir_imprime_e_transmite_com_a_mesma_
     assert "contingencia" in acoes
 
     texto = await _impresso(cliente, tenant_pronto, CHAVE_OFFLINE)
-    assert TITULO_CONTINGENCIA_CTE in texto and JUSTIFICATIVA in texto
+    assert titulo_contingencia_cte("2") in texto and JUSTIFICATIVA in texto
+    # Off-line sem protocolo: o aviso é o da contingência, não o genérico de documento sem protocolo.
+    assert TEXTO_CTE_CONTINGENCIA in texto and TEXTO_SEM_PROTOCOLO not in texto
 
     repetido = await _emitir(cliente, tenant_pronto, pedido_offline())
     assert repetido.json()["contingencia"]["status"] == "pendente" and roteador.enviados == []
@@ -270,7 +272,7 @@ async def test_cte_offline_emite_sem_transmitir_imprime_e_transmite_com_a_mesma_
     await sessao_db.refresh(documento)
     assert documento.protocolo == "152260000000321" and "<cteProc" in documento.xml_autorizado
     texto = await _impresso(cliente, tenant_pronto, CHAVE_OFFLINE)
-    assert "152260000000321" in texto
+    assert "152260000000321" in texto and TEXTO_CTE_CONTINGENCIA not in texto
 
     de_novo = await _transmitir(cliente, tenant_pronto, CHAVE_OFFLINE)
     assert de_novo.json()["ja_autorizado"] is True and len(roteador.enviados) == 1
@@ -295,7 +297,8 @@ async def test_cteos_offline_emite_imprime_e_transmite_ao_recepcao_os(
     assert raiz.findtext(f".//{{{NS}}}ide/{{{NS}}}xJust") == JUSTIFICATIVA
     _sign_confere(raiz, CHAVE_OFFLINE_OS)
     texto = await _impresso(cliente, tenant_pronto, CHAVE_OFFLINE_OS)
-    assert TITULO_CONTINGENCIA_CTE in texto and JUSTIFICATIVA in texto
+    assert titulo_contingencia_cte("2") in texto and JUSTIFICATIVA in texto
+    assert TEXTO_CTE_CONTINGENCIA in texto and TEXTO_SEM_PROTOCOLO not in texto
 
     transmitido = await _transmitir(cliente, tenant_pronto, CHAVE_OFFLINE_OS)
     assert transmitido.status_code == 200, transmitido.text
@@ -400,6 +403,15 @@ async def test_transmissao_posterior_so_autoriza_com_o_protocolo_desta_chave(
             "588",
         ),
         (pedido_offline(chave=chave("1")), "tpEmis da chave"),
+        (
+            pedido_offline(
+                contingencia={
+                    "dh_cont": contingencia()["dh_cont"],
+                    "justificativa": "   SEFAZ caiu ok   ",
+                }
+            ),
+            "sem os espaços das pontas",
+        ),
     ],
     ids=[
         "offline-sem-dhcont",
@@ -407,6 +419,7 @@ async def test_transmissao_posterior_so_autoriza_com_o_protocolo_desta_chave(
         "svc-com-dhcont",
         "dhcont-depois-da-emissao",
         "chave-tpemis-1",
+        "xjust-curto-sem-espacos",
     ],
 )
 async def test_offline_recusa_dhcont_xjust_fora_da_regra_sem_gravar(
@@ -650,3 +663,45 @@ async def test_onb_043_contingencia_do_cte_pelo_v2(
     assert all(f"POST /v1/transportes/{rota}/emitir" in m["no_motor"] for m in dados["modalidades"])
     offline = next(m for m in dados["modalidades"] if m["tpEmis"] == "2")
     assert offline["motivo"] == "NT CT-e 2026.004 v1.02 §6" and "sign" in offline["no_motor"]
+
+
+# ----------------------------------------------------------------------- DACTE com o xJust máximo (256)
+
+#: 256 caracteres, o `maxLength` do `xJust` no XSD, em palavras: a quebra de linha do quadro não corta o texto.
+XJUST_MAXIMO = ("Falha geral de comunicacao com a SEFAZ autorizadora " * 6)[:256].strip()
+XJUST_MAXIMO += "X" * (256 - len(XJUST_MAXIMO))
+
+
+@pytest.mark.parametrize(
+    ("rota", "corpo", "seguinte"),
+    [
+        (
+            "/v1/transportes/cte/emitir",
+            pedido_offline(
+                contingencia={"dh_cont": contingencia()["dh_cont"], "justificativa": XJUST_MAXIMO}
+            ),
+            "CARGA E DOCUMENTO ORIGINÁRIO",
+        ),
+        (
+            "/v1/transportes/cte-os/emitir",
+            pedido_offline_os(
+                contingencia={
+                    "dh_cont": contingencia(EMISSAO_OS)["dh_cont"],
+                    "justificativa": XJUST_MAXIMO,
+                }
+            ),
+            "TOMADOR/USUÁRIO DO SERVIÇO",
+        ),
+    ],
+    ids=["dacte", "dacte-os"],
+)
+async def test_quadro_com_xjust_maximo_nao_some_nem_empurra_os_quadros_seguintes(
+    cliente, tenant_pronto, endpoints, roteador: Roteador, rota: str, corpo: dict, seguinte: str
+) -> None:
+    assert len(XJUST_MAXIMO) == 256
+    assert (await _emitir(cliente, tenant_pronto, corpo, rota)).status_code == 200
+    texto = await _impresso(cliente, tenant_pronto, corpo["chave"])
+    assert XJUST_MAXIMO in texto, "a justificativa inteira sai no impresso"
+    assert texto.index(titulo_contingencia_cte("2")) < texto.index(seguinte), (
+        "o quadro seguinte continua"
+    )

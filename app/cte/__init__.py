@@ -82,7 +82,9 @@ def conferir_dhcont_xjust(
     """Regras do `dhCont`/`xJust` no CT-e e no CT-e OS; levanta `ValueError` com a rejeição.
 
     NT CT-e 2026.004 v1.02 §6: G009/H005 (587) exige os dois no off-line, G008/H004 (586) proíbe nas demais formas;
-    Anexo I G010/H006 (588): a entrada em contingência não pode ser posterior à emissão.
+    Anexo I G010/H006 (588): a entrada em contingência não pode ser posterior à emissão. `dhCont` sem fuso é recusado
+    (o leiaute exige `TDateTimeUTC`, e comparar com a emissão seria adivinhar o fuso); a API já exige fuso
+    (`ContingenciaIn.dh_cont` é `AwareDatetime`), e a recusa aqui protege quem chama o gerador direto.
     """
     informados = dh_cont is not None or justificativa is not None
     if tipo_emissao != EMISSAO_OFFLINE:
@@ -93,6 +95,8 @@ def conferir_dhcont_xjust(
         raise ValueError(
             "rejeição 587: dhCont e xJust são obrigatórios na contingência off-line (tpEmis 2)"
         )
+    if dh_cont.tzinfo is None:
+        raise ValueError("dhCont precisa de fuso horário (TDateTimeUTC do leiaute)")
     # Sem fuso, a emissão é a hora de Brasília (`app.core.fiscal.dh_emi` faz o mesmo no `dhEmi`).
     if dh_cont > (emissao if emissao.tzinfo is not None else emissao.replace(tzinfo=FUSO_BRASILIA)):
         raise ValueError(

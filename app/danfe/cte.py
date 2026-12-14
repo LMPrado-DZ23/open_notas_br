@@ -34,7 +34,6 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
 from app.danfe.comum import (
-    TITULO_CONTINGENCIA_CTE,
     ZONA_AVISO_PAISAGEM,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
@@ -43,6 +42,7 @@ from app.danfe.comum import (
     linhas_contingencia,
     protocolo_com_data,
     qr_para_imagem,
+    titulo_contingencia_cte,
 )
 from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
 from notasbr.xml_util import local, parse_seguro, texto
@@ -64,6 +64,7 @@ class DadosDacte:
     natureza: str = ""
     ambiente: str = ""
     cfop: str = ""
+    tipo_emissao: str = ""
     dh_cont: str = ""
     justificativa_contingencia: str = ""
 
@@ -261,6 +262,7 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
         natureza=_procurar(raiz, "CTe/infCte/ide/natOp"),
         ambiente=_procurar(raiz, "CTe/infCte/ide/tpAmb"),
         cfop=_procurar(raiz, "CTe/infCte/ide/CFOP"),
+        tipo_emissao=_procurar(raiz, "CTe/infCte/ide/tpEmis"),
         dh_cont=_procurar(raiz, "CTe/infCte/ide/dhCont"),
         justificativa_contingencia=_procurar(raiz, "CTe/infCte/ide/xJust"),
         emitente_nome=_procurar(raiz, "CTe/infCte/emit/xNome"),
@@ -367,7 +369,13 @@ def _cabecalho(f: Folhas, dados: DadosDacte) -> float:
     # Homologação, documento sem protocolo ou com uso não autorizado: marca de "sem valor fiscal".
     desenhar_avisos(
         pdf,
-        avisos_sem_valor_fiscal("cte", dados.ambiente, dados.protocolo, status=dados.status),
+        avisos_sem_valor_fiscal(
+            "cte",
+            dados.ambiente,
+            dados.protocolo,
+            tipo_emissao=dados.tipo_emissao,
+            status=dados.status,
+        ),
         x_inicio=ZONA_AVISO_PAISAGEM[0],
         x_fim=ZONA_AVISO_PAISAGEM[1],
         y=y,
@@ -445,9 +453,9 @@ def _quadros(f: Folhas, dados: DadosDacte) -> None:
         "TIPO DO CT-e E DO SERVIÇO",
         [("TIPO DO CT-e", dados.tipo_cte), ("TIPO DO SERVIÇO", dados.tipo_servico)],
     )
-    if dados.dh_cont:
+    if dados.dh_cont or dados.justificativa_contingencia:
         f.bloco(
-            TITULO_CONTINGENCIA_CTE,
+            titulo_contingencia_cte(dados.tipo_emissao),
             linhas_contingencia(dados.dh_cont, dados.justificativa_contingencia),
         )
     f.bloco(

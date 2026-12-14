@@ -101,17 +101,30 @@ TIPO_EMISSAO_MDFE_OFFLINE = "2"
 TEXTO_MDFE_CONTINGENCIA = "EMISSÃO EM CONTINGÊNCIA"
 
 
-#: Quadro do DACTE e do DACTE OS emitidos em contingência off-line (`tpEmis` 2): o `dhCont`/`xJust` do XML. Nem a
-#: NT CT-e 2026.004 v1.02 §6 nem o Anexo II do CT-e fixam expressão própria para o off-line; o quadro só imprime o
-#: que o XML traz (regra do Anexo II §2.3: "Não poderão ser impressas informações que não constem do arquivo").
-TITULO_CONTINGENCIA_CTE = "EMISSÃO EM CONTINGÊNCIA (tpEmis 2 - Contingência Offline)"
+#: CT-e e CT-e OS off-line (`tpEmis` 2, NT CT-e 2026.004 v1.02 §6), ainda sem protocolo. A NT não fixa expressão
+#: para o DACTE do off-line; a do MOC CT-e 4.00 §11.3.2 é a da FS-DA, a contingência sem autorização prévia que o
+#: off-line substituiu: "DACTE em Contingência - impresso em decorrência de problemas técnicos".
+TIPO_EMISSAO_CTE_OFFLINE = "2"
+TEXTO_CTE_CONTINGENCIA = "DACTE em Contingência - impresso em decorrência de problemas técnicos"
+
+
+def titulo_contingencia_cte(tipo_emissao: str) -> str:
+    """Título do quadro com o `dhCont`/`xJust` do XML no DACTE e no DACTE OS, pelo `tpEmis` lido do mesmo XML.
+
+    Só o off-line tem `dhCont`/`xJust` (G008/G009 e H004/H005); um XML de outra forma de emissão que os traga sai
+    com o `tpEmis` dele, sem dizer que é off-line. Nem a NT nem o Anexo II fixam o título: o quadro só imprime o
+    que o XML traz (Anexo II §2.3: "Não poderão ser impressas informações que não constem do arquivo").
+    """
+    if tipo_emissao == TIPO_EMISSAO_CTE_OFFLINE:
+        return "EMISSÃO EM CONTINGÊNCIA (tpEmis 2 - Contingência Offline)"
+    return f"DADOS DE CONTINGÊNCIA DO XML (tpEmis {tipo_emissao or 'ausente'})"
 
 
 def linhas_contingencia(dh_cont: str, justificativa: str) -> list[tuple[str, str]]:
     """Linhas do quadro de contingência do DACTE/DACTE OS: data/hora da entrada e justificativa, do XML."""
     return [
-        ("ENTRADA EM CONTINGÊNCIA", data_hora_completa(dh_cont)),
-        ("JUSTIFICATIVA", justificativa),
+        ("ENTRADA EM CONTINGÊNCIA", data_hora_completa(dh_cont) or "não informada no XML"),
+        ("JUSTIFICATIVA", justificativa or "não informada no XML"),
     ]
 
 
@@ -156,6 +169,11 @@ def epec_registrado(documento: str, tipo_emissao: str, protocolo: str) -> bool:
         and bool(contingencia_atual().epec_protocolo)
         and bool(contingencia_atual().epec_data)
     )
+
+
+def cte_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
+    """CT-e ou CT-e OS emitido off-line e ainda sem protocolo de autorização."""
+    return documento == "cte" and tipo_emissao == TIPO_EMISSAO_CTE_OFFLINE and not protocolo
 
 
 def mdfe_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
@@ -203,6 +221,8 @@ def avisos_sem_valor_fiscal(
         avisos.append(TEXTO_EPEC)
     elif mdfe_em_contingencia(documento, tipo_emissao, protocolo):
         avisos.append(TEXTO_MDFE_CONTINGENCIA)
+    elif cte_em_contingencia(documento, tipo_emissao, protocolo):
+        avisos.append(TEXTO_CTE_CONTINGENCIA)
     elif not protocolo:
         prefixo = "" if avisos else f"SEM VALOR FISCAL {TRAVESSAO} "
         avisos.append(prefixo + TEXTO_SEM_PROTOCOLO)

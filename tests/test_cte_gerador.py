@@ -11,11 +11,14 @@ from app.certificates.cofre import CertificadoA1
 from app.core.fiscal import FUSO_BRASILIA
 from app.cte import ErroCTe, PapelTomador
 from app.cte.gerador import DadosCTe, Parte, gerar, gerar_assinado
+from app.danfe.comum import TEXTO_CTE_CONTINGENCIA, linhas_contingencia, titulo_contingencia_cte
+from app.danfe.cte import extrair_dacte, gerar_dacte
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from lxml import etree
 
 from notasbr.chave import montar_chave
+from tests.golden_pdf import colapsar, texto_normalizado
 
 NS = "http://www.portalfiscal.inf.br/cte"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
@@ -219,6 +222,15 @@ class TestFormaDeEmissao:
         with pytest.raises(ValueError, match=f"rejeição {mensagem}"):
             gerar_assinado(dados(chave=chave, **extra), certificado)
 
+    def test_dhcont_sem_fuso_e_recusado_sem_typeerror(self, certificado) -> None:
+        """O gerador é público: `dhCont` sem fuso não chega a comparar com a emissão (TypeError viraria 500)."""
+        sem_fuso = DH_CONT.replace(tzinfo=None)
+        with pytest.raises(ValueError, match="dhCont precisa de fuso"):
+            gerar_assinado(
+                dados(chave=_chave("2"), tipo_emissao="2", dh_cont=sem_fuso, justificativa=JUST),
+                certificado,
+            )
+
     def test_epec_e_fsda_nao_sao_emitidos(self, certificado) -> None:
         for tp_emis in ("4", "5"):
             with pytest.raises(ValueError, match=f"tpEmis '{tp_emis}' não é emitido"):
@@ -274,3 +286,47 @@ class TestAmbiente:
         """A recusa de ambiente vem primeiro: nenhum elemento é montado com valor fora do domínio."""
         with pytest.raises(ValueError, match="ambiente do CT-e"):
             gerar(dados(ambiente="9", chave="123"))
+
+
+class TestDacteDaContingencia:
+    """O quadro e o aviso do DACTE vêm do `tpEmis` lido do XML, não da presença do `dhCont`."""
+
+    def _dacte(self, certificado, tp_emis: str, ide_extra: str, **extra) -> str:
+        """DACTE do CT-e assinado com `ide_extra` acrescentado no fim do `ide` (o leitor não confere ordem)."""
+        raiz = etree.fromstring(
+            gerar_assinado(dados(chave=_chave(tp_emis), tipo_emissao=tp_emis, **extra), certificado)
+        )
+        ide = raiz.find(f".//{{{NS}}}ide")
+        for pedaco in etree.fromstring(f'<x xmlns="{NS}">{ide_extra}</x>'):
+            ide.append(pedaco)
+        dh_cont = ide.find(f"{{{NS}}}dhCont")
+        if dh_cont is not None and ide_extra == "":
+            dh_cont.text = "   "  # dhCont só com espaços: o leitor trata como ausente
+        # Como a rota de contingência faz: o documento sem protocolo dentro do `cteProc` (`_embrulhar`).
+        proc = etree.Element(f"{{{NS}}}cteProc", nsmap={None: NS}, versao="4.00")
+        proc.append(raiz)
+        return colapsar(texto_normalizado(gerar_dacte(extrair_dacte(etree.tostring(proc)))))
+
+    def test_svc_com_dhcont_de_terceiro_nao_vira_offline(self, certificado) -> None:
+        texto = self._dacte(
+            certificado,
+            "7",
+            "<dhCont>2026-11-26T11:00:00-03:00</dhCont><xJust>texto vindo de terceiro</xJust>",
+        )
+        assert titulo_contingencia_cte("7") in texto and "texto vindo de terceiro" in texto
+        assert titulo_contingencia_cte("2") not in texto and TEXTO_CTE_CONTINGENCIA not in texto
+
+    def test_xjust_sem_dhcont_e_dhcont_so_com_espacos(self, certificado) -> None:
+        texto = self._dacte(
+            certificado,
+            "2",
+            "",
+            dh_cont=DH_CONT,
+            justificativa="justificativa sem data valida",
+        )
+        assert titulo_contingencia_cte("2") in texto and TEXTO_CTE_CONTINGENCIA in texto
+        assert "não informada no XML" in texto and "justificativa sem data valida" in texto
+
+    def test_titulo_sem_tpemis(self) -> None:
+        assert titulo_contingencia_cte("") == "DADOS DE CONTINGÊNCIA DO XML (tpEmis ausente)"
+        assert linhas_contingencia("", "")[1] == ("JUSTIFICATIVA", "não informada no XML")

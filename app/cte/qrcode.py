@@ -30,14 +30,13 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from app.cte import EMISSAO_OFFLINE
 from notasbr.chave import ChaveAcesso
 from notasbr.erros import ChaveInvalida
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
 ARQUIVO = RAIZ / "data" / "cte_qrcode_uf.json"
 EMISSAO_NORMAL = "1"
-#: Off-line: o único `tpEmis` emitido aqui que leva `sign` (NT CT-e 2026.004 v1.02 §6, G215/H131).
-EMISSAO_OFFLINE = "2"
 #: `tpEmis` emitidos sem `sign`: normal e SVC-RS/SVC-SP (Anexo I, G216).
 SEM_SIGN = frozenset({EMISSAO_NORMAL, "7", "8"})
 
@@ -87,4 +86,4 @@ def montar(*, chave: str, ambiente: str, uf: str, sign: str | None = None) -> st
     return f"{base}&sign={sign}"
 
 
-__all__ = ["ARQUIVO", "EMISSAO_OFFLINE", "SEM_SIGN", "ErroQRCode", "montar", "url_consulta"]
+__all__ = ["ARQUIVO", "SEM_SIGN", "ErroQRCode", "montar", "url_consulta"]

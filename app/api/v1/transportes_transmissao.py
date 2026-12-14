@@ -119,13 +119,25 @@ class CTeTransmissaoIn(CTeIn):
         return self
 
 
+#: `xJust` do `ide` do CT-e e do CT-e OS: `minLength` 15 no `cteTiposBasico_v4.00.xsd`.
+XJUST_MIN = 15
+
+
 def exigir_contingencia_so_no_offline(
     tipo_emissao: str, contingencia: ContingenciaIn | None
 ) -> None:
-    """`contingencia` (dhCont/xJust) com o off-line e só com ele (G008/G009 e H004/H005: rejeições 586 e 587)."""
+    """`contingencia` (dhCont/xJust) com o off-line e só com ele (G008/G009 e H004/H005: rejeições 586 e 587).
+
+    O `xJust` vai ao XML sem os espaços das pontas (`com_contingencia`): é esse texto que tem de ter no mínimo 15
+    caracteres (`xJust` do `ide` no XSD), não o pedido com espaços.
+    """
     if (tipo_emissao == EMISSAO_OFFLINE) != (contingencia is not None):
         raise ValueError(
             "contingencia (dhCont/xJust) é obrigatória com tipo_emissao 2 e só com ele"
+        )
+    if contingencia is not None and len(contingencia.justificativa.strip()) < XJUST_MIN:
+        raise ValueError(
+            f"contingencia.justificativa precisa de {XJUST_MIN} caracteres sem os espaços das pontas (xJust)"
         )
 
 
