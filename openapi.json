@@ -19157,7 +19157,9 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 200
+                "maxLength": 200,
+                "format": "password",
+                "writeOnly": true
               },
               {
                 "type": "null"
@@ -19169,7 +19171,9 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 500
+                "maxLength": 500,
+                "format": "password",
+                "writeOnly": true
               },
               {
                 "type": "null"

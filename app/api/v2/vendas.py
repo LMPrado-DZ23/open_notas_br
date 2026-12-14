@@ -209,13 +209,15 @@ async def _emitir(
 ) -> None:
     """Chama a rota de emissão do modelo como ela é; o desfecho é lido depois, do banco."""
     if modelo == "nfse":
-        await emissoes.emitir(
-            dados=EmissaoIn.model_validate(venda.servico),
-            idempotency_key=chave_nfse(venda.referencia),
+        # Recusa local desfaz a transação inteira (a venda também): sem documento, a venda segue reprocessável.
+        await emissoes.emitir_nfse(
+            EmissaoIn.model_validate(venda.servico),
+            chave_nfse(venda.referencia),
             tenant=tenant,
             db=db,
             settings=emissao.settings,
             transporte_municipal=emissao.transporte_municipal,
+            confirmar_falha_local=False,
         )
         return
     nfce = venda.nfce.model_dump(mode="json") if modelo == "nfce" and venda.nfce else None
