@@ -1433,7 +1433,8 @@ _CELULAS_NFCOM = (
         "autorização síncrona",
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
-            "retNFCom 100/150 só autoriza com protNFCom e nProt de 16 dígitos (§7.4) e nfcomProc válido no XSD; "
+            "retNFCom 100/150 só autoriza com protNFCom desta chave e deste tpAmb, nProt de 16 dígitos (§7.4) e "
+            "nfcomProc válido no XSD; "
             "rejeição, 100 sem protocolo, nProt de 15 e protNFCom fora do leiaute não autorizam; /v2 ONB-031 "
             "(tests/test_nfcom_v2.py); retorno sintético"
         ),
@@ -1465,8 +1466,9 @@ _CELULAS_NFCOM = (
         "cancelamento",
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
-            "evento 110111 sequência 1 (§6.1, L02) no eventoNFCom/evCancNFCom; 135 grava procEventoNFCom válido, "
-            "631 é aceite sem prova, rejeição permite nova tentativa, retorno de outra chave/tipo/sequência/ambiente "
+            "evento 110111 sequência 1 (§6.1, L02) no eventoNFCom/evCancNFCom; 135 grava procEventoNFCom válido e cancela, "
+            "134/136 registram sem cancelar (§5.1.7), 631 é aceite cuja prova a consulta completa, rejeição permite nova "
+            "tentativa, pedido concorrente não troca a prova, retorno de outra chave/tipo/sequência/ambiente "
             "não é gravado; intenção gravada antes do envio; /v2 ONB-040/041/052 (tests/test_nfcom_v2.py)"
         ),
     ),
