@@ -308,6 +308,11 @@ class TestEmissao:
 
         assert resposta.status_code == 502, resposta.text
         assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        gravada = await cliente.get(
+            f"/v1/nfcom/{resposta.json()['chave']}", headers=tenant["cabecalho"]
+        )
+        assert gravada.json()["motivo"].startswith("SOAP Fault")
+        assert gravada.json()["autorizado"] is False
 
     async def test_circuito_aberto_nao_envia(self, cliente, tenant, monkeypatch) -> None:
         from app.core.circuit import CircuitoAberto
@@ -321,6 +326,10 @@ class TestEmissao:
 
         assert resposta.status_code == 504, resposta.text
         assert "circuito aberto" in resposta.json()["detail"]
+        chave = resposta.json()["chave"]
+        assert (
+            await cliente.get(f"/v1/nfcom/{chave}", headers=tenant["cabecalho"])
+        ).status_code == 200
 
     async def test_sem_endpoint_recusa_antes_de_numerar(
         self, cliente, sessao_db, transporte_falso
@@ -655,3 +664,27 @@ async def test_evento_registrado_sem_vinculo_nao_cancela_a_nfcom(
     consulta = await cliente.get(f"/v1/nfcom/{chave}", headers=tenant["cabecalho"])
     assert consulta.json()["cancelado"] is False
     assert (await _documento(sessao_db, chave)).cancelado_em is None
+
+
+async def test_consulta_recusada_por_soap_fault_e_502_e_nao_grava(
+    cliente, tenant, transporte_falso, sessao_db
+) -> None:
+    _autorizador(
+        transporte_falso,
+        recepcao=lambda corpo: c.ret_nfcom(
+            c.chave_do_envio(corpo), cstat="280", com_protocolo=False
+        ),
+    )
+    chave = (await _emitir(cliente, tenant)).json()["chave"]
+    transporte_falso["impl"] = None
+    transporte_falso["resposta"] = (
+        b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><soap:Fault>'
+        b"<soap:Reason><soap:Text>recusado</soap:Text></soap:Reason></soap:Fault></soap:Body>"
+        b"</soap:Envelope>"
+    )
+
+    resposta = await cliente.post(f"/v1/nfcom/{chave}/consultar", headers=tenant["cabecalho"])
+
+    assert resposta.status_code == 502, resposta.text
+    assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+    assert (await _documento(sessao_db, chave)).codigo_status == "280"

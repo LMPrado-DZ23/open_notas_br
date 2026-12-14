@@ -198,12 +198,17 @@ async def emitir_nfcom(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf}; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
+            chave=documento.chave,
         ) from exc
     except ErroSefazDefinitivo as exc:
+        # A NFCom gravada (e o número) fica com o desfecho consultável pela chave, que vai na resposta.
+        documento.mensagem_status = f"SOAP Fault: {exc}"[:500]
+        await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe=f"o autorizador recusou o envelope da NFCom ({exc}); a NFCom não foi recebida",
             motivo=str(exc),
+            chave=documento.chave,
         ) from exc
     except ErroTransporte as exc:
         documento.codigo_status = servico.SEM_CONFIRMACAO
@@ -257,9 +262,16 @@ async def consultar_nfcom(
     )
     try:
         await servico.consultar(db, documento, transporte=transporte, url=url)
-    except (ErroTransporte, ErroSefazDefinitivo) as exc:
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o autorizador respondeu e recusou a consulta; nada é gravado.
         raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"consulta sem resposta válida: {exc}"
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou a consulta ({exc}); nada foi gravado",
+            motivo=str(exc),
+        ) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"consulta sem resposta: {exc}"
         ) from exc
     await db.commit()
     return _saida(documento)

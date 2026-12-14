@@ -425,7 +425,15 @@ async def reconsultar(
     transporte = SefazSimuladaNFCom() if _simulacao(registro) else transporte_real
     try:
         situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
-    except (ErroTransporte, ErroSefazDefinitivo) as exc:
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o autorizador respondeu e recusou a consulta; o estado não muda.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou a consulta ({exc}); nada foi gravado",
+            motivo=str(exc),
+            referencia=referencia,
+        ) from exc
+    except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"consulta sem resposta válida: {exc}",

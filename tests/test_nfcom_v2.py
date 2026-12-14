@@ -244,6 +244,15 @@ class TestSemRespostaEReconsulta:
         rota = f"/v2/nfcom/documentos/{corpo['referencia']}/reconsultar"
         assert (await cliente.post(rota, headers=tenant["cabecalho"])).status_code == 504
 
+        transporte_falso["impl"] = None
+        transporte_falso["resposta"] = (
+            b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><soap:Fault>'
+            b"<soap:Reason><soap:Text>recusado</soap:Text></soap:Reason></soap:Fault></soap:Body>"
+            b"</soap:Envelope>"
+        )
+        recusada = await cliente.post(rota, headers=tenant["cabecalho"])
+        assert recusada.status_code == 502 and recusada.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+
         chave = (
             await cliente.get(
                 f"/v2/nfcom/documentos/{corpo['referencia']}", headers=tenant["cabecalho"]
