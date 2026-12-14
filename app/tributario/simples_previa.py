@@ -483,14 +483,12 @@ def _recusar_combinacoes(
 
 
 def percentuais_da_faixa(
-    anexo: str, faixa: int, tabela: AnexoPartilha | None = None
+    anexo: str, faixa: int, tabela: AnexoPartilha
 ) -> tuple[tuple[str, Decimal], ...]:
     """Percentuais da faixa; traço ou célula vazia na tabela (null) é recusa, nunca zero.
 
-    `tabela` é a partilha do anexo na vigência; sem ela, a da LC 123 até 2026.
+    `tabela` é a partilha do anexo na vigência da competência (obrigatória: não há tabela implícita).
     """
-    if tabela is None:
-        tabela = partilhas()[anexo]
     linha = tabela.faixas[faixa]
     ausentes = [nome for nome, valor in linha if valor is None]
     if ausentes:
