@@ -4,7 +4,9 @@
    `nfe_eventos.protocolo_evento` para 16 posições;
 2. a descida sem dado de NF3e desfaz tudo (e apaga as linhas de endpoint do modelo 66, que o CHECK antigo
    não aceita);
-3. com numeração de NF3e gravada, ou com protocolo de evento de 16 posições, a descida recusa e não desfaz nada.
+3. com numeração de NF3e gravada, ou com protocolo de evento de 16 posições, a descida recusa e não desfaz nada;
+4. o CHECK de modelo é lido do banco: um modelo que outra migration acrescentou (o '62' da NFCom, em paralelo)
+   continua aceito depois da subida e da descida da 0050, que só põe e tira o '66'.
 """
 
 from __future__ import annotations
@@ -56,6 +58,22 @@ async def _estado() -> dict[str, object]:
             "where table_name = 'nfe_eventos' and column_name = 'protocolo_evento'"
         ),
     }
+
+
+async def _check_com(*modelos: str) -> None:
+    """Simula outra migration que mexeu no CHECK (como a da NFCom faz com o '62')."""
+    nome = await _sql(
+        "select conname from pg_constraint where conname like '%ck_webservices_sefaz_modelo'"
+    )
+    lista = ",".join(f"'{modelo}'" for modelo in modelos)
+    await _sql(f"alter table webservices_sefaz drop constraint {nome}")
+    await _sql(f"alter table webservices_sefaz add constraint {nome} check (modelo in ({lista}))")
+
+
+async def _modelos() -> list[str]:
+    import re
+
+    return re.findall(r"'([0-9]{2})'", str((await _estado())["check"]))
 
 
 async def _semear_tenant() -> None:
@@ -141,6 +159,15 @@ def test_migration_0050_sobe_desce_e_recusa_perder_dado() -> None:
             baixo["tabela"] == 0 and "'66'" not in str(baixo["check"]) and baixo["protocolo"] == 15
         )
         assert _rodar(_sql("select count(*) from webservices_sefaz where modelo = '66'")) == 0
+
+        # Outra migration (a da NFCom) já pôs o '62': a 0050 acrescenta o '66' sem perder o '62', e desce
+        # tirando só o '66'.
+        _rodar(_check_com("55", "65", "57", "58", "67", "62"))
+        assert _alembic("upgrade", "head").returncode == 0
+        assert _rodar(_modelos()) == ["55", "65", "57", "58", "67", "62", "66"]
+        assert _alembic("downgrade", anterior).returncode == 0
+        assert _rodar(_modelos()) == ["55", "65", "57", "58", "67", "62"]
+        _rodar(_check_com("55", "65", "57", "58", "67"))
     finally:
         _rodar(_limpar())
         final = _alembic("upgrade", "head")
