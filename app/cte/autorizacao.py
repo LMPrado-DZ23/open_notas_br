@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 from lxml import etree
 
+from app.core import xml_seguro
 from app.core.schemas import raiz_schemas
 from app.nfe.validacao import ErroValidacaoNFe
 
@@ -41,10 +42,10 @@ class ResultadoCTe:
 
 def _raiz(dados: bytes | etree._Element) -> etree._Element:
     if isinstance(dados, bytes):
-        if b"<!DOCTYPE" in dados.upper():
-            raise ErroValidacaoNFe("resposta com DOCTYPE: recusada (ADR-005)")
         try:
-            raiz = etree.fromstring(dados)
+            raiz = xml_seguro.ler_xml_externo(dados)
+        except xml_seguro.XmlComDtd as exc:
+            raise ErroValidacaoNFe("resposta com DOCTYPE: recusada (ADR-005)") from exc
         except etree.XMLSyntaxError as exc:
             raise ErroValidacaoNFe(f"resposta mal formada: {exc}") from exc
     else:

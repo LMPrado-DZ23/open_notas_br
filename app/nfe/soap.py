@@ -24,6 +24,7 @@ import gzip
 
 from lxml import etree
 
+from app.core import xml_seguro
 from app.core.servicos_soap import ServicoSoap
 
 NS_SOAP12 = "http://www.w3.org/2003/05/soap-envelope"
@@ -56,13 +57,10 @@ def _ler_resposta(resposta: bytes) -> etree._Element:
     entidade interna seria expandida antes de qualquer checagem — e um autorizador hostil (ou um
     intermediário) poderia fabricar `cStat`, protocolo ou motivo pelo DTD. A recusa fica na porta.
     """
-    if b"<!DOCTYPE" in resposta.upper():
-        raise ErroSOAP("resposta com DOCTYPE: recusada (ADR-005)")
-    parser = etree.XMLParser(
-        resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False
-    )
     try:
-        return etree.fromstring(resposta, parser)
+        return xml_seguro.ler_xml_externo(resposta)
+    except xml_seguro.XmlComDtd as exc:
+        raise ErroSOAP("resposta com DOCTYPE: recusada (ADR-005)") from exc
     except etree.XMLSyntaxError as exc:
         raise ErroSOAP(f"resposta não é XML: {exc}") from exc
 

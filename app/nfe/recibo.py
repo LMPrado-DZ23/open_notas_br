@@ -15,6 +15,7 @@ from typing import Final
 
 from lxml import etree
 
+from app.core import xml_seguro
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
 
 NS: Final = "http://www.portalfiscal.inf.br/nfe"
@@ -96,10 +97,10 @@ def _texto(no: etree._Element, tag: str) -> str | None:
 
 def interpretar_retorno(xml_fiscal: bytes) -> ResultadoRecibo:
     """Lê o `retConsReciNFe` e devolve a situação do lote e o desfecho de cada chave."""
-    if b"<!DOCTYPE" in xml_fiscal.upper():
-        raise ErroValidacaoNFe("resposta com DOCTYPE: recusada (ADR-005)")
     try:
-        raiz = etree.fromstring(xml_fiscal)
+        raiz = xml_seguro.ler_xml_externo(xml_fiscal)
+    except xml_seguro.XmlComDtd as exc:
+        raise ErroValidacaoNFe("resposta com DOCTYPE: recusada (ADR-005)") from exc
     except etree.XMLSyntaxError as exc:
         raise ErroValidacaoNFe(f"resposta mal formada: {exc}") from exc
 

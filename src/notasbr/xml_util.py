@@ -5,7 +5,9 @@ Duas preocupações concretas:
 1. **Entidade externa / expansão de entidade.** O `ElementTree` da stdlib não
    busca DTD externo, mas ainda é exposto a expansão de entidades internas
    ("billion laughs"). Como XML fiscal nunca precisa de `DOCTYPE`, a defesa é
-   recusar o documento quando ele aparece. É barato e determinístico.
+   recusar o documento quando ele aparece. A recusa vem do **expat**, que lê a
+   declaração na codificação do documento: procurar `b"<!DOCTYPE"` nos bytes
+   deixava passar o mesmo DTD escrito em UTF-16.
 2. **Navegação por namespace.** NF-e e CT-e usam *default namespace*, e há
    emissores que trocam prefixo. Por isso toda navegação aqui compara o **nome
    local** da tag, não o nome qualificado.
@@ -16,15 +18,52 @@ from __future__ import annotations
 import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from xml.etree import ElementTree as ET
+from xml.parsers import expat
 
 from .erros import ArquivoGrandeDemais, XmlInvalido
 
 #: 20 MiB. Um XML de NF-e normal fica na casa de dezenas de KB.
 LIMITE_PADRAO_BYTES = 20 * 1024 * 1024
 
-_MARCAS_PROIBIDAS = (b"<!DOCTYPE", b"<!ENTITY")
-
 _ESPACOS = re.compile(r"\s+")
+
+
+class _DeclaraDtd(Exception):
+    """Sinal interno: o expat encontrou `<!DOCTYPE`."""
+
+
+class _RaizAlcancada(Exception):
+    """Sinal interno: o expat chegou ao elemento raiz; DTD, se houvesse, viria antes."""
+
+
+def _interromper(*_args: object) -> None:
+    raise _DeclaraDtd
+
+
+def _parar_na_raiz(*_args: object) -> None:
+    raise _RaizAlcancada
+
+
+def _recusar_dtd(dados: bytes) -> None:
+    """Sonda o documento com o expat e para no primeiro `<!DOCTYPE`, em qualquer codificação.
+
+    O expat chama o handler ao abrir a declaração, antes de ler qualquer `<!ENTITY>` dela, e a sonda para
+    no elemento raiz (custa só o prólogo). XML mal formado sai daqui sem recusa: o `ET.fromstring` logo
+    abaixo dá a mensagem de erro de sintaxe.
+    """
+    sonda = expat.ParserCreate()
+    sonda.StartDoctypeDeclHandler = _interromper
+    sonda.StartElementHandler = _parar_na_raiz
+    try:
+        sonda.Parse(dados, True)
+    except _DeclaraDtd:
+        raise XmlInvalido(
+            "documento declara DTD ou ENTIDADE; XML fiscal não precisa disso e "
+            "o notasbr recusa o arquivo por segurança"
+        ) from None
+    except (_RaizAlcancada, expat.ExpatError, ValueError):
+        # ValueError: codificação multibyte que o expat não lê — o `ET.fromstring` também não lerá.
+        return
 
 
 def parse_seguro(dados: bytes, limite: int = LIMITE_PADRAO_BYTES) -> ET.Element:
@@ -39,14 +78,9 @@ def parse_seguro(dados: bytes, limite: int = LIMITE_PADRAO_BYTES) -> ET.Element:
         raise ArquivoGrandeDemais(
             f"arquivo tem {len(dados)} bytes, acima do limite de {limite} bytes"
         )
-    for marca in _MARCAS_PROIBIDAS:
-        if marca in dados:
-            raise XmlInvalido(
-                "documento declara DTD ou ENTIDADE; XML fiscal não precisa disso e "
-                "o notasbr recusa o arquivo por segurança"
-            )
+    _recusar_dtd(dados)
     try:
-        # `_recusar_dtd` já rejeitou DOCTYPE/ENTITY e o tamanho é limitado acima; a guarda é a defesa.
+        # `_recusar_dtd` já rejeitou DOCTYPE (e com ele toda ENTITY) e o tamanho é limitado acima.
         return ET.fromstring(dados)  # nosec B314
     except ET.ParseError as exc:
         raise XmlInvalido(f"XML mal formado: {exc}") from exc

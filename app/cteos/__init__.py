@@ -24,6 +24,7 @@ from pathlib import Path
 
 from lxml import etree
 
+from app.core import xml_seguro
 from app.core.schemas import raiz_schemas
 
 NS = "http://www.portalfiscal.inf.br/cte"
@@ -82,10 +83,10 @@ def validar_no_schema(raiz: etree._Element, caminho: Path, *, rotulo: str) -> No
 
 def ler_xml(xml: bytes) -> etree._Element:
     """Lê XML de CT-e OS recusando DOCTYPE (ADR-005) e XML malformado com erro do domínio."""
-    if b"<!DOCTYPE" in xml.upper():
-        raise ErroCTeOS("XML com DOCTYPE: recusado")
     try:
-        return etree.fromstring(xml, _parser())
+        return xml_seguro.ler_xml_externo(xml)
+    except xml_seguro.XmlComDtd as exc:
+        raise ErroCTeOS("XML com DOCTYPE: recusado") from exc
     except etree.XMLSyntaxError as exc:
         raise ErroCTeOS(f"XML malformado: {exc}") from exc
 

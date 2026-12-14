@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 
 from lxml import etree
 
+from app.core import xml_seguro
 from app.core.fiscal import dh_emi as formatar_dh_fiscal
 from app.core.schemas import raiz_schemas
 from app.core.ufs import codigo_de
@@ -222,10 +223,10 @@ def assinar_env_evento(xml: bytes, certificado) -> bytes:
 
 def _raiz(dados: bytes | etree._Element) -> etree._Element:
     if isinstance(dados, bytes):
-        if b"<!DOCTYPE" in dados.upper():
-            raise ErroEPEC("resposta com DOCTYPE: recusada (ADR-005)")
         try:
-            raiz = etree.fromstring(dados)
+            raiz = xml_seguro.ler_xml_externo(dados)
+        except xml_seguro.XmlComDtd as exc:
+            raise ErroEPEC("resposta com DOCTYPE: recusada (ADR-005)") from exc
         except etree.XMLSyntaxError as exc:
             raise ErroEPEC(f"resposta mal formada: {exc}") from exc
     else:
