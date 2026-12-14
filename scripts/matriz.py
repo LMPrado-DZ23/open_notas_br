@@ -1162,9 +1162,10 @@ _CELULAS_CTE = (
             "(depois de 168 h a autorização sai fora de prazo, 150, e vale; 204 vai à consulta; protocolo só desta "
             "chave e tpAmb); SVC-RS/SVC-SP (tpEmis 7/8, §11.3.3) só na SVC da UF (mapa oficial do portal CT-e) e "
             "com status 113 (§4.6.5 M04), sem transmissão posterior; transporte falso. EPEC (4) e FS-DA (5) "
-            "saíram com a NT 2026.004 (células por modalidade). Pendente só a expressão do DACTE do off-line: nem a "
-            "NT nem o Anexo II a fixam; sem protocolo sai o aviso de documento sem protocolo e o quadro com o "
-            "dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML"
+            "saíram com a NT 2026.004 (células por modalidade). DACTE do off-line: sem protocolo "
+            "sai 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC §11.3.2, FS-DA, que a NT "
+            "2026.004 §6 substitui pelo off-line nas regras G008/G009) e o quadro com o dhCont/xJust que o XML traz, "
+            "titulado pelo tpEmis; pendente só a confirmação por um Anexo II (DACTE) atualizado"
         ),
     ),
     _c(
@@ -1173,7 +1174,7 @@ _CELULAS_CTE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DACTE conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, o DACTE sai com o aviso de documento sem protocolo e o quadro do dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML (a NT 2026.004 e o Anexo II não fixam expressão para o off-line: pendência) em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários",
+        nota="golden do DACTE conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, sem protocolo, o DACTE sai com 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC CT-e 4.00 §11.3.2, FS-DA; a NT 2026.004 v1.02 §6, G008/G009 e H004/H005, troca FS-DA por OffLine) sem 'SEM VALOR FISCAL', e o quadro do dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML; pendente só a confirmação por um Anexo II atualizado em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários",
     ),
     _c(
         "CT-e (57)",
@@ -1586,8 +1587,8 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "posterior pelo CTeRecepcaoOSV4 com a mesma chave e o mesmo XML (protocolo só desta chave e tpAmb); "
         "SVC-RS/SVC-SP (7/8) da UF (mapa oficial do portal CT-e, MOC CT-e 4.00 §11.2 c) e §11.3.3) com status 113 "
         "e autorização na SVC; transporte falso. EPEC nunca existiu no modelo 67 e FS-DA saiu (células por "
-        "modalidade). Pendente só a expressão do DACTE OS do off-line (nem a NT nem o Anexo II a fixam: "
-        "sai o aviso de documento sem protocolo)",
+        "modalidade). DACTE OS do off-line sem protocolo com a expressão da FS-DA, MOC §11.3.2, "
+        "que a NT 2026.004 §6 troca pelo off-line em H004/H005; falta confirmar num Anexo II atualizado",
     ),
     "numeração": (
         Implementacao.IMPLEMENTED,
