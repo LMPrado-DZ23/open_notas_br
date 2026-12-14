@@ -62,6 +62,10 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/consumidor/credenciais`: Credenciais do consumidor
 - `POST /v1/consumidor/credenciais`: Emite outra credencial do consumidor (rotação sem janela), com escopos que a atual já tem
 - `DELETE /v1/consumidor/credenciais/{credencial_id}`: Revoga uma credencial do consumidor
+- `POST /v1/consumidor/webhook`: Configura o webhook do consumidor e devolve o segredo uma única vez
+- `GET /v1/consumidor/webhook`: Mostra o webhook do consumidor (sem expor o segredo)
+- `POST /v1/consumidor/webhook/confirmar-rotacao`: Confirma que o receptor já usa o segredo novo: o anterior deixa de valer
+- `GET /v1/consumidor/webhook/entregas`: Entregas de webhook destinadas a este consumidor
 - `POST /v1/consumidor/tenants`: Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)
 - `GET /v1/consumidor/tenants`: Tenants que o consumidor alcança (dono ou vinculado)
 - `GET /v1/consumidor/tenants/{tenant_id}`: Um tenant alcançável
@@ -77,6 +81,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/consumidor/auditoria`: Trilha de auditoria das ações deste consumidor (mais novas primeiro)
 - `POST /v1/admin/consumidores`: Cria um consumidor e a primeira credencial (operação de plataforma)
 - `POST /v1/admin/consumidores/{consumidor_id}/credenciais`: Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)
+- `PATCH /v1/admin/consumidores/{consumidor_id}`: Suspende/reativa o consumidor e define a cota dele (operação de plataforma)
 - `POST /v1/me/vinculos`: Autoriza outro consumidor a operar este tenant (sem duplicar certificado nem numeração)
 - `GET /v1/me/vinculos`: Vínculos deste tenant
 - `DELETE /v1/me/vinculos/{vinculo_id}`: Revoga o vínculo; a credencial do consumidor vinculado deixa de valer na hora

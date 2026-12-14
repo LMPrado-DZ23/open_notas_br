@@ -29,9 +29,17 @@ class SessaoFalsa:
     def __init__(self, objetos: dict[object, object | None]) -> None:
         self._objetos = objetos
         self.commits = 0
+        #: O que o worker gravou fora do serviço de lote (a trilha do processamento).
+        self.adicionados: list[object] = []
 
     async def get(self, modelo: object, pk: object) -> object | None:
         return self._objetos.get(modelo)
+
+    def add(self, objeto: object) -> None:
+        self.adicionados.append(objeto)
+
+    async def flush(self) -> None:
+        return None
 
     async def commit(self) -> None:
         self.commits += 1
@@ -99,7 +107,10 @@ class TestProcessarLote:
 
         tenant = SimpleNamespace(id=uuid.uuid4())
         job = SimpleNamespace(
+            id=uuid.uuid4(),
             tenant_id=tenant.id,
+            consumidor_id=uuid.uuid4(),
+            status="parcial",
             relatorio=[{"linha": 1, "idempotency_key": "k1", "erro": None}],
             sucesso=2,
             falhas=1,
@@ -113,12 +124,26 @@ class TestProcessarLote:
         assert "2 sucesso" in saida and "1 falha" in saida
         assert sessao.commits == 1
         assert chamadas, "o serviço de lote precisa ser chamado"
+        [trilha] = sessao.adicionados
+        assert (trilha.acao, trilha.ator, trilha.consumidor_id) == (
+            "lote.processar",
+            "worker",
+            job.consumidor_id,
+        ), "a trilha do processamento assíncrono grava o consumidor que criou o lote"
 
     async def test_relatorio_vazio_ainda_processa(self, monkeypatch) -> None:
         from app.db.models import ops
 
         tenant = SimpleNamespace(id=uuid.uuid4())
-        job = SimpleNamespace(tenant_id=tenant.id, relatorio=None, sucesso=0, falhas=0)
+        job = SimpleNamespace(
+            id=uuid.uuid4(),
+            tenant_id=tenant.id,
+            consumidor_id=None,
+            status="concluido",
+            relatorio=None,
+            sucesso=0,
+            falhas=0,
+        )
         chamadas: list = []
         sessao, _, tenant_sentinela = _preparar(monkeypatch, {ops.BatchJob: job}, chamadas)
         sessao._objetos[tenant_sentinela] = tenant

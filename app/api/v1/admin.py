@@ -17,13 +17,14 @@ from __future__ import annotations
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_auth import exigir_chave_admin
 from app.core import auditoria
 from app.db.session import get_session
+from app.webhooks import service as webhook_service
 from app.worker import dlq as dlq_service
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -36,6 +37,13 @@ exigir_admin = exigir_chave_admin
 async def reprocessar_dlq(
     item_id: uuid.UUID,
     tenant_id: uuid.UUID,
+    consumidor_id: uuid.UUID | None = Query(
+        default=None,
+        description=(
+            "Consumidor em nome de quem o replay é feito (ADR 0015). Informado, o item precisa ser dele: "
+            "num tenant com vínculo, o item de um consumidor não é reprocessado em nome de outro"
+        ),
+    ),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """Marca o item para replay.
@@ -46,11 +54,24 @@ async def reprocessar_dlq(
 
     Não executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é
     legítimo (o serviço recusa replay duplo e item descartado).
+
+    Item de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem
+    nada do item no corpo.
     """
     try:
-        item = await dlq_service.preparar_replay(db, tenant_id=tenant_id, item_id=item_id)
+        item = await dlq_service.preparar_replay(
+            db, tenant_id=tenant_id, item_id=item_id, consumidor_id=consumidor_id
+        )
     except dlq_service.ErroDLQ as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    if item.fila == webhook_service.FILA_AVISO_VINCULADO:
+        # Aviso ao vinculado que nem virou entrega: o replay o refaz agora (o worker de webhook entrega). Sem vínculo
+        # ativo, nada muda — nem a marca de reprocessado.
+        try:
+            await webhook_service.reenfileirar_aviso_do_vinculado(db, item)
+        except webhook_service.ErroWebhook as exc:
+            await db.rollback()
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     # Ação de plataforma atravessa tenant: sem trilha persistida, "quem reprocessou" só existe em log,
     # que rotaciona. A tabela de auditoria é append-only por trigger — é o lugar certo.
     await auditoria.registrar(
@@ -61,10 +82,12 @@ async def reprocessar_dlq(
         tenant_id=tenant_id,
         ator="admin",
         resultado=str(item.status),
+        consumidor_id=item.consumidor_id,
     )
     await db.commit()
     return {
         "id": str(item.id),
+        "consumidor_id": str(item.consumidor_id) if item.consumidor_id else None,
         "fila": item.fila,
         "status": str(item.status),
         "tentativas": item.tentativas,

@@ -288,6 +288,7 @@ async def _avisar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2, **ext
             "ocorrido_em": datetime.now(UTC).isoformat(timespec="seconds"),
             **extra,
         },
+        consumidor_origem=registro.consumidor_id,
     )
 
 

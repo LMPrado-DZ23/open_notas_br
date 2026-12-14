@@ -29,7 +29,13 @@ from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import marcar_consumidor, registrar_tenant_autenticado, tenant_atual
+from app.api.deps import (
+    consumidor_ativo,
+    marcar_consumidor,
+    registrar_tenant_autenticado,
+    tenant_atual,
+)
+from app.consumidores.cota import recusar_se_ip_esgotado
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.db.models import Papel, Usuario, UsuarioPapel
@@ -44,6 +50,7 @@ from app.rbac.autorizacao import (
 )
 from app.rbac.permissoes import Permissao
 from app.rbac.token import ConfiguracaoProvedor, Identidade, TokenInvalido, validar_token
+from app.tenants.service import TenantSuspenso
 
 logger = logging.getLogger(__name__)
 
@@ -161,6 +168,8 @@ async def sujeito_atual(
         except TokenInvalido as exc:
             # O motivo vai para o log, não para a resposta: não ensinamos a forjar token.
             logger.warning("token_recusado motivo=%s", exc.motivo)
+            # Token recusado conta na cota do IP (o middleware não o contou antes): IP esgotado responde 429.
+            recusar_se_ip_esgotado(request)
             raise HTTPException(
                 status_code=HTTP_401,
                 detail="credencial inválida",
@@ -172,9 +181,11 @@ async def sujeito_atual(
         try:
             tenant_uuid = uuid.UUID(identidade.tenant)
         except ValueError as exc:
+            recusar_se_ip_esgotado(request)
             raise HTTPException(status_code=HTTP_401, detail="credencial inválida") from exc
         tenant = await db.scalar(select(Tenant).where(Tenant.id == tenant_uuid))
         if tenant is None:
+            recusar_se_ip_esgotado(request)
             raise HTTPException(status_code=HTTP_401, detail="credencial inválida")
 
         usuario = await _resolver_usuario(db, identidade)
@@ -189,13 +200,17 @@ async def sujeito_atual(
         )
         registrar_tenant_autenticado(request, tenant)
         # Pessoa age pelo consumidor dono do tenant do token (ADR 0015): trilha e uso atribuídos a ele.
-        await marcar_consumidor(request, db, tenant.consumidor_id, tenant.id)
+        try:
+            consumidor = await consumidor_ativo(db, tenant.consumidor_id)
+        except TenantSuspenso as exc:
+            raise HTTPException(status_code=HTTP_403, detail="conta suspensa") from exc
+        await marcar_consumidor(request, db, consumidor, tenant.id, settings)
         return Sujeito(tenant=tenant, contexto=contexto, identidade=identidade)
 
     if x_api_key:
         # Caminho de serviço: contrato DZ23/Brizu preservado. A chave vale como `API_SERVICE`, com escopo próprio —
         # não vira superusuário, e a fronteira de tenant continua valendo.
-        tenant = await tenant_atual(request=request, x_api_key=x_api_key, db=db)
+        tenant = await tenant_atual(request=request, x_api_key=x_api_key, db=db, settings=settings)
         contexto = ContextoAcesso(
             usuario_id=f"servico:{tenant.slug}",
             tenant_id=str(tenant.id),
