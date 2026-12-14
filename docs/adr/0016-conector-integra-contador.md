@@ -24,9 +24,10 @@ regras de bilhetagem; por isso o conector é escrito uma vez e cada serviço é 
   `application/x-www-form-urlencoded` e **certificado e-CNPJ do contratante em mTLS** (o mesmo da contratação).
 - A resposta traz `access_token`, `jwt_token` e `expires_in`. As chamadas levam `Authorization: Bearer
   <access_token>` e o cabeçalho `jwt_token`.
-- Renovação: o gateway responde `401` quando o token vence. O conector guarda o token em memória do processo com a
-  validade menos uma folga, renova uma vez sob trava por contratante e repete a chamada **uma** vez, e só se a
-  operação for idempotente (leitura e guia). Transmissão nunca é repetida em silêncio (item 5).
+- Renovação: o gateway responde `401` quando o token vence, antes de o serviço processar o pedido. O conector guarda
+  o token em memória do processo com a validade menos uma folga, renova uma vez sob trava por contratante e repete a
+  chamada **uma** vez. Isso vale para qualquer tipo de caminho porque o `401` é recusa na entrada; qualquer outra
+  falha **depois** do envio segue a regra do item 5, nunca a repetição às cegas.
 - O token nunca vai para log, trilha, resposta ou banco. O mTLS usa o A1 do contratante pelo cofre de certificados,
   sem expor o PFX ao módulo do serviço.
 
@@ -68,20 +69,27 @@ O conector traduz o retorno do Serpro para o catálogo estável, sem vazar texto
 | `403` por autor sem procuração no e-CAC | `INTEGRA_CONTADOR_PROCURACAO_AUSENTE` | não |
 | recusa de negócio do serviço (`mensagens`, status 200 com recusa) | `INTEGRA_CONTADOR_RECUSA_SERPRO`, com `codigo` e `texto` oficiais preservados | não |
 | `401` depois da renovação | `INTEGRA_CONTADOR_CREDENCIAL_INVALIDA` | não |
-| `429`, `500`, `503` | `INTEGRA_CONTADOR_INACESSIVEL` | sim, com espera |
-| `504` em leitura ou guia | `INTEGRA_CONTADOR_INACESSIVEL` | sim |
-| `504` em transmissão | `INTEGRA_CONTADOR_RESULTADO_INDETERMINADO` | não: consultar antes (item 5) |
+| `429`, `500`, `503` em `/Consultar`, `/Monitorar` e `/Apoiar` | `INTEGRA_CONTADOR_INACESSIVEL` | sim, com espera |
+| `504` em `/Consultar`, `/Monitorar` e `/Apoiar` | `INTEGRA_CONTADOR_INACESSIVEL` | sim |
+| `429`, `500`, `503` e `504` em `/Declarar` ou `/Emitir` (transmissão ou geração de guia ou documento) | `INTEGRA_CONTADOR_RESULTADO_INDETERMINADO` | não: consultar a situação antes de qualquer nova tentativa (item 5) |
 | `202` (por exemplo SITFIS, `tempoEspera`) | resposta assíncrona com a espera, não erro | sim, depois da espera |
+
+A distinção é por **tipo de caminho**, não por código HTTP: `/Declarar` e `/Emitir` mudam estado na Receita (declaração
+recebida, DAS ou DARF gerado), então uma falha depois do envio não prova que nada aconteceu, mesmo no `429` ou no
+`503` do gateway. Só leitura (`/Consultar` e `/Monitorar`) e apoio (`/Apoiar`) repetem sozinhas.
 
 Os nomes são propostas. O catálogo só ganha código de caminho que existe (regra do `catalogo_erros.py`): os códigos
 entram junto com a primeira rota que os devolve.
 
 ### 5. Idempotência, 504 e custo
 
-- Teto síncrono de 30 s e `504` é **estado indeterminado**: a Receita pode ter concluído (`F-IC-TIMEOUT`). Transmissão
-  que der `504` não é reenviada; o motor consulta o serviço de leitura correspondente (por exemplo, a última
-  declaração do PA) e só reenvia se a Receita não tiver recebido.
-- Toda transmissão tem chave de idempotência do motor (tenant, contribuinte, serviço, período e hash do `dados`),
+- Teto síncrono de 30 s e `504` é **estado indeterminado**: a Receita pode ter concluído (`F-IC-TIMEOUT`). A regra é a
+  mesma que o motor aplica à SEFAZ: em `/Declarar` e `/Emitir`, qualquer falha depois do envio (`504`, `500`, `503`,
+  `429` ou conexão cortada) é resultado indeterminado. O motor consulta a situação pelo serviço de leitura
+  correspondente (por exemplo a última declaração do PA, o extrato do DAS ou a lista de pagamentos) e só reenvia se a
+  Receita comprovadamente não recebeu. Nunca reenvia às cegas, nem para gerar guia, porque guia duplicada é documento
+  duplicado e a requisição é cobrada. Só `/Consultar`, `/Monitorar` e `/Apoiar` repetem sozinhas, com espera.
+- Toda transmissão e toda geração de guia tem chave de idempotência do motor (tenant, contribuinte, serviço, período e hash do `dados`),
   gravada antes da chamada, para que reprocesso de fila não transmita duas vezes.
 - Bilhetagem (`F-IC-CODIGOS-RETORNO`, `F-IC-FAQ`): 200, 202 e 403 são cobrados; `/Apoiar` e `/Monitorar` não. Cada
   tenant tem um teto de requisições por janela e um orçamento definido pelo dono (D36); o conector recusa chamada
