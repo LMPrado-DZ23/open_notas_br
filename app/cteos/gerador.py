@@ -10,9 +10,11 @@ conferir **sem** consultar a base da SEFAZ. Cada mensagem cita o código de reje
 cadastro, de outro documento autorizado ou de tabela que o repositório não tem (ordem de percurso por divisa,
 lista de CFOP de transporte, QR Code) ficam com o autorizador.
 
-Escopo deliberado: CT-e OS **normal** (`tpCTe=0`), emissão **normal** (`tpEmis=1`), modal **rodoviário**.
-Complementar, substituição, contingência, GTV-e, IBS/CBS, seguro, cobrança e autorizados ao XML não são
-gerados.
+Escopo deliberado: CT-e OS **normal** (`tpCTe=0`), modal **rodoviário**, emissão normal (`tpEmis=1`) ou na SVC
+(`tpEmis` 7 SVC-RS e 8 SVC-SP, MOC CT-e 4.00 §11.2 c) e §11.3.3; SVC só aceita CT-e normal, Anexo I H009).
+EPEC (`tpEmis` 4) não existe para o modelo 67 ("Aplicável ao modelo 57", §11.2 d) e §11.3.4; o `TCTeOS` do XSD
+vigente não lista o 4). Complementar, substituição, contingência off-line, GTV-e, IBS/CBS, seguro, cobrança e
+autorizados ao XML não são gerados.
 """
 
 from __future__ import annotations
@@ -38,6 +40,8 @@ TOLERANCIA_ICMS = Decimal("0.01")
 SERIES_RESERVADAS = range(890, 900)
 #: `TUf` aceita `EX` (exterior); as regras de operação interna/interestadual excluem esse caso.
 UF_EXTERIOR = "EX"
+#: `tpEmis` emitidos: normal e SVC-RS/SVC-SP. Sem EPEC no modelo 67 (MOC CT-e 4.00 §11.3.4).
+FORMAS_DE_EMISSAO = ("1", "7", "8")
 
 
 def _sub(pai: etree._Element, tag: str, texto: object | None = None) -> etree._Element:
@@ -303,6 +307,8 @@ class DadosCTeOS:
     observacoes: str | None = None
     #: `tpImp` do DACTE OS: "1" retrato, "2" paisagem.
     formato_impressao: str = "1"
+    #: `tpEmis` (`FORMAS_DE_EMISSAO`); tem de ser o mesmo da chave.
+    tipo_emissao: str = "1"
 
 
 # ---------------------------------------------------------------------------
@@ -323,8 +329,16 @@ def _validar_chave(dados: DadosCTeOS) -> ChaveAcesso:
         raise ValueError("série/número do CT-e OS divergem da chave de acesso")
     if chave.cnpj != dados.emitente.cnpj:
         raise ValueError("CNPJ do emitente diverge da chave de acesso")
-    if chave.tp_emis != "1":
-        raise ValueError("só a emissão normal (tpEmis=1) é gerada; contingência não é suportada")
+    if dados.tipo_emissao not in FORMAS_DE_EMISSAO:
+        raise ValueError(
+            f"tpEmis {dados.tipo_emissao!r} não é emitido no CT-e OS: só 1 (normal), 7 (SVC-RS) e 8 (SVC-SP); "
+            "EPEC é só do modelo 57 (MOC CT-e 4.00 §11.3.4)"
+        )
+    if chave.tp_emis != dados.tipo_emissao:
+        raise ValueError(
+            f"tpEmis da chave ({chave.tp_emis}) diverge da forma de emissão ({dados.tipo_emissao}): o tpEmis faz "
+            "parte da chave de acesso"
+        )
     if chave.c_uf != codigo_uf(dados.emitente.endereco.uf):
         raise ValueError("rejeição 247: UF do emitente diverge da UF da chave de acesso")
     return chave

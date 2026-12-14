@@ -99,10 +99,26 @@ class TestMontagem:
         with pytest.raises(qrcode.ErroQRCode, match="ambiente"):
             qrcode.montar(chave=CHAVE_OS, ambiente="3", uf="GO")
 
-    def test_contingencia_recusada(self) -> None:
-        """O motor não emite CT-e em contingência: sem `sign`, o QR de contingência seria inválido."""
-        with pytest.raises(qrcode.ErroQRCode, match="contingência"):
+    def test_forma_de_emissao_nao_emitida_e_recusada(self) -> None:
+        """FS-DA (5), off-line (2) e NFF (3) não são emitidos: nada de QR Code para eles."""
+        with pytest.raises(qrcode.ErroQRCode, match="tpEmis 5 não é emitido"):
             qrcode.montar(chave=chave_os(tp_emis="5"), ambiente="2", uf="GO")
+
+    @pytest.mark.parametrize("tp_emis", ["1", "7", "8"])
+    def test_normal_e_svc_nao_levam_sign(self, tp_emis: str) -> None:
+        """Anexo I, G216 (rejeição 854): normal e SVC sem `sign`."""
+        assert "&sign=" not in qrcode.montar(chave=chave_os(tp_emis=tp_emis), ambiente="2", uf="GO")
+        with pytest.raises(qrcode.ErroQRCode, match="G216"):
+            qrcode.montar(chave=chave_os(tp_emis=tp_emis), ambiente="2", uf="GO", sign="YWJj")
+
+    def test_epec_exige_sign(self) -> None:
+        """MOC §9.2.2 e Anexo I G215 (rejeição 853): o EPEC leva `sign` no fim da URL."""
+        chave = chave_os(tp_emis="4")
+        with pytest.raises(qrcode.ErroQRCode, match="G215"):
+            qrcode.montar(chave=chave, ambiente="2", uf="GO")
+        assert qrcode.montar(chave=chave, ambiente="2", uf="GO", sign="YWJj").endswith(
+            f"?chCTe={chave}&tpAmb=2&sign=YWJj"
+        )
 
     def test_chave_invalida_recusada(self) -> None:
         with pytest.raises(qrcode.ErroQRCode, match="chave"):

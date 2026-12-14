@@ -149,6 +149,58 @@ class TestRecusas:
             )
 
 
+def _chave(tp_emis: str) -> str:
+    return montar_chave(
+        c_uf="52",
+        aamm="2611",
+        cnpj="11222333000181",
+        modelo="57",
+        serie="1",
+        numero="1",
+        tp_emis=tp_emis,
+        c_nf="12345678",
+    )
+
+
+class TestFormaDeEmissao:
+    """tpEmis 1, 4 (EPEC) e 7/8 (SVC): o da chave, sem dhCont/xJust (Anexo I G008), `sign` só no EPEC (G215/G216)."""
+
+    def test_epec_leva_tpemis_e_sign_do_certificado_que_assina(self, certificado) -> None:
+        import base64
+
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import padding
+
+        chave = _chave("4")
+        raiz = etree.fromstring(gerar_assinado(dados(chave=chave, tipo_emissao="4"), certificado))
+        ide = raiz.find(f".//{{{NS}}}ide")
+        assert ide.findtext(f"{{{NS}}}tpEmis") == "4" and ide.find(f"{{{NS}}}dhCont") is None
+        sign = raiz.findtext(f".//{{{NS}}}qrCodCTe").split("&sign=")[1]
+        chave_privada, _cadeia = certificado.material_para_assinatura()
+        from cryptography.hazmat.primitives import serialization
+
+        privada = serialization.load_pem_private_key(chave_privada.encode("ascii"), password=None)
+        privada.public_key().verify(
+            base64.b64decode(sign), chave.encode("ascii"), padding.PKCS1v15(), hashes.SHA1()
+        )
+
+    @pytest.mark.parametrize("tp_emis", ["7", "8"])
+    def test_svc_sem_sign(self, certificado, tp_emis: str) -> None:
+        raiz = etree.fromstring(
+            gerar_assinado(dados(chave=_chave(tp_emis), tipo_emissao=tp_emis), certificado)
+        )
+        assert raiz.findtext(f".//{{{NS}}}ide/{{{NS}}}tpEmis") == tp_emis
+        assert "&sign=" not in raiz.findtext(f".//{{{NS}}}qrCodCTe")
+
+    def test_forma_nao_emitida_recusa(self, certificado) -> None:
+        with pytest.raises(ValueError, match="tpEmis '5' não é emitido"):
+            gerar_assinado(dados(chave=_chave("5"), tipo_emissao="5"), certificado)
+
+    def test_chave_com_outro_tpemis_recusa(self, certificado) -> None:
+        with pytest.raises(ValueError, match="tpEmis da chave \\(4\\) diverge"):
+            gerar_assinado(dados(chave=_chave("4")), certificado)
+
+
 class TestValidacaoIndependente:
     def test_xml_nao_assinado_e_recusado_pelo_schema(self) -> None:
         # Prova por que existe `gerar_assinado`: sem `Signature`, o schema recusa o CT-e.

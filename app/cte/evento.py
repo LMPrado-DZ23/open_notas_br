@@ -1,4 +1,4 @@
-"""Eventos de CT-e 4.00: cancelamento (110111) e carta de correção (110110).
+"""Eventos de CT-e 4.00: cancelamento (110111), carta de correção (110110) e EPEC (110113).
 
 Os três textos que o leiaute **fixa** vêm do XSD, não de memória:
 
@@ -7,6 +7,7 @@ Os três textos que o leiaute **fixa** vêm do XSD, não de memória:
 | `descEvento` do cancelamento | `Cancelamento` | `evCancCTe_v4.00.xsd` (enumeração) |
 | `descEvento` da CC-e | `Carta de Correção` / `Carta de Correcao` | `evCCeCTe_v4.00.xsd` (enumeração) |
 | `xCondUso` da CC-e | literal do art. 58-B do Convênio SINIEF 06/89 | `evCCeCTe_v4.00.xsd` (enumeração) |
+| `descEvento` do EPEC | `EPEC` | `evEPECCTe_v4.00.xsd` (enumeração) |
 
 O `xCondUso` é copiado **byte a byte** da enumeração do schema: é texto legal, e "corrigir" a acentuação faria
 o autorizador recusar. Por isso ele é uma constante com o texto do XSD e um teste que confere contra o schema.
@@ -41,6 +42,9 @@ VERSAO = "4.00"
 
 TIPO_CANCELAMENTO = "110111"
 TIPO_CARTA_CORRECAO = "110110"
+#: EPEC do CT-e (MOC CT-e 4.00 §6.1): "Este evento não exige CTe autorizado"; só modelo 57, só na SVC.
+TIPO_EPEC = "110113"
+DESC_EPEC = "EPEC"
 
 DESC_CANCELAMENTO = "Cancelamento"
 DESC_CCE = "Carta de Correção"
@@ -76,6 +80,7 @@ SCHEMA_EVENTO = DIR_SCHEMAS / "eventoCTe_v4.00.xsd"
 SCHEMA_DO_DETALHE = {
     "evCancCTe": DIR_SCHEMAS / "evCancCTe_v4.00.xsd",
     "evCCeCTe": DIR_SCHEMAS / "evCCeCTe_v4.00.xsd",
+    "evEPECCTe": DIR_SCHEMAS / "evEPECCTe_v4.00.xsd",
 }
 #: `detalhes[].regra` da recusa de leiaute (`REGRA_LEIAUTE`) nas rotas.
 REGRA_XSD = (
@@ -91,6 +96,30 @@ class Correcao:
     campo: str
     valor: str
     item: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DadosEPEC:
+    """Campos do `evEPECCTe` (MOC CT-e 4.00 §6.1, IP04 a IP19), copiados do próprio CT-e.
+
+    A regra é do autorizador: os valores, o tomador, o modal, as UF e a data de emissão do CT-e transmitido depois
+    têm de ser os do EPEC (Anexo I, G187 a G192, rejeições 642 a 645 e 756).
+    """
+
+    justificativa: str
+    valor_icms: str
+    valor_prestacao: str
+    valor_carga: str
+    toma: str
+    uf_tomador: str
+    cnpj_tomador: str | None
+    cpf_tomador: str | None
+    ie_tomador: str | None
+    modal: str
+    uf_inicio: str
+    uf_fim: str
+    tipo_cte: str
+    dh_emi: str
 
 
 def _assinar(xml: bytes, certificado) -> bytes:
@@ -247,6 +276,44 @@ def montar_carta_correcao(
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
 
 
+def montar_epec(
+    *, chave: str, cnpj: str, dados: DadosEPEC, ambiente: str, dh_evento: str | None = None
+) -> bytes:
+    """Monta o `eventoCTe` do EPEC (ainda **sem** assinatura). `nSeqEvento` é sempre 1 (§6.1.1, regra O01)."""
+    texto = " ".join(dados.justificativa.split())
+    if not (JUSTIFICATIVA_MIN <= len(texto) <= JUSTIFICATIVA_MAX):
+        raise ErroEventoCTe(
+            f"justificativa do EPEC precisa ter de {JUSTIFICATIVA_MIN} a {JUSTIFICATIVA_MAX} caracteres: "
+            f"{len(texto)}"
+        )
+    raiz, det = _cabecalho_evento(
+        chave=chave, tipo=TIPO_EPEC, cnpj=cnpj, n_seq=1, ambiente=ambiente, dh_evento=dh_evento
+    )
+    epec = etree.SubElement(det, f"{{{NS_CTE}}}evEPECCTe")
+
+    def campo(pai: etree._Element, tag: str, valor: str | None) -> None:
+        if valor is not None:
+            etree.SubElement(pai, f"{{{NS_CTE}}}{tag}").text = valor
+
+    campo(epec, "descEvento", DESC_EPEC)
+    campo(epec, "xJust", texto)
+    campo(epec, "vICMS", dados.valor_icms)
+    campo(epec, "vTPrest", dados.valor_prestacao)
+    campo(epec, "vCarga", dados.valor_carga)
+    toma4 = etree.SubElement(epec, f"{{{NS_CTE}}}toma4")
+    campo(toma4, "toma", dados.toma)
+    campo(toma4, "UF", dados.uf_tomador)
+    campo(toma4, "CNPJ", dados.cnpj_tomador)
+    campo(toma4, "CPF", dados.cpf_tomador)
+    campo(toma4, "IE", dados.ie_tomador)
+    campo(epec, "modal", dados.modal)
+    campo(epec, "UFIni", dados.uf_inicio)
+    campo(epec, "UFFim", dados.uf_fim)
+    campo(epec, "tpCTe", dados.tipo_cte)
+    campo(epec, "dhEmi", dados.dh_emi)
+    return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
+
+
 def _validar_correcao(correcao: Correcao) -> None:
     if not (1 <= len(correcao.grupo) <= GRUPO_MAX):
         raise ErroEventoCTe(f"grupo alterado precisa ter de 1 a {GRUPO_MAX} caracteres")
@@ -281,14 +348,17 @@ async def enviar_evento(sefaz: ClienteSefaz, *, url: str, evento_assinado: bytes
 __all__ = [
     "DESC_CANCELAMENTO",
     "DESC_CCE",
+    "DESC_EPEC",
     "REGRA_XSD",
     "SCHEMA_DO_DETALHE",
     "SCHEMA_EVENTO",
     "SERVICO",
     "TIPO_CANCELAMENTO",
     "TIPO_CARTA_CORRECAO",
+    "TIPO_EPEC",
     "X_COND_USO",
     "Correcao",
+    "DadosEPEC",
     "ErroEventoCTe",
     "ErroLeiauteEventoCTe",
     "assinar",
@@ -296,4 +366,5 @@ __all__ = [
     "enviar_evento",
     "montar_cancelamento",
     "montar_carta_correcao",
+    "montar_epec",
 ]
