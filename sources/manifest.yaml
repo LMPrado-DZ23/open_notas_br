@@ -688,6 +688,19 @@ fontes:
     versao_declarada: "NT 2023.001 v1.03"
     status_coleta: coletado
     resultado: "A NT desativa o serviço de inutilização."
+  - id: F-NT-CTE-2026-004-V1-02
+    requisito: [REQ-2]
+    titulo: "Nota Técnica CT-e 2026.004 v1.02 — Valor Líquido (inclui §6: formas de emissão do CTe, CTeOS e CTe Simplificado)"
+    arquivo: sources/oficiais/cte-nt-2026-004-2026-12-14/CTe-NT-2026.004-v1.02.pdf
+    bytes: 1200905
+    sha256: 34a6033a96358b9e567b4675100c8b2c9033a8e96dc63318146b5ddf003046df
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=FFpcPHMUmas="
+    url_pagina: "https://www.cte.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=Y0nErnoZpsg="
+    data_acesso: "2026-12-14"
+    versao_declarada: "NT 2026.004 v1.02 (novembro de 2026); produção 14/12/2026"
+    tipo: "PDF document, version 1.7, 19 page(s)"
+    status_coleta: coletado
+    resultado: "§6 (p. 10-11): tpEmis 5 (FS-DA) deixa de ser aceito; o evento EPEC (110113) deixa de ser aceito (629), o CT-e tpEmis 4 segue recepcionado para conciliar EPEC já registrado; Contingência OffLine (tpEmis 2) aceita de forma imediata, com dhCont/xJust (G008/G009, H004/H005), sign no QR Code (G215/G217, H131/H133) e autorização fora de prazo (150) depois de 168 h (G103/H077)."
   - id: F-INS-nfe-anexo-i-leiaute-e-regra-de-validao-nf-e-e-nfc-e
     requisito: [REQ-2]
     titulo: "Anexo I - Leiaute e Regra de Validação - NF-e e NFC-e"

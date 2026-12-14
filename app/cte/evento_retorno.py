@@ -50,8 +50,6 @@ class ResultadoEventoCTe:
     duplicado: bool
     #: `tpAmb` do retorno, para conferir que o autorizador respondeu sobre o ambiente do evento enviado.
     ambiente: str | None = None
-    #: `dhRegEvento`: data e hora do registro (obrigatória com 135, 134 e 136; MOC §5).
-    registrado_em: str | None = None
 
     @property
     def aceito(self) -> bool:
@@ -100,7 +98,6 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoEventoCTe:
         registrado=cstat in CSTAT_REGISTRADO,
         duplicado=cstat in CSTAT_DUPLICADO,
         ambiente=primeiro("./cte:infEvento/cte:tpAmb"),
-        registrado_em=primeiro("./cte:infEvento/cte:dhRegEvento"),
     )
 
 
