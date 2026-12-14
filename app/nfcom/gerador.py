@@ -16,6 +16,7 @@ assinatura e antes dela (`TNFCom`).
 
 from __future__ import annotations
 
+import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime
@@ -26,7 +27,7 @@ from pydantic import BaseModel
 
 from app.core.fiscal import dh_emi
 from app.danfse.localidades import municipio
-from app.nfcom import MODELO, NS, VERSAO, qrcode, xsd
+from app.nfcom import MODELO, NS, VERSAO, ErroNFCom, qrcode, xsd
 from app.nfcom.pedido import (
     DocumentoNFComIn,
     EmitenteNFComIn,
@@ -40,6 +41,10 @@ VERSAO_PROCESSO = "open-notas-br"
 #: Emissão normal (tpEmis 1) e site único do autorizador (nSiteAutoriz 0).
 TP_EMIS_NORMAL = "1"
 SITE_UNICO = "0"
+#: Larguras da chave (§2.1.3): série de 3 posições e número de 9 (`TSerie`, `TNF`: 1 a 999.999.999).
+SERIE_MAXIMA = 999
+NUMERO_MAXIMO = 999_999_999
+REGRA_CHAVE = "MOC NFCom 1.00a, Visão Geral, §2.1.3 (chave de acesso)"
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +66,19 @@ def cnf_aleatorio() -> str:
 def montar_chave(
     *, cuf: str, dh_emissao: datetime, cnpj: str, serie: int, numero: int, cnf: str
 ) -> str:
+    """Chave do §2.1.3; campo fora da largura (número além de 999.999.999, série além de 999) é recusado."""
+    if not (
+        re.fullmatch(r"[0-9]{2}", cuf)
+        and re.fullmatch(r"[A-Z0-9]{12}[0-9]{2}", cnpj)
+        and 0 <= serie <= SERIE_MAXIMA
+        and 1 <= numero <= NUMERO_MAXIMO
+        and re.fullmatch(r"[0-9]{7}", cnf)
+    ):
+        raise ErroNFCom(
+            f"campo da chave de acesso fora da largura (cUF {cuf}, CNPJ {cnpj}, série {serie}, "
+            f"número {numero}, cNF {cnf})",
+            regra=REGRA_CHAVE,
+        )
     base = (
         f"{cuf}{dh_emissao.strftime('%y%m')}{cnpj}{MODELO}{serie:03d}{numero:09d}"
         f"{TP_EMIS_NORMAL}{SITE_UNICO}{cnf}"

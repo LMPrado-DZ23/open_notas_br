@@ -162,6 +162,25 @@ class TestGeracao:
         aceito = await cliente.post("/v1/nfcom", json=_pedido(), headers=tenant["cabecalho"])
         assert etree.fromstring(aceito.content).find(f"{NS}infNFCom/{NS}ide/{NS}nNF").text == "1"
 
+    async def test_numero_alem_de_nove_posicoes_nao_monta_chave(
+        self, cliente, tenant, sessao_db
+    ) -> None:
+        from app.db.models import NumeracaoIdentidade
+
+        assert (
+            await cliente.post("/v1/nfcom", json=_pedido(), headers=tenant["cabecalho"])
+        ).status_code == 200
+        contador = (await sessao_db.scalars(select(NumeracaoIdentidade))).one()
+        contador.proximo_numero = 1_000_000_000
+        await sessao_db.commit()
+
+        recusado = await cliente.post("/v1/nfcom", json=_pedido(), headers=tenant["cabecalho"])
+
+        assert recusado.status_code == 422, recusado.text
+        assert recusado.json()["codigo"] == "REGRA_LEIAUTE"
+        assert "§2.1.3" in recusado.json()["detalhes"][0]["regra"]
+        assert len((await sessao_db.scalars(select(FiscalDocument))).all()) == 1
+
     async def test_uf_sem_autorizador_publicado_e_recusada(self, cliente, tenant) -> None:
         emitente = c.emitente()
         emitente["enderEmit"].update({"cMun": "3550308", "UF": "SP", "CEP": "01001000"})
