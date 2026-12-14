@@ -19235,6 +19235,36 @@
         ],
         "title": "CredenciamentoOut"
       },
+      "CreditoCbsIn": {
+        "properties": {
+          "numero_item": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,2}$",
+            "title": "Numero Item",
+            "description": "nItem da NF-e (1 a 990)"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor",
+            "description": "vCredCBS, até 2 casas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "numero_item",
+          "valor"
+        ],
+        "title": "CreditoCbsIn",
+        "description": "`gCreditoCBS` do 211122 (NT 2026.011, 2.13): um por item da NF-e."
+      },
       "CscIn": {
         "properties": {
           "uf": {
@@ -21969,10 +21999,12 @@
               "112120",
               "112130",
               "112140",
-              "112150"
+              "112150",
+              "211122",
+              "211134"
             ],
             "title": "Tipo",
-            "description": "112110 efetivo pagamento; 112120 importação ALC/ZFM; 112130 perecimento no transporte do fornecedor; 112140 fornecimento não realizado; 112150 nova previsão de entrega"
+            "description": "112110 efetivo pagamento; 112120 importação ALC/ZFM; 112130 perecimento no transporte do fornecedor; 112140 fornecimento não realizado; 112150 nova previsão de entrega; 211122 crédito de CBS na devolução de venda anterior a 2027 (Ambiente Nacional); 211134 aceite de crédito por nota de débito (NT 2026.011 v1.00)"
           },
           "numero_item": {
             "anyOf": [
@@ -22100,6 +22132,68 @@
             ],
             "title": "Data Previsao Entrega",
             "description": "só 112150, no formato AAAA-MM-DD"
+          },
+          "tipo_autor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Autor",
+            "description": "211122 e 211134: 1 emitente, 2 destinatário (obrigatório no 211122; o 211134 é sempre 2)"
+          },
+          "uf_autor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uf Autor",
+            "description": "UF do autor quando ele é o destinatário (tpAutor 2): vira o cOrgaoAutor"
+          },
+          "ind_aceitacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "0",
+                  "1"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ind Aceitacao",
+            "description": "só 211134: 0 não aceite, 1 aceite"
+          },
+          "creditos_cbs": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CreditoCbsIn"
+                },
+                "type": "array",
+                "maxItems": 990,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Creditos Cbs",
+            "description": "só 211122: crédito de CBS por item"
           },
           "ambiente": {
             "type": "string",
