@@ -18,9 +18,11 @@ Fontes, e só elas:
 - **URL**: a da linha "QR Code" da página oficial de serviços do MDF-e (`data/mdfe_servicos_svrs.json`, extraído
   por `scripts.extrair_servicos_svrs`), do único autorizador (SVRS, que atende todos os Estados — MOC §3.9).
 
-Contingência off-line (§9.2.2) exige `sign` (RSA-SHA1 da chave, F117/F119). O motor não emite MDF-e em
-contingência: chave com `tpEmis` diferente de 1 é recusada aqui com erro estável, antes de assinar, em vez de gerar
-um QR Code sem `sign` que o autorizador rejeitaria (482).
+Contingência off-line (tpEmis 2, §9.2.2 e §11.2) exige `sign` (RSA-SHA1 da chave, F117/F119): "3ª parte - sign
+assinatura digital no padrão RSA SHA-1 (Base64) do valor do parâmetro chMDFe". Sem `sign` em contingência, ou com
+`sign` na emissão normal (F118), o QR Code é recusado aqui, antes de assinar, em vez de sair um documento que o
+autorizador rejeitaria (482/488). O `sign` é produzido por `app.contingencia.assinatura` com o certificado que
+assina o MDF-e. `tpEmis` 3 (Regime Especial NFF) não é emitido.
 """
 
 from __future__ import annotations
@@ -37,6 +39,7 @@ RAIZ = Path(__file__).resolve().parent.parent.parent
 ARQUIVO = RAIZ / "data" / "mdfe_servicos_svrs.json"
 AUTORIZADOR = "SVRS"
 EMISSAO_NORMAL = "1"
+EMISSAO_CONTINGENCIA = "2"
 MODELO = "58"
 
 
@@ -58,20 +61,29 @@ def url_consulta(*, ambiente: str) -> str:
     return url
 
 
-def montar(*, chave: str, ambiente: str) -> str:
-    """Texto de `qrCodMDFe` para emissão normal: `<url>?chMDFe=<chave>&tpAmb=<ambiente>` (MOC §9.2.1)."""
+def montar(*, chave: str, ambiente: str, sign: str | None = None) -> str:
+    """Texto de `qrCodMDFe`: `<url>?chMDFe=<chave>&tpAmb=<ambiente>` (MOC §9.2.1), com `&sign=` em contingência
+    (§9.2.2)."""
     try:
         interpretada = ChaveAcesso.parse(chave)
     except ChaveInvalida as exc:
         raise ErroQRCode("chave de acesso inválida para o QR Code") from exc
     if interpretada.modelo != MODELO:
         raise ErroQRCode("chave de acesso não é de MDF-e (modelo 58)")
-    if interpretada.tp_emis != EMISSAO_NORMAL:
+    base = f"{url_consulta(ambiente=ambiente)}?chMDFe={chave}&tpAmb={ambiente}"
+    if interpretada.tp_emis == EMISSAO_NORMAL:
+        if sign is not None:
+            raise ErroQRCode("emissão normal não leva sign no QR Code (MOC 3.00b, regra F118)")
+        return base
+    if interpretada.tp_emis != EMISSAO_CONTINGENCIA:
         raise ErroQRCode(
-            "QR Code de contingência (tpEmis diferente de 1) exige o parâmetro sign (MOC 3.00b §9.2.2, regras "
-            "F117 e F119), e o motor não emite MDF-e em contingência"
+            f"tpEmis {interpretada.tp_emis} não é emitido: só 1 (normal) e 2 (contingência off-line)"
         )
-    return f"{url_consulta(ambiente=ambiente)}?chMDFe={chave}&tpAmb={ambiente}"
+    if not sign:
+        raise ErroQRCode(
+            "QR Code de contingência (tpEmis 2) exige o parâmetro sign (MOC 3.00b §9.2.2, regras F117 e F119)"
+        )
+    return f"{base}&sign={sign}"
 
 
 __all__ = ["ARQUIVO", "ErroQRCode", "montar", "url_consulta"]

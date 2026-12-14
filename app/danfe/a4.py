@@ -39,11 +39,14 @@ from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
 
 from app.danfe.comum import (
+    ROTULO_PROTOCOLO_EPEC,
     ZONA_AVISO_PAISAGEM,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
+    contingencia_atual,
     data_hora_completa,
     desenhar_avisos,
+    epec_registrado,
     protocolo_com_data,
 )
 from app.danfe.pagina import CINZA, ESCURO, LINHA, ROTULO, Folhas, duas_passadas
@@ -256,9 +259,26 @@ def _duplicatas(raiz) -> list[str]:
     return duplicatas
 
 
+#: Nome da modalidade de contingência por `tpEmis` (MOC 7.0 Anexo III §2.1).
+MODALIDADES_CONTINGENCIA = {"4": "EPEC", "6": "SVC-AN", "7": "SVC-RS"}
+
+
+def _contingencia(raiz) -> str:
+    """`dhCont` e `xJust` impressos no DANFE: "também devem ser impressos no DANFE" (Anexo III §2.1.3.5) e, no
+    EPEC, "o motivo e a hora da entrada em contingência" (MOC 7.0 §3.3.4)."""
+    inicio = _procurar(raiz, "NFe/infNFe/ide/dhCont")
+    if not inicio:
+        return ""
+    tipo = _procurar(raiz, "NFe/infNFe/ide/tpEmis")
+    nome = MODALIDADES_CONTINGENCIA.get(tipo, f"tpEmis {tipo}")
+    motivo = _procurar(raiz, "NFe/infNFe/ide/xJust")
+    return f"Emitida em contingência {nome} desde {data_hora_completa(inicio)}. Motivo: {motivo}."
+
+
 def _informacoes_complementares(raiz) -> str:
     """`infAdFisco` e `infCpl` (item 3.1.8) e o ICMS desonerado, que o item 3.10.5 manda copiar."""
     partes = [
+        _contingencia(raiz),
         _procurar(raiz, "NFe/infNFe/infAdic/infAdFisco"),
         _procurar(raiz, "NFe/infNFe/infAdic/infCpl"),
     ]
@@ -418,7 +438,9 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
         "emitente_nome": nota.emitente_nome,
         "destinatario_nome": nota.destinatario_nome,
         "valor_total": nota.valor_total,
-        "protocolo": nota.protocolo,
+        # Com EPEC registrado, o campo 2 traz o protocolo do EPEC (Anexo II §3.9.3): não falta nada.
+        "protocolo": nota.protocolo
+        or ("EPEC" if epec_registrado("nfe", nota.tipo_emissao, nota.protocolo) else ""),
     }
     nota.ausentes = [campo for campo, valor in obrigatorios.items() if not valor]
     return nota
@@ -433,6 +455,10 @@ NEGRITO = "Times-Bold"
 TEXTO_AUTENTICIDADE = (
     "Consulta de autenticidade no portal nacional da NF-e www.nfe.fazenda.gov.br/portal "
     "ou no site da Sefaz Autorizadora"
+)
+#: Campo 1 do DANFE com EPEC (MOC 7.0 Anexo II §3.9.3).
+TEXTO_AUTENTICIDADE_EPEC = (
+    "Consulta de autenticidade no portal da NF-e www.nfe.fazenda.gov.br/portal"
 )
 
 #: (rótulo, largura em mm, campo). Ordem e conjunto do item 3.1.7 do Anexo II; as colunas opcionais
@@ -501,14 +527,21 @@ def _cabecalho(f: Folhas, dados: DadosDanfeA4) -> float:
     pdf.drawString(margem + 22 * mm, y, chave_em_blocos(dados.chave) or "—")
     pdf.setFont(NORMAL, 6)
     pdf.setFillColor(ROTULO)
-    pdf.drawString(margem + 150 * mm, y, "PROTOCOLO DE AUTORIZAÇÃO DE USO")
+    com_epec = epec_registrado("nfe", dados.tipo_emissao, dados.protocolo)
+    if com_epec:
+        # Campo 2 do DANFE com EPEC: número, data e hora do protocolo do evento (Anexo II §3.9.3).
+        info = contingencia_atual()
+        rotulo, protocolo = (
+            ROTULO_PROTOCOLO_EPEC,
+            protocolo_com_data(info.epec_protocolo, info.epec_data),
+        )
+    else:
+        rotulo = "PROTOCOLO DE AUTORIZAÇÃO DE USO"
+        protocolo = protocolo_com_data(dados.protocolo, dados.data_autorizacao)
+    pdf.drawString(margem + 150 * mm, y, rotulo)
     pdf.setFont(NEGRITO, 10)
     pdf.setFillColor(ESCURO)
-    pdf.drawString(
-        margem + 150 * mm,
-        y - 4 * mm,
-        protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "—",
-    )
+    pdf.drawString(margem + 150 * mm, y - 4 * mm, protocolo or "—")
     y -= 4 * mm
     if dados.chave:
         barra = code128.Code128(dados.chave, barHeight=8 * mm, barWidth=0.42)
@@ -516,7 +549,9 @@ def _cabecalho(f: Folhas, dados: DadosDanfeA4) -> float:
         y -= 10 * mm
     pdf.setFont(NORMAL, 10)
     pdf.setFillColor(ESCURO)
-    pdf.drawString(margem, y - 1.5 * mm, TEXTO_AUTENTICIDADE)
+    pdf.drawString(
+        margem, y - 1.5 * mm, TEXTO_AUTENTICIDADE_EPEC if com_epec else TEXTO_AUTENTICIDADE
+    )
     y -= 6 * mm
 
     if f.folha > 1:

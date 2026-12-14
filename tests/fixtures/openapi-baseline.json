@@ -441,6 +441,64 @@
     ],
     "resposta": "array"
   },
+  "GET /v1/contingencia": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "modelo",
+        "query",
+        false
+      ],
+      [
+        "status",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/contingencia/{chave}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__contingencia__servico__ContingenciaOut"
+  },
+  "GET /v1/contingencia/{chave}/representacao": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ],
+      [
+        "via",
+        "query",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
   "GET /v1/credenciais-municipais": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -1757,6 +1815,38 @@
       ]
     ],
     "resposta": "#/components/schemas/VinculoCredencialOut"
+  },
+  "POST /v1/contingencia/{chave}/epec": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__contingencia__servico__ContingenciaOut"
+  },
+  "POST /v1/contingencia/{chave}/transmitir": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/TransmissaoContingenciaOut"
   },
   "POST /v1/credenciais-municipais": {
     "corpo_obrigatorio": [

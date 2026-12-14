@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -29,6 +29,8 @@ from notasbr.cadastros import cnpj_valido, cpf_valido
 
 NS_NFE = "http://www.portalfiscal.inf.br/nfe"
 VERSAO = "4.00"
+#: `tpEmis` que o motor emite na NF-e (55): normal, EPEC, SVC-AN e SVC-RS.
+TPEMIS_NFE = frozenset({"1", "4", "6", "7"})
 
 
 class ErroDeNFe(Exception):
@@ -144,8 +146,12 @@ class NotaFiscal:
     url_qrcode: str | None = None
     #: URL pública distinta para consulta da NFC-e pela chave de acesso.
     url_consulta: str | None = None
-    #: 1=normal; 9=contingência offline para NFC-e. O default preserva NF-e/NFC-e online.
+    #: `tpEmis`: 1=normal; NF-e 4=EPEC, 6=SVC-AN, 7=SVC-RS; NFC-e 9=off-line. Faz parte da chave de acesso.
     tipo_emissao: str = "1"
+    #: `dhCont` e `xJust` (B28/B29): obrigatórios fora da emissão normal (MOC 7.0 Anexo III §2.1.3.5 e §2.1.4;
+    #: Anexo IV §3: "Nos casos de contingências 4 e 9 o contribuinte deverá preencher, obrigatoriamente").
+    dh_contingencia: datetime | None = None
+    justificativa_contingencia: str | None = None
     #: Assinatura já produzida pela camada de cofre para o QR Code offline. Nunca é chave privada.
     assinatura_qrcode: str | None = None
     #: Presencial=1, internet=2, teleatendimento=3, outros=9.
@@ -185,6 +191,10 @@ class NotaFiscal:
             raise ErroDeNFe("NFC-e offline exige assinatura do QR Code")
         if self.modelo == "65" and self.tipo_emissao != "9" and self.assinatura_qrcode:
             raise ErroDeNFe("assinatura do QR Code só pode ser informada em NFC-e offline")
+        if self.modelo == "55" and self.tipo_emissao not in TPEMIS_NFE:
+            # Anexo IV §2: a off-line (9) é só da NFC-e; FS/FS-DA (2/5) não são emitidas por este motor.
+            raise ErroDeNFe("NF-e aceita tpEmis 1 (normal), 4 (EPEC), 6 (SVC-AN) ou 7 (SVC-RS)")
+        self._validar_contingencia()
         if self.incluir_ibscbs and any(item.reforma is None for item in self.itens):
             from app.nfe.reforma import recusar_sem_fonte
 
@@ -224,6 +234,28 @@ class NotaFiscal:
                     )
             if not re.fullmatch(r"\d{4}", item.cfop):
                 raise ErroDeNFe(f"item {indice}: CFOP deve ter 4 dígitos")
+
+    def _validar_contingencia(self) -> None:
+        """`dhCont`/`xJust` existem se, e só se, a emissão não é normal."""
+        informou = self.dh_contingencia is not None or self.justificativa_contingencia is not None
+        if self.tipo_emissao == "1":
+            if informou:
+                raise ErroDeNFe(
+                    "dhCont/xJust só existem em emissão de contingência (tpEmis diferente de 1)"
+                )
+            return
+        if self.dh_contingencia is None or self.justificativa_contingencia is None:
+            raise ErroDeNFe(
+                f"tpEmis {self.tipo_emissao} exige dhCont e xJust (data, hora e motivo da entrada em contingência)"
+            )
+        tamanho = len(self.justificativa_contingencia.strip())
+        if not 15 <= tamanho <= 256:
+            raise ErroDeNFe("xJust da contingência tem de 15 a 256 caracteres")
+        if self.dh_contingencia.tzinfo is None:
+            raise ErroDeNFe("dhCont precisa de fuso horário (AAAA-MM-DDThh:mm:ssTZD)")
+        emissao = self.dh_emissao or datetime.now(UTC)
+        if emissao.tzinfo is not None and self.dh_contingencia > emissao:
+            raise ErroDeNFe("dhCont (entrada em contingência) não pode ser posterior à emissão")
 
     @staticmethod
     def _validar_destinatario(destinatario: Destinatario) -> None:
