@@ -561,7 +561,7 @@ class SefinMockAdapter:
             )
 
         id_dps = _extrair_id_dps(dps_assinada)
-        versao = versao_do_xml(dps_assinada)
+        versao = _versao_para_o_duble(dps_assinada)
         chave = _chave_simulada(id_dps, versao)
         # Se o XML da NFS-e não foi fixado explicitamente, deriva da DPS recebida:
         # um dublê que devolve XML vazio faz o DANFSe parecer quebrado e esconde
@@ -607,7 +607,7 @@ class SefinMockAdapter:
         # interface e a produção usa outra.
         self.chamadas.append(("registrar_evento", (chave, pedido_assinado)))
         # O evento registrado sai na versão do pedido, como a SEFIN do endpoint daquela versão faria.
-        versao = versao_do_xml(pedido_assinado).value.encode()
+        versao = _versao_para_o_duble(pedido_assinado).value.encode()
         xml = (
             b'<?xml version="1.0" encoding="UTF-8"?>'
             b'<evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="' + versao + b'">'
@@ -652,6 +652,14 @@ class SefinMockAdapter:
         ]
         status = "DOCUMENTOS_LOCALIZADOS" if documentos else "NENHUM_DOCUMENTO_LOCALIZADO"
         return LoteDistribuicao(status=status, documentos=documentos)
+
+
+def _versao_para_o_duble(xml: bytes) -> VersaoLeiaute:
+    """O dublê aceita qualquer coisa (inclusive XML quebrado, para exercitar erro): sem versão legível, 1.01."""
+    try:
+        return versao_do_xml(xml)
+    except ValueError:
+        return VersaoLeiaute.V1_01
 
 
 def _nfse_de_dps(

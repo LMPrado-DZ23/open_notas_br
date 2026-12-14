@@ -1260,6 +1260,11 @@ class TestDuble:
         chave = _chave_simulada(identificador, VersaoLeiaute.V1_02)
         assert chave.isdigit() and perfil(VersaoLeiaute.V1_02).chave_valida(chave)
 
+    def test_xml_quebrado_no_duble_e_101(self) -> None:
+        adapter = SefinMockAdapter()
+        assert adapter.emitir(b"<nao-fechado>").chave_acesso.isdigit()
+        assert b'versao="1.01"' in adapter.registrar_evento(CHAVE_101, b"<quebrado").evento_xml
+
     def test_evento_sai_na_versao_do_pedido(self) -> None:
         resposta = SefinMockAdapter().registrar_evento(CHAVE_102, b'<pedRegEvento versao="1.02"/>')
         assert b'versao="1.02"' in resposta.evento_xml
