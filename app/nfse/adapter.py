@@ -14,6 +14,12 @@ Contrato confirmado na implementação de referência (ver `docs/REFERENCIAS.md`
 - ADN: ``GET {adn}/contribuintes/DFe/{nsu}?lote=true`` →
   ``{"StatusProcessamento": ..., "LoteDFe": [...]}``
 
+**Versão do leiaute** (ADR 0016): o cliente nasce com uma versão. No 1.02 as bases são as do "Ambiente 2"
+(`https://sefin.nfse.gov.br/v2`, e `/v2` no lugar de `/contribuintes` no ADN) e as rotas relativas são as mesmas do
+1.01 — inferência, porque o Swagger v2 exige certificado de cliente (`PENDENCIA_ROTAS_V2`). O cliente **recusa**
+documento de outra versão antes de abrir conexão: DPS 1.02 no endpoint 1.01 (ou o contrário) seria rejeição certa
+(E0001/E1825, "prazo de aceitação da versão do leiaute") e, pior, gastaria a tentativa.
+
 A autenticação é **mTLS com certificado A1**: não há token, header de API key nem
 OAuth. Sem certificado válido, o aperto de mão TLS falha e o erro é classificado
 como `AUTENTICACAO`, não como indisponibilidade.
@@ -33,7 +39,9 @@ from app.core.ambiente import tp_amb
 from app.core.config import get_settings
 from app.db.models.enums import AmbienteFiscal
 from app.nfse.constants import (
+    VersaoLeiaute,
     adn_url,
+    enderecos,
     leiaute,
     sefin_url,
 )
@@ -47,6 +55,7 @@ from app.nfse.errors import (
 from app.nfse.errors import (
     extrair_cstat as _extrair_cstat,
 )
+from app.nfse.leiaute import versao_do_xml
 from app.nfse.transport import (
     TIMEOUT_CONSULTA,
     TIMEOUT_LEITURA,
@@ -191,16 +200,21 @@ class SefinNacionalClient:
         transport: httpx.BaseTransport | None = None,
         timeout_leitura: float = TIMEOUT_LEITURA,
         permitir_host_nao_oficial: bool = False,
+        versao_leiaute: VersaoLeiaute = VersaoLeiaute.V1_01,
     ) -> None:
         self.ambiente = ambiente
         self.certificado = certificado
+        self.versao_leiaute = VersaoLeiaute(versao_leiaute)
+        # Recusa já na construção o par (ambiente, versão) sem endpoint publicado (homologação 1.02).
+        registro = enderecos(ambiente, self.versao_leiaute)
         configuracao = get_settings()
         if permitir_host_nao_oficial and (
             configuracao.is_production or ambiente is AmbienteFiscal.PRODUCAO
         ):
             raise ValueError("override de host SEFIN não é permitido em produção")
-        self.base_url = (base_url or sefin_url(ambiente)).rstrip("/")
-        self.adn_base_url = (adn_base_url or adn_url(ambiente)).rstrip("/")
+        self.base_url = (base_url or sefin_url(ambiente, self.versao_leiaute)).rstrip("/")
+        self.adn_base_url = (adn_base_url or adn_url(ambiente, self.versao_leiaute)).rstrip("/")
+        self.prefixo_adn_contribuintes = registro.prefixo_adn_contribuintes
         self.permitir_host_nao_oficial = permitir_host_nao_oficial
         self.hosts_override_allowlist = tuple(
             host.strip()
@@ -222,7 +236,7 @@ class SefinNacionalClient:
         self.fechar()
 
     def __repr__(self) -> str:
-        return f"<SefinNacionalClient {self.ambiente.value} {self.base_url}>"
+        return f"<SefinNacionalClient {self.ambiente.value} {self.versao_leiaute.value} {self.base_url}>"
 
     # -- helpers -------------------------------------------------------
     @property
@@ -232,6 +246,17 @@ class SefinNacionalClient:
     @property
     def leiaute_vigente(self) -> str:
         return leiaute(self.ambiente)
+
+    def _conferir_versao(self, xml: bytes, documento: str) -> None:
+        """Documento de versão diferente da do cliente não sai: iria ao endpoint de outro leiaute."""
+        versao = versao_do_xml(xml)
+        if versao is not self.versao_leiaute:
+            raise ErroSefin(
+                TipoErroFiscal.VALIDACAO_LOCAL,
+                f"{documento} no leiaute {versao.value} não pode ir ao endpoint do leiaute "
+                f"{self.versao_leiaute.value} ({self.base_url})",
+                ambiente=self.ambiente_tpamb,
+            )
 
     def _chamar(
         self,
@@ -286,6 +311,7 @@ class SefinNacionalClient:
         Timeout aqui é **ambíguo**: a nota pode ter sido gerada. O chamador deve
         consultar `consultar_dps` antes de reenviar.
         """
+        self._conferir_versao(dps_assinada, "DPS")
         url = f"{self.base_url}/nfse"
         resultado = self._chamar(
             "POST",
@@ -326,6 +352,7 @@ class SefinNacionalClient:
         self, chave: str, pedido_assinado: bytes, *, operacao: str = "o evento"
     ) -> RespostaEvento:
         """``POST /nfse/{chave}/eventos``: registra pedido de evento."""
+        self._conferir_versao(pedido_assinado, "pedido de evento")
         url = f"{self.base_url}/nfse/{chave}/eventos"
         resultado = self._chamar(
             "POST",
@@ -358,17 +385,17 @@ class SefinNacionalClient:
         return ungzip_b64(base64_xml)
 
     def distribuicao_dfe(self, nsu: int, *, cnpj_consulta: str | None = None) -> LoteDistribuicao:
-        """ADN ``GET /contribuintes/DFe/{nsu}?lote=true``: até 50 documentos."""
+        """ADN ``GET {prefixo}/DFe/{nsu}?lote=true``: até 50 documentos (`/contribuintes` ou `/v2`)."""
         parametros: dict[str, str] = {"lote": "true"}
         if cnpj_consulta:
             parametros["cnpjConsulta"] = cnpj_consulta
-        url = f"{self.adn_base_url}/contribuintes/DFe/{nsu}"
+        url = f"{self.adn_base_url}{self.prefixo_adn_contribuintes}/DFe/{nsu}"
         resultado = self._chamar("GET", url, "adn_dfe", params=parametros)
         return self._lote_adn(resultado, "adn_dfe")
 
     def eventos_nfse(self, chave: str) -> LoteDistribuicao:
-        """ADN ``GET /contribuintes/NFSe/{chave}/Eventos``."""
-        url = f"{self.adn_base_url}/contribuintes/NFSe/{chave}/Eventos"
+        """ADN ``GET {prefixo}/NFSe/{chave}/Eventos``."""
+        url = f"{self.adn_base_url}{self.prefixo_adn_contribuintes}/NFSe/{chave}/Eventos"
         resultado = self._chamar("GET", url, "adn_eventos")
         return self._lote_adn(resultado, "adn_eventos")
 
@@ -497,8 +524,12 @@ class SefinMockAdapter:
         xml_nfse: bytes | None = None,
         falhar_emissao: ErroSefin | None = None,
         falhar_timeout: bool = False,
+        representacao: tuple[str, str] | None = None,
     ) -> None:
         self.ambiente = ambiente
+        #: `(indRepresentacao, CNPJ/CPF)` que o dublê põe em `emitRepres` na NFS-e 1.02 (NT 009 v1.02 item 2.18),
+        #: como a SEFIN faz quando a nota é emitida por representante.
+        self.representacao = representacao
         #: Quando None, a NFS-e é derivada da DPS recebida em `emitir` — um dublê
         #: que devolve XML fixo faz o DANFSe parecer quebrado e esconde erro real
         #: de extração.
@@ -530,11 +561,17 @@ class SefinMockAdapter:
             )
 
         id_dps = _extrair_id_dps(dps_assinada)
-        chave = _chave_simulada(id_dps)
+        versao = versao_do_xml(dps_assinada)
+        chave = _chave_simulada(id_dps, versao)
         # Se o XML da NFS-e não foi fixado explicitamente, deriva da DPS recebida:
         # um dublê que devolve XML vazio faz o DANFSe parecer quebrado e esconde
         # erro real de extração.
-        xml_nfse = self.xml_nfse or _nfse_de_dps(dps_assinada, chave)
+        xml_nfse = self.xml_nfse or _nfse_de_dps(
+            dps_assinada,
+            chave,
+            versao,
+            self.representacao if versao is VersaoLeiaute.V1_02 else None,
+        )
         resposta = RespostaEmissao(
             chave_acesso=chave,
             nfse_xml=xml_nfse,
@@ -569,9 +606,11 @@ class SefinMockAdapter:
         # O dublê precisa aceitar o mesmo contrato, senão os testes passam com uma
         # interface e a produção usa outra.
         self.chamadas.append(("registrar_evento", (chave, pedido_assinado)))
+        # O evento registrado sai na versão do pedido, como a SEFIN do endpoint daquela versão faria.
+        versao = versao_do_xml(pedido_assinado).value.encode()
         xml = (
             b'<?xml version="1.0" encoding="UTF-8"?>'
-            b'<evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">'
+            b'<evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="' + versao + b'">'
             b"<infEvento><chNFSe>" + chave.encode() + b"</chNFSe></infEvento></evento>"
         )
         self._eventos[(chave, "CANCELAMENTO", 1)] = xml
@@ -615,7 +654,12 @@ class SefinMockAdapter:
         return LoteDistribuicao(status=status, documentos=documentos)
 
 
-def _nfse_de_dps(dps: bytes, chave: str) -> bytes:
+def _nfse_de_dps(
+    dps: bytes,
+    chave: str,
+    versao: VersaoLeiaute = VersaoLeiaute.V1_01,
+    representacao: tuple[str, str] | None = None,
+) -> bytes:
     """Monta um XML de NFS-e autorizada a partir da DPS recebida.
 
     Dublê: valores de IBS/CBS são proporcionais fixos (0,10% de IBS e 0,90% de
@@ -672,15 +716,25 @@ def _nfse_de_dps(dps: bytes, chave: str) -> bytes:
     def esc(valor_texto: str) -> str:
         return valor_texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
+    emit_repres = ""
+    if representacao is not None:
+        indicador, documento = representacao
+        tag = "CNPJ" if len(documento) == 14 else "CPF"
+        emit_repres = (
+            f"<emitRepres><indRepresentacao>{esc(indicador)}</indRepresentacao>"
+            f"<{tag}>{esc(documento)}</{tag}></emitRepres>"
+        )
+
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
-        f'<NFSe xmlns="{NS_NFSE_MOCK}" versao="1.01">'
+        f'<NFSe xmlns="{NS_NFSE_MOCK}" versao="{versao.value}">'
         f'<infNFSe Id="NFS{chave}">'
         f"<nNFSe>{esc(numero_dps or '1')}</nNFSe>"
         "<cStat>100</cStat>"
         "<dhProc>2026-11-25T13:12:43-03:00</dhProc>"
         "<ambGer>2</ambGer><finNFSe>0</finNFSe>"
         f"<emit><CNPJ>{esc(prestador_doc)}</CNPJ><xNome>{esc(prestador_nome)}</xNome></emit>"
+        f"{emit_repres}"
         f"<DPS><infDPS><serie>{esc(serie)}</serie><nDPS>{esc(numero_dps)}</nDPS>"
         f"<dCompet>{esc(competencia)}</dCompet><dhEmi>{esc(dh_emi)}</dhEmi>"
         f"<toma><CNPJ>{esc(tomador_doc)}</CNPJ><xNome>{esc(tomador_nome)}</xNome></toma>"
@@ -725,15 +779,22 @@ def _extrair_id_dps(dps: bytes) -> str | None:
     return None
 
 
-def _chave_simulada(id_dps: str | None) -> str:
-    """Chave de 50 dígitos determinística para o dublê.
+def _chave_simulada(id_dps: str | None, versao: VersaoLeiaute = VersaoLeiaute.V1_01) -> str:
+    """Chave de 50 posições determinística para o dublê.
 
-    A chave real da NFS-e nacional não é a de 44 dígitos; o dublê gera 50 dígitos
-    apenas para ter formato estável em teste. Não é chave válida.
+    1.01: 50 dígitos tirados do hash do `Id` da DPS, só para ter formato estável. 1.02: a chave é montada com as
+    partes do item 2.17 da NT 009 v1.02 — município, tipo de inscrição, inscrição e **série** vêm do `Id` da DPS
+    (`DPS` + cMun (7) + tpInsc (1) + inscrição (14) + série (5) + nDPS (15)), e o código de 4 posições é
+    alfanumérico (letras maiúsculas do hash). O DV não é o módulo 11 da SEFIN: não é chave válida.
     """
     import hashlib
 
     base = (id_dps or "sem-id").encode()
     digest = hashlib.sha256(base).hexdigest()
-    digitos = "".join(c for c in digest if c.isdigit()).ljust(50, "0")[:50]
-    return digitos
+    digitos = "".join(c for c in digest if c.isdigit()).ljust(50, "0")
+    if versao is VersaoLeiaute.V1_01 or not id_dps or len(id_dps) != 45:
+        return digitos[:50]
+    c_mun, tp_insc, inscricao = id_dps[3:10], id_dps[10], id_dps[11:25]
+    serie, n_dps = id_dps[25:30], id_dps[30:45]
+    codigo = digest[:4].upper()
+    return f"{c_mun}2{tp_insc}{inscricao}{n_dps[-13:]}2612{serie}{codigo}{digitos[0]}"

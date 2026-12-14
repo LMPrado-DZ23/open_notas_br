@@ -1,0 +1,143 @@
+"""Versão do leiaute da NFS-e nacional por envio, e o que muda com ela (ADR 0016).
+
+**Por que por envio.** Desde 08/12/2026 a produção tem dois leiautes no ar: o 1.01 nos endpoints antigos
+(`/SefinNacional`, `/contribuintes`) e o 1.02 nos v2 (`sefin.nfse.gov.br/v2`, `adn.nfse.gov.br/v2`), que aceitam
+**só** documento 1.02 (o `TSVer` de `tiposSimples_v1.02.xsd` casa `1\\.02` e nada mais). A Produção Restrita
+publica só o 1.01 ("Ambiente 1 · v1.01" na página oficial de endereços). Uma constante global de versão
+mandaria documento 1.02 ao endpoint 1.01 ou o contrário — por isso a versão é escolhida junto com o endpoint, e o
+cliente HTTP recusa documento de versão diferente da sua (`app.nfse.adapter`).
+
+**O que muda do 1.01 para o 1.02** (diff dos XSD versionados em `src/notasbr/schemas/nfse-1.01` e `nfse-1.02`,
+NT 009 v1.02):
+
+- chave da NFS-e (`TSChaveNFSe`, item 2.17): a série da DPS (5) entra na chave e o código aleatório passa de 9
+  dígitos a 4 alfanuméricos — `[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]`; o `Id` do pedido de evento
+  (`PRE`…), do evento (`EVT`…) e a referência a evento (`TSIdNumEvento`) seguem a chave nova;
+- grupo `emitRepres` gerado pela SEFIN na NFS-e e no evento (item 2.18), lido em `app.nfse.leitura`;
+- `gAjusteBCLocImoveis` passa de até 1000 a até **10** ocorrências por unidade imobiliária;
+- `xTpDesconto` vem antes de `vDesconto` em `condominios/gDesconto` (item 2.19);
+- `valores/trib` da DPS passa a ser opcional (o motor continua informando).
+
+O resto da NT 009 (vAjusteBC, CST/cClassTrib, fatos geradores 99.02 a 99.05, comExt, atvEvento/cMun, `dest`) já
+estava no XSD 1.01 publicado em 24/11/2026 e não muda de forma no 1.02.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import datetime
+
+from app.db.models.enums import AmbienteFiscal
+from app.nfse.constants import FUSO_BR, VersaoLeiaute
+
+#: Entrada do leiaute 1.02 (Releases 1 a 3 da NT 009) em produção. A página oficial de endereços das APIs, na
+#: versão atualizada em 08/12/2026 (`F-ADN-APIS-ENDERECOS-20261213`), lista os endpoints v2 em produção; o
+#: cronograma oficial (`F-NFSE-CRONOGRAMA-NT009`) planejava 07/12/2026. Antes desta data não havia endpoint v2.
+INICIO_V2_PRODUCAO = datetime(2026, 12, 8, tzinfo=FUSO_BR)
+# A data de desligamento dos endpoints 1.01 em produção **não foi publicada**: pendência nomeada no ADR 0016. Não
+# há constante para ela de propósito — inventar uma data desligaria o 1.01 sozinho.
+
+
+@dataclass(frozen=True, slots=True)
+class PerfilLeiaute:
+    """O que depende da versão: pasta dos XSD e padrões de identificadores, copiados de `tiposSimples_v*.xsd`."""
+
+    versao: VersaoLeiaute
+    pasta_schemas: str
+    #: `TSChaveNFSe`.
+    padrao_chave: str
+    #: `TSIdNumEvento` (referência a um evento já registrado: `idEvManifRej`, `idBloqOfic`).
+    padrao_id_num_evento: str
+    #: Limite de `gAjusteBCLocImoveis` por unidade imobiliária (`TCRTCUnidadesImobiliarias`).
+    max_ajustes_loc_imoveis: int
+    #: Ordem dos campos de `condominios/gDesconto` (`TCRTCDescontoCondominio`).
+    ordem_desconto_condominio: tuple[str, str, str]
+
+    @property
+    def sufixo(self) -> str:
+        return f"v{self.versao.value}"
+
+    def xsd(self, raiz: str) -> str:
+        """Nome do XSD de entrada (`DPS`, `pedRegEvento`, `NFSe`, `evento`) desta versão."""
+        return f"{raiz}_{self.sufixo}.xsd"
+
+    def chave_valida(self, chave: str) -> bool:
+        return re.fullmatch(self.padrao_chave, chave or "") is not None
+
+
+PERFIS: dict[VersaoLeiaute, PerfilLeiaute] = {
+    VersaoLeiaute.V1_01: PerfilLeiaute(
+        versao=VersaoLeiaute.V1_01,
+        pasta_schemas="nfse-1.01",
+        padrao_chave=r"[0-9]{6}([0-9A-Z]{14})[0-9]{30}",
+        padrao_id_num_evento=r"[0-9]{8}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{33}",
+        max_ajustes_loc_imoveis=1000,
+        ordem_desconto_condominio=("tpDesconto", "vDesconto", "xTpDesconto"),
+    ),
+    VersaoLeiaute.V1_02: PerfilLeiaute(
+        versao=VersaoLeiaute.V1_02,
+        pasta_schemas="nfse-1.02",
+        padrao_chave=r"[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]",
+        padrao_id_num_evento=r"[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]{7}",
+        max_ajustes_loc_imoveis=10,
+        ordem_desconto_condominio=("tpDesconto", "xTpDesconto", "vDesconto"),
+    ),
+}
+
+
+def perfil(versao: VersaoLeiaute | str) -> PerfilLeiaute:
+    """Perfil da versão; `ValueError` para versão que o motor não conhece."""
+    return PERFIS[VersaoLeiaute(versao)]
+
+
+def versao_para_emissao(
+    ambiente: AmbienteFiscal,
+    quando: datetime | None = None,
+    *,
+    preferencia_producao: VersaoLeiaute | str = VersaoLeiaute.V1_02,
+) -> VersaoLeiaute:
+    """Versão do leiaute de uma DPS nova (ADR 0016).
+
+    - Produção Restrita (homologação): 1.01 — é o único leiaute com endpoint publicado para ela.
+    - Produção antes de `INICIO_V2_PRODUCAO`: 1.01 — não havia endpoint v2.
+    - Produção a partir dele: `preferencia_producao`, que é 1.02 por padrão. O 1.01 só fica como escolha
+      explícita (`NFSE_VERSAO_LEIAUTE_PRODUCAO=1.01`) enquanto o portal mantiver os endpoints antigos.
+    """
+    preferida = VersaoLeiaute(preferencia_producao)
+    if AmbienteFiscal(ambiente) is AmbienteFiscal.HOMOLOGACAO:
+        return VersaoLeiaute.V1_01
+    momento = quando or datetime.now(FUSO_BR)
+    if momento.tzinfo is None:
+        momento = momento.replace(tzinfo=FUSO_BR)
+    if momento < INICIO_V2_PRODUCAO:
+        return VersaoLeiaute.V1_01
+    return preferida
+
+
+_RE_VERSAO = re.compile(rb"""\bversao\s*=\s*["']([0-9]+\.[0-9]+)["']""")
+
+
+def versao_do_xml(xml: bytes | str | None) -> VersaoLeiaute:
+    """Versão declarada no primeiro atributo `versao` do documento (DPS, NFS-e, pedido de evento).
+
+    Documento sem `versao` legível é do leiaute 1.01: é o que o motor gravou antes do 1.02 existir. Versão que o
+    motor não conhece é `ValueError` — tratar 1.03 como 1.01 mandaria o documento ao endpoint errado.
+    """
+    if not xml:
+        return VersaoLeiaute.V1_01
+    bruto = xml.encode("utf-8") if isinstance(xml, str) else xml
+    achado = _RE_VERSAO.search(bruto)
+    if achado is None:
+        return VersaoLeiaute.V1_01
+    return VersaoLeiaute(achado.group(1).decode("ascii"))
+
+
+__all__ = [
+    "INICIO_V2_PRODUCAO",
+    "PERFIS",
+    "PerfilLeiaute",
+    "perfil",
+    "versao_do_xml",
+    "versao_para_emissao",
+]

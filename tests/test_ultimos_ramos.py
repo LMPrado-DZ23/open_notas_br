@@ -25,7 +25,7 @@ from app.integrations.brizu.conector import ConectorBrizu
 from app.nfse import adapter as adapter_mod
 from app.nfse.adapter import SefinMockAdapter, SefinNacionalClient, _nfse_de_dps
 from app.nfse.assinatura_rps import AlvoAssinatura, assinar_rps
-from app.nfse.constants import NS_NFSE
+from app.nfse.constants import NS_NFSE, VersaoLeiaute
 from app.nfse.drivers import CategoriaErro
 from app.nfse.drivers_abrasf import (
     AbrasfBaseDriver,
@@ -198,6 +198,8 @@ def _cliente_sefin_sem_mtls() -> SefinNacionalClient:
     from app.db.models.enums import AmbienteFiscal
 
     cliente = object.__new__(SefinNacionalClient)
+    cliente.versao_leiaute = VersaoLeiaute.V1_01
+    cliente.prefixo_adn_contribuintes = "/contribuintes"
     cliente.ambiente = AmbienteFiscal.HOMOLOGACAO
     cliente.base_url = "https://sefin.producaorestrita.nfse.gov.br/SefinNacional"
     cliente.adn_base_url = "https://adn.producaorestrita.nfse.gov.br"
