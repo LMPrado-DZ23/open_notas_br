@@ -96,8 +96,8 @@ def test_divisoes_do_anexo_ii() -> None:
     assert dados.itens[0].aliquota == "18,00" and dados.itens[0].icms == "18,00"
     assert dados.itens[0].pis_cofins == "3,65" and dados.itens[-1].descricao == "TOTAL"
     # Divisão V: PIS, COFINS e FUST com base, alíquota e valor.
-    assert [nome for nome, _ in dados.tributos] == ["PIS", "COFINS", "FUST"]
-    assert dados.tributos[2][1] == "base 100,00   alíquota 1,00 %   valor 1,00"
+    assert [nome for nome, _ in dados.impostos] == ["PIS", "COFINS", "FUST"]
+    assert dados.impostos[2][1] == "base 100,00   alíquota 1,00 %   valor 1,00"
     # Divisões VI e VII: mensagem fiscal com a marca de homologação e mensagem do contribuinte.
     assert "Mensagem do fisco" in texto and "Obrigado por ser cliente" in texto
     assert "EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO" in texto

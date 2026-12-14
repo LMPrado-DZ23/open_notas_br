@@ -82,7 +82,7 @@ class DadosDanfeCom:
     referencia: str = ""
     total: str = ""
     itens: list[ItemDanfeCom] = field(default_factory=list)
-    tributos: list[tuple[str, str]] = field(default_factory=list)
+    impostos: list[tuple[str, str]] = field(default_factory=list)
     mensagem_fiscal: str = ""
     mensagem_contribuinte: str = ""
     qr_code: str = ""
@@ -229,7 +229,7 @@ def extrair_danfecom(xml: bytes) -> DadosDanfeCom:
             moeda(somas["icms"]),
         )
     )
-    dados.tributos = [
+    dados.impostos = [
         (
             nome,
             f"base {moeda(base)}   alíquota {' / '.join(sorted(aliquotas))} %   valor {moeda(valor)}",
@@ -333,7 +333,7 @@ def _quadros(f: Folhas, dados: DadosDanfeCom) -> None:
         ],
     )
     f.bloco(
-        "TRIBUTOS", dados.tributos or [("TRIBUTOS", "nenhum grupo de PIS, COFINS, FUST ou FUNTTEL")]
+        "TRIBUTOS", dados.impostos or [("TRIBUTOS", "nenhum grupo de PIS, COFINS, FUST ou FUNTTEL")]
     )
     f.bloco(
         "ÁREA DE MENSAGEM FISCAL",

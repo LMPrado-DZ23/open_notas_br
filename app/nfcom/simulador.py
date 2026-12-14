@@ -20,12 +20,14 @@ from datetime import UTC, datetime
 
 from lxml import etree
 
+from app.core.ambiente import tp_amb
 from app.core.fiscal import FUSO_BRASILIA
+from app.db.models.enums import AmbienteFiscal
 from app.nfcom import NS
 
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
 VER_APLIC = "SIMULADOR-ONB"
-TP_AMB = "2"
+TP_AMB = tp_amb(AmbienteFiscal.HOMOLOGACAO)
 URL_SIMULADOR = "https://simulador.sefaz.invalid/nfcom"
 CENARIOS = {
     "autorizar": ("100", "SIMULACAO: Autorizado o uso da NFCom"),
