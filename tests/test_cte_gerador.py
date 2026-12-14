@@ -11,7 +11,7 @@ from app.certificates.cofre import CertificadoA1
 from app.core.fiscal import FUSO_BRASILIA
 from app.cte import ErroCTe, PapelTomador
 from app.cte.gerador import DadosCTe, Parte, gerar, gerar_assinado
-from app.danfe.comum import TEXTO_CTE_CONTINGENCIA, linhas_contingencia, titulo_contingencia_cte
+from app.danfe.comum import linhas_contingencia, titulo_contingencia_cte
 from app.danfe.cte import extrair_dacte, gerar_dacte
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -314,7 +314,7 @@ class TestDacteDaContingencia:
             "<dhCont>2026-11-26T11:00:00-03:00</dhCont><xJust>texto vindo de terceiro</xJust>",
         )
         assert titulo_contingencia_cte("7") in texto and "texto vindo de terceiro" in texto
-        assert titulo_contingencia_cte("2") not in texto and TEXTO_CTE_CONTINGENCIA not in texto
+        assert titulo_contingencia_cte("2") not in texto
 
     def test_xjust_sem_dhcont_e_dhcont_so_com_espacos(self, certificado) -> None:
         texto = self._dacte(
@@ -324,9 +324,14 @@ class TestDacteDaContingencia:
             dh_cont=DH_CONT,
             justificativa="justificativa sem data valida",
         )
-        assert titulo_contingencia_cte("2") in texto and TEXTO_CTE_CONTINGENCIA in texto
-        assert "não informada no XML" in texto and "justificativa sem data valida" in texto
+        # Anexo II §2.3: só o que o XML traz; o dhCont vazio não vira linha nem texto inventado.
+        assert titulo_contingencia_cte("2") in texto and "justificativa sem data valida" in texto
+        assert "ENTRADA EM CONTINGÊNCIA" not in texto and "não informada" not in texto
 
     def test_titulo_sem_tpemis(self) -> None:
         assert titulo_contingencia_cte("") == "DADOS DE CONTINGÊNCIA DO XML (tpEmis ausente)"
-        assert linhas_contingencia("", "")[1] == ("JUSTIFICATIVA", "não informada no XML")
+        assert linhas_contingencia("", "") == []
+        assert linhas_contingencia("", "motivo") == [("JUSTIFICATIVA", "motivo")]
+        assert linhas_contingencia("2026-11-26T11:00:00-03:00", "") == [
+            ("ENTRADA EM CONTINGÊNCIA", "26/11/2026 11:00:00")
+        ]

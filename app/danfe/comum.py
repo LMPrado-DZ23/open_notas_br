@@ -101,11 +101,9 @@ TIPO_EMISSAO_MDFE_OFFLINE = "2"
 TEXTO_MDFE_CONTINGENCIA = "EMISSÃO EM CONTINGÊNCIA"
 
 
-#: CT-e e CT-e OS off-line (`tpEmis` 2, NT CT-e 2026.004 v1.02 §6), ainda sem protocolo. A NT não fixa expressão
-#: para o DACTE do off-line; a do MOC CT-e 4.00 §11.3.2 é a da FS-DA, a contingência sem autorização prévia que o
-#: off-line substituiu: "DACTE em Contingência - impresso em decorrência de problemas técnicos".
+#: CT-e e CT-e OS off-line (`tpEmis` 2, NT CT-e 2026.004 v1.02 §6). Sem protocolo, o DACTE leva o aviso genérico de
+#: documento sem protocolo: nem a NT nem o Anexo II fixam expressão própria para o off-line (pendência na matriz).
 TIPO_EMISSAO_CTE_OFFLINE = "2"
-TEXTO_CTE_CONTINGENCIA = "DACTE em Contingência - impresso em decorrência de problemas técnicos"
 
 
 def titulo_contingencia_cte(tipo_emissao: str) -> str:
@@ -121,11 +119,12 @@ def titulo_contingencia_cte(tipo_emissao: str) -> str:
 
 
 def linhas_contingencia(dh_cont: str, justificativa: str) -> list[tuple[str, str]]:
-    """Linhas do quadro de contingência do DACTE/DACTE OS: data/hora da entrada e justificativa, do XML."""
-    return [
-        ("ENTRADA EM CONTINGÊNCIA", data_hora_completa(dh_cont) or "não informada no XML"),
-        ("JUSTIFICATIVA", justificativa or "não informada no XML"),
+    """Linhas do quadro de contingência do DACTE/DACTE OS: só os campos que o XML traz (Anexo II §2.3)."""
+    linhas = [
+        ("ENTRADA EM CONTINGÊNCIA", data_hora_completa(dh_cont)),
+        ("JUSTIFICATIVA", justificativa),
     ]
+    return [(rotulo, valor) for rotulo, valor in linhas if valor]
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,11 +168,6 @@ def epec_registrado(documento: str, tipo_emissao: str, protocolo: str) -> bool:
         and bool(contingencia_atual().epec_protocolo)
         and bool(contingencia_atual().epec_data)
     )
-
-
-def cte_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
-    """CT-e ou CT-e OS emitido off-line e ainda sem protocolo de autorização."""
-    return documento == "cte" and tipo_emissao == TIPO_EMISSAO_CTE_OFFLINE and not protocolo
 
 
 def mdfe_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
@@ -221,8 +215,6 @@ def avisos_sem_valor_fiscal(
         avisos.append(TEXTO_EPEC)
     elif mdfe_em_contingencia(documento, tipo_emissao, protocolo):
         avisos.append(TEXTO_MDFE_CONTINGENCIA)
-    elif cte_em_contingencia(documento, tipo_emissao, protocolo):
-        avisos.append(TEXTO_CTE_CONTINGENCIA)
     elif not protocolo:
         prefixo = "" if avisos else f"SEM VALOR FISCAL {TRAVESSAO} "
         avisos.append(prefixo + TEXTO_SEM_PROTOCOLO)

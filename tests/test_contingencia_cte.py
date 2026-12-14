@@ -24,7 +24,7 @@ from app.contingencia.cte import AUTORIZADOR_DA_SVC
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.resiliencia import registro_padrao
 from app.cte import qrcode
-from app.danfe.comum import TEXTO_CTE_CONTINGENCIA, TEXTO_SEM_PROTOCOLO, titulo_contingencia_cte
+from app.danfe.comum import TEXTO_SEM_PROTOCOLO, titulo_contingencia_cte
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.invoice import FiscalDocument
@@ -258,8 +258,8 @@ async def test_cte_offline_emite_sem_transmitir_imprime_e_transmite_com_a_mesma_
 
     texto = await _impresso(cliente, tenant_pronto, CHAVE_OFFLINE)
     assert titulo_contingencia_cte("2") in texto and JUSTIFICATIVA in texto
-    # Off-line sem protocolo: o aviso é o da contingência, não o genérico de documento sem protocolo.
-    assert TEXTO_CTE_CONTINGENCIA in texto and TEXTO_SEM_PROTOCOLO not in texto
+    # Off-line sem protocolo: o aviso factual de documento sem protocolo (a NT e o Anexo II não fixam outro).
+    assert TEXTO_SEM_PROTOCOLO in texto
 
     repetido = await _emitir(cliente, tenant_pronto, pedido_offline())
     assert repetido.json()["contingencia"]["status"] == "pendente" and roteador.enviados == []
@@ -272,7 +272,7 @@ async def test_cte_offline_emite_sem_transmitir_imprime_e_transmite_com_a_mesma_
     await sessao_db.refresh(documento)
     assert documento.protocolo == "152260000000321" and "<cteProc" in documento.xml_autorizado
     texto = await _impresso(cliente, tenant_pronto, CHAVE_OFFLINE)
-    assert "152260000000321" in texto and TEXTO_CTE_CONTINGENCIA not in texto
+    assert "152260000000321" in texto and TEXTO_SEM_PROTOCOLO not in texto
 
     de_novo = await _transmitir(cliente, tenant_pronto, CHAVE_OFFLINE)
     assert de_novo.json()["ja_autorizado"] is True and len(roteador.enviados) == 1
@@ -298,7 +298,7 @@ async def test_cteos_offline_emite_imprime_e_transmite_ao_recepcao_os(
     _sign_confere(raiz, CHAVE_OFFLINE_OS)
     texto = await _impresso(cliente, tenant_pronto, CHAVE_OFFLINE_OS)
     assert titulo_contingencia_cte("2") in texto and JUSTIFICATIVA in texto
-    assert TEXTO_CTE_CONTINGENCIA in texto and TEXTO_SEM_PROTOCOLO not in texto
+    assert TEXTO_SEM_PROTOCOLO in texto
 
     transmitido = await _transmitir(cliente, tenant_pronto, CHAVE_OFFLINE_OS)
     assert transmitido.status_code == 200, transmitido.text
