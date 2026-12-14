@@ -165,6 +165,8 @@ class TestRegras:
         assert valor(celula("n", ""), textos) is None
         with pytest.raises(ValueError, match="tipo 'e'"):
             valor(celula("e", "<v>#N/A</v>"), textos)
+        with pytest.raises(ValueError, match="tipo 'inlineStr' que o extrator não trata"):
+            valor(celula("inlineStr", ""), textos)
 
     def test_extrator_le_xml_com_o_parser_endurecido_do_projeto(self) -> None:
         assert extrair_rejeicoes.PARSER_SEGURO is prova.PARSER_SEGURO

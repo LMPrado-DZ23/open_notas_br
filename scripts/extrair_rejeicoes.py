@@ -130,10 +130,11 @@ def extrair_tabelas_nfe(texto: str) -> list[dict[str, Any]]:
 def _valor_da_celula(celula: etree._Element, textos: list[str]) -> str | None:
     """Texto da célula: compartilhado (`s`), inline (`inlineStr`) ou número/texto de fórmula; outro tipo falha."""
     tipo = celula.get("t")
-    if tipo == "inlineStr":
-        return "".join(celula.find("m:is", _NS_XLSX).itertext())
+    inline = celula.find("m:is", _NS_XLSX)
+    if tipo == "inlineStr" and inline is not None:
+        return "".join(inline.itertext())
     valor = celula.find("m:v", _NS_XLSX)
-    if valor is None:
+    if valor is None and tipo != "inlineStr":
         return None
     if tipo == "s":
         return textos[int(valor.text)]
