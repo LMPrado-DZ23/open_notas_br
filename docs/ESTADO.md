@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `c9b2eb0` (c9b2eb0ee3b0df38aa1bf742e8f5dc52499ed99e) |
+| Commit | `3f78e44` (3f78e444eb8a94ed6018325ffe550aa227fef57c) |
 | Data da medição | 2026-12-13 |
-| Testes coletados | 8712 |
-| Rotas na API | 173 |
-| Tabelas ORM | 47 |
-| Migrations | 43 (head `0043`) |
-| Escopo fiscal universal V7 | 70.95%; 204 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 127/179, 25 N/A oficiais |
+| Testes coletados | 8824 |
+| Rotas na API | 178 |
+| Tabelas ORM | 48 |
+| Migrations | 44 (head `0044`) |
+| Escopo fiscal universal V7 | 72.63%; 204 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 130/179, 25 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -45,11 +45,11 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 |---|---|---|---|---|---|
 | **NFS-e nacional** | 17 | 11 | 0 | 1 | 6 |
 | **NFS-e municipal (ABRASF)** | 20 | 12 | 2 | 6 | 0 |
-| **NF-e (55)** | 17 | 16 | 1 | 0 | 0 |
-| **NFC-e (65)** | 17 | 13 | 1 | 1 | 0 |
+| **NF-e (55)** | 17 | 17 | 0 | 0 | 0 |
+| **NFC-e (65)** | 17 | 14 | 0 | 1 | 0 |
 | **CT-e (57)** | 17 | 12 | 0 | 1 | 0 |
 | **CT-e OS (67)** | 17 | 11 | 1 | 1 | 0 |
-| **MDF-e (58)** | 17 | 11 | 0 | 4 | 0 |
+| **MDF-e (58)** | 17 | 12 | 0 | 3 | 0 |
 | **NFS-e municipal por padrão** | 3 | 0 | 0 | 3 | 0 |
 | **Recebidas e tomadas** | 7 | 4 | 2 | 1 | 0 |
 | **Motor tributário universal** | 48 | 34 | 6 | 0 | 0 |
@@ -116,4 +116,4 @@ v1.03) está em `sources/` com sha256.
 | NFS-e municipal | contrato, URL e leiaute oficial do município |
 | Representação por procuração | modelo com CNPJ do emitente separado do certificado |
 | Guias MAN/DNA/DAS | credenciamento por prefeitura/estado e fonte oficial do layout |
-| Contingência (SVC/EPEC e equivalentes) | fonte oficial vigente por documento |
+| Contingência (NF-e SVC/EPEC, NFC-e off-line, MDF-e off-line) | credenciamento na SEFAZ/SVC/AN para homologar; CT-e e CT-e OS ainda sem código |
