@@ -60,7 +60,12 @@ HTTP_502 = 502
 
 router = APIRouter(tags=["nfse-municipal"])
 
-Ambiente = Annotated[AmbienteFiscal, Query(description="Ambiente da configuração fiscal")]
+Ambiente = Annotated[
+    AmbienteFiscal,
+    Query(
+        description="Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão"
+    ),
+]
 MunicipioIbge = Annotated[
     str | None,
     Query(pattern=r"^[0-9]{7}$", description="Obrigatório com mais de um município configurado"),
@@ -246,7 +251,7 @@ def _filtro(
     responses={502: {"description": "O município não respondeu no leiaute"}},
 )
 async def consultar_prestadas(
-    ambiente: Ambiente = AmbienteFiscal.HOMOLOGACAO,
+    ambiente: Ambiente,
     municipio_ibge: MunicipioIbge = None,
     numero_nfse: Annotated[int | None, Query(ge=1)] = None,
     emissao_de: date | None = None,
@@ -288,7 +293,7 @@ async def consultar_prestadas(
     responses={502: {"description": "O município não respondeu no leiaute"}},
 )
 async def consultar_tomadas(
-    ambiente: Ambiente = AmbienteFiscal.HOMOLOGACAO,
+    ambiente: Ambiente,
     municipio_ibge: MunicipioIbge = None,
     numero_nfse: Annotated[int | None, Query(ge=1)] = None,
     emissao_de: date | None = None,
@@ -337,9 +342,9 @@ async def consultar_tomadas(
     responses={502: {"description": "O município não respondeu no leiaute"}},
 )
 async def consultar_faixa(
+    ambiente: Ambiente,
     numero_inicial: Annotated[int, Query(ge=1)],
     numero_final: Annotated[int, Query(ge=1)],
-    ambiente: Ambiente = AmbienteFiscal.HOMOLOGACAO,
     municipio_ibge: MunicipioIbge = None,
     pagina: Pagina = 1,
     tenant: Tenant = Depends(tenant_atual),

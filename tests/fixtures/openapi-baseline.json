@@ -1126,7 +1126,7 @@
       [
         "ambiente",
         "query",
-        false
+        true
       ],
       [
         "municipio_ibge",
@@ -1162,7 +1162,7 @@
       [
         "ambiente",
         "query",
-        false
+        true
       ],
       [
         "competencia_ate",
@@ -1223,7 +1223,7 @@
       [
         "ambiente",
         "query",
-        false
+        true
       ],
       [
         "competencia_ate",

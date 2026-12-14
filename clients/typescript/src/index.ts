@@ -984,7 +984,7 @@ export class ClienteNotas {
     });
   }
 
-  /** `GET /v1/nfse/municipal/{prestadas|tomadas|faixa}` — consulta de leitura ao município. */
+  /** `GET /v1/nfse/municipal/{prestadas|tomadas|faixa}` — leitura; `ambiente` é obrigatório nos filtros. */
   consultarNfseMunicipal(
     tipo: "prestadas" | "tomadas" | "faixa",
     filtros: Record<string, string | number>,

@@ -4606,13 +4606,12 @@
           {
             "name": "ambiente",
             "in": "query",
-            "required": false,
+            "required": true,
             "schema": {
               "$ref": "#/components/schemas/AmbienteFiscal",
-              "description": "Ambiente da configuração fiscal",
-              "default": "homologacao"
+              "description": "Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão"
             },
-            "description": "Ambiente da configuração fiscal"
+            "description": "Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão"
           },
           {
             "name": "municipio_ibge",
@@ -4822,13 +4821,12 @@
           {
             "name": "ambiente",
             "in": "query",
-            "required": false,
+            "required": true,
             "schema": {
               "$ref": "#/components/schemas/AmbienteFiscal",
-              "description": "Ambiente da configuração fiscal",
-              "default": "homologacao"
+              "description": "Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão"
             },
-            "description": "Ambiente da configuração fiscal"
+            "description": "Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão"
           },
           {
             "name": "municipio_ibge",
@@ -5052,6 +5050,16 @@
         "operationId": "consultar_faixa_v1_nfse_municipal_faixa_get",
         "parameters": [
           {
+            "name": "ambiente",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AmbienteFiscal",
+              "description": "Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão"
+            },
+            "description": "Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão"
+          },
+          {
             "name": "numero_inicial",
             "in": "query",
             "required": true,
@@ -5070,17 +5078,6 @@
               "minimum": 1,
               "title": "Numero Final"
             }
-          },
-          {
-            "name": "ambiente",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/AmbienteFiscal",
-              "description": "Ambiente da configuração fiscal",
-              "default": "homologacao"
-            },
-            "description": "Ambiente da configuração fiscal"
           },
           {
             "name": "municipio_ibge",

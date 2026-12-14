@@ -40,6 +40,7 @@ BASE = "/v1/nfse/municipal"
 
 
 def _get(cliente, tenant, caminho, **parametros):
+    parametros = {"ambiente": "homologacao", **parametros}
     return cliente.get(f"{BASE}/{caminho}", params=parametros, headers=cabecalho(tenant))
 
 
@@ -330,3 +331,18 @@ class TestLeituraEIsolamento:
         monkeypatch.setattr(consulta_municipal, "preparar", levanta)
         resposta_http = await _get(cliente, prestador, "faixa", numero_inicial=1, numero_final=2)
         assert resposta_http.status_code == status
+
+
+async def test_ambiente_e_obrigatorio_e_nada_consulta_a_producao_por_omissao(
+    cliente, prestador, transporte
+) -> None:
+    for caminho, parametros in (
+        ("prestadas", {"numero_nfse": 1}),
+        ("tomadas", {"numero_nfse": 1}),
+        ("faixa", {"numero_inicial": 1, "numero_final": 2}),
+    ):
+        resposta_http = await cliente.get(
+            f"{BASE}/{caminho}", params=parametros, headers=cabecalho(prestador)
+        )
+        assert resposta_http.status_code == 422
+    assert transporte.envios == []

@@ -93,7 +93,7 @@ ambíguo consulta o RPS da substituta antes de concluir; sem nota, a substituta 
 
 **Consultas** (`app/nfse/consulta_municipal.py`): só leem e não gravam nada além do uso do certificado. O
 `Prestador` (ou `Consulente`) do pedido é sempre o CNPJ do certificado do próprio tenant: nenhum parâmetro o troca.
-Exigem exatamente um filtro (`numero_nfse`, `emissao_de`/`emissao_ate` ou `competencia_de`/`competencia_ate`);
+O `ambiente` é obrigatório (sem padrão: nada consulta a produção por omissão). Exigem exatamente um filtro (`numero_nfse`, `emissao_de`/`emissao_ate` ou `competencia_de`/`competencia_ate`);
 resposta de até 50 notas por página. Município que não achou nada responde 200 com as `mensagens` dele; falha de
 transporte ou retorno fora do leiaute é 502, nunca lista vazia.
 
