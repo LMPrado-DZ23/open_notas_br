@@ -181,6 +181,21 @@ class TestGeracao:
         assert "§2.1.3" in recusado.json()["detalhes"][0]["regra"]
         assert len((await sessao_db.scalars(select(FiscalDocument))).all()) == 1
 
+    async def test_dhemi_em_utc_na_virada_do_ano_usa_a_data_de_brasilia(
+        self, cliente, tenant
+    ) -> None:
+        # 01/01/2027 01:30 UTC = 31/12/2026 22:30 em Brasília: a chave (AAMM) e o dhEmi são de dezembro de 2026.
+        resposta = await cliente.post(
+            "/v1/nfcom",
+            json=_pedido(dhEmi="2027-01-01T01:30:00+00:00"),
+            headers=tenant["cabecalho"],
+        )
+
+        assert resposta.status_code == 200, resposta.text
+        inf = etree.fromstring(resposta.content).find(f"{NS}infNFCom")
+        assert inf.attrib["Id"][7:11] == "2612"
+        assert inf.findtext(f"{NS}ide/{NS}dhEmi") == "2026-12-31T22:30:00-03:00"
+
     async def test_uf_sem_autorizador_publicado_e_recusada(self, cliente, tenant) -> None:
         emitente = c.emitente()
         emitente["enderEmit"].update({"cMun": "3550308", "UF": "SP", "CEP": "01001000"})

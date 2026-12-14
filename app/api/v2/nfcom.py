@@ -63,6 +63,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
+from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.danfe import gerar as gerar_representacao
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
@@ -288,7 +289,8 @@ async def emitir(
         response.status_code = HTTP_200
         return _saida(existente, await _documento(db, existente), ja_existia=True)
 
-    momento = pedido.dhEmi or datetime.now(UTC)
+    # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi` e o ano do `vTotDFe` (NT 2026.004 §4).
+    momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
     totais = conferir(pedido.emitente, pedido.documento, dh_emissao=momento)
     numero = await _numero_reaproveitado(db, tenant, pedido)
     await verificar_cota(cota, tenant)

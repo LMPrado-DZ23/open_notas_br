@@ -27,6 +27,7 @@ from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.fiscal import FUSO_BRASILIA
 from app.danfe import gerar as gerar_representacao
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
@@ -124,7 +125,8 @@ async def _documento(db: AsyncSession, tenant: Tenant, chave: str) -> FiscalDocu
 async def _gerar(
     db: AsyncSession, tenant: Tenant, pedido: NFComIn, ambiente: AmbienteFiscal
 ) -> FiscalDocument:
-    momento = pedido.dhEmi or datetime.now(UTC)
+    # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi` e o ano do `vTotDFe` (NT 2026.004 §4).
+    momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
     totais = conferir(pedido.emitente, pedido.documento, dh_emissao=momento)
     certificado = await servico.certificado_do_emitente(db, tenant, pedido.emitente.CNPJ)
     return await servico.gerar_documento(
