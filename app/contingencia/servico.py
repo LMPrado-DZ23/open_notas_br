@@ -232,6 +232,15 @@ def anotar_sem_confirmacao(linha: DocumentoContingencia, *, motivo: str) -> None
     linha.ultimo_motivo = motivo[:500] or None
 
 
+def instante_do_registro(valor: str | None) -> datetime | None:
+    """`dhRegEvento` (AAAA-MM-DDThh:mm:ssTZD) como instante; sem fuso ou fora do formato, `None`."""
+    try:
+        instante = datetime.fromisoformat(valor or "")
+    except ValueError:
+        return None
+    return instante if instante.tzinfo is not None else None
+
+
 def epec_registro(linha: DocumentoContingencia) -> tuple[str, datetime] | None:
     """`(protocolo, data/hora do registro)` do EPEC; `None` sem os dois (o EPEC só conta registrado com ambos)."""
     if linha.epec_protocolo and linha.epec_registrado_em is not None:
@@ -279,6 +288,7 @@ __all__ = [
     "anotar_sem_confirmacao",
     "anotar_tentativa",
     "epec_registro",
+    "instante_do_registro",
     "listar",
     "obter",
     "para_saida",

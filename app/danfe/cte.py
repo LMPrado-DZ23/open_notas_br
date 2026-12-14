@@ -37,13 +37,18 @@ from app.danfe.comum import (
     ZONA_AVISO_PAISAGEM,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
+    contingencia_atual,
     data_hora_completa,
     desenhar_avisos,
+    epec_registrado,
     protocolo_com_data,
     qr_para_imagem,
 )
 from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
 from notasbr.xml_util import local, parse_seguro, texto
+
+#: Rótulo do protocolo do EPEC no lugar do protocolo de autorização (cabe no mesmo campo do cabeçalho).
+ROTULO_PROTOCOLO_EPEC = "PROTOCOLO EPEC"
 
 
 @dataclass(slots=True)
@@ -62,6 +67,7 @@ class DadosDacte:
     natureza: str = ""
     ambiente: str = ""
     cfop: str = ""
+    tipo_emissao: str = ""
 
     emitente_nome: str = ""
     emitente_documento: str = ""
@@ -256,6 +262,7 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
         ),
         natureza=_procurar(raiz, "CTe/infCte/ide/natOp"),
         ambiente=_procurar(raiz, "CTe/infCte/ide/tpAmb"),
+        tipo_emissao=_procurar(raiz, "CTe/infCte/ide/tpEmis"),
         cfop=_procurar(raiz, "CTe/infCte/ide/CFOP"),
         emitente_nome=_procurar(raiz, "CTe/infCte/emit/xNome"),
         emitente_documento=_documento(
@@ -361,7 +368,13 @@ def _cabecalho(f: Folhas, dados: DadosDacte) -> float:
     # Homologação, documento sem protocolo ou com uso não autorizado: marca de "sem valor fiscal".
     desenhar_avisos(
         pdf,
-        avisos_sem_valor_fiscal("cte", dados.ambiente, dados.protocolo, status=dados.status),
+        avisos_sem_valor_fiscal(
+            "cte",
+            dados.ambiente,
+            dados.protocolo,
+            tipo_emissao=dados.tipo_emissao,
+            status=dados.status,
+        ),
         x_inicio=ZONA_AVISO_PAISAGEM[0],
         x_fim=ZONA_AVISO_PAISAGEM[1],
         y=y,
@@ -375,16 +388,20 @@ def _cabecalho(f: Folhas, dados: DadosDacte) -> float:
     pdf.setFont("Helvetica-Bold", 7)
     pdf.setFillColor(ESCURO)
     pdf.drawString(margem + 26 * mm, y, chave_em_blocos(dados.chave) or "—")
+    rotulo, protocolo = "PROTOCOLO", protocolo_com_data(dados.protocolo, dados.data_autorizacao)
+    if epec_registrado("cte", dados.tipo_emissao, dados.protocolo):
+        # EPEC ainda sem a autorização do CT-e: o protocolo do evento no lugar do de autorização.
+        info = contingencia_atual()
+        rotulo, protocolo = (
+            ROTULO_PROTOCOLO_EPEC,
+            protocolo_com_data(info.epec_protocolo, info.epec_data),
+        )
     pdf.setFont("Helvetica", 6.2)
     pdf.setFillColor(ROTULO)
-    pdf.drawString(margem + 150 * mm, y, "PROTOCOLO")
+    pdf.drawString(margem + 150 * mm, y, rotulo)
     pdf.setFont("Helvetica-Bold", 7)
     pdf.setFillColor(ESCURO)
-    pdf.drawString(
-        margem + 170 * mm,
-        y,
-        protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "—",
-    )
+    pdf.drawString(margem + 170 * mm, y, protocolo or "—")
     y -= 4 * mm
     if dados.chave:
         barra = code128.Code128(dados.chave, barHeight=7 * mm, barWidth=0.4)

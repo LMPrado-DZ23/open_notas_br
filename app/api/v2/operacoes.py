@@ -14,7 +14,9 @@ Tudo aqui **reaproveita** o motor do v1 — nada é reescrito:
   endpoint do modelo e da UF;
 - `GET /v2/{modelo}/contingencia` expõe o que `app.nfe.contingencia` já sabe: as modalidades da fonte para o
   modelo, o autorizador de contingência da UF e se o motor transmite cada uma (emissão pelas rotas v1 e
-  regularização por `/v1/contingencia`).
+  regularização por `/v1/contingencia`). CT-e e CT-e OS (ONB-043: "EPEC 110113 no SVC e SVC") saem de
+  `app.contingencia.regras` — EPEC e SVC-RS/SVC-SP no 57, só SVC no 67 — mesmo sem motor v2 de emissão: a emissão
+  é pela rota v1 de cada modelo.
 """
 
 from __future__ import annotations
@@ -37,8 +39,9 @@ from app.api.v2.documentos import (
     _url,
 )
 from app.certificates import service as certificados
+from app.contingencia import regras
 from app.contrato_v2 import prova as provas
-from app.contrato_v2.modelos import ModeloV2
+from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, hash_canonico
 from app.contrato_v2.simulador import SefazSimulada
 from app.core import auditoria, servicos_soap
@@ -570,6 +573,13 @@ _MODALIDADES: dict[str, tuple[tuple[contingencia.ModoEmissao, str, str], ...]] =
 }
 
 
+#: Contingência dos modelos de transporte com motor v1 (ONB-043): modelo da chave e a rota v1 de emissão.
+_TRANSPORTE: dict[ModeloV2, str] = {
+    ModeloV2.CTE: "POST /v1/transportes/cte/emitir",
+    ModeloV2.CTEOS: "POST /v1/transportes/cte-os/emitir",
+}
+
+
 class ModalidadeOut(BaseModel):
     tpEmis: str
     descricao: str
@@ -596,6 +606,8 @@ async def contingencia_do_modelo(
     uf: str = Query(min_length=2, max_length=2),
     tenant: Tenant = Depends(tenant_atual),
 ) -> ContingenciaOut:
+    if modelo in _TRANSPORTE:
+        return _contingencia_de_transporte(modelo, uf)
     cfg = _modelo_com_motor(modelo)
     codigo = str(cfg.codigo)
     try:
@@ -619,6 +631,42 @@ async def contingencia_do_modelo(
         modelo=str(modelo),
         uf=uf.upper(),
         autorizador_contingencia=autorizador if codigo == "55" else None,
+        modalidades=modalidades,
+    )
+
+
+def _contingencia_de_transporte(modelo: ModeloV2, uf: str) -> ContingenciaOut:
+    """CT-e e CT-e OS: as modalidades de `app.contingencia.regras`, todas emitidas e regularizadas pelo motor."""
+    codigo = str(MODELOS[modelo].codigo)
+    try:
+        autorizador: str | None = regras.svc_da_uf(codigo, uf)[0]
+    except regras.ContingenciaInvalida:
+        autorizador = None
+    rota = _TRANSPORTE[modelo]
+    modalidades = [
+        ModalidadeOut(
+            tpEmis=regra.tp_emis,
+            descricao=regra.nome,
+            capacidade=f"contingencia.{regra.nome.lower().replace('-', '_')}",
+            transmite=True,
+            no_motor=(
+                f"{rota} com tipo_emissao {regra.tp_emis}"
+                + (
+                    ": evento 110113 na SVC da UF e transmissão posterior por "
+                    "POST /v1/contingencia/{chave}/transmitir"
+                    if regra.transmissao_posterior
+                    else ": status 113 da SVC da UF e autorização na SVC"
+                )
+            ),
+            motivo=regra.fonte,
+        )
+        for (cod, _tp), regra in regras.MODALIDADES.items()
+        if cod == codigo
+    ]
+    return ContingenciaOut(
+        modelo=str(modelo),
+        uf=uf.upper(),
+        autorizador_contingencia=autorizador,
         modalidades=modalidades,
     )
 
