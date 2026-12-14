@@ -10,6 +10,7 @@ Fica em `TESTED_LOCAL` até haver protocolo real: sem `cStat 135` gravado, `HOMO
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -89,7 +90,7 @@ async def registrar(
     data_previsao_entrega: str | None = None,
     tipo_autor: str | None = None,
     uf_autor: str | None = None,
-    creditos_cbs: dict[str, Decimal | str | int] | None = None,
+    creditos_cbs: Mapping[str, Decimal | str | int] | None = None,
     ind_aceitacao: str | None = None,
     quando: datetime | None = None,
 ) -> ResultadoEventoRTCRegistrado:

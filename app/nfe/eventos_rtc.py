@@ -28,6 +28,8 @@ assinatura é por evento, como em todos os eventos da NF-e.
 
 from __future__ import annotations
 
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -76,6 +78,8 @@ EXIGE_AUTOR = frozenset({"211122"})
 #: Tolerância do relógio para `dhEvento` à frente do servidor. A barreira de disponibilidade usa o relógio do
 #: servidor (Brasília), nunca o `dhEvento` do chamador; `dhEvento` futuro além disto é recusado.
 TOLERANCIA_RELOGIO = timedelta(minutes=5)
+#: `nItem` (`TnItem`): 1 a 990 em dígitos ASCII. `str.isdigit` aceitaria "²", que `int()` não converte.
+NITEM = re.compile(r"[1-9][0-9]{0,2}", re.ASCII)
 AUTORES_ACEITOS: dict[str, frozenset[str]] = {
     "211122": frozenset({"1", "2"}),
     "211134": frozenset({"2"}),
@@ -228,7 +232,7 @@ def montar_evento(
     tipo_autor: str | None = None,
     uf_autor: str | None = None,
     # 211122: {nItem: vCredCBS}
-    creditos_cbs: dict[str, Decimal | str | int] | None = None,
+    creditos_cbs: Mapping[str, Decimal | str | int] | None = None,
     # 211134: 0 = não aceite, 1 = aceite
     ind_aceitacao: str | None = None,
 ) -> etree._Element:
@@ -256,7 +260,8 @@ def montar_evento(
         raise ErroEventoRTC(
             f"{tipo} exige tipo_autor (1 emitente na NF-e de entrada, 2 destinatário na de saída)"
         )
-    autor = tipo_autor or AUTOR_PADRAO.get(tipo, "1")
+    # `""` não é ausência: só `None` cai no padrão; vazio segue para a recusa do domínio abaixo.
+    autor = tipo_autor if tipo_autor is not None else AUTOR_PADRAO.get(tipo, "1")
     if autor not in AUTORES_ACEITOS.get(tipo, frozenset({"1"})):
         raise ErroEventoRTC(f"tpAutor {autor!r} não é aceito no evento {tipo}")
     if autor == "2" and uf_autor is None:
@@ -264,9 +269,11 @@ def montar_evento(
             "com tpAutor 2 (destinatário), informe uf_autor: cOrgaoAutor é a UF do autor"
         )
     try:
-        orgao_autor = codigo_de(uf_autor or uf)
+        orgao_autor = codigo_de(uf_autor if uf_autor is not None else uf)
     except ValueError as exc:
-        raise ErroEventoRTC(f"UF do autor fora da tabela do IBGE: {uf_autor or uf!r}") from exc
+        raise ErroEventoRTC(
+            f"UF do autor fora da tabela do IBGE: {uf_autor if uf_autor is not None else uf!r}"
+        ) from exc
 
     evento = etree.Element(f"{{{NS}}}evento", nsmap={None: NS}, versao=VERSAO)
     inf = etree.SubElement(evento, f"{{{NS}}}infEvento")
@@ -329,7 +336,7 @@ def montar_evento(
         if not creditos_cbs:
             raise ErroEventoRTC("211122 exige ao menos um item com o crédito de CBS (gCreditoCBS)")
         for n_item, valor in creditos_cbs.items():
-            if not str(n_item).isdigit() or not 1 <= int(n_item) <= 990:
+            if not NITEM.fullmatch(str(n_item)) or int(n_item) > 990:
                 raise ErroEventoRTC(f"nItem do gCreditoCBS vai de 1 a 990: {n_item!r}")
             credito = etree.SubElement(det, f"{{{NS}}}gCreditoCBS")
             credito.set("nItem", str(int(n_item)))
@@ -450,7 +457,7 @@ def montar_proc_evento(env_assinado: bytes, retorno: bytes) -> bytes:
     for campo in ("chNFe", "nSeqEvento", "tpEvento"):
         enviado = evento.findtext(f"{{{NS}}}infEvento/{{{NS}}}{campo}")
         recebido = ret.findtext(f"{{{NS}}}infEvento/{{{NS}}}{campo}")
-        if enviado != recebido:
+        if enviado is None or enviado != recebido:
             raise ErroEventoRTC(
                 f"retEvento não é deste evento: {campo} {recebido!r} != {enviado!r}"
             )

@@ -25,7 +25,7 @@ from app.core.ufs import sigla_de
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
-from app.nfe.eventos_rtc import EVENTOS, ErroEventoRTC
+from app.nfe.eventos_rtc import AMBIENTE_NACIONAL, EVENTOS, ErroEventoRTC
 from app.nfe.eventos_rtc_servico import (
     EventoRTCRecusado,
     eventos_da_chave,
@@ -39,7 +39,18 @@ from app.rbac.permissoes import Permissao
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
 MODELO_NFE = "55"
-TipoEventoRTC = Literal["112110", "112120", "112130", "112140", "112150"]
+TipoEventoRTC = Literal["112110", "112120", "112130", "112140", "112150", "211122", "211134"]
+#: Autorizado no Ambiente Nacional (NT 2026.011, 2.1 e P23-10): a URL vem da linha `AN` da tabela de serviços.
+UF_AMBIENTE_NACIONAL = "AN"
+
+
+class CreditoCbsIn(BaseModel):
+    """`gCreditoCBS` do 211122 (NT 2026.011, 2.13): um por item da NF-e."""
+
+    numero_item: str = Field(pattern=r"^[1-9][0-9]{0,2}$", description="nItem da NF-e (1 a 990)")
+    valor: Decimal = Field(
+        ge=0, max_digits=15, decimal_places=2, description="vCredCBS, até 2 casas"
+    )
 
 
 async def obter_transporte(
@@ -58,7 +69,9 @@ class EventoRTCIn(BaseModel):
     tipo: TipoEventoRTC = Field(
         description=(
             "112110 efetivo pagamento; 112120 importação ALC/ZFM; 112130 perecimento no transporte do "
-            "fornecedor; 112140 fornecimento não realizado; 112150 nova previsão de entrega"
+            "fornecedor; 112140 fornecimento não realizado; 112150 nova previsão de entrega; 211122 "
+            "crédito de CBS na devolução de venda anterior a 2027 (Ambiente Nacional); 211134 aceite de crédito "
+            "por nota de débito (NT 2026.011 v1.00)"
         )
     )
     numero_item: str | None = Field(
@@ -81,6 +94,21 @@ class EventoRTCIn(BaseModel):
     ind_quitacao: str | None = Field(default=None, max_length=1, description="só 112110")
     data_previsao_entrega: str | None = Field(
         default=None, max_length=10, description="só 112150, no formato AAAA-MM-DD"
+    )
+    tipo_autor: Literal["1", "2"] | None = Field(
+        default=None,
+        description="211122 e 211134: 1 emitente, 2 destinatário (obrigatório no 211122; o 211134 é sempre 2)",
+    )
+    uf_autor: str | None = Field(
+        default=None,
+        pattern=r"^[A-Z]{2}$",
+        description="UF do autor quando ele é o destinatário (tpAutor 2): vira o cOrgaoAutor",
+    )
+    ind_aceitacao: Literal["0", "1"] | None = Field(
+        default=None, description="só 211134: 0 não aceite, 1 aceite"
+    )
+    creditos_cbs: list[CreditoCbsIn] | None = Field(
+        default=None, min_length=1, max_length=990, description="só 211122: crédito de CBS por item"
     )
     ambiente: Literal["1", "2"] = "2"
 
@@ -177,7 +205,15 @@ async def registrar_evento_rtc(
         )
 
     uf = sigla_de(chave[:2])
-    url = await _url_evento(db, uf=uf, ambiente=pedido.ambiente)
+    uf_servico = UF_AMBIENTE_NACIONAL if pedido.tipo in AMBIENTE_NACIONAL else uf
+    url = await _url_evento(db, uf=uf_servico, ambiente=pedido.ambiente)
+    creditos = (
+        {credito.numero_item: credito.valor for credito in pedido.creditos_cbs}
+        if pedido.creditos_cbs is not None
+        else None
+    )
+    if pedido.creditos_cbs is not None and len(creditos or {}) != len(pedido.creditos_cbs):
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe="creditos_cbs repete numero_item")
 
     try:
         resultado = await registrar(
@@ -200,6 +236,10 @@ async def registrar_evento_rtc(
             valor_cbs_estorno=pedido.valor_cbs_estorno,
             ind_quitacao=pedido.ind_quitacao,
             data_previsao_entrega=pedido.data_previsao_entrega,
+            tipo_autor=pedido.tipo_autor,
+            uf_autor=pedido.uf_autor,
+            ind_aceitacao=pedido.ind_aceitacao,
+            creditos_cbs=creditos,
         )
     except ErroEventoRTC as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc

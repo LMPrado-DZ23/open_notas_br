@@ -1678,7 +1678,9 @@ ou 2, um `gCreditoCBS` por item) e 211134 (autor destinatário, `indAceitacao`),
 falso e `procEventoNFe` (`montar_proc_evento`), recusados antes de 11/01/2027 (homologação) e 18/01/2027 (produção).
 Pendentes: 412150 e 412154 (autor Fisco); 112124, 112160, 211114, 211118, 211144, 211154, 211158, 211170, 211180 e
 211190 (produção em 05/04/2027, **sem schema** no PL 010i v1.02); 2111xx/2121xx anteriores (sem modelo de dados). A
-rota `/v1/nfe/{chave}/eventos-rtc` continua só com 112110 a 112150 (o 211122 precisa da URL do AN na tabela de serviços).
+rota `POST /v1/nfe/{chave}/eventos-rtc` aceita 112110 a 112150, 211122 e 211134 (`tipo_autor`, `uf_autor`,
+`ind_aceitacao` e `creditos_cbs` validados na entrada); o 211122 usa a linha `AN` da tabela de serviços e, sem ela,
+recusa com `TRANSMISSAO_NAO_DISPONIVEL`.
 
 **DANFE (NT 2026.010 v1.10).** Não havia implementação da v1.00 no DANFE A4. Entrou o bloco "Total do IBS/CBS/IS"
 (item 4.1) e o "VALOR TOTAL DA NOTA" pelo `vNFTot` quando informado (4.11, novo na v1.10). Pendentes: campos do
