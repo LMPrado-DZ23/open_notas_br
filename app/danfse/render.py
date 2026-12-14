@@ -592,7 +592,9 @@ def _desenhar(dados: DanfseData, total_paginas: int | None) -> tuple[bytes, int]
     pdf.drawString(
         MARGEM,
         rodape_y - 3 * mm,
-        "DANFSe v2.1 conforme NT 008 v1.03 (02/12/2026); campos conferidos com o gerador oficial da Receita.",
+        # O oráculo (gerador oficial, tag 1.0.0) confere os CAMPOS do DANFSe Padrão; ele é da NT 008 v1.02 e
+        # imprime "v2.0". O rótulo v2.1 vem só da NT 008 v1.03, item 2.4.3 — o rodapé diz as duas coisas.
+        "DANFSe v2.1 (NT 008 v1.03, item 2.4.3); campos do Padrão conferidos com o gerador oficial 1.0.0 (NT 008 v1.02).",
     )
     if dados.ausentes:
         pdf.drawString(
