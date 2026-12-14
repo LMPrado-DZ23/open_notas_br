@@ -327,7 +327,9 @@ class TestRegistroDeEndpoints:
         assert registro.adn == "https://adn.nfse.gov.br"
         assert registro.prefixo_adn_contribuintes == "/v2"
         assert registro.pendencia and "Swagger" in registro.pendencia
-        assert (RAIZ / registro.fonte).is_file()
+        dados = yaml.safe_load((RAIZ / "sources" / "manifest.yaml").read_text(encoding="utf-8"))
+        fonte = next(f for f in dados["fontes"] if f["id"] == registro.fonte)
+        assert (RAIZ / fonte["arquivo"]).is_file()
 
     @pytest.mark.parametrize("ambiente", list(AmbienteFiscal))
     def test_101_continua_nos_endpoints_antigos(self, ambiente: AmbienteFiscal) -> None:

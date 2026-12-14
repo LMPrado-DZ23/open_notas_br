@@ -75,7 +75,8 @@ SEFIN_PRODUCAO_V2 = "https://sefin.nfse.gov.br/v2"
 PREFIXO_ADN_CONTRIBUINTES_V1 = "/contribuintes"
 PREFIXO_ADN_CONTRIBUINTES_V2 = "/v2"
 
-FONTE_ENDERECOS = "sources/oficiais/adn-distribuicao-2026-12-13/apis-prod-restrita-e-producao.html"
+#: Identificador da fonte em `sources/manifest.yaml` (a página fica no repositório, não na imagem de runtime).
+FONTE_ENDERECOS = "F-ADN-APIS-ENDERECOS-20261213"
 
 #: Rotas relativas sob `/v2` (`/nfse`, `/dps/{id}`, `/nfse/{chave}/eventos`, `/DFe/{nsu}`): inferidas das de 1.01.
 #: O Swagger v2 exige certificado de cliente ICP-Brasil (o aperto de mão termina em `handshake failure` sem ele,
