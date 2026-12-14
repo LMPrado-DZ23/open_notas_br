@@ -213,10 +213,10 @@ export interface PreviaSimples {
 
 /** Resposta de `POST /v1/tributario/regime/calcular`: valores em texto decimal, nunca number. */
 export interface CalculoPorRegime {
-  regime: "lucro_presumido" | "lucro_real";
+  regime: "simples_nacional" | "mei" | "lucro_presumido" | "lucro_real";
   tributos: Array<{
     tributo: string;
-    situacao: "calculado" | "pendente";
+    situacao: "calculado" | "pendente" | "nao_aplicavel";
     base: string | null;
     aliquota: string | null;
     reducao_base: string | null;
@@ -1760,12 +1760,13 @@ export class ClienteNotas {
   }
 
   /**
-   * `POST /v1/tributario/regime/calcular` — tributos do item no Lucro Presumido ou no Lucro Real.
+   * `POST /v1/tributario/regime/calcular` — tributos do item por regime (Presumido, Real, Simples e MEI).
    *
    * Valores e alíquotas em texto decimal (alíquota em percentual: `"18"` = 18%). Cada tributo volta
-   * `calculado` (base, alíquota, valor, fundamento, passos e fontes com sha256) ou `pendente` (com `motivo`
-   * e `fonte_faltante`), nunca zero no lugar do dado que falta. `grupos_nfe` traz os grupos do item no
-   * formato do pedido `/v2`. Simples Nacional e MEI voltam 422 `TRIBUTO_NAO_SUPORTADO`.
+   * `calculado` (base, alíquota, valor, fundamento, passos e fontes com sha256), `pendente` (com `motivo`
+   * e `fonte_faltante`) ou `nao_aplicavel` (com o dispositivo), nunca zero no lugar do dado que falta.
+   * `grupos_nfe` traz os grupos do item no formato do pedido `/v2` (inclusive ICMSSN201/202 e IBSCBS).
+   * O que o Simples ou o MEI recolhe no DAS volta 422 `TRIBUTO_NAO_SUPORTADO`.
    */
   calcularPorRegime(pedido: Record<string, unknown>): Promise<CalculoPorRegime> {
     return this.pedir<CalculoPorRegime>("/v1/tributario/regime/calcular", {
