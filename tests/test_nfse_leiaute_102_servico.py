@@ -151,7 +151,7 @@ async def test_xml_autorizado_ilegivel_nao_impede_a_gravacao(sessao_db, producao
     await servico.emitir(sessao_db, producao, fatura, adapter=adapter)
 
     autorizada = next(e for e in await _eventos(sessao_db, fatura) if e.tipo == "autorizada")
-    assert autorizada.resposta["leiaute"]["erro_leitura"].startswith("ValueError")
+    assert autorizada.resposta["leiaute"] == {"erro_leitura": "ValueError"}
     assert fatura.status is StatusFatura.AUTORIZADA
 
 
@@ -233,9 +233,8 @@ async def test_leitura_auxiliar_que_explode_nao_impede_a_gravacao(
     assert documento.chave and documento.xml_autorizado
     assert fatura.status is StatusFatura.AUTORIZADA
     autorizada = next(e for e in await _eventos(sessao_db, fatura) if e.tipo == "autorizada")
-    assert autorizada.resposta["leiaute"] == {
-        "erro_leitura": "RuntimeError: defeito na conferência"
-    }
+    # Só o tipo: a mensagem da exceção pode carregar trecho do XML (dado pessoal) e não é persistida.
+    assert autorizada.resposta["leiaute"] == {"erro_leitura": "RuntimeError"}
 
 
 async def test_versao_gravada_desconhecida_nao_consulta_e_registra(
@@ -310,3 +309,42 @@ async def test_configuracao_101_vai_de_ponta_a_ponta(sessao_db, producao, monkey
             VersaoLeiaute.V1_01,
         ),
     ]
+
+
+@pytest.mark.parametrize(
+    "gravada",
+    [["1.02"], {"v": "1.02"}, "9" * 1000],
+    ids=["lista", "dicionario", "texto-longo"],
+)
+async def test_versao_gravada_estranha_e_inconclusiva_com_motivo_curto(
+    sessao_db, producao, monkeypatch, gravada
+) -> None:
+    """Valor não-hashável não escapa como TypeError; valor longo não entra inteiro no motivo."""
+    fatura = _fatura(producao, f"leiaute-estranha-{type(gravada).__name__}")
+    sessao_db.add(fatura)
+    await sessao_db.flush()
+    with pytest.raises(ErroSefin):
+        await servico.emitir(
+            sessao_db,
+            producao,
+            fatura,
+            adapter=SefinMockAdapter(
+                AmbienteFiscal.PRODUCAO, falhar_emissao=ErroSefin(TipoErroFiscal.AMBIGUO, "caiu")
+            ),
+        )
+    timeout = next(e for e in await _eventos(sessao_db, fatura) if e.tipo == "timeout_ambiguo")
+    timeout.requisicao = {**timeout.requisicao, "versao_leiaute": gravada}
+    await sessao_db.flush()
+
+    def proibido(*_a, **_k):
+        raise AssertionError("não pode consultar com versão desconhecida")
+
+    monkeypatch.setattr("app.nfse.adapter.SefinNacionalClient.consultar_dps", proibido)
+    resultado = await servico.reconciliar_emissao(sessao_db, tenant=producao, invoice_id=fatura.id)
+
+    assert resultado.status is StatusFatura.PROCESSANDO
+    trilha = [
+        e for e in await _eventos(sessao_db, fatura) if e.tipo == "reconciliacao_inconclusiva"
+    ]
+    assert len(trilha) == 1
+    assert len(trilha[0].mensagem) < 250

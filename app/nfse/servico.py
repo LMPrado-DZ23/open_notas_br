@@ -497,8 +497,9 @@ async def emitir(
     # 1c) cIndOp contra o catálogo do Anexo VII, ANTES de abrir o certificado, reservar número e montar
     # a DPS. Só a rota nacional leva o grupo IBS/CBS; o RPS ABRASF não tem cIndOp.
     agora = datetime.now(FUSO_BR)
-    # A versão do leiaute nacional só existe na rota nacional: a ABRASF não depende desta escolha (ADR 0016).
-    versao = VersaoLeiaute.V1_01
+    # A versão do leiaute nacional só existe na rota nacional: a ABRASF não depende desta escolha nem recebe um valor
+    # dela (ADR 0016). `None` na rota municipal, que retorna antes de qualquer uso.
+    versao: VersaoLeiaute | None = None
     if emissor is None:
         versao = versao_para_emissao(
             config.ambiente, agora, preferencia_producao=conf.nfse_versao_leiaute_producao
@@ -580,6 +581,7 @@ async def emitir(
                 sessao, tenant.id, ambiente=config.ambiente.value, settings=conf
             ),
         )
+    assert versao is not None  # rota nacional: decidida acima, antes do certificado e do número
 
     entrada = _montar_entrada(
         invoice=invoice,
@@ -738,8 +740,8 @@ def _leitura_da_autorizacao(resposta: RespostaEmissao) -> dict[str, Any] | None:
     """Versão, representação e conferência da série na chave (NT 009 v1.02, itens 2.17 e 2.18).
 
     A nota já está autorizada: nada aqui pode impedir a gravação. Divergência de série fica registrada; **qualquer**
-    falha da leitura auxiliar (XML ilegível, versão desconhecida, erro de programação) vira `erro_leitura` no
-    registro e um aviso no log, e a nota é persistida do mesmo jeito.
+    falha da leitura auxiliar (XML ilegível, versão desconhecida, erro de programação) vira `erro_leitura` com o
+    **tipo** da exceção (nunca a mensagem, que pode trazer dado do XML) e um aviso no log, e a nota é persistida.
     """
     try:
         lida = ler_nfse(resposta.nfse_xml)
@@ -751,7 +753,8 @@ def _leitura_da_autorizacao(resposta: RespostaEmissao) -> dict[str, Any] | None:
             "nfse_leitura_auxiliar_falhou",
             extra={"chave": resposta.chave_acesso, "erro": type(exc).__name__},
         )
-        return {"erro_leitura": f"{type(exc).__name__}: {exc}"[:500]}
+        # Só o tipo: a mensagem pode carregar trecho do XML autorizado (dado pessoal) e não vai ao banco nem ao log.
+        return {"erro_leitura": type(exc).__name__}
     if dados["serie_confere_com_a_chave"] is False:
         logger.warning(
             "nfse_serie_da_chave_diverge",
@@ -882,10 +885,10 @@ async def reconciliar_emissao(
     gravada = requisicao.get("versao_leiaute") or VersaoLeiaute.V1_01.value
     try:
         versao = VersaoLeiaute(gravada)
-    except ValueError:
+    except (ValueError, TypeError):
         motivo = (
-            f"versão de leiaute gravada na tentativa não é conhecida ({gravada!r}); a DPS não foi consultada "
-            "para não ir ao endpoint errado"
+            f"versão de leiaute gravada na tentativa não é conhecida ({str(gravada)[:20]!r}); a DPS não foi "
+            "consultada para não ir ao endpoint errado"
         )
         logger.warning(
             "reconciliacao_inconclusiva",

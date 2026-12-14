@@ -136,6 +136,19 @@ class TestEmissao:
         assert resposta.status_code == 201, resposta.text
         assert transporte.operacoes() == ["GerarNfse"]
 
+    async def test_nota_municipal_nao_carrega_versao_do_leiaute_nacional(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        """Nenhum registro da nota ABRASF leva `versao_leiaute`/`leiaute` (ADR 0016 é só da rota nacional)."""
+        resposta = await emitir(cliente, prestador, "municipal-sem-leiaute-nacional")
+        assert resposta.status_code == 201, resposta.text
+        invoice_id = resposta.json()["invoice_id"]
+        for evento in await _eventos(sessao_db, invoice_id):
+            for bloco in (evento.requisicao or {}, evento.resposta or {}):
+                assert "versao_leiaute" not in bloco and "leiaute" not in bloco, evento.tipo
+        documento = await _documento(sessao_db, invoice_id)
+        assert "versao_leiaute" not in (documento.resposta_bruta or {})
+
     async def test_emite_pelo_municipio_e_persiste_a_nfse(
         self, cliente, sessao_db, prestador, transporte
     ) -> None:
