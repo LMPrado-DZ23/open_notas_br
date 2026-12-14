@@ -49,8 +49,6 @@ class Modelo:
     #: Já existe rota v1 (gerar ou transmitir) para o modelo — informativo para o cliente.
     motor_v1: bool
     eventos: tuple[EventoModelo, ...] = field(default_factory=tuple)
-    #: O motor v2 do modelo tem router próprio (`/v2/nfcom/...`): as rotas genéricas da NF-e não o atendem.
-    rotas_dedicadas: bool = False
 
     def evento(self, tipo: str) -> EventoModelo | None:
         return next((item for item in self.eventos if item.tipo == tipo), None)
@@ -121,7 +119,6 @@ MODELOS: dict[ModeloV2, Modelo] = {
         True,
         True,
         (EventoModelo("cancelamento", "110111", True),),
-        rotas_dedicadas=True,
     ),
     ModeloV2.NFGAS: Modelo(ModeloV2.NFGAS, "76", False, False),
     ModeloV2.NF3E: Modelo(ModeloV2.NF3E, None, False, False),

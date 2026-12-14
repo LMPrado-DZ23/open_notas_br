@@ -513,3 +513,24 @@ def test_onb_031_prova_exige_nprot_de_16_digitos() -> None:
         is False
     )
     assert prova_completa(prova, tp_amb="2", chave=prova["chave"][:43] + "0") is False
+
+
+def test_motor_proprio_usa_so_a_interface_publica_de_documentos_e_tem_router(app_teste) -> None:
+    """A NF3e vai usar o mesmo caminho: nada de função privada de `documentos.py`, e todo modelo registrado em
+    `MOTORES_PROPRIOS` tem o router próprio montado."""
+    import ast
+    from pathlib import Path
+
+    from app.api.v2 import documentos
+
+    arvore = ast.parse(Path("app/api/v2/nfcom.py").read_text(encoding="utf-8"))
+    importados = {
+        nome.name
+        for no in ast.walk(arvore)
+        if isinstance(no, ast.ImportFrom) and no.module == "app.api.v2.documentos"
+        for nome in no.names
+    }
+    assert importados and not {n for n in importados if n.startswith("_")}
+    caminhos = set(app_teste.openapi()["paths"])
+    for modelo in documentos.MOTORES_PROPRIOS:
+        assert f"/v2/{modelo}/documentos" in caminhos

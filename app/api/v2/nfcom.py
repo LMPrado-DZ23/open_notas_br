@@ -46,12 +46,12 @@ from app.api.v2.documentos import (
     EventoV2Out,
     ProvaEventoOut,
     ProvaOut,
-    _avisar,
-    _emissao_pode_estar_ativa,
-    _exigir_ambiente,
-    _registro,
-    _registro_obrigatorio,
-    _verificar_cota,
+    avisar,
+    buscar_registro,
+    emissao_pode_estar_ativa,
+    exigir_ambiente,
+    registro_obrigatorio,
+    verificar_cota,
 )
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.grupos import Estrito
@@ -216,7 +216,7 @@ async def _numero_reaproveitado(
     if pedido.substitui_referencia is None:
         return None
     await travar(db, tenant.id, f"v2:{MODELO}:{pedido.substitui_referencia}")
-    anterior = await _registro(db, tenant, MODELO, pedido.substitui_referencia)
+    anterior = await buscar_registro(db, tenant, MODELO, pedido.substitui_referencia)
     if anterior is None:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
@@ -271,13 +271,13 @@ async def emitir(
 ) -> DocumentoV2Out:
     if idempotency_key != pedido.referencia:
         raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
-    _exigir_ambiente(pedido.ambiente, settings, tenant, MODELO)
+    exigir_ambiente(pedido.ambiente, settings, tenant, MODELO)
     nfe_emissao._exigir_escopo_de_transmissao(tenant)
 
     dados = pedido.model_dump(mode="json", exclude_none=True)
     hash_pedido = hash_canonico(dados)
     await travar(db, tenant.id, f"v2:{MODELO}:{pedido.referencia}")
-    existente = await _registro(db, tenant, MODELO, pedido.referencia)
+    existente = await buscar_registro(db, tenant, MODELO, pedido.referencia)
     if existente is not None:
         if existente.hash_pedido != hash_pedido:
             raise ErroDeCliente(
@@ -291,7 +291,7 @@ async def emitir(
     momento = pedido.dhEmi or datetime.now(UTC)
     totais = conferir(pedido.emitente, pedido.documento, dh_emissao=momento)
     numero = await _numero_reaproveitado(db, tenant, pedido)
-    await _verificar_cota(cota, tenant)
+    await verificar_cota(cota, tenant)
     certificado = await servico.certificado_do_emitente(db, tenant, pedido.emitente.CNPJ)
     registro = DocumentoV2(
         tenant_id=tenant.id,
@@ -336,7 +336,7 @@ async def emitir(
         )
     except CircuitoAberto as exc:
         registro.estado = "erro_envio"
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -347,7 +347,7 @@ async def emitir(
     except ErroSefazDefinitivo as exc:
         registro.estado = "erro_envio"
         registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
@@ -357,7 +357,7 @@ async def emitir(
     except ErroTransporte as exc:
         documento.codigo_status = servico.SEM_CONFIRMACAO
         registro.estado = "situacao_incerta"
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
@@ -384,7 +384,7 @@ async def emitir(
             "modelo": str(MODELO),
         },
     )
-    await _avisar(db, tenant, registro)
+    await avisar(db, tenant, registro)
     await db.commit()
     return _saida(registro, documento)
 
@@ -400,7 +400,7 @@ async def emitir(
 async def consultar(
     referencia: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> DocumentoV2Out:
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     return _saida(registro, await _documento(db, registro))
 
 
@@ -416,7 +416,7 @@ async def reconsultar(
     transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
 ) -> DocumentoV2Out:
     await travar(db, tenant.id, f"v2:{MODELO}:{referencia}")
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     documento = await _documento(db, registro)
     if registro.estado not in A_RECONSULTAR or documento is None:
         return _saida(registro, documento)
@@ -436,12 +436,12 @@ async def reconsultar(
     if documento.xml_autorizado:
         registro.estado = _estado(documento, registro)
         registro.rejeicao = None
-    elif situacao.cstat == CSTAT_NAO_CONSTA and not _emissao_pode_estar_ativa(registro):
+    elif situacao.cstat == CSTAT_NAO_CONSTA and not emissao_pode_estar_ativa(registro):
         # "Não consta" depois que a emissão terminou: nada chegou à autoridade; a tentativa pode ser substituída.
         registro.estado = "erro_envio"
         registro.rejeicao = {"cStat": situacao.cstat, "xMotivo": situacao.motivo}
     if registro.estado != anterior:
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
     await auditoria.registrar(
         db,
         acao=f"v2.{MODELO}.reconsultar",
@@ -464,7 +464,7 @@ async def reconsultar(
 async def xml_documento(
     referencia: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> Response:
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     documento = await _documento(db, registro)
     if registro.estado not in COM_XML or documento is None or not documento.xml_autorizado:
         raise ErroDeCliente(
@@ -499,7 +499,7 @@ async def pdf_documento(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     documento = await _documento(db, registro)
     xml = (documento.xml_autorizado or documento.xml_assinado) if documento else None
     if not xml:
@@ -587,7 +587,7 @@ async def pedir_evento(
             CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
             detalhe=f"a NFCom não tem o evento {pedido.tipo!r} do emitente (MOC NFCom 1.00a §3.6.1)",
         )
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
     await travar(db, tenant.id, f"v2ev:{registro.id}:{pedido.idempotencia}")
     item = await db.scalar(
@@ -661,12 +661,12 @@ async def pedir_evento(
         item.estado = "registrado"
         item.nfe_evento_id = resultado.registro.id
         registro.estado = "cancelado"
-        await _avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
+        await avisar(db, tenant, registro)
     else:
         item.estado = "rejeitado"
         item.rejeicao = {"cStat": resultado.registro.cstat, "xMotivo": resultado.registro.motivo}
-        await _avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
+        await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
     await db.commit()
     return await _saida_evento(db, item, ja_existia=False)
 
@@ -679,7 +679,7 @@ async def pedir_evento(
 async def listar_eventos(
     referencia: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> list[EventoV2Out]:
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     itens = (
         await db.scalars(
             select(EventoV2)
@@ -702,7 +702,7 @@ async def xml_evento(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     definicao = MODELOS[MODELO].evento(tipo)
     gravado = None
     if definicao is not None and registro.fiscal_document_id is not None:

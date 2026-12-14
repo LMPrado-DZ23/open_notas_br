@@ -31,9 +31,9 @@ from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.api.v2.documentos import (
     _circuito,
-    _exigir_ambiente,
     _modelo_com_motor,
     _url,
+    exigir_ambiente,
 )
 from app.certificates import service as certificados
 from app.contrato_v2 import prova as provas
@@ -195,7 +195,7 @@ async def inutilizar_faixa(
     transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
 ) -> InutilizacaoV2Out:
     cfg = _modelo_com_motor(modelo)
-    _exigir_ambiente(pedido.ambiente, settings, tenant, modelo)
+    exigir_ambiente(pedido.ambiente, settings, tenant, modelo)
     nfe_emissao._exigir_escopo_de_transmissao(tenant)
     if pedido.numero_final < pedido.numero_inicial:
         raise ErroDeCliente(
@@ -495,7 +495,7 @@ async def status_servico(
     transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
 ) -> StatusServicoOut:
     cfg = _modelo_com_motor(modelo)
-    _exigir_ambiente(ambiente, settings, tenant, modelo)
+    exigir_ambiente(ambiente, settings, tenant, modelo)
     try:
         codigo_de(uf)
     except UfDesconhecida as exc:
