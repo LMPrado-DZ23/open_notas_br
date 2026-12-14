@@ -12,7 +12,7 @@
 | 10 | a fatura da NFC-e off-line fecha `AUTORIZADA`/`REJEITADA` como na emissão normal |
 | 11 | `/v1/nfce/gerar` off-line devolve a contingência e grava trilha |
 | 13 | `proc` de desenho com `versao`; XML assinado ausente é erro do catálogo |
-| C1 | CT-e (57) e CT-e OS (67) não têm contingência neste lote: o banco recusa a linha |
+| C1 | o `CHECK` de modelo (migration 0051) aceita CT-e (57) e CT-e OS (67) e recusa modelo sem contingência |
 | C4 | EPEC só conta registrado com protocolo e data/hora juntos (MOC 7.0 Anexo II §3.9.3) |
 """
 
@@ -442,21 +442,25 @@ def test_proc_de_desenho_leva_a_versao_do_leiaute() -> None:
 
 
 def test_modelo_sem_perfil_de_transmissao_e_erro_de_dominio() -> None:
+    """O CT-e OS só tem SVC, que já autoriza: não há perfil de transmissão posterior."""
     with pytest.raises(ErroDeCliente) as erro:
-        perfil_de("57")
+        perfil_de("67")
     assert erro.value.codigo.value == "CONTINGENCIA_NAO_SUPORTADA"
 
 
-# ---------------------------------------------------------------- C1: só 55, 58 e 65 têm linha
+# ---------------------------------------------------------------- C1: 55, 57, 58, 65 e 67 têm linha
 
 
-@pytest.mark.parametrize("modelo", ["57", "67"])
-async def test_banco_recusa_linha_de_cte_e_cteos(
-    cliente, tenant_pronto, endpoints_nfce, sessao_db, modelo: str
+@pytest.mark.parametrize(("modelo", "aceito"), [("57", True), ("67", True), ("59", False)])
+async def test_check_de_modelo_aceita_cte_e_cteos(
+    cliente, tenant_pronto, endpoints_nfce, sessao_db, modelo: str, aceito: bool
 ) -> None:
     await _emitir_offline(cliente, tenant_pronto, f"c1-banco-{modelo}")
     linha = await sessao_db.scalar(select(DocumentoContingencia))
     linha.modelo = modelo
+    if aceito:
+        await sessao_db.commit()
+        return
     with pytest.raises(IntegrityError, match="ck_documentos_contingencia_modelo"):
         await sessao_db.commit()
     await sessao_db.rollback()
