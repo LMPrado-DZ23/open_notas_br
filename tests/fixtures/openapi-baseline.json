@@ -228,6 +228,32 @@
     ],
     "resposta": "array"
   },
+  "GET /v1/capacidades": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
+        "modelo",
+        "query",
+        false
+      ],
+      [
+        "uf",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/CapacidadesOut"
+  },
   "GET /v1/cep/{cep}": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -436,6 +462,33 @@
       [
         "X-API-Key",
         "header",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/consumidor/webhook": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/WebhookConfigOut"
+  },
+  "GET /v1/consumidor/webhook/entregas": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "limite",
+        "query",
         false
       ]
     ],
@@ -1157,6 +1210,63 @@
     ],
     "resposta": "#/components/schemas/SituacaoOut"
   },
+  "GET /v1/rejeicoes": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "deslocamento",
+        "query",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ],
+      [
+        "modelo",
+        "query",
+        false
+      ],
+      [
+        "retentavel",
+        "query",
+        false
+      ],
+      [
+        "tipo",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ListaRejeicoesOut"
+  },
+  "GET /v1/rejeicoes/{modelo}/{codigo}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "codigo",
+        "path",
+        true
+      ],
+      [
+        "modelo",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/RejeicaoOut"
+  },
   "GET /v1/representacoes": {
     "corpo_obrigatorio": [],
     "parametros": [],
@@ -1631,6 +1741,22 @@
     "parametros": [],
     "resposta": "#/components/schemas/VersaoOut"
   },
+  "PATCH /v1/admin/consumidores/{consumidor_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-Admin-Key",
+        "header",
+        false
+      ],
+      [
+        "consumidor_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsumidorOut"
+  },
   "POST /v1/admin/consumidores": {
     "corpo_obrigatorio": [
       "nome",
@@ -1670,6 +1796,11 @@
       [
         "X-Admin-Key",
         "header",
+        false
+      ],
+      [
+        "consumidor_id",
+        "query",
         false
       ],
       [
@@ -1815,6 +1946,30 @@
       ]
     ],
     "resposta": "#/components/schemas/VinculoCredencialOut"
+  },
+  "POST /v1/consumidor/webhook": {
+    "corpo_obrigatorio": [
+      "url"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/WebhookConfigOut"
+  },
+  "POST /v1/consumidor/webhook/confirmar-rotacao": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/WebhookConfigOut"
   },
   "POST /v1/contingencia/{chave}/epec": {
     "corpo_obrigatorio": [],

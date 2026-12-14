@@ -56,6 +56,7 @@ from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
 from app.core.idempotencia import travar
+from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import TipoDocumento
@@ -287,6 +288,7 @@ async def _avisar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2, **ext
             "ocorrido_em": datetime.now(UTC).isoformat(timespec="seconds"),
             **extra,
         },
+        consumidor_origem=registro.consumidor_id,
     )
 
 
@@ -305,7 +307,7 @@ def _saida(
         serie=int(documento.serie) if documento and documento.serie else None,
         chave=documento.chave if documento else None,
         prova=ProvaOut(**prova),
-        rejeicao=registro.rejeicao,
+        rejeicao=com_orientacao(MODELOS[ModeloV2(registro.modelo)].codigo, registro.rejeicao),
         leiaute=LEIAUTE_NFE,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
@@ -903,6 +905,8 @@ def _prova_evento(proc: str | None) -> ProvaEventoOut:
 
 async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool) -> EventoV2Out:
     registrado = await db.get(NfeEvento, evento.nfe_evento_id) if evento.nfe_evento_id else None
+    documento = await db.get(DocumentoV2, evento.documento_id)
+    assert documento is not None
     return EventoV2Out(
         tipo=evento.tipo,
         idempotencia=evento.idempotencia,
@@ -910,7 +914,7 @@ async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool)
         ja_existia=ja_existia,
         sequencia=registrado.sequencia if registrado else None,
         prova_evento=_prova_evento(registrado.proc_evento if registrado else None),
-        rejeicao=evento.rejeicao,
+        rejeicao=com_orientacao(MODELOS[ModeloV2(documento.modelo)].codigo, evento.rejeicao),
     )
 
 

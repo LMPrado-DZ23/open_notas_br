@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 FAIXAS_SEGUNDOS: tuple[float, ...] = (0.05, 0.1, 0.2, 0.3, 0.5, 1.0, 2.0, 5.0)
 
 #: Rota usada quando não há template (404, erro antes do roteamento).
-ROTA_DESCONHECIDA = "desconhecida"
+ROTA_DESCONHECIDA = "<sem rota>"
 
 
 def renderizar_estado(*, dlq: dict[str, int], pendentes: int) -> str:

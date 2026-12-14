@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -52,6 +53,16 @@ class ConsumidorOut(BaseModel):
     nome: str
     status: str
     created_at: datetime
+    #: Cota própria por minuto (2ª fatia). Nula = padrão da configuração.
+    limite_requisicoes_por_minuto: int | None = None
+
+
+class ConsumidorAjusteIn(BaseModel):
+    """Ajuste de plataforma: suspender/reativar e definir a cota. Campo ausente não muda; `null` na cota volta ao
+    padrão da configuração. Suspender desliga a credencial do consumidor **e** as chaves dos tenants dele."""
+
+    status: Literal["ativo", "suspenso"] | None = None
+    limite_requisicoes_por_minuto: int | None = Field(default=None, ge=1, le=1_000_000)
 
 
 class CredencialConsumidorIn(BaseModel):

@@ -950,7 +950,7 @@
           "admin"
         ],
         "summary": "Reprocessar Dlq",
-        "description": "Marca o item para replay.\n\n`tenant_id` é **explícito** e obrigatório: operação de admin atravessa tenants por\nnatureza, e deixar implícito esconderia qual tenant está sendo afetado. O serviço\ncontinua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.\n\nNão executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é\nlegítimo (o serviço recusa replay duplo e item descartado).",
+        "description": "Marca o item para replay.\n\n`tenant_id` é **explícito** e obrigatório: operação de admin atravessa tenants por\nnatureza, e deixar implícito esconderia qual tenant está sendo afetado. O serviço\ncontinua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.\n\nNão executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é\nlegítimo (o serviço recusa replay duplo e item descartado).\n\nItem de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem\nnada do item no corpo.",
         "operationId": "reprocessar_dlq_v1_admin_dlq__item_id__replay_post",
         "parameters": [
           {
@@ -972,6 +972,25 @@
               "format": "uuid",
               "title": "Tenant Id"
             }
+          },
+          {
+            "name": "consumidor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Consumidor em nome de quem o replay é feito (ADR 0015). Informado, o item precisa ser dele: num tenant com vínculo, o item de um consumidor não é reprocessado em nome de outro",
+              "title": "Consumidor Id"
+            },
+            "description": "Consumidor em nome de quem o replay é feito (ADR 0015). Informado, o item precisa ser dele: num tenant com vínculo, o item de um consumidor não é reprocessado em nome de outro"
           },
           {
             "name": "X-Admin-Key",
@@ -2122,6 +2141,236 @@
         }
       }
     },
+    "/v1/consumidor/webhook": {
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Configura o webhook do consumidor e devolve o segredo uma única vez",
+        "description": "O webhook do consumidor recebe os avisos dos documentos que **ele** criou pela credencial de vínculo, enquanto o vínculo estiver ativo, assinados com o segredo dele. Avisos de documentos do dono do tenant e avisos do tenant (certificado, documento recebido) não chegam aqui: continuam só no webhook do tenant.",
+        "operationId": "configurar_webhook_v1_consumidor_webhook_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookConfigIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookConfigOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Mostra o webhook do consumidor (sem expor o segredo)",
+        "operationId": "ver_webhook_v1_consumidor_webhook_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookConfigOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/webhook/confirmar-rotacao": {
+      "post": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Confirma que o receptor já usa o segredo novo: o anterior deixa de valer",
+        "operationId": "confirmar_rotacao_webhook_v1_consumidor_webhook_confirmar_rotacao_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookConfigOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/consumidor/webhook/entregas": {
+      "get": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Entregas de webhook destinadas a este consumidor",
+        "description": "Só as entregas cujo destino é o endpoint **deste** consumidor — nunca as do tenant nem as de outro.",
+        "operationId": "listar_entregas_v1_consumidor_webhook_entregas_get",
+        "parameters": [
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Credencial do consumidor (`nbc_...`)",
+              "title": "X-Api-Key"
+            },
+            "description": "Credencial do consumidor (`nbc_...`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EntregaOut"
+                  },
+                  "title": "Response Listar Entregas V1 Consumidor Webhook Entregas Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/consumidor/tenants": {
       "post": {
         "tags": [
@@ -3122,6 +3371,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CredencialConsumidorEmitidaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/consumidores/{consumidor_id}": {
+      "patch": {
+        "tags": [
+          "consumidores"
+        ],
+        "summary": "Suspende/reativa o consumidor e define a cota dele (operação de plataforma)",
+        "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa; reativar religa. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração.",
+        "operationId": "ajustar_consumidor_v1_admin_consumidores__consumidor_id__patch",
+        "parameters": [
+          {
+            "name": "consumidor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Consumidor Id"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsumidorAjusteIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumidorOut"
                 }
               }
             }
@@ -11331,6 +11650,407 @@
         }
       }
     },
+    "/v1/capacidades": {
+      "get": {
+        "tags": [
+          "capacidades"
+        ],
+        "summary": "Operações que o motor oferece por documento, UF e ambiente, com o estado de cada uma",
+        "operationId": "listar_capacidades_v1_capacidades_get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "55, 65, 57, 67, 58, nfse-nacional, nfse-municipal",
+              "title": "Modelo"
+            },
+            "description": "55, 65, 57, 67, 58, nfse-nacional, nfse-municipal"
+          },
+          {
+            "name": "uf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 2
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "sigla da UF",
+              "title": "Uf"
+            },
+            "description": "sigla da UF"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "producao",
+                    "homologacao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapacidadesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "PEDIDO_INVALIDO: modelo, UF ou ambiente fora do catálogo"
+          }
+        }
+      }
+    },
+    "/v1/rejeicoes": {
+      "get": {
+        "tags": [
+          "rejeicoes"
+        ],
+        "summary": "Lista as rejeições do autorizador com causa, ação e se repetir adianta",
+        "operationId": "listar_rejeicoes_v1_rejeicoes_get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "modelo: 55, 65, 57, 67, 58 ou nfse-nacional",
+              "title": "Modelo"
+            },
+            "description": "modelo: 55, 65, 57, 67, 58 ou nfse-nacional"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "rejeicao, resultado ou denegacao",
+              "title": "Tipo"
+            },
+            "description": "rejeicao, resultado ou denegacao"
+          },
+          {
+            "name": "retentavel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Retentavel"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "deslocamento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Deslocamento"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaRejeicoesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/rejeicoes/{modelo}/{codigo}": {
+      "get": {
+        "tags": [
+          "rejeicoes"
+        ],
+        "summary": "Detalha um código de rejeição do modelo",
+        "operationId": "detalhar_rejeicao_v1_rejeicoes__modelo___codigo__get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Modelo"
+            }
+          },
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejeicaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/llms.txt": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Índice da API para agentes (llms.txt), gerado do OpenAPI",
+        "operationId": "llms_txt_llms_txt_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api.md": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Referência completa da API em Markdown, gerada do OpenAPI",
+        "operationId": "api_markdown_api_md_get",
+        "responses": {
+          "200": {
+            "description": "Referência em Markdown",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/markdown": {}
+            }
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Servidor MCP: ferramentas de consulta e, com confirmação explícita, de escrita",
+        "operationId": "mcp_mcp_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "credencial do tenant ou do consumidor",
+              "title": "X-Api-Key"
+            },
+            "description": "credencial do tenant ou do consumidor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "202": {
+            "description": "Notificação aceita, sem corpo"
+          },
+          "400": {
+            "description": "JSON-RPC inválido"
+          },
+          "401": {
+            "description": "Credencial ausente ou inválida"
+          },
+          "403": {
+            "description": "A credencial não tem o escopo de leitura"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/version": {
       "get": {
         "tags": [
@@ -12717,8 +13437,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "homologacao",
-                    "producao"
+                    "producao",
+                    "homologacao"
                   ],
                   "type": "string"
                 },
@@ -12940,8 +13660,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "homologacao",
-                    "producao"
+                    "producao",
+                    "homologacao"
                   ],
                   "type": "string"
                 },
@@ -13040,8 +13760,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "homologacao",
-                    "producao"
+                    "producao",
+                    "homologacao"
                   ],
                   "type": "string"
                 },
@@ -13144,8 +13864,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "homologacao",
-                    "producao"
+                    "producao",
+                    "homologacao"
                   ],
                   "type": "string"
                 },
@@ -13266,8 +13986,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "homologacao",
-                    "producao"
+                    "producao",
+                    "homologacao"
                   ],
                   "type": "string"
                 },
@@ -13404,8 +14124,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "homologacao",
-                    "producao"
+                    "producao",
+                    "homologacao"
                   ],
                   "type": "string"
                 },
@@ -15257,6 +15977,31 @@
           "fonte_modo": {
             "type": "string",
             "title": "Fonte Modo"
+          },
+          "passos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Passos",
+            "description": "a conta, passo a passo"
+          },
+          "versao_regra": {
+            "type": "string",
+            "title": "Versao Regra"
+          },
+          "fontes": {
+            "items": {
+              "$ref": "#/components/schemas/FonteRegimeOut"
+            },
+            "type": "array",
+            "title": "Fontes",
+            "description": "fontes oficiais com arquivo e SHA-256"
+          },
+          "fonte_faltante": {
+            "type": "string",
+            "title": "Fonte Faltante",
+            "description": "o que não tem fonte oficial"
           }
         },
         "type": "object",
@@ -15268,7 +16013,11 @@
           "casas",
           "modo",
           "fonte_casas",
-          "fonte_modo"
+          "fonte_modo",
+          "passos",
+          "versao_regra",
+          "fontes",
+          "fonte_faltante"
         ],
         "title": "CalculoOut"
       },
@@ -15630,6 +16379,51 @@
           "chave"
         ],
         "title": "CancelamentoOut"
+      },
+      "CapacidadesOut": {
+        "properties": {
+          "fonte": {
+            "type": "string",
+            "title": "Fonte"
+          },
+          "uf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uf"
+          },
+          "ambiente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ambiente"
+          },
+          "documentos": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoCapacidadesOut"
+            },
+            "type": "array",
+            "title": "Documentos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fonte",
+          "uf",
+          "ambiente",
+          "documentos"
+        ],
+        "title": "CapacidadesOut"
       },
       "CardIn": {
         "properties": {
@@ -16718,6 +17512,41 @@
         ],
         "title": "ConsultaReciboNfceSimuladaIn"
       },
+      "ConsumidorAjusteIn": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ativo",
+                  "suspenso"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "limite_requisicoes_por_minuto": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite Requisicoes Por Minuto"
+          }
+        },
+        "type": "object",
+        "title": "ConsumidorAjusteIn",
+        "description": "Ajuste de plataforma: suspender/reativar e definir a cota. Campo ausente não muda; `null` na cota volta ao\npadrão da configuração. Suspender desliga a credencial do consumidor **e** as chaves dos tenants dele."
+      },
       "ConsumidorCreate": {
         "properties": {
           "slug": {
@@ -16745,7 +17574,8 @@
                 "leitura",
                 "tenants",
                 "vinculos",
-                "credenciais"
+                "credenciais",
+                "webhooks"
               ]
             },
             "type": "array",
@@ -16783,6 +17613,17 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "limite_requisicoes_por_minuto": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite Requisicoes Por Minuto"
           },
           "credencial": {
             "$ref": "#/components/schemas/CredencialConsumidorEmitidaOut"
@@ -16822,6 +17663,17 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "limite_requisicoes_por_minuto": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite Requisicoes Por Minuto"
           }
         },
         "type": "object",
@@ -17474,7 +18326,8 @@
                 "leitura",
                 "tenants",
                 "vinculos",
-                "credenciais"
+                "credenciais",
+                "webhooks"
               ]
             },
             "type": "array",
@@ -17634,6 +18487,25 @@
         ],
         "title": "CredencialIn",
         "description": "Dados de entrada. Segredo só entra, nunca sai."
+      },
+      "CredenciamentoOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "conferido": {
+            "type": "boolean",
+            "title": "Conferido",
+            "description": "false = roteiro genérico ou não confirmado na fonte da UF"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "conferido"
+        ],
+        "title": "CredenciamentoOut"
       },
       "CscIn": {
         "properties": {
@@ -18430,6 +19302,68 @@
           "valor"
         ],
         "title": "DispositivoValePedagioIn"
+      },
+      "DocumentoCapacidadesOut": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "resumo": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Resumo"
+          },
+          "operacoes": {
+            "items": {
+              "$ref": "#/components/schemas/OperacaoOut"
+            },
+            "type": "array",
+            "title": "Operacoes"
+          },
+          "servicos_registrados": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicos Registrados",
+            "description": "serviços do autorizador cadastrados para (modelo, uf, ambiente); null sem uf e ambiente, ou em modelo que não é de SEFAZ (NFS-e)"
+          },
+          "credenciamento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredenciamentoOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "roteiro de credenciamento da UF; null sem uf ou sem roteiro para o modelo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "nome",
+          "resumo",
+          "operacoes",
+          "servicos_registrados",
+          "credenciamento"
+        ],
+        "title": "DocumentoCapacidadesOut"
       },
       "DocumentoDFeIn": {
         "properties": {
@@ -20840,6 +21774,42 @@
           "sha256"
         ],
         "title": "FonteRegimeOut"
+      },
+      "FonteRejeicaoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "modelos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Modelos"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "arquivo": {
+            "type": "string",
+            "title": "Arquivo"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "modelos",
+          "titulo",
+          "arquivo",
+          "sha256"
+        ],
+        "title": "FonteRejeicaoOut"
       },
       "FretamentoIn": {
         "properties": {
@@ -24731,6 +25701,27 @@
         ],
         "title": "ListaRecebidosOut"
       },
+      "ListaRejeicoesOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/RejeicaoOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "itens"
+        ],
+        "title": "ListaRejeicoesOut"
+      },
       "LocalIn": {
         "properties": {
           "municipio_ibge": {
@@ -26542,6 +27533,66 @@
           "valor_produto"
         ],
         "title": "OperacaoIn"
+      },
+      "OperacaoOut": {
+        "properties": {
+          "capacidade": {
+            "type": "string",
+            "title": "Capacidade"
+          },
+          "escopo": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Escopo",
+            "description": "recorte da célula na matriz; vazio = agregado"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado",
+            "description": "implementado, dependencia_externa, nao_aplicavel, em_andamento, nao_iniciado"
+          },
+          "implementacao": {
+            "type": "string",
+            "title": "Implementacao"
+          },
+          "validacao": {
+            "type": "string",
+            "title": "Validacao"
+          },
+          "dependencia": {
+            "type": "string",
+            "title": "Dependencia",
+            "description": "o que externo impede o próximo nível; NONE = nada"
+          },
+          "evidencia": {
+            "type": "string",
+            "title": "Evidencia"
+          },
+          "fonte": {
+            "type": "string",
+            "title": "Fonte",
+            "description": "onde o autorizador dispensa a operação (nao_aplicavel)"
+          },
+          "nota": {
+            "type": "string",
+            "title": "Nota"
+          }
+        },
+        "type": "object",
+        "required": [
+          "capacidade",
+          "escopo",
+          "estado",
+          "implementacao",
+          "validacao",
+          "dependencia",
+          "evidencia",
+          "fonte",
+          "nota"
+        ],
+        "title": "OperacaoOut"
       },
       "OrigemFatura": {
         "type": "string",
@@ -29416,6 +30467,26 @@
         ],
         "title": "RegraIn"
       },
+      "RegraOut": {
+        "properties": {
+          "regra": {
+            "type": "string",
+            "title": "Regra",
+            "description": "identificador da regra no Anexo I"
+          },
+          "condicao": {
+            "type": "string",
+            "title": "Condicao",
+            "description": "condição da regra, como no Anexo I"
+          }
+        },
+        "type": "object",
+        "required": [
+          "regra",
+          "condicao"
+        ],
+        "title": "RegraOut"
+      },
       "RegularizacaoOut": {
         "properties": {
           "chave": {
@@ -29504,6 +30575,99 @@
           "cstat"
         ],
         "title": "RegularizacaoSimuladaIn"
+      },
+      "RejeicaoOut": {
+        "properties": {
+          "modelos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Modelos",
+            "description": "modelos que o Anexo oficial da fonte cobre"
+          },
+          "codigo": {
+            "type": "string",
+            "title": "Codigo",
+            "description": "cStat do autorizador"
+          },
+          "tipo": {
+            "type": "string",
+            "title": "Tipo",
+            "description": "rejeicao, resultado ou denegacao"
+          },
+          "mensagem": {
+            "type": "string",
+            "title": "Mensagem",
+            "description": "xMotivo literal do Anexo I"
+          },
+          "causa": {
+            "type": "string",
+            "title": "Causa",
+            "description": "condição da regra de validação; a própria mensagem quando o Anexo só lista"
+          },
+          "regra": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regra",
+            "description": "identificador da regra no Anexo I (CT-e e MDF-e)"
+          },
+          "regras": {
+            "items": {
+              "$ref": "#/components/schemas/RegraOut"
+            },
+            "type": "array",
+            "title": "Regras",
+            "description": "toda regra do Anexo I que aponta este código (a primeira é `regra` e `causa`)"
+          },
+          "variantes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Variantes",
+            "description": "outras mensagens que o Anexo dá ao mesmo código"
+          },
+          "acao": {
+            "type": "string",
+            "title": "Acao",
+            "description": "o que fazer agora (orientação do motor)"
+          },
+          "retentavel": {
+            "type": "boolean",
+            "title": "Retentavel",
+            "description": "repetir o mesmo pedido, sem mudar nada, pode dar outro resultado"
+          },
+          "classe": {
+            "type": "string",
+            "title": "Classe"
+          },
+          "fonte": {
+            "$ref": "#/components/schemas/FonteRejeicaoOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelos",
+          "codigo",
+          "tipo",
+          "mensagem",
+          "causa",
+          "regra",
+          "regras",
+          "variantes",
+          "acao",
+          "retentavel",
+          "classe",
+          "fonte"
+        ],
+        "title": "RejeicaoOut"
       },
       "Relacao": {
         "type": "string",
@@ -33669,6 +34833,23 @@
             },
             "type": "object",
             "title": "Memoria"
+          },
+          "versao_regra": {
+            "type": "string",
+            "title": "Versao Regra"
+          },
+          "fontes": {
+            "items": {
+              "$ref": "#/components/schemas/FonteRegimeOut"
+            },
+            "type": "array",
+            "title": "Fontes",
+            "description": "fontes oficiais com arquivo e SHA-256"
+          },
+          "fonte_faltante": {
+            "type": "string",
+            "title": "Fonte Faltante",
+            "description": "o que não tem fonte oficial"
           }
         },
         "type": "object",
@@ -33677,7 +34858,10 @@
           "valor_produtos",
           "total_tributos",
           "total_documento",
-          "memoria"
+          "memoria",
+          "versao_regra",
+          "fontes",
+          "fonte_faltante"
         ],
         "title": "SimulacaoOut"
       },
@@ -34700,6 +35884,37 @@
             },
             "type": "array",
             "title": "Erros"
+          },
+          "passos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Passos",
+            "description": "a conta, passo a passo"
+          },
+          "versao_regra": {
+            "type": "string",
+            "title": "Versao Regra"
+          },
+          "fontes": {
+            "items": {
+              "$ref": "#/components/schemas/FonteRegimeOut"
+            },
+            "type": "array",
+            "title": "Fontes"
+          },
+          "fonte_faltante": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fonte Faltante",
+            "description": "o que não tem fonte oficial versionada; null com alíquotas informadas"
           }
         },
         "type": "object",
@@ -34712,7 +35927,10 @@
           "valor_ibs",
           "valor_total",
           "fonte_aliquota",
-          "valido"
+          "valido",
+          "versao_regra",
+          "fontes",
+          "fonte_faltante"
         ],
         "title": "SimulacaoOut",
         "description": "Resultado com procedência e ressalvas."

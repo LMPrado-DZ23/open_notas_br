@@ -7,6 +7,10 @@ de auditar.
 Regra de segurança: nada neste módulo formata conteúdo de certificado. O
 `RedigirSegredos` existe para que, se algum campo sensível for passado por
 engano, ele saia como `***` em vez de vazar para o disco.
+
+Multiconsumidor (ADR 0015): `FiltroContexto`, instalado no destino por `configurar_logging`, põe em **toda** linha o
+`consumidor_id` e o `tenant_id` da requisição (ou do trabalho do worker) em curso. É o que permite separar o log de
+um consumidor do de outro sem depender de cada chamada lembrar de passar os dois.
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ import sys
 from datetime import UTC, datetime
 from typing import Any
 
+from app.consumidores import contexto as contexto_consumidor
 from app.core.trace import FiltroTrace
 
 CAMPOS_SENSIVEIS = frozenset(
@@ -42,7 +47,6 @@ CAMPOS_SENSIVEIS = frozenset(
 #: - `uvicorn.access`: a linha de acesso traz o caminho cru (chave de acesso, CNPJ) — o log da requisição
 #:   (`app.main`) já registra o *template* da rota;
 #: - `httpx`/`httpcore`: URL de cada chamada de saída (consulta de CNPJ, webhook do cliente);
-#: - `asyncpg`: texto de consulta e valores em caso de erro.
 #: Ficam em WARNING no mínimo, qualquer que seja o `LOG_LEVEL`: nenhum nível de diagnóstico as libera.
 BIBLIOTECAS_QUE_VAZAM_DADO = (
     "sqlalchemy.engine",
@@ -51,7 +55,6 @@ BIBLIOTECAS_QUE_VAZAM_DADO = (
     "uvicorn.access",
     "httpx",
     "httpcore",
-    "asyncpg",
 )
 
 _RESERVADOS = frozenset(vars(logging.LogRecord("", 0, "", 0, "", (), None)).keys()) | {
@@ -69,6 +72,23 @@ def _redigir(chave: str, valor: Any) -> Any:
     if isinstance(valor, bytes):
         return f"<{len(valor)} bytes>"
     return valor
+
+
+class FiltroContexto(logging.Filter):
+    """Acrescenta `consumidor_id` e `tenant_id` do contexto em curso a cada registro (nulos fora de contexto).
+
+    Valor passado explicitamente em `extra` prevalece: quem registra sabe mais que o contexto (o worker que trata
+    a entrega de outro tenant, por exemplo). Nunca descarta registro.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if getattr(record, "consumidor_id", None) is None:
+            consumidor = contexto_consumidor.atual()
+            record.consumidor_id = str(consumidor) if consumidor else None
+        if getattr(record, "tenant_id", None) is None:
+            tenant = contexto_consumidor.tenant_atual()
+            record.tenant_id = str(tenant) if tenant else None
+        return True
 
 
 class FormatadorJSON(logging.Formatter):
@@ -111,10 +131,16 @@ def configurar_logging(nivel: str = "INFO", *, json_output: bool = True) -> None
         raiz.removeHandler(manipulador)
 
     destino = logging.StreamHandler(sys.stdout)
+    destino.addFilter(FiltroContexto())
     destino.setFormatter(FormatadorJSON() if json_output else FormatadorTexto())
     # `trace_id`/`request_id` em todo log de dentro da requisição, não só no log do middleware.
     destino.addFilter(FiltroTrace())
     raiz.addHandler(destino)
 
-    for ruidoso in BIBLIOTECAS_QUE_VAZAM_DADO:
-        logging.getLogger(ruidoso).setLevel(max(logging.WARNING, raiz.level))
+    # Bibliotecas que falam demais em DEBUG.
+    for ruidoso in ("asyncpg",):
+        logging.getLogger(ruidoso).setLevel(max(logging.INFO, raiz.level))
+    # Bibliotecas que escrevem dado da requisição ou do documento (ADR 0015, isolamento em logs; ver
+    # `BIBLIOTECAS_QUE_VAZAM_DADO`). SQL no log só com `echo` explícito no engine.
+    for verboso in BIBLIOTECAS_QUE_VAZAM_DADO:
+        logging.getLogger(verboso).setLevel(max(logging.WARNING, raiz.level))

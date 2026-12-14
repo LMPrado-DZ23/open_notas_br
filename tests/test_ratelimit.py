@@ -56,16 +56,51 @@ class TestModoAbertoExplicito:
     async def test_storage_fora_do_ar_permite_quando_configurado(self) -> None:
         class Quebrado:
             async def incrementar(self, chave: str, ttl_s: int) -> int:
-                raise RuntimeError("redis fora")
+                raise ConnectionError("redis fora")
 
             async def consultar(self, chave: str) -> int:
-                raise RuntimeError("redis fora")
+                raise ConnectionError("redis fora")
 
         # A frase antiga ("ficar sem atender é pior") virou configuração explícita, não padrão:
         # o default agora fecha (503). Aqui se testa o modo aberto ligado de propósito.
         resultado = await Limitador(Quebrado(), limite=1, falha_fechada=False).verificar("t1")
         assert resultado.permitido is True
         assert resultado.restante == 1
+
+    @pytest.mark.parametrize("falha_fechada", [True, False])
+    @pytest.mark.parametrize("metodo", ["verificar", "consultar"])
+    async def test_erro_de_programacao_nao_vira_storage_fora(
+        self, metodo: str, falha_fechada: bool
+    ) -> None:
+        """`AttributeError`/`TypeError` são bug, não Redis fora: sobem, nem 503 nem passe livre em fail-open.
+        Mutação que derruba: voltar a `except Exception` em `verificar` ou `consultar`."""
+
+        class Errado:
+            async def incrementar(self, chave: str, ttl_s: int) -> int:
+                raise AttributeError("bug do armazenamento")
+
+            async def consultar(self, chave: str) -> int:
+                raise TypeError("bug do armazenamento")
+
+        limitador = Limitador(Errado(), limite=1, falha_fechada=falha_fechada)
+        with pytest.raises((AttributeError, TypeError), match="bug do armazenamento"):
+            await getattr(limitador, metodo)("t1")
+
+    async def test_consultar_com_storage_fora_segue_a_politica(self) -> None:
+        from redis.exceptions import ConnectionError as RedisFora
+
+        class Quebrado:
+            async def incrementar(self, chave: str, ttl_s: int) -> int:
+                raise RedisFora("redis fora")
+
+            async def consultar(self, chave: str) -> int:
+                raise RedisFora("redis fora")
+
+        aberto = await Limitador(Quebrado(), limite=2, falha_fechada=False).consultar("t1")
+        fechado = await Limitador(Quebrado(), limite=2).consultar("t1")
+
+        assert (aberto.permitido, aberto.indisponivel) == (True, False)
+        assert (fechado.permitido, fechado.indisponivel) == (False, True)
 
 
 class TestConfiguracao:

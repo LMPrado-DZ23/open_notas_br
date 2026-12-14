@@ -30,11 +30,13 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.api.v1 import health
+from app.api import documentacao, mcp
+from app.api.v1 import capacidades, health, rejeicoes
 from app.api.v1.router import router as v1_router
 from app.api.v2 import router as v2_router
 from app.certificates.cofre import ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
+from app.consumidores.cota import LimiteDoConsumidor
 from app.core import trace
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.circuit import CircuitoAberto
@@ -42,6 +44,8 @@ from app.core.config import Settings, get_settings, validar_ambiente_de_execucao
 from app.core.crypto import ErroDeCriptografia
 from app.core.errors import de_http_exception, validacao
 from app.core.logging import configurar_logging
+from app.core.metrics import ROTA_DESCONHECIDA
+from app.core.middleware_ratelimit import resposta_de_limite
 from app.core.redis import fechar_redis
 from app.db.session import dispose_engine
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
@@ -112,6 +116,7 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
                         "metodo": request.method,
                         "rota": _rota(request),
                         "duracao_ms": round(duracao, 2),
+                        **_quem_agiu(request),
                     },
                 )
                 # Exceção não tratada vira 500 lá fora: sem esta linha o erro mais grave ficava fora da métrica.
@@ -128,6 +133,7 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
                     "rota": _rota(request),
                     "status": resposta.status_code,
                     "duracao_ms": round(duracao, 2),
+                    **_quem_agiu(request),
                 },
             )
             _observar_metrica(request, resposta.status_code, duracao / 1000)
@@ -136,26 +142,50 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
             trace.restaurar(token)
 
 
+#: Rótulo de log **e** de métrica quando nenhuma rota casou (404 do roteador, `/painel`): nunca o caminho cru.
+ROTA_NAO_CASADA = ROTA_DESCONHECIDA
+
+
 def _rota(request: Request) -> str:
-    """Template completo da rota (`/v1/emissoes/{invoice_id}`), nunca o caminho cru.
+    """Molde da rota (`/v1/emissoes/{invoice_id}`), não o caminho cru. Serve ao log e à métrica.
 
-    Serve ao log e à métrica. O caminho cru carrega identificador (chave de acesso, CNPJ, UUID): no log
-    seria dado de cliente, na métrica seria cardinalidade sem limite.
+    O caminho cru carrega o identificador que o cliente mandou — inclusive o de recurso **de outro consumidor**
+    quando ele sonda, e a chave de acesso (com o CNPJ do emitente) nas rotas de documento (ADR 0015, isolamento em
+    logs). No log seria dado de cliente; na métrica, cardinalidade sem limite. O `request_id` correlaciona a linha
+    com a requisição; o identificador em si não precisa ir para lugar nenhum.
 
-    `route.path` vem **sem** o prefixo do `include_router` (FastAPI 0.16x / Starlette 1.x monta o router
-    em vez de copiar as rotas): `/v1/x` e `/v2/x` saíam como `/x`. O prefixo é recuperado do caminho da
-    requisição, tirando o trecho que a rota casou. Sem rota (404, `/painel`), o rótulo é `desconhecida`.
+    O molde é o da rota que o roteador casou (`scope["route"]`), não uma troca de texto no caminho: trocar o valor do
+    parâmetro no caminho corrompia a rota quando o valor era curto ou igual a um segmento fixo. O FastAPI (0.16x /
+    Starlette 1.x) monta o router em vez de copiar as rotas, então a rota guarda o molde **relativo** ao
+    `include_router` (`/emissoes/{invoice_id}`, sem o `/v1`) e `/v1/x` e `/v2/x` saíam ambos como `/x`. O prefixo é
+    recomposto tirando do caminho da requisição o trecho que o regex da rota casou. Caminho que não casou com rota
+    nenhuma sai como `ROTA_NAO_CASADA`.
     """
-    from app.core.metrics import ROTA_DESCONHECIDA
-
     rota: Any = request.scope.get("route")
-    modelo = getattr(rota, "path_format", None)
-    if not modelo:
-        return ROTA_DESCONHECIDA
-    # O regex da rota é ancorado no começo e no fim do trecho **local**; sem o `^`, o que sobra da
-    # substituição é exatamente o prefixo. Serve também a conversor que muda o texto (`{n:int}` com `007`).
+    molde = getattr(rota, "path_format", None)
+    if not isinstance(molde, str) or not molde:
+        return ROTA_NAO_CASADA
+    # O regex da rota é ancorado no começo e no fim do trecho **local**; sem o `^`, o que sobra da substituição é
+    # exatamente o prefixo de inclusão (`/v1`, `/v2`). Vale também para parâmetro que atravessa `/`
+    # (`{caminho:path}`) e para conversor que muda o texto (`{n:int}` com `007`), onde contar segmentos erra.
     prefixo = re.sub(rota.path_regex.pattern.removeprefix("^"), "", request.scope["path"], count=1)
-    return prefixo + modelo
+    return prefixo + molde
+
+
+def _quem_agiu(request: Request) -> dict[str, str]:
+    """Consumidor e tenant que a autenticação resolveu, para a linha de log da requisição.
+
+    O contexto da autenticação vive na tarefa da rota; este middleware fica por fora dela e não o enxerga. O estado da
+    requisição é o mesmo dos dois lados — e a linha de resumo é a que mais importa separar por consumidor.
+    """
+    quem: dict[str, str] = {}
+    consumidor = getattr(request.state, "consumidor_id", None)
+    if consumidor is not None:
+        quem["consumidor_id"] = str(consumidor)
+    tenant = getattr(request.state, "tenant_id", None)
+    if tenant is not None:
+        quem["tenant_id"] = str(tenant)
+    return quem
 
 
 def _observar_metrica(request: Request, status: int, segundos: float) -> None:
@@ -240,6 +270,10 @@ def criar_app() -> FastAPI:
     # Health no root (usado pelo healthcheck do container) e também sob /v1.
     app.include_router(health.router)
     app.include_router(v1_router, prefix="/v1")
+    app.include_router(capacidades.router, prefix="/v1")
+    app.include_router(rejeicoes.router, prefix="/v1")
+    app.include_router(documentacao.router)
+    app.include_router(mcp.router)
     # Contrato v2 (ONB-002): aditivo; o v1 continua funcionando para quem o usa.
     app.include_router(v2_router, prefix="/v2")
 
@@ -341,6 +375,11 @@ def criar_app() -> FastAPI:
             media_type="application/problem+json",
         )
 
+    @app.exception_handler(LimiteDoConsumidor)
+    async def _limite_do_consumidor(request: Request, exc: LimiteDoConsumidor) -> JSONResponse:
+        """Cota do consumidor (contada depois da autenticação): o mesmo 429/503 do middleware de rate limit."""
+        return resposta_de_limite(exc.resultado, alcance=exc.alcance)
+
     @app.exception_handler(ErroRotaMunicipal)
     async def _rota_municipal(request: Request, exc: ErroRotaMunicipal) -> JSONResponse:
         """NFS-e de rota municipal sem emissor utilizável: código estável do catálogo, com a pendência.
@@ -440,7 +479,7 @@ def criar_app() -> FastAPI:
         """
         logger.error(
             "envelope_ilegivel",
-            extra={"rota": request.url.path, "tipo": type(exc).__name__},
+            extra={"rota": _rota(request), "tipo": type(exc).__name__},
         )
         return JSONResponse(
             status_code=422,

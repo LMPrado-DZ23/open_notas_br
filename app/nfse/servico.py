@@ -191,6 +191,7 @@ async def _notificar_autorizacao(
                 "idempotency_key": invoice.idempotency_key,
                 "tipo_documento": documento.tipo_documento.value,
             },
+            consumidor_origem=invoice.consumidor_id,
         )
     except Exception as exc:
         logger.warning(

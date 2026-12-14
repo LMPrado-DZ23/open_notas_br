@@ -47,7 +47,7 @@
                 "replay"
               ]
             },
-            "description": "Marca o item para replay.\n\n`tenant_id` é **explícito** e obrigatório: operação de admin atravessa tenants por\nnatureza, e deixar implícito esconderia qual tenant está sendo afetado. O serviço\ncontinua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.\n\nNão executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é\nlegítimo (o serviço recusa replay duplo e item descartado)."
+            "description": "Marca o item para replay.\n\n`tenant_id` é **explícito** e obrigatório: operação de admin atravessa tenants por\nnatureza, e deixar implícito esconderia qual tenant está sendo afetado. O serviço\ncontinua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.\n\nNão executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é\nlegítimo (o serviço recusa replay duplo e item descartado).\n\nItem de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem\nnada do item no corpo."
           }
         },
         {
@@ -472,6 +472,39 @@
       ]
     },
     {
+      "name": "capacidades",
+      "item": [
+        {
+          "name": "Operações que o motor oferece por documento, UF e ambiente, com o estado de cada uma",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/capacidades",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "capacidades"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
       "name": "certificados",
       "item": [
         {
@@ -757,6 +790,45 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"slug\": \"brizu\",\n  \"nome\": \"Brizu\",\n  \"escopos\": [\n    \"\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Suspende/reativa o consumidor e define a cota dele (operação de plataforma)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/consumidores/{consumidor_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "consumidores",
+                "{consumidor_id}"
+              ]
+            },
+            "description": "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as credenciais de vínculo que ele usa; reativar religa. A cota (`limite_requisicoes_por_minuto`) vale para o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"\",\n  \"limite_requisicoes_por_minuto\": 0\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1355,6 +1427,133 @@
               ]
             },
             "description": "Devolve a chave de tenant (`X-API-Key`) deste consumidor para o tenant vinculado, exibida uma única vez. **Emitir de novo invalida a anterior**: só a chave da última emissão autentica. Emissões simultâneas do mesmo vínculo são serializadas; cada uma responde com a sua chave, e só a da última a gravar continua valendo."
+          }
+        },
+        {
+          "name": "Configura o webhook do consumidor e devolve o segredo uma única vez",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/webhook",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "webhook"
+              ]
+            },
+            "description": "O webhook do consumidor recebe os avisos dos documentos que **ele** criou pela credencial de vínculo, enquanto o vínculo estiver ativo, assinados com o segredo dele. Avisos de documentos do dono do tenant e avisos do tenant (certificado, documento recebido) não chegam aqui: continuam só no webhook do tenant.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"\",\n  \"rotacionar_segredo\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Mostra o webhook do consumidor (sem expor o segredo)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/webhook",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "webhook"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Confirma que o receptor já usa o segredo novo: o anterior deixa de valer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/webhook/confirmar-rotacao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "webhook",
+                "confirmar-rotacao"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Entregas de webhook destinadas a este consumidor",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/consumidor/webhook/entregas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "consumidor",
+                "webhook",
+                "entregas"
+              ]
+            },
+            "description": "Só as entregas cujo destino é o endpoint **deste** consumidor — nunca as do tenant nem as de outro."
           }
         },
         {
@@ -3522,8 +3721,67 @@
       ]
     },
     {
+      "name": "mcp",
+      "item": [
+        {
+          "name": "Servidor MCP: ferramentas de consulta e, com confirmação explícita, de escrita",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/mcp",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
       "name": "meta",
       "item": [
+        {
+          "name": "Referência completa da API em Markdown, gerada do OpenAPI",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api.md",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api.md"
+              ]
+            },
+            "description": ""
+          }
+        },
         {
           "name": "Readiness: banco e Redis respondem",
           "request": {
@@ -3574,6 +3832,33 @@
               "path": [
                 "health",
                 "live"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Índice da API para agentes (llms.txt), gerado do OpenAPI",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/llms.txt",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "llms.txt"
               ]
             },
             "description": ""
@@ -4850,6 +5135,69 @@
                 "nfe",
                 "{chave}",
                 "situacao"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "rejeicoes",
+      "item": [
+        {
+          "name": "Lista as rejeições do autorizador com causa, ação e se repetir adianta",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/rejeicoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "rejeicoes"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Detalha um código de rejeição do modelo",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/rejeicoes/{modelo}/{codigo}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "rejeicoes",
+                "{modelo}",
+                "{codigo}"
               ]
             },
             "description": ""
