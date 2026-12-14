@@ -6673,7 +6673,7 @@
         "tags": [
           "contingencia"
         ],
-        "summary": "(Re)envia o EPEC: da NF-e ao Ambiente Nacional, do CT-e à SVC da UF",
+        "summary": "(Re)envia o EPEC da NF-e ao Ambiente Nacional",
         "operationId": "enviar_epec_v1_contingencia__chave__epec_post",
         "parameters": [
           {
@@ -6719,10 +6719,10 @@
             }
           },
           "502": {
-            "description": "SOAP Fault no AN ou na SVC; nada gravado"
+            "description": "SOAP Fault no AN; nada gravado"
           },
           "504": {
-            "description": "AN ou SVC inacessível; repetir é seguro (573 na NF-e, 631 no CT-e = já registrado)"
+            "description": "AN inacessível; repetir é seguro (573 = já registrado)"
           },
           "422": {
             "description": "Validation Error",
@@ -15105,12 +15105,24 @@
             "type": "string",
             "enum": [
               "1",
+              "2",
               "7",
               "8"
             ],
             "title": "Tipo Emissao",
-            "description": "tpEmis: 1 normal; 7 SVC-RS e 8 SVC-SP (MOC CT-e 4.00 §11.3.3): a SVC da UF, em operação (113), autoriza. Sem EPEC no CT-e OS (§11.3.4, 'Apenas modelo 57'). A chave tem de trazer o mesmo tpEmis",
+            "description": "tpEmis: 1 normal; 2 contingência off-line (NT CT-e 2026.004 v1.02 §6): emite sem transmitir, com contingencia (dhCont/xJust) e sign no QR Code, e transmite por POST /v1/contingencia/{chave}/transmitir; 7 SVC-RS e 8 SVC-SP (MOC CT-e 4.00 §11.3.3): a SVC da UF, em operação (113), autoriza. Sem EPEC no CT-e OS (§11.3.4, 'Apenas modelo 57'). A chave tem de trazer o mesmo tpEmis",
             "default": "1"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (NT CT-e 2026.004 §6, H004/H005)"
           }
         },
         "type": "object",
@@ -15222,27 +15234,24 @@
             "type": "string",
             "enum": [
               "1",
-              "4",
+              "2",
               "7",
               "8"
             ],
             "title": "Tipo Emissao",
-            "description": "tpEmis: 1 normal; 4 EPEC (MOC CT-e 4.00 §11.3.4): emite sem transmitir, registra o evento 110113 na SVC da UF e transmite em até 168 h por POST /v1/contingencia/{chave}/transmitir; 7 SVC-RS e 8 SVC-SP (§11.3.3): a SVC da UF, em operação (113), autoriza. A chave tem de trazer o mesmo tpEmis",
+            "description": "tpEmis: 1 normal; 2 contingência off-line (NT CT-e 2026.004 v1.02 §6): emite e assina sem transmitir, com contingencia (dhCont/xJust) e sign no QR Code; transmita por POST /v1/contingencia/{chave}/transmitir (depois de 168 h a autorização sai fora de prazo, 150); 7 SVC-RS e 8 SVC-SP (MOC CT-e 4.00 §11.3.3): a SVC da UF, em operação (113), autoriza. A chave tem de trazer o mesmo tpEmis. EPEC (4) e FS-DA (5) deixaram de ser aceitos (NT 2026.004 §6)",
             "default": "1"
           },
-          "justificativa_epec": {
+          "contingencia": {
             "anyOf": [
               {
-                "type": "string",
-                "maxLength": 255,
-                "minLength": 15
+                "$ref": "#/components/schemas/ContingenciaIn"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Justificativa Epec",
-            "description": "xJust do evento EPEC (MOC CT-e 4.00 §6.1, IP04): obrigatória com tipo_emissao 4, e só nele"
+            "description": "dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (NT CT-e 2026.004 §6, G008/G009)"
           }
         },
         "type": "object",

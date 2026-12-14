@@ -1237,7 +1237,7 @@ export class ClienteNotas {
    * `POST /v1/transportes/cte/emitir` — transmite o CT-e.
    *
    * O corpo é o `CTeTransmissaoIn` do OpenAPI (CT-e + `numero`, `chave`, `ambiente`; em contingência,
-   * `tipo_emissao` 4 com `justificativa_epec` ou 7/8 na SVC da UF; o CT-e OS aceita 7/8). Mantido como
+   * `tipo_emissao` 2 off-line com `contingencia` (dhCont/xJust) ou 7/8 na SVC da UF; o CT-e OS também). Mantido como
    * objeto para não duplicar aqui um leiaute de dezenas de campos que muda com o schema.
    */
   emitirCte(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
@@ -1909,7 +1909,7 @@ export class ClienteNotas {
     );
   }
 
-  /** `POST /v1/contingencia/{chave}/epec` — (re)envia o EPEC: da NF-e ao AN, do CT-e à SVC da UF. */
+  /** `POST /v1/contingencia/{chave}/epec` — (re)envia o EPEC da NF-e ao Ambiente Nacional. */
   reenviarEpec(chave: string): Promise<Contingencia> {
     return this.pedir<Contingencia>(`/v1/contingencia/${encodeURIComponent(chave)}/epec`, {
       method: "POST",

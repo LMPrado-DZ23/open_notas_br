@@ -1155,14 +1155,15 @@ _CELULAS_CTE = (
         Dependencia.CREDENCIAMENTO,
         evidencia=_EVIDENCIA_CONTINGENCIA_CTE,
         nota=(
-            "POST /v1/transportes/cte/emitir: EPEC (tpEmis 4, MOC CT-e 4.00 §6.1 e §11.3.4) com tpEmis na chave, "
-            "sem dhCont/xJust (Anexo I G008), QR Code com sign RSA-SHA1 (§9.2.2, G215), evento 110113 com os dados "
-            "do CT-e validado em eventoCTe e evEPECCTe 4.00 e enviado à SVC da UF (136; 631 = já registrado; "
-            "outra chave ou tpAmb não registra), DACTE em contingência com o protocolo do EPEC e transmissão "
-            "posterior com a mesma chave em até 168 h por POST /v1/contingencia/{chave}/transmitir (204 vai à "
-            "consulta, protocolo só desta chave e tpAmb); SVC-RS/SVC-SP (tpEmis 7/8, §11.3.3) só na SVC da UF "
-            "(mapa oficial do portal CT-e) e com status 113 (§4.6.5 M04), sem transmissão posterior; "
-            "transporte falso. Fora: off-line (tpEmis 2) e FS-DA (tpEmis 5), nas células por modalidade"
+            "POST /v1/transportes/cte/emitir: off-line (tpEmis 2, NT CT-e 2026.004 v1.02 §6) com tpEmis na chave, "
+            "dhCont/xJust no ide (G008/G009; dhCont depois do dhEmi recusado, G010), QR Code com sign RSA-SHA1 do "
+            "certificado que assina (§9.2.2, G215/G217), XML no XSD 4.00, DACTE com o quadro da contingência e "
+            "transmissão posterior com a mesma chave e o mesmo XML por POST /v1/contingencia/{chave}/transmitir "
+            "(depois de 168 h a autorização sai fora de prazo, 150, e vale; 204 vai à consulta; protocolo só desta "
+            "chave e tpAmb); SVC-RS/SVC-SP (tpEmis 7/8, §11.3.3) só na SVC da UF (mapa oficial do portal CT-e) e "
+            "com status 113 (§4.6.5 M04), sem transmissão posterior; transporte falso. EPEC (4) e FS-DA (5) "
+            "saíram com a NT 2026.004 (células por modalidade). Pendente só a expressão do DACTE do off-line: nem a "
+            "NT nem o Anexo II a fixam, então o quadro imprime só o dhCont/xJust do XML"
         ),
     ),
     _c(
@@ -1171,7 +1172,7 @@ _CELULAS_CTE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DACTE conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência EPEC, sem a autorização, o DACTE sai com a expressão de contingência e o protocolo do EPEC no lugar do de autorização (MOC CT-e 4.00 §11.3.4; o Anexo II não fixa expressão para o EPEC) em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários",
+        nota="golden do DACTE conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, o DACTE sai com o quadro do dhCont/xJust do XML (NT CT-e 2026.004 v1.02 §6; o Anexo II não fixa expressão para o off-line) em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários",
     ),
     _c(
         "CT-e (57)",
@@ -1198,16 +1199,9 @@ _XSD_TPEMIS_CTE = (
     "XSD vigente src/notasbr/schemas/cte-4.00/cteTiposBasico_v4.00.xsd (pacote das NT 2026.004/2026.005): "
     "ide/tpEmis do {tipo} só aceita {valores}"
 )
-#: Off-line (tpEmis 2) do CT-e e do CT-e OS: a fonte existe no portal, o download para sources/ aguarda o dono.
-_NOTA_OFFLINE_CTE = (
-    "'2 - Contingencia OffLine' está no tpEmis do TCTe e do TCTeOS do XSD vigente (pacote NT 2026.004 RTC). "
-    "Tentativa em 2026-12-14: a página oficial de Notas Técnicas do portal CT-e "
-    "(https://www.cte.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=Y0nErnoZpsg=) respondeu e lista a "
-    "NT CT-e 2026.004 v1.00 (01/10/2026), v1.01 (30/10/2026) e v1.02 (03/12/2026), candidata pela data do "
-    "pacote de schemas; o PDF não foi baixado: download de arquivo exige autorização explícita do dono, e a "
-    "ordem veio do coordenador. O PDF antes versionado como 'CT-e-NT-2026.004' é a NT do BP-e (realocado em "
-    "sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/). Plano: com a autorização, versionar a NT com "
-    "SHA-256, citar as seções e implementar como o off-line do MDF-e (mesma linha, mesma transmissão posterior)"
+_NT_2026_004 = (
+    "NT CT-e 2026.004 v1.02 §6 (sources/oficiais/cte-nt-2026-004-2026-12-14/CTe-NT-2026.004-v1.02.pdf, produção "
+    "14/12/2026)"
 )
 _CELULAS_CONTINGENCIA_CTE = (
     _c(
@@ -1216,7 +1210,7 @@ _CELULAS_CONTINGENCIA_CTE = (
         Implementacao.NOT_APPLICABLE,
         evidencia="tests/test_contingencia_regras.py",
         fonte=(
-            "MOC CT-e 4.00 §11.3.2 (FS-DA, 'Aplicável aos modelos 57 e 67') substituído no leiaute: "
+            f"{_NT_2026_004}: 'O tipo de emissão (tpEmis) deixa de aceitar o valor 5'; "
             + _XSD_TPEMIS_CTE.format(tipo="TCTe", valores="1, 2, 3, 4, 7 e 8 (sem o 5)")
         ),
         escopo=Escopo(operacao="FS-DA (tpEmis 5)"),
@@ -1224,9 +1218,26 @@ _CELULAS_CONTINGENCIA_CTE = (
     _c(
         "CT-e (57)",
         "contingência",
-        Implementacao.NOT_STARTED,
-        dependencia=Dependencia.AUTORIZACAO_DO_DONO,
-        nota=_NOTA_OFFLINE_CTE,
+        Implementacao.NOT_APPLICABLE,
+        evidencia="tests/test_contingencia_regras.py",
+        fonte=(
+            f"{_NT_2026_004}: 'O evento EPEC deixa de ser aceito pelo ambiente de autorização' (110113 recusado com "
+            "629); o CT-e tpEmis 4 segue recepcionado só para conciliar EPEC já registrado, e este motor não "
+            "registrou EPEC de CT-e antes da NT"
+        ),
+        escopo=Escopo(operacao="EPEC (tpEmis 4)"),
+    ),
+    _c(
+        "CT-e (57)",
+        "contingência",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia=_EVIDENCIA_CONTINGENCIA_CTE,
+        nota=(
+            f"{_NT_2026_004}: off-line por POST /v1/transportes/cte/emitir com tipo_emissao 2 e contingencia; "
+            "transmissão posterior com a mesma chave e o mesmo XML; fora de prazo depois de 168 h (150) aceito"
+        ),
         escopo=Escopo(operacao="off-line (tpEmis 2)"),
     ),
     _c(
@@ -1247,7 +1258,7 @@ _CELULAS_CONTINGENCIA_CTE = (
         Implementacao.NOT_APPLICABLE,
         evidencia="tests/test_contingencia_regras.py",
         fonte=(
-            "MOC CT-e 4.00 §11.3.2 (FS-DA) substituído no leiaute: "
+            f"{_NT_2026_004}: 'O tipo de emissão (tpEmis) deixa de aceitar o valor 5' (CTe, CTeOS e CTe Simplificado); "
             + _XSD_TPEMIS_CTE.format(tipo="TCTeOS", valores="1, 2, 7 e 8 (sem o 5)")
         ),
         escopo=Escopo(operacao="FS-DA (tpEmis 5)"),
@@ -1255,9 +1266,14 @@ _CELULAS_CONTINGENCIA_CTE = (
     _c(
         "CT-e OS (67)",
         "contingência",
-        Implementacao.NOT_STARTED,
-        dependencia=Dependencia.AUTORIZACAO_DO_DONO,
-        nota=_NOTA_OFFLINE_CTE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia=_EVIDENCIA_CONTINGENCIA_CTE,
+        nota=(
+            f"{_NT_2026_004}: off-line por POST /v1/transportes/cte-os/emitir com tipo_emissao 2 e contingencia "
+            "(H004/H005, H131/H133); transmissão posterior pelo CTeRecepcaoOSV4 com a mesma chave e o mesmo XML"
+        ),
         escopo=Escopo(operacao="off-line (tpEmis 2)"),
     ),
 )
@@ -1564,10 +1580,12 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
         _EVIDENCIA_CONTINGENCIA_CTE,
-        "POST /v1/transportes/cte-os/emitir com tipo_emissao 7/8: SVC-RS/SVC-SP da UF (mapa oficial do portal "
-        "CT-e, MOC CT-e 4.00 §11.2 c) e §11.3.3) com status 113, autorização na SVC com cteOSProc e linha em "
-        "/v1/contingencia sem transmissão posterior; DACTE OS do autorizado; transporte falso. EPEC não existe "
-        "no modelo 67 e FS-DA saiu do leiaute (células por modalidade); fora: off-line (tpEmis 2)",
+        "POST /v1/transportes/cte-os/emitir: off-line (tipo_emissao 2, NT CT-e 2026.004 v1.02 §6) com "
+        "dhCont/xJust (H004/H005), sign no QR Code (H131/H133), DACTE OS com o quadro da contingência e transmissão "
+        "posterior pelo CTeRecepcaoOSV4 com a mesma chave e o mesmo XML (protocolo só desta chave e tpAmb); "
+        "SVC-RS/SVC-SP (7/8) da UF (mapa oficial do portal CT-e, MOC CT-e 4.00 §11.2 c) e §11.3.3) com status 113 "
+        "e autorização na SVC; transporte falso. EPEC nunca existiu no modelo 67 e FS-DA saiu (células por "
+        "modalidade). Pendente só a expressão do DACTE OS do off-line (nem a NT nem o Anexo II a fixam)",
     ),
     "numeração": (
         Implementacao.IMPLEMENTED,
