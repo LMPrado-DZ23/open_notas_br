@@ -103,6 +103,10 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
         request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
         contexto = trace.iniciar(request.headers.get("traceparent"), request_id=request_id)
         token = trace.definir(contexto)
+        # O 500 de exceção não tratada sai do `ServerErrorMiddleware`, fora deste: o handler de `Exception`
+        # (em `criar_app`) lê estes dois valores do estado da requisição para não perder os cabeçalhos.
+        request.state.request_id = request_id
+        request.state.traceparent = contexto.traceparent()
         try:
             inicio = time.perf_counter()
             try:
@@ -165,10 +169,17 @@ def _rota(request: Request) -> str:
     molde = getattr(rota, "path_format", None)
     if not isinstance(molde, str) or not molde:
         return ROTA_NAO_CASADA
-    # O regex da rota é ancorado no começo e no fim do trecho **local**; sem o `^`, o que sobra da substituição é
-    # exatamente o prefixo de inclusão (`/v1`, `/v2`). Vale também para parâmetro que atravessa `/`
-    # (`{caminho:path}`) e para conversor que muda o texto (`{n:int}` com `007`), onde contar segmentos erra.
-    prefixo = re.sub(rota.path_regex.pattern.removeprefix("^"), "", request.scope["path"], count=1)
+    caminho = request.scope["path"]
+    # Trecho local concreto: o molde com os valores que a rota casou. O que vem antes dele no caminho é o prefixo
+    # de inclusão. Vale também para a rota que **começa** por parâmetro que atravessa `/` (`/{p:path}` sob `/v1`),
+    # onde um regex sem âncora casaria já na primeira `/` e engoliria o prefixo.
+    local = molde.format_map({k: str(v) for k, v in request.scope.get("path_params", {}).items()})
+    if caminho.endswith(local):
+        prefixo = caminho[: len(caminho) - len(local)]
+    else:
+        # Conversor que muda o texto (`{n:int}` com `007` vira 7): o valor não reconstrói o caminho. Aí o regex da
+        # rota, sem o `^`, casa o trecho local (a rota começa por segmento fixo) e o que sobra é o prefixo.
+        prefixo = re.sub(rota.path_regex.pattern.removeprefix("^"), "", caminho, count=1)
     return prefixo + molde
 
 
@@ -522,6 +533,29 @@ def criar_app() -> FastAPI:
         return JSONResponse(
             status_code=422,
             content=problema,
+            media_type="application/problem+json",
+        )
+
+    @app.exception_handler(Exception)
+    async def _erro_interno(request: Request, exc: Exception) -> JSONResponse:
+        """500 de exceção não tratada, no formato do catálogo e **com** `X-Request-ID` e `traceparent`.
+
+        O middleware de requisição mede, loga e relança; a resposta sai do `ServerErrorMiddleware`, que fica
+        por fora dele e não passa pelo trecho que põe os cabeçalhos. Sem este handler o 500 era um texto puro
+        sem como correlacionar com o log. O texto da exceção nunca vai para o corpo.
+        """
+        cabecalhos = {
+            nome: valor
+            for nome, valor in (
+                ("X-Request-ID", getattr(request.state, "request_id", None)),
+                ("traceparent", getattr(request.state, "traceparent", None)),
+            )
+            if valor
+        }
+        return JSONResponse(
+            status_code=HTTP_500,
+            content=de_http_exception(HTTP_500, "Erro interno do servidor").para_dict(),
+            headers=cabecalhos,
             media_type="application/problem+json",
         )
 

@@ -78,6 +78,11 @@ def _app_com_dois_prefixos() -> FastAPI:
         async def explode() -> None:
             raise RuntimeError("falha proposital")
 
+        # Por último: o coringa casa tudo que as rotas acima não casaram.
+        @r.get("/{resto:path}")
+        async def coringa(resto: str) -> dict[str, str]:
+            return {"resto": resto}
+
         return r
 
     app.include_router(roteador(), prefix="/v1")
@@ -113,6 +118,19 @@ class TestRotulo:
         assert _series() == {
             ("GET", "/v1/lotes/{numero}", "200"): 1,
             ("GET", "/v2/arquivos/{caminho}", "200"): 1,
+        }
+
+    async def test_rota_que_comeca_por_parametro_de_caminho_mantem_o_prefixo(self) -> None:
+        """`/{resto:path}` sob `/v1`: o regex da rota casa já na primeira `/` e engolia o prefixo (`/{resto}`)."""
+        async with AsyncClient(
+            transport=ASGITransport(app=_app_com_dois_prefixos()), base_url="http://t"
+        ) as http:
+            assert (await http.get("/v1/qualquer")).status_code == 200
+            assert (await http.get("/v2/a/b/c.xml")).status_code == 200
+
+        assert _series() == {
+            ("GET", "/v1/{resto}", "200"): 1,
+            ("GET", "/v2/{resto}", "200"): 1,
         }
 
     async def test_sem_rota_o_rotulo_e_desconhecida_e_metrics_nao_conta(self) -> None:
@@ -157,6 +175,51 @@ class TestErroNaoTratado:
         assert _series() == {("GET", "/v1/explode", "500"): 1}
         falha = next(r for r in caplog.records if r.getMessage() == "requisicao_falhou")
         assert falha.rota == "/v1/explode"  # type: ignore[attr-defined]
+
+
+class TestCabecalhosNoErro500:
+    async def test_500_de_excecao_nao_tratada_sai_com_request_id_e_traceparent(self) -> None:
+        """O 500 vem do `ServerErrorMiddleware`, fora do middleware de requisição: antes saía sem os dois."""
+        app = criar_app()
+
+        @app.get("/explode-de-verdade")
+        async def explode() -> None:
+            raise RuntimeError("segredo-da-excecao")
+
+        async with AsyncClient(
+            transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
+        ) as http:
+            resposta = await http.get(
+                "/explode-de-verdade",
+                headers={
+                    "X-Request-ID": "req-500",
+                    "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+                },
+            )
+
+        assert resposta.status_code == 500
+        assert resposta.headers["X-Request-ID"] == "req-500"
+        assert re.match(
+            r"^00-4bf92f3577b34da6a3ce929d0e0e4736-[0-9a-f]{16}-01$",
+            resposta.headers["traceparent"],
+        )
+        assert resposta.headers["content-type"].startswith("application/problem+json")
+        assert resposta.json()["status"] == 500
+        assert "segredo-da-excecao" not in resposta.text
+        assert _series() == {("GET", "/explode-de-verdade", "500"): 1}
+
+    async def test_sem_contexto_o_500_sai_sem_cabecalhos_em_vez_de_quebrar(self) -> None:
+        from starlette.requests import Request
+
+        handler = criar_app().exception_handlers[Exception]
+        requisicao = Request(
+            {"type": "http", "method": "GET", "path": "/", "headers": [], "state": {}}
+        )
+
+        resposta = await handler(requisicao, RuntimeError("x"))
+
+        assert resposta.status_code == 500
+        assert "x-request-id" not in resposta.headers and "traceparent" not in resposta.headers
 
 
 class TestHistograma:
