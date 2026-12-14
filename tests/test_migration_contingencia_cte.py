@@ -23,7 +23,7 @@ from tests.test_migration_roundtrip import RAIZ, _alembic, _rodar, _url_banco_de
 TENANT = uuid.UUID("00000000-0000-0000-0000-000000005101")
 DOCUMENTO = uuid.UUID("00000000-0000-0000-0000-000000005102")
 LINHA = uuid.UUID("00000000-0000-0000-0000-000000005103")
-CHAVE = "52261211222333000181570010000000014000000013"
+CHAVE = "52261211222333000181570010000000012000000013"
 
 
 def _anterior_a_0051() -> str:
@@ -95,7 +95,7 @@ async def _semear_cte() -> None:
         await conexao.execute(
             "insert into documentos_contingencia (id, tenant_id, fiscal_document_id, modelo, chave, tp_emis, "
             "uf, ambiente, autorizador, emitido_em) "
-            "values ($1, $2, $3, '57', $4, '4', 'GO', '2', 'normal', now())",
+            "values ($1, $2, $3, '57', $4, '2', 'GO', '2', 'normal', now())",
             LINHA,
             TENANT,
             DOCUMENTO,

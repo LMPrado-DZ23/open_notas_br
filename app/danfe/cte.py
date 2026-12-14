@@ -34,11 +34,13 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
 from app.danfe.comum import (
+    TITULO_CONTINGENCIA_CTE,
     ZONA_AVISO_PAISAGEM,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
     data_hora_completa,
     desenhar_avisos,
+    linhas_contingencia,
     protocolo_com_data,
     qr_para_imagem,
 )
@@ -62,6 +64,8 @@ class DadosDacte:
     natureza: str = ""
     ambiente: str = ""
     cfop: str = ""
+    dh_cont: str = ""
+    justificativa_contingencia: str = ""
 
     emitente_nome: str = ""
     emitente_documento: str = ""
@@ -257,6 +261,8 @@ def extrair_dacte(xml: bytes | str) -> DadosDacte:
         natureza=_procurar(raiz, "CTe/infCte/ide/natOp"),
         ambiente=_procurar(raiz, "CTe/infCte/ide/tpAmb"),
         cfop=_procurar(raiz, "CTe/infCte/ide/CFOP"),
+        dh_cont=_procurar(raiz, "CTe/infCte/ide/dhCont"),
+        justificativa_contingencia=_procurar(raiz, "CTe/infCte/ide/xJust"),
         emitente_nome=_procurar(raiz, "CTe/infCte/emit/xNome"),
         emitente_documento=_documento(
             _procurar(raiz, "CTe/infCte/emit/CNPJ") or _procurar(raiz, "CTe/infCte/emit/CPF")
@@ -439,6 +445,11 @@ def _quadros(f: Folhas, dados: DadosDacte) -> None:
         "TIPO DO CT-e E DO SERVIÇO",
         [("TIPO DO CT-e", dados.tipo_cte), ("TIPO DO SERVIÇO", dados.tipo_servico)],
     )
+    if dados.dh_cont:
+        f.bloco(
+            TITULO_CONTINGENCIA_CTE,
+            linhas_contingencia(dados.dh_cont, dados.justificativa_contingencia),
+        )
     f.bloco(
         "REMETENTE / EXPEDIDOR / RECEBEDOR / DESTINATÁRIO / TOMADOR",
         [

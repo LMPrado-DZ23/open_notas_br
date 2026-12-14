@@ -271,6 +271,7 @@ class TestRegrasDaChave:
             ({"chave": chave_os(tp_emis="5")}, "tpEmis da chave \\(5\\) diverge"),
             ({"chave": chave_os(tp_emis="8")}, "tpEmis da chave \\(8\\) diverge"),
             ({"tipo_emissao": "4", "chave": chave_os(tp_emis="4")}, "EPEC é só do modelo 57"),
+            ({"tipo_emissao": "2", "chave": chave_os(tp_emis="2")}, "rejeição 587"),
             ({"tipo_emissao": "5", "chave": chave_os(tp_emis="5")}, "não é emitido no CT-e OS"),
             ({"chave": chave_os(c_uf="35")}, "247"),
             ({"serie": 890}, "670"),

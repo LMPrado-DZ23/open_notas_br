@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import base64
 from datetime import datetime
 from decimal import Decimal
 
 import pytest
 from app.certificates.cofre import CertificadoA1
+from app.core.fiscal import FUSO_BRASILIA
 from app.cte import ErroCTe, PapelTomador
 from app.cte.gerador import DadosCTe, Parte, gerar, gerar_assinado
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
 from lxml import etree
 
 from notasbr.chave import montar_chave
@@ -162,43 +166,67 @@ def _chave(tp_emis: str) -> str:
     )
 
 
+DH_CONT = datetime(2026, 11, 26, 11, 0, tzinfo=FUSO_BRASILIA)
+JUST = "SEFAZ autorizadora fora do ar"
+
+
 class TestFormaDeEmissao:
-    """tpEmis 1, 4 (EPEC) e 7/8 (SVC): o da chave, sem dhCont/xJust (Anexo I G008), `sign` só no EPEC (G215/G216)."""
+    """tpEmis 1, 2 (off-line) e 7/8 (SVC): o da chave; `dhCont`/`xJust` e `sign` só no off-line (NT CT-e 2026.004
+    v1.02 §6: G008/G009, G215/G217; Anexo I G010 e G216)."""
 
-    def test_epec_leva_tpemis_e_sign_do_certificado_que_assina(self, certificado) -> None:
-        import base64
-
-        from cryptography.hazmat.primitives import hashes
-        from cryptography.hazmat.primitives.asymmetric import padding
-
-        chave = _chave("4")
-        raiz = etree.fromstring(gerar_assinado(dados(chave=chave, tipo_emissao="4"), certificado))
+    def test_offline_leva_dhcont_xjust_e_sign_do_certificado_que_assina(self, certificado) -> None:
+        chave = _chave("2")
+        xml = gerar_assinado(
+            dados(chave=chave, tipo_emissao="2", dh_cont=DH_CONT, justificativa=JUST), certificado
+        )
+        raiz = etree.fromstring(xml)
         ide = raiz.find(f".//{{{NS}}}ide")
-        assert ide.findtext(f"{{{NS}}}tpEmis") == "4" and ide.find(f"{{{NS}}}dhCont") is None
+        assert ide.findtext(f"{{{NS}}}tpEmis") == "2"
+        assert ide.findtext(f"{{{NS}}}dhCont") == "2026-11-26T11:00:00-03:00"
+        assert ide.findtext(f"{{{NS}}}xJust") == JUST
         sign = raiz.findtext(f".//{{{NS}}}qrCodCTe").split("&sign=")[1]
         chave_privada, _cadeia = certificado.material_para_assinatura()
-        from cryptography.hazmat.primitives import serialization
-
         privada = serialization.load_pem_private_key(chave_privada.encode("ascii"), password=None)
         privada.public_key().verify(
             base64.b64decode(sign), chave.encode("ascii"), padding.PKCS1v15(), hashes.SHA1()
         )
 
     @pytest.mark.parametrize("tp_emis", ["7", "8"])
-    def test_svc_sem_sign(self, certificado, tp_emis: str) -> None:
+    def test_svc_sem_sign_nem_dhcont(self, certificado, tp_emis: str) -> None:
         raiz = etree.fromstring(
             gerar_assinado(dados(chave=_chave(tp_emis), tipo_emissao=tp_emis), certificado)
         )
         assert raiz.findtext(f".//{{{NS}}}ide/{{{NS}}}tpEmis") == tp_emis
+        assert raiz.find(f".//{{{NS}}}ide/{{{NS}}}dhCont") is None
         assert "&sign=" not in raiz.findtext(f".//{{{NS}}}qrCodCTe")
 
-    def test_forma_nao_emitida_recusa(self, certificado) -> None:
-        with pytest.raises(ValueError, match="tpEmis '5' não é emitido"):
-            gerar_assinado(dados(chave=_chave("5"), tipo_emissao="5"), certificado)
+    @pytest.mark.parametrize(
+        ("extra", "mensagem"),
+        [
+            ({"tipo_emissao": "2"}, "587"),
+            ({"tipo_emissao": "2", "dh_cont": DH_CONT}, "587"),
+            ({"dh_cont": DH_CONT, "justificativa": JUST}, "586"),
+            ({"justificativa": JUST}, "586"),
+            (
+                {"tipo_emissao": "2", "dh_cont": DH_CONT.replace(hour=13), "justificativa": JUST},
+                "588",
+            ),
+        ],
+        ids=["sem-nada", "sem-xjust", "normal-com-dhcont", "normal-com-xjust", "dhcont-depois"],
+    )
+    def test_regras_do_dhcont_xjust(self, certificado, extra: dict, mensagem: str) -> None:
+        chave = _chave(extra.get("tipo_emissao", "1"))
+        with pytest.raises(ValueError, match=f"rejeição {mensagem}"):
+            gerar_assinado(dados(chave=chave, **extra), certificado)
+
+    def test_epec_e_fsda_nao_sao_emitidos(self, certificado) -> None:
+        for tp_emis in ("4", "5"):
+            with pytest.raises(ValueError, match=f"tpEmis '{tp_emis}' não é emitido"):
+                gerar_assinado(dados(chave=_chave(tp_emis), tipo_emissao=tp_emis), certificado)
 
     def test_chave_com_outro_tpemis_recusa(self, certificado) -> None:
-        with pytest.raises(ValueError, match="tpEmis da chave \\(4\\) diverge"):
-            gerar_assinado(dados(chave=_chave("4")), certificado)
+        with pytest.raises(ValueError, match="tpEmis da chave \\(2\\) diverge"):
+            gerar_assinado(dados(chave=_chave("2")), certificado)
 
 
 class TestValidacaoIndependente:

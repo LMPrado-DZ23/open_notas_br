@@ -111,14 +111,27 @@ class TestMontagem:
         with pytest.raises(qrcode.ErroQRCode, match="G216"):
             qrcode.montar(chave=chave_os(tp_emis=tp_emis), ambiente="2", uf="GO", sign="YWJj")
 
-    def test_epec_exige_sign(self) -> None:
-        """MOC §9.2.2 e Anexo I G215 (rejeição 853): o EPEC leva `sign` no fim da URL."""
-        chave = chave_os(tp_emis="4")
+    def test_offline_exige_sign(self) -> None:
+        """MOC §9.2.2 e NT CT-e 2026.004 §6, G215/H131 (rejeição 853): o off-line leva `sign` no fim da URL."""
+        chave = chave_os(tp_emis="2")
         with pytest.raises(qrcode.ErroQRCode, match="G215"):
             qrcode.montar(chave=chave, ambiente="2", uf="GO")
         assert qrcode.montar(chave=chave, ambiente="2", uf="GO", sign="YWJj").endswith(
             f"?chCTe={chave}&tpAmb=2&sign=YWJj"
         )
+
+    def test_sign_vai_em_base64_cru_como_no_exemplo_do_moc(self) -> None:
+        """MOC CT-e 4.00 §9.2.2 (p. 84): o exemplo da 3ª parte traz `&sign=` com `+` e `/` do Base64 sem codificar
+        ("ZZSKiypy7fkg22MUv6TUh71EI+wLYWr/fUHJy3..."); a NT 2026.004 §6 não muda a forma. O motor segue a fonte."""
+        from tests.test_contingencia_regras import MOC_CTE, _texto_pdf
+
+        assert "&sign=ZZSKiypy7fkg22MUv6TUh71EI+wLYWr/fUHJy3" in _texto_pdf(MOC_CTE)
+        texto = qrcode.montar(chave=chave_os(tp_emis="2"), ambiente="2", uf="GO", sign="a+b/c==")
+        assert texto.endswith("&sign=a+b/c==")
+
+    def test_epec_nao_e_emitido(self) -> None:
+        with pytest.raises(qrcode.ErroQRCode, match="tpEmis 4 não é emitido"):
+            qrcode.montar(chave=chave_os(tp_emis="4"), ambiente="2", uf="GO", sign="YWJj")
 
     def test_chave_invalida_recusada(self) -> None:
         with pytest.raises(qrcode.ErroQRCode, match="chave"):

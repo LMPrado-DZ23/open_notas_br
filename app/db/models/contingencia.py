@@ -8,7 +8,7 @@ Uma linha por chave (tenant + chave), para os modelos com contingência implemen
 | NF-e 55 | 6 / 7 (SVC-AN / SVC-RS) | autorização obtida na SVC; nada a transmitir depois | MOC 7.0 Anexo III §2.1.3 e §2.3.1 |
 | NF-e 55 | 4 (EPEC) | protocolo do EPEC no AN e o prazo de conciliação (168 h) | MOC 7.0 §3.3 e §3.3.8 |
 | NFC-e 65 | 9 (off-line) | prazo até o fim do 1º dia útil seguinte à emissão | MOC 7.0 Anexo IV §2 e §4 |
-| CT-e 57 | 4 (EPEC) | protocolo do EPEC na SVC (136) e o prazo de 168 h | MOC CT-e 4.00 §6.1 e §11.3.4 |
+| CT-e 57 e CT-e OS 67 | 2 (off-line) | `dhCont`/`xJust` e o prazo de 168 h (depois, autorização fora de prazo, 150) | NT CT-e 2026.004 v1.02 §6 |
 | CT-e 57 e CT-e OS 67 | 7 / 8 (SVC-RS / SVC-SP) | autorização obtida na SVC; nada a transmitir depois | MOC CT-e 4.00 §11.3.3 |
 | MDF-e 58 | 2 (off-line) | prazo de 168 h a partir da emissão | MOC MDF-e 3.00b §11.1 |
 

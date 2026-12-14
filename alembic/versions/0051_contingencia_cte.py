@@ -4,11 +4,11 @@ Revision ID: 0051
 Revises: 0044
 Create Date: 2026-12-14
 
-Amplia o `CHECK` de `documentos_contingencia.modelo` com 57 e 67 (EPEC e SVC do CT-e, SVC do CT-e OS; MOC CT-e
-4.00 §11). A lista atual é **lida do catálogo** (`pg_get_constraintdef`) e só ganha os dois modelos: se outro lote
+Amplia o `CHECK` de `documentos_contingencia.modelo` com 57 e 67 (off-line, NT CT-e 2026.004 v1.02 §6, e SVC,
+MOC CT-e 4.00 §11.3.3, do CT-e e do CT-e OS). A lista atual é **lida do catálogo** (`pg_get_constraintdef`) e só ganha os dois modelos: se outro lote
 já tiver ampliado o `CHECK`, nada do que ele pôs se perde.
 
-O downgrade **recusa** quando há linha de CT-e ou CT-e OS: apagar a linha esconderia o prazo do EPEC, e manter a
+O downgrade **recusa** quando há linha de CT-e ou CT-e OS: apagar a linha esconderia o prazo do off-line, e manter a
 linha impede recriar o `CHECK` sem os dois modelos.
 """
 

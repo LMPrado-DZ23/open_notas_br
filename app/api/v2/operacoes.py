@@ -14,9 +14,9 @@ Tudo aqui **reaproveita** o motor do v1 — nada é reescrito:
   endpoint do modelo e da UF;
 - `GET /v2/{modelo}/contingencia` expõe o que `app.nfe.contingencia` já sabe: as modalidades da fonte para o
   modelo, o autorizador de contingência da UF e se o motor transmite cada uma (emissão pelas rotas v1 e
-  regularização por `/v1/contingencia`). CT-e e CT-e OS (ONB-043: "EPEC 110113 no SVC e SVC") saem de
-  `app.contingencia.regras` — EPEC e SVC-RS/SVC-SP no 57, só SVC no 67 — mesmo sem motor v2 de emissão: a emissão
-  é pela rota v1 de cada modelo.
+  regularização por `/v1/contingencia`). CT-e e CT-e OS (ONB-043) saem de `app.contingencia.regras` — off-line
+  e SVC-RS/SVC-SP nos dois — mesmo sem motor v2 de emissão: a emissão é pela rota v1 de cada modelo. O EPEC que a
+  ONB-043 cita deixou de ser aceito pela NT CT-e 2026.004 v1.02 §6.
 """
 
 from __future__ import annotations
@@ -578,6 +578,13 @@ _TRANSPORTE: dict[ModeloV2, str] = {
     ModeloV2.CTE: "POST /v1/transportes/cte/emitir",
     ModeloV2.CTEOS: "POST /v1/transportes/cte-os/emitir",
 }
+#: Identificador estável da capacidade por `tpEmis` (o mesmo vocabulário da NF-e/NFC-e acima), nunca o nome de
+#: exibição da modalidade.
+_CAPACIDADE_TRANSPORTE = {
+    "2": "contingencia.offline",
+    "7": "contingencia.svc_rs",
+    "8": "contingencia.svc_sp",
+}
 
 
 class ModalidadeOut(BaseModel):
@@ -647,12 +654,12 @@ def _contingencia_de_transporte(modelo: ModeloV2, uf: str) -> ContingenciaOut:
         ModalidadeOut(
             tpEmis=regra.tp_emis,
             descricao=regra.nome,
-            capacidade=f"contingencia.{regra.nome.lower().replace('-', '_')}",
+            capacidade=_CAPACIDADE_TRANSPORTE[regra.tp_emis],
             transmite=True,
             no_motor=(
                 f"{rota} com tipo_emissao {regra.tp_emis}"
                 + (
-                    ": evento 110113 na SVC da UF e transmissão posterior por "
+                    ": dhCont/xJust e sign no QR Code, sem transmitir; transmissão posterior por "
                     "POST /v1/contingencia/{chave}/transmitir"
                     if regra.transmissao_posterior
                     else ": status 113 da SVC da UF e autorização na SVC"

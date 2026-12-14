@@ -101,6 +101,20 @@ TIPO_EMISSAO_MDFE_OFFLINE = "2"
 TEXTO_MDFE_CONTINGENCIA = "EMISSÃO EM CONTINGÊNCIA"
 
 
+#: Quadro do DACTE e do DACTE OS emitidos em contingência off-line (`tpEmis` 2): o `dhCont`/`xJust` do XML. Nem a
+#: NT CT-e 2026.004 v1.02 §6 nem o Anexo II do CT-e fixam expressão própria para o off-line; o quadro só imprime o
+#: que o XML traz (regra do Anexo II §2.3: "Não poderão ser impressas informações que não constem do arquivo").
+TITULO_CONTINGENCIA_CTE = "EMISSÃO EM CONTINGÊNCIA (tpEmis 2 - Contingência Offline)"
+
+
+def linhas_contingencia(dh_cont: str, justificativa: str) -> list[tuple[str, str]]:
+    """Linhas do quadro de contingência do DACTE/DACTE OS: data/hora da entrada e justificativa, do XML."""
+    return [
+        ("ENTRADA EM CONTINGÊNCIA", data_hora_completa(dh_cont)),
+        ("JUSTIFICATIVA", justificativa),
+    ]
+
+
 @dataclass(frozen=True, slots=True)
 class InfoContingencia:
     """O que a representação em contingência precisa e o XML do documento não traz.

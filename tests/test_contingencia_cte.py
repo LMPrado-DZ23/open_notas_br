@@ -1,16 +1,14 @@
 """Contingência do CT-e (57) e do CT-e OS (67) por rota HTTP + PostgreSQL + transporte falso.
 
-MOC CT-e 4.00 (`sources/oficiais/insumos-2026-12-03/cte/manuais/`), conferido trecho a trecho em
-`tests/test_contingencia_regras.py`:
+Fontes (`sources/oficiais/`), conferidas trecho a trecho em `tests/test_contingencia_regras.py`:
 
-- **EPEC** (tpEmis 4, só modelo 57; §6.1 e §11.3.4): CT-e gerado com tpEmis 4 na chave, sem `dhCont`/`xJust`
-  (Anexo I G008), QR Code com `sign` RSA-SHA1 da chave pelo certificado que assina (§9.2.2; G215); evento 110113
-  com os dados do próprio CT-e, assinado, validado no XSD do evento e enviado à **SVC da UF**; registro `136`,
-  `631` = já registrado; DACTE "emissão em contingência" com o protocolo do evento; transmissão posterior à SEFAZ
-  autorizadora com a **mesma chave** em até 168 h;
-- **SVC-RS/SVC-SP** (tpEmis 7/8, modelos 57 e 67; §11.3.3): SVC da UF (mapa oficial; G011) e em operação
-  (`113`, §4.6.5 M04) antes de gerar; autorização na própria SVC, sem transmissão posterior;
-- **N/A**: EPEC no CT-e OS (§11.3.4, "Apenas modelo 57") é recusado na borda e nas regras.
+- **off-line** (tpEmis 2, CT-e e CT-e OS; NT CT-e 2026.004 v1.02 §6): tpEmis na chave, `dhCont`/`xJust` no `ide`
+  (G008/G009, H004/H005), QR Code com `sign` RSA-SHA1 da chave pelo certificado que assina (MOC §9.2.2;
+  G215/G217, H131/H133), DACTE/DACTE OS com o quadro da contingência, transmissão posterior com a **mesma
+  chave** e o **mesmo XML**; depois de 168 h a autorização sai fora de prazo (150, G103/H077) e continua valendo;
+- **SVC-RS/SVC-SP** (tpEmis 7/8; MOC CT-e 4.00 §11.3.3): SVC da UF (mapa oficial; G011) e em operação (`113`,
+  §4.6.5 M04) antes de gerar; autorização na própria SVC, sem transmissão posterior;
+- **N/A**: EPEC (4) e FS-DA (5) deixaram de ser aceitos (NT 2026.004 §6): recusados na borda e nas regras.
 
 Nada sai da máquina: todo endereço é `.invalido` e o transporte é falso.
 """
@@ -25,9 +23,8 @@ import pytest
 from app.contingencia.cte import AUTORIZADOR_DA_SVC
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.resiliencia import registro_padrao
-from app.cte import evento as evento_cte
 from app.cte import qrcode
-from app.danfe.comum import TEXTO_EPEC_CTE
+from app.danfe.comum import TITULO_CONTINGENCIA_CTE
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.invoice import FiscalDocument
@@ -42,25 +39,25 @@ from notasbr.chave import montar_chave
 from tests import cteos_comum
 from tests.golden_pdf import colapsar, texto_normalizado
 from tests.test_contingencia_nfe import FAULT, Roteador
-from tests.test_cte_evento_rotas import schema
-from tests.test_transporte_schemas import cte, parte
+from tests.test_transporte_schemas import cte
 
 NS = "http://www.portalfiscal.inf.br/cte"
 EMISSAO = datetime.now(FUSO_BRASILIA).replace(microsecond=0) - timedelta(hours=1)
+#: Emissão off-line de mais de 168 h atrás: a autorização sai fora de prazo (150), não é recusada.
+EMISSAO_ANTIGA = EMISSAO - timedelta(hours=200)
 JUSTIFICATIVA = "Falha de comunicacao do emitente com a SEFAZ"
 URL_NORMAL = "https://cte-homologacao.go.invalido/ws/CTeRecepcaoSincV4"
+URL_OS_NORMAL = "https://cte-homologacao.go.invalido/ws/CTeRecepcaoOSV4"
 URL_SVSP = "https://homologacao.svsp.invalido/CTeWS/WS/"
 URL_SVC_RECEPCAO = URL_SVSP + "CTeRecepcaoSincV4.asmx"
 URL_SVC_OS = URL_SVSP + "CTeRecepcaoOSV4.asmx"
 URL_SVC_STATUS = URL_SVSP + "CTeStatusServicoV4.asmx"
-URL_SVC_EVENTO = URL_SVSP + "CTeRecepcaoEventoV4.asmx"
-PROTOCOLO_EPEC = "135260000000777"
 
 
-def chave(tp_emis: str, *, modelo: str = "57", numero: int = 1) -> str:
+def chave(tp_emis: str, *, modelo: str = "57", numero: int = 1, emissao: datetime = EMISSAO) -> str:
     return montar_chave(
         c_uf="52",
-        aamm=f"{EMISSAO:%y%m}",
+        aamm=f"{emissao:%y%m}",
         cnpj="11222333000181",
         modelo=modelo,
         serie="1",
@@ -70,9 +67,19 @@ def chave(tp_emis: str, *, modelo: str = "57", numero: int = 1) -> str:
     )
 
 
-CHAVE_EPEC = chave("4")
+CHAVE_OFFLINE = chave("2")
+#: O pedido de CT-e OS de `tests.cteos_comum` tem viagem marcada depois de 26/11/2026 12:00: a emissão é essa.
+EMISSAO_OS = cteos_comum.EMISSAO
+CHAVE_OFFLINE_OS = chave("2", modelo="67", emissao=EMISSAO_OS)
 CHAVE_SVC = chave("8")
 CHAVE_SVC_OS = chave("8", modelo="67")
+
+
+def contingencia(emissao: datetime = EMISSAO) -> dict:
+    return {
+        "dh_cont": (emissao - timedelta(minutes=30)).isoformat(),
+        "justificativa": JUSTIFICATIVA,
+    }
 
 
 @pytest.fixture(autouse=True)
@@ -108,9 +115,9 @@ async def endpoints(sessao_db):
     sessao_db.add_all(
         [
             _linha_ws("57", "GO", ServicoSefaz.CTE_RECEPCAO_SINC, URL_NORMAL, "SVRS"),
+            _linha_ws("67", "GO", ServicoSefaz.CTE_RECEPCAO_OS, URL_OS_NORMAL, "SVRS"),
             _linha_ws("57", "SP", ServicoSefaz.CTE_RECEPCAO_SINC, URL_SVC_RECEPCAO, "SVSP"),
             _linha_ws("57", "SP", ServicoSefaz.CTE_STATUS, URL_SVC_STATUS, "SVSP"),
-            _linha_ws("57", "SP", ServicoSefaz.CTE_RECEPCAO_EVENTO, URL_SVC_EVENTO, "SVSP"),
             _linha_ws("67", "SP", ServicoSefaz.CTE_RECEPCAO_OS, URL_SVC_OS, "SVSP"),
             _linha_ws("67", "SP", ServicoSefaz.CTE_STATUS, URL_SVC_STATUS, "SVSP"),
         ]
@@ -149,303 +156,285 @@ def ret_status(cstat: str = "113") -> bytes:
     )
 
 
-def ret_epec(cstat: str = "136", *, chave_retorno: str = CHAVE_EPEC, **extra) -> bytes:
-    return cteos_comum.ret_evento(
-        cstat,
-        tipo="110113",
-        chave=chave_retorno,
-        motivo="Evento registrado",
-        protocolo=PROTOCOLO_EPEC,
-        **extra,
-    )
-
-
-def pedido_epec(**extra) -> dict:
+def pedido_offline(**extra) -> dict:
     base = {
-        "chave": CHAVE_EPEC,
-        "tipo_emissao": "4",
-        "justificativa_epec": JUSTIFICATIVA,
+        "chave": CHAVE_OFFLINE,
+        "tipo_emissao": "2",
+        "contingencia": contingencia(),
         "data_emissao": EMISSAO.isoformat(),
     }
     return cte(**{**base, **extra})
+
+
+def pedido_offline_os(**extra) -> dict:
+    base = {
+        "chave": CHAVE_OFFLINE_OS,
+        "tipo_emissao": "2",
+        "contingencia": contingencia(EMISSAO_OS),
+    }
+    return cteos_comum.pedido(**{**base, **extra})
 
 
 async def _emitir(cliente, tenant_pronto, corpo: dict, rota: str = "/v1/transportes/cte/emitir"):
     return await cliente.post(rota, json=corpo, headers=tenant_pronto["cabecalho"])
 
 
-def _evento_enviado(roteador: Roteador) -> etree._Element:
-    (corpo,) = [corpo for url, corpo in roteador.enviados if url == URL_SVC_EVENTO]
-    return etree.fromstring(corpo).find(f".//{{{NS}}}eventoCTe")
-
-
-# ------------------------------------------------------------------------------------------------ EPEC (57)
-
-
-async def test_epec_emite_registra_na_svc_imprime_e_transmite_com_a_mesma_chave(
-    cliente, tenant_pronto, endpoints, roteador: Roteador, sessao_db
-) -> None:
-    roteador.respostas[URL_SVC_EVENTO] = ret_epec()
-    roteador.respostas[URL_NORMAL] = ret_cte(CHAVE_EPEC)
-
-    emitido = await _emitir(cliente, tenant_pronto, pedido_epec())
-
-    assert emitido.status_code == 200, emitido.text
-    corpo = emitido.json()
-    assert corpo["autorizado"] is False and corpo["cstat"] == "136"
-    assert roteador.urls() == [URL_SVC_EVENTO], "o CT-e em EPEC não é transmitido na emissão"
-    cont = corpo["contingencia"]
-    assert (cont["modelo"], cont["tp_emis"], cont["modalidade"]) == ("57", "4", "EPEC")
-    assert cont["status"] == "pendente" and cont["epec_protocolo"] == PROTOCOLO_EPEC
-    assert cont["justificativa"] == JUSTIFICATIVA and cont["dh_cont"] is None
-    assert datetime.fromisoformat(cont["prazo_transmissao"]) == EMISSAO + timedelta(hours=168)
-    assert datetime.fromisoformat(cont["epec_registrado_em"]) == datetime.fromisoformat(
-        "2026-11-27T10:00:00-03:00"
+async def _transmitir(cliente, tenant_pronto, chave_acesso: str):
+    return await cliente.post(
+        f"/v1/contingencia/{chave_acesso}/transmitir", headers=tenant_pronto["cabecalho"]
     )
 
-    documento = await sessao_db.scalar(
-        select(FiscalDocument).where(FiscalDocument.chave == CHAVE_EPEC)
+
+async def _impresso(cliente, tenant_pronto, chave_acesso: str) -> str:
+    resposta = await cliente.get(
+        f"/v1/contingencia/{chave_acesso}/representacao", headers=tenant_pronto["cabecalho"]
     )
-    assinado = documento.xml_assinado.encode()
-    raiz = etree.fromstring(assinado)
-    ide = raiz.find(f".//{{{NS}}}ide")
-    assert ide.findtext(f"{{{NS}}}tpEmis") == "4"
-    assert ide.find(f"{{{NS}}}dhCont") is None and ide.find(f"{{{NS}}}xJust") is None
+    assert resposta.status_code == 200, resposta.text
+    return colapsar(texto_normalizado(resposta.content))
+
+
+def _sign_confere(raiz: etree._Element, chave_acesso: str) -> None:
+    """O `sign` do QR Code verifica com a chave pública do certificado que assinou (RSA-SHA1 da chave)."""
     qr = raiz.findtext(f".//{{{NS}}}qrCodCTe")
-    assert qr.startswith(
-        f"{qrcode.url_consulta(uf='GO', ambiente='2')}?chCTe={CHAVE_EPEC}&tpAmb=2&sign="
-    )
     certificado = raiz.findtext(".//{http://www.w3.org/2000/09/xmldsig#}X509Certificate")
     x509.load_der_x509_certificate(base64.b64decode(certificado)).public_key().verify(
         base64.b64decode(qr.split("&sign=")[1]),
-        CHAVE_EPEC.encode("ascii"),
+        chave_acesso.encode("ascii"),
         padding.PKCS1v15(),
         hashes.SHA1(),
     )
 
-    # O evento: 110113, nSeqEvento 1, assinado, nos dois XSD e com os dados do próprio CT-e (G187 a G192).
-    evento = _evento_enviado(roteador)
-    inf = evento.find(f"{{{NS}}}infEvento")
-    assert inf.findtext(f"{{{NS}}}tpEvento") == evento_cte.TIPO_EPEC
-    assert inf.findtext(f"{{{NS}}}nSeqEvento") == "1"
-    assert inf.findtext(f"{{{NS}}}chCTe") == CHAVE_EPEC
-    assert schema(evento_cte.SCHEMA_EVENTO).validate(evento)
-    epec = inf.find(f"{{{NS}}}detEvento/{{{NS}}}evEPECCTe")
-    assert schema(evento_cte.SCHEMA_DO_DETALHE["evEPECCTe"]).validate(
-        etree.fromstring(etree.tostring(epec))
-    )
-    assert epec.findtext(f"{{{NS}}}xJust") == JUSTIFICATIVA
-    assert epec.findtext(f"{{{NS}}}vTPrest") == raiz.findtext(f".//{{{NS}}}vPrest/{{{NS}}}vTPrest")
-    assert epec.findtext(f"{{{NS}}}vICMS") == raiz.findtext(f".//{{{NS}}}ICMS00/{{{NS}}}vICMS")
-    assert epec.findtext(f"{{{NS}}}vCarga") == raiz.findtext(f".//{{{NS}}}infCarga/{{{NS}}}vCarga")
-    assert epec.findtext(f"{{{NS}}}dhEmi") == ide.findtext(f"{{{NS}}}dhEmi")
-    assert epec.findtext(f"{{{NS}}}toma4/{{{NS}}}toma") == "3"
-    assert epec.findtext(f"{{{NS}}}toma4/{{{NS}}}CNPJ") == "11222333000181"
-    assert epec.findtext(f"{{{NS}}}toma4/{{{NS}}}UF") == "GO"
-    assert epec.findtext(f"{{{NS}}}tpCTe") == "0"
 
-    # Trilha: emissão em contingência e EPEC, na mesma ordem.
+def _cte_enviado(corpo: bytes) -> bytes:
+    texto = etree.fromstring(corpo).find(".//{*}cteDadosMsg").text
+    return gzip.decompress(base64.b64decode(texto))
+
+
+# ------------------------------------------------------------------------------------- off-line (57 e 67)
+
+
+async def test_cte_offline_emite_sem_transmitir_imprime_e_transmite_com_a_mesma_chave(
+    cliente, tenant_pronto, endpoints, roteador: Roteador, sessao_db
+) -> None:
+    roteador.respostas[URL_NORMAL] = ret_cte(CHAVE_OFFLINE)
+
+    emitido = await _emitir(cliente, tenant_pronto, pedido_offline())
+
+    assert emitido.status_code == 200, emitido.text
+    corpo = emitido.json()
+    assert corpo["autorizado"] is False and roteador.enviados == [], "off-line não transmite"
+    cont = corpo["contingencia"]
+    assert (cont["modelo"], cont["tp_emis"], cont["modalidade"]) == ("57", "2", "off-line")
+    assert cont["status"] == "pendente" and cont["justificativa"] == JUSTIFICATIVA
+    assert datetime.fromisoformat(cont["dh_cont"]) == EMISSAO - timedelta(minutes=30)
+    assert datetime.fromisoformat(cont["prazo_transmissao"]) == EMISSAO + timedelta(hours=168)
+    assert (
+        "fora de prazo, cStat 150" in cont["prazo_regra"]
+        and cont["fonte"] == "NT CT-e 2026.004 v1.02 §6"
+    )
+
+    documento = await sessao_db.scalar(
+        select(FiscalDocument).where(FiscalDocument.chave == CHAVE_OFFLINE)
+    )
+    assinado = documento.xml_assinado.encode()
+    raiz = etree.fromstring(assinado)
+    ide = raiz.find(f".//{{{NS}}}ide")
+    assert ide.findtext(f"{{{NS}}}tpEmis") == "2"
+    assert ide.findtext(f"{{{NS}}}xJust") == JUSTIFICATIVA
+    assert datetime.fromisoformat(ide.findtext(f"{{{NS}}}dhCont")) == EMISSAO - timedelta(
+        minutes=30
+    )
+    qr = raiz.findtext(f".//{{{NS}}}qrCodCTe")
+    assert qr.startswith(
+        f"{qrcode.url_consulta(uf='GO', ambiente='2')}?chCTe={CHAVE_OFFLINE}&tpAmb=2&sign="
+    )
+    _sign_confere(raiz, CHAVE_OFFLINE)
     acoes = (
         await sessao_db.scalars(
-            select(AuditoriaEvento.acao).where(AuditoriaEvento.recurso_id == CHAVE_EPEC)
+            select(AuditoriaEvento.resultado).where(AuditoriaEvento.recurso_id == CHAVE_OFFLINE)
         )
     ).all()
-    assert {"cte.emissao", "contingencia.epec"} <= set(acoes)
+    assert "contingencia" in acoes
 
-    # DACTE em contingência: a expressão e o protocolo do EPEC no lugar do de autorização.
-    dacte = await cliente.get(
-        f"/v1/contingencia/{CHAVE_EPEC}/representacao", headers=tenant_pronto["cabecalho"]
-    )
-    assert dacte.status_code == 200, dacte.text
-    texto = colapsar(texto_normalizado(dacte.content))
-    assert TEXTO_EPEC_CTE in texto and "PROTOCOLO EPEC" in texto and PROTOCOLO_EPEC in texto
+    texto = await _impresso(cliente, tenant_pronto, CHAVE_OFFLINE)
+    assert TITULO_CONTINGENCIA_CTE in texto and JUSTIFICATIVA in texto
 
-    # Repetir a emissão não duplica nem reenvia.
-    repetido = await _emitir(cliente, tenant_pronto, pedido_epec())
-    assert repetido.json()["contingencia"]["status"] == "pendente"
-    assert roteador.urls() == [URL_SVC_EVENTO]
+    repetido = await _emitir(cliente, tenant_pronto, pedido_offline())
+    assert repetido.json()["contingencia"]["status"] == "pendente" and roteador.enviados == []
 
-    # Transmissão posterior: o mesmo XML assinado, à SEFAZ autorizadora normal.
-    transmitido = await cliente.post(
-        f"/v1/contingencia/{CHAVE_EPEC}/transmitir", headers=tenant_pronto["cabecalho"]
-    )
+    transmitido = await _transmitir(cliente, tenant_pronto, CHAVE_OFFLINE)
     assert transmitido.status_code == 200, transmitido.text
     assert transmitido.json()["autorizado"] is True
-    assert transmitido.json()["contingencia"]["status"] == "autorizada"
-    (_url, enviado) = roteador.enviados[-1]
-    assert _url == URL_NORMAL
-    texto_msg = etree.fromstring(enviado).find(".//{*}cteDadosMsg").text
-    assert gzip.decompress(base64.b64decode(texto_msg)) == assinado
+    (url, enviado) = roteador.enviados[0]
+    assert url == URL_NORMAL and _cte_enviado(enviado) == assinado, "mesma chave, mesmo XML"
     await sessao_db.refresh(documento)
     assert documento.protocolo == "152260000000321" and "<cteProc" in documento.xml_autorizado
+    texto = await _impresso(cliente, tenant_pronto, CHAVE_OFFLINE)
+    assert "152260000000321" in texto
 
-    autorizado = await cliente.get(
-        f"/v1/contingencia/{CHAVE_EPEC}/representacao", headers=tenant_pronto["cabecalho"]
-    )
-    texto = colapsar(texto_normalizado(autorizado.content))
-    assert TEXTO_EPEC_CTE not in texto and "152260000000321" in texto
-
-    # Autorizada não regride e não retransmite.
-    de_novo = await cliente.post(
-        f"/v1/contingencia/{CHAVE_EPEC}/transmitir", headers=tenant_pronto["cabecalho"]
-    )
-    assert de_novo.json()["ja_autorizado"] is True and roteador.enviados[-1][0] == URL_NORMAL
-    assert len(roteador.enviados) == 2
-    reenvio = await cliente.post(
-        f"/v1/contingencia/{CHAVE_EPEC}/epec", headers=tenant_pronto["cabecalho"]
-    )
-    assert reenvio.status_code == 409 and "O06" in reenvio.json()["detail"]
+    de_novo = await _transmitir(cliente, tenant_pronto, CHAVE_OFFLINE)
+    assert de_novo.json()["ja_autorizado"] is True and len(roteador.enviados) == 1
 
 
-@pytest.mark.parametrize(
-    ("resposta", "aceito"),
-    [
-        (ret_epec("631"), True),  # duplicidade (§5 N16): o EPEC já estava registrado
-        (ret_epec("639"), False),  # EPEC há mais de 168 h sem o CT-e (§6.1.1 O07)
-        (ret_epec("135"), False),  # o EPEC é 136 ("não vinculado"), não 135
-        (ret_epec(chave_retorno=chave("4", numero=9)), False),  # outra chave
-        (ret_epec(tp_amb="1"), False),  # outro ambiente
-    ],
-    ids=["631", "639", "135", "outra-chave", "outro-tpamb"],
-)
-async def test_epec_so_conta_registrado_com_136_ou_631_desta_chave_e_ambiente(
-    cliente, tenant_pronto, endpoints, roteador: Roteador, resposta: bytes, aceito: bool
+async def test_cteos_offline_emite_imprime_e_transmite_ao_recepcao_os(
+    cliente, tenant_pronto, endpoints, roteador: Roteador, sessao_db
 ) -> None:
-    roteador.respostas[URL_SVC_EVENTO] = resposta
-    corpo = (await _emitir(cliente, tenant_pronto, pedido_epec())).json()
-    assert corpo["contingencia"]["status"] == ("pendente" if aceito else "epec_recusado")
-    dacte = await cliente.get(
-        f"/v1/contingencia/{CHAVE_EPEC}/representacao", headers=tenant_pronto["cabecalho"]
+    roteador.respostas[URL_OS_NORMAL] = cteos_comum.ret_cteos(chave=CHAVE_OFFLINE_OS)
+
+    emitido = await _emitir(
+        cliente, tenant_pronto, pedido_offline_os(), "/v1/transportes/cte-os/emitir"
     )
-    if aceito:
-        assert dacte.status_code == 200
-    else:
-        assert dacte.status_code == 409 and dacte.json()["codigo"] == "REPRESENTACAO_BLOQUEADA"
+
+    assert emitido.status_code == 200, emitido.text
+    assert emitido.json()["contingencia"]["modelo"] == "67" and roteador.enviados == []
+    documento = await sessao_db.scalar(
+        select(FiscalDocument).where(FiscalDocument.chave == CHAVE_OFFLINE_OS)
+    )
+    assinado = documento.xml_assinado.encode()
+    raiz = etree.fromstring(assinado)
+    assert raiz.findtext(f".//{{{NS}}}ide/{{{NS}}}xJust") == JUSTIFICATIVA
+    _sign_confere(raiz, CHAVE_OFFLINE_OS)
+    texto = await _impresso(cliente, tenant_pronto, CHAVE_OFFLINE_OS)
+    assert TITULO_CONTINGENCIA_CTE in texto and JUSTIFICATIVA in texto
+
+    transmitido = await _transmitir(cliente, tenant_pronto, CHAVE_OFFLINE_OS)
+    assert transmitido.status_code == 200, transmitido.text
+    assert transmitido.json()["autorizado"] is True
+    (url, enviado) = roteador.enviados[0]
+    assert url == URL_OS_NORMAL and _cte_enviado(enviado) == assinado
+    await sessao_db.refresh(documento)
+    assert "<cteOSProc" in documento.xml_autorizado
+
+
+async def test_offline_depois_de_168h_autoriza_fora_de_prazo(
+    cliente, tenant_pronto, endpoints, roteador: Roteador
+) -> None:
+    """G103/H077: o off-line atrasado não é recusado; a autorização vem com cStat 150 e vale."""
+    antiga = chave("2", emissao=EMISSAO_ANTIGA)
+    roteador.respostas[URL_NORMAL] = ret_cte(antiga, "150")
+    corpo = pedido_offline(
+        chave=antiga,
+        data_emissao=EMISSAO_ANTIGA.isoformat(),
+        contingencia=contingencia(EMISSAO_ANTIGA),
+    )
+    emitido = (await _emitir(cliente, tenant_pronto, corpo)).json()
+    assert emitido["contingencia"]["fora_do_prazo"] is True
+    transmitido = (await _transmitir(cliente, tenant_pronto, antiga)).json()
+    assert transmitido["autorizado"] is True and transmitido["cstat"] == "150"
+    assert transmitido["contingencia"]["status"] == "autorizada"
 
 
 @pytest.mark.parametrize(
-    ("falha", "status", "codigo"),
+    ("modelo", "resposta", "status", "proxima"),
     [
-        (TimeoutError("svc fora"), 504, "AUTORIZADOR_INACESSIVEL"),
-        (FAULT, 502, "AUTORIZADOR_RECUSOU"),
+        ("57", ret_cte(CHAVE_OFFLINE, "204"), "sem_confirmacao", "documento=cte"),
+        (
+            "67",
+            cteos_comum.ret_cteos("204", chave=CHAVE_OFFLINE_OS, com_protocolo=False),
+            "sem_confirmacao",
+            "documento=cteos",
+        ),
+        ("57", ret_cte(CHAVE_OFFLINE, "588"), "rejeitada", None),
+        ("57", ret_cte(chave("2", numero=9)), "rejeitada", None),  # protocolo de outra chave
+        (
+            "57",
+            ret_cte(CHAVE_OFFLINE, tp_amb="1"),
+            "rejeitada",
+            None,
+        ),  # protocolo de outro ambiente
+        (
+            "67",
+            cteos_comum.ret_cteos(chave=chave("2", modelo="67", numero=9, emissao=EMISSAO_OS)),
+            "rejeitada",
+            None,
+        ),
     ],
-    ids=["queda", "soap-fault"],
+    ids=["204-cte", "204-cteos", "588", "outra-chave", "outro-tpamb", "cteos-outra-chave"],
 )
-async def test_falha_no_epec_grava_o_cte_e_o_reenvio_registra(
+async def test_transmissao_posterior_so_autoriza_com_o_protocolo_desta_chave(
     cliente,
     tenant_pronto,
     endpoints,
     roteador: Roteador,
     sessao_db,
-    falha,
-    status: int,
-    codigo: str,
+    modelo,
+    resposta,
+    status,
+    proxima,
 ) -> None:
-    roteador.respostas[URL_SVC_EVENTO] = falha
-    resposta = await _emitir(cliente, tenant_pronto, pedido_epec())
-    assert resposta.status_code == status, resposta.text
-    assert resposta.json()["codigo"] == codigo
-    assert "/epec" in resposta.json()["proxima_acao"]
-    linha = await sessao_db.scalar(
-        select(DocumentoContingencia).where(DocumentoContingencia.chave == CHAVE_EPEC)
-    )
-    assert linha is not None and linha.epec_protocolo is None and linha.status == "pendente"
-
-    roteador.respostas[URL_SVC_EVENTO] = ret_epec("631")
-    reenvio = await cliente.post(
-        f"/v1/contingencia/{CHAVE_EPEC}/epec", headers=tenant_pronto["cabecalho"]
-    )
-    assert reenvio.status_code == 200, reenvio.text
-    assert reenvio.json()["epec_protocolo"] == PROTOCOLO_EPEC
-    assert reenvio.json()["justificativa"] == JUSTIFICATIVA
-
-
-@pytest.mark.parametrize(
-    "corpo",
-    [
-        cte(chave=CHAVE_EPEC, tipo_emissao="4", data_emissao=EMISSAO.isoformat()),
-        cte(chave=chave("1"), justificativa_epec=JUSTIFICATIVA),
-        cte(chave=chave("8"), tipo_emissao="8", justificativa_epec=JUSTIFICATIVA),
-    ],
-    ids=["epec-sem-justificativa", "normal-com-justificativa", "svc-com-justificativa"],
-)
-async def test_justificativa_do_epec_so_no_epec(cliente, tenant_pronto, roteador, corpo) -> None:
-    resposta = await _emitir(cliente, tenant_pronto, corpo)
-    assert resposta.status_code == 422 and roteador.enviados == []
-
-
-async def test_chave_com_outro_tpemis_e_recusada_sem_gravar(
-    cliente, tenant_pronto, endpoints, roteador: Roteador, sessao_db
-) -> None:
-    resposta = await _emitir(cliente, tenant_pronto, pedido_epec(chave=chave("1")))
-    assert resposta.status_code == 422, resposta.text
-    assert "tpEmis da chave" in resposta.text and roteador.enviados == []
-    assert await sessao_db.scalar(select(DocumentoContingencia)) is None
-
-
-async def test_epec_sem_dados_do_tomador_nao_emite(
-    cliente, tenant_pronto, endpoints, roteador: Roteador, sessao_db
-) -> None:
-    """Tomador remetente (`toma3/toma` 0) sem o grupo `rem` no CT-e: o EPEC não tem UF nem documento dele."""
-    resposta = await _emitir(cliente, tenant_pronto, pedido_epec(papel_tomador="0"))
-    assert resposta.status_code == 422, resposta.text
-    assert resposta.json()["codigo"] == "PEDIDO_INVALIDO" and "toma 0" in resposta.json()["detail"]
-    assert roteador.enviados == []
-    assert await sessao_db.scalar(select(FiscalDocument)) is None
-
-
-async def test_epec_com_tomador_outros_leva_o_toma4(
-    cliente, tenant_pronto, endpoints, roteador: Roteador
-) -> None:
-    roteador.respostas[URL_SVC_EVENTO] = ret_epec()
-    tomador = parte(nome="TOMADOR SP", cnpj="11444777000161", uf="SP", municipio_ibge="3550308")
-    resposta = await _emitir(
-        cliente, tenant_pronto, pedido_epec(papel_tomador="4", destinatario=tomador)
-    )
-    assert resposta.status_code == 200, resposta.text
-    epec = _evento_enviado(roteador).find(f".//{{{NS}}}evEPECCTe")
-    assert epec.findtext(f"{{{NS}}}toma4/{{{NS}}}toma") == "4"
-    assert epec.findtext(f"{{{NS}}}toma4/{{{NS}}}CNPJ") == "11444777000161"
-    assert epec.findtext(f"{{{NS}}}toma4/{{{NS}}}UF") == "SP"
-
-
-# ----------------------------------------------------------------- transmissão posterior do EPEC (A-c1)
-
-
-async def _epec_registrado(cliente, tenant_pronto, roteador: Roteador) -> None:
-    roteador.respostas[URL_SVC_EVENTO] = ret_epec()
-    assert (await _emitir(cliente, tenant_pronto, pedido_epec())).status_code == 200
-
-
-@pytest.mark.parametrize(
-    ("resposta", "status", "proxima"),
-    [
-        (ret_cte(CHAVE_EPEC, "204"), "sem_confirmacao", "documento=cte"),
-        (ret_cte(CHAVE_EPEC, "641"), "rejeitada", None),
-        (ret_cte(chave("4", numero=9)), "rejeitada", None),  # protocolo de outra chave
-        (ret_cte(CHAVE_EPEC, tp_amb="1"), "rejeitada", None),  # protocolo de outro ambiente
-    ],
-    ids=["204-duplicidade", "641-rejeicao", "outra-chave", "outro-tpamb"],
-)
-async def test_transmissao_posterior_do_epec_so_autoriza_com_o_protocolo_desta_chave(
-    cliente, tenant_pronto, endpoints, roteador: Roteador, sessao_db, resposta, status, proxima
-) -> None:
-    await _epec_registrado(cliente, tenant_pronto, roteador)
-    roteador.respostas[URL_NORMAL] = resposta
-    transmitido = await cliente.post(
-        f"/v1/contingencia/{CHAVE_EPEC}/transmitir", headers=tenant_pronto["cabecalho"]
-    )
-    assert transmitido.status_code == 200, transmitido.text
-    corpo = transmitido.json()
+    if modelo == "57":
+        chave_acesso, url = CHAVE_OFFLINE, URL_NORMAL
+        assert (await _emitir(cliente, tenant_pronto, pedido_offline())).status_code == 200
+    else:
+        chave_acesso, url = CHAVE_OFFLINE_OS, URL_OS_NORMAL
+        rota = "/v1/transportes/cte-os/emitir"
+        assert (await _emitir(cliente, tenant_pronto, pedido_offline_os(), rota)).status_code == 200
+    roteador.respostas[url] = resposta
+    corpo = (await _transmitir(cliente, tenant_pronto, chave_acesso)).json()
     assert corpo["autorizado"] is False and corpo["contingencia"]["status"] == status
     if proxima is None:
         assert corpo["proxima_acao"] is None
     else:
-        assert f"GET /v1/transportes/consulta?{proxima}&chave={CHAVE_EPEC}" in corpo["proxima_acao"]
+        assert (
+            f"GET /v1/transportes/consulta?{proxima}&chave={chave_acesso}" in corpo["proxima_acao"]
+        )
     documento = await sessao_db.scalar(
-        select(FiscalDocument).where(FiscalDocument.chave == CHAVE_EPEC)
+        select(FiscalDocument).where(FiscalDocument.chave == chave_acesso)
     )
     assert documento.protocolo is None and documento.xml_autorizado is None
+
+
+@pytest.mark.parametrize(
+    ("corpo", "trecho"),
+    [
+        (pedido_offline(contingencia=None), "obrigatória com tipo_emissao 2"),
+        (cte(chave=chave("1"), contingencia=contingencia()), "só com ele"),
+        (cte(chave=CHAVE_SVC, tipo_emissao="8", contingencia=contingencia()), "só com ele"),
+        (
+            pedido_offline(
+                contingencia={
+                    "dh_cont": (EMISSAO + timedelta(hours=1)).isoformat(),
+                    "justificativa": JUSTIFICATIVA,
+                }
+            ),
+            "588",
+        ),
+        (pedido_offline(chave=chave("1")), "tpEmis da chave"),
+    ],
+    ids=[
+        "offline-sem-dhcont",
+        "normal-com-dhcont",
+        "svc-com-dhcont",
+        "dhcont-depois-da-emissao",
+        "chave-tpemis-1",
+    ],
+)
+async def test_offline_recusa_dhcont_xjust_fora_da_regra_sem_gravar(
+    cliente, tenant_pronto, endpoints, roteador: Roteador, sessao_db, corpo, trecho
+) -> None:
+    resposta = await _emitir(cliente, tenant_pronto, corpo)
+    assert resposta.status_code == 422 and trecho in resposta.text, resposta.text
+    assert roteador.enviados == [] and await sessao_db.scalar(select(FiscalDocument)) is None
+
+
+@pytest.mark.parametrize(
+    ("rota", "corpo"),
+    [
+        ("/v1/transportes/cte/emitir", cte(chave=chave("4"), tipo_emissao="4")),
+        ("/v1/transportes/cte/emitir", cte(chave=chave("5"), tipo_emissao="5")),
+        (
+            "/v1/transportes/cte-os/emitir",
+            cteos_comum.pedido(chave=chave("4", modelo="67"), tipo_emissao="4"),
+        ),
+    ],
+    ids=["cte-epec", "cte-fsda", "cteos-epec"],
+)
+async def test_epec_e_fsda_nao_sao_mais_aceitos(
+    cliente, tenant_pronto, roteador: Roteador, rota: str, corpo: dict
+) -> None:
+    """N/A com fonte (NT CT-e 2026.004 v1.02 §6): recusado na borda, sem tocar a rede."""
+    resposta = await _emitir(cliente, tenant_pronto, corpo, rota)
+    assert resposta.status_code == 422 and roteador.enviados == []
 
 
 # ------------------------------------------------------------------------------------------- SVC (57 e 67)
@@ -520,17 +509,13 @@ async def test_cteos_na_svc_autoriza_e_imprime_o_dacte_os(
         corpo["contingencia"]["modelo"] == "67" and corpo["contingencia"]["status"] == "autorizada"
     )
     assert roteador.urls() == [URL_SVC_STATUS, URL_SVC_OS]
+    # O tpEmis do XML que foi à SVC é o do pedido e o da chave (posição 35 da chave de acesso).
+    enviado = etree.fromstring(_cte_enviado(roteador.enviados[1][1]))
+    assert enviado.findtext(f".//{{{NS}}}ide/{{{NS}}}tpEmis") == "8" == CHAVE_SVC_OS[34]
     dacte = await cliente.get(
         f"/v1/contingencia/{CHAVE_SVC_OS}/representacao", headers=tenant_pronto["cabecalho"]
     )
     assert dacte.status_code == 200 and dacte.content.startswith(b"%PDF")
-
-
-async def test_cteos_nao_tem_epec(cliente, tenant_pronto, roteador: Roteador) -> None:
-    """N/A com fonte (MOC CT-e 4.00 §11.3.4, "Apenas modelo 57"): recusado na borda, sem tocar a rede."""
-    pedido = cteos_comum.pedido(chave=chave("4", modelo="67"), tipo_emissao="4")
-    resposta = await _emitir(cliente, tenant_pronto, pedido, "/v1/transportes/cte-os/emitir")
-    assert resposta.status_code == 422 and roteador.enviados == []
 
 
 async def test_svc_de_outra_uf_e_recusada_antes_da_rede(
@@ -642,34 +627,26 @@ async def test_autorizacao_com_protocolo_de_outra_chave_nao_vale(
 
 
 @pytest.mark.parametrize(
-    ("modelo", "uf", "autorizador", "esperado"),
-    [
-        (
-            "cte",
-            "GO",
-            "SVC-SP",
-            {"4": "contingencia.epec", "7": "contingencia.svc_rs", "8": "contingencia.svc_sp"},
-        ),
-        ("cteos", "SP", "SVC-RS", {"7": "contingencia.svc_rs", "8": "contingencia.svc_sp"}),
-        (
-            "cte",
-            "ZZ",
-            None,
-            {"4": "contingencia.epec", "7": "contingencia.svc_rs", "8": "contingencia.svc_sp"},
-        ),
-    ],
+    ("modelo", "uf", "autorizador"),
+    [("cte", "GO", "SVC-SP"), ("cteos", "sp", "SVC-RS"), ("cte", "ZZ", None)],
 )
 async def test_onb_043_contingencia_do_cte_pelo_v2(
-    cliente, tenant_pronto, modelo: str, uf: str, autorizador: str | None, esperado: dict
+    cliente, tenant_pronto, modelo: str, uf: str, autorizador: str | None
 ) -> None:
-    """ONB-043: "CT-e — EPEC 110113 no SVC e SVC"; o CT-e OS só tem SVC."""
+    """ONB-043: contingência do CT-e e do CT-e OS — off-line e SVC (o EPEC citado saiu com a NT 2026.004)."""
     dados = (
         await cliente.get(
             f"/v2/{modelo}/contingencia", params={"uf": uf}, headers=tenant_pronto["cabecalho"]
         )
     ).json()
-    assert dados["autorizador_contingencia"] == autorizador
-    assert {m["tpEmis"]: m["capacidade"] for m in dados["modalidades"]} == esperado
-    assert all(m["transmite"] and "MOC CT-e 4.00" in m["motivo"] for m in dados["modalidades"])
+    assert dados["autorizador_contingencia"] == autorizador and dados["uf"] == uf.upper()
+    assert {m["tpEmis"]: m["capacidade"] for m in dados["modalidades"]} == {
+        "2": "contingencia.offline",
+        "7": "contingencia.svc_rs",
+        "8": "contingencia.svc_sp",
+    }
+    assert all(m["transmite"] for m in dados["modalidades"])
     rota = "cte-os" if modelo == "cteos" else "cte"
     assert all(f"POST /v1/transportes/{rota}/emitir" in m["no_motor"] for m in dados["modalidades"])
+    offline = next(m for m in dados["modalidades"] if m["tpEmis"] == "2")
+    assert offline["motivo"] == "NT CT-e 2026.004 v1.02 §6" and "sign" in offline["no_motor"]

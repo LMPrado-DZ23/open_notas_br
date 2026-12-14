@@ -5,8 +5,9 @@
 - `POST /v1/transportes/cte-os/emitir` passa pelo fluxo comum de transmissão de transporte
   (`transportes_transmissao._fluxo`): escopo, trava por chave (idempotência), certificado do emitente,
   geração validada no XSD, endpoint da tabela oficial, circuito por UF, protocolo e `cteOSProc` validado.
-  Contingência: só SVC (`tipo_emissao` 7 SVC-RS e 8 SVC-SP, MOC CT-e 4.00 §11.2 c) e §11.3.3), com a linha em
-  `/v1/contingencia`. EPEC não existe para o modelo 67 (§11.2 d) e §11.3.4: "Apenas modelo 57").
+  Contingência: off-line (`tipo_emissao` 2 com `contingencia`, NT CT-e 2026.004 v1.02 §6) e SVC (7 SVC-RS e 8
+  SVC-SP, MOC CT-e 4.00 §11.2 c) e §11.3.3), com a linha em `/v1/contingencia`. EPEC nunca existiu no modelo 67
+  (§11.2 d) e §11.3.4: "Apenas modelo 57").
 
 **Endpoint.** A URL do `CTeRecepcaoOSV4` vem da tabela `webservices_sefaz` com `modelo='67'` (CHECK ampliado
 na migration 0035), importada por `app.catalogo` do catálogo versionado: `data/endpoints_cte_oficial.json` para
@@ -31,12 +32,12 @@ O tenant vem da API key. Não há `tenant_id` no corpo.
 from __future__ import annotations
 
 import logging
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -50,7 +51,14 @@ from app.api.v1.transportes import (
     recusa_de_leiaute,
 )
 from app.api.v1.transportes_eventos import CancelamentoIn, CartaCorrecaoIn
-from app.api.v1.transportes_transmissao import DocumentoEmitidoOut, _ambiente, _fluxo, _Perfil
+from app.api.v1.transportes_transmissao import (
+    DocumentoEmitidoOut,
+    _ambiente,
+    _fluxo,
+    _Perfil,
+    com_contingencia,
+    exigir_contingencia_so_no_offline,
+)
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
@@ -64,6 +72,7 @@ from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
+from app.nfe.pedido import ContingenciaIn
 from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
 
 logger = logging.getLogger(__name__)
@@ -91,13 +100,24 @@ class CTeOSTransmissaoIn(CTeOSIn):
         pattern="^(homologacao|producao)$",
         description="produção exige autorização escrita do dono (A6)",
     )
-    tipo_emissao: Literal["1", "7", "8"] = Field(
+    tipo_emissao: Literal["1", "2", "7", "8"] = Field(
         default="1",
         description=(
-            "tpEmis: 1 normal; 7 SVC-RS e 8 SVC-SP (MOC CT-e 4.00 §11.3.3): a SVC da UF, em operação (113), "
-            "autoriza. Sem EPEC no CT-e OS (§11.3.4, 'Apenas modelo 57'). A chave tem de trazer o mesmo tpEmis"
+            "tpEmis: 1 normal; 2 contingência off-line (NT CT-e 2026.004 v1.02 §6): emite sem transmitir, com "
+            "contingencia (dhCont/xJust) e sign no QR Code, e transmite por POST /v1/contingencia/{chave}/transmitir; "
+            "7 SVC-RS e 8 SVC-SP (MOC CT-e 4.00 §11.3.3): a SVC da UF, em operação (113), autoriza. Sem EPEC no "
+            "CT-e OS (§11.3.4, 'Apenas modelo 57'). A chave tem de trazer o mesmo tpEmis"
         ),
     )
+    contingencia: ContingenciaIn | None = Field(
+        default=None,
+        description="dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (NT CT-e 2026.004 §6, H004/H005)",
+    )
+
+    @model_validator(mode="after")
+    def _contingencia_so_no_offline(self) -> CTeOSTransmissaoIn:
+        exigir_contingencia_so_no_offline(self.tipo_emissao, self.contingencia)
+        return self
 
 
 @router.post(
@@ -180,8 +200,8 @@ async def emitir_cteos(
         uf=pedido.emitente.endereco.uf,
         ambiente=ambiente,
         assinar=gerar_assinado,
-        para_dominio=replace(
-            pedido.para_dominio(ambiente=tp_amb(ambiente)), tipo_emissao=pedido.tipo_emissao
+        para_dominio=com_contingencia(
+            pedido.para_dominio(ambiente=tp_amb(ambiente)), pedido.tipo_emissao, pedido.contingencia
         ),
         tp_emis=pedido.tipo_emissao,
         transmitir=lambda assinado, url: enviar(transporte, url=url, cteos_assinado=assinado),

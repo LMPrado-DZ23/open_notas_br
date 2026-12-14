@@ -15,11 +15,12 @@ Fontes:
   `data/cte_servicos_svrs.json`). A UF -> autorizador é da página onde ela afirma e do catálogo de terceiro nas
   demais UFs; a procedência fica no arquivo, por UF.
 
-Contingência (§9.2.2): o EPEC (tpEmis 4, só no modelo 57) leva o parâmetro `sign` — "assinatura digital no padrão
-RSA SHA-1 (Base64) do valor do parâmetro chCTe ... a partir do certificado digital que assina o CTe" (Anexo I,
-G215/G217, rejeições 853 e 855). Normal e SVC (tpEmis 1, 7 e 8) **não** levam `sign` (G216/H132, rejeição 854).
-O `sign` vem de `app.contingencia.assinatura`, com o certificado que assina o documento. Outro `tpEmis` (FS-DA 5,
-off-line 2, NFF 3) não é emitido: o QR Code é recusado aqui, antes de assinar.
+Contingência (§9.2.2): o off-line (tpEmis 2, CT-e e CT-e OS) leva o parâmetro `sign` — "assinatura digital no
+padrão RSA SHA-1 (Base64) do valor do parâmetro chCTe ... a partir do certificado digital que assina o CTe" — e o
+autorizador o exige e confere (NT CT-e 2026.004 v1.02 §6, regras G215/G217 e H131/H133, rejeições 853 e 855).
+Normal e SVC (tpEmis 1, 7 e 8) **não** levam `sign` (Anexo I G216/H132, rejeição 854). O `sign` vem de
+`app.contingencia.assinatura`, com o certificado que assina o documento. Outro `tpEmis` (EPEC 4 e FS-DA 5, que a NT
+2026.004 tirou; NFF 3) não é emitido: o QR Code é recusado aqui, antes de assinar.
 """
 
 from __future__ import annotations
@@ -35,8 +36,8 @@ from notasbr.erros import ChaveInvalida
 RAIZ = Path(__file__).resolve().parent.parent.parent
 ARQUIVO = RAIZ / "data" / "cte_qrcode_uf.json"
 EMISSAO_NORMAL = "1"
-#: EPEC: o único `tpEmis` emitido aqui que leva `sign` (Anexo I, G215).
-EMISSAO_EPEC = "4"
+#: Off-line: o único `tpEmis` emitido aqui que leva `sign` (NT CT-e 2026.004 v1.02 §6, G215/H131).
+EMISSAO_OFFLINE = "2"
 #: `tpEmis` emitidos sem `sign`: normal e SVC-RS/SVC-SP (Anexo I, G216).
 SEM_SIGN = frozenset({EMISSAO_NORMAL, "7", "8"})
 
@@ -65,7 +66,7 @@ def url_consulta(*, uf: str, ambiente: str) -> str:
 
 
 def montar(*, chave: str, ambiente: str, uf: str, sign: str | None = None) -> str:
-    """Texto de `qrCodCTe`: `<url>?chCTe=<chave>&tpAmb=<ambiente>` (§9.2.1), com `&sign=` no EPEC (§9.2.2)."""
+    """Texto de `qrCodCTe`: `<url>?chCTe=<chave>&tpAmb=<ambiente>` (§9.2.1), com `&sign=` no off-line (§9.2.2)."""
     try:
         interpretada = ChaveAcesso.parse(chave)
     except ChaveInvalida as exc:
@@ -75,15 +76,15 @@ def montar(*, chave: str, ambiente: str, uf: str, sign: str | None = None) -> st
         if sign is not None:
             raise ErroQRCode("emissão normal ou SVC não leva sign no QR Code (Anexo I, regra G216)")
         return base
-    if interpretada.tp_emis != EMISSAO_EPEC:
+    if interpretada.tp_emis != EMISSAO_OFFLINE:
         raise ErroQRCode(
-            f"tpEmis {interpretada.tp_emis} não é emitido: só 1 (normal), 4 (EPEC), 7 (SVC-RS) e 8 (SVC-SP)"
+            f"tpEmis {interpretada.tp_emis} não é emitido: só 1 (normal), 2 (off-line), 7 (SVC-RS) e 8 (SVC-SP)"
         )
     if not sign:
         raise ErroQRCode(
-            "QR Code do EPEC (tpEmis 4) exige o parâmetro sign (MOC §9.2.2; Anexo I, G215)"
+            "QR Code do off-line (tpEmis 2) exige o parâmetro sign (MOC §9.2.2; NT CT-e 2026.004 §6, G215/H131)"
         )
     return f"{base}&sign={sign}"
 
 
-__all__ = ["ARQUIVO", "EMISSAO_EPEC", "SEM_SIGN", "ErroQRCode", "montar", "url_consulta"]
+__all__ = ["ARQUIVO", "EMISSAO_OFFLINE", "SEM_SIGN", "ErroQRCode", "montar", "url_consulta"]

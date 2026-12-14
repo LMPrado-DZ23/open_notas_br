@@ -26,8 +26,8 @@ Sem retentativa automática: reenviar às cegas pode duplicar documento fiscal. 
 - **SVC** (CT-e e CT-e OS, tpEmis 7/8): a SVC tem de ser a da UF (mapa oficial; Anexo I G011) e estar em operação
   (`113`, MOC CT-e 4.00 §11.3.3), e o documento vai a ela — o fluxo de cima, com o endereço da SVC e circuito
   próprio. Não há transmissão posterior;
-- **sem transmissão agora** (MDF-e off-line, tpEmis 2; CT-e em EPEC, tpEmis 4): grava o assinado e o prazo. No
-  EPEC o evento 110113 vai em seguida à SVC da UF (`app.contingencia.cte`).
+- **off-line** (tpEmis 2 no MDF-e, no CT-e e no CT-e OS): grava o assinado e o prazo, sem transmitir. No CT-e e no
+  CT-e OS o `dhCont`/`xJust` do pedido vai no XML e na linha (NT CT-e 2026.004 v1.02 §6).
 
 SOAP Fault (`ErroSefazDefinitivo`) é outra coisa: o autorizador respondeu e recusou o pedido no envelope, sem
 receber o documento. Para CT-e (57), CT-e OS (67) e MDF-e (58) sai 502 `AUTORIZADOR_RECUSOU`, não retentável e
@@ -63,10 +63,9 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.cte import EMISSAO_OFFLINE, ErroCTe
 from app.cte import REGRA_XSD as REGRA_XSD_CTE
-from app.cte import ErroCTe
 from app.cte import autorizacao as cte_autorizacao
-from app.cte.evento import ErroEventoCTe
 from app.cte.gerador import gerar_assinado as gerar_cte
 from app.cte.schemas import CTeIn
 from app.cte.transmissao import enviar as enviar_cte
@@ -82,6 +81,7 @@ from app.mdfe import autorizacao as mdfe_autorizacao
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
 from app.mdfe.transmissao import enviar as enviar_mdfe
+from app.nfe.pedido import ContingenciaIn
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz, TransporteSOAP
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
@@ -98,27 +98,45 @@ class CTeTransmissaoIn(CTeIn):
         pattern="^(homologacao|producao)$",
         description="produção exige autorização escrita do dono (A6)",
     )
-    tipo_emissao: Literal["1", "4", "7", "8"] = Field(
+    tipo_emissao: Literal["1", "2", "7", "8"] = Field(
         default="1",
         description=(
-            "tpEmis: 1 normal; 4 EPEC (MOC CT-e 4.00 §11.3.4): emite sem transmitir, registra o evento 110113 na "
-            "SVC da UF e transmite em até 168 h por POST /v1/contingencia/{chave}/transmitir; 7 SVC-RS e 8 SVC-SP "
-            "(§11.3.3): a SVC da UF, em operação (113), autoriza. A chave tem de trazer o mesmo tpEmis"
+            "tpEmis: 1 normal; 2 contingência off-line (NT CT-e 2026.004 v1.02 §6): emite e assina sem transmitir, "
+            "com contingencia (dhCont/xJust) e sign no QR Code; transmita por POST /v1/contingencia/{chave}/"
+            "transmitir (depois de 168 h a autorização sai fora de prazo, 150); 7 SVC-RS e 8 SVC-SP (MOC CT-e 4.00 "
+            "§11.3.3): a SVC da UF, em operação (113), autoriza. A chave tem de trazer o mesmo tpEmis. EPEC (4) e "
+            "FS-DA (5) deixaram de ser aceitos (NT 2026.004 §6)"
         ),
     )
-    justificativa_epec: str | None = Field(
+    contingencia: ContingenciaIn | None = Field(
         default=None,
-        min_length=15,
-        max_length=255,
-        description="xJust do evento EPEC (MOC CT-e 4.00 §6.1, IP04): obrigatória com tipo_emissao 4, e só nele",
+        description="dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (NT CT-e 2026.004 §6, G008/G009)",
     )
 
     @model_validator(mode="after")
-    def _justificativa_so_no_epec(self) -> CTeTransmissaoIn:
-        # O CT-e em EPEC e na SVC não leva dhCont/xJust (Anexo I G008); a justificativa é do evento.
-        if (self.tipo_emissao == "4") != (self.justificativa_epec is not None):
-            raise ValueError("justificativa_epec é obrigatória com tipo_emissao 4 e só com ele")
+    def _contingencia_so_no_offline(self) -> CTeTransmissaoIn:
+        exigir_contingencia_so_no_offline(self.tipo_emissao, self.contingencia)
         return self
+
+
+def exigir_contingencia_so_no_offline(
+    tipo_emissao: str, contingencia: ContingenciaIn | None
+) -> None:
+    """`contingencia` (dhCont/xJust) com o off-line e só com ele (G008/G009 e H004/H005: rejeições 586 e 587)."""
+    if (tipo_emissao == EMISSAO_OFFLINE) != (contingencia is not None):
+        raise ValueError(
+            "contingencia (dhCont/xJust) é obrigatória com tipo_emissao 2 e só com ele"
+        )
+
+
+def com_contingencia(dados: Any, tipo_emissao: str, contingencia: ContingenciaIn | None) -> Any:
+    """O domínio do CT-e/CT-e OS com a forma de emissão e o `dhCont`/`xJust` do pedido."""
+    return replace(
+        dados,
+        tipo_emissao=tipo_emissao,
+        dh_cont=contingencia.dh_cont if contingencia else None,
+        justificativa=contingencia.justificativa.strip() if contingencia else None,
+    )
 
 
 class MDFeTransmissaoIn(MDFeIn):
@@ -230,7 +248,6 @@ async def _fluxo(
     montar_proc: Callable[[Any, bytes], bytes | None],
     validar_proc: Callable[..., None],
     tp_emis: str = "1",
-    justificativa: str | None = None,
 ) -> DocumentoEmitidoOut:
     _exigir_escopo_de_transmissao(tenant)
     tenant_id = tenant.id
@@ -306,20 +323,17 @@ async def _fluxo(
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 
     if regra is not None and regra.transmissao_posterior:
-        return await _emitir_sem_transmitir(
+        return await _gravar_em_contingencia(
             db,
             tenant=tenant,
             perfil=perfil,
-            regra=regra,
             chave=chave,
             numero=numero,
             serie=serie,
             uf=uf,
             ambiente=ambiente,
+            tp_emis=tp_emis,
             assinado=assinado,
-            justificativa=justificativa,
-            certificado=certificado,
-            transporte=transporte,
         )
 
     if svc is None:
@@ -483,76 +497,13 @@ def _svc_da_uf(
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 
 
-async def _emitir_sem_transmitir(
-    db: AsyncSession,
-    *,
-    tenant: Tenant,
-    perfil: _Perfil,
-    regra: regras.Modalidade,
-    chave: str,
-    numero: int,
-    serie: int,
-    uf: str,
-    ambiente: AmbienteFiscal,
-    assinado: bytes,
-    justificativa: str | None,
-    certificado: object,
-    transporte: TransporteSOAP,
-) -> DocumentoEmitidoOut:
-    """MDF-e off-line e CT-e em EPEC: grava o assinado e o prazo; no EPEC, registra o evento na SVC em seguida.
-
-    O EPEC é montado e validado no XSD **antes** de gravar o CT-e: um CT-e que não dá EPEC (tomador ausente,
-    evento fora do leiaute) não é emitido. Depois de gravado, queda no EPEC não apaga o CT-e: repetir
-    `POST /v1/contingencia/{chave}/epec` é seguro (631 = já registrado).
-    """
-    evento_epec: bytes | None = None
-    if regra.evento_previo:
-        try:
-            evento_epec = contingencia_cte.epec_assinado(
-                assinado, justificativa=justificativa or "", certificado=certificado
-            )
-        except ErroEventoCTe as exc:
-            raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    linha = await _gravar_em_contingencia(
-        db,
-        tenant=tenant,
-        perfil=perfil,
-        chave=chave,
-        numero=numero,
-        serie=serie,
-        uf=uf,
-        ambiente=ambiente,
-        tp_emis=regra.tp_emis,
-        assinado=assinado,
-        justificativa=justificativa,
-    )
-    cstat = ""
-    motivo: str | None = (
-        f"emitido em contingência: transmita até {linha.prazo_transmissao:%d/%m/%Y %H:%M}"
-    )
-    if evento_epec is not None:
-        await contingencia_cte.registrar_epec(
-            db,
-            tenant_id=tenant.id,
-            ator=tenant.api_key_prefix,
-            linha=linha,
-            evento_assinado=evento_epec,
-            transporte=transporte,
-        )
-        await db.commit()
-        cstat, motivo = linha.epec_cstat or "", linha.epec_motivo
-    return DocumentoEmitidoOut(
-        chave=chave,
-        cstat=cstat,
-        motivo=motivo,
-        autorizado=False,
-        contingencia=contingencia.para_saida(linha),
-    )
+def _ide(assinado: bytes, campo: str) -> str | None:
+    return etree.fromstring(assinado).findtext(f".//{{*}}ide/{{*}}{campo}")
 
 
 def _emissao(assinado: bytes) -> datetime:
-    """`dhEmi` do documento assinado: o prazo da contingência conta da emissão (MOC §11.1 e §11.3.4)."""
-    return datetime.fromisoformat(etree.fromstring(assinado).findtext(".//{*}ide/{*}dhEmi") or "")
+    """`dhEmi` do documento assinado: o prazo da contingência conta da emissão (MOC MDF-e §11.1; NT CT-e 2026.004)."""
+    return datetime.fromisoformat(_ide(assinado, "dhEmi") or "")
 
 
 async def _gravar_em_contingencia(
@@ -567,14 +518,12 @@ async def _gravar_em_contingencia(
     ambiente: AmbienteFiscal,
     tp_emis: str,
     assinado: bytes,
-    justificativa: str | None,
-) -> DocumentoContingencia:
+) -> DocumentoEmitidoOut:
     """Documento emitido sem autorização prévia: grava o assinado e o prazo, e não transmite.
 
     MDF-e off-line (MOC 3.00b §11.1): "emiti-lo em contingência Off-line, imprimir o DAMDFE e depois de superado o
     problema técnico, transmitir o arquivo XML do MDFe para autorização", em até 168 horas, com a mesma chave.
-    CT-e em EPEC (MOC CT-e 4.00 §11.3.4): o CT-e com tpEmis 4 é gerado antes do evento e transmitido depois à SEFAZ
-    autorizadora; a justificativa gravada é a do evento.
+    CT-e e CT-e OS off-line (NT CT-e 2026.004 v1.02 §6): o mesmo, com o `dhCont`/`xJust` do XML gravados na linha.
     """
     emissao = _emissao(assinado)
     documento = FiscalDocument(
@@ -598,7 +547,8 @@ async def _gravar_em_contingencia(
         uf=uf,
         ambiente=tp_amb(ambiente),
         emitido_em=emissao,
-        justificativa=justificativa,
+        dh_cont=datetime.fromisoformat(dh_cont) if (dh_cont := _ide(assinado, "dhCont")) else None,
+        justificativa=_ide(assinado, "xJust"),
     )
     await auditoria.registrar(
         db,
@@ -618,7 +568,13 @@ async def _gravar_em_contingencia(
         },
     )
     await db.commit()
-    return linha
+    return DocumentoEmitidoOut(
+        chave=chave,
+        cstat="",
+        motivo=f"emitido em contingência: transmita até {linha.prazo_transmissao:%d/%m/%Y %H:%M}",
+        autorizado=False,
+        contingencia=contingencia.para_saida(linha),
+    )
 
 
 async def _marcar_sem_confirmacao(
@@ -682,11 +638,10 @@ async def emitir_cte(
         uf=pedido.emitente.uf,
         ambiente=ambiente,
         assinar=gerar_cte,
-        para_dominio=replace(
-            pedido.para_dominio(ambiente=tp_amb(ambiente)), tipo_emissao=pedido.tipo_emissao
+        para_dominio=com_contingencia(
+            pedido.para_dominio(ambiente=tp_amb(ambiente)), pedido.tipo_emissao, pedido.contingencia
         ),
         tp_emis=pedido.tipo_emissao,
-        justificativa=pedido.justificativa_epec,
         transmitir=lambda assinado, url: enviar_cte(transporte, url=url, cte_assinado=assinado),
         interpretar=cte_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.procnfe(assinado),
@@ -738,5 +693,7 @@ def _ambiente(nome: str) -> AmbienteFiscal:
 __all__ = [
     "MODELO_CTE",
     "MODELO_MDFE",
+    "com_contingencia",
+    "exigir_contingencia_so_no_offline",
     "router",
 ]

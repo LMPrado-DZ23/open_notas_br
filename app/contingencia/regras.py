@@ -5,7 +5,7 @@
 | 55 | 6 / 7 | SVC-AN / SVC-RS | a própria SVC | não há: a SVC já autoriza | MOC 7.0 Anexo III §2.1.3.5 e §2.3.1 |
 | 55 | 4 | EPEC | AN registra o evento; a NF-e vai depois à SEFAZ de origem | 168 h (bloqueio do EPEC pendente) | MOC 7.0 §3.3.1 e §3.3.8 |
 | 65 | 9 | off-line | SEFAZ da UF, depois | fim do 1º dia útil seguinte à emissão | MOC 7.0 Anexo IV §2 e §3 |
-| 57 | 4 | EPEC (só modelo 57) | a SVC da UF registra o evento 110113 (136); o CT-e vai depois à SEFAZ | 168 h | MOC CT-e 4.00 §11.3.4 |
+| 57, 67 | 2 | off-line | SEFAZ autorizadora, depois | 168 h; depois disso a autorização sai "fora de prazo" (150) | NT CT-e 2026.004 v1.02 §6 |
 | 57, 67 | 7 / 8 | SVC-RS / SVC-SP | a própria SVC | não há: a SVC já autoriza | MOC CT-e 4.00 §11.2 c) e §11.3.3 |
 | 58 | 2 | off-line | SEFAZ (SVRS), depois | 168 h a partir da emissão | MOC MDF-e 3.00b §11.1 |
 
@@ -14,16 +14,12 @@ O que fica **fora**, com motivo:
 - FS/FS-DA da NF-e (tpEmis 2/5) e EPEC da NFC-e (tpEmis 4) não estão no escopo; o modelo 65 nunca aceita SVC e o
   55 nunca aceita off-line (Anexo IV §2: "não sendo aceita esta modalidade de contingência, em nenhuma hipótese,
   para a NF-e").
-- CT-e OS (67) não tem EPEC: "Aplicável ao modelo 57" (MOC CT-e 4.00 §11.2 d) e §11.3.4, "Apenas modelo 57"; o
-  `tpEmis` do `TCTeOS` no XSD vigente não lista o 4).
-- FS-DA (tpEmis 5) do CT-e e do CT-e OS: o MOC 4.00 (fev/2023, §11.3.2) a descreve, mas o XSD vigente
-  (`cteTiposBasico_v4.00.xsd`, pacote das NT 2026.004/2026.005) tirou o 5 do `tpEmis` dos dois modelos — um
-  CT-e com tpEmis 5 não passa no schema do autorizador.
-- Contingência off-line do CT-e e do CT-e OS (tpEmis 2, "Contingencia OffLine" no mesmo XSD): a NT que a criou
-  (candidata: NT CT-e 2026.004, publicada no portal CT-e) não está versionada em `sources/` — o download aguarda
-  autorização do dono —, então prazo, `dhCont`/`xJust`, `sign` e DACTE não têm fonte aqui.
-- `dhCont`/`xJust` não entram no CT-e em EPEC nem em SVC: o Anexo I (regras G008 e H004, rejeição 586) só os
-  aceita na FS-DA. A justificativa do EPEC vai no `xJust` do evento (MOC §6.1, IP04).
+- EPEC do CT-e (tpEmis 4) e FS-DA (tpEmis 5) do CT-e e do CT-e OS: "O tipo de emissão (tpEmis) deixa de aceitar
+  o valor 5" (FS-DA) e "O evento EPEC deixa de ser aceito pelo ambiente de autorização, mas o CTe com
+  tipo de emissão EPEC continua sendo recepcionado para que os eventos já registrados possam ser conciliados"
+  (NT CT-e 2026.004 v1.02 §6, produção em 14/12/2026). O CT-e OS nunca teve EPEC (MOC CT-e 4.00 §11.3.4, "Apenas
+  modelo 57"). Este motor não registrou EPEC de CT-e antes da NT, então não há CT-e em EPEC a conciliar.
+- `dhCont`/`xJust` só no off-line (NT 2026.004 §6, regras G008/G009 e H004/H005, rejeições 586 e 587); na SVC não.
 
 **Dia útil (NFC-e):** o manual não traz calendário de feriados, e o repositório não tem tabela oficial de feriados
 por UF. O prazo conta só sábado e domingo como dias não úteis — isso **antecipa** o limite em véspera de feriado,
@@ -44,7 +40,8 @@ RAIZ = Path(__file__).resolve().parents[2]
 ARQUIVO_SVC_NFE = RAIZ / "data" / "contingencia_uf.json"
 ARQUIVO_SVC_CTE = RAIZ / "data" / "contingencia_cte_uf.json"
 
-#: 168 horas: MDF-e (MOC MDF-e 3.00b §11.1), EPEC da NF-e (MOC 7.0 §3.3.8) e do CT-e (MOC CT-e 4.00 §11.3.4).
+#: 168 horas: MDF-e (MOC MDF-e 3.00b §11.1), EPEC da NF-e (MOC 7.0 §3.3.8) e off-line do CT-e/CT-e OS (NT CT-e
+#: 2026.004 v1.02 §6, regra G103/H077: depois disso a autorização sai com cStat 150, fora de prazo).
 SETE_DIAS = timedelta(hours=168)
 
 AUTORIZADOR_NORMAL = "normal"
@@ -129,14 +126,16 @@ _MODALIDADES: tuple[Modalidade, ...] = (
     ),
     Modalidade(
         "57",
-        "4",
-        "EPEC",
-        "MOC CT-e 4.00 §6.1 e §11.3.4",
+        "2",
+        "off-line",
+        "NT CT-e 2026.004 v1.02 §6",
         transmissao_posterior=True,
-        exige_justificativa=False,
-        evento_previo=True,
+        exige_justificativa=True,
         prazo=mais_168_horas,
-        prazo_regra="EPEC só é autorizado por 168 h sem o CT-e na SEFAZ autorizadora (MOC CT-e 4.00 §11.3.4)",
+        prazo_regra=(
+            "168 h a partir da emissão; depois disso a autorização sai fora de prazo, cStat 150 (NT CT-e 2026.004 "
+            "v1.02 §6, regra G103)"
+        ),
     ),
     Modalidade(
         "57",
@@ -153,6 +152,19 @@ _MODALIDADES: tuple[Modalidade, ...] = (
         "MOC CT-e 4.00 §11.2 c) e §11.3.3",
         transmissao_posterior=False,
         exige_justificativa=False,
+    ),
+    Modalidade(
+        "67",
+        "2",
+        "off-line",
+        "NT CT-e 2026.004 v1.02 §6",
+        transmissao_posterior=True,
+        exige_justificativa=True,
+        prazo=mais_168_horas,
+        prazo_regra=(
+            "168 h a partir da emissão; depois disso a autorização sai fora de prazo, cStat 150 (NT CT-e 2026.004 "
+            "v1.02 §6, regra H077)"
+        ),
     ),
     Modalidade(
         "67",

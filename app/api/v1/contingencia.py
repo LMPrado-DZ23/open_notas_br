@@ -9,8 +9,8 @@ contingência. Daqui em diante o caminho é comum:
   chave (MOC 7.0 Anexo IV §3; Anexo III §2.3.1; MOC MDF-e 3.00b §11.1; MOC CT-e 4.00 §11.3.4). Documento autorizado
   na SVC não é retransmitido ("As NF-e emitidas com uma das SVC não precisam ser transmitidas para a SEFAZ de
   origem"; no CT-e, "não existe necessidade de transmissão do CTe para SEFAZ de origem", MOC CT-e 4.00 §11.2 c));
-- `POST /v1/contingencia/{chave}/epec` (re)envia o EPEC — da NF-e ao AN (`573` = já registrado) e do CT-e à SVC da
-  UF (`631` = já registrado): repetir é seguro;
+- `POST /v1/contingencia/{chave}/epec` (re)envia o EPEC da NF-e ao AN — repetir é seguro: `573` é "já registrado".
+  O EPEC do CT-e deixou de ser aceito (NT CT-e 2026.004 v1.02 §6, rejeição 629);
 - `GET /v1/contingencia/{chave}/representacao` imprime o documento em contingência (antes da autorização, com o
   texto que o manual manda), ou o autorizado depois.
 
@@ -32,7 +32,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
 from app.certificates import service as certificados
-from app.contingencia import cte as contingencia_cte
 from app.contingencia import nfe as contingencia_nfe
 from app.contingencia import regras
 from app.contingencia import servico as contingencia
@@ -348,12 +347,10 @@ async def transmitir(
 @router.post(
     "/{chave}/epec",
     response_model=contingencia.ContingenciaOut,
-    summary="(Re)envia o EPEC: da NF-e ao Ambiente Nacional, do CT-e à SVC da UF",
+    summary="(Re)envia o EPEC da NF-e ao Ambiente Nacional",
     responses={
-        502: {"description": "SOAP Fault no AN ou na SVC; nada gravado"},
-        504: {
-            "description": "AN ou SVC inacessível; repetir é seguro (573 na NF-e, 631 no CT-e = já registrado)"
-        },
+        502: {"description": "SOAP Fault no AN; nada gravado"},
+        504: {"description": "AN inacessível; repetir é seguro (573 = já registrado)"},
     },
 )
 async def enviar_epec(
@@ -369,17 +366,15 @@ async def enviar_epec(
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=(
-                "EPEC só existe para NF-e e CT-e emitidos com tpEmis 4 (MOC 7.0 §3.3; MOC CT-e 4.00 §11.3.4)"
+                "EPEC só existe para NF-e emitida com tpEmis 4 (MOC 7.0 §3.3); o do CT-e deixou de ser aceito "
+                "(NT CT-e 2026.004 v1.02 §6)"
             ),
             proxima_acao=f"consulte GET /v1/contingencia/{chave}",
         )
     if linha.status == STATUS_AUTORIZADA:
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
-            detalhe=(
-                "o documento já foi autorizado: o EPEC não se registra depois da autorização (MOC 7.0 §5.12.4; "
-                "MOC CT-e 4.00 §6.1.1, regra O06)"
-            ),
+            detalhe="a NF-e já foi autorizada: o EPEC não se registra depois da autorização (MOC 7.0 §5.12.4)",
             proxima_acao=f"consulte GET /v1/contingencia/{chave}",
         )
     documento = await _documento(db, linha)
@@ -390,30 +385,15 @@ async def enviar_epec(
             detalhe="nenhum certificado A1 ativo: o EPEC é assinado pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    if linha.modelo == "57":
-        await contingencia_cte.registrar_epec(
-            db,
-            tenant_id=tenant.id,
-            ator=tenant.api_key_prefix,
-            linha=linha,
-            # Já foi montado na emissão, com os mesmos dados: só a data do evento muda.
-            evento_assinado=contingencia_cte.epec_assinado(
-                _xml_assinado(documento),
-                justificativa=linha.justificativa or "",
-                certificado=certificado,
-            ),
-            transporte=transporte,
-        )
-    else:
-        await contingencia_nfe.registrar_epec_da_nfe(
-            db,
-            tenant_id=tenant.id,
-            ator=tenant.api_key_prefix,
-            linha=linha,
-            documento=documento,
-            certificado=certificado,
-            transporte=transporte,
-        )
+    await contingencia_nfe.registrar_epec_da_nfe(
+        db,
+        tenant_id=tenant.id,
+        ator=tenant.api_key_prefix,
+        linha=linha,
+        documento=documento,
+        certificado=certificado,
+        transporte=transporte,
+    )
     await db.commit()
     return contingencia.para_saida(linha)
 

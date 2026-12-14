@@ -24,11 +24,13 @@ from reportlab.pdfgen import canvas
 
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import (
+    TITULO_CONTINGENCIA_CTE,
     ZONA_AVISO_PAISAGEM,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
     data_hora_completa,
     desenhar_avisos,
+    linhas_contingencia,
     protocolo_com_data,
     qr_para_imagem,
 )
@@ -100,6 +102,8 @@ class DadosDacteOS:
     reducao_bc_icms: str = ""
 
     observacoes: str = ""
+    dh_cont: str = ""
+    justificativa_contingencia: str = ""
     seguro_responsavel: str = ""
     seguradora: str = ""
     apolice: str = ""
@@ -221,6 +225,8 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
         valor_icms=_moeda(_campo_icms(icms, "vICMS", "vICMSSTRet", "vICMSOutraUF")),
         reducao_bc_icms=_campo_icms(icms, "pRedBC", "pRedBCOutraUF"),
         observacoes=campo("infCte/compl/xObs"),
+        dh_cont=campo(f"{ide}/dhCont"),
+        justificativa_contingencia=campo(f"{ide}/xJust"),
         seguro_responsavel=RESPONSAVEIS_SEGURO.get(
             campo("infCte/infCTeNorm/seg/respSeg"), campo("infCte/infCTeNorm/seg/respSeg")
         ),
@@ -362,6 +368,11 @@ def _quadros(f: Folhas, dados: DadosDacteOS) -> None:
             ("TÉRMINO DA PRESTAÇÃO", dados.termino),
         ],
     )
+    if dados.dh_cont:
+        f.bloco(
+            TITULO_CONTINGENCIA_CTE,
+            linhas_contingencia(dados.dh_cont, dados.justificativa_contingencia),
+        )
     f.bloco(
         "TOMADOR/USUÁRIO DO SERVIÇO",
         [

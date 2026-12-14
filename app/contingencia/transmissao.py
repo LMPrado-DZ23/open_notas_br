@@ -3,8 +3,8 @@
 Os manuais são unânimes: superado o problema, o documento vai ao autorizador normal sem mudar a chave — "deve-se
 manter a mesma chave de acesso, inclusive com a manutenção do mesmo código numérico original" (MOC 7.0 Anexo IV
 §3; MOC MDF-e 3.00b §11.1); "A Chave de Acesso desta NF-e é exatamente a mesma Chave de Acesso do EPEC" (MOC 7.0
-§3.3.1); no CT-e em EPEC, "Transmissão do CTe com campo TpEmis = '4' para a SEFAZ Autorizadora Normal" (MOC CT-e
-4.00 §11.3.4). Por isso aqui não se gera nada: lê-se o `xml_assinado` gravado na emissão e envia-se como está.
+§3.3.1); no CT-e e no CT-e OS off-line, o mesmo XML vai depois à SEFAZ autorizadora (NT CT-e 2026.004 v1.02 §6),
+e depois de 168 h a autorização sai "fora de prazo" (150, regra G103/H077), que continua sendo autorização. Por isso aqui não se gera nada: lê-se o `xml_assinado` gravado na emissão e envia-se como está.
 
 Cada modelo muda só o que é dele — serviço da tabela oficial, envelope e leitura do retorno. O resto (trava,
 circuito, erros, gravação) é comum e fica na rota `/v1/contingencia/{chave}/transmitir`.
@@ -21,6 +21,8 @@ from app.core import servicos_soap
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.cte import autorizacao as cte_autorizacao
 from app.cte.transmissao import enviar as enviar_cte
+from app.cteos import autorizacao as cteos_autorizacao
+from app.cteos.transmissao import enviar as enviar_cteos
 from app.db.models.enums import TipoDocumento
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.mdfe import autorizacao as mdfe_autorizacao
@@ -138,6 +140,21 @@ def _interpretar_mdfe(resposta: RespostaSefaz, assinado: bytes, chave: str) -> R
     )
 
 
+def _interpretar_cteos(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
+    resultado = cteos_autorizacao.interpretar_retorno(resposta.elemento)
+    return _protocolo_da_chave(
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        chave_retorno=resultado.chave,
+        protocolo=resultado.protocolo,
+        protocolo_xml=resultado.protocolo_xml,
+        proc=lambda: resultado.proc(assinado),
+        validar_proc=cteos_autorizacao.validar_proc,
+        assinado=assinado,
+        chave=chave,
+    )
+
+
 def _interpretar_cte(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
     resultado = cte_autorizacao.interpretar_retorno(resposta.elemento)
     return _protocolo_da_chave(
@@ -181,6 +198,17 @@ PERFIS: dict[str, PerfilTransmissao] = {
         lambda transporte, url, assinado: enviar_cte(transporte, url=url, cte_assinado=assinado),
         _interpretar_cte,
     ),
+    "67": PerfilTransmissao(
+        "67",
+        TipoDocumento.CTE_OS.value,
+        "CT-e OS",
+        ServicoSefaz.CTE_RECEPCAO_OS,
+        "cteos",
+        lambda transporte, url, assinado: enviar_cteos(
+            transporte, url=url, cteos_assinado=assinado
+        ),
+        _interpretar_cteos,
+    ),
     "58": PerfilTransmissao(
         "58",
         TipoDocumento.MDFE.value,
@@ -201,10 +229,7 @@ CSTAT_DUPLICIDADE = frozenset({"204"})
 
 
 def perfil_de(modelo: str) -> PerfilTransmissao:
-    """Perfil do modelo, ou erro de domínio: só 55, 57, 58 e 65 têm transmissão posterior aqui.
-
-    O CT-e OS (67) só tem SVC, que já autoriza: não há o que transmitir depois.
-    """
+    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 65 e 67 têm transmissão posterior aqui."""
     perfil = PERFIS.get(modelo)
     if perfil is None:
         raise ErroDeCliente(

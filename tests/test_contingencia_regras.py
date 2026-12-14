@@ -1,10 +1,10 @@
 """Regras de contingência por modelo (`app.contingencia.regras`), conferidas nos arquivos oficiais versionados.
 
-- prazos: fim do 1º dia útil seguinte (NFC-e, MOC 7.0 Anexo IV §2) e 168 h (MDF-e §11.1; EPEC §3.3.8; EPEC do
-  CT-e, MOC CT-e 4.00 §11.3.4), com os trechos lidos dos PDFs oficiais;
-- CT-e (57): EPEC e SVC-RS/SVC-SP; CT-e OS (67): só SVC. As modalidades conferem com o `tpEmis` do XSD vigente
-  (`cteTiposBasico_v4.00.xsd`), que **não** tem FS-DA (5) e só tem EPEC (4) no `TCTe` — o N/A do EPEC do CT-e OS
-  e da FS-DA dos dois modelos é conferido no schema e no MOC;
+- prazos: fim do 1º dia útil seguinte (NFC-e, MOC 7.0 Anexo IV §2) e 168 h (MDF-e §11.1; EPEC §3.3.8; off-line do
+  CT-e, NT CT-e 2026.004 v1.02 §6), com os trechos lidos dos PDFs oficiais;
+- CT-e (57) e CT-e OS (67): off-line e SVC-RS/SVC-SP. As modalidades conferem com o `tpEmis` do XSD vigente
+  (`cteTiposBasico_v4.00.xsd`) e com a NT CT-e 2026.004 v1.02 §6, que tirou a FS-DA (5) e o EPEC (4) — o N/A dos
+  dois é conferido na NT, no schema e no MOC;
 - mapa UF → SVC do CT-e: extraído da página oficial do portal do CT-e (SHA-256 do arquivo salvo), sem digitação.
 """
 
@@ -28,6 +28,7 @@ MANUAIS = RAIZ / "sources/oficiais/insumos-2026-12-03"
 MOC_CTE = "cte/manuais/CTe-MOC-CT-e-Viso-Geral-Verso-4.0-fevereiro-2023.pdf"
 ANEXO_I_CTE = "cte/manuais/CTe-Anexo-I-Leiaute-RV.pdf"
 XSD_CTE = RAIZ / "src/notasbr/schemas/cte-4.00/cteTiposBasico_v4.00.xsd"
+NT_2026_004 = "../cte-nt-2026-004-2026-12-14/CTe-NT-2026.004-v1.02.pdf"
 
 
 @cache
@@ -55,19 +56,32 @@ def _texto_pdf(relativo: str) -> str:
             "mdfe/manuais/MOC-MDFe-VisaoGeral-v3.00b.pdf",
             "até 168 horas contadas a partir de sua emissão em contingência",
         ),
-        (
-            MOC_CTE,
-            "Eventos do tipo EPEC somente serão autorizados no período máximo de sete dias (168 horas)",
-        ),
         (MOC_CTE, "EPEC \N{EN DASH} Evento Prévio de Emissão em Contingência (Apenas modelo 57)"),
         (MOC_CTE, "Campo tpEmis alterado para “7” (SVC-RS) ou “8” (SVC-SP)"),
         (MOC_CTE, "113 - Serviço SVC em operação"),
-        (MOC_CTE, "Eventos EPEC somente serão aceitos em SVC"),
-        (MOC_CTE, "obtenção da homologação do evento não vinculado (cStat=136)"),
+        (NT_2026_004, "O tipo de emissão (tpEmis) deixa de aceitar o valor 5"),
         (
-            ANEXO_I_CTE,
-            "Se forma de emissão do CTe for diferente de 5 (FS-DA): dhCont e xJust não devem ser informados",
+            NT_2026_004,
+            "O evento EPEC deixa de ser aceito pelo ambiente de autorização, mas o CTe com tipo de emissão EPEC "
+            "continua sendo recepcionado para que os eventos já registrados possam ser conciliados",
         ),
+        (NT_2026_004, "deverá ocorrer a rejeição de 629"),
+        (
+            NT_2026_004,
+            "Novo tipo de emissão Contingência OffLine (tpEmis=2) passa a ser aceito no CTe de forma imediata",
+        ),
+        (
+            NT_2026_004,
+            "Se forma de emissão do CTe for igual a 2 (Contingência OffLine) 5 (FS-DA): dhCont e xJust devem ser "
+            "informados",
+        ),
+        (NT_2026_004, "Autorizado Uso de CTe, autorização fora de prazo"),
+        (
+            NT_2026_004,
+            "Se tipo de emissão for igual a Contingência OffLine (tpEmis=2) ou EPEC (tpEmis=4): O parâmetro sign "
+            "deve informado no QR-Code",
+        ),
+        (NT_2026_004, "Até 26/10/2026 14/12/2026"),
         (
             ANEXO_I_CTE,
             "Se tipo de emissão for igual a Normal ou SVC: O parâmetro sign não deve ser informado no QR-Code",
@@ -100,7 +114,8 @@ def test_168_horas_e_svc_sem_prazo() -> None:
     agora = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
     assert regras.prazo_de("58", "2", agora) == agora + timedelta(hours=168)
     assert regras.prazo_de("55", "4", agora) == agora + timedelta(hours=168)
-    assert regras.prazo_de("57", "4", agora) == agora + timedelta(hours=168)
+    assert regras.prazo_de("57", "2", agora) == agora + timedelta(hours=168)
+    assert regras.prazo_de("67", "2", agora) == agora + timedelta(hours=168)
     assert regras.prazo_de("55", "6", agora) is None
     assert regras.prazo_de("67", "8", agora) is None
 
@@ -126,7 +141,8 @@ def _tp_emis_do_xsd(tipo: str) -> set[str]:
 
 
 @pytest.mark.parametrize(
-    ("modelo", "tipo", "esperado"), [("57", "TCTe", {"4", "7", "8"}), ("67", "TCTeOS", {"7", "8"})]
+    ("modelo", "tipo", "esperado"),
+    [("57", "TCTe", {"2", "7", "8"}), ("67", "TCTeOS", {"2", "7", "8"})],
 )
 def test_modalidades_do_cte_estao_no_tpemis_do_xsd_vigente(
     modelo: str, tipo: str, esperado: set[str]
@@ -137,27 +153,35 @@ def test_modalidades_do_cte_estao_no_tpemis_do_xsd_vigente(
 
 
 @pytest.mark.parametrize(("modelo", "tipo"), [("57", "TCTe"), ("67", "TCTeOS")])
-def test_fs_da_saiu_do_xsd_vigente_e_nao_e_modalidade(modelo: str, tipo: str) -> None:
-    """N/A com fonte: o MOC 4.00 (fev/2023, §11.3.2) descreve a FS-DA (5), mas o XSD vigente não a aceita."""
+def test_fs_da_saiu_com_a_nt_2026_004_e_nao_e_modalidade(modelo: str, tipo: str) -> None:
+    """N/A com fonte: o MOC 4.00 (fev/2023, §11.3.2) descrevia a FS-DA (5); a NT 2026.004 §6 e o XSD a tiraram."""
     assert "Aplicável aos modelos 57 e 67." in _texto_pdf(MOC_CTE)
+    assert "O tipo de emissão (tpEmis) deixa de aceitar o valor 5" in _texto_pdf(NT_2026_004)
     assert "5" not in _tp_emis_do_xsd(tipo)
     with pytest.raises(regras.ContingenciaInvalida, match="tpEmis '5'"):
         regras.modalidade(modelo, "5")
 
 
-def test_cteos_nao_tem_epec() -> None:
-    """N/A com fonte: "Aplicável ao modelo 57" (MOC CT-e 4.00 §11.2 d)) e o `TCTeOS` do XSD não lista o 4."""
-    moc = _texto_pdf(MOC_CTE)
-    assert "a empresa poderá prestar o serviço imprimindo o DACTE (modelo Contingência)" in moc
-    assert (
-        "Ao retomar seu sistema, o emitente deverá enviar o CTe normal para a sua SEFAZ Autorizadora. Aplicável ao modelo 57."
-        in moc
-    )
+@pytest.mark.parametrize("modelo", ["57", "67"])
+def test_epec_nao_e_modalidade_do_cte_nem_do_cteos(modelo: str) -> None:
+    """N/A com fonte: o CT-e OS nunca teve EPEC ("Aplicável ao modelo 57", MOC §11.2 d)); o do CT-e saiu com a NT
+    2026.004 §6 ("O evento EPEC deixa de ser aceito"), embora o `TCTe` ainda liste o 4 para conciliação."""
+    assert "Aplicável ao modelo 57." in _texto_pdf(MOC_CTE)
+    assert "O evento EPEC deixa de ser aceito" in _texto_pdf(NT_2026_004)
     assert "4" not in _tp_emis_do_xsd("TCTeOS") and "4" in _tp_emis_do_xsd("TCTe")
-    with pytest.raises(regras.ContingenciaInvalida, match="aceitos: 7, 8"):
-        regras.modalidade("67", "4")
-    epec = regras.modalidade("57", "4")
-    assert epec.evento_previo and epec.transmissao_posterior and not epec.exige_justificativa
+    with pytest.raises(regras.ContingenciaInvalida, match="aceitos: 2, 7, 8"):
+        regras.modalidade(modelo, "4")
+
+
+def test_offline_do_cte_tem_dhcont_e_prazo_de_168h() -> None:
+    for modelo in ("57", "67"):
+        offline = regras.modalidade(modelo, "2")
+        assert (
+            offline.transmissao_posterior
+            and offline.exige_justificativa
+            and not offline.evento_previo
+        )
+        assert offline.fonte == "NT CT-e 2026.004 v1.02 §6" and "150" in offline.prazo_regra
 
 
 def test_mapa_do_cte_e_o_da_pagina_oficial() -> None:

@@ -10,24 +10,25 @@ conferir **sem** consultar a base da SEFAZ. Cada mensagem cita o código de reje
 cadastro, de outro documento autorizado ou de tabela que o repositório não tem (ordem de percurso por divisa,
 lista de CFOP de transporte, QR Code) ficam com o autorizador.
 
-Escopo deliberado: CT-e OS **normal** (`tpCTe=0`), modal **rodoviário**, emissão normal (`tpEmis=1`) ou na SVC
-(`tpEmis` 7 SVC-RS e 8 SVC-SP, MOC CT-e 4.00 §11.2 c) e §11.3.3; SVC só aceita CT-e normal, Anexo I H009).
-EPEC (`tpEmis` 4) não existe para o modelo 67 ("Aplicável ao modelo 57", §11.2 d) e §11.3.4; o `TCTeOS` do XSD
-vigente não lista o 4). Complementar, substituição, contingência off-line, GTV-e, IBS/CBS, seguro, cobrança e
-autorizados ao XML não são gerados.
+Escopo deliberado: CT-e OS **normal** (`tpCTe=0`), modal **rodoviário**, emissão normal (`tpEmis=1`), contingência
+off-line (`tpEmis` 2, com `dhCont`/`xJust` e `sign` no QR Code; NT CT-e 2026.004 v1.02 §6, H004/H005 e H131/H133)
+ou na SVC (`tpEmis` 7 SVC-RS e 8 SVC-SP, MOC CT-e 4.00 §11.2 c) e §11.3.3; SVC só aceita CT-e normal, Anexo I
+H009). EPEC (`tpEmis` 4) nunca existiu no modelo 67 ("Aplicável ao modelo 57", §11.2 d) e §11.3.4). Complementar,
+substituição, GTV-e, IBS/CBS, seguro, cobrança e autorizados ao XML não são gerados.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
 from lxml import etree
 
+from app.contingencia.assinatura import assinar_chave
 from app.core.fiscal import dh_emi
-from app.cte import qrcode
+from app.cte import EMISSAO_OFFLINE, conferir_dhcont_xjust, qrcode
 from app.cteos import MODELO, NS, VERSAO, TipoServicoOS, validar
 from notasbr.chave import ChaveAcesso, codigo_uf
 from notasbr.erros import ChaveInvalida
@@ -40,8 +41,8 @@ TOLERANCIA_ICMS = Decimal("0.01")
 SERIES_RESERVADAS = range(890, 900)
 #: `TUf` aceita `EX` (exterior); as regras de operação interna/interestadual excluem esse caso.
 UF_EXTERIOR = "EX"
-#: `tpEmis` emitidos: normal e SVC-RS/SVC-SP. Sem EPEC no modelo 67 (MOC CT-e 4.00 §11.3.4).
-FORMAS_DE_EMISSAO = ("1", "7", "8")
+#: `tpEmis` emitidos: normal, off-line e SVC-RS/SVC-SP. Sem EPEC no modelo 67 (MOC CT-e 4.00 §11.3.4).
+FORMAS_DE_EMISSAO = ("1", EMISSAO_OFFLINE, "7", "8")
 
 
 def _sub(pai: etree._Element, tag: str, texto: object | None = None) -> etree._Element:
@@ -309,6 +310,11 @@ class DadosCTeOS:
     formato_impressao: str = "1"
     #: `tpEmis` (`FORMAS_DE_EMISSAO`); tem de ser o mesmo da chave.
     tipo_emissao: str = "1"
+    #: `dhCont`/`xJust`: só no off-line, e obrigatórios nele (`app.cte.conferir_dhcont_xjust`).
+    dh_cont: datetime | None = None
+    justificativa: str | None = None
+    #: `sign` do QR Code no off-line (RSA-SHA1 da chave); `gerar_assinado` o produz com o certificado.
+    sign_qrcode: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -331,7 +337,7 @@ def _validar_chave(dados: DadosCTeOS) -> ChaveAcesso:
         raise ValueError("CNPJ do emitente diverge da chave de acesso")
     if dados.tipo_emissao not in FORMAS_DE_EMISSAO:
         raise ValueError(
-            f"tpEmis {dados.tipo_emissao!r} não é emitido no CT-e OS: só 1 (normal), 7 (SVC-RS) e 8 (SVC-SP); "
+            f"tpEmis {dados.tipo_emissao!r} não é emitido no CT-e OS: só 1 (normal), 2 (off-line), 7 (SVC-RS) e 8 (SVC-SP); "
             "EPEC é só do modelo 57 (MOC CT-e 4.00 §11.3.4)"
         )
     if chave.tp_emis != dados.tipo_emissao:
@@ -341,6 +347,12 @@ def _validar_chave(dados: DadosCTeOS) -> ChaveAcesso:
         )
     if chave.c_uf != codigo_uf(dados.emitente.endereco.uf):
         raise ValueError("rejeição 247: UF do emitente diverge da UF da chave de acesso")
+    conferir_dhcont_xjust(
+        tipo_emissao=dados.tipo_emissao,
+        dh_cont=dados.dh_cont,
+        justificativa=dados.justificativa,
+        emissao=dados.data_emissao,
+    )
     return chave
 
 
@@ -495,7 +507,8 @@ def _ide(inf: etree._Element, dados: DadosCTeOS, chave: ChaveAcesso) -> None:
     _sub(ide, "nCT", dados.numero)
     _sub(ide, "dhEmi", dh_emi(dados.data_emissao))
     _sub(ide, "tpImp", dados.formato_impressao)
-    _sub(ide, "tpEmis", chave.tp_emis)
+    # O pedido decide a forma de emissão; `_validar_chave` já garantiu que a chave traz o mesmo `tpEmis`.
+    _sub(ide, "tpEmis", dados.tipo_emissao)
     _sub(ide, "cDV", chave.dv)
     _sub(ide, "tpAmb", dados.ambiente)
     _sub(ide, "tpCTe", "0")
@@ -518,6 +531,9 @@ def _ide(inf: etree._Element, dados: DadosCTeOS, chave: ChaveAcesso) -> None:
         _sub(ide, "UFFim", dados.fim.uf)
     for uf in dados.percurso:
         _sub(_sub(ide, "infPercurso"), "UFPer", uf)
+    if dados.dh_cont is not None:
+        _sub(ide, "dhCont", dh_emi(dados.dh_cont))
+        _sub(ide, "xJust", dados.justificativa)
 
 
 def _emitente(inf: etree._Element, emitente: Emitente) -> None:
@@ -626,7 +642,12 @@ def gerar(dados: DadosCTeOS) -> etree._Element:
     _impostos(inf, dados)
     _normal(inf, dados)
     # Regra H128 (rejeição 850): `infCTeSupl` depois de `infCte`, antes da assinatura (MOC §9.2.1 e §9.4).
-    qr = qrcode.montar(chave=dados.chave, ambiente=dados.ambiente, uf=dados.emitente.endereco.uf)
+    qr = qrcode.montar(
+        chave=dados.chave,
+        ambiente=dados.ambiente,
+        uf=dados.emitente.endereco.uf,
+        sign=dados.sign_qrcode,
+    )
     _sub(_sub(raiz, "infCTeSupl"), "qrCodCTe", qr)
     return raiz
 
@@ -635,6 +656,9 @@ def gerar_assinado(dados: DadosCTeOS, certificado) -> bytes:
     """Gera, assina com a mesma infraestrutura do CT-e 57 e **valida** no XSD (documento e modal)."""
     from app.nfe.assinatura import assinar_nfe
 
+    if dados.tipo_emissao == EMISSAO_OFFLINE:
+        # O `sign` é do mesmo certificado que assina o CT-e OS (MOC CT-e 4.00 §9.2.2; NT 2026.004 §6, H133).
+        dados = replace(dados, sign_qrcode=assinar_chave(dados.chave, certificado))
     xml = b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(gerar(dados))
     assinado = assinar_nfe(xml, certificado)
     validar(assinado)
