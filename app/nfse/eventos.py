@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.certificates import service as certificados
 from app.core.ambiente import tp_amb
 from app.core.config import Settings, get_settings
+from app.core.transmissao import MODELO_NFSE_NACIONAL, exigir_producao_habilitada
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
 from app.nfse.adapter import RespostaEvento, SefinAdapter
@@ -123,6 +124,7 @@ async def registrar(
             "NFS-e municipal ABRASF 2.04 não tem os eventos do leiaute nacional; cancelamento é "
             "POST /v1/emissoes/{id}/cancelamento e os demais eventos não existem no padrão 2.04"
         )
+    exigir_producao_habilitada(tenant, modelo=MODELO_NFSE_NACIONAL, ambiente=documento.ambiente)
 
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:

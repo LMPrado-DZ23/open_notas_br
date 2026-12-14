@@ -189,6 +189,12 @@ async def _documento_da_fatura(db: AsyncSession, invoice: Invoice) -> FiscalDocu
     summary="Emite a NFS-e de um serviço (idempotente por idempotency_key)",
     responses={
         200: {"description": "A idempotency_key já havia sido processada"},
+        403: {
+            "description": (
+                "AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o "
+                "tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio"
+            )
+        },
         422: {
             "description": (
                 "Configuração fiscal ou certificado ausente, ou NFSE_CINDOP_INVALIDO (`c_ind_op` fora "
@@ -639,6 +645,12 @@ async def motivos_de_cancelamento() -> dict[str, str]:
     response_model=CancelamentoOut,
     summary="Cancela a NFS-e autorizada",
     responses={
+        403: {
+            "description": (
+                "AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o "
+                "tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio"
+            )
+        },
         404: {"description": "Emissão não encontrada"},
         409: {"description": "Emissão não está autorizada ou já está cancelada"},
         422: {"description": "Motivo inválido"},
@@ -779,6 +791,12 @@ async def eventos_disponiveis(
     response_model=EventoRegistradoOut,
     summary="Registra um evento do catálogo na NFS-e",
     responses={
+        403: {
+            "description": (
+                "AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o "
+                "tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio"
+            )
+        },
         404: {"description": "Emissão não encontrada"},
         409: {"description": "Emissão sem documento autorizado"},
         422: {"description": "Tipo reservado, de ofício ou campo inválido"},
