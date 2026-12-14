@@ -1572,7 +1572,9 @@ _REGIMES_LP_LR = {
     "DIFAL": (
         "venda interestadual a não contribuinte: base única (Convênio ICMS 236/2021) ou base dupla "
         "(LC 87/1996, art. 13, IX, b, e §6º, redação da LC 190/2022), escolhida pelo chamador; partilha "
-        "100% ao destino (EC 87/2015, ADCT art. 99, V); ICMSUFDest validado no XSD pelo /v2"
+        "100% ao destino (EC 87/2015, ADCT art. 99, V); redução de base do destino informada (Convênio ICMS "
+        "153/2015, cl. 1ª, §1º, versionado; com FCP do destino ou redução na origem, pendente com a lei da UF que "
+        "falta); ICMSUFDest validado no XSD pelo /v2"
     ),
     "IPI": (
         "valor total da operação com frete e despesas (RIPI, art. 190, §1º) x alíquota da TIPI informada; "
@@ -1581,7 +1583,9 @@ _REGIMES_LP_LR = {
     "PIS": "",
     "COFINS": "",
     "ISS": (
-        "preço do serviço (LC 116/2003, art. 7º) x alíquota municipal informada, máximo de 5% (art. 8º, II)"
+        "preço do serviço (LC 116/2003, art. 7º) x alíquota municipal informada, máximo de 5% (art. 8º, II); "
+        "grupo ISSQN (MOC 7.0, Anexo I, U01) com cMunFG, cListServ, indISS e indIncentivo informados (sem eles, "
+        "GRUPO_ISSQN pendente), emitido pelo /v2 e validado no XSD"
     ),
 }
 _PIS_COFINS_POR_REGIME = {
@@ -1670,21 +1674,24 @@ _IBS_CBS_REGULAR = (
     "(art. 344) e CBS só com a alíquota informada (art. 347), senão pendente; 2029 em diante pendente (art. 18, "
     "§8º); CST 000 e cClassTrib 000001 pela tabela da IT 2025.002 v1.71; grupo IBSCBS validado no XSD pelo /v2"
 )
-_PENDENTES_REFORMA = {
-    ("Simples Nacional", "CBS"): (
-        "2026 não aplicável (LC 214/2025, art. 348, III, c) e 2027 pelo regime regular quando o optante escolhe o "
-        "art. 41, §3º, testados; falta a parcela no DAS: partilha dos Anexos XVIII a XXII da LC 214/2025 (redação "
-        "dos Anexos I a V da LC 123 a partir de 2027) não extraída, e o leiaute para CRT 1 espera NT futura"
-    ),
-    ("Simples Nacional", "IBS"): (
-        "2026 não aplicável (LC 214/2025, art. 348, III, c) e 2027 pelo regime regular quando o optante escolhe o "
-        "art. 41, §3º, testados; falta a parcela no DAS: partilha dos Anexos XVIII a XXII da LC 214/2025 (redação "
-        "dos Anexos I a V da LC 123 a partir de 2027) não extraída, e o leiaute para CRT 1 espera NT futura"
-    ),
-}
+_EVIDENCIA_SIMPLES_LC214 = "tests/test_simples_lc214.py"
+#: Simples x CBS/IBS de 2027 em diante: parcela no DAS pela prévia; por item, pendente (pesquisa na nota).
+_SIMPLES_REFORMA = (
+    "POST /v1/tributario/simples/previa de 2027-01 em diante: parcela da {t} no DAS pela partilha dos Anexos XVIII a "
+    "XXII da LC 214/2025 (art. 519 c/c art. 544, III; redação dos Anexos I a V da LC 123), uma tabela por vigência "
+    "(2027-2028, 2029 a 2032 e 2033 em diante), extraída do texto compilado por scripts/extrair_simples_lc214.py e "
+    "conferida contra o HTML por teste; 2026 não aplicável (art. 348, III, c) e regime regular do art. 41, §3º, por "
+    "item em POST /v1/tributario/regime/calcular. Pesquisa de 2026-12-14: a NT 2026.005 v1.01 (portal da NF-e, "
+    "versionada) cria o grupo gTribSN do item, mas o valor parte da receita bruta atribuída ao item (vRBSNitem) por "
+    "algoritmo do CGIBS e da RFB não publicado; por item a rota devolve pendente com essa fonte faltante"
+)
 _IS_PENDENTE = (
-    "a rota devolve IS pendente com fonte_faltante: as alíquotas são de lei ordinária (LC 214/2025, arts. 419, 421 e "
-    "422), não publicada nas fontes versionadas; o grupo IS é implementação futura na NT 2025.002"
+    "a rota devolve IS pendente com fonte_faltante. Pesquisa de 2026-12-14: a LC 214/2025 (arts. 419, 421 e 422) "
+    "remete as alíquotas à lei ordinária, que não existe; a Medida Provisória 1.399/2026 (Planalto, versionada com "
+    "sha256) fixa as de 2027 por fator sobre a TIPI, com efeitos a partir de 2/2/2027, mas majora imposto do art. "
+    "153, VIII, e só produz efeitos em 2027 se convertida em lei até 31/12/2026 (Constituição, art. 62, §2º): em "
+    "2026-12-14 estava na comissão mista do Congresso; e o grupo IS da NF-e e suas regras (UB01-10 a UB07-10) "
+    "seguem 'Implementação Futura' na NT 2025.002 v1.53"
 )
 
 
@@ -1727,13 +1734,25 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
             nota=nota,
             escopo=escopo,
         )
-    if (regime, tributo) in _PENDENTES_REFORMA or tributo == "IS":
+    if regime == "Simples Nacional" and tributo in ("CBS", "IBS"):
+        return _c(
+            documento,
+            capacidade,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+            evidencia=_EVIDENCIA_SIMPLES_LC214,
+            nota=_SIMPLES_REFORMA.format(t=tributo),
+            escopo=escopo,
+        )
+    if tributo == "IS":
         return _c(
             documento,
             capacidade,
             Implementacao.IMPLEMENTATION_PENDING,
+            dependencia=Dependencia.FONTE_OFICIAL_INDISPONIVEL,
             evidencia=_EVIDENCIA_IBS_CBS,
-            nota=_PENDENTES_REFORMA.get((regime, tributo), _IS_PENDENTE),
+            nota=_IS_PENDENTE,
             escopo=escopo,
         )
     if regime in _PIS_COFINS_POR_REGIME and tributo in _REGIMES_LP_LR:
