@@ -5,7 +5,8 @@ recepção é síncrona e sem lote: quando há `protNF3e`, o `cStat` de `infProt
 
 `cStat` 100 ou 150 (§6 da NT 2026.004: "autorizado o uso, autorização fora de prazo") **com** `nProt` é
 autorização. Sem protocolo não há documento autorizado, mesmo com 100. O `nf3eProc` (`procNF3e_v1.00.xsd`) é o
-par NF3e assinada + `protNF3e`, validado no XSD antes de existir para quem chamou.
+par NF3e assinada + `protNF3e` **desta** NF3e: `chNF3e` e `tpAmb` do protocolo iguais aos da nota (o XSD não
+liga os dois), e o par validado no XSD antes de existir para quem chamou.
 
 **Prova** (ONB-031, `prova_completa`): `cStat` de autorização, `nProt` de **16** posições (`TProt` do pacote,
 `[0-9]{16}`; Visão Geral §7.6: tipo de autorizador, UF, ano, site e sequencial de 10), chave de 44 posições com
@@ -45,7 +46,8 @@ class ResultadoNF3e:
         return self.cstat in CSTAT_AUTORIZADA
 
     def proc(self, nf3e_assinada: bytes) -> bytes | None:
-        """`nf3eProc` = NF3e assinada + `protNF3e`. Sem autorização com `nProt`, não há documento."""
+        """`nf3eProc` = NF3e assinada + `protNF3e`, conferido e validado (`montar_proc`). Sem autorização com
+        `nProt`, não há documento."""
         if not self.autorizada or self.protocolo_xml is None or self.protocolo is None:
             return None
         return montar_proc(nf3e_assinada, self.protocolo_xml)
@@ -75,20 +77,33 @@ def interpretar_retorno(elemento: etree._Element) -> ResultadoNF3e:
 
 
 def montar_proc(nf3e_assinada: bytes, protocolo: bytes) -> bytes:
-    """Junta `NF3e` assinada e `protNF3e` em `nf3eProc`, na ordem do `procNF3e_v1.00.xsd`."""
+    """Junta `NF3e` assinada e `protNF3e` em `nf3eProc`, na ordem do `procNF3e_v1.00.xsd`, e valida no XSD.
+
+    Protocolo de outra chave ou de outro ambiente não é prova desta nota: `ErroNF3e`, nada é montado.
+    """
     documento = ler_xml(nf3e_assinada)
     if documento.tag != f"{{{NS}}}NF3e":
         raise ErroNF3e("documento para o nf3eProc não é NF3e")
+    protocolo_xml = ler_xml(protocolo)
+    enviada = (
+        str(documento.xpath("string(n:infNF3e/@Id)", namespaces={"n": NS})).removeprefix("NF3e"),
+        _texto(documento, "n:infNF3e/n:ide/n:tpAmb"),
+    )
+    recebida = (
+        _texto(protocolo_xml, "n:infProt/n:chNF3e"),
+        _texto(protocolo_xml, "n:infProt/n:tpAmb"),
+    )
+    if recebida != enviada:
+        raise ErroNF3e(
+            f"protocolo de outra NF3e (chave {recebida[0]}, tpAmb {recebida[1]}); "
+            f"a nota é a {enviada[0]}, tpAmb {enviada[1]}"
+        )
     raiz = etree.Element(f"{{{NS}}}nf3eProc", nsmap={None: NS})
     raiz.set("versao", VERSAO)
     raiz.append(documento)
-    raiz.append(ler_xml(protocolo))
+    raiz.append(protocolo_xml)
+    validar_no_schema(raiz, SCHEMA_PROC, rotulo="nf3eProc")
     return etree.tostring(raiz, encoding="utf-8", xml_declaration=True)
-
-
-def validar_proc(xml: bytes) -> None:
-    """Valida o `nf3eProc` no XSD oficial."""
-    validar_no_schema(ler_xml(xml), SCHEMA_PROC, rotulo="nf3eProc")
 
 
 def extrair_prova(xml_autorizado: str | None) -> dict[str, str | None]:
@@ -137,5 +152,4 @@ __all__ = [
     "interpretar_retorno",
     "montar_proc",
     "prova_completa",
-    "validar_proc",
 ]

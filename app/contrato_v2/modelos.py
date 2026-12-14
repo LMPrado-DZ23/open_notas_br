@@ -10,7 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import timedelta
 from enum import StrEnum
-from typing import Any
+
+from pydantic import BaseModel
 
 from app.nf3e.pedido import CAPACIDADES as CAPACIDADES_NF3E
 
@@ -57,7 +58,9 @@ class Modelo:
     #: `409 CAPACIDADE_INDISPONIVEL`.
     motor_proprio: bool = False
     leiaute: dict[str, str] | None = None
-    conteudo_fiscal: dict[str, Any] | None = None
+    #: Conteúdo fiscal do motor próprio, como valor imutável (modelo pydantic `frozen`): o mesmo objeto serve a
+    #: todos os pedidos e ninguém o altera por referência.
+    conteudo_fiscal: BaseModel | None = None
 
     def evento(self, tipo: str) -> EventoModelo | None:
         return next((item for item in self.eventos if item.tipo == tipo), None)

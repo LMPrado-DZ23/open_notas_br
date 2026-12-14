@@ -112,6 +112,40 @@ async def _emitir(cliente, emissor, **extra):
     return await cliente.post("/v1/nf3e/emitir", json=pedido(**extra), headers=emissor["cabecalho"])
 
 
+def _outra(chave: str) -> str:
+    """Outra chave no mesmo padrão (muda só a última posição)."""
+    return chave[:-1] + ("1" if chave[-1] != "1" else "2")
+
+
+def _protocolo_de(alvo: str, retorno: bytes, chave: str) -> bytes:
+    """Retorno com o protocolo de outra nota: outra chave ou outro ambiente (`tpAmb` 1)."""
+    if alvo == "outra_chave":
+        return retorno.replace(
+            f"<chNF3e>{chave}</chNF3e>".encode(), f"<chNF3e>{_outra(chave)}</chNF3e>".encode()
+        )
+    return retorno.replace(b"<infProt><tpAmb>2", b"<infProt><tpAmb>1")
+
+
+def test_rotas_da_nf3e_nao_sao_capturadas_por_outra(app_teste) -> None:
+    """Para cada caminho e método de `/v1/nf3e`, o primeiro roteador do app que casa é o da própria NF3e."""
+    from app.api.v1 import nf3e as nf3e_v1
+    from starlette.routing import Match
+
+    chave = "43261211222333000181660010000000011123456710"
+    rotas = nf3e_v1.router.routes
+    assert len(rotas) == 6
+    for rota in rotas:
+        for metodo in rota.methods:
+            escopo = {
+                "type": "http",
+                "path": "/v1" + rota.path.replace("{chave}", chave),
+                "root_path": "",
+                "method": metodo,
+            }
+            primeira = next(r for r in app_teste.routes if r.matches(escopo)[0] == Match.FULL)
+            assert getattr(primeira, "original_router", None) is nf3e_v1.router, (metodo, rota.path)
+
+
 class TestEmissao:
     async def test_autorizada_grava_nf3eproc_validado_e_assinado(
         self, cliente, emissor, autorizador
@@ -223,6 +257,58 @@ class TestEmissao:
         (documento,) = await _documentos()
         assert documento.xml_autorizado is None
 
+    @pytest.mark.parametrize("alvo", ["outra_chave", "outro_ambiente"])
+    async def test_protocolo_de_outra_nota_nao_vira_autorizada(
+        self, cliente, emissor, autorizador, alvo
+    ) -> None:
+        """O XSD não liga o `protNF3e` à nota: a chave e o `tpAmb` do protocolo são conferidos antes do proc."""
+        autorizador.respostas["recepcao"] = lambda chave: _protocolo_de(
+            alvo, ret_nf3e(chave), chave
+        )
+        resposta = await _emitir(cliente, emissor)
+        assert resposta.status_code == 504, resposta.text
+        assert "protocolo de outra NF3e" in resposta.json()["detail"]
+        (documento,) = await _documentos()
+        assert (documento.codigo_status, documento.protocolo, documento.xml_autorizado) == (
+            "SEM_CONF",
+            None,
+            None,
+        )
+
+    @pytest.mark.parametrize(
+        ("icms", "campo"),
+        [
+            ({"CST": "40", "vBC_cents": 12000, "pICMS_ppm": 170000, "vICMS_cents": 2040}, "vICMS"),
+            ({"CST": "41", "vFCP_cents": 0, "pFCP_ppm": 0, "vBC_cents": 0}, "vFCP"),
+            (
+                {
+                    "CST": "00",
+                    "vBC_cents": 12000,
+                    "pICMS_ppm": 170000,
+                    "vICMS_cents": 2040,
+                    "vICMSDeson_cents": 10,
+                },
+                "vICMSDeson",
+            ),
+        ],
+    )
+    async def test_icms_com_campo_que_o_grupo_do_cst_nao_tem_e_recusado(
+        self, cliente, emissor, autorizador, icms, campo
+    ) -> None:
+        resposta = await _emitir(cliente, emissor, itens=[{**pedido()["itens"][0], "ICMS": icms}])
+        assert resposta.status_code == 422, resposta.text
+        assert campo in resposta.text and f"CST {icms['CST']}" in resposta.text
+        assert await _documentos() == [] and autorizador.chamadas == []
+
+    async def test_icms40_so_com_os_campos_do_grupo_e_aceito(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        icms = {"CST": "40", "vICMSDeson_cents": 0, "cBenef": "RS123456"}
+        dados = pedido()
+        dados["itens"][0]["ICMS"] = icms
+        resposta = await cliente.post("/v1/nf3e/emitir", json=dados, headers=emissor["cabecalho"])
+        assert resposta.status_code == 201, resposta.text
+
     async def test_fault_soap_marca_recusa_de_envelope(self, cliente, emissor, autorizador) -> None:
         autorizador.respostas["recepcao"] = ErroSefazDefinitivo("SOAP Fault: soap:Receiver")
         resposta = await _emitir(cliente, emissor)
@@ -332,6 +418,10 @@ class TestNumeracao:
         )
         sessao_db.add_all(endpoints(ambiente="1"))
         await sessao_db.commit()
+        # Rejeitadas: o número é consumido do mesmo jeito, e o protocolo (do ambiente 2) não entra em jogo.
+        autorizador.respostas["recepcao"] = lambda chave: ret_nf3e(
+            chave, "228", com_protocolo=False
+        )
         numeros = [
             (await _emitir(cliente, emissor, **extra)).json()["numero"]
             for extra in ({}, {}, {"serie": 2}, {"ambiente": "producao"}, {})
@@ -345,23 +435,53 @@ class TestNumeracao:
         assert (await _emitir(cliente, emissor)).json()["numero"] == "1"
         assert (await _emitir(cliente, outro)).json()["numero"] == "1"
 
-    async def test_serie_esgotada_e_recusada(self, sessao_db, emissor) -> None:
+    async def _contador(self, sessao_db, emissor, proximo: int | None = None) -> int:
         from app.db.models.nf3e import NumeracaoNF3e
-        from app.nf3e import numeracao
+        from app.db.session import obter_sessionmaker
 
-        sessao_db.add(
-            NumeracaoNF3e(
-                tenant_id=emissor["tenant_id"],
-                cnpj="11222333000181",
-                serie=1,
-                tp_amb="2",
-                proximo_numero=numeracao.NUMERO_MAXIMO + 1,
+        if proximo is not None:
+            sessao_db.add(
+                NumeracaoNF3e(
+                    tenant_id=emissor["tenant_id"],
+                    cnpj="11222333000181",
+                    serie=1,
+                    tp_amb="2",
+                    proximo_numero=proximo,
+                )
             )
-        )
-        await sessao_db.commit()
-        with pytest.raises(numeracao.NumeracaoEsgotada):
+            await sessao_db.commit()
+        async with obter_sessionmaker()() as sessao:
+            return await sessao.scalar(select(NumeracaoNF3e.proximo_numero))
+
+    async def test_serie_esgotada_e_recusada_antes_de_gravar(
+        self, cliente, sessao_db, emissor, autorizador
+    ) -> None:
+        from app.nf3e.numeracao import NUMERO_MAXIMO
+
+        await self._contador(sessao_db, emissor, NUMERO_MAXIMO + 1)
+        resposta = await _emitir(cliente, emissor)
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert "use outra série" in resposta.json()["detail"]
+        assert await _documentos() == [] and autorizador.chamadas == []
+        assert await self._contador(sessao_db, emissor) == NUMERO_MAXIMO + 1
+
+    async def test_ultimo_numero_do_leiaute_ainda_sai(
+        self, cliente, sessao_db, emissor, autorizador
+    ) -> None:
+        from app.nf3e.numeracao import NUMERO_MAXIMO
+
+        await self._contador(sessao_db, emissor, NUMERO_MAXIMO)
+        resposta = await _emitir(cliente, emissor)
+        assert resposta.status_code == 201, resposta.text
+        assert resposta.json()["numero"] == str(NUMERO_MAXIMO)
+
+    async def test_tp_amb_fora_do_leiaute_e_erro_de_dominio(self, sessao_db, emissor) -> None:
+        from app.nf3e import ErroNF3e, numeracao
+
+        with pytest.raises(ErroNF3e, match="tpAmb"):
             await numeracao.reservar(
-                sessao_db, emissor["tenant_id"], cnpj="11222333000181", serie=1, tp_amb="2"
+                sessao_db, emissor["tenant_id"], cnpj="11222333000181", serie=1, tp_amb="3"
             )
 
 
@@ -429,6 +549,25 @@ class TestLeitura:
         assert resposta.status_code == 409, resposta.text
         assert resposta.json()["codigo"] == "REPRESENTACAO_BLOQUEADA"
 
+    async def test_pdf_com_dado_ausente_e_erro_do_catalogo(
+        self, cliente, sessao_db, emissor, autorizador
+    ) -> None:
+        """XML guardado sem um dado que o DANF3E imprime (aqui o vNF): 409 do catálogo, nunca 500."""
+        from app.db.models.invoice import FiscalDocument
+
+        chave = await _autorizada(cliente, emissor)
+        (documento,) = await _documentos()
+        await sessao_db.execute(
+            update(FiscalDocument)
+            .where(FiscalDocument.chave == chave)
+            .values(xml_autorizado=documento.xml_autorizado.replace("<vNF>120.00</vNF>", "", 1))
+        )
+        await sessao_db.commit()
+        resposta = await cliente.get(f"/v1/nf3e/{chave}/pdf", headers=emissor["cabecalho"])
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.json()["codigo"] == "REPRESENTACAO_BLOQUEADA"
+        assert "vNF" in resposta.json()["detail"]
+
 
 class TestConsulta:
     async def test_sem_confirmacao_reconciliada_vira_autorizada(
@@ -471,20 +610,29 @@ class TestConsulta:
         (depois,) = await _documentos()
         assert depois.xml_autorizado == antes.xml_autorizado
 
-    async def test_protocolo_de_outra_chave_e_recusado_sem_gravar(
-        self, cliente, emissor, autorizador
+    @pytest.mark.parametrize("alvo", ["outra_chave", "outro_ambiente", "involucro_vazio"])
+    async def test_resposta_invalida_nao_grava_e_nao_e_incerta(
+        self, cliente, emissor, autorizador, alvo
     ) -> None:
+        """Protocolo de outra chave ou de outro ambiente, ou `procEventoNF3e` vazio (o XSD pede um elemento):
+        nada é gravado, e a consulta (leitura) pode ser repetida — não é "pode ter sido processada"."""
         autorizador.respostas["recepcao"] = TimeoutError("caiu")
         await _emitir(cliente, emissor)
         (documento,) = await _documentos()
-        outra = documento.chave[:-1] + ("1" if documento.chave[-1] != "1" else "2")
-        autorizador.respostas["consulta"] = lambda chave: ret_cons_sit(outra)
+        if alvo == "involucro_vazio":
+            vazio = '<procEventoNF3e versao="1.00"></procEventoNF3e>'
+            autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c, eventos=vazio)
+        else:
+            autorizador.respostas["consulta"] = lambda c: _protocolo_de(alvo, ret_cons_sit(c), c)
         resposta = await cliente.post(
             f"/v1/nf3e/{documento.chave}/consultar", headers=emissor["cabecalho"]
         )
         assert resposta.status_code == 504, resposta.text
+        corpo = resposta.json()
+        assert corpo["codigo"] == "AUTORIZADOR_INACESSIVEL" and "nada gravado" in corpo["detail"]
+        assert corpo.get("pode_ter_sido_processada") is not True
         (documento,) = await _documentos()
-        assert documento.xml_autorizado is None
+        assert (documento.xml_autorizado, documento.codigo_status) == (None, "SEM_CONF")
 
     async def test_queda_na_consulta_e_504(self, cliente, emissor, autorizador) -> None:
         chave = await _autorizada(cliente, emissor)
@@ -527,6 +675,10 @@ class TestCancelamento:
         assert resposta.status_code == 200, resposta.text
         corpo = resposta.json()
         assert corpo["situacao"] == "cancelado" and corpo["cancelado_em"]
+        assert (corpo["cstat"], corpo["motivo"]) == (
+            "CANCELADA",
+            "Evento registrado e vinculado a NF3e",
+        )
         (evento,) = corpo["eventos"]
         assert evento == {
             "tipo_evento": "110111",
@@ -548,6 +700,8 @@ class TestCancelamento:
         assert inf.findtext(f".//{{{NS}}}nProt") == PROTOCOLO
         assert inf.findtext(f".//{{{NS}}}xJust") == JUSTIFICATIVA
         assert inf.findtext(f"{{{NS}}}CNPJ") == "11222333000181"
+        # Fonte única de fuso (Brasília), nunca o fuso do processo.
+        assert inf.findtext(f"{{{NS}}}dhEvento").endswith("-03:00")
 
         repetido = await self._cancelar(cliente, emissor, chave)
         assert repetido.status_code == 200
@@ -570,12 +724,18 @@ class TestCancelamento:
         consultada = await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=emissor["cabecalho"])
         assert consultada.status_code == 200, consultada.text
         assert consultada.json()["situacao"] == "cancelado"
+        assert consultada.json()["cstat"] == "CANCELADA"
         (gravado,) = await _eventos()
         assert gravado.cstat == "135" and gravado.proc_evento is not None
 
     @pytest.mark.parametrize(
         ("variante", "situacao"),
-        [("proc", "cancelado"), ("outro_tipo", "autorizado"), ("recusado", "autorizado")],
+        [
+            ("proc", "cancelado"),
+            ("comentario", "cancelado"),
+            ("outro_tipo", "autorizado"),
+            ("recusado", "autorizado"),
+        ],
     )
     async def test_consulta_traz_cancelamento_feito_fora_daqui(
         self, cliente, emissor, autorizador, variante, situacao
@@ -602,6 +762,10 @@ class TestCancelamento:
         proc = _proc_evento(assinado.decode(), documento.chave)
         eventos = {
             "proc": '<procEventoNF3e versao="1.00"><qualquer/></procEventoNF3e>' + proc,
+            # O `TProcEvento` é achado pelo nome, não pela posição: comentário antes dele não o esconde.
+            "comentario": proc.replace(
+                '<procEventoNF3e versao="1.00">', '<procEventoNF3e versao="1.00"><!-- x -->', 1
+            ),
             "outro_tipo": proc.replace(
                 "<tpEvento>110111</tpEvento>", "<tpEvento>110300</tpEvento>", 1
             ),
@@ -698,3 +862,52 @@ class TestCancelamento:
     async def test_justificativa_curta_e_422(self, cliente, emissor, autorizador) -> None:
         chave = await _autorizada(cliente, emissor)
         assert (await self._cancelar(cliente, emissor, chave, "curta")).status_code == 422
+
+    async def test_pedidos_simultaneos_transmitem_uma_vez(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """A trava segura a janela da rede: enquanto um pedido espera o autorizador, outro não transmite."""
+        chave = await _autorizada(cliente, emissor)
+        enviar = autorizador.enviar
+
+        async def lento(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            if b"NF3eRecepcaoEvento" in corpo:
+                await asyncio.sleep(0.3)
+            return await enviar(url=url, corpo=corpo, timeout_s=timeout_s)
+
+        autorizador.enviar = lento
+        respostas = await asyncio.gather(
+            *(self._cancelar(cliente, emissor, chave) for _ in range(3))
+        )
+        assert {r.status_code for r in respostas} <= {200, 409}, [r.text for r in respostas]
+        assert any(r.status_code == 200 and r.json()["situacao"] == "cancelado" for r in respostas)
+        assert autorizador.servicos().count("evento") == 1
+        assert [(e.sequencia, e.cstat) for e in await _eventos()] == [(1, "135")]
+
+    async def test_intencao_trocada_no_intervalo_desiste_sem_transmitir(
+        self, cliente, emissor, autorizador, monkeypatch
+    ) -> None:
+        """Entre o commit da intenção e a retomada da trava, outro pedido gravou a intenção dele: este desiste
+        com 409 em vez de transmitir por cima (a intervenção é injetada na retomada, de forma determinística)."""
+        from app.db.models.invoice import NfeEvento
+        from app.db.session import obter_sessionmaker
+        from app.nf3e import servico
+
+        chave = await _autorizada(cliente, emissor)
+        travar = servico.travar
+        chamadas: list[str] = []
+
+        async def com_outro_pedido(db, tenant_id, trava) -> None:
+            chamadas.append(trava)
+            if len(chamadas) == 2:
+                async with obter_sessionmaker()() as sessao:
+                    await sessao.execute(update(NfeEvento).values(xml_evento="<outro-pedido/>"))
+                    await sessao.commit()
+            await travar(db, tenant_id, trava)
+
+        monkeypatch.setattr(servico, "travar", com_outro_pedido)
+        resposta = await self._cancelar(cliente, emissor, chave)
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert chamadas == [f"evento:nf3e:{chave}:110111"] * 2
+        assert autorizador.servicos().count("evento") == 0

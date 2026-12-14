@@ -42,6 +42,7 @@ class EventoConsultado:
     tipo: str
     sequencia: int
     cstat: str
+    motivo: str | None
     protocolo: str | None
     proc_evento: bytes
 
@@ -78,6 +79,7 @@ def _evento(proc: etree._Element) -> EventoConsultado:
         tipo=_texto(proc, "n:eventoNF3e/n:infEvento/n:tpEvento") or "",
         sequencia=int(_texto(proc, "n:eventoNF3e/n:infEvento/n:nSeqEvento") or "0"),
         cstat=_texto(proc, "n:retEventoNF3e/n:infEvento/n:cStat") or "",
+        motivo=_texto(proc, "n:retEventoNF3e/n:infEvento/n:xMotivo"),
         protocolo=_texto(proc, "n:retEventoNF3e/n:infEvento/n:nProt"),
         proc_evento=etree.tostring(proc),
     )
@@ -87,10 +89,10 @@ def interpretar(elemento: etree._Element) -> Situacao:
     """Lê o `retConsSitNF3e`, validado no XSD ao chegar."""
     validar_no_schema(elemento, SCHEMA_RET_CONS_SIT, rotulo="retConsSitNF3e")
     protocolo = elemento.find(f"{{{NS}}}protNF3e")
+    # O `TProcEvento` procurado pelo nome dentro do invólucro: outro elemento (ou comentário) não é prova.
     eventos = tuple(
-        _evento(involucro[0])
-        for involucro in elemento.iterfind(f"{{{NS}}}procEventoNF3e")
-        if involucro[0].tag == f"{{{NS}}}procEventoNF3e"
+        _evento(proc)
+        for proc in elemento.iterfind(f"{{{NS}}}procEventoNF3e/{{{NS}}}procEventoNF3e")
     )
     return Situacao(
         cstat=_texto(elemento, "n:cStat") or "",

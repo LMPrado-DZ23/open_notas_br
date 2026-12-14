@@ -212,8 +212,9 @@ def criar_app() -> FastAPI:
 
     # Health no root (usado pelo healthcheck do container) e também sob /v1.
     app.include_router(health.router)
-    app.include_router(v1_router, prefix="/v1")
+    # NF3e antes do agregado do v1: rota genérica de lá nunca captura `/v1/nf3e/...`.
     app.include_router(nf3e_v1.router, prefix="/v1")
+    app.include_router(v1_router, prefix="/v1")
     # Contrato v2 (ONB-002): aditivo; o v1 continua funcionando para quem o usa.
     # NF3e com motor próprio: as rotas literais `/v2/nf3e/...` precisam vir antes das genéricas `/{modelo}`.
     app.include_router(nf3e_v2.router, prefix="/v2")

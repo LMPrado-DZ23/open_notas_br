@@ -7,8 +7,14 @@ leitura do retorno no XSD) e só a autoridade é trocada. As respostas seguem os
 `xMotivo` começando com `SIMULACAO:` e `nProt` sintético de 16 posições começando com `9`.
 
 Cenários (`cenario_simulacao`): `autorizar` (100), `rejeitar` (cStat 999, sem protocolo) e `sem_resposta` (o
-envio estoura; nada é registrado e a consulta responde 217). O cancelamento é sempre registrado (135). Sem
-estado: a consulta responde sempre 217, coerente com o único cenário que pede reconsulta.
+envio estoura; nada é registrado e a consulta responde 217). O cancelamento é sempre registrado (135).
+
+**Não reconsulta o que respondeu.** É uma instância por requisição, sem memória: a consulta responde sempre 217,
+e isso só é verdade para `sem_resposta`, onde nada foi registrado. Por isso o simulador não serve para
+reconsultar o que ele mesmo autorizou ou cancelou, e nada o usa assim: as rotas `/v2/nf3e` só reconsultam
+`processando`/`situacao_incerta` (que na simulação só nascem de `sem_resposta`, salvo queda do processo entre a
+resposta e o commit) e evento incerto (que a simulação não produz: o 135 sai sempre), e nenhum teste reconsulta
+pelo simulador documento autorizado ou cancelado.
 """
 
 from __future__ import annotations

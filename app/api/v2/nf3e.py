@@ -193,9 +193,9 @@ async def emitir_nf3e(
         response.status_code = 200
         return _saida(existente, await _documento(db, existente), ja_existia=True)
 
-    numero: int | None = None
+    anterior: FiscalDocument | None = None
     if pedido.substitui_referencia is not None:
-        numero = await _numero_da_tentativa_anterior(db, tenant, pedido.substitui_referencia)
+        anterior = await _tentativa_anterior(db, tenant, pedido.substitui_referencia)
 
     await _verificar_cota(cota, tenant)
     certificado = await servico.certificado_do_emitente(db, tenant.id, pedido.emit.CNPJ)
@@ -233,7 +233,7 @@ async def emitir_nf3e(
         )
     )
     try:
-        emitida = await servico.emitir(
+        documento = await servico.emitir(
             db,
             tenant_id=tenant.id,
             pedido=conteudo,
@@ -242,7 +242,7 @@ async def emitir_nf3e(
             transporte=_simulado(pedido.ambiente, transporte_real, pedido.cenario_simulacao),
             url=url,
             chave_circuito=_circuito(pedido.ambiente, uf, "autorizacao"),
-            numero=numero,
+            reaproveitar=anterior,
             ao_persistir=ao_persistir,
         )
     except ErroNF3e as exc:
@@ -276,10 +276,9 @@ async def emitir_nf3e(
             referencia=pedido.referencia,
         ) from exc
 
-    documento = emitida.documento
     registro.estado = _estado_da_emissao(documento, pedido.ambiente)
     if registro.estado == "rejeitado":
-        registro.rejeicao = {"cStat": emitida.resultado.cstat, "xMotivo": emitida.resultado.motivo}
+        registro.rejeicao = {"cStat": documento.codigo_status, "xMotivo": documento.mensagem_status}
     await auditoria.registrar(
         db,
         acao=f"v2.{MODELO}.emitir",
@@ -290,7 +289,7 @@ async def emitir_nf3e(
         resultado=registro.estado,
         detalhe={
             "idempotency_key": pedido.referencia,
-            "cstat": emitida.resultado.cstat,
+            "cstat": documento.codigo_status,
             "ambiente": pedido.ambiente,
             "modelo": str(MODELO),
         },
@@ -300,10 +299,11 @@ async def emitir_nf3e(
     return _saida(registro, documento)
 
 
-async def _numero_da_tentativa_anterior(
+async def _tentativa_anterior(
     db: AsyncSession, tenant: Tenant, substitui: str
-) -> int | None:
-    """ONB-021/022: só tentativa terminada sem nota e ainda não substituída; o número dela é reaproveitado."""
+) -> FiscalDocument | None:
+    """ONB-021/022: só tentativa terminada sem nota e ainda não substituída. O número dela é reaproveitado só
+    com a prova de que não foi consumido no autorizador (`servico.numero_reaproveitavel`)."""
     await travar(db, tenant.id, f"v2:{MODELO}:{substitui}")
     anterior = await _registro(db, tenant, MODELO, substitui)
     if anterior is None:
@@ -327,8 +327,7 @@ async def _numero_da_tentativa_anterior(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
             detalhe=f"a referência {substitui} já foi substituída por {ja_substituida}",
         )
-    documento = await _documento(db, anterior)
-    return int(documento.numero) if documento and documento.numero else None
+    return await _documento(db, anterior)
 
 
 # ---------------------------------------------------------------------------- consulta
@@ -362,7 +361,10 @@ async def reconsultar_nf3e(
     await travar(db, tenant.id, f"v2:{MODELO}:{referencia}")
     registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
     documento = await _documento(db, registro)
-    if registro.estado not in A_RECONSULTAR or documento is None:
+    # SOAP Fault não prova que a NF3e ficou de fora: a reconsulta decide (e libera o número com 217).
+    if documento is None or not (
+        registro.estado in A_RECONSULTAR or documento.codigo_status == servico.RECUSA_ENVELOPE
+    ):
         return _saida(registro, documento)
     url = await _url(
         db,

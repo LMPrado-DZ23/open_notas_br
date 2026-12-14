@@ -397,7 +397,11 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                     "status_servico": cfg.motor_v2 and not cfg.motor_proprio,
                     "contingencia_transmitida": False,
                 },
-                "conteudo_fiscal": cfg.conteudo_fiscal or (CAPACIDADES if cfg.motor_v2 else None),
+                "conteudo_fiscal": (
+                    cfg.conteudo_fiscal.model_dump(mode="json")
+                    if cfg.conteudo_fiscal is not None
+                    else (CAPACIDADES if cfg.motor_v2 else None)
+                ),
                 "eventos": [
                     {
                         "tipo": evento.tipo,

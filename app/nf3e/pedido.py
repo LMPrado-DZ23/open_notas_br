@@ -93,8 +93,28 @@ class MedidorIn(Estrito):
     dMedAtu: date
 
 
+#: Campos que cada grupo de ICMS tem no `nf3eTiposBasico_v1.00.xsd` (além do `CST`).
+CAMPOS_ICMS = {
+    "00": frozenset({"vBC_cents", "pICMS_ppm", "vICMS_cents", "pFCP_ppm", "vFCP_cents"}),
+    "40": frozenset({"vICMSDeson_cents", "cBenef"}),
+    "41": frozenset({"vICMSDeson_cents", "cBenef"}),
+    "90": frozenset(
+        {
+            "vBC_cents",
+            "pICMS_ppm",
+            "vICMS_cents",
+            "vICMSDeson_cents",
+            "cBenef",
+            "pFCP_ppm",
+            "vFCP_cents",
+        }
+    ),
+}
+
+
 class IcmsIn(Estrito):
-    """ICMS do item: o grupo sai do `CST` (00 → `ICMS00`, 40/41 → `ICMS40`, 90 → `ICMS90`)."""
+    """ICMS do item: o grupo sai do `CST` (00 → `ICMS00`, 40/41 → `ICMS40`, 90 → `ICMS90`). Valor que o grupo
+    do CST não tem é recusado, nunca descartado em silêncio."""
 
     CST: Literal["00", "40", "41", "90"]
     vBC_cents: Centavos | None = None
@@ -104,6 +124,16 @@ class IcmsIn(Estrito):
     vFCP_cents: Centavos | None = None
     vICMSDeson_cents: Centavos | None = None
     cBenef: str | None = Field(default=None, min_length=8, max_length=10)
+
+    @model_validator(mode="after")
+    def _so_campos_do_grupo(self) -> IcmsIn:
+        alheios = self.model_fields_set - CAMPOS_ICMS[self.CST] - {"CST"}
+        fora = sorted(nome for nome in alheios if getattr(self, nome) is not None)
+        if fora:
+            raise ValueError(
+                f"ICMS com CST {self.CST}: o grupo do leiaute não tem {', '.join(fora)}"
+            )
+        return self
 
 
 class PisIn(Estrito):
@@ -206,6 +236,7 @@ class FaturaIn(Estrito):
 
 class InfAdicIn(Estrito):
     infAdFisco: str | None = Field(default=None, min_length=1, max_length=2000)
+    #: `infCpl` repete até 5 vezes no XSD (`nf3eTiposBasico_v1.00.xsd`, `maxOccurs="5"`): um elemento por item.
     infCpl: list[str] = Field(default_factory=list, max_length=5)
 
 
@@ -228,45 +259,74 @@ class NF3eIn(Estrito):
     infAdic: InfAdicIn | None = None
 
 
+class Indisponivel(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    capacidade: str
+    motivo: str
+
+
+class Capacidades(BaseModel):
+    """O que o motor monta e o que recusa; imutável, porque é um valor do módulo servido a todos os pedidos."""
+
+    model_config = ConfigDict(frozen=True)
+
+    grupos: tuple[str, ...]
+    indisponiveis: tuple[Indisponivel, ...]
+
+
 #: O que o motor monta e o que recusa, para `/v2/capacidades` e para a documentação gerada.
-CAPACIDADES = {
-    "grupos": [
+CAPACIDADES = Capacidades(
+    grupos=(
         "ide (finNF3e 1 normal e 2 substituição com gSub/chNF3e), emit, dest, acessante, gMed",
         "detItem/prod com ICMS00, ICMS40 (CST 40 e 41) e ICMS90, PIS, PISEfet, COFINS, COFINSEfet",
         "IBSCBS (CST, cClassTrib, gIBSCBS) e IBSCBSTot",
         "total (vProd, ICMSTot, vRetTribTot, PIS/COFINS, vNF, vTotDFe pela NT 2026.004 §4)",
         "gFat (débito automático ou banco/agência), gANEEL/gHistFat, infAdic",
-    ],
-    "indisponiveis": [
-        {
-            "capacidade": "finNF3e=3",
-            "motivo": "NF3e normal com ajuste descontinuada (NT 2026.004 §7, 370)",
-        },
-        {"capacidade": "tpEmis=2", "motivo": "contingência off-line ainda não montada"},
-        {"capacidade": "cClass 5xxxxxx", "motivo": "item de dedução ainda não montado"},
-        {
-            "capacidade": "retTrib",
-            "motivo": "retenções de PIS, COFINS, CSLL e IRRF ainda não montadas",
-        },
-        {"capacidade": "ICMS10/ICMS20/ICMS51/ICMS60", "motivo": "ainda não montados"},
-        {
-            "capacidade": "vItemLiq/vProdLiq",
-            "motivo": "valor líquido (NT 2026.004 §2) ainda não montado",
-        },
-        {"capacidade": "gTarif/gAdBand/gMedicao/gSCEE/gGrContrat", "motivo": "ainda não montados"},
-    ],
-}
-
+    ),
+    indisponiveis=(
+        Indisponivel(
+            capacidade="finNF3e=3",
+            motivo="NF3e normal com ajuste descontinuada (NT 2026.004 §7, 370)",
+        ),
+        Indisponivel(
+            capacidade="tpEmis=2",
+            motivo="contingência off-line ainda não montada",
+        ),
+        Indisponivel(
+            capacidade="cClass 5xxxxxx",
+            motivo="item de dedução ainda não montado",
+        ),
+        Indisponivel(
+            capacidade="retTrib",
+            motivo="retenções de PIS, COFINS, CSLL e IRRF ainda não montadas",
+        ),
+        Indisponivel(
+            capacidade="ICMS10/ICMS20/ICMS51/ICMS60",
+            motivo="ainda não montados",
+        ),
+        Indisponivel(
+            capacidade="vItemLiq/vProdLiq",
+            motivo="valor líquido (NT 2026.004 §2) ainda não montado",
+        ),
+        Indisponivel(
+            capacidade="gTarif/gAdBand/gMedicao/gSCEE/gGrContrat",
+            motivo="ainda não montados",
+        ),
+    ),
+)
 
 __all__ = [
     "CAPACIDADES",
     "AcessanteIn",
+    "Capacidades",
     "DestinatarioIn",
     "EmitenteIn",
     "EnderecoIn",
     "FaturaIn",
     "HistoricoIn",
     "IcmsIn",
+    "Indisponivel",
     "ItemIn",
     "NF3eIn",
 ]

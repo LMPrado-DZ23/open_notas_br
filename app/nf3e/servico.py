@@ -7,7 +7,13 @@
 3. grava o documento como `SEM_CONF` e faz **commit imediatamente antes da rede**, dentro do circuito: com o
    circuito aberto nada é gravado nem enviado (o número volta); depois do commit, uma queda deixa o documento
    visível e reconsultável, nunca "perdido" com um número que o autorizador pode ter usado;
-4. lê o `retNF3e` (validado no XSD): autorizado só com `nProt`, e o `nf3eProc` é validado antes de gravar.
+4. lê o `retNF3e` (validado no XSD): autorizado só com `nProt` de **esta** nota (chave e `tpAmb`), e o
+   `nf3eProc` é validado antes de gravar.
+
+**Número reaproveitado** (tentativa nova de uma NF3e que não virou nota): só com a prova gravada de que o
+autorizador não guardou a anterior — rejeição do `retNF3e` (Visão Geral §4.3: a NF3e rejeitada não é armazenada
+e pode ser corrigida e transmitida de novo) ou "não consta" (217) da reconsulta — e na mesma identidade (CNPJ,
+série e ambiente). Sem resposta, SOAP Fault ou autorizada não provam nada: reconsulte antes.
 
 Sem nova tentativa automática: reenviar às cegas pode duplicar documento fiscal. A NF3e não tem serviço de
 inutilização (MOC NF3e 1.00a, Visão Geral §3.3), então número consumido sem nota fica como lacuna registrada.
@@ -16,7 +22,11 @@ inutilização (MOC NF3e 1.00a, Visão Geral §3.3), então número consumido se
 Nunca reenvia. Prova já gravada nunca é trocada.
 
 **Cancelamento (110111)**: intenção gravada antes do envio (`cstat` nulo), uma só sequência (L02), recusa local
-da NF3e de substituição (L08, 505) e da já cancelada (L05, 218) sem chamar o autorizador.
+da NF3e de substituição (L08, 505) e da já cancelada (L05, 218) sem chamar o autorizador. Uma trava por
+(tenant, chave) serializa pedidos simultâneos; o commit da intenção a solta e ela é retomada antes do envio, para
+toda a janela da rede. Se nesse intervalo outro pedido gravou a própria intenção (ou concluiu o evento), este
+desiste com 409 `IDEMPOTENCIA_EM_ANDAMENTO` em vez de transmitir de novo. Cancelamento registrado (aqui ou trazido
+pela reconsulta) marca o documento `CANCELADA`, como a NF-e.
 """
 
 from __future__ import annotations
@@ -35,6 +45,8 @@ from app.certificates import service as certificados
 from app.certificates.cofre import CertificadoA1
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.fiscal import FUSO_BRASILIA
+from app.core.idempotencia import travar
 from app.core.resiliencia import executar, registro_padrao
 from app.core.ufs import sigla_de
 from app.db.models.enums import TipoDocumento
@@ -52,12 +64,7 @@ from app.nf3e import (
 )
 from app.nf3e import consulta as consulta_nf3e
 from app.nf3e import evento as evento_nf3e
-from app.nf3e.autorizacao import (
-    ResultadoNF3e,
-    interpretar_retorno,
-    montar_proc,
-    validar_proc,
-)
+from app.nf3e.autorizacao import interpretar_retorno, montar_proc
 from app.nf3e.gerador import Identidade, gerar_assinado
 from app.nf3e.pedido import NF3eIn
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz, TransporteSOAP
@@ -65,16 +72,12 @@ from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefa
 SEM_CONFIRMACAO = "SEM_CONF"
 #: SOAP Fault: o autorizador recusou o envelope sem receber o documento.
 RECUSA_ENVELOPE = "FAULT"
+#: Cancelamento registrado com prova: o documento deixa de ser "autorizado vivo" (mesmo marcador da NF-e).
+CANCELADA = "CANCELADA"
 
 
 class RespostaForaDoLeiaute(ErroTransporte):
     """O autorizador respondeu algo que não passa no XSD: para o chamador, é como não ter resposta (incerto)."""
-
-
-@dataclass(frozen=True, slots=True)
-class Emitida:
-    documento: FiscalDocument
-    resultado: ResultadoNF3e
 
 
 def uf_da_chave(chave: str) -> str:
@@ -129,6 +132,31 @@ async def url_do_servico(db: AsyncSession, *, uf: str, tp_amb: str, servico: Ser
     return url
 
 
+def numero_reaproveitavel(anterior: FiscalDocument, *, pedido: NF3eIn, tp_amb_emissao: str) -> int:
+    """Número da tentativa anterior, só com a prova de que o autorizador não o guardou (ver o topo do módulo)."""
+    if (
+        (anterior.chave or "")[6:20] != pedido.emit.CNPJ
+        or anterior.serie != str(pedido.serie)
+        or anterior.ambiente != ambiente_fiscal(tp_amb_emissao)
+    ):
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                "a tentativa anterior é de outra identidade (CNPJ, série ou ambiente): o número dela não vale "
+                "para este pedido"
+            ),
+        )
+    if anterior.xml_autorizado or anterior.codigo_status in (SEM_CONFIRMACAO, RECUSA_ENVELOPE):
+        raise ErroDeCliente(
+            CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
+            detalhe=(
+                f"sem prova de que o autorizador não guardou a NF3e {anterior.chave} (situação "
+                f"{anterior.codigo_status}): reconsulte; só rejeição ou 217 liberam o número"
+            ),
+        )
+    return int(anterior.numero or "")
+
+
 async def emitir(
     db: AsyncSession,
     *,
@@ -140,17 +168,19 @@ async def emitir(
     url: str,
     chave_circuito: str,
     ao_persistir: Callable[[FiscalDocument], None],
-    numero: int | None = None,
-) -> Emitida:
-    """Numera, gera, grava, transmite e interpreta.
+    reaproveitar: FiscalDocument | None = None,
+) -> FiscalDocument:
+    """Numera, gera, grava, transmite e interpreta; devolve o documento **como ficou gravado**.
 
     Antes de gravar (nada sai, a transação é desfeita): `ErroDeCliente`, `ErroNF3e`, `CircuitoAberto`. Depois do
     commit (o documento fica gravado): `ErroTransporte` (sem resposta, ou `RespostaForaDoLeiaute`) e
     `ErroSefazDefinitivo` (SOAP Fault, documento marcado `FAULT`). `ao_persistir` roda antes do commit, na mesma
-    transação do documento. `numero` informado (tentativa nova de uma NF3e rejeitada, que não consumiu o
-    número no autorizador) dispensa a reserva.
+    transação do documento. `reaproveitar` (tentativa anterior que não virou nota) dá o número dela, conferido
+    por `numero_reaproveitavel`, em vez de reservar outro.
     """
-    if numero is None:
+    if reaproveitar is not None:
+        numero = numero_reaproveitavel(reaproveitar, pedido=pedido, tp_amb_emissao=tp_amb_emissao)
+    else:
         numero = await numeracao.reservar(
             db, tenant_id, cnpj=pedido.emit.CNPJ, serie=pedido.serie, tp_amb=tp_amb_emissao
         )
@@ -191,8 +221,6 @@ async def emitir(
         validar_no_schema(resposta.elemento, SCHEMA_RETORNO, rotulo="retNF3e")
         resultado = interpretar_retorno(resposta.elemento)
         proc = resultado.proc(gerada.xml)
-        if proc is not None:
-            validar_proc(proc)
     except ErroNF3e as exc:
         raise RespostaForaDoLeiaute(str(exc)) from exc
     documento.codigo_status = resultado.cstat
@@ -205,7 +233,7 @@ async def emitir(
         documento.codigo_status = SEM_CONFIRMACAO
         documento.mensagem_status = f"cStat {resultado.cstat} sem protocolo de autorização"
     await db.commit()
-    return Emitida(documento=documento, resultado=resultado)
+    return documento
 
 
 async def documento_da_chave(
@@ -258,7 +286,13 @@ async def _gravar_eventos(
         gravado.protocolo_evento = consultado.protocolo
         gravado.xml_evento = etree.tostring(evento_xml, encoding="unicode")
         gravado.proc_evento = consultado.proc_evento.decode("utf-8")
-        documento.cancelado_em = documento.cancelado_em or datetime.now(UTC)
+        _marcar_cancelada(documento, consultado.motivo)
+
+
+def _marcar_cancelada(documento: FiscalDocument, motivo: str | None) -> None:
+    documento.codigo_status = CANCELADA
+    documento.mensagem_status = motivo
+    documento.cancelado_em = documento.cancelado_em or datetime.now(UTC)
 
 
 async def reconsultar(
@@ -278,7 +312,6 @@ async def reconsultar(
         and situacao.cstat in consulta_nf3e.CSTAT_COM_AUTORIZACAO
     ):
         proc = montar_proc((documento.xml_assinado or "").encode("utf-8"), situacao.protocolo_xml)
-        validar_proc(proc)
         documento.xml_autorizado = proc.decode("utf-8")
         documento.protocolo = situacao.protocolo
         documento.codigo_status = situacao.cstat
@@ -309,7 +342,10 @@ async def cancelar(
     url: str,
     chave_circuito: str,
 ) -> Cancelamento:
-    """Registra o 110111. Recusas locais antes de gravar; intenção gravada (commit) antes da rede."""
+    """Registra o 110111. Recusas locais antes de gravar; intenção gravada (commit) antes da rede, com a trava
+    retomada para a janela do envio (ver o topo do módulo)."""
+    trava = f"evento:nf3e:{documento.chave}:{evento_nf3e.TIPO_CANCELAMENTO}"
+    await travar(db, documento.tenant_id, trava)
     existente = await db.scalar(
         select(NfeEvento).where(
             NfeEvento.fiscal_document_id == documento.id,
@@ -335,7 +371,7 @@ async def cancelar(
         tp_amb=tp_amb(documento.ambiente),
         protocolo=documento.protocolo,
         justificativa=justificativa,
-        dh_evento=datetime.now(UTC).astimezone(),
+        dh_evento=datetime.now(UTC).astimezone(FUSO_BRASILIA),
         certificado=certificado,
     )
     evento = existente or NfeEvento(
@@ -349,6 +385,14 @@ async def cancelar(
     evento.xml_evento = assinado.decode("utf-8")
     db.add(evento)
     await db.commit()
+
+    await travar(db, documento.tenant_id, trava)
+    await db.refresh(evento)
+    if evento.cstat is not None or evento.xml_evento != assinado.decode("utf-8"):
+        raise ErroDeCliente(
+            CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
+            detalhe="outro pedido de cancelamento desta NF3e está em curso ou terminou; consulte a situação",
+        )
 
     elemento = await executar(
         registro_padrao,
@@ -368,22 +412,23 @@ async def cancelar(
     if proc is not None:
         evento.protocolo_evento = retorno.protocolo
         evento.proc_evento = proc.decode("utf-8")
-        documento.cancelado_em = datetime.now(UTC)
+        _marcar_cancelada(documento, retorno.motivo)
     await db.commit()
     return Cancelamento(evento=evento, ja_registrado=False)
 
 
 __all__ = [
+    "CANCELADA",
     "RECUSA_ENVELOPE",
     "SEM_CONFIRMACAO",
     "Cancelamento",
-    "Emitida",
     "RespostaForaDoLeiaute",
     "cancelar",
     "certificado_do_emitente",
     "documento_da_chave",
     "emitir",
     "finalidade",
+    "numero_reaproveitavel",
     "reconsultar",
     "uf_da_chave",
     "url_do_servico",

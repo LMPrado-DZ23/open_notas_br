@@ -199,8 +199,9 @@ async def emitir_nf3e(
     )
     conteudo = NF3eIn.model_validate(pedido.model_dump(exclude={"ambiente"}))
     gravado: list[FiscalDocument] = []
+    # `ao_persistir` roda antes do commit e de qualquer envio: `ErroTransporte` só existe depois dele.
     try:
-        emitida = await servico.emitir(
+        documento = await servico.emitir(
             db,
             tenant_id=tenant.id,
             pedido=conteudo,
@@ -227,7 +228,7 @@ async def emitir_nf3e(
         ) from exc
     except ErroTransporte as exc:
         raise _incerto(exc, gravado[0].chave or "") from exc
-    return await _saida(db, emitida.documento)
+    return await _saida(db, documento)
 
 
 @router.get("/{chave}", response_model=NF3eOut, summary="Situação da NF3e gravada neste tenant")
@@ -303,8 +304,15 @@ async def consultar_nf3e(
     )
     try:
         await servico.reconsultar(db, documento, transporte=transporte, url=url)
-    except (ErroTransporte, ErroNF3e) as exc:
+    except ErroTransporte as exc:
         raise _incerto(exc, chave) from exc
+    except ErroNF3e as exc:
+        # A consulta é leitura: resposta inválida não muda nada, nem lá nem aqui. Repetir é seguro.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"resposta da consulta fora do leiaute ou de outra NF3e, nada gravado: {exc}",
+            proxima_acao=f"repita POST /v1/nf3e/{chave}/consultar",
+        ) from exc
     return await _saida(db, documento)
 
 

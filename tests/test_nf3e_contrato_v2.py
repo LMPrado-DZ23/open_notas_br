@@ -108,6 +108,19 @@ class TestCatalogo:
         }
         assert any(i["capacidade"] == "finNF3e=3" for i in nf3e["conteudo_fiscal"]["indisponiveis"])
 
+    def test_onb_003_conteudo_fiscal_e_imutavel(self) -> None:
+        """O mesmo valor serve a todos os pedidos: alterá-lo por referência é recusado."""
+        from app.contrato_v2.modelos import MODELOS, ModeloV2
+        from app.nf3e.pedido import CAPACIDADES
+        from pydantic import ValidationError
+
+        assert MODELOS[ModeloV2.NF3E].conteudo_fiscal is CAPACIDADES
+        with pytest.raises(ValidationError):
+            CAPACIDADES.grupos = ()
+        with pytest.raises(ValidationError):
+            CAPACIDADES.indisponiveis[0].motivo = "outro"
+        assert isinstance(CAPACIDADES.grupos, tuple)
+
     async def test_onb_002_version_declara_o_leiaute_da_nf3e(self, cliente) -> None:
         leiautes = (await cliente.get("/v2/version")).json()["leiautes"]
         assert any(item["modelo"] == "nf3e" and item["versao"] == "1.00" for item in leiautes)
@@ -158,19 +171,41 @@ class TestEmissao:
     async def test_onb_031_cstat_100_sem_protocolo_fica_incerto(
         self, cliente, emissor, autorizador
     ) -> None:
+        from app.db.models.auditoria import AuditoriaEvento
+        from app.db.session import obter_sessionmaker
+
         autorizador.respostas["recepcao"] = lambda chave: ret_nf3e(chave, protocolo=None)
         saida = (await _emitir(cliente, emissor, _corpo())).json()
         assert saida["estado"] == "situacao_incerta" and saida["prova"]["nProt"] is None
+        # O que sai (resposta e auditoria) é o gravado (`SEM_CONF`), não o 100 que o autorizador disse.
+        async with obter_sessionmaker()() as sessao:
+            auditoria = await sessao.scalar(
+                select(AuditoriaEvento).where(AuditoriaEvento.acao == "v2.nf3e.emitir")
+            )
+        assert auditoria is not None and auditoria.detalhe["cstat"] == "SEM_CONF"
 
-    async def test_onb_031_prova_de_outro_ambiente_fica_incerta(
-        self, cliente, emissor, autorizador
+    @pytest.mark.parametrize("alvo", ["outro_ambiente", "outra_chave"])
+    async def test_onb_031_protocolo_de_outra_nota_fica_incerto_sem_prova(
+        self, cliente, emissor, autorizador, alvo
     ) -> None:
-        autorizador.respostas["recepcao"] = lambda chave: ret_nf3e(chave).replace(
-            b'<protNF3e versao="1.00"><infProt><tpAmb>2',
-            b'<protNF3e versao="1.00"><infProt><tpAmb>1',
-        )
-        saida = (await _emitir(cliente, emissor, _corpo())).json()
-        assert saida["estado"] == "situacao_incerta" and saida["prova"]["tpAmb"] == "1"
+        """O protocolo de outro ambiente ou de outra chave não é prova desta nota: nada é montado nem gravado."""
+
+        def retorno(chave: str) -> bytes:
+            if alvo == "outro_ambiente":
+                return ret_nf3e(chave).replace(b"<infProt><tpAmb>2", b"<infProt><tpAmb>1")
+            outra = chave[:-1] + ("1" if chave[-1] != "1" else "2")
+            return ret_nf3e(chave).replace(f"<chNF3e>{chave}".encode(), f"<chNF3e>{outra}".encode())
+
+        autorizador.respostas["recepcao"] = retorno
+        corpo = _corpo()
+        resposta = await _emitir(cliente, emissor, corpo)
+        assert resposta.status_code == 504 and resposta.json()["codigo"] == "AUTORIZADOR_TIMEOUT"
+        saida = (
+            await cliente.get(
+                f"/v2/nf3e/documentos/{corpo['referencia']}", headers=emissor["cabecalho"]
+            )
+        ).json()
+        assert saida["estado"] == "situacao_incerta" and saida["prova"]["nProt"] is None
 
     async def test_onb_033_rejeicao_e_estado_com_texto_literal(
         self, cliente, emissor, autorizador
@@ -250,6 +285,56 @@ class TestEmissao:
         )
         inexistente = await _emitir(cliente, emissor, _corpo(substitui_referencia=uuid4().hex))
         assert inexistente.status_code == 422 and inexistente.json()["codigo"] == "PEDIDO_INVALIDO"
+
+    async def test_onb_022_fault_so_libera_o_numero_depois_do_217(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """SOAP Fault não prova que a NF3e ficou de fora: o número só é reaproveitado depois que a reconsulta
+        traz "não consta" (217)."""
+        autorizador.respostas["recepcao"] = ErroSefazDefinitivo("SOAP Fault: soap:Receiver")
+        anterior = _corpo()
+        await _emitir(cliente, emissor, anterior)
+        autorizador.respostas["recepcao"] = lambda chave: ret_nf3e(chave)
+        cedo = await _emitir(cliente, emissor, _corpo(substitui_referencia=anterior["referencia"]))
+        assert cedo.status_code == 409 and cedo.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
+        assert "reconsulte" in cedo.json()["detail"]
+
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c, "217", com_protocolo=False)
+        reconsulta = await cliente.post(
+            f"/v2/nf3e/documentos/{anterior['referencia']}/reconsultar",
+            headers=emissor["cabecalho"],
+        )
+        assert reconsulta.json()["estado"] == "erro_envio"
+        assert reconsulta.json()["rejeicao"]["cStat"] == "217"
+        nova = await _emitir(cliente, emissor, _corpo(substitui_referencia=anterior["referencia"]))
+        assert nova.status_code == 201, nova.text
+        assert nova.json()["numero"] == 1 and nova.json()["estado"] == "autorizado"
+
+    async def test_onb_022_fault_que_a_reconsulta_acha_autorizada(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        autorizador.respostas["recepcao"] = ErroSefazDefinitivo("SOAP Fault: soap:Receiver")
+        anterior = _corpo()
+        await _emitir(cliente, emissor, anterior)
+        reconsulta = await cliente.post(
+            f"/v2/nf3e/documentos/{anterior['referencia']}/reconsultar",
+            headers=emissor["cabecalho"],
+        )
+        assert reconsulta.json()["estado"] == "autorizado"
+
+    async def test_onb_023_substituicao_de_outra_serie_e_recusada(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        autorizador.respostas["recepcao"] = lambda chave: ret_nf3e(
+            chave, "228", com_protocolo=False
+        )
+        rejeitada = _corpo()
+        await _emitir(cliente, emissor, rejeitada)
+        outra = await _emitir(
+            cliente, emissor, _corpo(serie=2, substitui_referencia=rejeitada["referencia"])
+        )
+        assert outra.status_code == 422 and outra.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert "outra identidade" in outra.json()["detail"]
 
     async def test_onb_022_substituicao_de_erro_envio_sem_documento_reserva_numero(
         self, cliente, emissor, autorizador
