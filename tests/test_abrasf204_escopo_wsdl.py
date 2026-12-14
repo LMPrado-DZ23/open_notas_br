@@ -92,6 +92,47 @@ def test_a_conversao_do_rps_em_nota_existe_no_padrao(operacoes_do_wsdl) -> None:
     assert {"RecepcionarLoteRps", "ConsultarLoteRps"} <= operacoes_do_wsdl
 
 
+#: Onde cada operação do WSDL tem célula: (capacidade, `operacao` do escopo; vazio = célula agregada).
+CELULA_DE_CADA_OPERACAO = {
+    "GerarNfse": ("emissão municipal por padrão", "emissão"),
+    "RecepcionarLoteRps": ("autorização assíncrona", ""),
+    "RecepcionarLoteRpsSincrono": ("emissão municipal por padrão", "lote síncrono"),
+    "CancelarNfse": ("cancelamento municipal por padrão", "cancelamento"),
+    "SubstituirNfse": ("emissão municipal por padrão", "substituição"),
+    "ConsultarLoteRps": ("consulta de recibo", ""),
+    "ConsultarNfsePorRps": ("consulta municipal por padrão", "consulta"),
+    "ConsultarNfseServicoPrestado": ("consulta municipal por padrão", "serviços prestados"),
+    "ConsultarNfseServicoTomado": ("consulta municipal por padrão", "serviços tomados"),
+    "ConsultarNfsePorFaixa": ("consulta municipal por padrão", "faixa de NFS-e"),
+}
+
+
+def _celula(capacidade: str, operacao: str) -> matriz.Celula:
+    return next(
+        c
+        for c in matriz.CELULAS
+        if c.documento == "NFS-e municipal (ABRASF)"
+        and c.capacidade == capacidade
+        and c.escopo.operacao == operacao
+    )
+
+
+def test_toda_operacao_do_wsdl_tem_celula_na_matriz(operacoes_do_wsdl) -> None:
+    """Nenhuma operação oficial fica sem dono: ou está implementada com prova, ou é N/A com fonte."""
+    assert set(CELULA_DE_CADA_OPERACAO) == operacoes_do_wsdl
+    for operacao, (capacidade, escopo) in CELULA_DE_CADA_OPERACAO.items():
+        celula = _celula(capacidade, escopo)
+        implementada = (
+            celula.implementacao is matriz.Implementacao.IMPLEMENTED
+            and celula.validacao is matriz.Validacao.TESTED_INTEGRATION
+            and celula.evidencia.startswith("tests/")
+        )
+        nao_aplicavel = celula.implementacao is matriz.Implementacao.NOT_APPLICABLE and bool(
+            celula.fonte
+        )
+        assert implementada or nao_aplicavel, f"{operacao}: célula sem dono"
+
+
 @pytest.mark.parametrize("capacidade", CELULAS_NAO_APLICAVEIS)
 def test_celula_e_nao_aplicavel_com_a_fonte_do_wsdl(capacidade: str) -> None:
     celula = next(

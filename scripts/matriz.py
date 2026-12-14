@@ -527,7 +527,7 @@ _CELULAS_NFSE_MUNICIPAL = (
             "POST /v1/nfse/lotes-rps: RecepcionarLoteRps com RPS e lote assinados e validados no XSD "
             "antes de sair (um erro rejeita o lote inteiro, manual 5.2), protocolo persistido "
             "(nfse_lotes_municipais) e desfecho ambíguo consultado por RPS antes de qualquer conclusão, "
-            "sem reenvio; RecepcionarLoteRpsSincrono segue só no driver. " + _NOTA_SEM_ENDPOINT
+            "sem reenvio. O lote síncrono tem célula própria. " + _NOTA_SEM_ENDPOINT
         ),
     ),
     _c(
@@ -598,7 +598,7 @@ _CELULAS_NFSE_MUNICIPAL = (
         Implementacao.NOT_APPLICABLE,
         evidencia=_EVIDENCIA_ABRASF_ESCOPO,
         fonte=_FONTE_ABRASF_WSDL
-        + "; o padrão não tem distribuição por NSU: só consultas por filtro (ConsultarNfseServicoPrestado, ServicoTomado e PorFaixa, manual 7.2.8 a 7.2.10), que são outra capacidade e não estão implementadas",
+        + "; o padrão não tem distribuição por NSU: só consultas por filtro (ConsultarNfseServicoPrestado, ServicoTomado e PorFaixa, manual 7.2.8 a 7.2.10), que não distribuem documentos e ficam nas células de consulta (serviços prestados, tomados e faixa)",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
@@ -1682,8 +1682,38 @@ _ABRASF_204_NO_FLUXO = {
     "emissão": "GerarNfse por POST /v1/emissoes e por linha do /v1/lotes",
     "consulta": "ConsultarNfsePorRps no ambíguo, na reconciliação e no varredor",
     "cancelamento": "CancelarNfse por POST /v1/emissoes/{id}/cancelamento",
+    "substituição": (
+        "SubstituirNfse por POST /v1/emissoes/{id}/substituicao: pedido e RPS assinados, XSD antes de "
+        "sair, desfecho ambíguo consultado por RPS antes de qualquer reenvio, laudo e métrica como a emissão"
+    ),
+    "lote síncrono": (
+        "RecepcionarLoteRpsSincrono por POST /v1/nfse/lotes-rps com sincrono=true: as notas voltam na "
+        "chamada, conferidas contra os RPS enviados"
+    ),
+    "serviços prestados": "ConsultarNfseServicoPrestado por GET /v1/nfse/municipal/prestadas (leitura)",
+    "serviços tomados": "ConsultarNfseServicoTomado por GET /v1/nfse/municipal/tomadas (leitura)",
+    "faixa de NFS-e": "ConsultarNfsePorFaixa por GET /v1/nfse/municipal/faixa (leitura)",
 }
 
+#: Operações do WSDL 2.04 além de emissão, consulta por RPS e cancelamento, com a capacidade universal em
+#: que cada uma conta. Só o padrão ABRASF as tem: um driver municipal específico não nasce com elas.
+_ABRASF_204_OUTRAS_OPERACOES = (
+    ("substituição", CAPACIDADES_UNIVERSAIS[0]),
+    ("lote síncrono", CAPACIDADES_UNIVERSAIS[0]),
+    ("serviços prestados", CAPACIDADES_UNIVERSAIS[1]),
+    ("serviços tomados", CAPACIDADES_UNIVERSAIS[1]),
+    ("faixa de NFS-e", CAPACIDADES_UNIVERSAIS[1]),
+)
+
+
+#: Teste de cada operação que não é de emissão, consulta por RPS ou cancelamento.
+_EVIDENCIA_ABRASF_OPERACOES = {
+    "substituição": "tests/test_nfse_substituicao_municipal.py",
+    "lote síncrono": _EVIDENCIA_ABRASF_LOTE,
+    "serviços prestados": "tests/test_nfse_consultas_municipais.py",
+    "serviços tomados": "tests/test_nfse_consultas_municipais.py",
+    "faixa de NFS-e": "tests/test_nfse_consultas_municipais.py",
+}
 
 _NOTA_DRIVER_ESPECIFICO = (
     "sem padrão documentado e sem município indicado pelo dono não há driver a escrever (D4 e D12 em "
@@ -1704,6 +1734,7 @@ def _celulas_universais() -> tuple[Celula, ...]:
             ("emissão", CAPACIDADES_UNIVERSAIS[0]),
             ("consulta", CAPACIDADES_UNIVERSAIS[1]),
             ("cancelamento", CAPACIDADES_UNIVERSAIS[2]),
+            *(_ABRASF_204_OUTRAS_OPERACOES if padrao == "ABRASF" else ()),
         ):
             ligada = _ABRASF_204_NO_FLUXO.get(operacao) if padrao == "ABRASF" else None
             celulas.append(
@@ -1724,7 +1755,7 @@ def _celulas_universais() -> tuple[Celula, ...]:
                     Implementacao.IMPLEMENTED,
                     Validacao.TESTED_INTEGRATION,
                     Dependencia.CONTRATO_MUNICIPAL,
-                    evidencia=_EVIDENCIA_ABRASF_FLUXO,
+                    evidencia=_EVIDENCIA_ABRASF_OPERACOES.get(operacao, _EVIDENCIA_ABRASF_FLUXO),
                     nota=f"{ligada}; " + _NOTA_SEM_ENDPOINT,
                     escopo=Escopo(padrao=padrao, versao=versao, operacao=operacao),
                 )

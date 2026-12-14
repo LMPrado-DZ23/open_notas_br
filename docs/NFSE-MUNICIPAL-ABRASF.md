@@ -46,6 +46,9 @@ Regras do cadastro (o script recusa o arquivo inteiro se uma falhar): provedor `
 | emitir | `POST /v1/emissoes` (idempotente por `Idempotency-Key`) | `GerarNfse` (um RPS, síncrono) |
 | emitir em lote | `POST /v1/lotes` | `GerarNfse` por linha |
 | enviar lote de RPS (assíncrono, tudo-ou-nada) | `POST /v1/nfse/lotes-rps` com `Idempotency-Key` | `RecepcionarLoteRps` |
+| enviar lote de RPS síncrono | `POST /v1/nfse/lotes-rps` com `"sincrono": true` | `RecepcionarLoteRpsSincrono` (as notas voltam na chamada, sem protocolo) |
+| substituir NFS-e | `POST /v1/emissoes/{id}/substituicao` com `Idempotency-Key` e `codigo_cancelamento` 1 a 5 | `SubstituirNfse` |
+| consultar NFS-e prestadas, tomadas ou por faixa (leitura) | `GET /v1/nfse/municipal/prestadas`, `/tomadas`, `/faixa` | `ConsultarNfseServicoPrestado`, `ConsultarNfseServicoTomado`, `ConsultarNfsePorFaixa` |
 | consultar o lote até o fim | `POST /v1/nfse/lotes-rps/{id}/consultar` (uma consulta por chamada) e `GET /v1/nfse/lotes-rps/{id}` | `ConsultarLoteRps` (ou `ConsultarNfsePorRps` no lote ambíguo) |
 | reconciliar desfecho ambíguo | `POST /v1/emissoes/{id}/reconciliar` e o varredor do worker | `ConsultarNfsePorRps` |
 | cancelar | `POST /v1/emissoes/{id}/cancelamento` com `c_motivo` 1 a 5 (`tsCodigoCancelamentoNfse`) | `CancelarNfse` |
@@ -74,12 +77,25 @@ mTLS com o A1 ativo do tenant pelo mesmo ponto único do NF-e (`app/nfe/transpor
 | produção em município não homologado | 422 `NFSE_MUNICIPIO_NAO_HOMOLOGADO` |
 | município que exige usuário/senha de webservice | 422 `NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO`: o padrão 2.04 não define como enviar |
 | certificado de outro CNPJ (procuração) | 409 `representação bloqueada (MUNICIPAL_SEM_PROCURACAO)`: o 2.04 não tem procurador |
-| `RecepcionarLoteRpsSincrono` | só no driver: o lote síncrono não tem protocolo para persistir |
 | carta de correção, inutilização, manifestação do destinatário, distribuição DF-e | não existem no padrão: o WSDL oficial só tem as dez operações listadas na matriz (`tests/test_abrasf204_escopo_wsdl.py`) |
 | contingência por RPS e representação em PDF | pendentes: dependem do contrato de cada prefeitura (prazo do RPS, leiaute de impressão) |
 | eventos do leiaute nacional (`/emissoes/{id}/eventos`) | 422: não existem no 2.04 |
 | DANFSe (`/danfse`, `/representacao?formato=danfse`) | 422: o DANFSe nacional sairia em branco com o XML 2.04 |
-| substituição de NFS-e, consulta por faixa/serviço prestado/tomado | não implementado no driver |
+
+## Substituição e consultas de leitura
+
+**Substituição** (`app/nfse/substituicao_municipal.py`): o pedido leva o `Pedido` de cancelamento da NFS-e antiga e o
+`Rps` da nova, ambos assinados (manual 7.3.5), validados no XSD antes de sair. A substituta é uma fatura nova,
+idempotente por `Idempotency-Key`, com laudo e métrica como toda emissão; a antiga só vira `cancelled` (evento
+`substituicao`) quando o município confirma. Recusa deixa a substituta `rejected` e a antiga intacta. Desfecho
+ambíguo consulta o RPS da substituta antes de concluir; sem nota, a substituta fica `processing` com o evento
+`timeout_ambiguo` (que guarda qual nota ela substitui) e `POST /v1/emissoes/{id}/reconciliar` fecha a troca.
+
+**Consultas** (`app/nfse/consulta_municipal.py`): só leem e não gravam nada além do uso do certificado. O
+`Prestador` (ou `Consulente`) do pedido é sempre o CNPJ do certificado do próprio tenant: nenhum parâmetro o troca.
+Exigem exatamente um filtro (`numero_nfse`, `emissao_de`/`emissao_ate` ou `competencia_de`/`competencia_ate`);
+resposta de até 50 notas por página. Município que não achou nada responde 200 com as `mensagens` dele; falha de
+transporte ou retorno fora do leiaute é 502, nunca lista vazia.
 
 ## Lote de RPS (`app/nfse/lote_municipal.py`)
 
@@ -107,7 +123,9 @@ do worker não cobre o lote (fora deste lote de trabalho). O limite de 50 itens 
 ## Provas
 
 - fluxo pela API, com dublê de transporte e retornos no leiaute oficial: `tests/test_nfse_emissao_municipal.py`;
-- lote de RPS (recepção, consulta até o fim, rejeição, desfecho ambíguo): `tests/test_nfse_lote_municipal.py`;
+- lote de RPS (recepção, consulta até o fim, rejeição, desfecho ambíguo, síncrono): `tests/test_nfse_lote_municipal.py`;
+- substituição: `tests/test_nfse_substituicao_municipal.py`; consultas de leitura: `tests/test_nfse_consultas_municipais.py`;
+- mesmo laudo e mesma métrica da emissão unitária no lote e na substituição: `tests/test_nfse_paridade_emissao.py`;
 - o que o padrão não tem, lido do WSDL e do XSD oficiais: `tests/test_abrasf204_escopo_wsdl.py`;
 - transporte real (mTLS) contra servidor HTTPS local que exige certificado: `tests/test_abrasf204_transporte_tenant.py`;
 - cadastro versionado e sua aplicação: `tests/test_registrar_municipios_abrasf.py`;
