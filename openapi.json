@@ -19987,6 +19987,21 @@
               }
             ],
             "description": "venda_a_nao_contribuinte (EC 87/2015; padrão no Presumido e no Real) ou entrada_de_outra_uf (DIFAL do adquirente; no Simples e no MEI é a hipótese fora do DAS, Res. CGSN 140/2018, art. 5º, XII, h)"
+          },
+          "reducao_base_destino": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Reducao Base Destino",
+            "description": "redução de base da operação interna da UF de destino concedida por convênio (Convênio ICMS 153/2015, cl. 1ª, §1º), em percentual; o benefício e o número são da lei da UF. Com FCP do destino maior que zero, ou na entrada de outra UF, o DIFAL fica pendente (regra da UF)",
+            "default": "0"
           }
         },
         "additionalProperties": false,
@@ -25085,6 +25100,57 @@
             ],
             "title": "Aliquota",
             "description": "alíquota municipal (LC 116/2003, art. 8º, II)"
+          },
+          "municipio_fato_gerador": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Municipio Fato Gerador",
+            "description": "cMunFG do grupo ISSQN: código IBGE do município do fato gerador"
+          },
+          "item_lista_servico": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2}\\.[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Lista Servico",
+            "description": "cListServ do grupo ISSQN: item da Lista de Serviços da LC 116/2003 (NN.NN)"
+          },
+          "exigibilidade": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-7]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exigibilidade",
+            "description": "indISS do grupo ISSQN: 1 exigível, 2 não incidência, 3 isenção, 4 exportação, 5 imunidade, 6 suspensa por decisão judicial, 7 suspensa por processo administrativo"
+          },
+          "incentivo_fiscal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incentivo Fiscal",
+            "description": "indIncentivo do grupo ISSQN: true = 1 (sim), false = 2 (não)"
           }
         },
         "additionalProperties": false,
@@ -30084,8 +30150,16 @@
             "title": "Vigencia Inicio"
           },
           "vigencia_fim_exclusivo": {
-            "type": "string",
-            "title": "Vigencia Fim Exclusivo"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vigencia Fim Exclusivo",
+            "description": "fim exclusivo da tabela usada; null quando a tabela vale sem data de fim (Anexos XVIII a XXII da LC 214/2025, de 2033 em diante)"
           },
           "fontes": {
             "items": {

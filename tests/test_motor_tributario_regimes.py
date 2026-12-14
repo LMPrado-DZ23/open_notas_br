@@ -26,6 +26,13 @@ from tests import nfe_conteudo_comum as c
 from tests.contrato_v2_comum import cabecalho
 
 ROTA = "/v1/tributario/regime/calcular"
+#: Fatos do grupo ISSQN da NF-e (cMunFG, cListServ, indISS, indIncentivo): Goiânia, item 14.01, exigível.
+ISSQN_FATOS = {
+    "municipio_fato_gerador": "5208707",
+    "item_lista_servico": "14.01",
+    "exigibilidade": "1",
+    "incentivo_fiscal": False,
+}
 NS = "{http://www.portalfiscal.inf.br/nfe}"
 
 
@@ -331,7 +338,7 @@ async def test_base_reduzida_do_icms_com_fcp_e_st_reduzida(cliente, tenant_pront
     }
     linhas = _linhas(corpo)
     assert linhas["ICMS"]["base"] == "666.70"
-    assert linhas["ICMS"]["reducao_base"] == "33.33"
+    assert linhas["ICMS"]["reducao_base"] == "33.3300"
     assert "IPI não pedido" in linhas["ICMS"]["passos"][1]
     assert linhas["FCP_ST"]["motivo"] == "FCP_ST_SEM_ALIQUOTA"
     assert corpo["grupos_nfe"] is None
@@ -497,12 +504,93 @@ async def test_iss_no_lucro_presumido(cliente, tenant_pronto) -> None:
             "outras_despesas": "20.00",
             "desconto_incondicional": "20.00",
         },
-        "iss": {"aliquota": "5"},
+        "iss": {"aliquota": "5", **ISSQN_FATOS},
         "pis_cofins": {"excluir_icms": False},
     }
     corpo = await _calcular(cliente, tenant_pronto, pedido)
     assert _valores(corpo) == {"ISS": "50.00", "PIS": "6.50", "COFINS": "30.00"}
-    assert set(corpo["grupos_nfe"]) == {"PIS", "COFINS"}
+    assert set(corpo["grupos_nfe"]) == {"PIS", "COFINS", "ISSQN"}
+    assert corpo["grupos_nfe"]["ISSQN"] == {
+        "vBC_cents": 100000,
+        "vAliq_ppm": 50000,
+        "vISSQN_cents": 5000,
+        "cMunFG": "5208707",
+        "cListServ": "14.01",
+        "indISS": "1",
+        "indIncentivo": "2",
+    }
+
+
+async def test_grupo_issqn_emitido_pelo_v2_e_aceito_no_xsd(cliente, tenant_pronto) -> None:
+    """O grupo ISSQN devolvido pelo motor vai ao `/v2` como está: a conferência (vISSQN = vBC x vAliq, MOC U01)
+    e o XSD 4.00 aceitam, e o XML traz os números da memória. Serviço de 130,00 a 5% = 6,50 (LC 116, art. 7º);
+    PIS/COFINS cumulativos: 0,845 -> 0,84 (empate para o par) e 3,90; incentivo fiscal informado: indIncentivo 1."""
+    pedido = {
+        "regime": "lucro_presumido",
+        "tributos": ["ISS", "PIS", "COFINS"],
+        "operacao": {"valor_produto": "130.00"},
+        "iss": {**ISSQN_FATOS, "aliquota": "5", "incentivo_fiscal": True},
+        "pis_cofins": {"excluir_icms": False},
+    }
+    corpo = await _calcular(cliente, tenant_pronto, pedido)
+    assert _valores(corpo) == {"ISS": "6.50", "PIS": "0.84", "COFINS": "3.90"}
+    assert corpo["grupos_nfe"]["ISSQN"]["indIncentivo"] == "1"
+    total = {
+        "vBC_cents": 0,
+        "vICMS_cents": 0,
+        "vProd_cents": 0,
+        "vDesc_cents": 0,
+        "vPIS_cents": 0,
+        "vCOFINS_cents": 0,
+        "vNF_cents": 13000,
+        "ISSQNtot": {
+            "vServ_cents": 13000,
+            "vBC_cents": 13000,
+            "vISS_cents": 650,
+            "vPIS_cents": 84,
+            "vCOFINS_cents": 390,
+            "dCompet": "2026-12-10",
+            "cRegTrib": "6",
+        },
+    }
+    nfe = await _emitir_v2(
+        cliente,
+        tenant_pronto,
+        _item("5933", 13000, corpo["grupos_nfe"]),
+        total,
+        pag={"detPag": [{"tPag": "01", "vPag_cents": 13000}]},
+        transp={"modFrete": "9"},
+    )
+    assert nfe.findtext(f".//{NS}ISSQN/{NS}vISSQN") == "6.50"
+    assert nfe.findtext(f".//{NS}ISSQN/{NS}cListServ") == "14.01"
+    assert nfe.findtext(f".//{NS}ISSQN/{NS}indIncentivo") == "1"
+
+
+async def test_iss_sem_fatos_do_grupo_fica_pendente_e_nao_monta_grupo(
+    cliente, tenant_pronto
+) -> None:
+    """O ISS é calculado (a conta só precisa da alíquota), mas o grupo ISSQN sem cMunFG, cListServ, indISS e
+    indIncentivo não existe no leiaute: linha GRUPO_ISSQN pendente com o que falta, e `grupos_nfe` nulo."""
+    pedido = {
+        "regime": "lucro_real",
+        "tributos": ["ISS"],
+        "operacao": {"valor_produto": "100.00"},
+        "iss": {"aliquota": "2", "item_lista_servico": "14.01"},
+    }
+    corpo = await _calcular(cliente, tenant_pronto, pedido)
+    linhas = _linhas(corpo)
+    assert linhas["ISS"]["valor"] == "2.00"
+    grupo = linhas["GRUPO_ISSQN"]
+    assert (grupo["situacao"], grupo["motivo"], grupo["valor"]) == (
+        "pendente",
+        "ISSQN_GRUPO_SEM_DADOS",
+        None,
+    )
+    assert grupo["fonte_faltante"] == (
+        "`iss.municipio_fato_gerador` (cMunFG), `iss.exigibilidade` (indISS), `iss.incentivo_fiscal` "
+        "(indIncentivo)"
+    )
+    assert corpo["grupos_nfe"] is None
 
 
 async def test_presumido_com_exclusao_do_icms_informada(cliente, tenant_pronto) -> None:
@@ -633,7 +721,7 @@ async def test_presumido_com_exclusao_do_icms_informada(cliente, tenant_pronto) 
                 "difal": {"metodo": "base_unica", "aliquota_interna_destino": "18"},
             },
             "DIFAL",
-            "DIFAL_COM_REDUCAO_DE_BASE",
+            "DIFAL_COM_REDUCAO_NA_ORIGEM",
         ),
         (
             {
@@ -815,7 +903,7 @@ async def test_ipi_e_iss_valem_nos_dois_regimes(cliente, tenant_pronto, regime) 
             "regime": regime,
             "tributos": ["ISS"],
             "operacao": {"valor_produto": "100.00"},
-            "iss": {"aliquota": "2"},
+            "iss": {"aliquota": "2", **ISSQN_FATOS},
         },
     )
     assert (ipi["regime"], _valores(ipi), _valores(iss)) == (
@@ -862,3 +950,105 @@ async def test_st_com_fcp_proprio_e_fcp_st_informados(cliente, tenant_pronto) ->
         20000,
         1350,
     )
+
+
+def test_reducao_base_tem_um_formato_so_em_toda_linha_do_motor() -> None:
+    """Toda linha que expõe `reducao_base` sai com 4 casas (`regimes.CASAS_PERCENTUAL`, as do `Percentual` do
+    contrato), informada ou não: "33.3300", "10.0000", "0.0000". Cenários que produzem cada tipo de linha."""
+    from datetime import date
+
+    r = regimes
+    cenarios = [
+        r.calcular(
+            r.Regime.LUCRO_REAL,
+            [r.TributoRegime(t) for t in ("IPI", "ICMS", "FCP", "ICMS_ST", "PIS", "COFINS")],
+            r.Operacao(valor_produto=Decimal("1000.00")),
+            ipi=r.ParamIpi(aliquota=Decimal("10")),
+            icms=r.ParamIcms(
+                origem="0", aliquota=Decimal("18"), reducao_base=Decimal("33.33"), ipi_na_base=False
+            ),
+            fcp=r.ParamFcp(aliquota=Decimal("2"), aliquota_st=Decimal("2")),
+            icms_st=r.ParamSt(
+                mva=Decimal("40"),
+                aliquota_interna_destino=Decimal("18"),
+                reducao_base=Decimal("10"),
+            ),
+        ),
+        r.calcular(
+            r.Regime.LUCRO_PRESUMIDO,
+            [r.TributoRegime(t) for t in ("ICMS", "DIFAL", "PIS", "COFINS", "IBS", "CBS")],
+            r.Operacao(valor_produto=Decimal("1000.00")),
+            icms=r.ParamIcms(origem="0", aliquota=Decimal("12")),
+            difal=r.ParamDifal(
+                metodo=r.MetodoDifal.BASE_UNICA,
+                aliquota_interna_destino=Decimal("18"),
+                aliquota_fcp_destino=Decimal("2"),
+            ),
+            pis_cofins=r.ParamPisCofins(excluir_icms=False),
+            ibs_cbs=r.ParamIbsCbs(data_fato_gerador=date(2026, 12, 13)),
+        ),
+        r.calcular(
+            r.Regime.LUCRO_REAL,
+            [r.TributoRegime.ICMS, r.TributoRegime.DIFAL],
+            r.Operacao(valor_produto=Decimal("1000.00")),
+            icms=r.ParamIcms(origem="0", aliquota=Decimal("12")),
+            difal=r.ParamDifal(
+                metodo=r.MetodoDifal.BASE_UNICA,
+                aliquota_interna_destino=Decimal("18"),
+                aliquota_fcp_destino=Decimal("0"),
+                reducao_base_destino=Decimal("10"),
+            ),
+        ),
+        r.calcular(
+            r.Regime.LUCRO_PRESUMIDO,
+            [r.TributoRegime.ISS],
+            r.Operacao(valor_produto=Decimal("100.00")),
+            iss=r.ParamIss(aliquota=Decimal("2")),
+        ),
+        r.calcular(
+            r.Regime.SIMPLES_NACIONAL,
+            [r.TributoRegime.ICMS_ST, r.TributoRegime.FCP],
+            r.Operacao(valor_produto=Decimal("1000.00")),
+            icms=r.ParamIcms(origem="0", aliquota=Decimal("12")),
+            icms_st=r.ParamSt(mva=Decimal("40"), aliquota_interna_destino=Decimal("18")),
+            fcp=r.ParamFcp(aliquota_st=Decimal("2")),
+            simples=r.ParamSimples(permite_credito=True, aliquota_credito=Decimal("1.25")),
+        ),
+        r.calcular(
+            r.Regime.SIMPLES_NACIONAL,
+            [r.TributoRegime.DIFAL],
+            r.Operacao(valor_produto=Decimal("1000.00")),
+            icms=r.ParamIcms(origem="0", aliquota=Decimal("12")),
+            difal=r.ParamDifal(
+                hipotese=r.HipoteseDifal.ENTRADA_DE_OUTRA_UF,
+                metodo=r.MetodoDifal.BASE_UNICA,
+                aliquota_interna_destino=Decimal("18"),
+                aliquota_fcp_destino=Decimal("0"),
+            ),
+        ),
+    ]
+    vistas: dict[str, set[str]] = {}
+    for resultado in cenarios:
+        for linha in resultado.linhas:
+            if linha.reducao_base is None:
+                continue
+            assert linha.reducao_base.as_tuple().exponent == -4, (linha.tributo, linha.reducao_base)
+            vistas.setdefault(linha.tributo, set()).add(str(linha.reducao_base))
+    assert set(vistas) == {
+        "IPI",
+        "ICMS",
+        "FCP",
+        "ICMS_ST",
+        "FCP_ST",
+        "PIS",
+        "COFINS",
+        "DIFAL",
+        "FCP_UF_DESTINO",
+        "IBS",
+        "CBS",
+        "ISS",
+        "CREDITO_ICMS_SN",
+    }
+    assert vistas["ICMS"] == {"33.3300", "0.0000"}
+    assert vistas["ICMS_ST"] == {"10.0000", "0.0000"}
+    assert vistas["DIFAL"] == {"0.0000", "10.0000"}
