@@ -14,6 +14,7 @@ Reprocessar Dlq
 |---|---|---|---|---|
 | `item_id` | path | sim | string |  |
 | `tenant_id` | query | sim | string |  |
+| `consumidor_id` | query | não | string | Consumidor em nome de quem o replay é feito (ADR 0015). Informado, o item precisa ser dele: num tenant com vínculo, o item de um consumidor não é reprocessado em nome de outro |
 | `X-Admin-Key` | header | não | string |  |
 
 - `200`: Successful Response
@@ -307,6 +308,40 @@ Revoga uma credencial do consumidor
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `POST /v1/consumidor/webhook`
+
+Configura o webhook do consumidor e devolve o segredo uma única vez
+
+Corpo: `application/json`: WebhookConfigIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/webhook`
+
+Mostra o webhook do consumidor (sem expor o segredo)
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/consumidor/webhook/confirmar-rotacao`
+
+Confirma que o receptor já usa o segredo novo: o anterior deixa de valer
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/webhook/entregas`
+
+Entregas de webhook destinadas a este consumidor
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `limite` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `POST /v1/consumidor/tenants`
 
 Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)
@@ -475,6 +510,20 @@ Emite credencial para um consumidor existente, inclusive o padrão (operação d
 Corpo: `application/json`: CredencialConsumidorIn
 
 - `201`: Successful Response
+- `422`: Validation Error
+
+### `PATCH /v1/admin/consumidores/{consumidor_id}`
+
+Suspende/reativa o consumidor e define a cota dele (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `consumidor_id` | path | sim | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: ConsumidorAjusteIn
+
+- `200`: Successful Response
 - `422`: Validation Error
 
 ### `POST /v1/me/vinculos`

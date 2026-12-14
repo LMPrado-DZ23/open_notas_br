@@ -29,6 +29,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, MixinId, MixinTimestamps
+from app.db.models.consumidor import consumidor_de_origem
 from app.db.models.enums import (
     ProvedorGuia,
     StatusApuracao,
@@ -79,11 +80,32 @@ class WebhookDelivery(Base, MixinId, MixinTimestamps):
     ultimo_erro: Mapped[str | None] = mapped_column(Text)
     proxima_tentativa: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     entregue_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: **Destino** da entrega (0045): nulo = endpoint do tenant (o de sempre); preenchido = endpoint do consumidor
+    #: vinculado que criou o documento (ADR 0015, webhook por consumidor). Sem valor padrão de contexto de
+    #: propósito: o aviso que um vinculado provoca continua indo para o tenant, e só a entrega extra é dele.
+    consumidor_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("consumidores.id", ondelete="CASCADE")
+    )
 
     __table_args__ = (
-        UniqueConstraint(
-            "tenant_id", "chave_evento", name="uq_webhook_deliveries_tenant_chave_evento"
+        # O mesmo fato não vira duas entregas **para o mesmo destino**: um índice para o endpoint do tenant e
+        # outro para o de cada consumidor. `chave_evento` nula continua sem deduplicar.
+        Index(
+            "uq_webhook_deliveries_tenant_chave_evento_tenant",
+            "tenant_id",
+            "chave_evento",
+            unique=True,
+            postgresql_where=text("consumidor_id IS NULL"),
         ),
+        Index(
+            "uq_webhook_deliveries_tenant_chave_evento_consumidor",
+            "tenant_id",
+            "consumidor_id",
+            "chave_evento",
+            unique=True,
+            postgresql_where=text("consumidor_id IS NOT NULL"),
+        ),
+        Index("ix_webhook_deliveries_consumidor", "consumidor_id", "created_at"),
         Index("ix_webhook_deliveries_tenant_status", "tenant_id", "status"),
         Index("ix_webhook_deliveries_pendentes", "status", "proxima_tentativa"),
     )
@@ -102,6 +124,9 @@ class BatchJob(Base, MixinId, MixinTimestamps):
     )
 
     tipo: Mapped[str] = mapped_column(String(40), nullable=False, default="nfse")
+    #: Consumidor que criou o lote (0045). O worker restaura este valor no contexto antes de processar: a trilha
+    #: do processamento assíncrono fica atribuída a quem pediu, não a ninguém.
+    consumidor_id: Mapped[uuid.UUID | None] = consumidor_de_origem()
     status: Mapped[StatusLote] = mapped_column(
         coluna_enum(StatusLote, nome="status_lote"),
         nullable=False,

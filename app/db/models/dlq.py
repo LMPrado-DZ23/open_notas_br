@@ -24,6 +24,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, MixinId, MixinTimestamps
+from app.db.models.consumidor import consumidor_de_origem
 
 
 class StatusDLQ(enum.StrEnum):
@@ -43,6 +44,9 @@ class ItemDLQ(Base, MixinId, MixinTimestamps):
         nullable=False,
         index=True,
     )
+    #: Consumidor que originou o trabalho (0045). Replay pela plataforma pode exigir o consumidor além do tenant:
+    #: num tenant com vínculo, o item de um consumidor não é reprocessado em nome de outro.
+    consumidor_id: Mapped[uuid.UUID | None] = consumidor_de_origem()
     #: Nome da tarefa/fila de origem (ex.: "emitir_nfse", "webhook").
     fila: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     status: Mapped[StatusDLQ] = mapped_column(
@@ -62,7 +66,10 @@ class ItemDLQ(Base, MixinId, MixinTimestamps):
     trace_id: Mapped[str | None] = mapped_column(String(64), index=True)
     reprocessado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    __table_args__ = (Index("ix_dlq_tenant_status", "tenant_id", "status"),)
+    __table_args__ = (
+        Index("ix_dlq_tenant_status", "tenant_id", "status"),
+        Index("ix_dlq_consumidor", "consumidor_id"),
+    )
 
     def __repr__(self) -> str:  # pragma: no cover - diagnóstico
         return f"<ItemDLQ {self.fila} {self.status}>"
