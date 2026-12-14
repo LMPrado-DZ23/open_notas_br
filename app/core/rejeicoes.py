@@ -40,8 +40,10 @@ class Classe:
 
 ESPERAR: Final = Classe(
     "ESPERAR",
-    "O autorizador está paralisado ou limitou o consumo. Aguarde e repita o mesmo pedido, com a mesma "
-    "chave de idempotência; não repita em laço.",
+    "O autorizador está paralisado ou limitou o consumo. Aguarde e tente de novo, sem laço. Na emissão do "
+    "`/v2`, repetir a mesma referência só devolve o resultado gravado, sem falar com o autorizador: envie o "
+    "pedido outra vez com referência nova e `substitui_referencia` apontando a anterior. Nas consultas, repita "
+    "a chamada.",
     True,
 )
 PROCESSANDO: Final = Classe(

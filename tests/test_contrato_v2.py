@@ -257,6 +257,36 @@ async def test_cabecalho_diferente_da_referencia_e_recusado(cliente, tenant_pron
     assert resposta.json()["codigo"] == "IDEMPOTENCIA_CABECALHO_DIVERGENTE"
 
 
+async def test_orientacao_de_espera_bate_com_o_que_a_rota_faz(
+    cliente, tenant_pronto, transporte_falso
+):
+    """108 manda esperar e tentar de novo; na emissão, a mesma referência só devolve o gravado."""
+    enviados = []
+
+    async def paralisado(*, url, corpo, timeout_s):
+        enviados.append(corpo)
+        return _resposta_homologacao(corpo, cstat="108")
+
+    transporte_falso["impl"] = paralisado
+    corpo = pedido(ambiente="homologacao")
+    primeira = await _emitir(cliente, tenant_pronto, corpo)
+    assert primeira.status_code == 201, primeira.text
+    rejeicao = primeira.json()["rejeicao"]
+    orientacao = rejeicao["orientacao"]
+    assert primeira.json()["estado"] == "rejeitado" and rejeicao["cStat"] == "108"
+    assert orientacao["classe"] == "ESPERAR" and orientacao["retentavel"] is True
+    assert "referência nova" in orientacao["acao"] and "substitui_referencia" in orientacao["acao"]
+
+    repetida = await _emitir(cliente, tenant_pronto, corpo)
+    assert repetida.status_code == 200 and repetida.json()["ja_existia"] is True
+    assert len(enviados) == 1, "a mesma referência não pode falar com o autorizador de novo"
+
+    nova = pedido(ambiente="homologacao", substitui_referencia=corpo["referencia"])
+    tentativa = await _emitir(cliente, tenant_pronto, nova)
+    assert tentativa.status_code == 201 and len(enviados) == 2
+    assert tentativa.json()["substitui_referencia"] == corpo["referencia"]
+
+
 async def test_tentativa_nova_de_rejeitado_usa_substitui_referencia(cliente, tenant_pronto):
     """ONB-021: sem "referência queimada" — a tentativa nova liga-se à anterior."""
     anterior, rejeitado = await _emitido(cliente, tenant_pronto, cenario_simulacao="rejeitar")
