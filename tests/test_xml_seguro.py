@@ -227,9 +227,10 @@ def test_desenvelopar_abrasf_recusa_dtd_tambem_na_releitura() -> None:
     """Provedor legado com codificação declarada errada cai na releitura: ali o DTD também é recusado."""
     from app.nfse.drivers_abrasf import ErroAbrasf, desenvelopar
 
-    # Declara UTF-8 mas manda Latin-1: a 1ª leitura falha no byte 0xE7, a 2ª decodifica em ISO-8859-1.
+    # Sem declaração (UTF-8 presumido) mas em Latin-1: o comentário do prólogo traz 0xE7 **antes** do DTD,
+    # então a 1ª leitura falha de sintaxe sem ver o DOCTYPE; a 2ª decodifica em ISO-8859-1 e o encontra.
     dados = (
-        '<!DOCTYPE r [<!ENTITY x "1">]><soap:Envelope '
+        '<!-- ação --><!DOCTYPE r [<!ENTITY x "1">]><soap:Envelope '
         'xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><r>ação</r>'
         "</soap:Body></soap:Envelope>"
     ).encode("latin-1")
