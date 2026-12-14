@@ -100,7 +100,7 @@ def _tabela_existe() -> object:
     )
 
 
-def test_migration_0049_e_reversivel_e_nao_desce_com_dado_da_nfcom() -> None:
+def _preparar() -> None:
     preparar = subprocess.run(
         [sys.executable, "-m", "scripts.preparar_banco_migracoes"],
         cwd=RAIZ,
@@ -109,6 +109,61 @@ def test_migration_0049_e_reversivel_e_nao_desce_com_dado_da_nfcom() -> None:
         timeout=120,
     )
     assert preparar.returncode == 0, preparar.stderr
+
+
+async def _recusa_reserva(cnpj: str, modelo: int) -> bool:
+    conexao = await asyncpg.connect(_url_banco_dedicado().replace("+asyncpg", ""))
+    try:
+        await conexao.execute(
+            "insert into numeracao_identidade (id, tenant_id, cnpj_emitente, modelo, serie, ambiente) "
+            f"values ('{uuid.uuid4()}', '{TENANT}', '{cnpj}', {modelo}, 1, '2')"
+        )
+    except asyncpg.CheckViolationError:
+        return True
+    else:
+        await conexao.execute("delete from numeracao_identidade")
+        return False
+    finally:
+        await conexao.close()
+
+
+def test_checks_da_numeracao_por_identidade_tem_o_nome_do_modelo_e_restringem() -> None:
+    """`alembic check` não compara CHECK: o nome no banco precisa ser o que a convenção dá ao modelo ORM."""
+    from app.db.models import NumeracaoIdentidade
+    from sqlalchemy import CheckConstraint
+
+    _preparar()
+    assert _alembic("upgrade", "head").returncode == 0
+    tabela = NumeracaoIdentidade.__table__
+    do_modelo = {str(r.name) for r in tabela.constraints if isinstance(r, CheckConstraint)}
+    no_banco = _rodar(
+        _sql(
+            "select string_agg(conname, ',' order by conname) from pg_constraint "
+            "where conrelid = 'numeracao_identidade'::regclass and contype = 'c'"
+        )
+    )
+    assert set(str(no_banco).split(",")) == {
+        "ck_numeracao_identidade_ambiente",
+        "ck_numeracao_identidade_cnpj_emitente",
+        "ck_numeracao_identidade_modelo",
+    }
+    assert do_modelo == set(str(no_banco).split(","))
+
+    _limpar()
+    _semear_tenant()
+    try:
+        # TCnpj (tiposGeralNFCom_v1.00.xsd): 12 alfanuméricos maiúsculos e 2 dígitos.
+        assert _rodar(_recusa_reserva("11222333000181", 55)) is True
+        assert _rodar(_recusa_reserva("1122233300018", 62)) is True
+        assert _rodar(_recusa_reserva("ab222333000181", 62)) is True
+        assert _rodar(_recusa_reserva("AB222333000181", 62)) is False
+        assert _rodar(_recusa_reserva("11222333000181", 66)) is False
+    finally:
+        _limpar()
+
+
+def test_migration_0049_e_reversivel_e_nao_desce_com_dado_da_nfcom() -> None:
+    _preparar()
     anterior = _anterior_a_0049()
     assert _alembic("upgrade", "head").returncode == 0
     _limpar()

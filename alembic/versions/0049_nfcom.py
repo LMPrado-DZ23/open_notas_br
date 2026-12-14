@@ -11,7 +11,7 @@ Três mudanças, todas aditivas para os documentos que já existem:
 2. `nfe_eventos.protocolo_evento` passa de 15 para 16 posições: o protocolo da NFCom tem 16 dígitos (MOC NFCom
    1.00a §7.4; `TProt` do `eventoNFComTiposBasico_v1.00.xsd`). Aumentar um `VARCHAR` não reescreve a tabela;
 3. `numeracao_identidade` nasce vazia: o contador da NFCom por tenant, CNPJ emitente, modelo, série e ambiente
-   (`app.nfcom.numeracao`).
+   (`app.nfcom.numeracao`), só para modelos com motor próprio (62, e 66 da NF3e) e CNPJ no `TCnpj`.
 
 O downgrade **recusa** quando há dado que o esquema anterior não representa — número reservado na tabela nova
 ou protocolo de evento com 16 posições —, como a 0043: desfazer apagaria a sequência fiscal ou a prova de um
@@ -60,7 +60,12 @@ def upgrade() -> None:
         sa.Column(
             "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
-        sa.CheckConstraint("ambiente IN ('1','2')", name="ck_numeracao_identidade_ambiente"),
+        sa.CheckConstraint("ambiente IN ('1','2')", name=op.f("ck_numeracao_identidade_ambiente")),
+        sa.CheckConstraint("modelo IN (62, 66)", name=op.f("ck_numeracao_identidade_modelo")),
+        sa.CheckConstraint(
+            "cnpj_emitente ~ '^[A-Z0-9]{12}[0-9]{2}$'",
+            name=op.f("ck_numeracao_identidade_cnpj_emitente"),
+        ),
         sa.ForeignKeyConstraint(
             ["tenant_id"],
             ["tenants.id"],
