@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `78470e6` (78470e62d0865450b1ead9c81f07c65b6c12a26f) |
+| Commit | `92ed04d` (92ed04df54976511879eceb35b883ccc9b6f8112) |
 | Data da medição | 2026-12-13 |
-| Testes coletados | 8636 |
+| Testes coletados | 8641 |
 | Rotas na API | 173 |
 | Tabelas ORM | 47 |
 | Migrations | 43 (head `0043`) |
-| Escopo fiscal universal V7 | 49.57%; 252 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 114/230, 22 N/A oficiais |
+| Escopo fiscal universal V7 | 48.51%; 257 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 114/235, 22 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -55,7 +55,7 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 | **Motor tributário universal** | 48 | 21 | 0 | 22 | 0 |
 | **Multiconsumidor** | 14 | 8 | 0 | 6 | 0 |
 | **Capacidades de backend (V7 §10)** | 10 | 0 | 0 | 10 | 0 |
-| **Integra Contador** | 48 | 0 | 0 | 48 | 0 |
+| **Integra Contador** | 53 | 0 | 0 | 53 | 0 |
 
 ## Tabelas fiscais oficiais
 
