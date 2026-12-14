@@ -21346,30 +21346,6 @@
         "title": "FonteAliquotaIbsCbsOut",
         "description": "De onde veio a alíquota de IBS/CBS usada na consolidação — copiada no momento em que ela rodou."
       },
-      "FonteCalculoOut": {
-        "properties": {
-          "documento": {
-            "type": "string",
-            "title": "Documento"
-          },
-          "arquivo": {
-            "type": "string",
-            "title": "Arquivo"
-          },
-          "sha256": {
-            "type": "string",
-            "title": "Sha256"
-          }
-        },
-        "type": "object",
-        "required": [
-          "documento",
-          "arquivo",
-          "sha256"
-        ],
-        "title": "FonteCalculoOut",
-        "description": "Fonte oficial versionada em `sources/`, com o SHA-256 dos bytes."
-      },
       "FonteOut": {
         "properties": {
           "documento": {
@@ -35545,7 +35521,7 @@
           },
           "fontes": {
             "items": {
-              "$ref": "#/components/schemas/FonteCalculoOut"
+              "$ref": "#/components/schemas/FonteRegimeOut"
             },
             "type": "array",
             "title": "Fontes"

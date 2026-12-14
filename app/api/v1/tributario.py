@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.api.deps import tenant_atual
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
+from app.tax.schemas import FonteRegimeOut
 from app.tributario.calculo import (
     FONTE_CASAS,
     FONTE_MODO,
@@ -74,12 +75,6 @@ class CalculoIn(BaseModel):
         le=100,
         description="alíquota em PERCENTUAL: 18 significa 18%",
     )
-
-
-class FonteRegimeOut(BaseModel):
-    documento: str
-    arquivo: str
-    sha256: str
 
 
 #: Aritmética de base x alíquota (`/calcular` e `/simular`): as 2 casas decimais estão no MOC 7.0, Anexo I (nota

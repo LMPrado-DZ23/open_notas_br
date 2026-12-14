@@ -233,11 +233,24 @@ class TestAritmeticaEIbsCbs:
         )
         assert resposta.status_code == 200, resposta.text
         dados = resposta.json()
-        assert len(dados["passos"]) == 3 and dados["passos"][0].startswith("base de cálculo = ")
+        assert dados["passos"] == [
+            "base de cálculo = 1000.00",
+            "CBS = 1000.00 x 0.9% = 9.00",
+            "IBS = 1000.00 x 0.1% = 1.00",
+        ]
         assert dados["versao_regra"].strip() and dados["fontes"]
         for fonte in dados["fontes"]:
             _fonte_confere(fonte)
         assert "calculadora oficial da Receita" in dados["fonte_faltante"]
+
+    async def test_tax_simular_com_so_uma_aliquota_e_recusado(self, cliente, tenant_pronto) -> None:
+        for informada in ("aliquota_cbs", "aliquota_ibs"):
+            resposta = await cliente.post(
+                "/v1/tax/simular",
+                json={"valor_servico": "1000.00", "ano_fato_gerador": 2026, informada: "0.005"},
+                headers=tenant_pronto["cabecalho"],
+            )
+            assert resposta.status_code == 422, resposta.text
 
     async def test_tax_simular_com_aliquota_informada_nao_acusa_fonte_faltante(
         self, cliente, tenant_pronto
