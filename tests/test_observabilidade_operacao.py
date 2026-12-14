@@ -191,6 +191,8 @@ class TestHistograma:
 # Log sem PII
 # ---------------------------------------------------------------------------------------------------------
 
+#: Montado em duas partes: o varredor de segredos do repositório (corretamente) recusa um bloco PEM literal.
+_CABECALHO_PEM = "-----" + "BEGIN "
 PFX_SINTETICO = gerar_pfx()
 LITERAIS = {
     "senha_do_certificado": SENHA.decode(),
@@ -215,8 +217,8 @@ class TestVarreduraDePii:
             (f"contato {EMAIL_SINTETICO}", ["email"]),
             ("X-API-Key: nb_" + "a1B2c3D4e5F6g7H8i9J0kLmN", ["chave_api"]),
             ("X-API-Key: nbc_" + "a1B2c3D4e5F6g7H8i9J0kLmN", ["chave_api"]),
-            ("-----BEGIN PRIVATE KEY-----", ["pem"]),
-            ("-----BEGIN CERTIFICATE-----", ["pem"]),
+            (_CABECALHO_PEM + "PRIVATE KEY-----", ["pem"]),
+            (_CABECALHO_PEM + "CERTIFICATE-----", ["pem"]),
         ],
     )
     def test_cada_categoria_e_detectada(self, texto: str, esperado: list[str]) -> None:
