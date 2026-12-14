@@ -350,7 +350,7 @@ async def test_rota_de_preparacao_rejeita_ausencia_de_certificado(monkeypatch) -
     async def nenhum_certificado(_db, _tenant_id):
         return None
 
-    monkeypatch.setattr(nfce, "_exigir_escopo_de_transmissao", lambda _tenant: None)
+    monkeypatch.setattr(nfce, "exigir_escopo_de_transmissao", lambda _tenant: None)
     monkeypatch.setattr(nfce.certificados, "ativo", nenhum_certificado)
     with pytest.raises(ErroDeCliente) as erro:
         await nfce.preparar_cancelamento_nfce(
@@ -371,7 +371,7 @@ async def test_rota_de_preparacao_mapeia_intencao_ausente(monkeypatch) -> None:
     async def sem_intencao(*_args, **_kwargs):
         raise cancelamento_nfce_offline.DocumentoNaoEncontrado(CHAVE_NFCE_PREPARO)
 
-    monkeypatch.setattr(nfce, "_exigir_escopo_de_transmissao", lambda _tenant: None)
+    monkeypatch.setattr(nfce, "exigir_escopo_de_transmissao", lambda _tenant: None)
     monkeypatch.setattr(nfce.certificados, "ativo", certificado_ativo)
     monkeypatch.setattr(nfce.certificados, "abrir_para_uso", abrir_certificado)
     monkeypatch.setattr(nfce.cancelamento_nfce_offline, "preparar_evento", sem_intencao)
@@ -579,7 +579,7 @@ async def test_rota_mapeia_conflito_para_codigo_409(monkeypatch) -> None:
     async def conflito(*args, **kwargs):
         raise cancelamento_nfce_offline.ConflitoCancelamento("não expor no HTTP")
 
-    monkeypatch.setattr(nfce, "_exigir_escopo_de_transmissao", lambda tenant: None)
+    monkeypatch.setattr(nfce, "exigir_escopo_de_transmissao", lambda tenant: None)
     monkeypatch.setattr(nfce.cancelamento_nfce_offline, "enfileirar", conflito)
 
     with pytest.raises(ErroDeCliente) as erro:
@@ -597,7 +597,7 @@ async def test_rota_mapeia_cancelamento_invalido_para_pedido_invalido(monkeypatc
     async def invalido(*args, **kwargs):
         raise cancelamento_nfce_offline.CancelamentoNfceInvalido("entrada inválida")
 
-    monkeypatch.setattr(nfce, "_exigir_escopo_de_transmissao", lambda tenant: None)
+    monkeypatch.setattr(nfce, "exigir_escopo_de_transmissao", lambda tenant: None)
     monkeypatch.setattr(nfce.cancelamento_nfce_offline, "enfileirar", invalido)
 
     with pytest.raises(ErroDeCliente) as erro:

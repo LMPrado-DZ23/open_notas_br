@@ -4,7 +4,7 @@ A UF vem da **chave**, não do corpo: aceitar UF do cliente permitiria pedir o c
 Paraná ao autorizador de Goiás. O CNPJ do autor do evento vem do XML assinado do próprio documento — é o
 emitente que existe de fato, não um campo que o chamador escolhe.
 
-Autorização de acesso: a mesma das rotas de transmissão (`_exigir_escopo_de_transmissao`) — cancelar é ato
+Autorização de acesso: a mesma das rotas de transmissão (`exigir_escopo_de_transmissao`) — cancelar é ato
 fiscal, não leitura. Circuito por UF **separado do de consulta**: se o autorizador de evento cai, a consulta
 continua funcionando.
 
@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
+from app.api.v1.nfe_emissao import obter_transporte
 from app.certificates import service as certificados
 from app.core import auditoria
 from app.core.ambiente import tp_amb
@@ -30,6 +30,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.transmissao import exigir_escopo_de_transmissao
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
@@ -155,7 +156,7 @@ async def _registrar(
     db: AsyncSession,
     transporte: TransporteSOAP,
 ) -> EventoOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     _uf_da_chave(chave)  # valida formato; o cOrgao do evento sai da chave
     documento = await _documento(db, tenant_id=tenant.id, chave=chave)
     cnpj, uf = _emitente(documento)

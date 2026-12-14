@@ -25,7 +25,6 @@ from app.api.v1.nfe_consulta import (
 from app.api.v1.nfe_emissao import (
     NfeEmitidaOut,
     _ambiente_do_pedido,
-    _exigir_escopo_de_transmissao,
     obter_cota,
     obter_transporte,
 )
@@ -41,6 +40,7 @@ from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorI
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.transmissao import exigir_escopo_de_transmissao
 from app.db.models.enums import (
     AmbienteFiscal,
     StatusCancelamentoNfce,
@@ -267,7 +267,7 @@ async def emitir_nfce(
     cota: EmissaoCota = Depends(obter_cota),
 ) -> NfeEmitidaOut:
     """Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho."""
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     await travar(db, tenant.id, idempotency_key)
     fatura_existente = await db.scalar(
         select(Invoice).where(
@@ -612,7 +612,7 @@ async def enfileirar_regularizacao_nfce(
     db: AsyncSession = Depends(get_session),
 ) -> RegularizacaoOut:
     """Registra a intenção de regularização, sem abrir transporte ou certificado."""
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
         linha = await regularizacao_offline.enfileirar(db, tenant_id=tenant.id, chave=chave, uf=uf)
@@ -660,7 +660,7 @@ async def simular_regularizacao_nfce(
 ) -> RegularizacaoOut:
     """Endpoint de teste de integração: nunca grava protocolo no documento."""
     _exigir_simulacao_fiscal_habilitada()
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
         await regularizacao_offline.simular_retorno(
@@ -692,7 +692,7 @@ async def enfileirar_cancelamento_nfce(
     db: AsyncSession = Depends(get_session),
 ) -> CancelamentoNfceOut:
     """Registra a intenção sobre uma NFC-e já autorizada, sem abrir transporte."""
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
         linha = await cancelamento_nfce_offline.enfileirar(
@@ -745,7 +745,7 @@ async def preparar_cancelamento_nfce(
     db: AsyncSession = Depends(get_session),
 ) -> CancelamentoNfceOut:
     """Gera o artefato assinado localmente; não chama SEFAZ nem altera o estado fiscal."""
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
@@ -785,7 +785,7 @@ async def simular_cancelamento_nfce(
 ) -> CancelamentoNfceOut:
     """Endpoint de teste: nunca grava protocolo nem marca FiscalDocument como cancelado."""
     _exigir_simulacao_fiscal_habilitada()
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
         linha = await cancelamento_nfce_offline.simular_retorno(
@@ -814,7 +814,7 @@ async def enfileirar_consulta_recibo_nfce(
     db: AsyncSession = Depends(get_session),
 ) -> ConsultaReciboNfceOut:
     """Vincula o `nRec` persistido à NFC-e sem abrir o webservice."""
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
         linha = await consulta_recibo_nfce_offline.enfileirar(
@@ -866,7 +866,7 @@ async def simular_recibo_nfce(
 ) -> ConsultaReciboNfceOut:
     """Aplica cStat localmente sem gravar protocolo ou XML autorizado."""
     _exigir_simulacao_fiscal_habilitada()
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
         resultado = await consulta_recibo_nfce_offline.simular_retorno(
@@ -954,7 +954,7 @@ async def reconciliar_nfce(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> ReconciliacaoOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
         # O ambiente é o do documento gravado: NFC-e de produção consulta produção.

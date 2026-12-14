@@ -57,6 +57,7 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.transmissao import exigir_escopo_de_transmissao
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -433,7 +434,7 @@ async def emitir_documento(
     if idempotency_key != pedido.referencia:
         raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
     _exigir_ambiente(pedido.ambiente, settings, tenant, modelo)
-    nfe_emissao._exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
 
     dados = pedido.model_dump(mode="json")
     hash_pedido = hash_canonico(numeracao_v2.representacao_canonica(dados))
@@ -965,7 +966,7 @@ async def pedir_evento(
     transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
 ) -> EventoV2Out:
     cfg = _modelo_com_motor(modelo)
-    nfe_emissao._exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     definicao = cfg.evento(pedido.tipo)
     if definicao is None:
         raise ErroDeCliente(
