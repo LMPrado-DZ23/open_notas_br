@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `e1b1823` (e1b18230fc2b6e3c9c4da123fb1d26d68163f079) |
+| Commit | `c9b2eb0` (c9b2eb0ee3b0df38aa1bf742e8f5dc52499ed99e) |
 | Data da medição | 2026-12-13 |
-| Testes coletados | 8618 |
+| Testes coletados | 8712 |
 | Rotas na API | 173 |
 | Tabelas ORM | 47 |
 | Migrations | 43 (head `0043`) |
-| Escopo fiscal universal V7 | 62.64%; 204 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 114/182, 22 N/A oficiais |
+| Escopo fiscal universal V7 | 70.95%; 204 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 127/179, 25 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -52,7 +52,7 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 | **MDF-e (58)** | 17 | 11 | 0 | 4 | 0 |
 | **NFS-e municipal por padrão** | 3 | 0 | 0 | 3 | 0 |
 | **Recebidas e tomadas** | 7 | 4 | 2 | 1 | 0 |
-| **Motor tributário universal** | 48 | 21 | 0 | 22 | 0 |
+| **Motor tributário universal** | 48 | 34 | 6 | 0 | 0 |
 | **Multiconsumidor** | 14 | 8 | 0 | 6 | 0 |
 | **Capacidades de backend (V7 §10)** | 10 | 0 | 0 | 10 | 0 |
 
@@ -90,8 +90,9 @@ acréscimo da reforma, e o que o repositório prova é apenas que o leiaute pres
 | **MDF-e** | **BLOCKED** — sem PL de MDF-e com fonte oficial em sources/ |
 
 **NF-e, em detalhe:** os dois níveis estão fechados. As **alíquotas** que a LC 214/2025 fixa em número estão em
-`app/tributario/reforma.py` (CBS 0,9% em 2026, art. 346; IBS de 0,10% a 1,20% de 2027 a 2032, art. 294, III), com
-recusa declarada onde a lei delega. O **grupo XML** é gerado por `app/nfe/reforma.py` e o XML assinado **passa no
+`app/tributario/reforma.py` (CBS 0,9% em 2026, art. 346; IBS 0,1% estadual em 2026, art. 343, e 0,05% + 0,05% em
+2027 e 2028, art. 344), com recusa declarada onde a lei delega ao Senado (art. 18, §8º). O cálculo por item sai em
+`POST /v1/tributario/regime/calcular` (grupo `IBSCBS` com CST 000 e cClassTrib 000001 da IT 2025.002 v1.71). O **grupo XML** é gerado por `app/nfe/reforma.py` e o XML assinado **passa no
 `nfe_v4.00.xsd`** — provado em `tests/test_nfe_reforma.py`. O que o motor **não** escolhe é `CST` e `cClassTrib`:
 são códigos de tabela da NT 2025.002, vêm do chamador, e o XSD só valida o formato. O pacote oficial (PL 010h
 v1.03) está em `sources/` com sha256.
