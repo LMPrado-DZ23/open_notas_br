@@ -146,6 +146,22 @@ class TestGeracao:
         aceito = await cliente.post("/v1/nfcom", json=_pedido(), headers=tenant["cabecalho"])
         assert etree.fromstring(aceito.content).find(f"{NS}infNFCom/{NS}ide/{NS}nNF").text == "1"
 
+    async def test_data_que_nao_existe_e_recusada_na_entrada_sem_consumir_numero(
+        self, cliente, tenant
+    ) -> None:
+        # TData do XSD (tiposGeralNFCom_v1.00.xsd): só dias do calendário; 30/02 casa com AAAA-MM-DD.
+        documento = c.documento()
+        documento["gFat"]["dVencFat"] = "2026-02-30"
+
+        recusado = await cliente.post(
+            "/v1/nfcom", json=_pedido(documento=documento), headers=tenant["cabecalho"]
+        )
+        assert recusado.status_code == 422, recusado.text
+        assert recusado.json()["detail"][0]["loc"] == ["body", "documento", "gFat", "dVencFat"]
+
+        aceito = await cliente.post("/v1/nfcom", json=_pedido(), headers=tenant["cabecalho"])
+        assert etree.fromstring(aceito.content).find(f"{NS}infNFCom/{NS}ide/{NS}nNF").text == "1"
+
     async def test_uf_sem_autorizador_publicado_e_recusada(self, cliente, tenant) -> None:
         emitente = c.emitente()
         emitente["enderEmit"].update({"cMun": "3550308", "UF": "SP", "CEP": "01001000"})
@@ -223,6 +239,8 @@ class TestEmissao:
             (lambda chave: c.ret_nfcom(chave, protocolo=None), "SEM_CONF"),
             (lambda chave: c.ret_nfcom(chave, protocolo="343260000000012"), "SEM_CONF"),
             (lambda chave: c.ret_nfcom(chave, tp_amb="9"), "SEM_CONF"),
+            (lambda chave: c.ret_nfcom(chave[:25] + "000000099" + chave[34:]), "SEM_CONF"),
+            (lambda chave: c.ret_nfcom(chave, tp_amb="1"), "SEM_CONF"),
         ],
         ids=[
             "rejeicao",
@@ -230,6 +248,8 @@ class TestEmissao:
             "100-sem-nProt",
             "nProt-15-digitos",
             "protNFCom-fora-do-xsd",
+            "protocolo-de-outra-chave",
+            "protocolo-de-producao-para-homologacao",
         ],
     )
     async def test_sem_prova_nao_autoriza(
@@ -377,6 +397,17 @@ class TestConsulta:
         consultada = await cliente.post(f"/v1/nfcom/{chave}/consultar", headers=tenant["cabecalho"])
 
         assert consultada.json()["autorizado"] is False
+
+        # Protocolo desta chave, mas de produção: a NFCom é de homologação.
+        _autorizador(
+            transporte_falso, consulta=lambda corpo: c.ret_cons_sit(chave, tp_amb_protocolo="1")
+        )
+        de_producao = await cliente.post(
+            f"/v1/nfcom/{chave}/consultar", headers=tenant["cabecalho"]
+        )
+
+        assert de_producao.json()["autorizado"] is False
+        assert (await _documento(sessao_db, chave)).xml_autorizado is None
 
 
 class TestXmlDanfeEArmazenamento:

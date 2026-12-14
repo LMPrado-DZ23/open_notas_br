@@ -19,11 +19,11 @@ Conferências, todas juntas antes de recusar (o cliente corrige tudo de uma vez)
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import AfterValidator, Field, model_validator
 
 from app.contrato_v2.grupos import Centavos, Estrito, Ppm
 from app.contrato_v2.pedido import arredonda_par
@@ -45,6 +45,15 @@ TOLERANCIA_G86 = 5
 
 
 # ----------------------------------------------------------------------------------- grupos
+
+
+def _data_do_calendario(valor: str) -> str:
+    """TData do XSD: AAAA-MM-DD de um dia que existe (2026-02-30 é recusado na entrada, não no XSD)."""
+    date.fromisoformat(valor)
+    return valor
+
+
+Data = Annotated[str, Field(pattern=DATA), AfterValidator(_data_do_calendario)]
 
 
 class EnderecoIn(Estrito):
@@ -108,8 +117,8 @@ class AssinanteIn(Estrito):
     tpAssinante: str = Field(pattern=r"^([1-8]|99)$")
     tpServUtil: str = Field(pattern=r"^[1-7]$")
     nContrato: str | None = Field(default=None, min_length=1, max_length=20)
-    dContratoIni: str | None = Field(default=None, pattern=DATA)
-    dContratoFim: str | None = Field(default=None, pattern=DATA)
+    dContratoIni: Data | None = None
+    dContratoFim: Data | None = None
     NroTermPrinc: str | None = Field(default=None, pattern=r"^[0-9]{7,12}$")
     cUFPrinc: str | None = Field(default=None, pattern=r"^[0-9]{2}$")
 
@@ -354,9 +363,9 @@ class FaturaIn(Estrito):
     """Grupo `gFat`: competência (AAAAMM), vencimento, período de uso e código de barras."""
 
     CompetFat: str = Field(pattern=r"^[0-9]{6}$")
-    dVencFat: str = Field(pattern=DATA)
-    dPerUsoIni: str | None = Field(default=None, pattern=DATA)
-    dPerUsoFim: str | None = Field(default=None, pattern=DATA)
+    dVencFat: Data
+    dPerUsoIni: Data | None = None
+    dPerUsoFim: Data | None = None
     codBarras: str = Field(pattern=r"^[0-9]{1,48}$")
     codDebAuto: str | None = Field(default=None, pattern=r"^[0-9]{1,20}$")
     gPIX: PixIn | None = None
