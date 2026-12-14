@@ -84,11 +84,11 @@ def validar_retorno(xml: bytes, *, schemas_dir: Path | None = None) -> None:
 
 
 def _parse_seguro(xml: bytes) -> etree._Element:
-    """Parse sem DTD (ADR-005). `DOCTYPE` é recusado antes de chegar ao parser."""
+    """Parse sem DTD (ADR 0013). `DOCTYPE` é recusado antes de chegar ao parser."""
     try:
         return xml_seguro.ler_xml_externo(xml)
     except xml_seguro.XmlComDtd as exc:
-        raise ErroValidacaoNFe("resposta com DOCTYPE: recusada (ADR-005)") from exc
+        raise ErroValidacaoNFe("resposta com DOCTYPE: recusada (ADR 0013)") from exc
     except etree.XMLSyntaxError as exc:
         raise ErroValidacaoNFe(f"resposta mal formada: {exc}") from exc
 

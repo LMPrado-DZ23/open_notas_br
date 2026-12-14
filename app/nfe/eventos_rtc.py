@@ -297,7 +297,7 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoEventoRTC:
         try:
             raiz = xml_seguro.ler_xml_externo(dados)
         except xml_seguro.XmlComDtd as exc:
-            raise ErroEventoRTC("resposta com DOCTYPE: recusada (ADR-005)") from exc
+            raise ErroEventoRTC("resposta com DOCTYPE: recusada (ADR 0013)") from exc
         except etree.XMLSyntaxError as exc:
             raise ErroEventoRTC(f"resposta mal formada: {exc}") from exc
     else:

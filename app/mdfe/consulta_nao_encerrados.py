@@ -115,7 +115,7 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoNaoEncerrados
         try:
             raiz = xml_seguro.ler_xml_externo(dados)
         except xml_seguro.XmlComDtd as exc:
-            raise ErroConsultaNaoEncerrados("resposta com DOCTYPE: recusada (ADR-005)") from exc
+            raise ErroConsultaNaoEncerrados("resposta com DOCTYPE: recusada (ADR 0013)") from exc
         except etree.XMLSyntaxError as exc:
             raise ErroConsultaNaoEncerrados(f"resposta mal formada: {exc}") from exc
     else:

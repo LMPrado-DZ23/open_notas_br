@@ -152,3 +152,24 @@ def test_producao_exige_escopo_producao_na_chave(escopos) -> None:
             ambiente=AmbienteFiscal.PRODUCAO,
         )
     assert erro.value.codigo is CodigoErro.ESCOPO_INSUFICIENTE
+
+
+@pytest.mark.parametrize("ambiente", ["producao", "PRODUCAO", "desconhecido", "", None])
+def test_producao_falha_fechada_para_valor_que_nao_e_homologacao(ambiente) -> None:
+    """`AmbienteFiscal` é StrEnum: "producao" cru (JSON, coluna, chamador novo) não pode abrir a trava, e
+    valor desconhecido também passa pelas conferências — só a homologação sai cedo."""
+    with pytest.raises(ErroDeCliente) as erro:
+        transmissao.exigir_producao_habilitada(
+            _tenant(None, ["emissao", "producao"]),  # type: ignore[arg-type]
+            modelo=transmissao.MODELO_NFSE_NACIONAL,
+            ambiente=ambiente,  # type: ignore[arg-type]
+        )
+    assert erro.value.codigo is CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO
+
+
+def test_homologacao_como_string_crua_continua_liberada() -> None:
+    transmissao.exigir_producao_habilitada(
+        _tenant(None, None),  # type: ignore[arg-type]
+        modelo=transmissao.MODELO_NFSE_NACIONAL,
+        ambiente="homologacao",
+    )

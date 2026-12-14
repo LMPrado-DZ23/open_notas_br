@@ -44,12 +44,16 @@ def exigir_escopo_de_transmissao(tenant: Tenant) -> None:
         )
 
 
-def exigir_producao_habilitada(tenant: Tenant, *, modelo: str, ambiente: AmbienteFiscal) -> None:
+def exigir_producao_habilitada(
+    tenant: Tenant, *, modelo: str, ambiente: AmbienteFiscal | str
+) -> None:
     """Em produção, o modelo precisa estar habilitado para o tenant e a chave precisa do escopo `producao`.
 
-    Recusa antes de qualquer envio: certificado, número e transmissão vêm depois. Em homologação não faz nada.
+    Recusa antes de qualquer envio: certificado, número e transmissão vêm depois. **Falha fechada**: só a
+    homologação sai cedo, comparada por valor (`AmbienteFiscal` é `StrEnum`; a string crua "homologacao"
+    vale o mesmo). `"producao"` cru, valor desconhecido ou vazio passam pelas conferências.
     """
-    if ambiente is not AmbienteFiscal.PRODUCAO:
+    if ambiente == AmbienteFiscal.HOMOLOGACAO:
         return
     if modelo not in (tenant.producao_modelos or []):
         raise ErroDeCliente(

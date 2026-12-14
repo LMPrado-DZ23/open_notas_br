@@ -226,7 +226,7 @@ def _raiz(dados: bytes | etree._Element) -> etree._Element:
         try:
             raiz = xml_seguro.ler_xml_externo(dados)
         except xml_seguro.XmlComDtd as exc:
-            raise ErroEPEC("resposta com DOCTYPE: recusada (ADR-005)") from exc
+            raise ErroEPEC("resposta com DOCTYPE: recusada (ADR 0013)") from exc
         except etree.XMLSyntaxError as exc:
             raise ErroEPEC(f"resposta mal formada: {exc}") from exc
     else:

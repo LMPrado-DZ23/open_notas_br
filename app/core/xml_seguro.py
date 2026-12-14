@@ -20,9 +20,31 @@ from xml.parsers import expat
 
 from lxml import etree
 
+from notasbr.xml_util import LIMITE_PADRAO_BYTES
+
+#: Teto de bytes de qualquer XML externo: o mesmo da biblioteca (`notasbr.xml_util.parse_seguro`, 20 MiB).
+#: Uma constante só — o motor e a biblioteca não podem discordar sobre o que é grande demais.
+LIMITE_XML_EXTERNO_BYTES = LIMITE_PADRAO_BYTES
+
 
 class XmlComDtd(ValueError):
     """O documento declara DOCTYPE (com ou sem subconjunto interno): XML fiscal nunca precisa disso."""
+
+
+class XmlGrandeDemais(etree.XMLSyntaxError):
+    """O documento passa do teto antes de qualquer leitura.
+
+    É um `XMLSyntaxError` de propósito: todo chamador já traduz esse erro para o do seu domínio ("resposta
+    mal formada", "XML inválido"...), então o teto vale em todas as portas sem `except` novo em cada uma.
+    """
+
+    def __init__(self, tamanho: int) -> None:
+        super().__init__(
+            f"XML de {tamanho} bytes excede o teto de {LIMITE_XML_EXTERNO_BYTES} bytes (ADR 0013)",
+            0,
+            0,
+            0,
+        )
 
 
 class _Doctype(Exception):
@@ -79,9 +101,11 @@ def tem_dtd(raiz: etree._Element) -> bool:
 def ler_xml_externo(dados: bytes) -> etree._Element:
     """Lê `dados` com o parser endurecido e recusa DTD pelo documento lido.
 
-    Levanta `etree.XMLSyntaxError` (mal formado) ou :class:`XmlComDtd`; quem chama traduz para o erro do seu
-    domínio, com a mensagem de sempre.
+    Levanta `etree.XMLSyntaxError` (mal formado, ou :class:`XmlGrandeDemais` acima do teto, conferido antes de
+    qualquer leitura) ou :class:`XmlComDtd`; quem chama traduz para o erro do seu domínio.
     """
+    if len(dados) > LIMITE_XML_EXTERNO_BYTES:
+        raise XmlGrandeDemais(len(dados))
     if declara_doctype(dados):
         raise XmlComDtd("documento com DOCTYPE: recusado (ADR 0013)")
     raiz = etree.fromstring(dados, parser_endurecido())

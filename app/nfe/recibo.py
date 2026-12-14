@@ -100,7 +100,7 @@ def interpretar_retorno(xml_fiscal: bytes) -> ResultadoRecibo:
     try:
         raiz = xml_seguro.ler_xml_externo(xml_fiscal)
     except xml_seguro.XmlComDtd as exc:
-        raise ErroValidacaoNFe("resposta com DOCTYPE: recusada (ADR-005)") from exc
+        raise ErroValidacaoNFe("resposta com DOCTYPE: recusada (ADR 0013)") from exc
     except etree.XMLSyntaxError as exc:
         raise ErroValidacaoNFe(f"resposta mal formada: {exc}") from exc
 

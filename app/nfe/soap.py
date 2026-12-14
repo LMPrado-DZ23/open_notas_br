@@ -50,7 +50,7 @@ class RetornoForaDoServico(ErroSOAP):
 
 
 def _ler_resposta(resposta: bytes) -> etree._Element:
-    """Lê a resposta do autorizador sem DTD, sem entidade e sem rede (ADR-005).
+    """Lê a resposta do autorizador sem DTD, sem entidade e sem rede (ADR 0013).
 
     O intérprete de cada serviço recusa `DOCTYPE` quando recebe bytes, mas o caminho de produção entrega a
     ele o **elemento** já desmontado daqui. Se o envelope fosse lido com o parser padrão do lxml, a
@@ -60,7 +60,7 @@ def _ler_resposta(resposta: bytes) -> etree._Element:
     try:
         return xml_seguro.ler_xml_externo(resposta)
     except xml_seguro.XmlComDtd as exc:
-        raise ErroSOAP("resposta com DOCTYPE: recusada (ADR-005)") from exc
+        raise ErroSOAP("resposta com DOCTYPE: recusada (ADR 0013)") from exc
     except etree.XMLSyntaxError as exc:
         raise ErroSOAP(f"resposta não é XML: {exc}") from exc
 

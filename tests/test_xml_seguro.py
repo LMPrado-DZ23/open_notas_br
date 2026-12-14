@@ -270,3 +270,31 @@ def test_biblioteca_notasbr_nao_le_multibyte_nem_com_dtd() -> None:
     dados = _HOSTIL.format(cod="Shift_JIS").encode("shift_jis")
     with pytest.raises(ValueError, match="multi-byte"):
         parse_seguro(dados)
+
+
+def test_teto_de_tamanho_e_o_da_biblioteca_e_vem_antes_de_ler() -> None:
+    from notasbr.xml_util import LIMITE_PADRAO_BYTES
+
+    assert xml_seguro.LIMITE_XML_EXTERNO_BYTES == LIMITE_PADRAO_BYTES == 20 * 1024 * 1024
+    no_teto = b"<r>" + b"a" * (xml_seguro.LIMITE_XML_EXTERNO_BYTES - 7) + b"</r>"
+    assert len(no_teto) == xml_seguro.LIMITE_XML_EXTERNO_BYTES
+    assert xml_seguro.ler_xml_externo(no_teto).tag == "r"
+    with pytest.raises(xml_seguro.XmlGrandeDemais, match="excede o teto") as erro:
+        xml_seguro.ler_xml_externo(no_teto + b" ")
+    assert isinstance(erro.value, etree.XMLSyntaxError)
+
+
+def test_teto_sai_com_o_erro_do_dominio_de_cada_porta() -> None:
+    """`XmlGrandeDemais` é `XMLSyntaxError`: cada porta o traduz como já traduzia XML inválido."""
+    from app.nfe.recibo import interpretar_retorno
+    from app.nfe.validacao import ErroValidacaoNFe
+    from app.nfse.transport import _parece_html
+
+    grande = b"<html>" + b" " * xml_seguro.LIMITE_XML_EXTERNO_BYTES + b"</html>"
+    with pytest.raises(ErroValidacaoNFe, match="excede o teto"):
+        interpretar_retorno(grande)
+    # O corpo HTTP inteiro chegava aqui sem teto. A raiz é `html`, mas fora da amostra de 512 caracteres: sem o
+    # teto o corpo seria lido e reconhecido; com o teto ele nem é lido.
+    corpo = "<!--" + " " * xml_seguro.LIMITE_XML_EXTERNO_BYTES + "--><html/>"
+    assert _parece_html(corpo) is False
+    assert _parece_html("<!-- curto --><html/>") is True

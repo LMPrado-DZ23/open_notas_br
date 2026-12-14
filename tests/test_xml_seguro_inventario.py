@@ -245,3 +245,27 @@ def frouxo(dados):
         "etree.iterparse sem parser explícito",
     ]
     assert {a.funcao for a in varredor.achados} == {"frouxo"}
+
+
+def _textos_de_doctype() -> list[tuple[str, int, str]]:
+    """Strings (mensagens e docstrings) do código que falam da recusa de DOCTYPE/DTD."""
+    achados: list[tuple[str, int, str]] = []
+    for pasta in PASTAS:
+        for caminho in sorted((RAIZ / pasta).rglob("*.py")):
+            relativo = caminho.relative_to(RAIZ).as_posix()
+            for no in ast.walk(ast.parse(caminho.read_text(encoding="utf-8"))):
+                eh_texto = isinstance(no, ast.Constant) and isinstance(no.value, str)
+                if eh_texto and ("DOCTYPE" in no.value or "sem DTD" in no.value):
+                    achados.append((relativo, no.lineno, no.value))
+    return achados
+
+
+def test_recusa_de_doctype_cita_uma_adr_so() -> None:
+    """A regra é a do parser endurecido (ADR 0013, que referencia a ADR-005): uma citação só no código."""
+    textos = _textos_de_doctype()
+    antiga = [f"{a}:{n}" for a, n, v in textos if "ADR-005" in v]
+    assert not antiga, f"citação antiga da regra de DOCTYPE: {antiga}"
+    sem_citacao = [
+        f"{a}:{n}" for a, n, v in textos if "DOCTYPE: recusad" in v and "ADR 0013" not in v
+    ]
+    assert not sem_citacao, f"mensagem de recusa sem a ADR 0013: {sem_citacao}"
