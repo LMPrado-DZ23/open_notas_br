@@ -31,7 +31,10 @@ from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 SERVICO = servicos_soap.NFCOM_RECEPCAO_EVENTO
 TIPO_CANCELAMENTO = "110111"
 SEQUENCIA_CANCELAMENTO = 1
+#: MOC NFCom 1.00a §5.1.7: 135 vincula o evento à NFCom; 134 vincula a uma NFCom em situação diferente de
+#: autorizada e 136 não vincula (NFCom inexistente). Os três são registro do evento; só o 135 cancela.
 CSTAT_REGISTRADO = frozenset({"134", "135", "136"})
+CSTAT_VINCULADO = "135"
 CSTAT_DUPLICADO = "631"
 MIN_JUSTIFICATIVA = 15
 MAX_JUSTIFICATIVA = 255
@@ -129,6 +132,7 @@ async def enviar(transporte: TransporteSOAP, *, url: str, evento_assinado: bytes
 __all__ = [
     "CSTAT_DUPLICADO",
     "CSTAT_REGISTRADO",
+    "CSTAT_VINCULADO",
     "MAX_JUSTIFICATIVA",
     "MIN_JUSTIFICATIVA",
     "SERVICO",

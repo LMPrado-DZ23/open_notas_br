@@ -633,3 +633,25 @@ async def test_numeracao_concorrente_em_contextos_independentes_sem_repetir_nem_
     sessao_db.expire_all()
     gravados = (await sessao_db.scalars(select(FiscalDocument.numero))).all()
     assert sorted(int(n) for n in gravados) == [1, 2, 3, 4, 5]
+
+
+@pytest.mark.parametrize("cstat", ["134", "136"])
+async def test_evento_registrado_sem_vinculo_nao_cancela_a_nfcom(
+    cliente, tenant, transporte_falso, sessao_db, cstat
+) -> None:
+    """MOC NFCom 1.00a §5.1.7: só o 135 vincula o cancelamento à NFCom autorizada; 134 e 136 registram o evento."""
+    _autorizador(transporte_falso, recepcao=lambda corpo: c.ret_nfcom(c.chave_do_envio(corpo)))
+    chave = (await _emitir(cliente, tenant)).json()["chave"]
+    _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave, cstat=cstat))
+
+    resposta = await cliente.post(
+        f"/v1/nfcom/{chave}/cancelar",
+        json={"justificativa": "erro de faturamento do periodo"},
+        headers=tenant["cabecalho"],
+    )
+
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json()["aceito"] is True and resposta.json()["cstat"] == cstat
+    consulta = await cliente.get(f"/v1/nfcom/{chave}", headers=tenant["cabecalho"])
+    assert consulta.json()["cancelado"] is False
+    assert (await _documento(sessao_db, chave)).cancelado_em is None

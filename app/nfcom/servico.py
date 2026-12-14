@@ -256,6 +256,9 @@ class Cancelamento:
     registro: NfeEvento
     aceito: bool
     duplicado: bool
+    #: A NFCom ficou cancelada: 135 (evento vinculado) ou 631 (o cancelamento já existe). 134 e 136 registram
+    #: o evento sem vinculá-lo a uma NFCom autorizada (§5.1.7) e não cancelam.
+    cancelou: bool
 
 
 def _cnpj_emitente(documento: FiscalDocument) -> str:
@@ -302,7 +305,9 @@ async def cancelar(
     if registro is not None and (
         registro.proc_evento is not None or registro.cstat == evento.CSTAT_DUPLICADO
     ):
-        return Cancelamento(registro, aceito=True, duplicado=True)
+        return Cancelamento(
+            registro, aceito=True, duplicado=True, cancelou=documento.cancelado_em is not None
+        )
     if not documento.protocolo or documento.cancelado_em is not None:
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
@@ -370,7 +375,8 @@ async def cancelar(
     registro.motivo = resultado.motivo
     registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
     registro.proc_evento = proc
-    if aceito:
+    cancelou = resultado.cstat == evento.CSTAT_VINCULADO or duplicado
+    if cancelou:
         documento.cancelado_em = datetime.now(UTC)
     await auditoria.registrar(
         db,
@@ -383,7 +389,7 @@ async def cancelar(
         detalhe={"chave": chave, "tipo_evento": evento.TIPO_CANCELAMENTO, "aceito": aceito},
     )
     await db.commit()
-    return Cancelamento(registro, aceito=aceito, duplicado=duplicado)
+    return Cancelamento(registro, aceito=aceito, duplicado=duplicado, cancelou=cancelou)
 
 
 __all__ = [

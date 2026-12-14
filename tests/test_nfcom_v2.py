@@ -534,3 +534,21 @@ def test_motor_proprio_usa_so_a_interface_publica_de_documentos_e_tem_router(app
     caminhos = set(app_teste.openapi()["paths"])
     for modelo in documentos.MOTORES_PROPRIOS:
         assert f"/v2/{modelo}/documentos" in caminhos
+
+
+async def test_evento_134_registra_sem_cancelar_a_nfcom(cliente, tenant, transporte_falso) -> None:
+    """MOC NFCom 1.00a §5.1.7: o 134 vincula o evento a uma NFCom em situação diferente de autorizada."""
+    _autorizador(transporte_falso, lambda corpo: c.ret_nfcom(c.chave_do_envio(corpo)))
+    corpo = await TestEventos()._autorizada(cliente, tenant, ambiente="homologacao")
+    ref = corpo["referencia"]
+    chave = (await cliente.get(f"/v2/nfcom/documentos/{ref}", headers=tenant["cabecalho"])).json()[
+        "chave"
+    ]
+    _autorizador(transporte_falso, lambda pedido_xml: c.ret_evento(chave, cstat="134"))
+
+    evento = await TestEventos()._evento(cliente, tenant, ref)
+
+    assert evento.status_code == 201, evento.text
+    assert evento.json()["estado"] == "registrado"
+    documento = await cliente.get(f"/v2/nfcom/documentos/{ref}", headers=tenant["cabecalho"])
+    assert documento.json()["estado"] == "autorizado"

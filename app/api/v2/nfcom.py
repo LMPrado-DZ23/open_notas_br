@@ -660,7 +660,8 @@ async def pedir_evento(
     if resultado.aceito:
         item.estado = "registrado"
         item.nfe_evento_id = resultado.registro.id
-        registro.estado = "cancelado"
+        if resultado.cancelou:
+            registro.estado = "cancelado"
         await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
         await avisar(db, tenant, registro)
     else:
