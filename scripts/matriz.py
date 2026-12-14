@@ -1684,7 +1684,8 @@ _ABRASF_204_NO_FLUXO = {
     "cancelamento": "CancelarNfse por POST /v1/emissoes/{id}/cancelamento",
     "substituição": (
         "SubstituirNfse por POST /v1/emissoes/{id}/substituicao: pedido e RPS assinados, XSD antes de "
-        "sair, desfecho ambíguo consultado por RPS antes de qualquer reenvio, laudo e métrica como a emissão"
+        "sair, trava da fatura (uma substituição por vez), desfecho ambíguo consultado por RPS antes de qualquer "
+        "reenvio e antiga cancelada só depois da consulta dela, laudo e métrica como a emissão"
     ),
     "lote síncrono": (
         "RecepcionarLoteRpsSincrono por POST /v1/nfse/lotes-rps com sincrono=true: as notas voltam na "

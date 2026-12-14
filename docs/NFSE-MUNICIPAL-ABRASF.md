@@ -91,13 +91,21 @@ idempotente por `Idempotency-Key`, com laudo e métrica como toda emissão; a an
 ambíguo consulta o RPS da substituta antes de concluir; sem nota, a substituta fica `processing` com o evento
 `timeout_ambiguo` (que guarda qual nota ela substitui) e `POST /v1/emissoes/{id}/reconciliar` fecha a troca.
 
+A fatura substituída é travada antes de qualquer checagem: duas substituições simultâneas da mesma NFS-e mandam
+um só `SubstituirNfse` (a outra recebe 409), e enquanto houver substituta esperando o município nenhuma outra é
+aceita. A idempotência inclui a fatura substituída: a mesma chave em outra fatura é 409. Achar a nota nova não
+prova o cancelamento da antiga: o cancelamento local só acontece depois da consulta da NFS-e antiga mostrar
+`NfseCancelamento`; sem isso a antiga fica `authorized` com o evento `substituicao_a_confirmar` e a próxima ação.
+
 **Consultas** (`app/nfse/consulta_municipal.py`): só leem e não gravam nada além do uso do certificado. O
 `Prestador` (ou `Consulente`) do pedido é sempre o CNPJ do certificado do próprio tenant: nenhum parâmetro o troca.
-O `ambiente` é obrigatório (sem padrão: nada consulta a produção por omissão). Exigem exatamente um filtro (`numero_nfse`, `emissao_de`/`emissao_ate` ou `competencia_de`/`competencia_ate`);
+O `ambiente` é obrigatório (sem padrão: nada consulta a produção por omissão). Na consulta de tomadas cada nota devolvida tem de ter o tenant como tomador ou intermediário (senão 502 `RETORNO_NAO_CORRESPONDE`), e só o prestador restringe o resultado. Faixa ou período invertidos são 422. Exigem exatamente um filtro (`numero_nfse`, `emissao_de`/`emissao_ate` ou `competencia_de`/`competencia_ate`);
 resposta de até 50 notas por página. Município que não achou nada responde 200 com as `mensagens` dele; falha de
 transporte ou retorno fora do leiaute é 502, nunca lista vazia.
 
 ## Lote de RPS (`app/nfse/lote_municipal.py`)
+
+Exceção inesperada do transporte (não só `ErroTransporteAbrasf`) na recepção, na consulta por RPS ou na consulta do lote é desfecho ambíguo: o lote fica `ambiguo` e gravado, e a mesma chave nunca reenvia. Na recusa, o item sem mensagem própria leva as dos outros RPS, com o RPS de origem.
 
 O lote ABRASF é tudo-ou-nada (manual 2.04, 5.2) e só devolve um **protocolo**; por isso é um recurso próprio
 (`nfse_lotes_municipais`), e não o `/v1/lotes`, que é linha a linha. Cada item vira uma fatura, e o lote:

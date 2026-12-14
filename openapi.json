@@ -4815,7 +4815,7 @@
           "nfse-municipal"
         ],
         "summary": "NFS-e em que o tenant é tomador ou intermediário (ConsultarNfseServicoTomado)",
-        "description": "O consulente é o próprio tenant; os documentos opcionais só restringem o resultado.",
+        "description": "O consulente é o próprio tenant e cada nota devolvida tem de tê-lo como tomador ou intermediário.\n\nSó o prestador pode restringir o resultado: não há `tomador`/`intermediario` livres, porque o tomador\ndesta consulta é, por construção, quem consulta.",
         "operationId": "consultar_tomadas_v1_nfse_municipal_tomadas_get",
         "parameters": [
           {
@@ -4947,40 +4947,6 @@
                 }
               ],
               "title": "Prestador Documento"
-            }
-          },
-          {
-            "name": "tomador_documento",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "maxLength": 20
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Tomador Documento"
-            }
-          },
-          {
-            "name": "intermediario_documento",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "maxLength": 20
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Intermediario Documento"
             }
           },
           {

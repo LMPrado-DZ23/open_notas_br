@@ -4933,7 +4933,7 @@
                 "tomadas"
               ]
             },
-            "description": "O consulente é o próprio tenant; os documentos opcionais só restringem o resultado."
+            "description": "O consulente é o próprio tenant e cada nota devolvida tem de tê-lo como tomador ou intermediário.\n\nSó o prestador pode restringir o resultado: não há `tomador`/`intermediario` livres, porque o tomador\ndesta consulta é, por construção, quem consulta."
           }
         }
       ]
