@@ -105,6 +105,9 @@ async def test_inutilizacao_recusada_vira_estado_e_nao_retransmite(
     assert resposta.status_code == 201, resposta.text
     assert resposta.json()["estado"] == "rejeitada"
     assert resposta.json()["rejeicao"]["cStat"] == "241"
+    assert (
+        resposta.json()["rejeicao"]["orientacao"]["causa"] == "Um número da faixa já foi utilizado"
+    )
 
     async def proibido(*, url, corpo, timeout_s):
         raise AssertionError("não devia retransmitir")
@@ -314,7 +317,7 @@ async def test_status_servico_recusas(cliente, tenant_pronto, modelo, params, st
 # ------------------------------------------------------------------ contingência (ONB-043)
 
 
-async def test_contingencia_da_nfe_lista_svc_e_epec_sem_transmissao(cliente, tenant_pronto):
+async def test_contingencia_da_nfe_lista_svc_e_epec_com_transmissao(cliente, tenant_pronto):
     dados = (
         await cliente.get(
             "/v2/nfe/contingencia", params={"uf": "GO"}, headers=tenant_pronto["cabecalho"]
@@ -323,8 +326,9 @@ async def test_contingencia_da_nfe_lista_svc_e_epec_sem_transmissao(cliente, ten
     assert dados["autorizador_contingencia"] in {"SVC-AN", "SVC-RS"}
     capacidades = {m["capacidade"]: m for m in dados["modalidades"]}
     assert set(capacidades) == {"contingencia.svc_an", "contingencia.svc_rs", "contingencia.epec"}
-    assert all(not m["transmite"] for m in dados["modalidades"])
+    assert all(m["transmite"] for m in dados["modalidades"])
     assert "app/nfe/epec.py" in capacidades["contingencia.epec"]["no_motor"]
+    assert "tipo_emissao 7" in capacidades["contingencia.svc_rs"]["no_motor"]
 
 
 async def test_contingencia_da_nfce_e_offline_local(cliente, tenant_pronto):
@@ -335,7 +339,7 @@ async def test_contingencia_da_nfce_e_offline_local(cliente, tenant_pronto):
     ).json()
     assert dados["autorizador_contingencia"] is None
     assert [m["tpEmis"] for m in dados["modalidades"]] == ["9"]
-    assert dados["modalidades"][0]["transmite"] is False
+    assert dados["modalidades"][0]["transmite"] is True
 
 
 async def test_contingencia_de_uf_sem_autorizador_mapeado(cliente, tenant_pronto):

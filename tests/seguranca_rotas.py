@@ -15,9 +15,11 @@ from __future__ import annotations
 import re
 import uuid
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.enums import (
@@ -154,6 +156,11 @@ CASOS: dict[str, Caso] = {
     "GET /v1/nfce/{chave}/recibo": Caso("nfce"),
     "POST /v1/nfce/{chave}/recibo/simular": Caso("nfce", json=_SIMULADO),
     "GET /v1/nfce/{chave}/situacao": Caso("nfce", espera_404=False, params={"uf": "GO"}),
+    # Contingência: a linha de A (NFC-e off-line) é buscada por tenant + chave.
+    "GET /v1/contingencia/{chave}": Caso("nfce"),
+    "POST /v1/contingencia/{chave}/transmitir": Caso("nfce"),
+    "POST /v1/contingencia/{chave}/epec": Caso("nfce"),
+    "GET /v1/contingencia/{chave}/representacao": Caso("nfce"),
     "POST /v1/nfce/{chave}/reconciliar": Caso("nfce", params={"uf": "GO"}),
     # CT-e
     "POST /v1/transportes/cte/{chave}/cancelar": Caso(
@@ -391,6 +398,18 @@ async def cenario(cliente, app_teste, sessao_db):
     await sessao_db.flush()
     sessao_db.add_all(
         [
+            DocumentoContingencia(
+                tenant_id=tenant_a,
+                fiscal_document_id=nfce.id,
+                modelo="65",
+                chave=chave_nfce,
+                tp_emis="9",
+                uf="GO",
+                ambiente="2",
+                autorizador="normal",
+                emitido_em=datetime(2026, 12, 1, 10, 0, tzinfo=UTC),
+                status="pendente",
+            ),
             NfceRegularizacao(
                 tenant_id=tenant_a,
                 fiscal_document_id=nfce.id,

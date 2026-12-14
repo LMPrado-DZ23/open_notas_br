@@ -107,6 +107,8 @@ async def processar_lote(ctx: dict[str, Any], lote_id: str) -> str:
     import uuid
 
     from app.batches import service as lote_service
+    from app.consumidores import contexto as contexto_consumidor
+    from app.core import auditoria
     from app.core.config import get_settings as settings_local
     from app.db.models.ops import BatchJob
     from app.db.models.tenant import Tenant
@@ -130,8 +132,21 @@ async def processar_lote(ctx: dict[str, Any], lote_id: str) -> str:
         # O relatório gravado na criação é a fonte das linhas: o CSV original NÃO
         # é persistido, porque é dado do cliente e não precisa ficar conosco.
         lote = lote_service.linhas_do_job(job)
-        await lote_service.processar(sessao, job, lote, tenant, adapter=adapter)
-        await sessao.commit()
+        # O consumidor que criou o lote volta ao contexto (ADR 0015): a trilha, as faturas e o log do processamento
+        # assíncrono ficam atribuídos a ele — o worker não tem requisição de onde tirar isso.
+        with contexto_consumidor.usando(job.consumidor_id, job.tenant_id):
+            await lote_service.processar(sessao, job, lote, tenant, adapter=adapter)
+            # Trilha do processamento assíncrono: sem consumidor explícito, `registrar` lê o do contexto acima.
+            await auditoria.registrar(
+                sessao,
+                acao="lote.processar",
+                recurso_tipo="lote",
+                recurso_id=str(job.id),
+                tenant_id=job.tenant_id,
+                ator="worker",
+                resultado=str(job.status),
+            )
+            await sessao.commit()
         sucesso, falhas = job.sucesso, job.falhas
     return f"lote {lote_id}: {sucesso} sucesso, {falhas} falha(s)"
 

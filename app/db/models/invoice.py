@@ -32,6 +32,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, MixinId, MixinTimestamps
+from app.db.models.consumidor import consumidor_de_origem
 from app.db.models.enums import (
     AmbienteFiscal,
     OrigemFatura,
@@ -52,6 +53,9 @@ class Invoice(Base, MixinId, MixinTimestamps):
         nullable=False,
         index=True,
     )
+
+    #: Consumidor que criou a fatura (0045): decide se o vinculado recebe o aviso da nota no webhook dele.
+    consumidor_id: Mapped[uuid.UUID | None] = consumidor_de_origem()
 
     #: Chave de idempotência por tenant. Reenvio do parceiro devolve a mesma
     #: fatura em vez de criar nota duplicada.

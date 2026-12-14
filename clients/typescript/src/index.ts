@@ -9,7 +9,10 @@
  * - tenant, configuração fiscal e certificado A1;
  * - venda paga → NFS-e pelo conector DZ23 (idempotente por `evento_id`);
  * - emissão direta de NFS-e, consulta, cancelamento, representação (PDF) e DANFSe;
- * - NF-e modelo 55: gerar, **emitir**, status do serviço, situação por chave, reconciliação, recibo e DANFE;
+ * - NF-e modelo 55: gerar, **emitir** (normal, SVC-AN/SVC-RS e EPEC), status do serviço, situação por chave,
+ *   reconciliação, recibo e DANFE;
+ * - contingência (NF-e, NFC-e e MDF-e): listar, consultar, transmitir depois com a mesma chave, reenviar EPEC e
+ *   imprimir em contingência (`/v1/contingencia`);
  * - erro tipado com `codigo` estável (o ERP compara código, nunca mensagem).
  *
  * O contrato completo está em `docs/integrations/dz23.md`.
@@ -27,6 +30,44 @@ export interface NfeEmitida {
   motivo: string | null;
   xml_autorizado: string | null;
   ja_existia: boolean;
+  /** Presente quando a emissão foi em contingência (tpEmis 4, 6, 7 ou 9). */
+  contingencia?: Contingencia | null;
+}
+
+/** Estado da contingência de um documento (`GET /v1/contingencia/{chave}`). Não é prova de autorização. */
+export interface Contingencia {
+  chave: string;
+  modelo: string;
+  tp_emis: string;
+  modalidade: string;
+  autorizador: string;
+  status: "pendente" | "autorizada" | "rejeitada" | "sem_confirmacao" | "epec_recusado";
+  dh_cont: string | null;
+  justificativa: string | null;
+  emitido_em: string;
+  prazo_transmissao: string | null;
+  prazo_regra: string;
+  fora_do_prazo: boolean;
+  tentativas: number;
+  ultimo_cstat: string | null;
+  ultimo_motivo: string | null;
+  transmitido_em: string | null;
+  autorizado_em: string | null;
+  epec_cstat: string | null;
+  epec_motivo: string | null;
+  epec_protocolo: string | null;
+  epec_registrado_em: string | null;
+  fonte: string;
+}
+
+/** `POST /v1/contingencia/{chave}/transmitir`. `autorizado` só com protocolo gravado. */
+export interface TransmissaoContingencia {
+  contingencia: Contingencia;
+  cstat: string;
+  motivo: string | null;
+  protocolo: string | null;
+  autorizado: boolean;
+  ja_autorizado: boolean;
 }
 
 /** `GET /v1/nfe/status`. */
@@ -172,10 +213,10 @@ export interface PreviaSimples {
 
 /** Resposta de `POST /v1/tributario/regime/calcular`: valores em texto decimal, nunca number. */
 export interface CalculoPorRegime {
-  regime: "lucro_presumido" | "lucro_real";
+  regime: "simples_nacional" | "mei" | "lucro_presumido" | "lucro_real";
   tributos: Array<{
     tributo: string;
-    situacao: "calculado" | "pendente";
+    situacao: "calculado" | "pendente" | "nao_aplicavel";
     base: string | null;
     aliquota: string | null;
     reducao_base: string | null;
@@ -653,6 +694,10 @@ export interface PedidoNfe {
   informacoes_adicionais?: string;
   incluir_ibscbs?: boolean;
   validar_ncm?: boolean;
+  /** 1 normal; 4 EPEC; 6 SVC-AN; 7 SVC-RS (a SVC tem de ser a da UF do emitente). */
+  tipo_emissao?: "1" | "4" | "6" | "7";
+  /** Obrigatório fora da emissão normal: `dhCont` e `xJust` (15 a 256). */
+  contingencia?: { dh_cont: string; justificativa: string };
 }
 
 export interface NfeGerada {
@@ -702,12 +747,12 @@ export interface RegularizacaoNfce {
 }
 
 /** `PedidoNfceIn`: o pedido de NF-e mais os campos que só a NFC-e exige. */
-export interface PedidoNfce extends PedidoNfe {
+export interface PedidoNfce extends Omit<PedidoNfe, "tipo_emissao"> {
   /** URL pública que compõe o QR Code da UF. */
   url_qrcode: string;
   /** URL pública de consulta pela chave. */
   url_consulta: string;
-  /** `9` = contingência offline; exige `assinatura_qrcode`. */
+  /** `9` = contingência off-line; exige `assinatura_qrcode` e `contingencia` (dhCont/xJust). */
   tipo_emissao?: "1" | "9";
   assinatura_qrcode?: string | null;
 }
@@ -719,6 +764,8 @@ export interface DocumentoTransporte {
   motivo?: string | null;
   protocolo?: string | null;
   autorizado: boolean;
+  /** Presente quando o documento foi emitido em contingência (MDF-e tpEmis 2). */
+  contingencia?: Contingencia | null;
   em_processamento?: boolean;
 }
 
@@ -1744,12 +1791,13 @@ export class ClienteNotas {
   }
 
   /**
-   * `POST /v1/tributario/regime/calcular` — tributos do item no Lucro Presumido ou no Lucro Real.
+   * `POST /v1/tributario/regime/calcular` — tributos do item por regime (Presumido, Real, Simples e MEI).
    *
    * Valores e alíquotas em texto decimal (alíquota em percentual: `"18"` = 18%). Cada tributo volta
-   * `calculado` (base, alíquota, valor, fundamento, passos e fontes com sha256) ou `pendente` (com `motivo`
-   * e `fonte_faltante`), nunca zero no lugar do dado que falta. `grupos_nfe` traz os grupos do item no
-   * formato do pedido `/v2`. Simples Nacional e MEI voltam 422 `TRIBUTO_NAO_SUPORTADO`.
+   * `calculado` (base, alíquota, valor, fundamento, passos e fontes com sha256), `pendente` (com `motivo`
+   * e `fonte_faltante`) ou `nao_aplicavel` (com o dispositivo), nunca zero no lugar do dado que falta.
+   * `grupos_nfe` traz os grupos do item no formato do pedido `/v2` (inclusive ICMSSN201/202 e IBSCBS).
+   * O que o Simples ou o MEI recolhe no DAS volta 422 `TRIBUTO_NAO_SUPORTADO`.
    */
   calcularPorRegime(pedido: Record<string, unknown>): Promise<CalculoPorRegime> {
     return this.pedir<CalculoPorRegime>("/v1/tributario/regime/calcular", {
@@ -1852,6 +1900,61 @@ export class ClienteNotas {
       headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+    if (!resposta.ok) {
+      const problema = (await resposta.json().catch(() => ({
+        status: resposta.status,
+        title: resposta.statusText,
+        detail: resposta.statusText,
+        type: "about:blank",
+      }))) as Problema;
+      throw new ErroApi(problema);
+    }
+    return resposta.arrayBuffer();
+  }
+
+  /** `GET /v1/contingencia` — documentos em contingência, com prazo e situação. */
+  listarContingencias(
+    filtro: { status?: Contingencia["status"]; modelo?: "55" | "58" | "65" } = {},
+  ): Promise<Contingencia[]> {
+    const parametros = new URLSearchParams();
+    if (filtro.status) parametros.set("status", filtro.status);
+    if (filtro.modelo) parametros.set("modelo", filtro.modelo);
+    const sufixo = parametros.toString() ? `?${parametros.toString()}` : "";
+    return this.pedir<Contingencia[]>(`/v1/contingencia${sufixo}`);
+  }
+
+  /** `GET /v1/contingencia/{chave}`. */
+  consultarContingencia(chave: string): Promise<Contingencia> {
+    return this.pedir<Contingencia>(`/v1/contingencia/${encodeURIComponent(chave)}`);
+  }
+
+  /**
+   * `POST /v1/contingencia/{chave}/transmitir` — envia ao autorizador normal o documento emitido sem
+   * autorização (NFC-e off-line, NF-e EPEC, MDF-e off-line), com a mesma chave. Repetir é seguro.
+   */
+  transmitirContingencia(chave: string): Promise<TransmissaoContingencia> {
+    return this.pedir<TransmissaoContingencia>(
+      `/v1/contingencia/${encodeURIComponent(chave)}/transmitir`,
+      { method: "POST" },
+    );
+  }
+
+  /** `POST /v1/contingencia/{chave}/epec` — (re)envia o EPEC da NF-e ao Ambiente Nacional. */
+  reenviarEpec(chave: string): Promise<Contingencia> {
+    return this.pedir<Contingencia>(`/v1/contingencia/${encodeURIComponent(chave)}/epec`, {
+      method: "POST",
+    });
+  }
+
+  /** `GET /v1/contingencia/{chave}/representacao` — DANFE/DANFE NFC-e/DAMDFE em contingência. */
+  async representacaoContingencia(
+    chave: string,
+    via: "consumidor" | "estabelecimento" = "consumidor",
+  ): Promise<ArrayBuffer> {
+    const resposta = await this.http(
+      `${this.baseUrl}/v1/contingencia/${encodeURIComponent(chave)}/representacao?via=${via}`,
+      { headers: this.cabecalhos() },
+    );
     if (!resposta.ok) {
       const problema = (await resposta.json().catch(() => ({
         status: resposta.status,

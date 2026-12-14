@@ -1,9 +1,15 @@
-"""Cálculo por regime (Lucro Presumido e Lucro Real) com memória, fundamento e grupos da NF-e (E11).
+"""Cálculo por regime com memória, fundamento e grupos da NF-e (E11).
 
 O que este módulo faz: dado um item (valor, frete, seguro, outras despesas, desconto incondicional) e os
 parâmetros que **a lei manda buscar fora** (alíquota da UF, MVA, FCP, TIPI, alíquota municipal), calcula
-ICMS próprio, ICMS-ST, FCP, DIFAL, IPI, PIS, COFINS e ISS e devolve, por tributo, base, alíquota, redução,
-valor, fundamento, passos da conta e as fontes versionadas em `sources/` com o SHA-256.
+por regime os tributos do item e devolve, por tributo, base, alíquota, redução, valor, fundamento, passos da
+conta e as fontes versionadas em `sources/` com o SHA-256.
+
+| Regime | Tributos por item |
+|---|---|
+| Lucro Presumido e Lucro Real | ICMS, ICMS-ST, FCP (também FECOP: é o mesmo fundo do ADCT art. 82), DIFAL, IPI, PIS, COFINS, ISS, IBS e CBS |
+| Simples Nacional | ICMS-ST do substituto (Res. CGSN 140/2018, art. 28), FCP-ST, DIFAL na entrada de outra UF (art. 5º, XII, h), IBS e CBS (2026 fora: LC 214/2025, art. 348, III, c) |
+| MEI | DIFAL na entrada de outra UF (art. 103, §2º, c/c art. 5º, XII, h) com o FCP do destino; IBS e CBS não se calculam por operação |
 
 O que ele **não** faz, de propósito (regra A4: o motor não inventa alíquota nem benefício):
 
@@ -16,8 +22,16 @@ O que ele **não** faz, de propósito (regra A4: o motor não inventa alíquota 
   (art. 3º, §2º) não a lista. No não cumulativo ela é lei (Lei 10.637/2002 e 10.833/2003, art. 1º, §3º);
 - não deduz desconto da base do IPI: o RIPI (art. 190, §3º) diz que não se deduz, e a validade desse texto
   não tem fonte versionada aqui. Com desconto, o IPI fica pendente até o chamador informar a base;
-- não calcula Simples Nacional nem MEI por item: o Simples tem a prévia do DAS (`simples_previa`) e o MEI
-  recolhe valor fixo (LC 123/2006, art. 18-A, §3º, V e VI). Pedir esses regimes aqui é erro estável.
+- não calcula por item o que o Simples recolhe no DAS (ICMS, IPI, PIS, COFINS e ISS: use a prévia do DAS) nem o
+  que o MEI recolhe em valor fixo (LC 123/2006, art. 18-A, §3º, V e VI): pedir isso aqui é erro estável;
+- não fixa alíquota de IBS e CBS fora do que a LC 214/2025 fixa em número (arts. 343, 344 e 346): a CBS de 2027
+  e 2028 só sai com a alíquota informada pelo chamador; o IS fica pendente até a lei ordinária (arts. 419 a 422);
+- não supõe que um tributo que sai da base do IBS e da CBS (art. 12, §2º, V; UB16-10) deixou de incidir porque não
+  foi pedido: ele é pedido junto, declarado em `ibs_cbs.nao_incidentes` ou afastado pela regra do regime ou da
+  operação; sem nenhum dos três, IBS e CBS ficam pendentes.
+
+Situação de cada linha: `calculado`, `pendente` (falta dado ou regra: `motivo` e `fonte_faltante`) ou
+`nao_aplicavel` (a lei diz que o tributo não incide na operação; `fundamento` cita o dispositivo).
 
 Arredondamento: 2 casas (campos de valor `TDec_1302` do leiaute NF-e 4.00), empate para o par (ABNT NBR 5891),
 e cada valor sai da base **já arredondada**. É a mesma conta que a conferência do `/v2` faz
@@ -26,12 +40,16 @@ e cada valor sai da base **já arredondada**. É a mesma conta que a conferênci
 
 from __future__ import annotations
 
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
 from enum import StrEnum
 from typing import Final
 
-VERSAO_REGRA: Final = "regimes-lp-lr-2026.12-v1"
+from app.tributario.reforma import AliquotaNaoFixadaEmLei, aliquota_cbs, ibs_por_ente
+
+VERSAO_REGRA: Final = "regimes-2026.12-v3"
 REGRA_ARREDONDAMENTO: Final = (
     "nbr5891-half-even-v1: 2 casas (leiaute NF-e 4.00, TDec_1302), empate para o par (ABNT NBR 5891); "
     "o valor sai da base já arredondada, como na conferência do /v2 (MOC 7.0, Anexo I, N17c-10)"
@@ -57,6 +75,16 @@ class TributoRegime(StrEnum):
     PIS = "PIS"
     COFINS = "COFINS"
     ISS = "ISS"
+    CBS = "CBS"
+    IBS = "IBS"
+    IS = "IS"
+
+
+class HipoteseDifal(StrEnum):
+    """Venda a não contribuinte de outra UF (EC 87/2015) ou entrada de outra UF no adquirente."""
+
+    VENDA_A_NAO_CONTRIBUINTE = "venda_a_nao_contribuinte"
+    ENTRADA_DE_OUTRA_UF = "entrada_de_outra_uf"
 
 
 class MetodoDifal(StrEnum):
@@ -137,6 +165,54 @@ LC123 = Fonte(
     "sources/oficiais/lc123/lcp123.htm",
     "5f5869f49e5d62e7546e3f2e4165eb0af21cfb9b21785ab89cadb1f65742a21f",
 )
+
+_DIR2: Final = "sources/oficiais/motor-tributario-2-2026-12-13/"
+CGSN140 = Fonte(
+    "Resolução CGSN 140/2018 (visão vigente do Sistema Normas da Receita Federal)",
+    _DIR2 + "resolucao-cgsn-140-2018-vigente.json",
+    "65a0fb7732b77baf60b5e33c407949339f5559421886151e426449281eaa9608",
+)
+EC31 = Fonte(
+    "EC 31/2000 (ADCT, art. 82: Fundos de Combate à Pobreza)",
+    _DIR2 + "emc31-2000.htm",
+    "cf1266897b711375ce3dfe997ac08b45265a2cf5066900484216ea5959a14168",
+)
+CE_LCP76 = Fonte(
+    "Lei Complementar CE 76/2009 (art. 1º da LC CE 37/2003: FECOP, fundo do art. 82 do ADCT)",
+    _DIR2 + "ce-lcp76-2009-fecop.pdf",
+    "43800efa59527474b3e34a3da2e679cf6a99c394c16424294fff156692402f29",
+)
+CE_LCP148 = Fonte(
+    "Lei Complementar CE 148/2014 (FECOP nos termos da EC 31/2000)",
+    _DIR2 + "ce-lcp148-2014-fecop.pdf",
+    "dac357d36457d05f2e8bcc87ba39bd57873dc39f6f318044b4a70bf58465f16a",
+)
+NT_2016_002 = Fonte(
+    "NT 2016.002 v1.61 (grupos do Fundo de Combate à Pobreza no leiaute da NF-e)",
+    "sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2016.002-v.1.61.pdf",
+    "4fa4bb19dbedf7653f00768ed418216395ba3fd5a9cf189f473688556d6987f0",
+)
+LC214 = Fonte(
+    "LC 214/2025 (IBS, CBS e IS), texto compilado com a LC 227/2026",
+    "sources/oficiais/insumos-2026-12-03/lc-214-2025.htm",
+    "147963f5f4f0a74562f7dfc92bf15b360993d5fd999a36506870a213be277aa8",
+)
+NT_2025_002 = Fonte(
+    "NT 2025.002 v1.53 (NF-e da reforma tributária: grupo IBSCBS e regras UB)",
+    "sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2025.002-v1.53.pdf",
+    "d62445d7429806b0403b44818e252fea16107794319a029ac7025017e5f4e34c",
+)
+TABELA_CCLASSTRIB = Fonte(
+    "Tabela da IT 2025.002 v1.71 (CST e cClassTrib do IBS e da CBS)",
+    "sources/oficiais/insumos-2026-12-03/tabelas-e-informes/tabelas/Tabela-IT-2025.002-v.1.71-cClassTrib.xlsx",
+    "d104ce4df4d2fd8ea6329ce794d8d8ce03855f3adc1692b99f5446d87c4c71f8",
+)
+
+#: Tabela da IT 2025.002 v1.71: CST 000 "Tributação integral", cClassTrib 000001 ("Situações tributadas
+#: integralmente pelo IBS e CBS"), vigência desde 2026-01-01 sem fim, indNFe = 1. Conferido no xlsx por teste.
+CST_IBS_CBS_INTEGRAL: Final = "000"
+CCLASSTRIB_INTEGRAL: Final = "000001"
+INICIO_IBS_CBS: Final = date(2026, 1, 1)
 
 #: Padrões legais do PIS/COFINS por regime: (alíquota PIS, alíquota COFINS, fundamento, fontes).
 PADRAO_PIS_COFINS: Final = {
@@ -229,6 +305,26 @@ class ParamDifal:
     metodo: MetodoDifal | None = None
     aliquota_interna_destino: Decimal | None = None
     aliquota_fcp_destino: Decimal | None = None
+    hipotese: HipoteseDifal | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ParamSimples:
+    """Fatos do optante que mudam o grupo da NF-e, não a conta do ICMS-ST (LC 123/2006, art. 23)."""
+
+    permite_credito: bool | None = None
+    aliquota_credito: Decimal | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ParamIbsCbs:
+    data_fato_gerador: date | None = None
+    #: CBS de 2027 e 2028: alíquota de referência do Senado menos 0,1 p.p. (LC 214/2025, art. 347).
+    aliquota_cbs: Decimal | None = None
+    #: Optante do Simples que escolheu apurar IBS e CBS pelo regime regular (LC 214/2025, art. 41, §3º).
+    simples_regime_regular: bool | None = None
+    #: Tributos da UB16-10 que o chamador declara não incidentes no item (nomes de `TributoRegime`).
+    nao_incidentes: AbstractSet[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,6 +367,10 @@ class Memoria:
     def calculado(self) -> bool:
         return self.situacao == "calculado"
 
+    @property
+    def pendente(self) -> bool:
+        return self.situacao == "pendente"
+
 
 @dataclass(frozen=True, slots=True)
 class ResultadoRegime:
@@ -304,22 +404,64 @@ def _pendente(
     )
 
 
-def _exigir_regime(regime: Regime) -> None:
-    if regime is Regime.SIMPLES_NACIONAL:
+#: Tributos que o Simples e o MEI recolhem no DAS (por partilha ou em valor fixo): não há cálculo por item.
+_NO_DAS: Final = frozenset(
+    {
+        TributoRegime.ICMS,
+        TributoRegime.IPI,
+        TributoRegime.PIS,
+        TributoRegime.COFINS,
+        TributoRegime.ISS,
+    }
+)
+
+
+def _exigir_regime(regime: Regime, pedidos: set[TributoRegime]) -> None:
+    if regime is Regime.SIMPLES_NACIONAL and pedidos & _NO_DAS:
         raise RegimeNaoSuportado(
             "REGIME_SIMPLES_PELA_PREVIA_DO_DAS",
             "no Simples Nacional o ICMS, o IPI, o PIS, a COFINS e o ISS saem do DAS pela partilha do Anexo "
-            "(LC 123/2006, art. 18): use POST /v1/tributario/simples/previa. ICMS-ST, DIFAL e FCP fora do DAS "
-            "(art. 13, §1º, XIII) ainda não têm regra extraída",
-            "Resolução CGSN 140/2018 (recolhimento fora do DAS) em sources/manifest.yaml",
+            "(LC 123/2006, art. 18): use POST /v1/tributario/simples/previa. Por item, nesta rota, saem o que "
+            "fica fora do DAS: ICMS-ST do substituto, FCP-ST e DIFAL na entrada de outra UF (Resolução CGSN "
+            "140/2018, art. 5º, XII, a e h, e art. 28), e IBS e CBS",
+            "nenhuma: a parcela no DAS sai da prévia",
         )
-    if regime is Regime.MEI:
+    if regime is not Regime.MEI:
+        return
+    if pedidos & _NO_DAS:
         raise RegimeNaoSuportado(
             "REGIME_MEI_VALOR_FIXO",
             "o MEI recolhe valor fixo mensal de ICMS e ISS e é isento de IPI, PIS e COFINS (LC 123/2006, "
             "art. 18-A, §3º, V e VI): não há cálculo por item",
             "nenhuma: o regime não tem cálculo por operação",
         )
+    if TributoRegime.ICMS_ST in pedidos:
+        raise RegimeNaoSuportado(
+            "REGIME_MEI_SEM_SUBSTITUICAO_TRIBUTARIA",
+            "durante a opção pelo Simei não se aplicam ao MEI as atribuições da qualidade de substituto "
+            "tributário (Resolução CGSN 140/2018, art. 103, V; LC 123/2006, art. 18-A, §14)",
+            "nenhuma: a lei afasta a substituição para o MEI",
+        )
+    if TributoRegime.FCP in pedidos:
+        raise RegimeNaoSuportado(
+            "REGIME_MEI_FCP_SO_NO_DIFAL",
+            "o FCP da operação própria do MEI está no valor fixo de ICMS (LC 123/2006, art. 18-A, §3º, V, b) e "
+            "o FCP-ST não existe sem substituição (Resolução CGSN 140/2018, art. 103, V); o FCP do destino na "
+            "entrada de outra UF sai com o DIFAL, em `difal.aliquota_fcp_destino`",
+            "nenhuma: o FCP do MEI é calculado com o DIFAL",
+        )
+
+
+#: Tributos de mercadoria: o item da NF-e tem ICMS ou ISSQN, não os dois (MOC 7.0, Anexo I, grupo U01).
+_MERCADORIA: Final = frozenset(
+    {
+        TributoRegime.ICMS,
+        TributoRegime.ICMS_ST,
+        TributoRegime.FCP,
+        TributoRegime.DIFAL,
+        TributoRegime.IPI,
+    }
+)
 
 
 def _conferir_combinacao(pedidos: set[TributoRegime], operacao: Operacao) -> None:
@@ -328,14 +470,7 @@ def _conferir_combinacao(pedidos: set[TributoRegime], operacao: Operacao) -> Non
             "DESCONTO_MAIOR_QUE_OPERACAO",
             f"desconto incondicional maior que a operação: valor da operação {operacao.bruto}",
         )
-    mercadoria = {
-        TributoRegime.ICMS,
-        TributoRegime.ICMS_ST,
-        TributoRegime.FCP,
-        TributoRegime.DIFAL,
-        TributoRegime.IPI,
-    }
-    if TributoRegime.ISS in pedidos and pedidos & mercadoria:
+    if TributoRegime.ISS in pedidos and pedidos & _MERCADORIA:
         raise ErroDeEntrada(
             "ISS_COM_TRIBUTO_DE_MERCADORIA",
             "o item da NF-e tem ICMS ou ISSQN, não os dois (MOC 7.0, Anexo I, grupo U01): calcule o serviço "
@@ -346,6 +481,12 @@ def _conferir_combinacao(pedidos: set[TributoRegime], operacao: Operacao) -> Non
             "DIFAL_COM_ST",
             "o grupo ICMSUFDest é só da venda interestadual a consumidor final não contribuinte (MOC 7.0, "
             "Anexo I, NA01, regra 695); ICMS-ST é da operação com contribuinte",
+        )
+    if (TributoRegime.IBS in pedidos) != (TributoRegime.CBS in pedidos):
+        raise ErroDeEntrada(
+            "IBS_E_CBS_JUNTOS",
+            "o grupo gIBSCBS do item traz IBS e CBS juntos sobre a mesma base (NT 2025.002, UB15 a UB66): peça os "
+            "dois",
         )
     if TributoRegime.DIFAL in pedidos and TributoRegime.FCP in pedidos:
         raise ErroDeEntrada(
@@ -486,9 +627,10 @@ def _fcp(icms: Memoria | None, p: ParamFcp | None) -> Memoria:
     return Memoria(
         tributo="FCP",
         situacao="calculado",
-        fundamento="adicional de ICMS do fundo de combate à pobreza sobre a base do ICMS (MOC 7.0, Anexo I, "
-        "N17c, regra 860); alíquota da lei da UF informada pelo chamador",
-        fontes=(MOC_ANEXO_I,),
+        fundamento="adicional de ICMS do fundo estadual de combate à pobreza do ADCT, art. 82, §1º (FCP; FECOP no "
+        "Ceará), sobre a base do ICMS (NT 2016.002, N17c; MOC 7.0, Anexo I, regra 860); alíquota da lei da UF "
+        "informada pelo chamador",
+        fontes=(MOC_ANEXO_I, NT_2016_002, EC31),
         base=icms.base,
         aliquota=p.aliquota,
         reducao_base=ZERO,
@@ -576,9 +718,9 @@ def _fcp_st(st: Memoria, p: ParamFcp) -> Memoria:
     return Memoria(
         tributo="FCP_ST",
         situacao="calculado",
-        fundamento="FCP retido por substituição sobre a base da ST (MOC 7.0, Anexo I, grupo do ICMS-ST); "
-        "alíquota da lei da UF informada pelo chamador",
-        fontes=(MOC_ANEXO_I,),
+        fundamento="FCP retido por substituição sobre a base da ST (NT 2016.002, N23d; fundo do ADCT, art. 82, "
+        "§1º); alíquota da lei da UF informada pelo chamador",
+        fontes=(MOC_ANEXO_I, NT_2016_002, EC31),
         base=st.base,
         aliquota=p.aliquota_st,
         reducao_base=ZERO,
@@ -843,6 +985,579 @@ def _iss(op: Operacao, p: ParamIss | None) -> Memoria:
     )
 
 
+# ----------------------------------------------------------------------------------- Simples e MEI fora do DAS
+
+
+def _st_simples(op: Operacao, p_icms: ParamIcms | None, p: ParamSt | None) -> Memoria:
+    """ICMS-ST do optante substituto (Resolução CGSN 140/2018, art. 28, §3º).
+
+    imposto devido = [base de cálculo x (1,00 + MVA) x alíquota interna] - dedução, onde a base é o valor da
+    operação própria e a dedução é a alíquota interna ou interestadual sobre esse valor (§2º, II). O ICMS próprio
+    do optante vai no DAS; aqui ele só entra como dedução nocional, nunca como linha calculada.
+    """
+    if p is None or p.mva is None or p.aliquota_interna_destino is None:
+        return _pendente(
+            "ICMS_ST",
+            "ICMS_ST_SEM_MVA_OU_ALIQUOTA",
+            "a MVA é a divulgada pelo ente destinatário do imposto e a alíquota interna é a dele (Resolução CGSN "
+            "140/2018, art. 28, §3º, II e III); o motor não tem tabela",
+            "`icms_st.mva` e `icms_st.aliquota_interna_destino`",
+            CGSN140,
+        )
+    if p_icms is None or p_icms.aliquota is None:
+        return _pendente(
+            "ICMS_ST",
+            "ICMS_ST_SN_SEM_ALIQUOTA_DA_DEDUCAO",
+            "a dedução é a alíquota interna ou interestadual sobre o valor da operação própria (Resolução CGSN "
+            "140/2018, art. 28, §2º, II); a alíquota é da lei da UF ou da Resolução do Senado",
+            "`icms.aliquota` (interna ou interestadual da operação própria)",
+            CGSN140,
+        )
+    if p.reducao_base or p_icms.reducao_base:
+        return _pendente(
+            "ICMS_ST",
+            "ICMS_ST_SN_REDUCAO_SEM_REGRA",
+            "a fórmula do optante (Resolução CGSN 140/2018, art. 28, §3º) não prevê redução de base; benefício "
+            "estadual para o substituto do Simples não está nas fontes versionadas",
+            "lei da UF que conceda a redução ao optante, em sources/manifest.yaml",
+            CGSN140,
+        )
+    base_propria = q(op.bruto)
+    base = q(base_propria * (CEM + p.mva) / CEM)
+    total = _aplicar(base, p.aliquota_interna_destino)
+    deducao = _aplicar(base_propria, p_icms.aliquota)
+    valor = total - deducao
+    if valor < 0:
+        return _pendente(
+            "ICMS_ST",
+            "ICMS_ST_NEGATIVO",
+            "o imposto da base da ST ficou abaixo da dedução; a fórmula (Resolução CGSN 140/2018, art. 28, §3º) "
+            "não prevê valor negativo e o motor não arredonda para zero",
+            "conferir MVA, alíquota interna e alíquota da dedução informadas",
+            CGSN140,
+        )
+    return Memoria(
+        tributo="ICMS_ST",
+        situacao="calculado",
+        fundamento="Resolução CGSN 140/2018, art. 5º, XII, a, e art. 28, §§1º a 3º (substituto optante pelo "
+        "Simples Nacional, recolhimento fora do DAS); MVA e alíquotas informadas pelo chamador",
+        fontes=(CGSN140, LC123, MOC_ANEXO_I),
+        base=base,
+        aliquota=p.aliquota_interna_destino,
+        reducao_base=ZERO,
+        valor=valor,
+        passos=(
+            f"valor da operação própria (art. 28, §3º, I): produto {op.valor_produto} + frete {op.frete} + "
+            f"seguro {op.seguro} + outras {op.outras_despesas} - desconto incondicional "
+            f"{op.desconto_incondicional} = {base_propria}",
+            f"base da ST = {base_propria} x (1,00 + MVA {p.mva}%) = {base}",
+            f"imposto da base da ST = {base} x alíquota interna {p.aliquota_interna_destino}% = {total}",
+            f"dedução (art. 28, §2º, II) = {base_propria} x {p_icms.aliquota}% = {deducao}",
+            f"ICMS-ST = {total} - {deducao} = {valor}",
+        ),
+        detalhes={"mva": p.mva, "icms_base_st": total, "deducao": deducao},
+    )
+
+
+def _credito_sn(op: Operacao, p: ParamSimples | None) -> Memoria:
+    """Crédito de ICMS do adquirente informado no documento (LC 123/2006, art. 23, §§1º e 2º)."""
+    p = p or ParamSimples()
+    if p.permite_credito is None:
+        return _pendente(
+            "CREDITO_ICMS_SN",
+            "SN_PERMISSAO_DE_CREDITO_NAO_INFORMADA",
+            "o CSOSN do grupo com ST (201 com permissão de crédito, 202 sem) depende de o adquirente ter direito ao "
+            "crédito (LC 123/2006, art. 23, §1º: não optante, mercadoria para comercialização ou industrialização)",
+            "`simples.permite_credito` (true ou false)",
+            LC123,
+        )
+    if not p.permite_credito:
+        return Memoria(
+            tributo="CREDITO_ICMS_SN",
+            situacao="nao_aplicavel",
+            fundamento="sem permissão de crédito informada (LC 123/2006, art. 23, §1º): CSOSN 202, sem pCredSN",
+            fontes=(LC123,),
+        )
+    if p.aliquota_credito is None:
+        return _pendente(
+            "CREDITO_ICMS_SN",
+            "SN_ALIQUOTA_DO_CREDITO_NAO_INFORMADA",
+            "a alíquota do crédito é o percentual de ICMS do Anexo I ou II na faixa do mês anterior (LC 123/2006, "
+            "art. 23, §2º), fato do optante",
+            "`simples.aliquota_credito`",
+            LC123,
+        )
+    base = q(op.bruto)
+    valor = _aplicar(base, p.aliquota_credito)
+    return Memoria(
+        tributo="CREDITO_ICMS_SN",
+        situacao="calculado",
+        fundamento="LC 123/2006, art. 23, §§1º e 2º: crédito do adquirente informado no documento; alíquota da "
+        "faixa informada pelo chamador",
+        fontes=(LC123, MOC_ANEXO_I),
+        base=base,
+        aliquota=p.aliquota_credito,
+        reducao_base=ZERO,
+        valor=valor,
+        passos=(f"crédito = {base} x {p.aliquota_credito}% = {valor}",),
+    )
+
+
+def _difal_entrada(op: Operacao, p_icms: ParamIcms | None, p: ParamDifal) -> tuple[Memoria, ...]:
+    """DIFAL na entrada de mercadoria de outra UF, devido pelo adquirente.
+
+    Simples e MEI: Resolução CGSN 140/2018, art. 5º, XII, h ("diferença entre a alíquota interna e a
+    interestadual"), e art. 103, §2º (o MEI observa o art. 5º). Base dupla: LC 87/1996, art. 13, IX, b, e §6º, II
+    (entrada para uso, consumo ou ativo, art. 12, XV). O ICMS de origem é o destacado pelo fornecedor, pela
+    alíquota interestadual.
+    """
+    if p.metodo is None or p.aliquota_interna_destino is None:
+        return (
+            _pendente(
+                "DIFAL",
+                "DIFAL_SEM_METODO_OU_ALIQUOTA",
+                "a alíquota interna é da lei da UF de destino, e a UF escolhe entre base única e base dupla (LC "
+                "87/1996, art. 13, IX, b, e §6º, II); o motor não escolhe",
+                "`difal.metodo` e `difal.aliquota_interna_destino`",
+                LC87,
+                CGSN140,
+            ),
+        )
+    if p_icms is None or p_icms.aliquota is None:
+        return (
+            _pendente(
+                "DIFAL",
+                "DIFAL_ENTRADA_SEM_ALIQUOTA_INTERESTADUAL",
+                "o DIFAL da entrada é a diferença entre a alíquota interna e a interestadual da aquisição "
+                "(Resolução CGSN 140/2018, art. 5º, XII, h)",
+                "`icms.aliquota` (interestadual do documento do fornecedor) e `icms.origem`",
+                CGSN140,
+            ),
+        )
+    if p_icms.aliquota not in ALIQUOTAS_INTERESTADUAIS:
+        return (
+            _pendente(
+                "DIFAL",
+                "DIFAL_ALIQUOTA_INTERESTADUAL_INVALIDA",
+                f"a alíquota de origem ({p_icms.aliquota}%) não é interestadual: o leiaute aceita 4, 7 ou 12 (XSD "
+                "leiauteNFe_v4.00, ICMSUFDest/pICMSInter)",
+                "`icms.aliquota` interestadual",
+                MOC_ANEXO_I,
+            ),
+        )
+    if (p_icms.aliquota == 4) != (p_icms.origem in ORIGENS_IMPORTADAS):
+        return (
+            _pendente(
+                "DIFAL",
+                "DIFAL_ORIGEM_X_ALIQUOTA",
+                "4% só para mercadoria de origem 1, 2, 3 ou 8, e essas origens só com 4% (MOC 7.0, Anexo I, NA, "
+                "regra 697)",
+                "`icms.origem` coerente com `icms.aliquota`",
+                MOC_ANEXO_I,
+            ),
+        )
+    if p_icms.reducao_base:
+        return (
+            _pendente(
+                "DIFAL",
+                "DIFAL_COM_REDUCAO_DE_BASE",
+                "redução de base no DIFAL segue o Convênio ICMS 153/2015, que não está nas fontes versionadas",
+                "Convênio ICMS 153/2015 em sources/manifest.yaml",
+                CV236,
+            ),
+        )
+    if p.aliquota_fcp_destino is None:
+        return (
+            _pendente(
+                "DIFAL",
+                "DIFAL_SEM_FCP_DO_DESTINO",
+                "o adicional do fundo de combate à pobreza (ADCT, art. 82, §1º) é da lei da UF de destino; informe 0 "
+                "quando a UF não cobra",
+                "`difal.aliquota_fcp_destino` (0 quando a UF de destino não cobra)",
+                EC31,
+            ),
+        )
+    base = q(op.bruto)
+    origem = _aplicar(base, p_icms.aliquota)
+    p_fcp = p.aliquota_fcp_destino
+    if p.metodo is MetodoDifal.BASE_UNICA:
+        base_destino = base
+        passo_base = (
+            f"base única: valor da operação {base} (art. 5º, XII, h: diferença das alíquotas)"
+        )
+    else:
+        if p_fcp:
+            return (
+                _pendente(
+                    "DIFAL",
+                    "DIFAL_ENTRADA_FCP_NA_BASE_DUPLA_SEM_REGRA",
+                    "na entrada do contribuinte, se o FCP compõe a alíquota do cálculo por dentro é regra da lei da "
+                    "UF; o Convênio ICMS 236/2021 (cl. 2ª, §4º) trata só da venda a não contribuinte",
+                    "lei da UF de destino sobre o FCP na base dupla da entrada, em sources/manifest.yaml",
+                    LC87,
+                ),
+            )
+        divisor = CEM - p.aliquota_interna_destino
+        if divisor <= 0:
+            return (
+                _pendente(
+                    "DIFAL",
+                    "DIFAL_ALIQUOTA_INVALIDA",
+                    "alíquota interna de 100%: a base por dentro (LC 87/1996, art. 13, §1º, I) não existe",
+                    "conferir `difal.aliquota_interna_destino`",
+                    LC87,
+                ),
+            )
+        base_destino = q((base - origem) * CEM / divisor)
+        passo_base = (
+            f"base dupla (LC 87/1996, art. 13, IX, b, e §6º, II): ({base} - ICMS de origem {origem}) / (1 - "
+            f"{p.aliquota_interna_destino}%) = {base_destino}"
+        )
+    total = _aplicar(base_destino, p.aliquota_interna_destino)
+    valor = total - origem
+    if valor < 0:
+        return (
+            _pendente(
+                "DIFAL",
+                "DIFAL_NEGATIVO",
+                "a alíquota interna do destino ficou abaixo da interestadual; a diferença não é negativa",
+                "conferir `difal.aliquota_interna_destino`",
+                CGSN140,
+            ),
+        )
+    linhas = [
+        Memoria(
+            tributo="DIFAL",
+            situacao="calculado",
+            fundamento="DIFAL na entrada de outra UF, devido pelo adquirente: Resolução CGSN 140/2018, art. 5º, "
+            "XII, h, e art. 103, §2º (MEI); LC 87/1996, art. 12, XV, e art. 13, IX e §6º; método e alíquota interna "
+            "informados pelo chamador. Não vai ao XML da NF-e: é apuração do adquirente",
+            fontes=(CGSN140, LC87),
+            base=base_destino,
+            aliquota=p.aliquota_interna_destino,
+            reducao_base=ZERO,
+            valor=valor,
+            passos=(
+                f"ICMS de origem = {base} x {p_icms.aliquota}% (interestadual) = {origem}",
+                passo_base,
+                f"ICMS pela alíquota interna = {base_destino} x {p.aliquota_interna_destino}% = {total}",
+                f"DIFAL = {total} - {origem} = {valor}",
+            ),
+            detalhes={
+                "base_origem": base,
+                "aliquota_interestadual": p_icms.aliquota,
+                "icms_origem": origem,
+                "icms_total_destino": total,
+            },
+        )
+    ]
+    fcp = _aplicar(base_destino, p_fcp)
+    linhas.append(
+        Memoria(
+            tributo="FCP_UF_DESTINO",
+            situacao="calculado",
+            fundamento="adicional do fundo estadual de combate à pobreza (ADCT, art. 82, §1º; FECOP no Ceará) sobre a "
+            "base do DIFAL da entrada; alíquota da lei da UF de destino informada pelo chamador",
+            fontes=(EC31, CGSN140),
+            base=base_destino,
+            aliquota=p_fcp,
+            reducao_base=ZERO,
+            valor=fcp,
+            passos=(f"FCP do destino = {base_destino} x {p_fcp}% = {fcp}",),
+        )
+    )
+    return tuple(linhas)
+
+
+def _difal_venda_simples() -> Memoria:
+    return _pendente(
+        "DIFAL",
+        "DIFAL_SN_VENDA_A_NAO_CONTRIBUINTE_SEM_REGRA",
+        "a Resolução CGSN 140/2018, art. 5º, XII, lista o DIFAL do optante só na aquisição (alíneas g e h); a venda "
+        "do optante a não contribuinte de outra UF não está entre as hipóteses fora do DAS",
+        "norma vigente que inclua a venda do optante a não contribuinte entre os recolhimentos fora do DAS, em "
+        "sources/manifest.yaml",
+        CGSN140,
+    )
+
+
+# ----------------------------------------------------------------------------------- IBS, CBS e IS (LC 214/2025)
+
+#: Linhas cujo valor sai da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V; NT 2025.002, UB16-10).
+_DEDUZIDOS_DA_BASE_IBS_CBS: Final = (
+    "ICMS",
+    "FCP",
+    "DIFAL",
+    "FCP_UF_DESTINO",
+    "PIS",
+    "COFINS",
+    "ISS",
+)
+_PEDIDO_DA_LINHA: Final = {
+    "ICMS": TributoRegime.ICMS,
+    "FCP": TributoRegime.FCP,
+    "DIFAL": TributoRegime.DIFAL,
+    "FCP_UF_DESTINO": TributoRegime.DIFAL,
+    "PIS": TributoRegime.PIS,
+    "COFINS": TributoRegime.COFINS,
+    "ISS": TributoRegime.ISS,
+}
+
+
+def _fora_do_item(
+    regime: Regime, pedidos: set[TributoRegime], tributo: TributoRegime
+) -> str | None:
+    """Fundamento pelo qual o dedutível não incide no item, pela regra do regime ou da operação; `None` se só o
+    chamador sabe."""
+    if regime is Regime.SIMPLES_NACIONAL and tributo in _NO_DAS | {TributoRegime.FCP}:
+        return (
+            "no Simples vai no DAS, que incide sobre a receita bruta do mês (LC 123/2006, art. 13 e art. 18, §3º): "
+            "não há montante incidente na operação"
+        )
+    if tributo is TributoRegime.ISS and pedidos & _MERCADORIA:
+        return "item de mercadoria: o item da NF-e tem ICMS ou ISSQN, não os dois (MOC 7.0, Anexo I, grupo U01)"
+    if tributo in _MERCADORIA and TributoRegime.ISS in pedidos:
+        return "item de serviço: o item da NF-e tem ICMS ou ISSQN, não os dois (MOC 7.0, Anexo I, grupo U01)"
+    if tributo is TributoRegime.DIFAL and TributoRegime.ICMS_ST in pedidos:
+        return (
+            "operação com ICMS-ST é com contribuinte; o ICMSUFDest é só da venda a não contribuinte (MOC 7.0, "
+            "Anexo I, NA01, regra 695)"
+        )
+    if tributo is TributoRegime.FCP and TributoRegime.DIFAL in pedidos:
+        return "na venda a não contribuinte de outra UF o FCP vai ao destino (MOC 7.0, Anexo I, N17c, regra 876)"
+    return None
+
+
+def _nao_aplicavel(tributo: str, fundamento: str, *fontes: Fonte) -> Memoria:
+    return Memoria(tributo=tributo, situacao="nao_aplicavel", fundamento=fundamento, fontes=fontes)
+
+
+def _fora_do_regular(regime: Regime, p: ParamIbsCbs, data: date) -> tuple[Memoria, Memoria] | None:
+    """IBS e CBS que não se calculam por operação: antes de 2026, MEI, e Simples sem a opção do art. 41, §3º."""
+    if data < INICIO_IBS_CBS:
+        texto = "IBS e CBS só incidem sobre fatos geradores a partir de 2026 (LC 214/2025, arts. 343 e 346)"
+        return _nao_aplicavel("IBS", texto, LC214), _nao_aplicavel("CBS", texto, LC214)
+    if regime not in (Regime.SIMPLES_NACIONAL, Regime.MEI):
+        return None
+    if data.year == 2026:
+        texto = (
+            "em 2026 as alíquotas do IBS e da CBS não se aplicam às operações dos optantes pelo Simples Nacional, "
+            "MEI incluído (LC 214/2025, art. 348, III, c; NT 2025.002: CRT 1, 2 e 4 só a partir de 2027)"
+        )
+        return _nao_aplicavel("IBS", texto, LC214, NT_2025_002), _nao_aplicavel(
+            "CBS", texto, LC214, NT_2025_002
+        )
+    if regime is Regime.MEI:
+        texto = (
+            "o MEI recolhe IBS e CBS em valor fixo mensal (LC 123/2006, art. 18-A, §3º, V, d, na redação do art. 517 "
+            "da LC 214/2025, e Anexo VII do art. 520: CBS R$ 0,994 e IBS R$ 0,006 em 2027 e 2028): não há cálculo "
+            "por operação"
+        )
+        return _nao_aplicavel("IBS", texto, LC214), _nao_aplicavel("CBS", texto, LC214)
+    if p.simples_regime_regular:
+        return None
+    if p.simples_regime_regular is None:
+        motivo, fundamento, falta = (
+            "IBS_CBS_SN_OPCAO_NAO_INFORMADA",
+            "o optante recolhe IBS e CBS no DAS (LC 214/2025, art. 41, §2º) ou, se optou, pelo regime regular (art. "
+            "41, §3º); a opção é fato do contribuinte",
+            "`ibs_cbs.simples_regime_regular` (true ou false)",
+        )
+    else:
+        motivo, fundamento, falta = (
+            "IBS_CBS_SN_NO_DAS",
+            "sem a opção do art. 41, §3º, o IBS e a CBS do optante saem do DAS pela partilha dos Anexos XVIII a XXII "
+            "da LC 214/2025 (redação dos Anexos I a V da LC 123 de 2027 em diante), ainda não extraída; o leiaute "
+            "da NF-e para CRT 1 espera NT futura (NT 2025.002)",
+            "partilha dos Anexos XVIII a XXII da LC 214/2025 extraída para a prévia do DAS",
+        )
+    return (
+        _pendente("IBS", motivo, fundamento, falta, LC214),
+        _pendente("CBS", motivo, fundamento, falta, LC214),
+    )
+
+
+def _ibs_cbs(
+    regime: Regime,
+    op: Operacao,
+    p: ParamIbsCbs | None,
+    pedidos: set[TributoRegime],
+    anteriores: dict[str, Memoria],
+) -> tuple[Memoria, Memoria]:
+    p = p or ParamIbsCbs()
+    contraditos = sorted(tributo for tributo in pedidos if tributo in p.nao_incidentes)
+    if contraditos:
+        raise ErroDeEntrada(
+            "NAO_INCIDENTE_PEDIDO",
+            f"{', '.join(contraditos)} pedido no cálculo e declarado não incidente em `ibs_cbs.nao_incidentes`",
+        )
+    if p.data_fato_gerador is None:
+        pendencia = (
+            "IBS_CBS_SEM_DATA_DO_FATO_GERADOR",
+            "a alíquota do IBS e da CBS é a do ano do fato gerador (LC 214/2025, arts. 343, 344, 346 e 347)",
+            "`ibs_cbs.data_fato_gerador`",
+            LC214,
+        )
+        return _pendente("IBS", *pendencia), _pendente("CBS", *pendencia)
+    data = p.data_fato_gerador
+    fora = _fora_do_regular(regime, p, data)
+    if fora is not None:
+        return fora
+
+    passos = [
+        f"valor da operação (LC 214/2025, art. 12, §1º, IV e VI; §2º, III): produto {op.valor_produto} + frete "
+        f"{op.frete} + seguro {op.seguro} + outras {op.outras_despesas} - desconto incondicional "
+        f"{op.desconto_incondicional} = {op.bruto}"
+    ]
+    base = op.bruto
+    sem_fundamento: list[str] = []
+    for tributo in _DEDUZIDOS_DA_BASE_IBS_CBS:
+        linha = anteriores.get(tributo)
+        if linha is None:
+            pedido = _PEDIDO_DA_LINHA[tributo]
+            fundamento = _fora_do_item(regime, pedidos, pedido)
+            if fundamento is None and pedido in p.nao_incidentes:
+                fundamento = (
+                    "declarado não incidente no item pelo chamador (`ibs_cbs.nao_incidentes`)"
+                )
+            if fundamento is None:
+                sem_fundamento.append(pedido)
+            else:
+                passos.append(f"{tributo} fora da dedução: {fundamento}")
+            continue
+        if linha.pendente:
+            pendencia = (
+                f"IBS_CBS_DEPENDE_DE_{tributo}",
+                f"o {tributo} da operação sai da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V; NT 2025.002, "
+                "UB16-10) e ficou pendente",
+                f"o que falta ao {tributo}",
+                LC214,
+            )
+            return _pendente("IBS", *pendencia), _pendente("CBS", *pendencia)
+        assert linha.valor is not None
+        base -= linha.valor
+        passos.append(f"- {tributo} {linha.valor} (art. 12, §2º, V) = {base}")
+    if TributoRegime.IS in pedidos:
+        pendencia = (
+            "IBS_CBS_DEPENDE_DE_IS",
+            "o IS compõe a base do IBS e da CBS (NT 2025.002, UB16-10: + vIS) e ficou pendente",
+            "o que falta ao IS",
+            LC214,
+        )
+        return _pendente("IBS", *pendencia), _pendente("CBS", *pendencia)
+    if sem_fundamento:
+        faltam = ", ".join(dict.fromkeys(sem_fundamento))
+        sem_deducao = (
+            "IBS_CBS_DEDUCAO_NAO_INFORMADA",
+            "o montante incidente na operação do ICMS, do ISS, do PIS e da COFINS sai da base do IBS e da CBS (LC "
+            f"214/2025, art. 12, §2º, V; NT 2025.002, UB16-10); {faltam} não foi pedido nem declarado não incidente",
+            f"{faltam}: peça-os no mesmo cálculo ou declare em `ibs_cbs.nao_incidentes` o que não incide no item",
+            LC214,
+            NT_2025_002,
+        )
+        return _pendente("IBS", *sem_deducao), _pendente("CBS", *sem_deducao)
+    base = q(base)
+    if base < 0:
+        pendencia = (
+            "IBS_CBS_BASE_NEGATIVA",
+            "os tributos deduzidos superam o valor da operação; a base do IBS e da CBS não é negativa",
+            "conferir os tributos pedidos",
+            LC214,
+        )
+        return _pendente("IBS", *pendencia), _pendente("CBS", *pendencia)
+
+    rotulo_regime = (
+        "optante do Simples no regime regular (LC 214/2025, art. 41, §3º)"
+        if regime is Regime.SIMPLES_NACIONAL
+        else "regime regular (LC 214/2025, art. 41, §1º)"
+    )
+    try:
+        partes = ibs_por_ente(data)
+    except AliquotaNaoFixadaEmLei as exc:
+        ibs = _pendente(
+            "IBS",
+            "IBS_SEM_ALIQUOTA_FIXADA_EM_LEI",
+            f"a LC 214/2025 não fixa a alíquota do IBS de {data.year} em número ({exc.artigo})",
+            "resolução do Senado com as alíquotas de referência do IBS (LC 214/2025, art. 18, §8º, II) e as "
+            "alíquotas do Estado e do Município",
+            LC214,
+        )
+    else:
+        valor_uf = _aplicar(base, partes["estadual"])
+        valor_mun = _aplicar(base, partes["municipal"])
+        artigo = "art. 343" if data.year == 2026 else "art. 344"
+        ibs = Memoria(
+            tributo="IBS",
+            situacao="calculado",
+            fundamento=f"LC 214/2025, {artigo} (IBS estadual e municipal do ano), base do art. 12; {rotulo_regime}; "
+            "CST 000 e cClassTrib 000001 pela tabela da IT 2025.002 v1.71",
+            fontes=(LC214, NT_2025_002, TABELA_CCLASSTRIB),
+            base=base,
+            aliquota=partes["estadual"] + partes["municipal"],
+            reducao_base=ZERO,
+            valor=valor_uf + valor_mun,
+            passos=(
+                *passos,
+                f"IBS estadual = {base} x {partes['estadual']}% = {valor_uf} ({artigo}; NT 2025.002, UB18-10 e UB35-10)",
+                f"IBS municipal = {base} x {partes['municipal']}% = {valor_mun} ({artigo}; UB37-10 e UB54-10)",
+                f"IBS = {valor_uf} + {valor_mun} = {valor_uf + valor_mun} (UB54a-10)",
+            ),
+            detalhes={
+                "aliquota_uf": partes["estadual"],
+                "aliquota_mun": partes["municipal"],
+                "valor_uf": valor_uf,
+                "valor_mun": valor_mun,
+            },
+        )
+
+    try:
+        aliquota = aliquota_cbs(data).valor
+        origem_cbs = "LC 214/2025, art. 346 (0,9% em 2026)"
+    except AliquotaNaoFixadaEmLei as exc:
+        if data.year in (2027, 2028) and p.aliquota_cbs is not None:
+            aliquota = p.aliquota_cbs
+            origem_cbs = (
+                "alíquota informada pelo chamador: a de referência fixada pelo Senado menos 0,1 p.p. (LC 214/2025, "
+                "art. 347)"
+            )
+        else:
+            cbs = _pendente(
+                "CBS",
+                "CBS_SEM_ALIQUOTA_FIXADA_EM_LEI",
+                f"a LC 214/2025 não fixa a alíquota da CBS de {data.year} em número ({exc.artigo})",
+                "resolução do Senado com a alíquota de referência da CBS (LC 214/2025, art. 18, §8º, I), informada "
+                "em `ibs_cbs.aliquota_cbs` para 2027 e 2028 já reduzida em 0,1 p.p. (art. 347)",
+                LC214,
+            )
+            return ibs, cbs
+    valor = _aplicar(base, aliquota)
+    cbs = Memoria(
+        tributo="CBS",
+        situacao="calculado",
+        fundamento=f"{origem_cbs}; base do art. 12; {rotulo_regime}; CST 000 e cClassTrib 000001 pela tabela da IT "
+        "2025.002 v1.71",
+        fontes=(LC214, NT_2025_002, TABELA_CCLASSTRIB),
+        base=base,
+        aliquota=aliquota,
+        reducao_base=ZERO,
+        valor=valor,
+        passos=(*passos, f"CBS = {base} x {aliquota}% = {valor}"),
+    )
+    return ibs, cbs
+
+
+def _is() -> Memoria:
+    return _pendente(
+        "IS",
+        "IS_SEM_ALIQUOTA_EM_LEI_ORDINARIA",
+        "as alíquotas do Imposto Seletivo são as previstas em lei ordinária (LC 214/2025, arts. 419, 421 e 422), "
+        "que não está nas fontes versionadas; o leiaute marca o grupo IS como implementação futura (NT 2025.002)",
+        "lei ordinária com as alíquotas do Imposto Seletivo, em sources/manifest.yaml",
+        LC214,
+        NT_2025_002,
+    )
+
+
 # ----------------------------------------------------------------------------------- grupos da NF-e
 
 
@@ -909,17 +1624,69 @@ def _grupo_pis_cofins(memoria: Memoria) -> dict[str, object]:
     }
 
 
+def _grupo_icms_sn(p: ParamIcms, por_tributo: dict[str, Memoria]) -> dict[str, object]:
+    """ICMSSN201 (com permissão de crédito) ou ICMSSN202 (sem), com o ICMS-ST do substituto optante."""
+    st = por_tributo["ICMS_ST"]
+    credito = por_tributo["CREDITO_ICMS_SN"]
+    grupo: dict[str, object] = {
+        "orig": p.origem,
+        "CSOSN": "201" if credito.calculado else "202",
+        "modBCST": "4",
+        "pMVAST_ppm": _ppm(st.detalhes["mva"]),
+        "vBCST_cents": _cents(st.base),
+        "pICMSST_ppm": _ppm(st.aliquota),
+        "vICMSST_cents": _cents(st.valor),
+    }
+    fcp_st = por_tributo.get("FCP_ST")
+    if fcp_st and fcp_st.aliquota:
+        grupo |= {
+            "vBCFCPST_cents": _cents(fcp_st.base),
+            "pFCPST_ppm": _ppm(fcp_st.aliquota),
+            "vFCPST_cents": _cents(fcp_st.valor),
+        }
+    if credito.calculado:
+        grupo |= {"pCredSN_ppm": _ppm(credito.aliquota), "vCredICMSSN_cents": _cents(credito.valor)}
+    return grupo
+
+
+def _grupo_ibs_cbs(ibs: Memoria, cbs: Memoria) -> dict[str, object]:
+    return {
+        "CST": CST_IBS_CBS_INTEGRAL,
+        "cClassTrib": CCLASSTRIB_INTEGRAL,
+        "gIBSCBS": {
+            "vBC_cents": _cents(ibs.base),
+            "gIBSUF": {
+                "pIBSUF_ppm": _ppm(ibs.detalhes["aliquota_uf"]),
+                "vIBSUF_cents": _cents(ibs.detalhes["valor_uf"]),
+            },
+            "gIBSMun": {
+                "pIBSMun_ppm": _ppm(ibs.detalhes["aliquota_mun"]),
+                "vIBSMun_cents": _cents(ibs.detalhes["valor_mun"]),
+            },
+            "vIBS_cents": _cents(ibs.valor),
+            "gCBS": {"pCBS_ppm": _ppm(cbs.aliquota), "vCBS_cents": _cents(cbs.valor)},
+        },
+    }
+
+
 def _grupos(
-    p_icms: ParamIcms | None, p_ipi: ParamIpi | None, linhas: tuple[Memoria, ...]
+    regime: Regime,
+    p_icms: ParamIcms | None,
+    p_ipi: ParamIpi | None,
+    linhas: tuple[Memoria, ...],
+    difal_entrada: bool,
 ) -> dict[str, dict[str, object]] | None:
-    if not all(linha.calculado for linha in linhas):
+    if any(linha.pendente for linha in linhas):
         return None
-    por_tributo = {linha.tributo: linha for linha in linhas}
+    por_tributo = {linha.tributo: linha for linha in linhas if linha.calculado}
     grupos: dict[str, dict[str, object]] = {}
     icms = por_tributo.get("ICMS")
     if icms:
         assert p_icms is not None  # ICMS calculado exige o bloco `icms`
         grupos["ICMS"] = _grupo_icms(p_icms, icms, por_tributo)
+    if regime is Regime.SIMPLES_NACIONAL and "ICMS_ST" in por_tributo:
+        assert p_icms is not None  # ICMS-ST do optante calculado exige o bloco `icms`
+        grupos["ICMS"] = _grupo_icms_sn(p_icms, {linha.tributo: linha for linha in linhas})
     ipi = por_tributo.get("IPI")
     if ipi:
         assert p_ipi is not None  # IPI calculado exige o bloco `ipi`
@@ -940,7 +1707,8 @@ def _grupos(
         if sigla in por_tributo:
             grupos[sigla] = _grupo_pis_cofins(por_tributo[sigla])
     difal = por_tributo.get("DIFAL")
-    if difal:
+    # O DIFAL da entrada é apuração do adquirente: não vai ao XML de quem vende.
+    if difal and not difal_entrada:
         # Percentual de FCP do destino zero fica na memória e fora do XML, como o FCP próprio.
         fcp_destino = por_tributo.get("FCP_UF_DESTINO")
         if fcp_destino is not None and not fcp_destino.aliquota:
@@ -962,10 +1730,43 @@ def _grupos(
             "vICMSUFDest_cents": _cents(difal.valor),
             "vICMSUFRemet_cents": 0,
         }
+    if "IBS" in por_tributo:
+        grupos["IBSCBS"] = _grupo_ibs_cbs(por_tributo["IBS"], por_tributo["CBS"])
     return grupos
 
 
 # ----------------------------------------------------------------------------------- entrada única
+
+
+def _conferir_regime(
+    regime: Regime,
+    pedidos: set[TributoRegime],
+    fcp: ParamFcp | None,
+    difal: ParamDifal | None,
+) -> bool:
+    """Combinações recusadas por regime e hipótese; devolve se o DIFAL pedido é o da entrada."""
+    entrada = (
+        TributoRegime.DIFAL in pedidos
+        and difal is not None
+        and difal.hipotese is HipoteseDifal.ENTRADA_DE_OUTRA_UF
+    )
+    if entrada and pedidos != {TributoRegime.DIFAL}:
+        raise ErroDeEntrada(
+            "DIFAL_ENTRADA_COM_OUTRO_TRIBUTO",
+            "o DIFAL da entrada é apuração do adquirente sobre a aquisição (Resolução CGSN 140/2018, art. 5º, XII, h; "
+            "LC 87/1996, art. 12, XV): calcule-o sozinho, fora dos tributos da venda",
+        )
+    fcp_proprio = TributoRegime.ICMS_ST not in pedidos or (
+        fcp is not None and fcp.aliquota is not None
+    )
+    if regime is Regime.SIMPLES_NACIONAL and TributoRegime.FCP in pedidos and fcp_proprio:
+        raise ErroDeEntrada(
+            "FCP_PROPRIO_DO_SIMPLES_NO_DAS",
+            "o FCP da operação própria do optante segue o ICMS no DAS (LC 123/2006, art. 13, VII) e os grupos "
+            "ICMSSN do leiaute não têm FCP próprio: no Simples o tributo FCP é o FCP-ST, pedido com o ICMS_ST e "
+            "informado em `fcp.aliquota_st`",
+        )
+    return entrada
 
 
 def calcular(
@@ -980,11 +1781,15 @@ def calcular(
     ipi: ParamIpi | None = None,
     pis_cofins: ParamPisCofins | None = None,
     iss: ParamIss | None = None,
+    simples: ParamSimples | None = None,
+    ibs_cbs: ParamIbsCbs | None = None,
 ) -> ResultadoRegime:
     """Calcula os tributos pedidos para um item, na ordem em que um depende do outro."""
-    _exigir_regime(regime)
     pedidos = set(tributos)
+    _exigir_regime(regime, pedidos)
     _conferir_combinacao(pedidos, operacao)
+    entrada = _conferir_regime(regime, pedidos, fcp, difal)
+    simplificado = regime in (Regime.SIMPLES_NACIONAL, Regime.MEI)
     linhas: list[Memoria] = []
 
     ipi_linha = _ipi(operacao, ipi) if TributoRegime.IPI in pedidos else None
@@ -998,7 +1803,7 @@ def calcular(
     if icms_linha:
         linhas.append(icms_linha)
 
-    if TributoRegime.FCP in pedidos:
+    if TributoRegime.FCP in pedidos and not simplificado:
         fcp = fcp or ParamFcp()
         # FCP pedido sem o percentual próprio é pendência também com ST: a UF que não cobra informa 0.
         if fcp.aliquota is not None:
@@ -1016,13 +1821,35 @@ def calcular(
             )
 
     if TributoRegime.ICMS_ST in pedidos:
-        st_linha = _st(operacao, icms_linha, icms_st, disponivel)
+        if regime is Regime.SIMPLES_NACIONAL:
+            st_linha = _st_simples(operacao, icms, icms_st)
+        else:
+            st_linha = _st(operacao, icms_linha, icms_st, disponivel)
         linhas.append(st_linha)
         if TributoRegime.FCP in pedidos:
             linhas.append(_fcp_st(st_linha, fcp or ParamFcp()))
+        if regime is Regime.SIMPLES_NACIONAL:
+            linhas.append(_credito_sn(operacao, simples))
 
     if TributoRegime.DIFAL in pedidos:
-        linhas.extend(_difal(icms_linha, icms, difal))
+        if entrada:
+            assert difal is not None
+            linhas.extend(_difal_entrada(operacao, icms, difal))
+        elif simplificado:
+            linhas.append(
+                _difal_venda_simples()
+                if difal is not None and difal.hipotese is HipoteseDifal.VENDA_A_NAO_CONTRIBUINTE
+                else _pendente(
+                    "DIFAL",
+                    "DIFAL_SN_HIPOTESE_NAO_INFORMADA",
+                    "no Simples e no MEI o DIFAL fora do DAS é o da entrada de outra UF (Resolução CGSN 140/2018, "
+                    "art. 5º, XII, h); a venda a não contribuinte não tem regra fora do DAS: informe a hipótese",
+                    "`difal.hipotese` (entrada_de_outra_uf ou venda_a_nao_contribuinte)",
+                    CGSN140,
+                )
+            )
+        else:
+            linhas.extend(_difal(icms_linha, icms, difal))
 
     for tributo, sigla in ((TributoRegime.PIS, "PIS"), (TributoRegime.COFINS, "COFINS")):
         if tributo in pedidos:
@@ -1031,9 +1858,18 @@ def calcular(
     if TributoRegime.ISS in pedidos:
         linhas.append(_iss(operacao, iss))
 
+    if TributoRegime.IS in pedidos:
+        linhas.append(_is())
+
+    if TributoRegime.IBS in pedidos:
+        anteriores = {linha.tributo: linha for linha in linhas}
+        linhas.extend(_ibs_cbs(regime, operacao, ibs_cbs, pedidos, anteriores))
+
     resultado = tuple(linhas)
     return ResultadoRegime(
-        regime=regime, linhas=resultado, grupos_nfe=_grupos(icms, ipi, resultado)
+        regime=regime,
+        linhas=resultado,
+        grupos_nfe=_grupos(regime, icms, ipi, resultado, entrada),
     )
 
 
@@ -1042,15 +1878,18 @@ __all__ = [
     "VERSAO_REGRA",
     "ErroDeEntrada",
     "Fonte",
+    "HipoteseDifal",
     "Memoria",
     "MetodoDifal",
     "Operacao",
     "ParamDifal",
     "ParamFcp",
+    "ParamIbsCbs",
     "ParamIcms",
     "ParamIpi",
     "ParamIss",
     "ParamPisCofins",
+    "ParamSimples",
     "ParamSt",
     "Regime",
     "RegimeNaoSuportado",

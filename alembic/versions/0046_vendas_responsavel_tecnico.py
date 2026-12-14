@@ -1,7 +1,7 @@
 """venda → documento (regras e vendas) e responsável técnico com CSRT por UF
 
 Revision ID: 0046
-Revises: 0043
+Revises: 0045
 Create Date: 2026-12-13
 
 Só tabelas novas e vazias (V7 §10.2 e §10.10, ADR 0016): nenhuma tabela existente muda, então o upgrade é seguro
@@ -15,7 +15,7 @@ com qualquer volume de dados e o código anterior continua válido durante o dep
 O downgrade **recusa** quando há dado em qualquer uma delas, como a 0041 e a 0043: desfazer apagaria vendas que
 ainda esperam o pagamento e o CSRT que a SEFAZ entregou, sem rastro. Vazias, desfaz tudo.
 
-`down_revision` aponta para a 0043 nesta branch; a integração reencadeia depois da 0044 e da 0045.
+Vem depois da 0045 (multiconsumidor, segunda fatia), que vem depois da 0044 (contingência).
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0046"
-down_revision: str | None = "0043"
+down_revision: str | None = "0045"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

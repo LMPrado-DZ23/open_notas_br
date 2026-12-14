@@ -220,7 +220,8 @@ class TestMDFe:
     async def test_chave_de_contingencia_recusada_pelo_qrcode(
         self, cliente, ambiente_emissao
     ) -> None:
-        """QR Code de contingência exige `sign` (MOC MDF-e 3.00b §9.2.2, F117): o motor recusa com 422."""
+        """Chave com tpEmis 2 sem a forma de emissão de contingência (que exige `sign`, MOC MDF-e 3.00b §9.2.2,
+        F117) é recusada com 422 antes de assinar."""
         chave = TestMDFeIn().base()["chave"]
         contingencia = chave[:34] + "2" + chave[35:43]
         contingencia += calcular_dv(contingencia)
@@ -230,7 +231,7 @@ class TestMDFe:
             headers=ambiente_emissao["cabecalho"],
         )
         assert resposta.status_code == 422, resposta.text
-        assert "contingência" in resposta.json()["detail"]
+        assert "tpEmis da chave" in resposta.json()["detail"]
 
     async def test_assinatura_usa_o_certificado_do_tenant(self, cliente, ambiente_emissao) -> None:
         resposta = await cliente.post(
