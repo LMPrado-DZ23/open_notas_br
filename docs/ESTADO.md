@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `c9b2eb0` (c9b2eb0ee3b0df38aa1bf742e8f5dc52499ed99e) |
+| Commit | `bb8e3cc` (bb8e3cc5da7e8ae6e87fff201c211aa66d2ea973) |
 | Data da medição | 2026-12-13 |
-| Testes coletados | 8712 |
+| Testes coletados | 8735 |
 | Rotas na API | 173 |
 | Tabelas ORM | 47 |
 | Migrations | 43 (head `0043`) |
-| Escopo fiscal universal V7 | 70.95%; 204 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 127/179, 25 N/A oficiais |
+| Escopo fiscal universal V7 | 54.74%; 257 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 127/232, 25 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -34,7 +34,7 @@ não existirem duas verdades.
 |---|---|
 | Implementação | `NOT_STARTED`, `IMPLEMENTATION_PENDING`, `IN_PROGRESS`, `IMPLEMENTED`, `NOT_APPLICABLE` |
 | Validação | `NONE`, `TESTED_LOCAL`, `TESTED_INTEGRATION`, `HOMOLOGATED`, `PRODUCTION_VALIDATED` |
-| Dependência | `NONE`, `CERTIFICADO_A1`, `CREDENCIAMENTO`, `CSC`, `CSRT`, `CREDENCIAL_MUNICIPAL`, `CONTRATO_MUNICIPAL`, `CONTRATO_EXTERNO`, `FONTE_OFICIAL_INDISPONIVEL`, `AUTORIZACAO_DO_DONO`, `OUTRA_DEPENDENCIA` |
+| Dependência | `NONE`, `CERTIFICADO_A1`, `CREDENCIAMENTO`, `CSC`, `CSRT`, `CREDENCIAL_MUNICIPAL`, `CONTRATO_MUNICIPAL`, `CONTRATO_EXTERNO`, `CONTRATO_SERPRO`, `FONTE_OFICIAL_INDISPONIVEL`, `AUTORIZACAO_DO_DONO`, `OUTRA_DEPENDENCIA` |
 
 Regra que a matriz faz valer: **falta de código é `NOT_STARTED` com dependência `NONE`**, nunca bloqueio
 externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que dispense a capacidade.
@@ -55,6 +55,7 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 | **Motor tributário universal** | 48 | 34 | 6 | 0 | 0 |
 | **Multiconsumidor** | 14 | 8 | 0 | 6 | 0 |
 | **Capacidades de backend (V7 §10)** | 10 | 0 | 0 | 10 | 0 |
+| **Integra Contador** | 53 | 0 | 0 | 53 | 0 |
 
 ## Tabelas fiscais oficiais
 
