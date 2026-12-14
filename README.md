@@ -397,6 +397,8 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO` | 422 | município exige credencial de webservice e o padrão 2.04 não define como enviá-la; nada foi enviado |
 | `NFSE_CINDOP_INVALIDO` | 422 | NFS-e nacional com `c_ind_op` da configuração fora do catálogo do indicador de operação (Anexo VII, extraído da calculadora oficial) ou fora de vigência na data da DPS; `situacao` (`inexistente` \| `fora_de_vigencia`), `c_ind_op` e `data_referencia` no corpo; nada foi assinado nem enviado e o número da DPS não foi consumido |
 | `ENTREGA_NAO_ENCONTRADA` | 404 | contrato v2 (`/v2`): não há entrega de webhook com este identificador para este tenant |
+| `VENDA_NAO_ENCONTRADA` | 404 | venda → documento (`/v2/vendas`): não há venda com esta referência para este tenant; registre-a em `POST /v2/vendas` |
+| `CSRT_LIMITE_DA_UF` | 409 | responsável técnico: a UF já tem 5 CSRT gravados (NT 2018.005 §2.2); apague um revogado antes de gravar o sexto |
 | `EVENTO_FORA_DO_PRAZO` | 409 | contrato v2 (`/v2`): o prazo da fonte oficial para este evento venceu |
 | `EVENTO_INEXISTENTE_NO_MODELO` | 422 | contrato v2 (`/v2`): a fonte oficial não define este evento para o modelo |
 | `EVENTO_NAO_ENCONTRADO` | 404 | contrato v2 (`/v2`): não há pedido de evento com esta idempotência na referência deste tenant |

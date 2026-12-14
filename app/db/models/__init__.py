@@ -58,8 +58,10 @@ from app.db.models.rbac import (
     Usuario,
     UsuarioPapel,
 )
+from app.db.models.responsavel_tecnico import CsrtTenant, ResponsavelTecnicoTenant
 from app.db.models.tax import CalculoAudit, TenantAliquotaIbsCbs
 from app.db.models.tenant import Tenant, TenantCertificate, TenantFiscalConfig
+from app.db.models.vendas import RegrasDocumento, Venda
 from app.db.models.webservice_sefaz import WebserviceSefaz
 
 __all__ = [
@@ -72,6 +74,7 @@ __all__ = [
     "CredencialConsumidor",
     "CredencialMunicipalTenant",
     "CredencialServico",
+    "CsrtTenant",
     "DistribuicaoDfeControle",
     "DistribuicaoDfeDocumento",
     "DocumentoContingencia",
@@ -98,6 +101,8 @@ __all__ = [
     "Procuracao",
     "ProvedorFiscal",
     "ProvedorGuia",
+    "RegrasDocumento",
+    "ResponsavelTecnicoTenant",
     "StatusApuracao",
     "StatusCancelamentoNfce",
     "StatusConsultaReciboNfce",
@@ -115,6 +120,7 @@ __all__ = [
     "UsoConsumidor",
     "Usuario",
     "UsuarioPapel",
+    "Venda",
     "VinculoConsumidor",
     "WebhookDelivery",
     "WebserviceSefaz",

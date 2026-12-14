@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **204 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 140/179 células concluídas** (78.21%); 25 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 142/179 células concluídas** (79.33%); 25 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,21 +16,22 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 6 |
-| implementacao | `IMPLEMENTED` | 146 |
-| implementacao | `IN_PROGRESS` | 6 |
+| implementacao | `IMPLEMENTED` | 148 |
+| implementacao | `IN_PROGRESS` | 7 |
 | implementacao | `NOT_APPLICABLE` | 25 |
-| implementacao | `NOT_STARTED` | 21 |
+| implementacao | `NOT_STARTED` | 18 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 52 |
-| validacao | `TESTED_INTEGRATION` | 138 |
+| validacao | `NONE` | 49 |
+| validacao | `TESTED_INTEGRATION` | 141 |
 | validacao | `TESTED_LOCAL` | 8 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 5 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
 | dependencia | `CREDENCIAMENTO` | 30 |
 | dependencia | `CSC` | 1 |
+| dependencia | `CSRT` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 2 |
-| dependencia | `NONE` | 144 |
+| dependencia | `NONE` | 143 |
 
 ## 2. Células
 
@@ -288,15 +289,15 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
 |---|---|---|---|---|---|---|---|
 | recebimento completo (V7 §10.1) | requisito=V7 §10.1 | `PENDENTE` | `IN_PROGRESS` | `TESTED_INTEGRATION` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_recebidos_rotas.py`](../tests/test_recebidos_rotas.py) | NF-e (DistDFe e manifestação), CT-e e MDF-e pela mesma rota: POST /v2/recebidos/sincronizar, GET /v2/recebidos e /v2/recebidos/{chave} (/xml e /pdf) e POST /v2/recebidos/{chave}/manifestacao (tests/test_recebidos_rotas.py, tests/test_recebidos_cte_rotas.py, tests/test_recebidos_mdfe_rotas.py); NSU contínuo sem lacuna e espera persistida (tests/test_recebidos_mdfe.py, tests/test_recebidos_cte.py); webhook recebido.novo (tests/test_recebidos_webhook.py). Falta a NFS-e tomada via ADN, BLOQUEADA pela D31 (docs/DEPENDENCIAS-DO-DONO.md): sem o Swagger oficial da API de contribuintes do ADN nem o corpo da resposta de GET /contribuintes/DFe/{NSU}, o motor não inventa contrato. Pesquisa em sources/oficiais/adn-distribuicao-2026-12-13/ e no REQ-19 do manifesto |
-| venda/pedido → documento e gatilho idempotente (V7 §10.2) | requisito=V7 §10.2 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| preflight e onboarding por UF/município (V7 §10.3) | requisito=V7 §10.3 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| venda/pedido → documento e gatilho idempotente (V7 §10.2) | requisito=V7 §10.2 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_vendas.py`](../tests/test_vendas.py) | POST /v2/vendas + POST /v2/vendas/{referencia}/pagamento-confirmado: regras gatilho → condição → ação da empresa (PUT /v1/me/regras-documento, versionadas, sem editor) decidem NF-e, NFC-e ou NFS-e; a mesma venda muda de modelo quando a regra muda, sem regra a venda espera. Emite pelo handler do POST /v2/{modelo}/documentos e do POST /v1/emissoes (numeração deles); idempotente por (tenant, referência) + hash do corpo, também com 4 requisições simultâneas (1 documento, 1 número); falha antes do documento desfaz a venda. SEFAZ simulada em processo |
+| preflight e onboarding por UF/município (V7 §10.3) | requisito=V7 §10.3 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_preflight.py`](../tests/test_preflight.py) | GET /v2/preflight (só leitura, não reserva número): ambiente, certificado, credenciamento, CSC, responsável técnico, cadastro municipal e série, cada um com situação, bloqueio, dependência e fonte. Credenciamento da NF-e por UF de CREDENCIAMENTO-UF-E-MUNICIPIOS.md (data/ufs-credenciamento.json): RJ, SE, RR, AL, AP, PA e PB como pendente_confirmacao_oficial, que bloqueia; SC e PA na NFC-e com D25/D26; NFS-e pela adesão de data/municipios-nfse.json e pela mesma decidir_rota da emissão |
 | Capability API por documento, UF e ambiente (V7 §10.4) | requisito=V7 §10.4 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_capacidades.py`](../tests/test_capacidades.py) | GET /v1/capacidades (modelo, uf, ambiente): o estado de cada operação vem de data/capacidades.json, gerado de scripts/matriz.py (gerar_capacidades --check no gate), em implementado, dependencia_externa (com a dependência nomeada), nao_aplicavel (com a fonte), em_andamento e nao_iniciado; com uf e ambiente, os serviços do autorizador cadastrados em webservices_sefaz e o credenciamento da UF. A matriz ainda é agregada por UF e ambiente nas operações: o recorte vem do registro de serviços. O teste compara a resposta com a matriz, célula a célula |
 | catálogo de rejeições em português (V7 §10.5) | requisito=V7 §10.5 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_rejeicoes.py`](../tests/test_rejeicoes.py) | GET /v1/rejeicoes e GET /v1/rejeicoes/{modelo}/{codigo}: código, mensagem literal, causa (condição da regra no Anexo I), ação e se repetir adianta, extraídos dos Anexos I oficiais de NF-e e NFC-e, CT-e e CT-e OS, MDF-e e NFS-e nacional (data/rejeicoes.json, SHA-256 de cada fonte conferido contra o manifesto; extrair_rejeicoes --check no gate). A orientação vai nas recusas do /v2 (documento, evento, inutilização) e na manifestação do destinatário. Fora, por falta de fonte oficial versionada: resultados cStat de CT-e e MDF-e (só rejeições), NFS-e municipal por padrão (cada prefeitura tem a sua tabela) e a orientação nas recusas de NFS-e, que chegam como MensagemSefin, em formato à parte |
 | prévia de cálculo com memória, versão e fonte (V7 §10.6) | requisito=V7 §10.6 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_previa_com_memoria.py`](../tests/test_previa_com_memoria.py) | POST /v1/tributario/simples/previa e POST /v1/tributario/regime/calcular devolvem, em toda resposta, os passos da conta e o fundamento (no tributo pendente, motivo e fonte_faltante no lugar de zero), a versão da regra e as fontes com arquivo e SHA-256 conferidos contra o arquivo e o manifesto; o Simples traz também a vigência da tabela. POST /v1/tributario/calcular, POST /v1/tributario/simular e POST /v1/tax/simular também: passos ou memória, versão da regra e fonte com hash (MOC 7.0 para as 2 casas; LC 214/2025 no IBS/CBS) e, em fonte_faltante, o que não tem fonte oficial versionada (modo de arredondamento do ADR-009; alíquota de referência da calculadora RTC, sem hash). O inventário do teste exige a prova de toda rota de cálculo nova |
 | llms.txt, documentação e MCP escopado (V7 §10.7) | requisito=V7 §10.7 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_mcp.py`](../tests/test_mcp.py) | llms.txt e docs/API.md gerados do OpenAPI (gerar_llms --check no gate) e servidos em GET /llms.txt e GET /api.md (tests/test_documentacao.py). POST /mcp (JSON-RPC 2.0 sobre HTTP, protocolo 2025-06-18 e 2025-03-26): cada ferramenta é uma requisição interna à API com a credencial do chamador, então escopo, isolamento entre consumidores, cota e limite de taxa são os da rota; as duas de escrita (sincronizar_recebidos, manifestar_recebido) têm duas etapas: a primeira devolve um token de uso único, com validade de 5 minutos e amarrado à credencial e aos argumentos (Redis), e só a segunda, com o token, executa. Sem SSE, sessão nem lote; ferramentas de emissão ficam de fora por desenho |
 | detector de Nota Técnica para backlog sem ativação (V7 §10.8) | requisito=V7 §10.8 | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_detectar_nt.py`](../tests/test_detectar_nt.py) | scripts/detectar_nt.py lê a página salva do portal (SVRS CT-e, em sources/oficiais), separa as NTs cujo identificador nenhuma fonte do manifesto cita para o mesmo documento e registra em docs/BACKLOG-NT.yaml o arquivo publicado, a página e o SHA-256 dela, ABERTO e regra_ativada falso; nunca altera manifesto, data/ nem app/ (teste de impressão digital da árvore). Limites: só há página salva do CT-e (o parser vale para os grupos do portal SVRS); NT conhecida em versão nova não é apontada; sem agendamento nem rede, a execução é por comando |
 | exportação XML em lote e permissões delegadas (V7 §10.9) | requisito=V7 §10.9 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| infRespTec e CSRT por UF em cofre (V7 §10.10) | requisito=V7 §10.10 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| infRespTec e CSRT por UF em cofre (V7 §10.10) | requisito=V7 §10.10 | `PENDENTE` | `IN_PROGRESS` | `TESTED_INTEGRATION` | `CSRT` | [`tests/test_responsavel_tecnico.py`](../tests/test_responsavel_tecnico.py) | infRespTec (PUT /v1/me/responsavel-tecnico, só o dono) em toda NF-e/NFC-e emitida (v1 e v2) e no /v1/nfe/gerar; CSRT por UF no cofre (AES-256-GCM, AAD tenant+UF+idCSRT), até 5 por UF também sob concorrência, nunca devolvido nem logado; hashCSRT = base64(SHA-1(CSRT+chave)) conferido no exemplo do §2.4 da NT 2018.005 v1.52. Falta: NFC-e do /v1/nfce/gerar (offline), CT-e, CT-e OS e MDF-e. Dados reais do dono: D23 (contato), D24 (CSRT do PR), D25/D26 (SC/PA) |
 
 ## 3. Antes → depois (por que a classificação mudou)
 
