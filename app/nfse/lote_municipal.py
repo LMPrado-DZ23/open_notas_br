@@ -59,6 +59,7 @@ from app.nfse.emissao_municipal import (
     _Referencia,
     _rejeitado,
     _retorno,
+    chamar_sem_excecao,
 )
 from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
 from app.nfse.rastro_emissao import registrar_laudo
@@ -143,16 +144,26 @@ async def _rejeitar(
     faturas: Sequence[Invoice],
     erros: Sequence[Mensagem],
 ) -> None:
-    """Todos os itens `REJEITADA`: cada um com as mensagens do seu RPS e as do lote."""
+    """Todos os itens `REJEITADA`: cada um com as mensagens do seu RPS e as do lote.
+
+    Um erro de qualquer RPS rejeita o lote inteiro (manual 2.04, 5.2). O item sem mensagem própria leva as
+    dos outros RPS, com o RPS de origem: nenhum item fica rejeitado sem um código para o operador agir.
+    """
     lote.status = StatusLoteMunicipal.REJEITADO
     for item, fatura in zip(lote.itens, faturas, strict=True):
+        proprias = [m for m in erros if _do_rps(m, item)]
         erro = ErroSefin(
             TipoErroFiscal.REJEICAO,
             RESUMO_RECUSA,
             mensagens=[
-                MensagemSefin(codigo=m.codigo, descricao=m.mensagem, complemento=m.correcao)
-                for m in erros
-                if _do_rps(m, item)
+                MensagemSefin(
+                    codigo=m.codigo,
+                    descricao=m.mensagem
+                    if proprias
+                    else f"RPS {m.rps[0] if m.rps else '?'}: {m.mensagem}",
+                    complemento=m.correcao,
+                )
+                for m in proprias or erros
             ],
             ambiente=tp_amb(lote.ambiente.value),
         )
@@ -228,7 +239,9 @@ async def _concluir_por_rps(
     for item, fatura in zip(lote.itens, faturas, strict=True):
         if fatura.status is not StatusFatura.PROCESSANDO:
             continue
-        consulta = await driver.consultar_nfse_por_rps(_identificacao(item), _prestador(lote))
+        consulta = await chamar_sem_excecao(
+            driver.consultar_nfse_por_rps(_identificacao(item), _prestador(lote))
+        )
         nota = _nota_do_rps(consulta)
         if nota is None:
             pendentes.append((fatura, item))
@@ -355,7 +368,7 @@ async def enviar(
     lote_rps = Lote(
         id_lote=f"lote{numeros[0]}", numero_lote=numeros[0], prestador=prestador, rps=rps
     )
-    resultado = await (
+    resultado = await chamar_sem_excecao(
         driver.enviar_lote_sincrono(lote_rps)
         if dados.sincrono
         else driver.recepcionar_lote(lote_rps)
@@ -449,8 +462,10 @@ async def consultar(
         await _concluir_por_rps(sessao, tenant, lote, faturas, driver)
         return lote
 
-    resultado = await driver.consultar_lote(
-        lote.protocolo or "", _prestador(lote), rps=[_identificacao(i) for i in lote.itens]
+    resultado = await chamar_sem_excecao(
+        driver.consultar_lote(
+            lote.protocolo or "", _prestador(lote), rps=[_identificacao(i) for i in lote.itens]
+        )
     )
     # Sem `retorno` o município não respondeu no leiaute (transporte ou XML inválido): nada a concluir.
     situacao = resultado.extras["retorno"].situacao_lote if "retorno" in resultado.extras else None

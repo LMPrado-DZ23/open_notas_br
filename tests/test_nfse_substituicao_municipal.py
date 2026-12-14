@@ -5,6 +5,7 @@ Contra Postgres real e o app inteiro; só o transporte do município é o dublê
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 import pytest
@@ -26,9 +27,11 @@ from tests.apoio_abrasf204 import (
     envelope_soap,
     lista_erros,
     resposta,
+    retorno_substituicao,
 )
 from tests.apoio_emissao_municipal import (
     cabecalho,
+    cancelamento_ok,
     chave_do_rps,
     consulta_ok,
     dados_do_envio,
@@ -193,13 +196,21 @@ class TestSubstituicao:
     ) -> None:
         original = await _original(cliente, prestador)
         transporte.respostas["SubstituirNfse"] = [ErroTransporteAbrasf("conexão caiu")]
-        transporte.respostas["ConsultarNfsePorRps"] = [consulta_ok(numero_nfse(2), rps=2)]
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(2), rps=2),
+            consulta_ok(numero_nfse(1), rps=1, cancelada=True),
+        ]
 
         resposta_http = await _substituir(cliente, prestador, original)
 
         assert resposta_http.status_code == 201, resposta_http.text
         assert resposta_http.json()["chave"] == chave_do_rps(2)
-        assert transporte.operacoes() == ["GerarNfse", "SubstituirNfse", "ConsultarNfsePorRps"]
+        assert transporte.operacoes() == [
+            "GerarNfse",
+            "SubstituirNfse",
+            "ConsultarNfsePorRps",
+            "ConsultarNfsePorRps",
+        ]
         assert (await _fatura(sessao_db, original)).status is StatusFatura.CANCELADA
         evento = (await _eventos(sessao_db, original))[-1]
         assert evento.resposta == {"confirmado_por": "ConsultarNfsePorRps"}
@@ -235,7 +246,10 @@ class TestSubstituicao:
         assert de_novo.status_code == 200
         assert transporte.operacoes().count("SubstituirNfse") == 1
 
-        transporte.respostas["ConsultarNfsePorRps"] = [consulta_ok(numero_nfse(2), rps=2)]
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(2), rps=2),
+            consulta_ok(numero_nfse(1), rps=1, cancelada=True),
+        ]
         concluida = await cliente.post(
             f"/v1/emissoes/{nova.id}/reconciliar", headers=cabecalho(prestador)
         )
@@ -243,6 +257,77 @@ class TestSubstituicao:
         assert concluida.json()["status"] == StatusFatura.AUTORIZADA.value
         assert (await _fatura(sessao_db, original)).status is StatusFatura.CANCELADA
         assert (await _eventos(sessao_db, original))[-1].tipo == "substituicao"
+
+    async def test_nota_nova_achada_mas_antiga_nao_cancelada_fica_a_confirmar(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        """Achar a nota nova não prova o cancelamento da antiga: sem a consulta dela, nada é inferido."""
+        original = await _original(cliente, prestador)
+        transporte.respostas["SubstituirNfse"] = [ErroTransporteAbrasf("conexão caiu")]
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(2), rps=2),
+            consulta_ok(numero_nfse(1), rps=1),
+        ]
+
+        resposta_http = await _substituir(cliente, prestador, original)
+
+        assert resposta_http.status_code == 201, resposta_http.text
+        assert (await _fatura(sessao_db, original)).status is StatusFatura.AUTORIZADA
+        evento = (await _eventos(sessao_db, original))[-1]
+        assert evento.tipo == "substituicao_a_confirmar"
+        assert evento.status == "a_confirmar"
+        assert "POST /v1/emissoes/{id}/cancelamento" in evento.mensagem
+        assert evento.requisicao["substituta_invoice_id"] == resposta_http.json()["invoice_id"]
+
+    async def test_cancelamento_manual_no_meio_nao_gera_segundo_evento(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        original = await _original(cliente, prestador)
+        transporte.respostas["SubstituirNfse"] = [ErroTransporteAbrasf("conexão caiu")]
+        await _substituir(cliente, prestador, original)
+        nova = (
+            await sessao_db.execute(
+                select(Invoice).where(Invoice.idempotency_key == "subst-0001-aaaa")
+            )
+        ).scalar_one()
+        # O operador cancela a antiga pela rota de cancelamento antes de a reconciliação rodar.
+        transporte.respostas["CancelarNfse"] = [cancelamento_ok()]
+        cancelada = await cliente.post(
+            f"/v1/emissoes/{original}/cancelamento",
+            json={"c_motivo": "1", "x_motivo": "Cancelada pelo operador"},
+            headers=cabecalho(prestador),
+        )
+        assert cancelada.status_code == 200, cancelada.text
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(2), rps=2),
+            consulta_ok(numero_nfse(1), rps=1, cancelada=True),
+        ]
+
+        await cliente.post(f"/v1/emissoes/{nova.id}/reconciliar", headers=cabecalho(prestador))
+
+        tipos = [e.tipo for e in await _eventos(sessao_db, original)]
+        assert tipos.count("cancelamento") == 1 and "substituicao" not in tipos
+
+    async def test_excecao_inesperada_do_transporte_e_desfecho_ambiguo_e_nao_500(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        original = await _original(cliente, prestador)
+        transporte.respostas["SubstituirNfse"] = [RuntimeError("socket fechado no meio")]
+
+        resposta_http = await _substituir(cliente, prestador, original)
+
+        assert resposta_http.status_code == 502, resposta_http.text
+        assert "pode_ter_sido_processada=True" in resposta_http.json()["detail"]
+        nova = (
+            await sessao_db.execute(
+                select(Invoice).where(Invoice.idempotency_key == "subst-0001-aaaa")
+            )
+        ).scalar_one()
+        assert nova.status is StatusFatura.PROCESSANDO, (
+            "a substituta foi gravada e espera reconciliação"
+        )
+        assert (await _eventos(sessao_db, nova.id))[-1].tipo == "timeout_ambiguo"
+        assert "socket fechado" not in resposta_http.text, "só o tipo da exceção, nunca o texto"
 
     async def test_reconciliacao_de_emissao_comum_nao_cancela_ninguem(
         self, cliente, sessao_db, prestador, transporte
@@ -258,6 +343,67 @@ class TestSubstituicao:
 
         assert concluida.json()["status"] == StatusFatura.AUTORIZADA.value
         assert [e.tipo for e in await _eventos(sessao_db, invoice_id)].count("substituicao") == 0
+
+
+class TestConcorrenciaEIdempotencia:
+    async def test_duas_substituicoes_simultaneas_da_mesma_nota_mandam_um_so_pedido(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        original = await _original(cliente, prestador)
+        transporte.pausa_s = (
+            0.4  # segura o primeiro pedido dentro do município enquanto o segundo chega
+        )
+
+        primeira, segunda = await asyncio.gather(
+            _substituir(cliente, prestador, original, chave="subst-conc-aaaa"),
+            _substituir(cliente, prestador, original, chave="subst-conc-bbbb"),
+        )
+
+        assert sorted([primeira.status_code, segunda.status_code]) == [201, 409]
+        assert transporte.operacoes().count("SubstituirNfse") == 1
+        recusada = primeira if primeira.status_code == 409 else segunda
+        assert "só NFS-e autorizada" in recusada.json()["detail"]
+        assert (await _fatura(sessao_db, original)).status is StatusFatura.CANCELADA
+
+    async def test_outra_substituicao_espera_a_pendente_ser_reconciliada(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        original = await _original(cliente, prestador)
+        transporte.respostas["SubstituirNfse"] = [ErroTransporteAbrasf("conexão caiu")]
+        assert (await _substituir(cliente, prestador, original)).status_code == 502
+
+        outra = await _substituir(cliente, prestador, original, chave="subst-outra-aaaa")
+
+        assert outra.status_code == 409, outra.text
+        assert "aguardando o município" in outra.json()["detail"]
+        assert transporte.operacoes().count("SubstituirNfse") == 1
+
+    async def test_mesma_chave_e_mesmo_corpo_em_outra_fatura_e_conflito(
+        self, cliente, prestador, transporte
+    ) -> None:
+        transporte.respostas["GerarNfse"] = [gerar_ok(), gerar_ok(numero_nfse(2), rps=2)]
+        primeira_nota = await _original(cliente, prestador, "original-0001")
+        segunda_nota = await _original(cliente, prestador, "original-0002")
+        transporte.respostas["SubstituirNfse"] = [
+            envelope_soap(
+                Operacao.SUBSTITUIR_NFSE,
+                retorno_substituicao(
+                    substituida=numero_nfse(1), substituidora=numero_nfse(3), rps_substituta=3
+                ),
+            )
+        ]
+        primeira = await _substituir(cliente, prestador, primeira_nota, chave="subst-mesma-chave")
+
+        outra_fatura = await _substituir(
+            cliente, prestador, segunda_nota, chave="subst-mesma-chave"
+        )
+        repeticao = await _substituir(cliente, prestador, primeira_nota, chave="subst-mesma-chave")
+
+        assert primeira.status_code == 201, primeira.text
+        assert outra_fatura.status_code == 409
+        assert "outra substituição" in outra_fatura.json()["detail"]
+        assert (repeticao.status_code, repeticao.json()["ja_existia"]) == (200, True)
+        assert transporte.operacoes().count("SubstituirNfse") == 1
 
 
 class TestRecusaAntesDeEnviar:

@@ -8,6 +8,7 @@ exige: sem a regra, o teste falha.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 import pytest
@@ -237,7 +238,8 @@ class TestSincrono:
 
         assert corpo["status"] == "rejeitado"
         assert [i["status"] for i in corpo["itens"]] == ["rejected", "rejected"]
-        assert "E50" in corpo["itens"][1]["erro"] and "E50" not in corpo["itens"][0]["erro"]
+        assert "E50" in corpo["itens"][1]["erro"]
+        assert "RPS 2:" in corpo["itens"][0]["erro"] and "RPS 2:" not in corpo["itens"][1]["erro"]
 
     async def test_desfecho_ambiguo_consulta_cada_rps_e_nao_reenvia(
         self, cliente, prestador, transporte
@@ -464,8 +466,10 @@ class TestConsulta:
         primeiro, segundo = corpo["itens"]
         assert (primeiro["status"], segundo["status"]) == ("rejected", "rejected")
         assert "um único erro rejeita todos os RPS" in primeiro["erro"]
-        assert "E50" not in primeiro["erro"], "o erro do RPS 2 não é do RPS 1"
-        assert "E50" in segundo["erro"]
+        # O item 1 não tem erro próprio, mas o lote inteiro caiu por causa do RPS 2: o código aparece nos dois.
+        assert "RPS 2: Erro E50 no RPS 2" in primeiro["erro"]
+        assert "[E50] Erro E50 no RPS 2" in segundo["erro"]
+        assert "RPS 2:" not in segundo["erro"], "o erro do próprio RPS não leva prefixo"
         assert await _documentos(sessao_db) == []
 
     async def test_resposta_ilegivel_ou_divergente_nao_conclui_nada(
@@ -625,6 +629,99 @@ class TestDesfechoAmbiguo:
         assert concluida.status_code == 200, concluida.text
         assert concluida.json()["status"] == "authorized"
         assert concluida.json()["chave"] == chave_do_rps(1)
+
+
+class TestExcecaoDoTransporte:
+    """Exceção que não é `ErroTransporteAbrasf` não pode desfazer o lote: o município pode ter recebido."""
+
+    async def test_excecao_no_envio_grava_o_lote_ambiguo_e_a_mesma_chave_nao_reenvia(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        transporte.respostas["RecepcionarLoteRps"] = [RuntimeError("socket fechado no meio")]
+
+        resposta = await enviar_lote(cliente, prestador, "lote-excecao-aaaa")
+
+        assert resposta.status_code == 201, resposta.text
+        corpo = resposta.json()
+        assert corpo["status"] == "ambiguo"
+        assert "RuntimeError" in corpo["mensagem"] and "socket fechado" not in resposta.text
+        assert transporte.operacoes() == ["RecepcionarLoteRps", *["ConsultarNfsePorRps"] * 2]
+        lote = await _lote(sessao_db, corpo["id"])
+        assert lote.status is StatusLoteMunicipal.AMBIGUO
+        for fatura in await _faturas(sessao_db, corpo["id"]):
+            assert (await _eventos(sessao_db, fatura.id))[-1].tipo == "timeout_ambiguo"
+
+        de_novo = await enviar_lote(cliente, prestador, "lote-excecao-aaaa")
+        assert de_novo.status_code == 200
+        assert transporte.operacoes().count("RecepcionarLoteRps") == 1
+
+    async def test_excecao_na_consulta_por_rps_deixa_o_lote_ambiguo(
+        self, cliente, prestador, transporte
+    ) -> None:
+        transporte.respostas["RecepcionarLoteRps"] = [ErroTransporteAbrasf("caiu")]
+        transporte.respostas["ConsultarNfsePorRps"] = [RuntimeError("tls")]
+
+        corpo = (await enviar_lote(cliente, prestador, "lote-excecao-bbbb")).json()
+
+        assert corpo["status"] == "ambiguo"
+        assert [i["status"] for i in corpo["itens"]] == ["processing", "processing"]
+
+    async def test_excecao_na_consulta_do_lote_mantem_o_lote_enviado(
+        self, cliente, prestador, transporte
+    ) -> None:
+        lote_id = (await enviar_lote(cliente, prestador, "lote-excecao-cccc")).json()["id"]
+        transporte.respostas["ConsultarLoteRps"] = [RuntimeError("tls")]
+
+        resposta = await cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador))
+
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.json()["status"] == "enviado"
+        assert "RuntimeError" in resposta.json()["mensagem"]
+
+
+class TestEscopoDoLote:
+    async def test_o_lote_so_junta_faturas_que_ele_mesmo_cria_do_prestador_da_configuracao(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        """Não há como indicar fatura existente (nem de outra empresa do tenant): o item não aceita `invoice_id`."""
+        alheia = await cliente.post(
+            ROTA,
+            json={"itens": [{"valor": "10.00", "descricao": "x", "invoice_id": str(uuid.uuid4())}]},
+            headers={**cabecalho(prestador), "Idempotency-Key": "lote-escopo-aaaa"},
+        )
+        assert alheia.status_code == 422
+        assert transporte.envios == []
+
+        corpo = (await enviar_lote(cliente, prestador, "lote-escopo-bbbb", itens=3)).json()
+        lote = await _lote(sessao_db, corpo["id"])
+        dados = dados_do_envio(transporte.envios[0]["corpo"], Operacao.RECEPCIONAR_LOTE_RPS)
+        prestadores = {
+            p.text
+            for p in dados.iterfind(
+                f".//{N}InfDeclaracaoPrestacaoServico/{N}Prestador/{N}CpfCnpj/{N}Cnpj"
+            )
+        }
+        assert prestadores == {CNPJ_PRESTADOR} == {lote.prestador["cnpj"]}
+        assert {f.tenant_id for f in await _faturas(sessao_db, corpo["id"])} == {lote.tenant_id}
+
+    async def test_consultas_simultaneas_do_mesmo_lote_gravam_as_notas_uma_so_vez(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        lote_id = (await enviar_lote(cliente, prestador, "lote-conc-aaaa")).json()["id"]
+        transporte.respostas["ConsultarLoteRps"] = [lote_processado(1, 2)]
+        transporte.pausa_s = 0.4
+
+        primeira, segunda = await asyncio.gather(
+            cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador)),
+            cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador)),
+        )
+
+        assert (primeira.status_code, segunda.status_code) == (200, 200)
+        assert transporte.operacoes().count("ConsultarLoteRps") == 1
+        assert len(await _documentos(sessao_db)) == 2
+        for fatura in await _faturas(sessao_db, lote_id):
+            tipos = [e.tipo for e in await _eventos(sessao_db, fatura.id)]
+            assert tipos.count("autorizada") == 1
 
 
 class TestDetalhe:

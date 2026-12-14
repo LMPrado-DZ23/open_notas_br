@@ -19,7 +19,9 @@ cancelamento (`emissao_municipal.cancelar`) somado ao da emissão:
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,7 +31,7 @@ from app.certificates import service as certificados
 from app.core.config import Settings
 from app.core.vault import obter_cofre
 from app.db.models.enums import StatusFatura, TipoDocumento
-from app.db.models.invoice import FiscalDocument, Invoice
+from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
 from app.nfse import emissao_municipal
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
@@ -46,6 +48,7 @@ from app.nfse.emissao_municipal import (
     _rejeicao,
     _rejeitado,
     _retorno,
+    chamar_sem_excecao,
 )
 from app.nfse.rastro_emissao import registrar_laudo
 from app.nfse.schemas import SubstituicaoIn
@@ -64,6 +67,31 @@ logger = logging.getLogger(__name__)
 
 class SubstituicaoInvalida(ErroDeEmissao):
     """A fatura não está em estado de ser substituída (não é NFS-e municipal autorizada)."""
+
+
+def payload_da_substituicao(original_id: uuid.UUID, dados: SubstituicaoIn) -> dict[str, Any]:
+    """O que identifica o pedido para a idempotência: o corpo **e a fatura substituída**.
+
+    A mesma `Idempotency-Key` com o mesmo corpo em outra fatura é outro pedido (409), nunca a substituta da
+    primeira devolvida como sucesso.
+    """
+    return {**dados.model_dump(mode="json"), "substitui_invoice_id": str(original_id)}
+
+
+async def _pendente(sessao: AsyncSession, tenant: Tenant, original: Invoice) -> bool:
+    """Já existe substituta desta NFS-e esperando o município (desfecho ambíguo ainda sem nota)?"""
+    achado = await sessao.scalar(
+        select(InvoiceEvent.id)
+        .join(Invoice, Invoice.id == InvoiceEvent.invoice_id)
+        .where(
+            InvoiceEvent.tenant_id == tenant.id,
+            InvoiceEvent.tipo == "timeout_ambiguo",
+            InvoiceEvent.requisicao["substitui"]["invoice_id"].astext == str(original.id),
+            Invoice.status == StatusFatura.PROCESSANDO,
+        )
+        .limit(1)
+    )
+    return achado is not None
 
 
 async def substituir(
@@ -94,6 +122,11 @@ async def substituir(
     if original.status is not StatusFatura.AUTORIZADA:
         raise SubstituicaoInvalida(
             f"fatura {original.status.value}: só NFS-e autorizada e não cancelada pode ser substituída"
+        )
+    if await _pendente(sessao, tenant, original):
+        raise SubstituicaoInvalida(
+            "já há uma substituição desta NFS-e aguardando o município: reconcilie a substituta em "
+            "POST /v1/emissoes/{id}/reconciliar antes de pedir outra"
         )
     antiga = _Referencia.de_dict(documento.resposta_bruta or {})
     numero_antigo = str((documento.resposta_bruta or {})["numero_nfse"])
@@ -137,7 +170,7 @@ async def substituir(
         tomador_nome=dados.tomador_nome,
         tomador_email=str(dados.tomador_email) if dados.tomador_email else None,
         referencia_externa=dados.referencia_externa,
-        payload=dados.model_dump(mode="json"),
+        payload=payload_da_substituicao(original.id, dados),
     )
     rascunho = emissao_municipal.preparar(
         nova, config, emissor=emissor, prestador_cnpj=cnpj, agora=datetime.now(FUSO_BR)
@@ -160,11 +193,10 @@ async def substituir(
     nova.status = StatusFatura.PROCESSANDO
     await sessao.flush()
     driver = emissor.montar_driver(transporte=transporte, certificado=certificado)
-    resultado = await driver.substituir_nfse(pedido, rps)
+    resultado = await chamar_sem_excecao(driver.substituir_nfse(pedido, rps))
 
     nota = _nota_do_rps(resultado)
-    confirmado_por = "SubstituirNfse"
-    xml = resultado.xml_retorno
+    confirmada_pelo_municipio = nota is not None
     if nota is not None:
         retorno = _retorno(resultado)
     elif _local(resultado):
@@ -175,7 +207,9 @@ async def substituir(
         raise erro
     else:
         # Desfecho ambíguo: a troca pode ter acontecido. Consultar o RPS da substituta antes de concluir.
-        consulta = await driver.consultar_nfse_por_rps(rps.identificacao, rps.prestador)
+        consulta = await chamar_sem_excecao(
+            driver.consultar_nfse_por_rps(rps.identificacao, rps.prestador)
+        )
         nota = _nota_do_rps(consulta)
         if nota is None:
             erro = _ambiguo(
@@ -199,7 +233,7 @@ async def substituir(
             "substituicao_municipal_recuperada",
             extra={"invoice_id": str(nova.id), "numero_nfse": nota.numero},
         )
-        retorno, confirmado_por, xml = _retorno(consulta), "ConsultarNfsePorRps", None
+        retorno = _retorno(consulta)
 
     await _persistir(
         sessao,
@@ -211,7 +245,17 @@ async def substituir(
         xml_enviado=resultado.xml_enviado,
         ambiente=config.ambiente,
     )
-    await emissao_municipal.cancelar_substituida(
-        sessao, tenant, nova, substitui, confirmado_por=confirmado_por, xml=xml
-    )
+    if confirmada_pelo_municipio:
+        await emissao_municipal.cancelar_substituida(
+            sessao,
+            tenant,
+            nova,
+            substitui,
+            confirmado_por="SubstituirNfse",
+            xml=resultado.xml_retorno,
+        )
+    else:
+        await emissao_municipal.confirmar_substituicao(
+            sessao, tenant, nova, substitui, driver=driver
+        )
     return nova

@@ -7,6 +7,7 @@ fala com prefeitura: o transporte é o dublê `TransporteMunicipal` ou o servido
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -225,6 +226,8 @@ class TransporteMunicipal:
             for operacao, itens in respostas.items()
         }
         self.envios: list[dict[str, Any]] = []
+        #: Segundos de espera dentro de cada chamada (para provar concorrência de requisições).
+        self.pausa_s = 0.0
 
     def operacoes(self) -> list[str]:
         return [envio["operacao"] for envio in self.envios]
@@ -241,6 +244,8 @@ class TransporteMunicipal:
                 "credencial": credencial,
             }
         )
+        if self.pausa_s:
+            await asyncio.sleep(self.pausa_s)
         fila = self.respostas[operacao]
         item = fila.pop(0) if len(fila) > 1 else fila[0]
         if isinstance(item, Exception):

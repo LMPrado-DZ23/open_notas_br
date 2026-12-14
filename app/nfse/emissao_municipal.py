@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Awaitable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -52,7 +53,11 @@ from app.core.vault import obter_cofre
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant, TenantFiscalConfig
-from app.nfse.abrasf204.driver import CODIGO_RETORNO_DIVERGENTE, TransporteSoapAbrasf
+from app.nfse.abrasf204.driver import (
+    CODIGO_RETORNO_DIVERGENTE,
+    DriverAbrasf204,
+    TransporteSoapAbrasf,
+)
 from app.nfse.abrasf204.esquema import ErroLeiauteAbrasf
 from app.nfse.abrasf204.modelo import (
     CodigoCancelamento,
@@ -113,6 +118,25 @@ MOTIVOS_CANCELAMENTO_MUNICIPAL: dict[str, str] = {
     "4": "Duplicidade da nota",
     "5": "Erro de processamento",
 }
+
+
+async def chamar_sem_excecao(chamada: Awaitable[ResultadoDriver]) -> ResultadoDriver:
+    """Chamada ao driver em que qualquer exceção do transporte vira desfecho **ambíguo**, nunca erro 500.
+
+    O driver só trata `ErroTransporteAbrasf`. Uma exceção de outro tipo depois da decisão de enviar não diz
+    se o município recebeu o pedido: deixá-la subir desfaria a transação (fatura, número do RPS, protocolo) e
+    um reenvio poderia duplicar a nota. Vira resultado do município sem código, que os fluxos já tratam
+    consultando o RPS antes de concluir. Só o nome do tipo vai à mensagem: a exceção pode citar segredo.
+    """
+    try:
+        return await chamada
+    except Exception as exc:
+        logger.warning("abrasf204_excecao_no_envio", extra={"tipo": type(exc).__name__})
+        return ResultadoDriver(
+            sucesso=False,
+            mensagem=f"falha inesperada na chamada ao município ({type(exc).__name__}): pode ter sido recebida",
+            erro_categoria=CategoriaErro.MUNICIPIO,
+        )
 
 
 def eh_municipal(documento: FiscalDocument) -> bool:
@@ -572,8 +596,9 @@ async def reconciliar(
         cofre=obter_cofre(settings),
         credencial_suportada=False,
     )
-    consulta = await emissor.montar_driver(transporte=transporte).consultar_nfse_por_rps(
-        referencia.rps, referencia.prestador
+    driver = emissor.montar_driver(transporte=transporte)
+    consulta = await chamar_sem_excecao(
+        driver.consultar_nfse_por_rps(referencia.rps, referencia.prestador)
     )
     nfse = _nota_do_rps(consulta)
     if nfse is None:
@@ -593,9 +618,8 @@ async def reconciliar(
         ambiente=invoice.ambiente,
     )
     if "substitui" in requisicao:
-        # A nota é a substituta de outra: o município já cancelou a substituída.
-        await cancelar_substituida(
-            sessao, tenant, invoice, requisicao["substitui"], confirmado_por="ConsultarNfsePorRps"
+        await confirmar_substituicao(
+            sessao, tenant, invoice, requisicao["substitui"], driver=driver
         )
     logger.warning(
         "emissao_municipal_reconciliada",
@@ -607,20 +631,10 @@ async def reconciliar(
 # ---------------------------------------------------------------------------------------------
 # Substituição (o município cancela a substituída ao gerar a substituta)
 # ---------------------------------------------------------------------------------------------
-async def cancelar_substituida(
-    sessao: AsyncSession,
-    tenant: Tenant,
-    nova: Invoice,
-    substitui: dict[str, Any],
-    *,
-    confirmado_por: str,
-    xml: bytes | None = None,
-) -> None:
-    """Marca como `CANCELADA` a fatura que a NFS-e `nova` substituiu, com o evento `substituicao`.
-
-    `substitui` é o `{"invoice_id", "numero_nfse"}` gravado no pedido de substituição. O município é quem
-    cancela a nota ao gerar a substituta; aqui só se acompanha o estado local.
-    """
+async def _original(
+    sessao: AsyncSession, tenant: Tenant, substitui: dict[str, Any]
+) -> tuple[Invoice, FiscalDocument]:
+    """A fatura substituída (travada) e o documento dela, pelo `{"invoice_id", "numero_nfse"}` do pedido."""
     original = (
         await sessao.execute(
             select(Invoice)
@@ -635,6 +649,26 @@ async def cancelar_substituida(
             )
         )
     ).scalar_one()
+    return original, documento
+
+
+async def cancelar_substituida(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    nova: Invoice,
+    substitui: dict[str, Any],
+    *,
+    confirmado_por: str,
+    xml: bytes | None = None,
+) -> None:
+    """Marca como `CANCELADA` a fatura que a NFS-e `nova` substituiu, com o evento `substituicao`.
+
+    O município é quem cancela a nota ao gerar a substituta; aqui só se acompanha o estado local. Quem já
+    foi cancelada por outro caminho não ganha segundo evento.
+    """
+    original, documento = await _original(sessao, tenant, substitui)
+    if original.status is StatusFatura.CANCELADA:
+        return
     original.status = StatusFatura.CANCELADA
     original.erro = None
     documento.cancelado_em = datetime.now(UTC)
@@ -658,6 +692,43 @@ async def cancelar_substituida(
         )
     )
     await sessao.flush()
+
+
+async def confirmar_substituicao(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    nova: Invoice,
+    substitui: dict[str, Any],
+    *,
+    driver: DriverAbrasf204,
+) -> None:
+    """A substituta apareceu na consulta: confirma **na NFS-e antiga** que o município a cancelou.
+
+    Achar a nota nova não prova o cancelamento da antiga. Só a consulta dela (`NfseCancelamento` no
+    `CompNfse`) autoriza cancelar a fatura local; sem essa confirmação a antiga fica `AUTORIZADA`, com o
+    evento `substituicao_a_confirmar` e a próxima ação, e nenhum estado é inventado.
+    """
+    original, documento = await _original(sessao, tenant, substitui)
+    antiga = _Referencia.de_dict(documento.resposta_bruta or {})
+    consulta = await chamar_sem_excecao(driver.consultar_nfse_por_rps(antiga.rps, antiga.prestador))
+    nota = _nota_do_rps(consulta)
+    if nota is not None and nota.cancelada:
+        await cancelar_substituida(
+            sessao, tenant, nova, substitui, confirmado_por="ConsultarNfsePorRps"
+        )
+        return
+    await _registrar_evento(
+        sessao,
+        original,
+        "substituicao_a_confirmar",
+        status="a_confirmar",
+        mensagem=(
+            f"a NFS-e {substitui['numero_nfse']} não consta cancelada no município, embora a substituta "
+            f"{nova.id} exista: consulte-a no município e, se continuar ativa, cancele-a em "
+            "POST /v1/emissoes/{id}/cancelamento"
+        ),
+        requisicao={"substituta_invoice_id": str(nova.id), "numero_nfse": substitui["numero_nfse"]},
+    )
 
 
 # ---------------------------------------------------------------------------------------------

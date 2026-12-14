@@ -73,9 +73,9 @@ async def _saida(
     chaves = {
         documento.invoice_id: documento.chave
         for documento in await db.scalars(
-            select(FiscalDocument).where(
-                FiscalDocument.tenant_id == lote.tenant_id, FiscalDocument.invoice_id.in_(ids)
-            )
+            select(FiscalDocument)
+            .where(FiscalDocument.tenant_id == lote.tenant_id, FiscalDocument.invoice_id.in_(ids))
+            .order_by(FiscalDocument.created_at, FiscalDocument.id)
         )
     }
     return LoteRpsOut(

@@ -1246,11 +1246,6 @@
         false
       ],
       [
-        "intermediario_documento",
-        "query",
-        false
-      ],
-      [
         "municipio_ibge",
         "query",
         false
@@ -1267,11 +1262,6 @@
       ],
       [
         "prestador_documento",
-        "query",
-        false
-      ],
-      [
-        "tomador_documento",
         "query",
         false
       ]

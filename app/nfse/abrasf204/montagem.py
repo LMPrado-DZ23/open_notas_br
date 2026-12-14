@@ -387,6 +387,9 @@ def montar_consulta_servicos(
         raise ErroLeiauteAbrasf(
             "a consulta exige exatamente um filtro: NumeroNfse, PeriodoEmissao ou PeriodoCompetencia"
         )
+    for escolhido in (filtro.emissao, filtro.competencia):
+        if escolhido is not None and escolhido[0] > escolhido[1]:
+            raise ErroLeiauteAbrasf("período invertido: DataInicial depois de DataFinal")
     envio = etree.Element(_q(nome), nsmap={None: NS_NFSE})
     _pessoa(envio, quem[0], quem[1])
     if filtro.numero_nfse is not None:
@@ -411,6 +414,8 @@ def montar_consulta_faixa(
     prestador: IdentificacaoPessoa, inicial: int, final: int, *, pagina: int
 ) -> etree._Element:
     """`ConsultarNfseFaixaEnvio`: NFS-e do prestador entre dois números."""
+    if inicial > final:
+        raise ErroLeiauteAbrasf("faixa invertida: NumeroNfseInicial maior que NumeroNfseFinal")
     envio = etree.Element(_q("ConsultarNfseFaixaEnvio"), nsmap={None: NS_NFSE})
     _pessoa(envio, "Prestador", prestador)
     faixa = _filho(envio, "Faixa")

@@ -80,6 +80,9 @@ class NfseRetornada:
     cancelada: bool
     #: CNPJ ou CPF do `Prestador` da declaração que originou a nota.
     prestador: str | None = None
+    #: CNPJ ou CPF do tomador e do intermediário da declaração, quando identificados.
+    tomador: str | None = None
+    intermediario: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +133,12 @@ def _cpf_cnpj(raiz: etree._Element, *caminho: str) -> str:
     return _texto(grupo, "Cnpj") or _texto(grupo, "Cpf") or ""
 
 
+def _documento_opcional(raiz: etree._Element, *caminho: str) -> str | None:
+    """`CpfCnpj` de um grupo que pode não existir na declaração (tomador e intermediário)."""
+    grupo = raiz.find(_q(*caminho, "CpfCnpj"))
+    return None if grupo is None else _texto(grupo, "Cnpj") or _texto(grupo, "Cpf")
+
+
 def _mensagens(raiz: etree._Element, *caminho: str) -> tuple[Mensagem, ...]:
     """`MensagemRetorno` da lista no caminho exato do XSD (`raiz/<caminho>/MensagemRetorno`)."""
     return tuple(
@@ -155,6 +164,10 @@ def _nfse(comp: etree._Element) -> NfseRetornada:
         rps=_ident_rps(inf, *declaracao, "Rps", "IdentificacaoRps"),
         cancelada=comp.find(_q("NfseCancelamento")) is not None,
         prestador=_cpf_cnpj(inf, *declaracao, "Prestador"),
+        tomador=_documento_opcional(inf, *declaracao, "TomadorServico", "IdentificacaoTomador"),
+        intermediario=_documento_opcional(
+            inf, *declaracao, "Intermediario", "IdentificacaoIntermediario"
+        ),
     )
 
 

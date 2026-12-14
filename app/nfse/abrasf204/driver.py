@@ -170,6 +170,8 @@ class _Esperado:
     nfse_cancelada: tuple[int, str, int] | None = None
     #: Número da NFS-e que o pedido de substituição manda cancelar.
     nfse_substituida: int | None = None
+    #: Quem consulta as NFS-e tomadas: tem de ser o tomador ou o intermediário de cada nota devolvida.
+    consulente: str | None = None
 
     def divergencia(self, retorno: RetornoAbrasf) -> str | None:
         """Descrição da primeira divergência entre retorno de sucesso e pedido, ou `None`."""
@@ -184,6 +186,12 @@ class _Esperado:
         for nfse in retorno.nfses:
             if self.prestador is not None and nfse.prestador != self.prestador:
                 return f"NFS-e {nfse.numero} de outro prestador ({nfse.prestador})"
+        for nfse in retorno.nfses:
+            if self.consulente is not None and self.consulente not in (
+                nfse.tomador,
+                nfse.intermediario,
+            ):
+                return f"NFS-e {nfse.numero} sem o consulente {self.consulente} como tomador ou intermediário"
         if self.rps is not None:
             recebidos = [
                 None if nfse.rps is None else (int(nfse.rps[0]), nfse.rps[1], int(nfse.rps[2]))
@@ -514,7 +522,8 @@ class DriverAbrasf204:
             )
         except ErroLeiauteAbrasf as exc:
             return self._falha_local(operacao, exc)
-        return await self._executar(operacao, envio, _Esperado())
+        esperado = _Esperado(consulente=_documento(consulente.cpf_cnpj))
+        return await self._executar(operacao, envio, esperado)
 
     async def consultar_nfse_faixa(
         self, prestador: IdentificacaoPessoa, inicial: int, final: int, *, pagina: int = 1

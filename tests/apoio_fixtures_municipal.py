@@ -11,7 +11,12 @@ from app.api.v1 import emissoes
 from app.nfse.abrasf204.soap import Operacao
 from app.nfse.adapter import SefinMockAdapter
 
-from tests.apoio_abrasf204 import envelope_soap, lista_servicos, retorno_substituicao
+from tests.apoio_abrasf204 import (
+    CNPJ_PRESTADOR,
+    envelope_soap,
+    lista_servicos,
+    retorno_substituicao,
+)
 from tests.apoio_emissao_municipal import (
     TransporteMunicipal,
     configurar_municipal,
@@ -42,7 +47,10 @@ def transporte(app_teste):
         ),
         ConsultarNfseServicoTomado=envelope_soap(
             Operacao.CONSULTAR_NFSE_SERVICO_TOMADO,
-            lista_servicos("ConsultarNfseServicoTomadoResposta", 1),
+            # Na consulta de tomadas o consulente (o tenant) é o tomador de cada nota.
+            lista_servicos("ConsultarNfseServicoTomadoResposta", 1).replace(
+                "<Cpf>12345678909</Cpf>", f"<Cnpj>{CNPJ_PRESTADOR}</Cnpj>"
+            ),
         ),
         ConsultarNfsePorFaixa=envelope_soap(
             Operacao.CONSULTAR_NFSE_POR_FAIXA, lista_servicos("ConsultarNfseFaixaResposta", 1)

@@ -24,7 +24,6 @@ from app.api.v1.emissoes import (
     _buscar_por_idempotencia,
     _documento_da_fatura,
     _emissao_out,
-    _recusar_payload_divergente,
     obter_transporte_municipal,
 )
 from app.certificates.service import CertificadoAmbiguo
@@ -52,6 +51,7 @@ from app.nfse.servico import (
     ErroDeEmissao,
     RepresentacaoNaoAutorizada,
 )
+from app.nfse.substituicao_municipal import payload_da_substituicao
 
 HTTP_404 = 404
 HTTP_409 = 409
@@ -101,14 +101,26 @@ async def substituir_nfse(
     await travar(db, tenant.id, idempotency_key)
     existente = await _buscar_por_idempotencia(db, tenant.id, idempotency_key)
     if existente is not None:
-        _recusar_payload_divergente(existente, dados)
+        if existente.payload != payload_da_substituicao(invoice_id, dados):
+            raise HTTPException(
+                status_code=HTTP_409,
+                detail=(
+                    "esta `Idempotency-Key` já foi usada em outra substituição (outra fatura ou outro "
+                    "corpo). Reenvio idêntico devolve a original; para um pedido novo, use outra chave."
+                ),
+            )
         corpo = _emissao_out(existente, await _documento_da_fatura(db, existente), ja_existia=True)
         return JSONResponse(  # type: ignore[return-value]
             status_code=200, content=corpo.model_dump(mode="json")
         )
 
+    # Trava a fatura antes de olhar o estado: duas substituições simultâneas da mesma NFS-e passam por aqui
+    # em fila, e a segunda vê o resultado da primeira em vez de mandar um segundo `SubstituirNfse`.
     original = await db.scalar(
-        select(Invoice).where(Invoice.tenant_id == tenant.id, Invoice.id == invoice_id)
+        select(Invoice)
+        .where(Invoice.tenant_id == tenant.id, Invoice.id == invoice_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if original is None:
         raise HTTPException(status_code=HTTP_404, detail="emissão não encontrada")
@@ -158,11 +170,7 @@ def _saida(resultado: ResultadoDriver) -> ConsultaNfseOut:
     """O que o município respondeu no leiaute (notas ou mensagens); o resto é erro nosso ou dele."""
     retorno = resultado.extras.get("retorno")
     if retorno is None or (not resultado.sucesso and not retorno.erros):
-        status_http = (
-            HTTP_422
-            if resultado.erro_categoria in (CategoriaErro.VALIDACAO, CategoriaErro.INTERNO)
-            else HTTP_502
-        )
+        status_http = HTTP_422 if resultado.erro_categoria is CategoriaErro.VALIDACAO else HTTP_502
         raise HTTPException(status_code=status_http, detail=resultado.mensagem)
     return ConsultaNfseOut(
         pagina=None if retorno.pagina is None else int(retorno.pagina),
@@ -301,20 +309,20 @@ async def consultar_tomadas(
     competencia_de: date | None = None,
     competencia_ate: date | None = None,
     prestador_documento: Annotated[str | None, Query(max_length=20)] = None,
-    tomador_documento: Annotated[str | None, Query(max_length=20)] = None,
-    intermediario_documento: Annotated[str | None, Query(max_length=20)] = None,
     pagina: Pagina = 1,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
     transporte: TransporteSoapAbrasf = Depends(obter_transporte_municipal),
 ) -> ConsultaNfseOut:
-    """O consulente é o próprio tenant; os documentos opcionais só restringem o resultado."""
+    """O consulente é o próprio tenant e cada nota devolvida tem de tê-lo como tomador ou intermediário.
+
+    Só o prestador pode restringir o resultado: não há `tomador`/`intermediario` livres, porque o tomador
+    desta consulta é, por construção, quem consulta.
+    """
     filtro = _filtro(numero_nfse, emissao_de, emissao_ate, competencia_de, competencia_ate)
     try:
         origem = consulta_municipal.pessoa(prestador_documento, papel="prestador")
-        tomador = consulta_municipal.pessoa(tomador_documento, papel="tomador")
-        intermediario = consulta_municipal.pessoa(intermediario_documento, papel="intermediário")
     except ErroDeEmissao as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
     return await _consultar(
@@ -325,12 +333,7 @@ async def consultar_tomadas(
         settings=settings,
         transporte=transporte,
         chamada=lambda driver, consulente: driver.consultar_nfse_tomada(
-            consulente,
-            filtro,
-            pagina=pagina,
-            prestador=origem,
-            tomador=tomador,
-            intermediario=intermediario,
+            consulente, filtro, pagina=pagina, prestador=origem
         ),
     )
 

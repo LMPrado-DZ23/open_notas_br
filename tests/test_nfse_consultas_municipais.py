@@ -184,7 +184,7 @@ class TestPrestadas:
 
 
 class TestTomadas:
-    async def test_o_consulente_e_o_proprio_tenant_e_os_filtros_so_restringem(
+    async def test_o_consulente_e_o_proprio_tenant_e_so_o_prestador_restringe(
         self, cliente, prestador, transporte
     ) -> None:
         resposta_http = await _get(
@@ -194,8 +194,8 @@ class TestTomadas:
             competencia_de="2026-11-01",
             competencia_ate="2026-11-30",
             prestador_documento="11222333000181",
-            tomador_documento="12345678909",
-            intermediario_documento="11222333000181",
+            # Não há `tomador`/`intermediario` livres nesta rota: o tomador é quem consulta.
+            tomador_documento="99888777000166",
         )
 
         assert resposta_http.status_code == 200, resposta_http.text
@@ -206,14 +206,30 @@ class TestTomadas:
         validar(dados, elemento="ConsultarNfseServicoTomadoEnvio")
         assert dados.findtext(f"{N}Consulente/{N}CpfCnpj/{N}Cnpj") == CNPJ_PRESTADOR
         assert dados.find(f"{N}Prestador") is not None
+        assert dados.find(f"{N}Tomador") is None and "99888777000166" not in str(envio["corpo"])
 
     async def test_documento_invalido_nao_sai(self, cliente, prestador, transporte) -> None:
-        for campo in ("prestador_documento", "tomador_documento", "intermediario_documento"):
-            resposta_http = await _get(
-                cliente, prestador, "tomadas", numero_nfse=1, **{campo: "12"}
-            )
-            assert resposta_http.status_code == 422
+        resposta_http = await _get(
+            cliente, prestador, "tomadas", numero_nfse=1, prestador_documento="12"
+        )
+        assert resposta_http.status_code == 422
         assert transporte.envios == []
+
+    async def test_nota_de_outro_consulente_no_retorno_nao_e_entregue(
+        self, cliente, prestador, transporte
+    ) -> None:
+        # O município devolve a nota com OUTRO tomador (o CPF de exemplo): não é do tenant que consulta.
+        transporte.respostas["ConsultarNfseServicoTomado"] = [
+            envelope_soap(
+                Operacao.CONSULTAR_NFSE_SERVICO_TOMADO,
+                lista_servicos("ConsultarNfseServicoTomadoResposta", 1),
+            )
+        ]
+
+        resposta_http = await _get(cliente, prestador, "tomadas", numero_nfse=1)
+
+        assert resposta_http.status_code == 502
+        assert "sem o consulente" in resposta_http.json()["detail"]
 
 
 class TestFaixa:
@@ -229,6 +245,19 @@ class TestFaixa:
         validar(dados, elemento="ConsultarNfseFaixaEnvio")
         assert dados.findtext(f"{N}Faixa/{N}NumeroNfseFinal") == "2026000009"
         assert dados.findtext(f"{N}Prestador/{N}CpfCnpj/{N}Cnpj") == CNPJ_PRESTADOR
+
+    async def test_faixa_invertida_e_periodo_invertido_nao_saem(
+        self, cliente, prestador, transporte
+    ) -> None:
+        faixa = await _get(cliente, prestador, "faixa", numero_inicial=9, numero_final=2)
+        periodo = await _get(
+            cliente, prestador, "prestadas", emissao_de="2026-12-10", emissao_ate="2026-12-01"
+        )
+
+        assert (faixa.status_code, periodo.status_code) == (422, 422)
+        assert "faixa invertida" in faixa.json()["detail"]
+        assert "período invertido" in periodo.json()["detail"]
+        assert transporte.envios == []
 
     async def test_faixa_fora_do_leiaute_e_422(self, cliente, prestador, transporte) -> None:
         resposta_http = await _get(

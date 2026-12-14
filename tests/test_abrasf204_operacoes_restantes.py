@@ -219,7 +219,7 @@ class TestConsultasPorFiltro:
             )
         )
         resultado = await _driver(transporte).consultar_nfse_tomada(
-            prestador(),
+            _tomador(),
             FiltroNfse(numero_nfse=5),
             prestador=_tomador(),
             tomador=_tomador(),
@@ -236,6 +236,32 @@ class TestConsultasPorFiltro:
             "Intermediario",
             "Pagina",
         ]
+
+    async def test_tomada_so_vale_com_o_consulente_como_tomador_ou_intermediario(self) -> None:
+        intermediario = (
+            "<Intermediario><IdentificacaoIntermediario><CpfCnpj><Cnpj>11222333000181</Cnpj></CpfCnpj>"
+            "</IdentificacaoIntermediario><RazaoSocial>Intermediário SA</RazaoSocial><CodigoMunicipio>9999901</CodigoMunicipio></Intermediario>"
+        )
+        lista = lista_servicos("ConsultarNfseServicoTomadoResposta", 1).replace(
+            "</TomadorServico>", f"</TomadorServico>{intermediario}"
+        )
+        outro = IdentificacaoPessoa(CpfCnpj(cnpj="99888777000166"))
+        resultados = {}
+        for nome, consulente in (
+            ("tomador", _tomador()),
+            ("intermediario", IdentificacaoPessoa(CpfCnpj(cnpj="11222333000181"))),
+            ("terceiro", outro),
+        ):
+            transporte = TransporteFalso(
+                envelope_soap(Operacao.CONSULTAR_NFSE_SERVICO_TOMADO, lista)
+            )
+            resultados[nome] = await _driver(transporte).consultar_nfse_tomada(
+                consulente, FiltroNfse(numero_nfse=1)
+            )
+
+        assert resultados["tomador"].sucesso and resultados["intermediario"].sucesso
+        assert resultados["terceiro"].codigo == "RETORNO_NAO_CORRESPONDE"
+        assert "sem o consulente 99888777000166" in resultados["terceiro"].mensagem
 
     async def test_tomadas_com_filtro_invalido_nao_saem(self) -> None:
         transporte = TransporteFalso(b"")
@@ -275,6 +301,16 @@ class TestConsultaPorFaixa:
         validar(dados, elemento="ConsultarNfseFaixaEnvio")
         assert dados.findtext("n:Faixa/n:NumeroNfseInicial", namespaces=N) == "2026000001"
         assert dados.findtext("n:Faixa/n:NumeroNfseFinal", namespaces=N) == "2026000002"
+
+    async def test_faixa_e_periodo_invertidos_nao_saem(self) -> None:
+        transporte = TransporteFalso(b"")
+        faixa = await _driver(transporte).consultar_nfse_faixa(prestador(), 9, 2)
+        periodo = await _driver(transporte).consultar_nfse_prestada(
+            prestador(), FiltroNfse(competencia=(date(2026, 12, 2), date(2026, 12, 1)))
+        )
+        assert faixa.erro_categoria is periodo.erro_categoria is CategoriaErro.VALIDACAO
+        assert "faixa invertida" in faixa.mensagem and "período invertido" in periodo.mensagem
+        assert transporte.envios == []
 
     async def test_faixa_fora_do_leiaute_nao_sai(self) -> None:
         transporte = TransporteFalso(b"")
