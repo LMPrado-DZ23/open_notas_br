@@ -18,7 +18,11 @@ Fonte de cada soma (MOC 7.0, Anexo I, seção 4, grupo W, salvo indicação):
 | `vNF` | fórmula da W16-10 (NT 2023.004 v1.20) | 610 |
 | `vTotTrib` | `vTotTrib` do item | W16a-10 (685) |
 | `ISSQNtot` | itens com `ISSQN` | 605 a 609, 364 a 368 |
-| `ISTot`, `IBSCBSTot` | grupos `IS` e `IBSCBS` do item | NT 2025.002 v1.53, W31 a W59g |
+| `ISTot`, `IBSCBSTot` | grupos `IS` e `IBSCBS` do item | NT 2025.002-RTC v1.61, W31 a W59g |
+| `vNFTot` | `vItem` dos itens (só quando algum item tem `vItem`) | NT 2025.002-RTC v1.61, W60-10 (1094) |
+
+Internação (NT 2025.002-RTC v1.61, `nDPI` informado em algum item): o total `vII` é zero (W11-10, exceção) e o
+`vII` não entra no `vNF` (W16-10, exceção 4). O `vItem` de cada item segue a fórmula da VB01-10 (`valor_item`).
 
 `vNF` (W16-10, NT 2023.004 v1.20): `vProd - vDesc - vICMSDeson + vST + vFCPST + vICMSMonoReten + vFrete +
 vSeg + vOutro + vII + vIPI + vIPIDevol + vServ + PISST/vPIS (se indSomaPISST=1) + COFINSST/vCOFINS (se
@@ -174,7 +178,9 @@ def _icms_tot(det: Sequence[Arvore], v_serv: Decimal) -> dict[str, object]:
     )
     for tag in ("vFrete", "vSeg", "vDesc", "vOutro"):
         total[tag] = _soma(det, _em("prod", tag))
-    total["vII"] = _soma(det, lambda d: caminho(d, "imposto", "II", "vII"))
+    internacao = any(caminho(d, "prod", "nDPI") is not None for d in det)
+    # W11-10 (v1.61): na internação (nDPI informado) o total do II é zero; por isso também sai do vNF (W16-10, exc. 4).
+    total["vII"] = ZERO if internacao else _soma(det, lambda d: caminho(d, "imposto", "II", "vII"))
     total["vIPI"] = _soma(det, lambda d: caminho(d, "imposto", "IPI", "IPITrib", "vIPI"))
     total["vIPIDevol"] = _soma(det, lambda d: caminho(d, "impostoDevol", "IPI", "vIPIDevol"))
     total["vPIS"] = _soma(com_icms, lambda d: _contribuicao(d, "PIS"))
@@ -315,6 +321,33 @@ def _ibscbs_tot(det: Sequence[Arvore]) -> dict[str, object]:
     return total
 
 
+def valor_item(det: Arvore) -> Decimal:
+    """`vItem` pela VB01-10 (NT 2025.002-RTC v1.61), operação que não é faturamento direto de veículo novo.
+
+    `vProd - vDesc - vICMSDeson (se indDeduzDeson=1) + vICMSST + vICMSMonoReten + vFCPST + vFrete + vSeg + vOutro +
+    vII + vIPI + vIPIDevol + vServ + PISST/vPIS (se indSomaPISST=1) + COFINSST/vCOFINS (se indSomaCOFINSST=1)`.
+    O `vServ` do item de serviço é o próprio `vProd` (W07-10): conta uma vez só.
+    """
+    icms = _icms(det)
+    somados = (
+        caminho(icms, "vICMSST"),
+        caminho(icms, "vICMSMonoReten"),
+        caminho(icms, "vFCPST"),
+        *(caminho(det, "prod", tag) for tag in ("vFrete", "vSeg", "vOutro")),
+        caminho(det, "imposto", "II", "vII"),
+        caminho(det, "imposto", "IPI", "IPITrib", "vIPI"),
+        caminho(det, "impostoDevol", "IPI", "vIPIDevol"),
+        _st_somado(det, "PIS"),
+        _st_somado(det, "COFINS"),
+    )
+    return (
+        _ou_zero(caminho(det, "prod", "vProd"))
+        - _ou_zero(caminho(det, "prod", "vDesc"))
+        - _ou_zero(_deson_deduzido(det))
+        + sum((_ou_zero(valor) for valor in somados), ZERO)
+    )
+
+
 def calcular(det: Sequence[Arvore], *, issqn: Arvore | None = None) -> Totais:
     """Grupo `total` a partir dos itens. `issqn` traz o que não é soma (`dCompet`, `cRegTrib`)."""
     servicos = any(_tem_issqn(d) for d in det)
@@ -327,8 +360,10 @@ def calcular(det: Sequence[Arvore], *, issqn: Arvore | None = None) -> Totais:
         grupo["ISTot"] = {"vIS": _soma(det, lambda d: caminho(d, "imposto", "IS", "vIS"))}
     if _algum(det, _ibscbs):
         grupo["IBSCBSTot"] = _ibscbs_tot(det)
+    if _algum(det, lambda d: caminho(d, "vItem")):
+        grupo["vNFTot"] = _soma(det, lambda d: caminho(d, "vItem"))
     importacao = any(str(caminho(d, "prod", "CFOP") or "").startswith("3") for d in det)
     return Totais(grupo=grupo, vnf_conferivel=not importacao)
 
 
-__all__ = ["Totais", "calcular", "caminho", "grupo_unico"]
+__all__ = ["Totais", "calcular", "caminho", "grupo_unico", "valor_item"]
