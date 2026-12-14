@@ -215,8 +215,25 @@ def settings_mock() -> Settings:
     return Settings(environment="test", nfse_adapter="mock")
 
 
-def tenant_falso(tenant_id: uuid.UUID | None = None) -> SimpleNamespace:
-    return SimpleNamespace(id=tenant_id or uuid.uuid4())
+def tenant_falso(tenant_id: uuid.UUID | None = None, **campos: Any) -> SimpleNamespace:
+    return SimpleNamespace(id=tenant_id or uuid.uuid4(), **campos)
+
+
+#: Produção da NFS-e habilitada para o tenant, com o escopo `producao` na chave (E9): os testes que
+#: exercitam regras **posteriores** à habilitação precisam passar por ela primeiro.
+PRODUCAO_NFSE = {
+    "producao_modelos": ["nfse-municipal", "nfse-nacional"],
+    "api_key_escopos": ["leitura", "emissao", "eventos", "producao"],
+}
+
+
+async def habilitar_producao_nfse(sessao, tenant: dict[str, Any]) -> None:
+    from app.db.models.tenant import Tenant
+
+    linha = await sessao.get(Tenant, uuid.UUID(tenant["id"]))
+    for campo, valor in PRODUCAO_NFSE.items():
+        setattr(linha, campo, valor)
+    await sessao.commit()
 
 
 def fatura(**extra: Any) -> Invoice:
@@ -555,9 +572,12 @@ class TestEmissaoHttp:
         resolvido = await emitir(cliente, pessoa, "ambigua-0002", municipio_ibge=MUNICIPIO)
         assert resolvido.status_code == 201, resolvido.text
 
-    async def test_rota_bloqueada_em_producao_explica_a_pendencia(self, cliente, pronto) -> None:
+    async def test_rota_bloqueada_em_producao_explica_a_pendencia(
+        self, cliente, pronto, sessao_db
+    ) -> None:
         """Em produção, parâmetro municipal não confirmado não pode ser presumido (§77)."""
         pessoa = pronto["tenant"]
+        await habilitar_producao_nfse(sessao_db, pessoa)
         await configurar(
             cliente,
             pessoa,
@@ -1502,7 +1522,7 @@ class TestServicoEmitir:
         with pytest.raises(emissao_service.RotaNaoPermitida) as erro:
             await emissao_service.emitir(
                 sessao_do_servico(config),
-                tenant_falso(invoice.tenant_id),
+                tenant_falso(invoice.tenant_id, **PRODUCAO_NFSE),
                 invoice,
                 adapter=adapter,
             )

@@ -530,7 +530,10 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         status=403,
         titulo="Produção não habilitada",
         mensagem="o tenant não tem produção habilitada para este modelo",
-        proxima_acao="use `simulacao` ou `homologacao`; produção depende de habilitação do dono",
+        proxima_acao=(
+            "use `homologacao` (ou `simulacao` no /v2); produção depende de habilitação do dono por modelo "
+            "(nfe, nfce, nfse-nacional, nfse-municipal) e do escopo `producao` na chave"
+        ),
     ),
     CodigoErro.AUTORIZADOR_TIMEOUT: Definicao(
         origem=OrigemErro.SEFAZ,
