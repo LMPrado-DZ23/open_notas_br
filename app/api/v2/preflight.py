@@ -11,7 +11,8 @@ Só leitura: nada é reservado, aberto do cofre nem enviado. Cada item diz a sit
 - `opcional` e `nao_se_aplica` — não bloqueiam.
 
 As regras vêm dos dados versionados (`data/ufs-credenciamento.json`, `data/municipios-nfse.json`) e das mesmas
-funções que a emissão usa (`_exigir_ambiente` do `/v2`, `decidir_rota` da NFS-e).
+funções que a emissão usa (`_exigir_ambiente` do `/v2`, `decidir_rota` e `conferir_mecanismo_de_credencial` da
+NFS-e).
 """
 
 from __future__ import annotations
@@ -44,6 +45,8 @@ from app.db.models.responsavel_tecnico import CsrtTenant, ResponsavelTecnicoTena
 from app.db.models.tenant import Tenant, TenantCertificate, TenantFiscalConfig
 from app.db.session import get_session
 from app.nfe import numeracao
+from app.nfse import emissao_municipal
+from app.nfse.abrasf204.roteamento import ErroRotaMunicipal, conferir_mecanismo_de_credencial
 from app.nfse.roteamento import decidir_rota
 from notasbr.cadastros import cnpj_valido, normalizar_cnpj
 
@@ -314,6 +317,18 @@ async def _cadastro_municipal(
                 "falta",
                 f"rota municipal sem registro homologado do município {municipio}: {decisao.pendencia}",
                 dependencia="CONTRATO_MUNICIPAL",
+            )
+        try:
+            # A mesma regra e o mesmo transporte da emissão: credencial cadastrada sem mecanismo de envio bloqueia.
+            conferir_mecanismo_de_credencial(
+                registro, credencial_suportada=emissao_municipal.CREDENCIAL_SUPORTADA
+            )
+        except ErroRotaMunicipal as exc:
+            return _item(
+                "cadastro_municipal",
+                "falta",
+                f"{exc}. Pendência: {exc.pendencia}",
+                dependencia="CREDENCIAL_MUNICIPAL",
             )
         credencial = await db.scalar(
             select(CredencialMunicipalTenant.id).where(
