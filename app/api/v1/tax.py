@@ -7,6 +7,7 @@ documento. Serve para o parceiro conferir valor antes de pedir a nota.
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -25,11 +26,27 @@ from app.tax.schemas import (
     AliquotaOut,
     CatalogoOut,
     ClassificacaoOut,
+    FonteRegimeOut,
     SimulacaoIn,
     SimulacaoOut,
 )
+from app.tributario.regimes import LC214
 
 HTTP_422 = 422
+
+
+def _percentual(fracao: Decimal) -> str:
+    """`0.009` -> `0.9%`, como o `/v1/tributario` mostra a alíquota."""
+    return f"{(fracao * 100).normalize():f}%"
+
+
+VERSAO_REGRA = "ibscbs-nfse-rtc-1.7.3"
+#: A alíquota de referência de 2026 vem da calculadora oficial da Receita (versão 1.7.3, commit 0d4b073), que não
+#: está em `sources/` com SHA-256: a resposta diz isso em vez de citar fonte que não consegue provar.
+FONTE_FALTANTE_REFERENCIA = (
+    "a alíquota de referência do ano vem da calculadora oficial da Receita (RTC 1.7.3, commit 0d4b073), "
+    "que não está versionada em sources/ com SHA-256; informe aliquota_cbs e aliquota_ibs para usar a sua"
+)
 
 # A simulação é serviço do produto, não oráculo público: exige credencial.
 router = APIRouter(tags=["tributacao"], dependencies=[Depends(tenant_atual)])
@@ -118,6 +135,20 @@ async def simular(dados: SimulacaoIn) -> SimulacaoOut:
         valido=resultado.valido,
         avisos=resultado.avisos,
         erros=resultado.erros,
+        passos=[
+            f"base de cálculo = {corpo['base_calculo']}",
+            f"CBS = {corpo['base_calculo']} x {_percentual(resultado.aliquota_cbs)} = {resultado.valor_cbs}",
+            f"IBS = {corpo['base_calculo']} x {_percentual(resultado.aliquota_ibs)} = {resultado.valor_ibs}",
+        ],
+        versao_regra=VERSAO_REGRA,
+        fontes=[
+            FonteRegimeOut(documento=LC214.documento, arquivo=LC214.arquivo, sha256=LC214.sha256)
+        ],
+        fonte_faltante=(
+            FONTE_FALTANTE_REFERENCIA
+            if dados.aliquota_cbs is None or dados.aliquota_ibs is None
+            else None
+        ),
     )
 
 

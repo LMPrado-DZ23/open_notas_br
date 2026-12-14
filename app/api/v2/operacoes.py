@@ -38,7 +38,7 @@ from app.api.v2.documentos import (
 )
 from app.certificates import service as certificados
 from app.contrato_v2 import prova as provas
-from app.contrato_v2.modelos import ModeloV2
+from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, hash_canonico
 from app.contrato_v2.simulador import SefazSimulada
 from app.core import auditoria, servicos_soap
@@ -48,6 +48,7 @@ from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
+from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import executar, registro_padrao
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.db.models.contrato_v2 import InutilizacaoV2
@@ -154,7 +155,7 @@ async def _saida_inutilizacao(
         numero_inicial=pedido.numero_inicial,
         numero_final=pedido.numero_final,
         prova=_prova_inutilizacao(linha),
-        rejeicao=registro.rejeicao,
+        rejeicao=com_orientacao(MODELOS[ModeloV2(registro.modelo)].codigo, registro.rejeicao),
     )
 
 

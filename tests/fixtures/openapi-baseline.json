@@ -228,6 +228,32 @@
     ],
     "resposta": "array"
   },
+  "GET /v1/capacidades": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
+        "modelo",
+        "query",
+        false
+      ],
+      [
+        "uf",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/CapacidadesOut"
+  },
   "GET /v1/cep/{cep}": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -1183,6 +1209,63 @@
       ]
     ],
     "resposta": "#/components/schemas/SituacaoOut"
+  },
+  "GET /v1/rejeicoes": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "deslocamento",
+        "query",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ],
+      [
+        "modelo",
+        "query",
+        false
+      ],
+      [
+        "retentavel",
+        "query",
+        false
+      ],
+      [
+        "tipo",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ListaRejeicoesOut"
+  },
+  "GET /v1/rejeicoes/{modelo}/{codigo}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "codigo",
+        "path",
+        true
+      ],
+      [
+        "modelo",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/RejeicaoOut"
   },
   "GET /v1/representacoes": {
     "corpo_obrigatorio": [],
