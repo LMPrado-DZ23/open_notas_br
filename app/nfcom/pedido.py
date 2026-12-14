@@ -18,6 +18,7 @@ Conferências, todas juntas antes de recusar (o cliente corrige tudo de uma vez)
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -644,7 +645,7 @@ def _conferir_item(erros: _Coletor, n: int, det: DetNFComIn) -> None:
             )
 
 
-def _somar(documento: DocumentoNFComIn, valor) -> int:
+def _somar(documento: DocumentoNFComIn, valor: Callable[[DetNFComIn], int | None]) -> int:
     return sum(sinal(det) * (valor(det) or 0) for det in documento.det)
 
 
@@ -653,21 +654,22 @@ def _icms(det: DetNFComIn, campo: str) -> int | None:
     return getattr(icms[1], campo, None) if icms else None
 
 
+def _gibscbs(det: DetNFComIn) -> GrupoIbsCbsIn | None:
+    return det.imposto.IBSCBS.gIBSCBS if det.imposto.IBSCBS else None
+
+
 def calcular_totais(documento: DocumentoNFComIn, *, ano_emissao: int) -> Totais:
     """Totais do grupo `total` pela soma dos itens, com o sinal do `cClass` (G106 a G137)."""
-    com_ibscbs = [det for det in documento.det if det.imposto.IBSCBS and det.imposto.IBSCBS.gIBSCBS]
+    #: (sinal do cClass, gIBSCBS) dos itens que têm o grupo.
+    com_ibscbs = [(sinal(det), g) for det in documento.det if (g := _gibscbs(det)) is not None]
     ibscbs = None
     if com_ibscbs:
-
-        def grupo(det: DetNFComIn) -> GrupoIbsCbsIn:
-            return det.imposto.IBSCBS.gIBSCBS  # type: ignore[union-attr,return-value]
-
         ibscbs = TotaisIbsCbs(
-            vBC=sum(sinal(d) * grupo(d).vBC_cents for d in com_ibscbs),
-            vIBSUF=sum(sinal(d) * grupo(d).gIBSUF.vIBSUF_cents for d in com_ibscbs),
-            vIBSMun=sum(sinal(d) * grupo(d).gIBSMun.vIBSMun_cents for d in com_ibscbs),
-            vIBS=sum(sinal(d) * grupo(d).vIBS_cents for d in com_ibscbs),
-            vCBS=sum(sinal(d) * grupo(d).gCBS.vCBS_cents for d in com_ibscbs),
+            vBC=sum(s * g.vBC_cents for s, g in com_ibscbs),
+            vIBSUF=sum(s * g.gIBSUF.vIBSUF_cents for s, g in com_ibscbs),
+            vIBSMun=sum(s * g.gIBSMun.vIBSMun_cents for s, g in com_ibscbs),
+            vIBS=sum(s * g.vIBS_cents for s, g in com_ibscbs),
+            vCBS=sum(s * g.gCBS.vCBS_cents for s, g in com_ibscbs),
         )
     v_prod = _somar(documento, lambda d: d.prod.vProd_cents)
     # G137 (rejeição 460): vNF = vProd - retenções; retenção (retTrib) não é montada, então vNF = vProd.
@@ -680,11 +682,13 @@ def calcular_totais(documento: DocumentoNFComIn, *, ano_emissao: int) -> Totais:
         vICMS=_somar(documento, lambda d: _icms(d, "vICMS_cents")),
         vICMSDeson=_somar(documento, lambda d: _icms(d, "vICMSDeson_cents")),
         vFCP=_somar(documento, lambda d: _icms(d, "vFCP_cents")),
-        vPIS=_somar(documento, lambda d: d.imposto.PIS and d.imposto.PIS.vPIS_cents),
-        vCOFINS=_somar(documento, lambda d: d.imposto.COFINS and d.imposto.COFINS.vCOFINS_cents),
-        vFUST=_somar(documento, lambda d: d.imposto.FUST and d.imposto.FUST.vFUST_cents),
+        vPIS=_somar(documento, lambda d: d.imposto.PIS.vPIS_cents if d.imposto.PIS else None),
+        vCOFINS=_somar(
+            documento, lambda d: d.imposto.COFINS.vCOFINS_cents if d.imposto.COFINS else None
+        ),
+        vFUST=_somar(documento, lambda d: d.imposto.FUST.vFUST_cents if d.imposto.FUST else None),
         vFUNTTEL=_somar(
-            documento, lambda d: d.imposto.FUNTTEL and d.imposto.FUNTTEL.vFUNTTEL_cents
+            documento, lambda d: d.imposto.FUNTTEL.vFUNTTEL_cents if d.imposto.FUNTTEL else None
         ),
         vDesc=_somar(documento, lambda d: d.prod.vDesc_cents),
         vOutro=_somar(documento, lambda d: d.prod.vOutro_cents),
