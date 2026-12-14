@@ -139,7 +139,7 @@ class TestEscopoDeRbacNaHierarquia:
     async def test_papel_so_aponta_para_empresa_e_estabelecimento_que_existem(
         self, cliente, sessao_db, cenario
     ) -> None:
-        """FK da 0044: escopo de RBAC com empresa inventada é recusado pelo banco; apagar a empresa apaga o papel
+        """FK da 0045: escopo de RBAC com empresa inventada é recusado pelo banco; apagar a empresa apaga o papel
         restrito a ela (nunca o transforma em papel de tenant inteiro)."""
         hierarquia = await criar_hierarquia(cliente, cenario["dono"], cenario["tenant"])
         tenant_id = uuid.UUID(cenario["tenant"]["id"])
@@ -188,7 +188,7 @@ class TestEscopoDeRbacNaHierarquia:
     async def test_papel_nao_aponta_para_empresa_nem_estabelecimento_de_outro_tenant(
         self, cliente, sessao_db, cenario
     ) -> None:
-        """FK composta com o tenant (0044): o papel de um usuário do tenant A com escopo numa empresa ou estabelecimento
+        """FK composta com o tenant (0045): o papel de um usuário do tenant A com escopo numa empresa ou estabelecimento
         que **existe**, mas é do tenant B, é recusado pelo banco; e o tenant do vínculo é sempre o do usuário.
         Mutação que derruba: FK simples `empresa_id → empresas(id)` (a versão anterior)."""
         tenant_b = await criar_tenant(cliente, cenario["outro"])

@@ -1,8 +1,8 @@
-"""Migration 0044 (multiconsumidor, 2ª fatia): segura com dados, reversível e recusando perder dado.
+"""Migration 0045 (multiconsumidor, 2ª fatia): segura com dados, reversível e recusando perder dado.
 
 Banco dedicado (`notasbr_migracoes`), como o roundtrip geral. O que se prova:
 
-1. entrega de webhook, item de DLQ e escopo de RBAC que existiam **antes** da 0044 sobrevivem, com
+1. entrega de webhook, item de DLQ e escopo de RBAC que existiam **antes** da 0045 sobrevivem, com
    `consumidor_id` nulo (entrega para o tenant, como sempre);
 2. a unicidade do fato por destino: o mesmo `(tenant, chave_evento)` não duplica para o tenant, pode existir uma
    vez para um consumidor, e `chave_evento` nula continua sem deduplicar (duas linhas antigas assim sobem);
@@ -39,13 +39,13 @@ FKS_RBAC = (
 )
 
 
-def _anterior_a_0044() -> str:
-    caminho = RAIZ / "alembic" / "versions" / "0044_multiconsumidor_backend.py"
-    especificacao = importlib.util.spec_from_file_location("migracao_0044", caminho)
+def _anterior_a_0045() -> str:
+    caminho = RAIZ / "alembic" / "versions" / "0045_multiconsumidor_backend.py"
+    especificacao = importlib.util.spec_from_file_location("migracao_0045", caminho)
     assert especificacao is not None and especificacao.loader is not None
     modulo = importlib.util.module_from_spec(especificacao)
     especificacao.loader.exec_module(modulo)
-    assert modulo.revision == "0044"
+    assert modulo.revision == "0045"
     return str(modulo.down_revision)
 
 
@@ -68,7 +68,7 @@ async def _semear_antes() -> None:
     try:
         await conexao.execute(
             "insert into tenants (id, slug, nome, api_key_prefix, api_key_hash) "
-            "values ($1, 'mig-0044', 'Migração 0044', 'mig0044', 'h-0044')",
+            "values ($1, 'mig-0045', 'Migração 0045', 'mig0045', 'h-0045')",
             TENANT,
         )
         for entrega, chave in ((ENTREGA_1, None), (ENTREGA_2, None), (ENTREGA_3, "fato:1")):
@@ -90,7 +90,7 @@ async def _semear_antes() -> None:
             TENANT,
         )
         await conexao.execute(
-            "insert into papeis (id, nome, sistema) values ($1, 'MIG_0044', true)", PAPEL
+            "insert into papeis (id, nome, sistema) values ($1, 'MIG_0045', true)", PAPEL
         )
         await conexao.execute(
             "insert into usuario_papeis (id, usuario_id, papel_id, empresa_id) values ($1, $2, $3, $4)",
@@ -164,7 +164,7 @@ async def _inserir_entrega(chave: str, consumidor: uuid.UUID | None) -> str | No
         await conexao.close()
 
 
-def test_migration_0044_preserva_dado_e_e_reversivel() -> None:
+def test_migration_0045_preserva_dado_e_e_reversivel() -> None:
     preparar = subprocess.run(
         [sys.executable, "-m", "scripts.preparar_banco_migracoes"],
         cwd=RAIZ,
@@ -173,8 +173,8 @@ def test_migration_0044_preserva_dado_e_e_reversivel() -> None:
         timeout=120,
     )
     assert preparar.returncode == 0, preparar.stderr
-    anterior = _anterior_a_0044()
-    assert anterior == "0043"
+    anterior = _anterior_a_0045()
+    assert anterior == "0044"
 
     assert _alembic("upgrade", "head").returncode == 0
     _rodar(_limpar())
@@ -212,7 +212,7 @@ def test_migration_0044_preserva_dado_e_e_reversivel() -> None:
 
         recusada = _alembic("downgrade", anterior)
         assert recusada.returncode != 0
-        assert "downgrade da 0044 recusado" in recusada.stderr
+        assert "downgrade da 0045 recusado" in recusada.stderr
         assert "webhook_deliveries.consumidor_id" in recusada.stderr
         assert _rodar(_estado())["coluna"] is True, "downgrade recusado não pode desfazer nada"
 

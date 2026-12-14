@@ -38,7 +38,7 @@ class DocumentoV2(Base, MixinId, MixinTimestamps):
     tenant_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
     )
-    #: Consumidor que pediu o documento (0044): decide se o vinculado recebe os avisos dele no webhook próprio.
+    #: Consumidor que pediu o documento (0045): decide se o vinculado recebe os avisos dele no webhook próprio.
     consumidor_id: Mapped[uuid.UUID | None] = consumidor_de_origem()
     modelo: Mapped[str] = mapped_column(String(20), nullable=False)
     referencia: Mapped[str] = mapped_column(String(32), nullable=False)

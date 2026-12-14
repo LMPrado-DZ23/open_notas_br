@@ -115,7 +115,7 @@ async def test_entrega_antiga_com_destino_interno_nao_abre_socket(monkeypatch) -
         id=uuid.uuid4(),
         tenant_id=tenant.id,
         url_destino="http://127.0.0.1:8080/webhook",
-        # Entrega do endpoint do tenant (0044): sem consumidor de destino.
+        # Entrega do endpoint do tenant (0045): sem consumidor de destino.
         consumidor_id=None,
         status=None,
         ultimo_erro=None,

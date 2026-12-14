@@ -1,7 +1,7 @@
 """multiconsumidor (2ª fatia): cota e webhook por consumidor, consumidor nas filas, DLQ e documentos
 
-Revision ID: 0044
-Revises: 0043
+Revision ID: 0045
+Revises: 0044
 Create Date: 2026-12-13
 
 Continua a fase **expand** do ADR 0015. Tudo é coluna nova **nula** (só metadado no PostgreSQL 11+, sem
@@ -53,8 +53,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0044"
-down_revision: str | None = "0043"
+revision: str = "0045"
+down_revision: str | None = "0044"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -202,7 +202,7 @@ def downgrade() -> None:
     com_dado = _colunas_com_dado(conexao)
     if com_dado:
         raise RuntimeError(
-            "downgrade da 0044 recusado: há dado em "
+            "downgrade da 0045 recusado: há dado em "
             + ", ".join(com_dado)
             + "; o esquema anterior não representa cota, webhook nem atribuição por consumidor, e desfazer "
             "apagaria essa informação sem rastro"

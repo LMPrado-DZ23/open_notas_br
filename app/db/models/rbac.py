@@ -66,7 +66,7 @@ class Usuario(Base, MixinId, MixinTimestamps):
     __table_args__ = (
         UniqueConstraint("tenant_id", "provedor", "sujeito", name="uq_usuarios_identidade"),
         Index("ix_usuarios_tenant_email", "tenant_id", "email"),
-        # Alvo da FK composta de `usuario_papeis` (0044): o vínculo carrega o tenant do usuário.
+        # Alvo da FK composta de `usuario_papeis` (0045): o vínculo carrega o tenant do usuário.
         UniqueConstraint("id", "tenant_id", name="uq_usuarios_id_tenant"),
     )
 
@@ -114,12 +114,12 @@ class UsuarioPapel(Base, MixinId, MixinTimestamps):
     papel_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("papeis.id", ondelete="CASCADE"), nullable=False
     )
-    #: Tenant do usuário, repetido de propósito (0044): é o que amarra o escopo ao **mesmo** tenant pelas FKs
+    #: Tenant do usuário, repetido de propósito (0045): é o que amarra o escopo ao **mesmo** tenant pelas FKs
     #: compostas abaixo. Quem não informa (código anterior) recebe o do usuário pelo gatilho
     #: `usuario_papeis_tenant_do_usuario`; informado diferente do do usuário, a FK composta recusa.
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     #: Escopo do vínculo. `NULL` significa "todo o tenant" — poder amplo, concedido apenas a papéis de sistema
-    #: administrativos. FK **composta** com o tenant para a hierarquia do multiconsumidor (0044): um papel do tenant A
+    #: administrativos. FK **composta** com o tenant para a hierarquia do multiconsumidor (0045): um papel do tenant A
     #: não aponta para empresa do tenant B. `CASCADE`: apagar a empresa apaga o papel restrito a ela — `SET NULL`
     #: transformaria um papel estreito em papel de tenant inteiro.
     empresa_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)

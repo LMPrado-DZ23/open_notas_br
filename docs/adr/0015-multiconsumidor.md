@@ -2,7 +2,7 @@
 
 - **Estado:** aceito (primeira e segunda fatias do E10)
 - **Escopo:** `app/consumidores/`, `app/api/v1/consumidores.py`, `app/api/v1/vinculos.py`, autenticação em
-  `app/api/deps.py`, migrations `0043` e `0044`; na segunda fatia também `app/core/middleware_ratelimit.py`,
+  `app/api/deps.py`, migrations `0043` e `0045`; na segunda fatia também `app/core/middleware_ratelimit.py`,
   `app/core/cota_emissao.py`, `app/core/logging.py`, `app/webhooks/service.py`, `app/worker/` e `app/main.py`
 - **Data:** 2026-12-13
 
@@ -54,7 +54,7 @@ produto, nem deixar dois produtos atenderem a mesma empresa sem duplicar o A1 e 
 - **Contract (futuro):** remover o `DEFAULT` quando nenhum caminho de escrita depender dele. O downgrade da 0043
   recusa se houver consumidor além do padrão ou dado nas tabelas novas.
 
-## Segunda fatia: capacidades de backend por consumidor (migration 0044)
+## Segunda fatia: capacidades de backend por consumidor (migration 0045)
 
 6. **Cota e rate limit por consumidor, contados depois da autenticação** (`app/consumidores/cota.py`). A requisição
    autenticada conta na cota do **consumidor que age** (dono ou vinculado), somada em todos os tenants que ele
@@ -169,7 +169,7 @@ produto, nem deixar dois produtos atenderem a mesma empresa sem duplicar o A1 e 
   do uvicorn saíram do log em `INFO`; requisição com token de pessoa válido deixou de contar na cota do IP, e o
   token recusado com o IP esgotado responde 429 em vez de 401; erro que não é de armazenamento no limitador deixou
   de virar 503/passe livre e sobe como erro (500).
-- Migration `0044` só com coluna nova nula, índice e FK sobre dado que já satisfaz a regra; o downgrade recusa com
+- Migration `0045` só com coluna nova nula, índice e FK sobre dado que já satisfaz a regra; o downgrade recusa com
   dado nas colunas novas. Os índices são criados sem `CONCURRENTLY` (padrão do projeto): bloqueiam **escrita** em
   `webhook_deliveries` e `dlq` enquanto varrem a tabela — aplicar fora do pico em base grande.
 
@@ -185,4 +185,4 @@ tests/test_migration_multiconsumidor.py -q` — PostgreSQL real, sem rede, A1 si
 
 Segunda fatia: `pytest tests/test_consumidores_cota.py tests/test_consumidores_webhook.py
 tests/test_consumidores_filas.py tests/test_consumidores_storage.py tests/test_consumidores_logs.py
-tests/test_consumidores_suspensao.py tests/test_migration_0044.py -q` — PostgreSQL e Redis reais, sem rede.
+tests/test_consumidores_suspensao.py tests/test_migration_0045.py -q` — PostgreSQL e Redis reais, sem rede.

@@ -57,7 +57,7 @@ CONSUMIDOR_PADRAO_SLUG = "padrao"
 
 
 def consumidor_de_origem(*, ondelete: str = "SET NULL") -> Mapped[uuid.UUID | None]:
-    """Coluna `consumidor_id` de atribuição (migration 0044): o consumidor que originou a linha.
+    """Coluna `consumidor_id` de atribuição (migration 0045): o consumidor que originou a linha.
 
     O valor padrão é o consumidor que a autenticação desta requisição resolveu (`app.consumidores.contexto`), ou o
     que o worker restaurou do trabalho que está processando. Assim os pontos que criam documento, lote ou item de
@@ -171,7 +171,7 @@ class Estabelecimento(Base, MixinId, MixinTimestamps):
             ondelete="CASCADE",
         ),
         Index("ix_estabelecimentos_empresa", "empresa_id"),
-        # Alvo da FK composta do escopo de RBAC (`usuario_papeis`, 0044): o papel aponta para estabelecimento do
+        # Alvo da FK composta do escopo de RBAC (`usuario_papeis`, 0045): o papel aponta para estabelecimento do
         # **mesmo** tenant.
         UniqueConstraint("id", "tenant_id", name="uq_estabelecimentos_id_tenant"),
     )

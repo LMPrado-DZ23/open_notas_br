@@ -5,7 +5,7 @@ ou o vinculado, conforme a credencial — e o tenant da chave. Leem daqui:
 
 - `app.core.auditoria.registrar`: cada evento da trilha fica atribuído ao consumidor sem que as ~30 chamadas
   existentes mudem de assinatura;
-- as colunas de atribuição (`consumidor_de_origem`, migration 0044): documento, lote e item de DLQ nascem com o
+- as colunas de atribuição (`consumidor_de_origem`, migration 0045): documento, lote e item de DLQ nascem com o
   consumidor que os originou;
 - o filtro de logging (`app.core.logging.FiltroContexto`): toda linha de log carrega `consumidor_id` e `tenant_id`.
 

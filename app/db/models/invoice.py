@@ -54,7 +54,7 @@ class Invoice(Base, MixinId, MixinTimestamps):
         index=True,
     )
 
-    #: Consumidor que criou a fatura (0044): decide se o vinculado recebe o aviso da nota no webhook dele.
+    #: Consumidor que criou a fatura (0045): decide se o vinculado recebe o aviso da nota no webhook dele.
     consumidor_id: Mapped[uuid.UUID | None] = consumidor_de_origem()
 
     #: Chave de idempotência por tenant. Reenvio do parceiro devolve a mesma

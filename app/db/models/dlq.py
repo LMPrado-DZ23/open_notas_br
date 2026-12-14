@@ -44,7 +44,7 @@ class ItemDLQ(Base, MixinId, MixinTimestamps):
         nullable=False,
         index=True,
     )
-    #: Consumidor que originou o trabalho (0044). Replay pela plataforma pode exigir o consumidor além do tenant:
+    #: Consumidor que originou o trabalho (0045). Replay pela plataforma pode exigir o consumidor além do tenant:
     #: num tenant com vínculo, o item de um consumidor não é reprocessado em nome de outro.
     consumidor_id: Mapped[uuid.UUID | None] = consumidor_de_origem()
     #: Nome da tarefa/fila de origem (ex.: "emitir_nfse", "webhook").
