@@ -122,6 +122,20 @@ async def _config(sessao, tenant) -> TenantFiscalConfig:
 
 
 class TestEmissao:
+    async def test_rota_municipal_nao_depende_da_versao_nacional(
+        self, cliente, prestador, transporte, monkeypatch
+    ) -> None:
+        """A escolha do leiaute nacional (ADR 0016) só roda na rota nacional: falhar nela não trava a ABRASF."""
+        from app.nfse import servico
+
+        def falha(*_a, **_k):
+            raise ValueError("versão nacional indisponível")
+
+        monkeypatch.setattr(servico, "versao_para_emissao", falha)
+        resposta = await emitir(cliente, prestador, "municipal-sem-versao-nacional")
+        assert resposta.status_code == 201, resposta.text
+        assert transporte.operacoes() == ["GerarNfse"]
+
     async def test_emite_pelo_municipio_e_persiste_a_nfse(
         self, cliente, sessao_db, prestador, transporte
     ) -> None:

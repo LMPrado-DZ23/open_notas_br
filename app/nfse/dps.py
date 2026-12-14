@@ -407,7 +407,8 @@ class DpsInput:
     intermediario: Tomador | None = None
     c_pais_prestacao: str | None = None
     comercio_exterior: ComercioExterior | None = None
-    #: Versão do leiaute desta DPS. `None` = `versao_para_emissao(ambiente, dh_emi)` (ADR 0016).
+    #: Versão do leiaute desta DPS. `None` = `versao_para_emissao(ambiente, dh_emi)`, que lê
+    #: `NFSE_VERSAO_LEIAUTE_PRODUCAO` — a mesma chave que o serviço de emissão usa para escolher o endpoint (ADR 0016).
     versao_leiaute: VersaoLeiaute | None = None
     ajuste_bc: AjusteBC | None = None
     atv_evento: AtividadeEvento | None = None
@@ -416,7 +417,7 @@ class DpsInput:
 def versao_da_dps(entrada: DpsInput) -> VersaoLeiaute:
     """Versão do leiaute da DPS: a fixada na entrada ou a da regra de emissão."""
     if entrada.versao_leiaute is not None:
-        return VersaoLeiaute(entrada.versao_leiaute)
+        return entrada.versao_leiaute
     return versao_para_emissao(entrada.ambiente, entrada.dh_emi)
 
 
@@ -617,7 +618,10 @@ def _validar_grupos_nt009(entrada: DpsInput, versao: VersaoLeiaute, nt009: bool)
             raise ErroDps(f"cNCMBemMovel inválido: {bem.ncm!r} (8 dígitos)")
         if not (bem.descricao or "").strip():
             raise ErroDps("xNCMBemMovel é obrigatório em bensMoveis")
-        if not 1 <= int(bem.quantidade) <= 999:
+        # `TSNum3Dig` (XSD 1.02): `[0-9]{1}[0-9]{0,2}`, inteiro de até 3 dígitos. Fração não é truncada: é recusada.
+        if isinstance(bem.quantidade, bool) or not isinstance(bem.quantidade, int):
+            raise ErroDps(f"qtdNCMBemMovel é inteiro (TSNum3Dig): {bem.quantidade!r}")
+        if not 1 <= bem.quantidade <= 999:
             raise ErroDps(f"qtdNCMBemMovel fora da faixa 1 a 999: {bem.quantidade!r}")
     if ibs.condominios is not None:
         _validar_condominios(entrada, ibs)
@@ -960,7 +964,7 @@ def _bens_moveis(pai: ET.Element, bens: list[BemMovel]) -> None:
         grupo = _sub(pai, "bensMoveis")
         _sub(grupo, "cNCMBemMovel", bem.ncm)
         _sub(grupo, "xNCMBemMovel", bem.descricao.strip()[:150])
-        _sub(grupo, "qtdNCMBemMovel", str(int(bem.quantidade)))
+        _sub(grupo, "qtdNCMBemMovel", str(bem.quantidade))
 
 
 def _condominios(pai: ET.Element, condominios: Condominios, versao: VersaoLeiaute) -> None:

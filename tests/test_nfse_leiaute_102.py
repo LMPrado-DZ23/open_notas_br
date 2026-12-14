@@ -254,6 +254,45 @@ class TestPerfisSaoOsDoXsd:
         with pytest.raises(ValueError):
             perfil("1.03")
 
+    def test_tipo_sem_pattern_no_xsd_e_erro(self, monkeypatch, tmp_path) -> None:
+        from app.nfse import leiaute
+
+        pasta = tmp_path / "nfse-9.9"
+        pasta.mkdir()
+        (pasta / "tiposSimples_v9.9.xsd").write_text(
+            '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"/>', encoding="utf-8"
+        )
+        monkeypatch.setattr(leiaute, "raiz_schemas", lambda: tmp_path)
+        with pytest.raises(LookupError, match="TSChaveNFSe"):
+            leiaute._padrao_do_xsd("nfse-9.9", "9.9", "TSChaveNFSe")
+
+    @pytest.mark.parametrize(
+        "chave",
+        [
+            # Chave da fixture sintética do leiaute anterior (valida no NFSe_v1.01.xsd oficial).
+            "35503082114447770001610000000000000000000000000007",
+            # CNPJ alfanumérico nas posições da inscrição (10 a 23): o TSChaveNFSe 1.01 publicado recusa.
+            "355030822" + "12ABC34501DE35" + "0" * 27,
+            # Letra nas posições 7 a 9 (cMun/ambGer/tpInsc): o padrão 1.01 publicado aceita.
+            "355030ABC" + "11222333000181" + "0" * 27,
+            CHAVE_102,
+        ],
+    )
+    def test_chave_101_concorda_com_o_xsd_publicado(self, chave: str) -> None:
+        """O motor segue o `TSChaveNFSe` do XSD 1.01, inclusive onde ele destoa da composição da chave."""
+        tipos = (raiz_schemas() / "nfse-1.01" / "tiposSimples_v1.01.xsd").as_uri()
+        schema = etree.XMLSchema(
+            etree.XML(
+                '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" '
+                'xmlns="http://www.sped.fazenda.gov.br/nfse" '
+                'targetNamespace="http://www.sped.fazenda.gov.br/nfse" elementFormDefault="qualified">'
+                f'<xs:include schemaLocation="{tipos}"/><xs:element name="c" type="TSChaveNFSe"/>'
+                "</xs:schema>"
+            )
+        )
+        documento = etree.XML(f'<c xmlns="http://www.sped.fazenda.gov.br/nfse">{chave}</c>')
+        assert perfil(VersaoLeiaute.V1_01).chave_valida(chave) is schema.validate(documento)
+
 
 # ---------------------------------------------------------------------------
 # Versão por envio e endpoints
@@ -297,6 +336,19 @@ class TestVersaoParaEmissao:
                 AmbienteFiscal.PRODUCAO, PRODUCAO_DEZEMBRO, preferencia_producao="1.03"
             )
 
+    def test_sem_preferencia_le_a_configuracao(self, monkeypatch, schemas_dps) -> None:
+        """Fonte única: `NFSE_VERSAO_LEIAUTE_PRODUCAO=1.01` chega à DPS montada sem versão fixada."""
+        monkeypatch.setattr(
+            "app.core.config.get_settings",
+            lambda: Settings(environment="test", nfse_versao_leiaute_producao="1.01"),
+        )
+        assert (
+            versao_para_emissao(AmbienteFiscal.PRODUCAO, PRODUCAO_DEZEMBRO) is VersaoLeiaute.V1_01
+        )
+        xml = dps_para_bytes(_entrada())
+        assert b'versao="1.01"' in xml
+        assert _erros(schemas_dps[VersaoLeiaute.V1_01], xml) == []
+
     def test_configuracao_so_aceita_as_duas_versoes(self) -> None:
         assert Settings(environment="test").nfse_versao_leiaute_producao == "1.02"
         with pytest.raises(ValueError):
@@ -318,6 +370,22 @@ class TestVersaoDoXml:
     def test_versao_desconhecida_e_erro(self) -> None:
         with pytest.raises(ValueError):
             versao_do_xml(b'<DPS versao="1.03"/>')
+
+    @pytest.mark.parametrize(
+        "xml",
+        [
+            b'<!-- versao="1.02" --><DPS/>',
+            b'<?xml version="1.0"?><?nota versao="1.02"?><DPS versao="1.01"/>',
+            b'<DPS><infDPS versao="1.02"/></DPS>',
+        ],
+    )
+    def test_so_o_atributo_da_raiz_conta(self, xml: bytes) -> None:
+        """Comentário, instrução de processamento e nó interno com `versao=` não decidem a versão."""
+        assert versao_do_xml(xml) is VersaoLeiaute.V1_01
+
+    def test_xml_ilegivel_e_erro(self) -> None:
+        with pytest.raises(ValueError, match="ilegível"):
+            versao_do_xml(b'<DPS versao="1.02"')
 
 
 class TestRegistroDeEndpoints:
@@ -859,6 +927,21 @@ RECUSAS: list[tuple[str, dict[str, object], str]] = [
         "qtdNCMBemMovel",
     ),
     (
+        "quantidade fracionária",
+        {"ibscbs": _com_ibs(bens_moveis=[BemMovel("84713012", "x", 1.9)])},  # type: ignore[arg-type]
+        "inteiro",
+    ),
+    (
+        "quantidade decimal",
+        {"ibscbs": _com_ibs(bens_moveis=[BemMovel("84713012", "x", Decimal(2))])},  # type: ignore[arg-type]
+        "inteiro",
+    ),
+    (
+        "quantidade booleana",
+        {"ibscbs": _com_ibs(bens_moveis=[BemMovel("84713012", "x", True)])},
+        "inteiro",
+    ),
+    (
         "condominio fora do 99.05",
         {"ibscbs": _com_ibs(imovel=_IMOVEL, condominios=_COND)},
         "exclusivo",
@@ -1210,3 +1293,5 @@ def test_danfse_cabecalho_v21() -> None:
     xml = SefinMockAdapter(AmbienteFiscal.PRODUCAO).emitir(dps_para_bytes(_entrada())).nfse_xml
     texto = PdfReader(io.BytesIO(gerar_danfse(parse_danfse(xml)))).pages[0].extract_text()
     assert "DANFSe v2.1" in texto and "DANFSe v2.0" not in texto
+    # O rodapé diz o escopo do oráculo: campos conferidos com o gerador 1.0.0, que é da NT 008 v1.02.
+    assert "gerador oficial 1.0.0 (NT 008 v1.02)" in " ".join(texto.split())

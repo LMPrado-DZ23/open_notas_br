@@ -27,9 +27,17 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import datetime
+from functools import cache
 
+from lxml import etree
+
+from app.core.schemas import raiz_schemas
 from app.db.models.enums import AmbienteFiscal
 from app.nfse.constants import FUSO_BR, VersaoLeiaute
+from notasbr.erros import XmlInvalido
+from notasbr.xml_util import parse_seguro
+
+_XS = "{http://www.w3.org/2001/XMLSchema}"
 
 #: Entrada do leiaute 1.02 (Releases 1 a 3 da NT 009) em produção. A página oficial de endereços das APIs, na
 #: versão atualizada em 08/12/2026 (`F-ADN-APIS-ENDERECOS-20261213`), lista os endpoints v2 em produção; o
@@ -41,14 +49,15 @@ INICIO_V2_PRODUCAO = datetime(2026, 12, 8, tzinfo=FUSO_BR)
 
 @dataclass(frozen=True, slots=True)
 class PerfilLeiaute:
-    """O que depende da versão: pasta dos XSD e padrões de identificadores, copiados de `tiposSimples_v*.xsd`."""
+    """O que depende da versão. Os padrões de identificador são **lidos do XSD versionado** da versão.
+
+    `TSChaveNFSe` do 1.01 oficial é `[0-9]{6}([0-9A-Z]{14})[0-9]{30}`: o bloco alfanumérico cai nas posições 7 a 20,
+    e não nas da inscrição (10 a 23) que a composição da chave descreve. É o que o XSD publicado diz e o que a SEFIN
+    valida; o 1.02 corrigiu. O motor não "conserta" padrão oficial — copia o do arquivo.
+    """
 
     versao: VersaoLeiaute
     pasta_schemas: str
-    #: `TSChaveNFSe`.
-    padrao_chave: str
-    #: `TSIdNumEvento` (referência a um evento já registrado: `idEvManifRej`, `idBloqOfic`).
-    padrao_id_num_evento: str
     #: Limite de `gAjusteBCLocImoveis` por unidade imobiliária (`TCRTCUnidadesImobiliarias`).
     max_ajustes_loc_imoveis: int
     #: Ordem dos campos de `condominios/gDesconto` (`TCRTCDescontoCondominio`).
@@ -62,24 +71,41 @@ class PerfilLeiaute:
         """Nome do XSD de entrada (`DPS`, `pedRegEvento`, `NFSe`, `evento`) desta versão."""
         return f"{raiz}_{self.sufixo}.xsd"
 
+    @property
+    def padrao_chave(self) -> str:
+        """`TSChaveNFSe` do `tiposSimples` desta versão."""
+        return _padrao_do_xsd(self.pasta_schemas, self.versao.value, "TSChaveNFSe")
+
+    @property
+    def padrao_id_num_evento(self) -> str:
+        """`TSIdNumEvento` (referência a evento já registrado: `idEvManifRej`, `idBloqOfic`)."""
+        return _padrao_do_xsd(self.pasta_schemas, self.versao.value, "TSIdNumEvento")
+
     def chave_valida(self, chave: str) -> bool:
         return re.fullmatch(self.padrao_chave, chave or "") is not None
+
+
+@cache
+def _padrao_do_xsd(pasta: str, versao: str, tipo: str) -> str:
+    """`xs:pattern` de um tipo simples do XSD versionado (lido uma vez por processo)."""
+    caminho = raiz_schemas() / pasta / f"tiposSimples_v{versao}.xsd"
+    arvore = etree.parse(str(caminho), etree.XMLParser(resolve_entities=False, no_network=True))
+    padrao = arvore.find(f"{_XS}simpleType[@name='{tipo}']/{_XS}restriction/{_XS}pattern")
+    if padrao is None:
+        raise LookupError(f"{tipo} sem xs:pattern em {caminho.name}")
+    return str(padrao.get("value"))
 
 
 PERFIS: dict[VersaoLeiaute, PerfilLeiaute] = {
     VersaoLeiaute.V1_01: PerfilLeiaute(
         versao=VersaoLeiaute.V1_01,
         pasta_schemas="nfse-1.01",
-        padrao_chave=r"[0-9]{6}([0-9A-Z]{14})[0-9]{30}",
-        padrao_id_num_evento=r"[0-9]{8}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{33}",
         max_ajustes_loc_imoveis=1000,
         ordem_desconto_condominio=("tpDesconto", "vDesconto", "xTpDesconto"),
     ),
     VersaoLeiaute.V1_02: PerfilLeiaute(
         versao=VersaoLeiaute.V1_02,
         pasta_schemas="nfse-1.02",
-        padrao_chave=r"[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]",
-        padrao_id_num_evento=r"[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]{7}",
         max_ajustes_loc_imoveis=10,
         ordem_desconto_condominio=("tpDesconto", "xTpDesconto", "vDesconto"),
     ),
@@ -95,15 +121,21 @@ def versao_para_emissao(
     ambiente: AmbienteFiscal,
     quando: datetime | None = None,
     *,
-    preferencia_producao: VersaoLeiaute | str = VersaoLeiaute.V1_02,
+    preferencia_producao: VersaoLeiaute | str | None = None,
 ) -> VersaoLeiaute:
     """Versão do leiaute de uma DPS nova (ADR 0016).
 
     - Produção Restrita (homologação): 1.01 — é o único leiaute com endpoint publicado para ela.
     - Produção antes de `INICIO_V2_PRODUCAO`: 1.01 — não havia endpoint v2.
-    - Produção a partir dele: `preferencia_producao`, que é 1.02 por padrão. O 1.01 só fica como escolha
-      explícita (`NFSE_VERSAO_LEIAUTE_PRODUCAO=1.01`) enquanto o portal mantiver os endpoints antigos.
+    - Produção a partir dele: `preferencia_producao`; sem ela, `NFSE_VERSAO_LEIAUTE_PRODUCAO` (padrão 1.02). O
+      1.01 só fica como escolha explícita enquanto o portal mantiver os endpoints antigos.
+
+    Fonte única da configuração: quem não passa a preferência lê a mesma chave que o serviço de emissão lê.
     """
+    if preferencia_producao is None:
+        from app.core.config import get_settings
+
+        preferencia_producao = get_settings().nfse_versao_leiaute_producao
     preferida = VersaoLeiaute(preferencia_producao)
     if AmbienteFiscal(ambiente) is AmbienteFiscal.HOMOLOGACAO:
         return VersaoLeiaute.V1_01
@@ -115,22 +147,25 @@ def versao_para_emissao(
     return preferida
 
 
-_RE_VERSAO = re.compile(rb"""\bversao\s*=\s*["']([0-9]+\.[0-9]+)["']""")
-
-
 def versao_do_xml(xml: bytes | str | None) -> VersaoLeiaute:
-    """Versão declarada no primeiro atributo `versao` do documento (DPS, NFS-e, pedido de evento).
+    """Versão declarada no atributo `versao` do **elemento raiz** (DPS, NFS-e, pedido de evento, evento).
 
-    Documento sem `versao` legível é do leiaute 1.01: é o que o motor gravou antes do 1.02 existir. Versão que o
-    motor não conhece é `ValueError` — tratar 1.03 como 1.01 mandaria o documento ao endpoint errado.
+    Lido pelo parser seguro do projeto: comentário, instrução de processamento ou nó interno com `versao=` não
+    contam. Documento vazio ou raiz sem `versao` é do leiaute 1.01 — é o que o motor gravou antes do 1.02 existir.
+    XML ilegível e versão que o motor não conhece são `ValueError`: tratar 1.03 como 1.01 mandaria o documento ao
+    endpoint errado.
     """
     if not xml:
         return VersaoLeiaute.V1_01
     bruto = xml.encode("utf-8") if isinstance(xml, str) else xml
-    achado = _RE_VERSAO.search(bruto)
-    if achado is None:
+    try:
+        raiz = parse_seguro(bruto)
+    except XmlInvalido as exc:
+        raise ValueError(f"XML ilegível: não dá para saber a versão do leiaute ({exc})") from exc
+    versao = raiz.get("versao")
+    if versao is None:
         return VersaoLeiaute.V1_01
-    return VersaoLeiaute(achado.group(1).decode("ascii"))
+    return VersaoLeiaute(versao)
 
 
 __all__ = [

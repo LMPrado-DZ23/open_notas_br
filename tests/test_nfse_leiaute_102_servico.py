@@ -151,7 +151,8 @@ async def test_xml_autorizado_ilegivel_nao_impede_a_gravacao(sessao_db, producao
     await servico.emitir(sessao_db, producao, fatura, adapter=adapter)
 
     autorizada = next(e for e in await _eventos(sessao_db, fatura) if e.tipo == "autorizada")
-    assert autorizada.resposta["leiaute"] is None
+    assert autorizada.resposta["leiaute"]["erro_leitura"].startswith("ValueError")
+    assert fatura.status is StatusFatura.AUTORIZADA
 
 
 async def test_serie_divergente_fica_registrada(sessao_db, producao) -> None:
@@ -211,3 +212,101 @@ async def test_timeout_grava_a_versao_e_a_reconciliacao_usa(
     )
     await servico.reconciliar_emissao(sessao_db, tenant=producao, invoice_id=fatura.id)
     assert versoes[-1] is VersaoLeiaute.V1_01
+
+
+async def test_leitura_auxiliar_que_explode_nao_impede_a_gravacao(
+    sessao_db, producao, monkeypatch
+) -> None:
+    """Item 5 da contraprova: erro de qualquer tipo na leitura auxiliar não desfaz a nota autorizada."""
+    fatura = _fatura(producao, "leiaute-explode")
+    sessao_db.add(fatura)
+    await sessao_db.flush()
+
+    def explode(_lida):
+        raise RuntimeError("defeito na conferência")
+
+    monkeypatch.setattr(servico, "conferir_serie_na_chave", explode)
+    documento = await servico.emitir(
+        sessao_db, producao, fatura, adapter=SefinMockAdapter(AmbienteFiscal.PRODUCAO)
+    )
+
+    assert documento.chave and documento.xml_autorizado
+    assert fatura.status is StatusFatura.AUTORIZADA
+    autorizada = next(e for e in await _eventos(sessao_db, fatura) if e.tipo == "autorizada")
+    assert autorizada.resposta["leiaute"] == {
+        "erro_leitura": "RuntimeError: defeito na conferência"
+    }
+
+
+async def test_versao_gravada_desconhecida_nao_consulta_e_registra(
+    sessao_db, producao, monkeypatch
+) -> None:
+    """Item 6: valor de versão desconhecido na tentativa vira trilha, não `ValueError` nem palpite de endpoint."""
+    fatura = _fatura(producao, "leiaute-versao-gravada")
+    sessao_db.add(fatura)
+    await sessao_db.flush()
+    with pytest.raises(ErroSefin):
+        await servico.emitir(
+            sessao_db,
+            producao,
+            fatura,
+            adapter=SefinMockAdapter(
+                AmbienteFiscal.PRODUCAO, falhar_emissao=ErroSefin(TipoErroFiscal.AMBIGUO, "caiu")
+            ),
+        )
+    timeout = next(e for e in await _eventos(sessao_db, fatura) if e.tipo == "timeout_ambiguo")
+    timeout.requisicao = {**timeout.requisicao, "versao_leiaute": "9.9"}
+    await sessao_db.flush()
+
+    def proibido(*_a, **_k):
+        raise AssertionError("não pode consultar com versão desconhecida")
+
+    monkeypatch.setattr("app.nfse.adapter.SefinNacionalClient.consultar_dps", proibido)
+    resultado = await servico.reconciliar_emissao(sessao_db, tenant=producao, invoice_id=fatura.id)
+
+    assert resultado.status is StatusFatura.PROCESSANDO
+    trilha = [
+        e for e in await _eventos(sessao_db, fatura) if e.tipo == "reconciliacao_inconclusiva"
+    ]
+    assert len(trilha) == 1 and "9.9" in trilha[0].mensagem
+
+
+async def test_configuracao_101_vai_de_ponta_a_ponta(sessao_db, producao, monkeypatch) -> None:
+    """Item 1: com 1.01 configurado, DPS, cliente real (endpoint antigo) e evento saem todos no 1.01."""
+    from app.nfse.adapter import SefinNacionalClient
+
+    conf = Settings(environment="test", nfse_adapter="sefin", nfse_versao_leiaute_producao="1.01")
+    vistos: list[tuple[str, str, VersaoLeiaute, VersaoLeiaute]] = []
+    duble = SefinMockAdapter(AmbienteFiscal.PRODUCAO)
+
+    def emitir(cliente, dps):
+        vistos.append(("emitir", cliente.base_url, cliente.versao_leiaute, versao_do_xml(dps)))
+        return duble.emitir(dps)
+
+    def registrar(cliente, chave, pedido, *, operacao="o evento"):
+        vistos.append(("evento", cliente.base_url, cliente.versao_leiaute, versao_do_xml(pedido)))
+        return duble.registrar_evento(chave, pedido)
+
+    monkeypatch.setattr(SefinNacionalClient, "emitir", emitir)
+    monkeypatch.setattr(SefinNacionalClient, "registrar_evento", registrar)
+    fatura = _fatura(producao, "leiaute-101-ponta")
+    sessao_db.add(fatura)
+    await sessao_db.flush()
+
+    await servico.emitir(sessao_db, producao, fatura, settings=conf)
+    await eventos.registrar(sessao_db, producao, fatura, codigo="202201", campos={}, settings=conf)
+
+    assert vistos == [
+        (
+            "emitir",
+            "https://sefin.nfse.gov.br/SefinNacional",
+            VersaoLeiaute.V1_01,
+            VersaoLeiaute.V1_01,
+        ),
+        (
+            "evento",
+            "https://sefin.nfse.gov.br/SefinNacional",
+            VersaoLeiaute.V1_01,
+            VersaoLeiaute.V1_01,
+        ),
+    ]

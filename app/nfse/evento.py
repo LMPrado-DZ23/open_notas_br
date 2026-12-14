@@ -175,7 +175,7 @@ def construir_pedido_evento(pedido: PedidoCancelamento) -> bytes:
 
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
-        f'<pedRegEvento xmlns="{NS_NFSE}" versao="{VersaoLeiaute(pedido.versao).value}">'
+        f'<pedRegEvento xmlns="{NS_NFSE}" versao="{pedido.versao.value}">'
         f'<infPedReg Id="{identificador}">'
         f"<tpAmb>{pedido.ambiente}</tpAmb>"
         f"<verAplic>{_escapar(pedido.ver_aplic)}</verAplic>"

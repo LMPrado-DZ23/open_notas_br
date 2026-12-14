@@ -36,4 +36,9 @@ class DocumentoAutorizado:
 
     @property
     def versao_leiaute(self) -> VersaoLeiaute:
+        """Versão da nota: XML autorizado, senão a DPS assinada, senão 1.01.
+
+        Os dois XML vazios não acontecem no fluxo nacional (a autorização grava `xml_autorizado` da resposta e a
+        reconciliação também), só em linha anterior ao motor gravar XML — que é do 1.01, o único leiaute de então.
+        """
         return versao_do_xml(self.documento.xml_autorizado or self.documento.xml_assinado)
