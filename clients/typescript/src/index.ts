@@ -1236,7 +1236,8 @@ export class ClienteNotas {
   /**
    * `POST /v1/transportes/cte/emitir` — transmite o CT-e.
    *
-   * O corpo é o `CTeTransmissaoIn` do OpenAPI (CT-e + `numero`, `chave`, `ambiente`). Mantido como
+   * O corpo é o `CTeTransmissaoIn` do OpenAPI (CT-e + `numero`, `chave`, `ambiente`; em contingência,
+   * `tipo_emissao` 4 com `justificativa_epec` ou 7/8 na SVC da UF; o CT-e OS aceita 7/8). Mantido como
    * objeto para não duplicar aqui um leiaute de dezenas de campos que muda com o schema.
    */
   emitirCte(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
@@ -1883,7 +1884,7 @@ export class ClienteNotas {
 
   /** `GET /v1/contingencia` — documentos em contingência, com prazo e situação. */
   listarContingencias(
-    filtro: { status?: Contingencia["status"]; modelo?: "55" | "58" | "65" } = {},
+    filtro: { status?: Contingencia["status"]; modelo?: "55" | "57" | "58" | "65" | "67" } = {},
   ): Promise<Contingencia[]> {
     const parametros = new URLSearchParams();
     if (filtro.status) parametros.set("status", filtro.status);
@@ -1908,14 +1909,14 @@ export class ClienteNotas {
     );
   }
 
-  /** `POST /v1/contingencia/{chave}/epec` — (re)envia o EPEC da NF-e ao Ambiente Nacional. */
+  /** `POST /v1/contingencia/{chave}/epec` — (re)envia o EPEC: da NF-e ao AN, do CT-e à SVC da UF. */
   reenviarEpec(chave: string): Promise<Contingencia> {
     return this.pedir<Contingencia>(`/v1/contingencia/${encodeURIComponent(chave)}/epec`, {
       method: "POST",
     });
   }
 
-  /** `GET /v1/contingencia/{chave}/representacao` — DANFE/DANFE NFC-e/DAMDFE em contingência. */
+  /** `GET /v1/contingencia/{chave}/representacao` — DANFE/DANFE NFC-e/DACTE/DACTE OS/DAMDFE em contingência. */
   async representacaoContingencia(
     chave: string,
     via: "consumidor" | "estabelecimento" = "consumidor",

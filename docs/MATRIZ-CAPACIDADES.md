@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**204 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 130/179 células concluídas** (72.63%); 25 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
+**209 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 132/181 células concluídas** (72.93%); 28 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 209/209 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,21 +16,21 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 6 |
-| implementacao | `IMPLEMENTED` | 135 |
+| implementacao | `IMPLEMENTED` | 137 |
 | implementacao | `IN_PROGRESS` | 5 |
-| implementacao | `NOT_APPLICABLE` | 25 |
+| implementacao | `NOT_APPLICABLE` | 28 |
 | implementacao | `NOT_STARTED` | 33 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 64 |
-| validacao | `TESTED_INTEGRATION` | 127 |
+| validacao | `NONE` | 67 |
+| validacao | `TESTED_INTEGRATION` | 129 |
 | validacao | `TESTED_LOCAL` | 7 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 5 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
-| dependencia | `CREDENCIAMENTO` | 30 |
+| dependencia | `CREDENCIAMENTO` | 31 |
 | dependencia | `CSC` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 1 |
-| dependencia | `NONE` | 145 |
+| dependencia | `NONE` | 149 |
 
 ## 2. Células
 
@@ -142,10 +142,12 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | CT-e modelo 57, leiaute 4.00: MOC CT-e 4.00 (histórico: eliminação do serviço) e NT 2023.001 v1.03 (desativação); ver docs/cte-inutilizacao-4.00-bloqueio.md |
 | manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | CT-e não tem manifestação do destinatário; tem desacordo e eventos próprios |
 | distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `AUTORIZACAO_DO_DONO` | [`tests/test_recebidos_cte.py`](../tests/test_recebidos_cte.py) | CTeDistribuicaoDFe (NT CT-e 2015.002 v1.00a): distNSU/consNSU com cUFAutor validados no XSD 1.00 do pacote PL_CTeDistDFe_100, retorno validado no retDistDFeInt_v1.00.xsd, controle de NSU por tenant/CNPJ/ambiente sem lacuna nem duplicata, retomada após falha no meio do lote, espera persistida (uma hora: 137 ou ultNSU=maxNSU, §2.5; 656 sem prazo na NT, piso operacional de uma hora) e concorrência; envelope de dois níveis inferido do NFeDistribuicaoDFe (WSDL não lido); transporte falso; sem SEFAZ nem AN real |
-| contingência | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  | regras do MOC CT-e 4.00 §11 (FS-DA 5, EPEC 4, SVC-RS 7, SVC-SP 8; 168 h) e mapa UF -> SVC do portal em app/contingencia/regras.py; falta o gerador com tpEmis/dhCont/xJust e sign, o evento EPEC do CT-e na SVC, o DACTE em FS-DA (código de barras adicional, Anexo II §2.19.2) e as rotas |
-| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_golden_representacoes.py`](../tests/test_golden_representacoes.py) | golden do DACTE conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; fora: quadros dos modais não rodoviários |
+| contingência | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_contingencia_cte.py`](../tests/test_contingencia_cte.py) | POST /v1/transportes/cte/emitir: EPEC (tpEmis 4, MOC CT-e 4.00 §6.1 e §11.3.4) com tpEmis na chave, sem dhCont/xJust (Anexo I G008), QR Code com sign RSA-SHA1 (§9.2.2, G215), evento 110113 com os dados do CT-e validado em eventoCTe e evEPECCTe 4.00 e enviado à SVC da UF (136; 631 = já registrado; outra chave ou tpAmb não registra), DACTE em contingência com o protocolo do EPEC e transmissão posterior com a mesma chave em até 168 h por POST /v1/contingencia/{chave}/transmitir (204 vai à consulta, protocolo só desta chave e tpAmb); SVC-RS/SVC-SP (tpEmis 7/8, §11.3.3) só na SVC da UF (mapa oficial do portal CT-e) e com status 113 (§4.6.5 M04), sem transmissão posterior; transporte falso. Fora: off-line (tpEmis 2) e FS-DA (tpEmis 5), nas células por modalidade |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_golden_representacoes.py`](../tests/test_golden_representacoes.py) | golden do DACTE conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência EPEC, sem a autorização, o DACTE sai com a expressão de contingência e o protocolo do EPEC no lugar do de autorização (MOC CT-e 4.00 §11.3.4; o Anexo II não fixa expressão para o EPEC) em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários |
 | armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_transportes.py`](../tests/test_integracao_transportes.py) | XML assinado gravado sem protocolo (rota local), relido depois de descartar o pool byte a byte igual à resposta; a rota de evento acha o documento do tenant e devolve 404 a outro tenant, sem transmitir |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_transportes.py`](../tests/test_integracao_transportes.py) | reserva atômica por tenant+série+modelo; cinco requisições simultâneas, cada uma com app, cliente e sessão próprios, recebem 1 a 5 sem repetir nem pular; chave composta quando a identidade é omitida. A evidência antiga (tests/test_transporte_emissao_rota.py) só tinha reserva sequencial |
+| contingência | operacao=FS-DA (tpEmis 5) | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_contingencia_regras.py`](../tests/test_contingencia_regras.py) | MOC CT-e 4.00 §11.3.2 (FS-DA, 'Aplicável aos modelos 57 e 67') substituído no leiaute: XSD vigente src/notasbr/schemas/cte-4.00/cteTiposBasico_v4.00.xsd (pacote das NT 2026.004/2026.005): ide/tpEmis do TCTe só aceita 1, 2, 3, 4, 7 e 8 (sem o 5) |
+| contingência | operacao=off-line (tpEmis 2) | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | '2 - Contingencia OffLine' está no tpEmis do XSD vigente, mas a NT que a criou não está em sources/ (o arquivo CT-e-NT-2026.004-v1.01.pdf versionado é a NT 2026.004 do BP-e): prazo, dhCont/xJust, sign e DACTE sem fonte. Plano: baixar a NT do portal CT-e para sources/ com SHA-256 e implementar como o off-line do MDF-e (mesma linha, mesma transmissão posterior) |
 
 ### CT-e OS (67)
 
@@ -164,10 +166,13 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_cteos_nao_aplicavel.py`](../tests/test_cteos_nao_aplicavel.py) | MOC CT-e 4.00, Visão Geral, p. 7 (histórico 4.00a: 'Eliminação do serviço de Inutilização') e NT CT-e 2023.001 v1.03 §2 ('O Webservice de Inutilização deixa de existir', para CTe, CTeOS e GTVe); o PL 4.00 (NT 2026.001 v1.01) não tem inutCTe |
 | manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_cteos_nao_aplicavel.py`](../tests/test_cteos_nao_aplicavel.py) | MOC CT-e 4.00, Visão Geral, §3.7.1 (relação dos tipos de evento): para o modelo 67 só 110110, 110111, 110170, 240130, 240131, 240140, 240170, 610110 e 610111; o tomador tem a prestação em desacordo (610110), e manifestação do destinatário não existe no CT-e OS |
 | distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `IN_PROGRESS` | `TESTED_INTEGRATION` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_recebidos_cte_rotas.py`](../tests/test_recebidos_cte_rotas.py) | o cteOSProc que vier no CTeDistribuicaoDFe é lido (procCTeOS_v4.00.xsd), gravado como modelo=cte e sai em DACTE OS em GET /v2/recebidos/{chave}/pdf (rota HTTP, PostgreSQL e transporte falso); a NT CT-e 2015.002 v1.00a (2015/2016, anterior ao modelo 67) não cita o CT-e OS: falta fonte oficial de que o Ambiente Nacional o distribui |
-| contingência | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| contingência | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_contingencia_cte.py`](../tests/test_contingencia_cte.py) | POST /v1/transportes/cte-os/emitir com tipo_emissao 7/8: SVC-RS/SVC-SP da UF (mapa oficial do portal CT-e, MOC CT-e 4.00 §11.2 c) e §11.3.3) com status 113, autorização na SVC com cteOSProc e linha em /v1/contingencia sem transmissão posterior; DACTE OS do autorizado; transporte falso. EPEC não existe no modelo 67 e FS-DA saiu do leiaute (células por modalidade); fora: off-line (tpEmis 2) |
 | representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_golden_representacoes.py`](../tests/test_golden_representacoes.py) | DACTE OS (formato dacte_os de POST /v1/representacoes): golden conferido contra o Anexo II do MOC 4.00, item 4 (correlação XML do CT-e OS x DACTE OS: emitente, modal, tipo do CT-e e do serviço, CFOP, início/percurso/término, tomador, serviço e quantidade, componentes, ICMS, observações, seguro, modal rodoviário com TAF, veículo e proprietário, uso livre), chave em 11 blocos, protocolo com data, folhas numeradas, QR Code do qrCodCTe e marca de homologação; ponta a ponta a partir do cteOSProc guardado em tests/test_cteos_armazenamento.py; fora: medidas exatas dos quadros (o anexo só tem figura) |
 | armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_cteos_armazenamento.py`](../tests/test_cteos_armazenamento.py) | GET /v1/transportes/cte-os/{chave}/xml devolve o guardado byte a byte (relido depois de descartar o pool): cteOSProc validado no XSD quando autorizado, o CT-e OS assinado quando não; GET /v1/transportes/cte-os/{chave} dá a situação e os eventos; 404 para outro tenant e para o CT-e 57 de mesma chave |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_cteos_rotas.py`](../tests/test_cteos_rotas.py) | reserva por tenant, série e modelo 67, separada do CT-e 57; sem duplicidade sob 5 requisições simultâneas |
+| contingência | operacao=EPEC (tpEmis 4) | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_contingencia_regras.py`](../tests/test_contingencia_regras.py) | MOC CT-e 4.00 §11.2 d) ('Aplicável ao modelo 57') e §11.3.4 ('EPEC – Evento Prévio de Emissão em Contingência (Apenas modelo 57)'); XSD vigente src/notasbr/schemas/cte-4.00/cteTiposBasico_v4.00.xsd (pacote das NT 2026.004/2026.005): ide/tpEmis do TCTeOS só aceita 1, 2, 7 e 8 (sem o 4) |
+| contingência | operacao=FS-DA (tpEmis 5) | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_contingencia_regras.py`](../tests/test_contingencia_regras.py) | MOC CT-e 4.00 §11.3.2 (FS-DA) substituído no leiaute: XSD vigente src/notasbr/schemas/cte-4.00/cteTiposBasico_v4.00.xsd (pacote das NT 2026.004/2026.005): ide/tpEmis do TCTeOS só aceita 1, 2, 7 e 8 (sem o 5) |
+| contingência | operacao=off-line (tpEmis 2) | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | '2 - Contingência Offline' no tpEmis do TCTeOS vigente sem a NT de origem em sources/; mesmo plano do CT-e 57 |
 
 ### MDF-e (58)
 

@@ -18,7 +18,7 @@ Ainda sem método: `/v1/admin/*`, `/v1/apuracoes/*`, `/v1/fretes/*`, `/v1/tenant
 
 Nenhum método aqui "sempre lança erro". Se a rota existe, o método existe e faz a chamada; se não
 existe, não há método — quem integra descobre lendo o contrato, não em runtime. A contingência (NF-e SVC/EPEC,
-NFC-e e MDF-e off-line) é regularizada pelos métodos de `/v1/contingencia` (`transmitirContingencia`,
+NFC-e e MDF-e off-line, CT-e EPEC/SVC e CT-e OS SVC) é regularizada pelos métodos de `/v1/contingencia` (`transmitirContingencia`,
 `reenviarEpec`, `representacaoContingencia`).
 
 ## Uso
