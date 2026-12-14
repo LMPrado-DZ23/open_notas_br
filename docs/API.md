@@ -2247,12 +2247,12 @@ Apaga as alíquotas de IBS/CBS informadas para o ano
 
 ### `POST /v1/tributario/regime/calcular`
 
-Tributos do item no Lucro Presumido ou no Lucro Real, com memória, fundamento e fontes
+Tributos do item por regime (Presumido, Real, Simples e MEI), com memória, fundamento e fontes
 
 Corpo: `application/json`: CalculoRegimeIn
 
 - `200`: Successful Response
-- `422`: PEDIDO_INVALIDO (entrada ou combinação recusada, com `motivo`) ou TRIBUTO_NAO_SUPORTADO (Simples Nacional e MEI, com `motivo` e `fonte_faltante`)
+- `422`: PEDIDO_INVALIDO (entrada ou combinação recusada, com `motivo`) ou TRIBUTO_NAO_SUPORTADO (tributo que o Simples ou o MEI recolhe no DAS, ou que a lei afasta do MEI, com `motivo` e `fonte_faltante`)
 
 ### `POST /v1/tributario/simples/previa`
 

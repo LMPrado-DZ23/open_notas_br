@@ -25,11 +25,20 @@ from app.tax.schemas import (
     AliquotaOut,
     CatalogoOut,
     ClassificacaoOut,
+    FonteCalculoOut,
     SimulacaoIn,
     SimulacaoOut,
 )
+from app.tributario.regimes import LC214
 
 HTTP_422 = 422
+VERSAO_REGRA = "ibscbs-nfse-rtc-1.7.3"
+#: A alíquota de referência de 2026 vem da calculadora oficial da Receita (versão 1.7.3, commit 0d4b073), que não
+#: está em `sources/` com SHA-256: a resposta diz isso em vez de citar fonte que não consegue provar.
+FONTE_FALTANTE_REFERENCIA = (
+    "a alíquota de referência do ano vem da calculadora oficial da Receita (RTC 1.7.3, commit 0d4b073), "
+    "que não está versionada em sources/ com SHA-256; informe aliquota_cbs e aliquota_ibs para usar a sua"
+)
 
 # A simulação é serviço do produto, não oráculo público: exige credencial.
 router = APIRouter(tags=["tributacao"], dependencies=[Depends(tenant_atual)])
@@ -118,6 +127,16 @@ async def simular(dados: SimulacaoIn) -> SimulacaoOut:
         valido=resultado.valido,
         avisos=resultado.avisos,
         erros=resultado.erros,
+        passos=[
+            f"base de cálculo = {corpo['base_calculo']}",
+            f"CBS = {corpo['base_calculo']} x {resultado.aliquota_cbs} = {resultado.valor_cbs}",
+            f"IBS = {corpo['base_calculo']} x {resultado.aliquota_ibs} = {resultado.valor_ibs}",
+        ],
+        versao_regra=VERSAO_REGRA,
+        fontes=[
+            FonteCalculoOut(documento=LC214.documento, arquivo=LC214.arquivo, sha256=LC214.sha256)
+        ],
+        fonte_faltante=(None if dados.aliquota_cbs is not None else FONTE_FALTANTE_REFERENCIA),
     )
 
 

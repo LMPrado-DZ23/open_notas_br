@@ -46,6 +46,14 @@ class SimulacaoIn(BaseModel):
         return valor
 
 
+class FonteCalculoOut(BaseModel):
+    """Fonte oficial versionada em `sources/`, com o SHA-256 dos bytes."""
+
+    documento: str
+    arquivo: str
+    sha256: str
+
+
 class SimulacaoOut(BaseModel):
     """Resultado com procedência e ressalvas."""
 
@@ -65,6 +73,12 @@ class SimulacaoOut(BaseModel):
     valido: bool
     avisos: list[str] = Field(default_factory=list)
     erros: list[str] = Field(default_factory=list)
+    passos: list[str] = Field(default_factory=list, description="a conta, passo a passo")
+    versao_regra: str
+    fontes: list[FonteCalculoOut]
+    fonte_faltante: str | None = Field(
+        description="o que não tem fonte oficial versionada; null com alíquotas informadas"
+    )
 
 
 class AliquotaOut(BaseModel):

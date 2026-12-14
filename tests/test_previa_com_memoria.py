@@ -9,7 +9,7 @@ Toda resposta das rotas de prévia por regime (`POST /v1/tributario/simples/prev
 - **fonte com hash**: arquivo versionado em `sources/` e SHA-256 que confere com os bytes do arquivo e com
   `sources/manifest.yaml`. O teste não confia na citação: recalcula o hash.
 
-O inventário no fim obriga cada rota de cálculo do motor a declarar se é prévia por regime ou primitiva.
+O inventário no fim obriga cada rota de cálculo do motor a ter a prova acima: não existe rota de cálculo sem memória, versão da regra e fonte com hash.
 """
 
 from __future__ import annotations
@@ -22,6 +22,8 @@ from pathlib import Path
 import pytest
 import yaml
 from app.main import criar_app
+from app.tributario import regimes
+from pypdf import PdfReader
 
 RAIZ = Path(__file__).resolve().parent.parent
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -29,6 +31,7 @@ HEX64 = re.compile(r"^[0-9a-f]{64}$")
 NORMALIZADAS_PELO_GIT = {
     "sources/oficiais/confaz-cv142-18-20261201.html",
     "sources/oficiais/insumos-2026-12-03/legislacao/lcp116-2003-lista-servicos-ISS.htm",
+    "sources/oficiais/insumos-2026-12-03/lc-214-2025.htm",
 }
 
 
@@ -168,21 +171,106 @@ class TestSimples:
         assert resposta.json()["motivo"] and resposta.json()["fonte_faltante"]
 
 
-#: Rotas de cálculo do motor e o que cada uma é. Rota nova sob estes prefixos obriga a decidir aqui.
-PREVIAS_POR_REGIME = {
+class TestAritmeticaEIbsCbs:
+    """`/calcular`, `/simular` e `/tax/simular`: rota que devolve cálculo ao chamador é prévia."""
+
+    @pytest.fixture
+    def moc_tem_as_duas_casas(self) -> None:
+        """A fonte citada para as 2 casas diz mesmo isso (nota de rodapé (*4) do MOC 7.0, Anexo I)."""
+        arquivo = RAIZ / regimes.MOC_ANEXO_I.arquivo
+        for pagina in PdfReader(arquivo).pages:
+            texto = " ".join((pagina.extract_text() or "").split())
+            if "deve ser arredondado para um valor numérico com duas casas decimais" in texto:
+                return
+        pytest.fail("o MOC não traz a regra das duas casas decimais")
+
+    async def test_calcular_traz_passos_versao_fonte_com_hash_e_o_que_falta(
+        self, cliente, tenant_pronto, moc_tem_as_duas_casas
+    ) -> None:
+        resposta = await cliente.post(
+            "/v1/tributario/calcular",
+            json={"tributo": "ICMS", "base": "1000.00", "aliquota": "18"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 200, resposta.text
+        dados = resposta.json()
+        assert dados["valor"] == "180.00"
+        assert dados["passos"] == [
+            f"{dados['base']} x {dados['aliquota']}% = {dados['valor']} "
+            f"({dados['casas']} casas, {dados['modo']})"
+        ]
+        assert dados["versao_regra"].strip() and dados["fontes"]
+        for fonte in dados["fontes"]:
+            _fonte_confere(fonte)
+        assert "ADR-009" in dados["fonte_faltante"]
+
+    async def test_simular_traz_memoria_versao_fonte_com_hash_e_o_que_falta(
+        self, cliente, tenant_pronto
+    ) -> None:
+        resposta = await cliente.post(
+            "/v1/tributario/simular",
+            json={
+                "itens": [{"quantidade": "2", "valor_unitario": "50.00"}],
+                "tributos": [{"tributo": "ICMS", "aliquota": "18"}],
+            },
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 200, resposta.text
+        dados = resposta.json()
+        assert dados["memoria"]["modo"] == "ROUND_HALF_UP" and dados["memoria"]["casas"] == "2"
+        assert dados["versao_regra"].strip() and dados["fontes"]
+        for fonte in dados["fontes"]:
+            _fonte_confere(fonte)
+        assert "ADR-009" in dados["fonte_faltante"]
+
+    async def test_tax_simular_com_aliquota_de_referencia_diz_que_a_calculadora_nao_tem_hash(
+        self, cliente, tenant_pronto
+    ) -> None:
+        resposta = await cliente.post(
+            "/v1/tax/simular",
+            json={"valor_servico": "1000.00", "ano_fato_gerador": 2026},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 200, resposta.text
+        dados = resposta.json()
+        assert len(dados["passos"]) == 3 and dados["passos"][0].startswith("base de cálculo = ")
+        assert dados["versao_regra"].strip() and dados["fontes"]
+        for fonte in dados["fontes"]:
+            _fonte_confere(fonte)
+        assert "calculadora oficial da Receita" in dados["fonte_faltante"]
+
+    async def test_tax_simular_com_aliquota_informada_nao_acusa_fonte_faltante(
+        self, cliente, tenant_pronto
+    ) -> None:
+        resposta = await cliente.post(
+            "/v1/tax/simular",
+            json={
+                "valor_servico": "1000.00",
+                "ano_fato_gerador": 2030,
+                "aliquota_cbs": "0.009",
+                "aliquota_ibs": "0.001",
+            },
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 200, resposta.text
+        dados = resposta.json()
+        assert dados["fonte_faltante"] is None and dados["fontes"]
+        for fonte in dados["fontes"]:
+            _fonte_confere(fonte)
+
+
+#: Rotas de cálculo do motor. Toda rota que devolve cálculo ao chamador é prévia e traz memória, versão da regra e
+#: fonte com hash (provado acima); rota nova sob estes prefixos obriga a decidir aqui.
+PREVIAS = {
     "POST /v1/tributario/simples/previa",
     "POST /v1/tributario/regime/calcular",
-}
-PRIMITIVAS = {
-    # Aritmética sobre base e alíquota informadas pelo chamador, sem regra legal embutida.
     "POST /v1/tributario/calcular",
     "POST /v1/tributario/simular",
-    # Simulação de IBS/CBS por alíquota de referência ou informada; não é prévia por regime.
     "POST /v1/tax/simular",
 }
 
 
-def test_toda_rota_de_calculo_tem_decisao() -> None:
+def test_toda_rota_de_calculo_e_previa_provada() -> None:
     encontradas = {
         f"{metodo.upper()} {caminho}"
         for caminho, operacoes in criar_app().openapi()["paths"].items()
@@ -190,7 +278,7 @@ def test_toda_rota_de_calculo_tem_decisao() -> None:
         for metodo in operacoes
         if metodo == "post"
     }
-    assert encontradas == PREVIAS_POR_REGIME | PRIMITIVAS, (
-        "rota de cálculo sem decisão: classifique como prévia por regime (com memória, versão e fonte "
-        f"com hash, provada acima) ou como primitiva: {sorted(encontradas ^ (PREVIAS_POR_REGIME | PRIMITIVAS))}"
+    assert encontradas == PREVIAS, (
+        "rota de cálculo sem prova de memória, versão da regra e fonte com hash: "
+        f"{sorted(encontradas ^ PREVIAS)}"
     )

@@ -7654,7 +7654,7 @@
         "tags": [
           "tributario"
         ],
-        "summary": "Tributos do item no Lucro Presumido ou no Lucro Real, com memória, fundamento e fontes",
+        "summary": "Tributos do item por regime (Presumido, Real, Simples e MEI), com memória, fundamento e fontes",
         "operationId": "calcular_regime_v1_tributario_regime_calcular_post",
         "parameters": [
           {
@@ -7698,7 +7698,7 @@
             }
           },
           "422": {
-            "description": "PEDIDO_INVALIDO (entrada ou combinação recusada, com `motivo`) ou TRIBUTO_NAO_SUPORTADO (Simples Nacional e MEI, com `motivo` e `fonte_faltante`)"
+            "description": "PEDIDO_INVALIDO (entrada ou combinação recusada, com `motivo`) ou TRIBUTO_NAO_SUPORTADO (tributo que o Simples ou o MEI recolhe no DAS, ou que a lei afasta do MEI, com `motivo` e `fonte_faltante`)"
           }
         }
       }
@@ -15277,6 +15277,31 @@
           "fonte_modo": {
             "type": "string",
             "title": "Fonte Modo"
+          },
+          "passos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Passos",
+            "description": "a conta, passo a passo"
+          },
+          "versao_regra": {
+            "type": "string",
+            "title": "Versao Regra"
+          },
+          "fontes": {
+            "items": {
+              "$ref": "#/components/schemas/FonteRegimeOut"
+            },
+            "type": "array",
+            "title": "Fontes",
+            "description": "fontes oficiais com arquivo e SHA-256"
+          },
+          "fonte_faltante": {
+            "type": "string",
+            "title": "Fonte Faltante",
+            "description": "o que não tem fonte oficial"
           }
         },
         "type": "object",
@@ -15288,7 +15313,11 @@
           "casas",
           "modo",
           "fonte_casas",
-          "fonte_modo"
+          "fonte_modo",
+          "passos",
+          "versao_regra",
+          "fontes",
+          "fonte_faltante"
         ],
         "title": "CalculoOut"
       },
@@ -15302,7 +15331,7 @@
               "$ref": "#/components/schemas/TributoRegime"
             },
             "type": "array",
-            "maxItems": 8,
+            "maxItems": 11,
             "minItems": 1,
             "title": "Tributos"
           },
@@ -15373,6 +15402,26 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/IssRegimeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "simples": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SimplesIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ibs_cbs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__api__v1__tributario__IbsCbsIn"
               },
               {
                 "type": "null"
@@ -18411,6 +18460,17 @@
             ],
             "title": "Aliquota Fcp Destino",
             "description": "FCP da UF de destino; 0 quando a UF não cobra (sem ele, DIFAL pendente)"
+          },
+          "hipotese": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HipoteseDifal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "venda_a_nao_contribuinte (EC 87/2015; padrão no Presumido e no Real) ou entrada_de_outra_uf (DIFAL do adquirente; no Simples e no MEI é a hipótese fora do DAS, Res. CGSN 140/2018, art. 5º, XII, h)"
           }
         },
         "additionalProperties": false,
@@ -20907,6 +20967,30 @@
         "title": "FonteAliquotaIbsCbsOut",
         "description": "De onde veio a alíquota de IBS/CBS usada na consolidação — copiada no momento em que ela rodou."
       },
+      "FonteCalculoOut": {
+        "properties": {
+          "documento": {
+            "type": "string",
+            "title": "Documento"
+          },
+          "arquivo": {
+            "type": "string",
+            "title": "Arquivo"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documento",
+          "arquivo",
+          "sha256"
+        ],
+        "title": "FonteCalculoOut",
+        "description": "Fonte oficial versionada em `sources/`, com o SHA-256 dos bytes."
+      },
       "FonteOut": {
         "properties": {
           "documento": {
@@ -21148,6 +21232,15 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HipoteseDifal": {
+        "type": "string",
+        "enum": [
+          "venda_a_nao_contribuinte",
+          "entrada_de_outra_uf"
+        ],
+        "title": "HipoteseDifal",
+        "description": "Venda a não contribuinte de outra UF (EC 87/2015) ou entrada de outra UF no adquirente."
+      },
       "HistoricoOut": {
         "properties": {
           "chave": {
@@ -21189,126 +21282,6 @@
           "eventos"
         ],
         "title": "HistoricoRtcOut"
-      },
-      "IbsCbsIn": {
-        "properties": {
-          "CST": {
-            "type": "string",
-            "pattern": "^\\d{3}$",
-            "title": "Cst"
-          },
-          "cClassTrib": {
-            "type": "string",
-            "pattern": "^\\d{6}$",
-            "title": "Cclasstrib"
-          },
-          "indDoacao": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Inddoacao"
-          },
-          "gIBSCBS": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/GIbsCbsIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gIBSCBSMono": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Gibscbsmono",
-            "description": "árvore com as tags do leiaute + sufixo de unidade"
-          },
-          "gTransfCred": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ValoresIbsCbsIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gAjusteCompet": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AjusteCompetIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gTribSN": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TribSnIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gEstornoCred": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EstornoCredIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gCredPresOper": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CredPresOperIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gCredPresIBSZFM": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Gcredpresibszfm",
-            "description": "árvore com as tags do leiaute + sufixo de unidade"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "CST",
-          "cClassTrib"
-        ],
-        "title": "IbsCbsIn",
-        "description": "Grupo `IBSCBS` (tipo `TTribNFe`, NT 2025.002). `CST` e `cClassTrib` são do chamador."
       },
       "IbsMunIn": {
         "properties": {
@@ -24645,7 +24618,7 @@
           "IBSCBS": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/IbsCbsIn"
+                "$ref": "#/components/schemas/app__contrato_v2__grupos__IbsCbsIn"
               },
               {
                 "type": "null"
@@ -25985,7 +25958,7 @@
           "situacao": {
             "type": "string",
             "title": "Situacao",
-            "description": "calculado ou pendente"
+            "description": "calculado, pendente ou nao_aplicavel"
           },
           "base": {
             "anyOf": [
@@ -26030,7 +26003,7 @@
               }
             ],
             "title": "Valor",
-            "description": "null quando pendente: nunca zero no lugar do dado que falta"
+            "description": "null quando pendente ou não aplicável: nunca zero no lugar do dado que falta"
           },
           "fundamento": {
             "type": "string",
@@ -30496,6 +30469,42 @@
         ],
         "title": "SerieOut"
       },
+      "SimplesIn": {
+        "properties": {
+          "permite_credito": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Permite Credito",
+            "description": "adquirente com direito ao crédito (LC 123/2006, art. 23): CSOSN 201; false: CSOSN 202"
+          },
+          "aliquota_credito": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Credito",
+            "description": "pCredSN: percentual de ICMS da faixa (LC 123/2006, art. 23, §2º)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SimplesIn"
+      },
       "SincronizacaoRecebidosOut": {
         "properties": {
           "modelo": {
@@ -32552,7 +32561,10 @@
           "IPI",
           "PIS",
           "COFINS",
-          "ISS"
+          "ISS",
+          "CBS",
+          "IBS",
+          "IS"
         ],
         "title": "TributoRegime"
       },
@@ -33829,6 +33841,72 @@
         ],
         "title": "CalculoIn"
       },
+      "app__api__v1__tributario__IbsCbsIn": {
+        "properties": {
+          "data_fato_gerador": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Fato Gerador",
+            "description": "data do fato gerador: escolhe a alíquota do ano (LC 214/2025)"
+          },
+          "aliquota_cbs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Cbs",
+            "description": "CBS de 2027 e 2028: referência do Senado menos 0,1 p.p. (art. 347); sem ela, pendente"
+          },
+          "simples_regime_regular": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simples Regime Regular",
+            "description": "optante do Simples que apura IBS e CBS pelo regime regular (LC 214/2025, art. 41, §3º)"
+          },
+          "nao_incidentes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "ICMS",
+                "FCP",
+                "DIFAL",
+                "PIS",
+                "COFINS",
+                "ISS"
+              ]
+            },
+            "type": "array",
+            "uniqueItems": true,
+            "title": "Nao Incidentes",
+            "description": "tributos que saem da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V; NT 2025.002, UB16-10) e não incidem neste item, declarados pelo chamador (DIFAL inclui o FCP do destino). O dedutível nem pedido, nem declarado, nem afastado pela regra do regime ou da operação deixa IBS e CBS `pendente`"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IbsCbsIn"
+      },
       "app__api__v1__tributario__SimulacaoIn": {
         "properties": {
           "itens": {
@@ -33884,6 +33962,23 @@
             },
             "type": "object",
             "title": "Memoria"
+          },
+          "versao_regra": {
+            "type": "string",
+            "title": "Versao Regra"
+          },
+          "fontes": {
+            "items": {
+              "$ref": "#/components/schemas/FonteRegimeOut"
+            },
+            "type": "array",
+            "title": "Fontes",
+            "description": "fontes oficiais com arquivo e SHA-256"
+          },
+          "fonte_faltante": {
+            "type": "string",
+            "title": "Fonte Faltante",
+            "description": "o que não tem fonte oficial"
           }
         },
         "type": "object",
@@ -33892,9 +33987,132 @@
           "valor_produtos",
           "total_tributos",
           "total_documento",
-          "memoria"
+          "memoria",
+          "versao_regra",
+          "fontes",
+          "fonte_faltante"
         ],
         "title": "SimulacaoOut"
+      },
+      "app__contrato_v2__grupos__IbsCbsIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^\\d{3}$",
+            "title": "Cst"
+          },
+          "cClassTrib": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "title": "Cclasstrib"
+          },
+          "indDoacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inddoacao"
+          },
+          "gIBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GIbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gIBSCBSMono": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gibscbsmono",
+            "description": "árvore com as tags do leiaute + sufixo de unidade"
+          },
+          "gTransfCred": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValoresIbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gAjusteCompet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AjusteCompetIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gTribSN": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TribSnIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gEstornoCred": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstornoCredIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gCredPresOper": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredPresOperIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gCredPresIBSZFM": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gcredpresibszfm",
+            "description": "árvore com as tags do leiaute + sufixo de unidade"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "cClassTrib"
+        ],
+        "title": "IbsCbsIn",
+        "description": "Grupo `IBSCBS` (tipo `TTribNFe`, NT 2025.002). `CST` e `cClassTrib` são do chamador."
       },
       "app__contrato_v2__grupos__VeiculoIn": {
         "properties": {
@@ -34557,6 +34775,37 @@
             },
             "type": "array",
             "title": "Erros"
+          },
+          "passos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Passos",
+            "description": "a conta, passo a passo"
+          },
+          "versao_regra": {
+            "type": "string",
+            "title": "Versao Regra"
+          },
+          "fontes": {
+            "items": {
+              "$ref": "#/components/schemas/FonteCalculoOut"
+            },
+            "type": "array",
+            "title": "Fontes"
+          },
+          "fonte_faltante": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fonte Faltante",
+            "description": "o que não tem fonte oficial versionada; null com alíquotas informadas"
           }
         },
         "type": "object",
@@ -34569,7 +34818,10 @@
           "valor_ibs",
           "valor_total",
           "fonte_aliquota",
-          "valido"
+          "valido",
+          "versao_regra",
+          "fontes",
+          "fonte_faltante"
         ],
         "title": "SimulacaoOut",
         "description": "Resultado com procedência e ressalvas."
