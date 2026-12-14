@@ -152,6 +152,21 @@ DOMINIOS_UNIVERSAIS: tuple[str, ...] = (
     "Motor tributário universal",
     "Multiconsumidor",
     "Capacidades de backend (V7 §10)",
+    "Operação e escala (V7 E15)",
+)
+
+#: Capacidades de operação (V7 E15). Tupla própria: `CAPACIDADES_UNIVERSAIS` é indexada por posição (os
+#: requisitos de backend §10 saem de `[25:]`), então acrescentar ali mudaria as células de backend.
+CAPACIDADES_OPERACAO: tuple[str, ...] = (
+    "backup e restore com integridade, RPO e RTO medidos",
+    "métricas HTTP com rótulo de rota fiel",
+    "logs sem PII nem segredo",
+    "contexto de trace (W3C) e log correlacionado",
+    "tracing distribuído com spans e exportação (OTLP)",
+    "imagem Docker AMD64 e ARM64 com smoke",
+    "compose sem banco e Redis expostos",
+    "carga multi-instância com p50/p95/p99 e zero número duplicado",
+    "teste de mutação (≥80% críticos, ≥60% demais)",
 )
 
 
@@ -2028,6 +2043,93 @@ def _celulas_universais() -> tuple[Celula, ...]:
 
 CELULAS_UNIVERSAIS = _celulas_universais()
 
+_EVIDENCIA_BACKUP = "tests/test_backup_restore.py"
+_EVIDENCIA_OBSERVABILIDADE = "tests/test_observabilidade_operacao.py"
+
+_CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
+    _c("Operação e escala (V7 E15)", capacidade, *estado[:3], evidencia=estado[3], nota=estado[4])
+    for capacidade, estado in {
+        CAPACIDADES_OPERACAO[0]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            _EVIDENCIA_BACKUP,
+            "scripts/backup_restore.py com pg_dump/pg_restore reais: documentos, eventos e numeração gerados pelas "
+            "rotas, banco destruído, restaurado num banco novo, XML byte a byte, contadores iguais e a próxima "
+            "emissão sai com o número seguinte; backup adulterado recusado, restore não sobrescreve; RPO/RTO "
+            "medidos e registrados em docs/runbooks/restore-backup.md (10 000 documentos: RTO 5,3 s). Sem PITR/WAL, "
+            "sem volume de produção, sem restore em outra versão maior do PostgreSQL",
+        ),
+        CAPACIDADES_OPERACAO[1]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            _EVIDENCIA_OBSERVABILIDADE,
+            "rótulo é o template completo com prefixo (/v1/x e /v2/x distintos; antes saíam como /x), sem valor "
+            "de caminho; exceção não tratada entra como 500; histograma cumulativo uma vez só (o bucket passava "
+            "do total); /metrics fora da conta",
+        ),
+        CAPACIDADES_OPERACAO[2]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            _EVIDENCIA_OBSERVABILIDADE,
+            "emissão sintética completa (emitir, cancelar, consultar, credencial inválida, corpo inválido, upload "
+            "de A1) sob LOG_LEVEL=DEBUG e o formatador de produção: varredura de CPF e CNPJ (dígito verificador "
+            "válido), e-mail, chave de API, PEM, senha e .pfx sem achado; controle negativo reprova com signxml "
+            "em DEBUG e sqlalchemy.engine em INFO, que vazavam XML e SQL com parâmetros e agora ficam em WARNING",
+        ),
+        CAPACIDADES_OPERACAO[3]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_trace.py",
+            "traceparent do chamador continuado ou descartado se inválido, devolvido na resposta; todo log da "
+            "requisição, de qualquer módulo, com trace_id, span_id e request_id; sem vazamento entre requisições "
+            "simultâneas. Não chega ao worker (a fila é tabela; ADR 0003)",
+        ),
+        CAPACIDADES_OPERACAO[4]: (
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            Dependencia.NONE,
+            "docs/adr/0003-traces.md",
+            "decisão registrada de não instalar OpenTelemetry sem coletor; gatilho de adoção no ADR",
+        ),
+        CAPACIDADES_OPERACAO[5]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_LOCAL,
+            Dependencia.NONE,
+            "tests/test_smoke_imagem.py",
+            "scripts/smoke_imagem.py: build e execução de linux/amd64 e linux/arm64 (QEMU) sem publicar; banco "
+            "vazio migrado dentro da imagem, alembic check, /health 200 com banco e Redis, /version, /metrics e "
+            "dados de runtime. Testes provam a decisão do smoke e o workflow; o build roda no CI (TESTED_LOCAL "
+            "até o CI do SHA ficar verde)",
+        ),
+        CAPACIDADES_OPERACAO[6]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_compose_exposicao.py",
+            "todo compose do repositório lido: banco e Redis só em 127.0.0.1, sem network_mode host; analisador "
+            "provado com controles negativos (sem IP, 0.0.0.0, variável, forma curta, sintaxe longa)",
+        ),
+        CAPACIDADES_OPERACAO[7]: (
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            Dependencia.NONE,
+            "",
+            "",
+        ),
+        CAPACIDADES_OPERACAO[8]: (
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            Dependencia.NONE,
+            "",
+            "",
+        ),
+    }.items()
+)
+
 CELULAS: tuple[Celula, ...] = (
     *_CELULAS_NFSE_NACIONAL,
     *_CELULAS_NFSE_MUNICIPAL,
@@ -2037,6 +2139,7 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_CTE_OS,
     *_CELULAS_MDFE,
     *CELULAS_UNIVERSAIS,
+    *_CELULAS_OPERACAO,
 )
 
 #: Tabela "antes → depois": como cada célula era classificada na matriz antiga (uma dimensão) e por quê.
@@ -2088,7 +2191,7 @@ def validar() -> list[str]:
     erros: list[str] = []
     vistas: set[tuple[str, str, Escopo]] = set()
     categorias = (*DOCUMENTOS, *DOMINIOS_UNIVERSAIS)
-    capacidades_validas = (*CAPACIDADES, *CAPACIDADES_UNIVERSAIS)
+    capacidades_validas = (*CAPACIDADES, *CAPACIDADES_UNIVERSAIS, *CAPACIDADES_OPERACAO)
 
     for celula in CELULAS:
         chave = (celula.documento, celula.capacidade, celula.escopo)
