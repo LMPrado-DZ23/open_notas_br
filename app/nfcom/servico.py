@@ -184,16 +184,22 @@ async def transmitir(
     resultado = interpretar_retorno(resposta.elemento)
     documento.codigo_status = resultado.cstat
     documento.mensagem_status = (resultado.motivo or "")[:500] or None
-    proc = _proc(documento, resultado) if resultado.autorizada else None
+    proc = _proc(documento, resultado) if _autoriza(documento, resultado) else None
     if proc is not None:
         documento.xml_autorizado = proc
         documento.protocolo = resultado.protocolo
     elif resultado.cstat in CSTAT_AUTORIZADA:
-        # Autorização sem protocolo de 16 dígitos, ou com `protNFCom` fora do leiaute, não é autorização (A5):
-        # o desfecho fica sem prova, e a consulta pela chave resolve.
+        # Autorização sem protocolo de 16 dígitos, de outra chave ou ambiente, ou com `protNFCom` fora do leiaute,
+        # não é autorização (A5): o desfecho fica sem prova, e a consulta pela chave resolve.
         documento.codigo_status = SEM_CONFIRMACAO
         documento.mensagem_status = f"autorizador respondeu {resultado.cstat} sem protocolo válido"
     return resultado
+
+
+def _autoriza(documento: FiscalDocument, resultado: ResultadoNFCom) -> bool:
+    return resultado.autoriza(
+        chave=documento.chave or "", tp_amb=tp_amb(AmbienteFiscal(documento.ambiente))
+    )
 
 
 def _proc(documento: FiscalDocument, resultado: ResultadoNFCom) -> str | None:
@@ -228,9 +234,7 @@ async def consultar(
     autorizacao = situacao.autorizacao
     proc = (
         _proc(documento, autorizacao)
-        if documento.xml_autorizado is None
-        and autorizacao.autorizada
-        and autorizacao.chave == documento.chave
+        if documento.xml_autorizado is None and _autoriza(documento, autorizacao)
         else None
     )
     if proc is not None:

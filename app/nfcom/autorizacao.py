@@ -29,6 +29,8 @@ class ResultadoNFCom:
     chave: str | None
     protocolo: str | None
     protocolo_xml: bytes | None
+    #: 	pAmb do infProt.
+    ambiente: str | None = None
 
     @property
     def autorizada(self) -> bool:
@@ -37,6 +39,10 @@ class ResultadoNFCom:
             and self.protocolo_xml is not None
             and bool(self.protocolo and PROTOCOLO.fullmatch(self.protocolo))
         )
+
+    def autoriza(self, *, chave: str, tp_amb: str) -> bool:
+        """Autoriza **esta** NFCom neste ambiente: protocolo de outra chave ou de outro 	pAmb não é prova."""
+        return self.autorizada and self.chave == chave and self.ambiente == tp_amb
 
 
 def _texto(no: etree._Element, caminho: str) -> str | None:
@@ -60,6 +66,7 @@ def interpretar_retorno(raiz: etree._Element) -> ResultadoNFCom:
         chave=_texto(inf, "n:chNFCom"),
         protocolo=_texto(inf, "n:nProt"),
         protocolo_xml=etree.tostring(protocolo),
+        ambiente=_texto(inf, "n:tpAmb"),
     )
 
 

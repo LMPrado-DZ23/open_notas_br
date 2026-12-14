@@ -158,10 +158,15 @@ def ret_nfcom(chave: str, *, cstat: str = "100", com_protocolo: bool = True, **p
 
 
 def ret_cons_sit(
-    chave: str, *, cstat: str = "100", com_protocolo: bool = True, eventos: str = ""
+    chave: str,
+    *,
+    cstat: str = "100",
+    com_protocolo: bool = True,
+    eventos: str = "",
+    tp_amb_protocolo: str = "2",
 ) -> bytes:
     """`retConsSitNFCom` (MOC §4.3.2) com o protocolo e os `procEventoNFCom` dados."""
-    grupo = prot_nfcom(chave) if com_protocolo else ""
+    grupo = prot_nfcom(chave, tp_amb=tp_amb_protocolo) if com_protocolo else ""
     return envelope(
         f'<retConsSitNFCom xmlns="{NS}" versao="1.00"><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
         f"<cStat>{cstat}</cStat><xMotivo>Situacao {cstat}</xMotivo><cUF>43</cUF>{grupo}{eventos}"

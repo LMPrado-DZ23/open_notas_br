@@ -131,12 +131,12 @@ def extrair_prova(xml_autorizado: str | None) -> dict[str, str | None]:
     return prova
 
 
-def prova_completa(prova: dict[str, str | None], *, tp_amb: str) -> bool:
-    """ONB-031 para a NFCom: cStat 100/150, `nProt` de 16 dígitos, chave modelo 62, `tpAmb` e `dhRecbto`."""
+def prova_completa(prova: dict[str, str | None], *, tp_amb: str, chave: str | None) -> bool:
+    """ONB-031 para a NFCom: cStat 100/150, `nProt` de 16 dígitos, a chave **deste** documento, `tpAmb` e `dhRecbto`."""
     return (
         prova["cStat"] in CSTAT_AUTORIZADA
         and bool(re.fullmatch(r"[0-9]{16}", prova["nProt"] or ""))
-        and provas.chave_valida(prova["chave"], nfcom.MODELO)
+        and prova["chave"] == chave
         and prova["tpAmb"] == tp_amb
         and provas.instante(prova["dhRecbto"]) is not None
     )
@@ -146,7 +146,11 @@ def _estado(documento: FiscalDocument, registro: DocumentoV2) -> str:
     """Desfecho da transmissão no vocabulário da ONB-030 (a NFCom não tem denegação nem lote em processamento)."""
     if documento.xml_autorizado:
         prova = extrair_prova(documento.xml_autorizado)
-        return "autorizado" if prova_completa(prova, tp_amb=_tp(registro)) else "situacao_incerta"
+        return (
+            "autorizado"
+            if prova_completa(prova, tp_amb=_tp(registro), chave=documento.chave)
+            else "situacao_incerta"
+        )
     if documento.codigo_status in CSTAT_INCERTA | {servico.SEM_CONFIRMACAO}:
         return "situacao_incerta"
     return "rejeitado"

@@ -507,6 +507,9 @@ def test_onb_031_prova_exige_nprot_de_16_digitos() -> None:
         "tpAmb": "2",
         "dhRecbto": c.DH_RECEBIMENTO,
     }
-    assert prova_completa(prova, tp_amb="2") is True
-    assert prova_completa({**prova, "nProt": c.PROTOCOLO[:15]}, tp_amb="2") is False
-    assert prova_completa({**prova, "chave": prova["chave"][:43] + "0"}, tp_amb="2") is False
+    assert prova_completa(prova, tp_amb="2", chave=prova["chave"]) is True
+    assert (
+        prova_completa({**prova, "nProt": c.PROTOCOLO[:15]}, tp_amb="2", chave=prova["chave"])
+        is False
+    )
+    assert prova_completa(prova, tp_amb="2", chave=prova["chave"][:43] + "0") is False
