@@ -105,6 +105,8 @@ transporte ou retorno fora do leiaute é 502, nunca lista vazia.
 
 ## Lote de RPS (`app/nfse/lote_municipal.py`)
 
+**Intenção antes da rede.** Como na NF-e, o lote e a substituição são gravados e commitados **antes** de chamar o município: lote em `enviando` (com o XML assinado, o número do lote e um evento `envio_iniciado` por fatura) ou substituta `processing` com a nota que ela substitui. Se o envio for interrompido (cancelamento, queda do processo), o registro existe: a mesma chave devolve o que está gravado e nunca reenvia, e a consulta (`/consultar` do lote, ou `/reconciliar` da fatura) pergunta por RPS antes de qualquer nova tentativa. Falha local (leiaute, assinatura) acontece antes do commit e desfaz tudo. Provas: `TestCrash` em `tests/test_nfse_lote_municipal.py` e `tests/test_nfse_substituicao_municipal.py` (crash antes do commit, depois do commit e antes da resposta, e depois do envio).
+
 Exceção inesperada do transporte (não só `ErroTransporteAbrasf`) na recepção, na consulta por RPS ou na consulta do lote é desfecho ambíguo: o lote fica `ambiguo` e gravado, e a mesma chave nunca reenvia. Na recusa, o item sem mensagem própria leva as dos outros RPS, com o RPS de origem.
 
 O lote ABRASF é tudo-ou-nada (manual 2.04, 5.2) e só devolve um **protocolo**; por isso é um recurso próprio

@@ -550,7 +550,7 @@ export interface LoteRps {
 /** Lote de RPS da NFS-e municipal ABRASF 2.04: `enviado` espera `consultarLoteRps` até sair da fila. */
 export interface LoteRpsSituacao {
   id: string;
-  status: "enviado" | "processado" | "rejeitado" | "ambiguo";
+  status: "enviando" | "enviado" | "processado" | "rejeitado" | "ambiguo";
   municipio_ibge: string;
   ambiente: "homologacao" | "producao";
   numero_lote: number;

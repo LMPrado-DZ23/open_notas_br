@@ -31270,13 +31270,14 @@
       "StatusLoteMunicipal": {
         "type": "string",
         "enum": [
+          "enviando",
           "enviado",
           "processado",
           "rejeitado",
           "ambiguo"
         ],
         "title": "StatusLoteMunicipal",
-        "description": "Onde o lote está. Só `ENVIADO` e `AMBIGUO` aceitam nova consulta ao município."
+        "description": "Onde o lote está. `ENVIANDO`, `ENVIADO` e `AMBIGUO` aceitam nova consulta ao município."
       },
       "StatusOut": {
         "properties": {
