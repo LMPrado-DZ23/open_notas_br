@@ -151,8 +151,12 @@ def test_xml_que_nao_e_nf3e(xml) -> None:
 def test_preco_unitario_e_quantidade_com_as_casas_do_xml(certificado) -> None:
     """2.5: preço e quantidade saem como o XML traz (sem arredondar a tarifa), com separador brasileiro."""
     _, proc = _proc(certificado)
-    texto = _texto(gerar_danf3e(proc))
-    assert "qtd. 150,00 | preço unit. R$ 0,80 |" in texto
+    assert "qtd. 150,00 | preço unit. R$ 0,80 |" in _texto(gerar_danf3e(proc))
+    # Tarifa com 8 casas e quantidade com 3: nada é arredondado para 2.
+    tarifa = proc.replace(b"<vItem>0.80</vItem>", b"<vItem>0.81234567</vItem>").replace(
+        b"<qFaturada>150.00</qFaturada>", b"<qFaturada>1500.125</qFaturada>"
+    )
+    assert "qtd. 1.500,125 | preço unit. R$ 0,81234567 |" in _texto(gerar_danf3e(tarifa))
 
 
 @pytest.mark.parametrize(

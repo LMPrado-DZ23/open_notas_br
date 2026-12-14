@@ -884,6 +884,26 @@ class TestCancelamento:
         assert autorizador.servicos().count("evento") == 1
         assert [(e.sequencia, e.cstat) for e in await _eventos()] == [(1, "135")]
 
+    async def test_trava_ocupada_nao_grava_intencao_nem_transmite(
+        self, cliente, emissor, autorizador, monkeypatch
+    ) -> None:
+        """Outro pedido de cancelamento da mesma NF3e segura a trava (está na janela da rede): este não grava a
+        própria intenção nem transmite; responde 409 quando o prazo da trava passa."""
+        from app.core import idempotencia
+        from app.db.session import obter_sessionmaker
+        from sqlalchemy import text
+
+        chave = await _autorizada(cliente, emissor)
+        monkeypatch.setattr(idempotencia, "ESPERA_MAXIMA_S", 0.5)
+        alvo = idempotencia.identificador(emissor["tenant_id"], f"evento:nf3e:{chave}:110111")
+        async with obter_sessionmaker()() as outro_pedido:
+            await outro_pedido.execute(text("select pg_advisory_xact_lock(:alvo)"), {"alvo": alvo})
+            resposta = await self._cancelar(cliente, emissor, chave)
+            await outro_pedido.rollback()
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert await _eventos() == [] and autorizador.servicos().count("evento") == 0
+
     async def test_intencao_trocada_no_intervalo_desiste_sem_transmitir(
         self, cliente, emissor, autorizador, monkeypatch
     ) -> None:
