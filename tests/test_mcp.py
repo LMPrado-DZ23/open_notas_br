@@ -516,6 +516,26 @@ class TestFerramentasConferemComOpenapi:
             assert argumentos <= consulta | no_caminho | corpo, ferramenta.nome
             assert set(ferramenta.no_corpo) | no_caminho <= argumentos
 
+    def test_limites_da_ferramenta_nao_passam_dos_da_rota(self) -> None:
+        esquema = self._esquema()
+        conferidos = 0
+        for ferramenta in FERRAMENTAS:
+            operacao = esquema["paths"][ferramenta.caminho][ferramenta.metodo.lower()]
+            parametros = {p["name"]: p["schema"] for p in operacao.get("parameters", [])}
+            for nome, regra in ferramenta.propriedades.items():
+                for limite, chave_rota, escolher in (
+                    ("maximum", "maximum", min),
+                    ("minimum", "minimum", max),
+                ):
+                    if limite in regra and chave_rota in parametros.get(nome, {}):
+                        conferidos += 1
+                        da_rota = parametros[nome][chave_rota]
+                        assert escolher(regra[limite], da_rota) == regra[limite], (
+                            ferramenta.nome,
+                            nome,
+                        )
+        assert conferidos >= 4, "o teste não achou os limites da rota"
+
     def test_escrita_e_toda_ferramenta_que_nao_e_get(self) -> None:
         assert {f.nome for f in FERRAMENTAS if f.escrita} == {
             "sincronizar_recebidos",

@@ -18,7 +18,9 @@ MODELO_RECEBIDO = {
 MODELO_REJEICAO = {"type": "string", "enum": ["55", "65", "57", "67", "58", "nfse-nacional"]}
 AMBIENTE = {"type": "string", "enum": ["homologacao", "producao"]}
 CNPJ = {"type": "string", "pattern": "^([0-9]{14}|[0-9A-Z]{12}[0-9]{2})$"}
-LIMITE = {"type": "integer", "minimum": 1, "maximum": 500}
+#: O máximo de cada ferramenta é o da rota que ela chama (`le` do `limite`); `tests/test_mcp.py` confere.
+LIMITE_CATALOGO = {"type": "integer", "minimum": 1, "maximum": 500}
+LIMITE_RECEBIDOS = {"type": "integer", "minimum": 1, "maximum": 100}
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,7 +84,7 @@ FERRAMENTAS: Final = (
             "modelo": MODELO_REJEICAO,
             "tipo": {"type": "string", "enum": ["rejeicao", "resultado", "denegacao"]},
             "retentavel": {"type": "boolean"},
-            "limite": LIMITE,
+            "limite": LIMITE_CATALOGO,
             "deslocamento": {"type": "integer", "minimum": 0},
         },
     ),
@@ -107,7 +109,7 @@ FERRAMENTAS: Final = (
             "modelo": MODELO_RECEBIDO,
             "ambiente": AMBIENTE,
             "cursor": {"type": "string", "maxLength": 200},
-            "limite": LIMITE,
+            "limite": LIMITE_RECEBIDOS,
             "emitente": {"type": "string", "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$"},
         },
     ),
