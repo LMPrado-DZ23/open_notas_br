@@ -161,9 +161,11 @@ def _simples() -> str:
     partilhas = simples_previa.partilhas()
     vigencia = simples_previa.vigencia()
     fontes = simples_previa.fontes()
+    lc214 = simples_previa.tabelas_lc214()
     return (
         f"{len(anexos)} anexos, {len(partilhas)} partilhas, "
-        f"vigência {vigencia.inicio}..{vigencia.fim_exclusivo}, {len(fontes)} fontes"
+        f"vigência {vigencia.inicio}..{vigencia.fim_exclusivo}, {len(fontes)} fontes; "
+        f"LC 214: {len(lc214)} vigências desde {lc214[0].inicio}"
     )
 
 

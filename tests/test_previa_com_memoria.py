@@ -67,6 +67,13 @@ def _prova_do_regime(corpo: dict, *, calculado: bool) -> None:
             assert linha["motivo"] and linha["fonte_faltante"], linha["tributo"]
 
 
+#: Fatos do grupo ISSQN da NF-e (cMunFG, cListServ, indISS, indIncentivo): Goiânia, item 14.01, exigível.
+ISSQN_FATOS = {
+    "municipio_fato_gerador": "5208707",
+    "item_lista_servico": "14.01",
+    "exigibilidade": "1",
+    "incentivo_fiscal": False,
+}
 OPERACAO = {"valor_produto": "1000.00", "frete": "50.00"}
 #: Parâmetros que completam cada grupo de tributos.
 COMPLETOS = {
@@ -91,7 +98,7 @@ COMPLETOS = {
             "aliquota_fcp_destino": "0",
         },
     },
-    "servico": {"tributos": ["ISS"], "iss": {"aliquota": "3"}},
+    "servico": {"tributos": ["ISS"], "iss": {"aliquota": "3", **ISSQN_FATOS}},
 }
 #: Os mesmos tributos sem parâmetro: o motor não chuta alíquota.
 PENDENTES = {

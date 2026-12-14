@@ -318,7 +318,7 @@ async def test_simples_fcp_st_zero_fica_fora_do_grupo(cliente, tenant_pronto) ->
                 },
             },
             "DIFAL",
-            "DIFAL_COM_REDUCAO_DE_BASE",
+            "DIFAL_ENTRADA_COM_REDUCAO_SEM_REGRA",
         ),
         (
             {
