@@ -56,6 +56,9 @@ _GERACAO = frozenset(
         "POST /v1/transportes/mdfe",
     }
 )
+#: Documentação pública gerada do OpenAPI (`llms.txt`, `docs/API.md`): mesmo conteúdo para qualquer chamador, sem
+#: dado de tenant nem de consumidor, então não há o que isolar.
+_DOCUMENTACAO_PUBLICA = frozenset({"GET /llms.txt", "GET /api.md"})
 
 
 def _rotas_de_arquivo() -> set[str]:
@@ -93,9 +96,10 @@ async def consumidores(cliente, app_teste, sessao_db, cenario):
 
 class TestInventario:
     def test_toda_rota_de_arquivo_tem_caso_aqui_ou_e_geracao(self) -> None:
-        assert _rotas_de_arquivo() == DOWNLOADS | _GERACAO, (
+        decididas = DOWNLOADS | _GERACAO | _DOCUMENTACAO_PUBLICA
+        assert _rotas_de_arquivo() == decididas, (
             "rota de arquivo sem decisão de isolamento por consumidor: "
-            + ", ".join(sorted(_rotas_de_arquivo() ^ (DOWNLOADS | _GERACAO)))
+            + ", ".join(sorted(_rotas_de_arquivo() ^ decididas))
         )
 
     def test_todo_download_tem_ataque_no_cenario_bola(self) -> None:
