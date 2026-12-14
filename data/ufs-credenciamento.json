@@ -183,6 +183,78 @@
     "quem_fornece": "DZ23 (CNPJ, contato, e-mail e telefone da software house)",
     "csrt_obrigatorio_em": {
       "PR": "NF-e em producao desde 01/04/2026 (Boletim SEFAZ-PR 005/2026)"
+    },
+    "fonte_nt": "sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2018.005-v.1.52.pdf",
+    "grupo_exigido_em": {
+      "ufs": [
+        "AM",
+        "MS",
+        "PE",
+        "PR",
+        "SC",
+        "TO"
+      ],
+      "fonte": "NT 2018.005 v1.52, secao 1.5: regras ZD01-10 e ZD02-10 em producao desde 03/06/2019 nessas UFs; implementacao futura nas demais"
+    },
+    "csrt_exigido_em": {
+      "PR": {
+        "modelos": [
+          "55"
+        ],
+        "fonte": "NT 2018.005 v1.52, secao 2.1 e cronograma: regra ZD07-10 obrigatoria no PR em homologacao desde 19/01/2026 e em producao desde 23/02/2026"
+      }
+    }
+  },
+  "credenciamento_nfe": {
+    "fonte": "sources/oficiais/insumos-2026-12-03/CREDENCIAMENTO-UF-E-MUNICIPIOS.md",
+    "descricao": "Tipo de credenciamento da NF-e por UF (secao 'Resumo por tipo de credenciamento da NF-e'). pendente_confirmacao_oficial = UF da secao 'Lacunas para conferir de novo': a fonte oficial nao foi achada ou nao abriu, entao o motor nao a apresenta como pronta.",
+    "automatico": [
+      "AC",
+      "AM",
+      "BA",
+      "ES",
+      "MT",
+      "PI",
+      "SP",
+      "TO"
+    ],
+    "autoatendimento": [
+      "GO",
+      "MA",
+      "MG",
+      "RO"
+    ],
+    "requerimento": [
+      "CE",
+      "DF",
+      "MS",
+      "PE",
+      "PR",
+      "RN",
+      "RS",
+      "SC"
+    ],
+    "pendente_confirmacao_oficial": [
+      "AL",
+      "AP",
+      "PA",
+      "PB",
+      "RJ",
+      "RR",
+      "SE"
+    ],
+    "notas": {
+      "SC": "credenciamento exigido (RICMS/SC, Anexo 11), suspenso sem o DTEC em 60 dias; a lacuna da fonte e so se a AUPD vale para o modelo 55"
+    }
+  },
+  "acoes_da_software_house": {
+    "fonte": "docs/DEPENDENCIAS-DO-DONO.md",
+    "descricao": "Acao que so o dono (como software house) faz antes de o emitente da UF emitir o modelo. Enquanto pendente, o preflight nao apresenta a UF como pronta para o modelo.",
+    "SC": {
+      "65": "D25: homologacao do PAF-NFC-e por orgao tecnico, desenvolvedor credenciado e AUPD (Ato DIAT 54/2026, 56/2026 e 33/2023)"
+    },
+    "PA": {
+      "65": "D26: Cadastro de Software NFC-e na SEFA-PA"
     }
   }
 }

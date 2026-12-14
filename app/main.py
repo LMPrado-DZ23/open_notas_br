@@ -51,8 +51,16 @@ from app.db.session import dispose_engine
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
 from app.versao import APP_VERSION
 
-#: Rotas cujo corpo carrega segredo: o erro de validação delas sai sem `input`/`ctx` (ONB-073).
-ROTAS_COM_SEGREDO_NO_CORPO = frozenset({"/v2/nfce/credenciais/csc"})
+#: Rotas cujo corpo carrega segredo (campo `SecretStr`): o erro de validação delas sai sem `input`/`ctx` (ONB-073).
+#: Em campo faltando, o `input` do Pydantic é o corpo inteiro, e o `SecretStr` não mascara esse dicionário.
+#: `tests/test_redacao_de_segredo.py` obriga toda rota com `SecretStr` no corpo a estar aqui.
+ROTAS_COM_SEGREDO_NO_CORPO = frozenset(
+    {
+        "/v1/credenciais-municipais",
+        "/v1/me/responsavel-tecnico/csrt",
+        "/v2/nfce/credenciais/csc",
+    }
+)
 
 logger = logging.getLogger(__name__)
 

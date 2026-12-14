@@ -9,6 +9,12 @@ deduzido (depende da atividade, que é fato do contribuinte). Tudo o que é núm
 
 Os três têm sha256 no `sources/manifest.yaml`, conferido por teste, e o resultado devolve o hash de cada um.
 
+De 2027 em diante (LC 214/2025, art. 519 c/c art. 544, III) os Anexos I a V passam a ter a redação dos Anexos
+XVIII a XXII da LC 214, com CBS e IBS na partilha: alíquota, valor a deduzir e partilha por vigência (2027-2028,
+2029, 2030, 2031, 2032 e 2033 em diante) vêm de
+`sources/oficiais/motor-tributario-3-2026-12-14/simples-anexos-XVIII-a-XXII.json`, extraído do texto compilado
+por `scripts/extrair_simples_lc214.py` (o teste refaz a extração e compara). A conta e a partilha são as mesmas.
+
 Arredondamento (a regra é nossa, não da lei, e por isso é declarada no resultado):
 
 1. a alíquota efetiva não é arredondada antes de multiplicar: o valor devido é `receita do mês x fração
@@ -42,12 +48,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Final
 
+from app.tributario.regimes import LC214
 from app.tributario.simples import (
-    ARQUIVO as ARQUIVO_ANEXOS,
-)
-from app.tributario.simples import (
+    ANEXOS,
     CENTAVO,
     PERCENTUAL,
+    RAIZ,
     Faixa,
     NaoSuportado,
     SemTabelaVigente,
@@ -59,11 +65,21 @@ from app.tributario.simples import (
     efetiva_exibida,
     faixa_de,
     faixas,
+    montar_faixas,
+)
+from app.tributario.simples import (
+    ARQUIVO as ARQUIVO_ANEXOS,
 )
 
 PASTA: Final = ARQUIVO_ANEXOS.parent
 ARQUIVO_PARTILHA: Final = PASTA / "simples-partilha-anexos-I-a-V.json"
 ARQUIVO_VIGENCIA: Final = PASTA / "simples-vigencia.json"
+#: Anexos XVIII a XXII da LC 214/2025 (redação dos Anexos I a V da LC 123 de 2027 em diante), extraídos por
+#: `scripts/extrair_simples_lc214.py`; o teste confere a extração contra o HTML versionado.
+ARQUIVO_LC214_ROTULO: Final = (
+    "sources/oficiais/motor-tributario-3-2026-12-14/simples-anexos-XVIII-a-XXII.json"
+)
+ARQUIVO_LC214: Final = RAIZ / ARQUIVO_LC214_ROTULO
 
 FORMULA: Final = (
     "aliquota efetiva = (RBT12 x aliquota nominal / 100 - valor a deduzir) / RBT12 x 100; "
@@ -123,6 +139,21 @@ class Fonte:
 
 
 @dataclass(frozen=True, slots=True)
+class TabelaSimples:
+    """Alíquotas e partilha dos cinco anexos numa vigência, com a origem de cada número."""
+
+    versao_regra: str
+    inicio: date
+    #: `None`: a tabela vale sem data de fim (Anexos XVIII a XXII, de 2033 em diante).
+    fim_exclusivo: date | None
+    inicio_fonte: str
+    fim_fonte: str
+    faixas: dict[str, tuple[Faixa, ...]]
+    partilhas: dict[str, AnexoPartilha]
+    fontes: tuple[Fonte, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class ParteTributo:
     tributo: str
     percentual: Decimal
@@ -145,7 +176,7 @@ class PreviaSimples:
     passos: tuple[str, ...]
     versao_regra: str
     vigencia_inicio: date
-    vigencia_fim_exclusivo: date
+    vigencia_fim_exclusivo: date | None
     fontes: tuple[Fonte, ...]
     formula: str = FORMULA
     regra_arredondamento: str = REGRA_ARREDONDAMENTO
@@ -281,20 +312,141 @@ def competencia_de(texto: str) -> date:
 
 
 def exigir_vigencia(competencia: date) -> Vigencia:
+    """Janela da LC 123 (até 2026); antes dela não há tabela carregada."""
     janela = vigencia()
-    if not janela.inicio <= competencia < janela.fim_exclusivo:
+    if competencia < janela.inicio:
         raise SemTabelaVigente(
-            f"não há tabela do Simples carregada para a competência {competencia:%Y-%m}: as tabelas valem "
-            f"de {janela.inicio:%Y-%m} até antes de {janela.fim_exclusivo:%Y-%m} "
-            f"({janela.inicio_fonte}; {janela.fim_fonte})",
-            fonte_faltante=(
-                f"tabela vigente em {competencia:%Y-%m} (a partir de {janela.fim_exclusivo:%Y-%m}: "
-                "Anexos XVIII a XXII da LC 214/2025, não extraídos)"
-                if competencia >= janela.fim_exclusivo
-                else f"tabela anterior a {janela.inicio:%Y-%m}, não carregada"
-            ),
+            f"não há tabela do Simples carregada para a competência {competencia:%Y-%m}: a primeira tabela "
+            f"vale de {janela.inicio:%Y-%m} ({janela.inicio_fonte})",
+            fonte_faltante=f"tabela anterior a {janela.inicio:%Y-%m}, não carregada",
         )
     return janela
+
+
+def _tabela_lc123(janela: Vigencia) -> TabelaSimples:
+    return TabelaSimples(
+        versao_regra=janela.versao_regra,
+        inicio=janela.inicio,
+        fim_exclusivo=janela.fim_exclusivo,
+        inicio_fonte=janela.inicio_fonte,
+        fim_fonte=janela.fim_fonte,
+        faixas={anexo: faixas(anexo) for anexo in ANEXOS},
+        partilhas=partilhas(),
+        fontes=fontes(),
+    )
+
+
+def _data(texto: str | None) -> date | None:
+    return None if texto is None else date.fromisoformat(texto)
+
+
+def montar_tabelas_lc214(bruto: dict[str, Any]) -> tuple[TabelaSimples, ...]:
+    """Uma tabela por vigência da partilha, com as alíquotas da vigência que a contém (Anexos XVIII a XXII).
+
+    Vigência que não casa entre os anexos, buraco entre vigências ou partilha sem alíquota é `FonteCorrompida`.
+    """
+    anexos: dict[str, Any] = bruto["anexos"]
+    janelas = [(p["inicio"], p["fim_exclusivo"]) for p in anexos["I"]["partilhas"]]
+    tabelas: list[TabelaSimples] = []
+    anterior: date | None = None
+    for inicio_texto, fim_texto in janelas:
+        inicio, fim = date.fromisoformat(inicio_texto), _data(fim_texto)
+        if anterior is not None and inicio != anterior:
+            raise FonteCorrompida(f"Anexos XVIII a XXII: vigência {inicio} não continua {anterior}")
+        anterior = fim
+        por_faixa: dict[str, tuple[Faixa, ...]] = {}
+        por_partilha: dict[str, Any] = {}
+        for anexo, dados in anexos.items():
+            partilha = next(
+                (
+                    p
+                    for p in dados["partilhas"]
+                    if (p["inicio"], p["fim_exclusivo"]) == (inicio_texto, fim_texto)
+                ),
+                None,
+            )
+            aliquota = next(
+                (
+                    a
+                    for a in dados["aliquotas"]
+                    if date.fromisoformat(a["inicio"]) <= inicio
+                    and (
+                        a["fim_exclusivo"] is None
+                        or inicio < date.fromisoformat(a["fim_exclusivo"])
+                    )
+                ),
+                None,
+            )
+            if partilha is None or aliquota is None:
+                raise FonteCorrompida(
+                    f"Anexo {dados['anexo_lc214']} sem partilha ou alíquota para a vigência {inicio}"
+                )
+            por_faixa[anexo] = montar_faixas(aliquota["faixas"])
+            por_partilha[anexo] = partilha
+        if fim is None:
+            referencia, sufixo = f"vigência de {inicio:%Y} em diante", "-EM-DIANTE"
+        elif fim.year - 1 == inicio.year:
+            referencia, sufixo = f"vigência em {inicio:%Y}", ""
+        else:
+            referencia, sufixo = f"vigência de {inicio:%Y} a {fim.year - 1}", f"-{fim.year - 1}"
+        tabelas.append(
+            TabelaSimples(
+                versao_regra=f"LC214-ANEXOS-XVIII-XXII-{inicio:%Y}{sufixo}",
+                inicio=inicio,
+                fim_exclusivo=fim,
+                inicio_fonte=f"LC 214/2025, art. 519 c/c art. 544, III, e Anexos XVIII a XXII ({referencia})",
+                fim_fonte=(
+                    "sem fim: última tabela dos Anexos XVIII a XXII"
+                    if fim is None
+                    else f"LC 214/2025, Anexos XVIII a XXII: tabela seguinte a partir de {fim:%Y}"
+                ),
+                faixas=por_faixa,
+                partilhas=montar_partilha({"anexos": por_partilha}),
+                fontes=_fontes_lc214(referencia),
+            )
+        )
+    return tuple(tabelas)
+
+
+def _fontes_lc214(referencia: str) -> tuple[Fonte, ...]:
+    return (
+        Fonte(
+            documento=LC214.documento,
+            referencia=f"art. 18 §1º-A da LC 123/2006; art. 519 e Anexos XVIII a XXII da LC 214/2025 (redação dos "
+            f"Anexos I a V da LC 123 a partir de 2027, art. 544, III), {referencia}",
+            arquivo=LC214.arquivo,
+            sha256=LC214.sha256,
+        ),
+        Fonte(
+            documento="Alíquotas e partilha extraídas da LC 214/2025 (scripts/extrair_simples_lc214.py)",
+            referencia="Anexos XVIII a XXII: 'Alíquota', 'Valor a Deduzir (em R$)' e 'Percentual de Repartição dos "
+            "Tributos', texto vigente (o riscado é descartado)",
+            arquivo=ARQUIVO_LC214_ROTULO,
+            sha256=_sha256(ARQUIVO_LC214),
+        ),
+    )
+
+
+@lru_cache(maxsize=1)
+def tabelas_lc214() -> tuple[TabelaSimples, ...]:
+    return montar_tabelas_lc214(json.loads(ARQUIVO_LC214.read_text(encoding="utf-8")))
+
+
+def tabela_vigente(competencia: date) -> TabelaSimples:
+    """Tabela da competência: LC 123 (Anexos I a V) até 2026; LC 214 (Anexos XVIII a XXII) de 2027 em diante."""
+    janela = exigir_vigencia(competencia)
+    if competencia < janela.fim_exclusivo:
+        return _tabela_lc123(janela)
+    for tabela in tabelas_lc214():
+        if tabela.inicio <= competencia and (
+            tabela.fim_exclusivo is None or competencia < tabela.fim_exclusivo
+        ):
+            return tabela
+    raise SemTabelaVigente(
+        f"não há tabela do Simples carregada para a competência {competencia:%Y-%m}: a da LC 123 vale até antes "
+        f"de {janela.fim_exclusivo:%Y-%m} e a da LC 214/2025 começa em {tabelas_lc214()[0].inicio:%Y-%m}",
+        fonte_faltante=f"tabela vigente em {competencia:%Y-%m}, entre as duas carregadas",
+    )
 
 
 def _recusar_combinacoes(
@@ -330,9 +482,13 @@ def _recusar_combinacoes(
         )
 
 
-def percentuais_da_faixa(anexo: str, faixa: int) -> tuple[tuple[str, Decimal], ...]:
-    """Percentuais da faixa; traço na tabela (null) é recusa, nunca zero."""
-    tabela = partilhas()[anexo]
+def percentuais_da_faixa(
+    anexo: str, faixa: int, tabela: AnexoPartilha
+) -> tuple[tuple[str, Decimal], ...]:
+    """Percentuais da faixa; traço ou célula vazia na tabela (null) é recusa, nunca zero.
+
+    `tabela` é a partilha do anexo na vigência da competência (obrigatória: não há tabela implícita).
+    """
     linha = tabela.faixas[faixa]
     ausentes = [nome for nome, valor in linha if valor is None]
     if ausentes:
@@ -385,7 +541,7 @@ def calcular_previa(
     identificador = anexo.upper()
     faixas(identificador)  # anexo inexistente para aqui, antes de qualquer conta
     data = competencia_de(competencia)
-    janela = exigir_vigencia(data)
+    janela = tabela_vigente(data)
     receita = dinheiro_de(rbt12, rotulo="RBT12")
     mensal = dinheiro_de(receita_mes, rotulo="receita do mês")
     if receita <= 0:
@@ -398,11 +554,11 @@ def calcular_previa(
         substituicao_tributaria=substituicao_tributaria,
         monofasico=monofasico,
     )
-    faixa = faixa_de(identificador, receita)
-    percentuais = percentuais_da_faixa(identificador, faixa.numero)
+    faixa = faixa_de(identificador, receita, janela.faixas[identificador])
+    tabela = janela.partilhas[identificador]
+    percentuais = percentuais_da_faixa(identificador, faixa.numero, tabela)
     fracao = aliquota_efetiva_fracao(faixa, receita)
     efetiva = decimal_da_fracao(fracao)
-    tabela = partilhas()[identificador]
     if tabela.tributo_com_teto is not None and tabela.teto_percentual is not None:
         pct_teto = dict(percentuais)[tabela.tributo_com_teto]
         efetivo_tributo = fracao * Fraction(pct_teto) / 100
@@ -422,9 +578,10 @@ def calcular_previa(
     exibida = efetiva_exibida(fracao)
     centavos_residuo = sum((parte.ajuste_residuo for parte in partes), Decimal("0.00"))
 
+    fim = "sem fim" if janela.fim_exclusivo is None else f"{janela.fim_exclusivo:%Y-%m}"
     passos = (
-        f"1. competência {data:%Y-%m} dentro da vigência [{janela.inicio:%Y-%m}, "
-        f"{janela.fim_exclusivo:%Y-%m}) da regra {janela.versao_regra}",
+        f"1. competência {data:%Y-%m} dentro da vigência [{janela.inicio:%Y-%m}, {fim}) da regra "
+        f"{janela.versao_regra} ({janela.inicio_fonte})",
         f"2. faixa {faixa.numero} do Anexo {identificador}: RBT12 {_texto(receita)} entre "
         f"{_texto(faixa.de)} e {_texto(faixa.ate)}; alíquota nominal {_texto(faixa.aliquota_nominal)}%, "
         f"valor a deduzir {_texto(faixa.valor_a_deduzir)} (texto da lei: {' | '.join(faixa.texto_original)})",
@@ -457,7 +614,7 @@ def calcular_previa(
         versao_regra=janela.versao_regra,
         vigencia_inicio=janela.inicio,
         vigencia_fim_exclusivo=janela.fim_exclusivo,
-        fontes=fontes(),
+        fontes=janela.fontes,
     )
 
 
@@ -470,15 +627,19 @@ __all__ = [
     "FonteCorrompida",
     "ParteTributo",
     "PreviaSimples",
+    "TabelaSimples",
     "Vigencia",
     "calcular_previa",
     "competencia_de",
     "exigir_vigencia",
     "fontes",
     "montar_partilha",
+    "montar_tabelas_lc214",
     "montar_vigencia",
     "partilhas",
     "percentuais_da_faixa",
     "repartir",
+    "tabela_vigente",
+    "tabelas_lc214",
     "vigencia",
 ]

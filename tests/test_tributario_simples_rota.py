@@ -58,7 +58,7 @@ class TestPrevia:
             ({"competencia": "2026-13"}, "PEDIDO_INVALIDO", "SIMPLES_COMPETENCIA_INVALIDA"),
             ({"rbt12": "0"}, "PEDIDO_INVALIDO", "SIMPLES_ENTRADA_INVALIDA"),
             (
-                {"competencia": "2027-01"},
+                {"competencia": "2017-12"},
                 "SIMPLES_SEM_TABELA_VIGENTE",
                 "SIMPLES_COMPETENCIA_SEM_TABELA",
             ),
