@@ -21,7 +21,11 @@ from app.db.models.enums import AmbienteFiscal, coluna_enum
 
 
 class StatusLoteMunicipal(enum.StrEnum):
-    """Onde o lote está. Só `ENVIADO` e `AMBIGUO` aceitam nova consulta ao município."""
+    """Onde o lote está. `ENVIANDO`, `ENVIADO` e `AMBIGUO` aceitam nova consulta ao município."""
+
+    #: A intenção está gravada (com o XML) e o envio começou; a resposta ainda não foi registrada. Se o
+    #: processo cair aqui, o município pode ter recebido: a consulta por RPS resolve, nunca um reenvio.
+    ENVIANDO = "enviando"
 
     #: O município devolveu o protocolo; o resultado sai em `ConsultarLoteRps`.
     ENVIADO = "enviado"

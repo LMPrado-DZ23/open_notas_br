@@ -213,6 +213,23 @@ class _Esperado:
         return None
 
 
+@dataclass(frozen=True, slots=True)
+class PedidoPreparado:
+    """Mensagem montada, assinada e validada no XSD, pronta para o transporte.
+
+    Existe para o chamador gravar a **intenção** (o XML que vai sair) antes de qualquer rede: se a
+    resposta nunca chegar, o registro já existe e a consulta resolve antes de qualquer reenvio.
+    """
+
+    operacao: Operacao
+    envio: etree._Element
+    esperado: _Esperado
+
+    @property
+    def xml(self) -> bytes:
+        return serializar(self.envio)
+
+
 class DriverAbrasf204:
     """Operações síncronas do WSDL 2.04, mais a recepção assíncrona de lote."""
 
@@ -381,30 +398,44 @@ class DriverAbrasf204:
         esperado = _Esperado(prestador=_documento(rps.prestador.cpf_cnpj), rps=_ids([rps]))
         return await self._executar(operacao, envio, esperado)
 
-    async def _lote(self, lote: Lote, *, sincrono: bool) -> ResultadoDriver:
-        """Manual 7.3.3: assina cada RPS isolado, agrupa e então assina o lote."""
-        operacao = (
-            Operacao.RECEPCIONAR_LOTE_RPS_SINCRONO if sincrono else Operacao.RECEPCIONAR_LOTE_RPS
-        )
-        try:
-            if not lote.rps:
-                raise ErroLeiauteAbrasf("lote sem RPS: ListaRps exige ao menos um Rps")
-            exigir_ids_unicos(lote)
-            envio = montar_lote(
-                lote, [self._rps_pronto(rps) for rps in lote.rps], sincrono=sincrono
-            )
-            if self._conf.assina_lote:
-                envio = self._assinar(envio, lote.id_lote)
-            validar_lote(envio)
-        except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:
-            return self._falha_local(operacao, exc)
+    def preparar_lote(self, lote: Lote, *, sincrono: bool) -> PedidoPreparado:
+        """Manual 7.3.3: assina cada RPS isolado, agrupa e então assina o lote; valida no XSD.
+
+        Levanta `ErroLeiauteAbrasf`/`ErroAssinaturaAbrasf`: nada saiu da máquina.
+        """
+        if not lote.rps:
+            raise ErroLeiauteAbrasf("lote sem RPS: ListaRps exige ao menos um Rps")
+        exigir_ids_unicos(lote)
+        envio = montar_lote(lote, [self._rps_pronto(rps) for rps in lote.rps], sincrono=sincrono)
+        if self._conf.assina_lote:
+            envio = self._assinar(envio, lote.id_lote)
+        validar_lote(envio)
         esperado = _Esperado(
             prestador=_documento(lote.prestador.cpf_cnpj),
             numero_lote=lote.numero_lote,
             # No assíncrono só volta protocolo: a lista de RPS é conferida na consulta do lote.
             rps=_ids(lote.rps) if sincrono else None,
         )
-        return await self._executar(operacao, envio, esperado)
+        operacao = (
+            Operacao.RECEPCIONAR_LOTE_RPS_SINCRONO if sincrono else Operacao.RECEPCIONAR_LOTE_RPS
+        )
+        return PedidoPreparado(operacao, envio, esperado)
+
+    async def transmitir(self, preparado: PedidoPreparado) -> ResultadoDriver:
+        """Envia o que `preparar_*` montou e interpreta o retorno."""
+        return await self._executar(preparado.operacao, preparado.envio, preparado.esperado)
+
+    async def _lote(self, lote: Lote, *, sincrono: bool) -> ResultadoDriver:
+        try:
+            preparado = self.preparar_lote(lote, sincrono=sincrono)
+        except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:
+            operacao = (
+                Operacao.RECEPCIONAR_LOTE_RPS_SINCRONO
+                if sincrono
+                else Operacao.RECEPCIONAR_LOTE_RPS
+            )
+            return self._falha_local(operacao, exc)
+        return await self.transmitir(preparado)
 
     async def enviar_lote_sincrono(self, lote: Lote) -> ResultadoDriver:
         """`RecepcionarLoteRpsSincrono` (manual 7.2.2)."""
@@ -451,26 +482,31 @@ class DriverAbrasf204:
         )
         return await self._executar(operacao, envio, esperado)
 
-    async def substituir_nfse(self, pedido: PedidoCancelamento, rps: Rps) -> ResultadoDriver:
+    def preparar_substituicao(self, pedido: PedidoCancelamento, rps: Rps) -> PedidoPreparado:
         """`SubstituirNfse` (manual 7.2.5): cancela a NFS-e do `pedido` e gera a do `rps`, num só pedido.
 
         Assina o pedido (contribuinte, manual 7.3.5) e o RPS (conforme o município); a confirmação da
-        substituição é assinada pela administração e não é verificada aqui.
+        substituição é assinada pela administração e não é verificada aqui. Levanta
+        `ErroLeiauteAbrasf`/`ErroAssinaturaAbrasf`: nada saiu da máquina.
         """
-        operacao = Operacao.SUBSTITUIR_NFSE
-        try:
-            assinado = self._assinar(montar_pedido_cancelamento(pedido), pedido.id_pedido)
-            envio = montar_substituir(
-                assinado, self._rps_pronto(rps), id_substituicao=f"subst{rps.identificacao.numero}"
-            )
-        except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:
-            return self._falha_local(operacao, exc)
+        assinado = self._assinar(montar_pedido_cancelamento(pedido), pedido.id_pedido)
+        envio = montar_substituir(
+            assinado, self._rps_pronto(rps), id_substituicao=f"subst{rps.identificacao.numero}"
+        )
         esperado = _Esperado(
             prestador=_documento(rps.prestador.cpf_cnpj),
             rps=_ids([rps]),
             nfse_substituida=pedido.numero_nfse,
         )
-        return await self._executar(operacao, envio, esperado)
+        return PedidoPreparado(Operacao.SUBSTITUIR_NFSE, envio, esperado)
+
+    async def substituir_nfse(self, pedido: PedidoCancelamento, rps: Rps) -> ResultadoDriver:
+        """`preparar_substituicao` + `transmitir`, para quem não precisa gravar a intenção antes."""
+        try:
+            preparado = self.preparar_substituicao(pedido, rps)
+        except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:
+            return self._falha_local(Operacao.SUBSTITUIR_NFSE, exc)
+        return await self.transmitir(preparado)
 
     async def consultar_nfse_prestada(
         self,

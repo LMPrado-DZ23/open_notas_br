@@ -806,7 +806,7 @@ async def reconciliar_emissao(
         select(InvoiceEvent)
         .where(
             InvoiceEvent.invoice_id == invoice.id,
-            InvoiceEvent.tipo == "timeout_ambiguo",
+            InvoiceEvent.tipo.in_(("timeout_ambiguo", "envio_iniciado")),
             InvoiceEvent.requisicao.isnot(None),
         )
         .order_by(InvoiceEvent.id)

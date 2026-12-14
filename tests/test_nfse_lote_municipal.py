@@ -18,16 +18,16 @@ from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.nfse_lote_municipal import NfseLoteMunicipal, StatusLoteMunicipal
 from app.db.models.tenant import TenantFiscalConfig
 from app.nfse import lote_municipal
-from app.nfse.abrasf204.driver import ErroTransporteAbrasf
-from app.nfse.abrasf204.esquema import NS_NFSE, validar
+from app.nfse.abrasf204.driver import DriverAbrasf204, ErroTransporteAbrasf
+from app.nfse.abrasf204.esquema import NS_NFSE, ErroLeiauteAbrasf, validar
 from app.nfse.abrasf204.soap import Operacao
-from app.nfse.drivers import CategoriaErro, ResultadoDriver
 from app.nfse.servico import ConfiguracaoFiscalAmbigua
 from sqlalchemy import select
 
 from tests.apoio_abrasf204 import CNPJ_PRESTADOR, IBGE_FICTICIO
 from tests.apoio_emissao_municipal import (
     PROTOCOLO,
+    QuedaDoProcesso,
     cabecalho,
     chave_do_rps,
     configurar_municipal,
@@ -36,6 +36,7 @@ from tests.apoio_emissao_municipal import (
     consulta_sem_nota,
     criar_tenant,
     dados_do_envio,
+    derrubada,
     enviar_certificado,
     enviar_lote,
     lote_com_erro,
@@ -304,36 +305,16 @@ class TestRecusaLocal:
     async def test_falha_local_do_driver_desfaz_faturas_e_numeracao(
         self, cliente, sessao_db, prestador, transporte, monkeypatch
     ) -> None:
-        async def lote_recusado_antes_de_sair(self, lote):
-            return ResultadoDriver(
-                sucesso=False,
-                mensagem="lote fora do leiaute",
-                erro_categoria=CategoriaErro.VALIDACAO,
-            )
+        def lote_fora_do_leiaute(self, lote, *, sincrono):
+            raise ErroLeiauteAbrasf("lote fora do leiaute")
 
-        monkeypatch.setattr(
-            "app.nfse.abrasf204.driver.DriverAbrasf204.recepcionar_lote",
-            lote_recusado_antes_de_sair,
-        )
+        monkeypatch.setattr(DriverAbrasf204, "preparar_lote", lote_fora_do_leiaute)
         resposta = await enviar_lote(cliente, prestador, "lote-driver-aaaa")
 
         assert resposta.status_code == 422, resposta.text
         assert resposta.json()["detail"] == "lote fora do leiaute"
+        assert transporte.envios == []
         await _nada_gravado(sessao_db, prestador)
-
-    async def test_falha_local_sem_mensagem_usa_o_texto_padrao(
-        self, cliente, sessao_db, prestador, transporte, monkeypatch
-    ) -> None:
-        async def sem_mensagem(self, lote):
-            return ResultadoDriver(sucesso=False, erro_categoria=CategoriaErro.INTERNO)
-
-        monkeypatch.setattr(
-            "app.nfse.abrasf204.driver.DriverAbrasf204.recepcionar_lote", sem_mensagem
-        )
-        resposta = await enviar_lote(cliente, prestador, "lote-driver-bbbb")
-
-        assert resposta.status_code == 422, resposta.text
-        assert "montar ou assinar o lote" in resposta.json()["detail"]
 
     async def test_rota_nacional_nao_aceita_lote_abrasf(
         self, cliente, sessao_db, prestador, transporte
@@ -594,14 +575,14 @@ class TestDesfechoAmbiguo:
         assert corpo["status"] == "ambiguo"
         assert [i["status"] for i in corpo["itens"]] == ["authorized", "processing"]
         eventos_2 = await _eventos(sessao_db, uuid.UUID(corpo["itens"][1]["invoice_id"]))
-        assert [e.tipo for e in eventos_2] == ["timeout_ambiguo"]
+        assert [e.tipo for e in eventos_2] == ["envio_iniciado", "timeout_ambiguo"]
 
         # Ainda sem a segunda nota: pergunta só por ela e segue ambíguo, sem novo evento.
         ainda = await cliente.post(f"{ROTA}/{corpo['id']}/consultar", headers=cabecalho(prestador))
         assert ainda.json()["status"] == "ambiguo"
         assert transporte.operacoes()[-1:] == ["ConsultarNfsePorRps"]
         assert transporte.operacoes().count("ConsultarNfsePorRps") == 3
-        assert len(await _eventos(sessao_db, uuid.UUID(corpo["itens"][1]["invoice_id"]))) == 1
+        assert len(await _eventos(sessao_db, uuid.UUID(corpo["itens"][1]["invoice_id"]))) == 2
 
         transporte.respostas["ConsultarNfsePorRps"] = [consulta_ok(numero_nfse(2), rps=2)]
         final = await cliente.post(f"{ROTA}/{corpo['id']}/consultar", headers=cabecalho(prestador))
@@ -677,6 +658,102 @@ class TestExcecaoDoTransporte:
         assert resposta.status_code == 200, resposta.text
         assert resposta.json()["status"] == "enviado"
         assert "RuntimeError" in resposta.json()["mensagem"]
+
+
+class TestCrash:
+    """A intenção é gravada e commitada ANTES da rede: crash antes/depois do commit e do envio (V7 §12)."""
+
+    async def test_crash_antes_do_commit_nao_deixa_nada_e_a_mesma_chave_envia_normalmente(
+        self, cliente, sessao_db, prestador, transporte, monkeypatch
+    ) -> None:
+        def cai(self, lote, *, sincrono):
+            raise QuedaDoProcesso
+
+        with monkeypatch.context() as m:
+            m.setattr(DriverAbrasf204, "preparar_lote", cai)
+            await derrubada(enviar_lote(cliente, prestador, "lote-crash-aaaa"))
+        assert transporte.envios == []
+        await _nada_gravado(sessao_db, prestador)
+
+        refeita = await enviar_lote(cliente, prestador, "lote-crash-aaaa")
+        assert refeita.status_code == 201 and refeita.json()["status"] == "enviado"
+
+    async def test_crash_depois_do_commit_e_antes_da_resposta_a_consulta_fecha_o_lote(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        transporte.respostas["RecepcionarLoteRps"] = [QuedaDoProcesso()]
+
+        await derrubada(enviar_lote(cliente, prestador, "lote-crash-bbbb"))
+
+        lote = (await sessao_db.execute(select(NfseLoteMunicipal))).scalar_one()
+        lote_id = str(lote.id)
+        assert lote.status is StatusLoteMunicipal.ENVIANDO and lote.protocolo is None
+        assert "EnviarLoteRpsEnvio" in lote.xml_enviado and lote.numero_lote == 1
+        for fatura in await _faturas(sessao_db, lote_id):
+            assert fatura.status is StatusFatura.PROCESSANDO
+            assert [e.tipo for e in await _eventos(sessao_db, fatura.id)] == ["envio_iniciado"]
+        assert (await _config(sessao_db, prestador)).proximo_numero_dps == 3
+
+        # A mesma chave devolve o lote em `enviando`: nunca reenvia.
+        de_novo = await enviar_lote(cliente, prestador, "lote-crash-bbbb")
+        assert (de_novo.status_code, de_novo.json()["status"]) == (200, "enviando")
+        assert transporte.operacoes() == ["RecepcionarLoteRps"]
+
+        # A consulta pergunta por RPS (a prefeitura já gerou as notas) e fecha o lote.
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(1), rps=1),
+            consulta_ok(numero_nfse(2), rps=2),
+        ]
+        fechado = await cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador))
+        assert fechado.status_code == 200, fechado.text
+        assert fechado.json()["status"] == "processado"
+        assert [i["chave"] for i in fechado.json()["itens"]] == [chave_do_rps(1), chave_do_rps(2)]
+        assert transporte.operacoes().count("RecepcionarLoteRps") == 1
+
+    async def test_crash_com_a_prefeitura_sem_notas_deixa_o_lote_ambiguo_e_reconciliavel(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        transporte.respostas["RecepcionarLoteRps"] = [QuedaDoProcesso()]
+        await derrubada(enviar_lote(cliente, prestador, "lote-crash-cccc"))
+        lote_id = str((await sessao_db.execute(select(NfseLoteMunicipal.id))).scalar_one())
+
+        ainda = await cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador))
+
+        assert ainda.json()["status"] == "ambiguo"
+        assert "interrompido" in ainda.json()["mensagem"]
+        for fatura in await _faturas(sessao_db, lote_id):
+            tipos = [e.tipo for e in await _eventos(sessao_db, fatura.id)]
+            assert tipos == ["envio_iniciado", "timeout_ambiguo"]
+        # E a reconciliação da própria fatura (que só conhecia o `envio_iniciado`) também fecha.
+        primeira = (await _faturas(sessao_db, lote_id))[0]
+        transporte.respostas["ConsultarNfsePorRps"] = [consulta_ok(numero_nfse(1), rps=1)]
+        concluida = await cliente.post(
+            f"/v1/emissoes/{primeira.id}/reconciliar", headers=cabecalho(prestador)
+        )
+        assert concluida.json()["status"] == "authorized"
+
+    async def test_crash_depois_do_envio_e_antes_de_registrar_o_protocolo(
+        self, cliente, sessao_db, prestador, transporte, monkeypatch
+    ) -> None:
+        from app.nfse import lote_municipal as servico
+
+        original = servico._registrar_evento
+
+        async def cai_ao_gravar_o_protocolo(sessao, fatura, tipo, **campos):
+            if tipo == "lote_recepcionado":
+                raise QuedaDoProcesso
+            return await original(sessao, fatura, tipo, **campos)
+
+        monkeypatch.setattr(servico, "_registrar_evento", cai_ao_gravar_o_protocolo)
+        await derrubada(enviar_lote(cliente, prestador, "lote-crash-dddd"))
+
+        lote = (await sessao_db.execute(select(NfseLoteMunicipal))).scalar_one()
+        assert lote.status is StatusLoteMunicipal.ENVIANDO and lote.protocolo is None
+        de_novo = await enviar_lote(cliente, prestador, "lote-crash-dddd")
+        assert (de_novo.status_code, de_novo.json()["status"]) == (200, "enviando")
+        assert transporte.operacoes() == ["RecepcionarLoteRps"], (
+            "o município recebeu; nada é reenviado"
+        )
 
 
 class TestEscopoDoLote:

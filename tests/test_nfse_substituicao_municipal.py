@@ -16,9 +16,8 @@ from app.db.models.tax import CalculoAudit
 from app.db.models.tenant import TenantFiscalConfig
 from app.nfse import substituicao_municipal
 from app.nfse.abrasf204.driver import DriverAbrasf204, ErroTransporteAbrasf
-from app.nfse.abrasf204.esquema import NS_NFSE, validar
+from app.nfse.abrasf204.esquema import NS_NFSE, ErroLeiauteAbrasf, validar
 from app.nfse.abrasf204.soap import Operacao
-from app.nfse.drivers import CategoriaErro, ResultadoDriver
 from app.nfse.servico import ConfiguracaoFiscalAmbigua
 from sqlalchemy import select, update
 
@@ -30,11 +29,13 @@ from tests.apoio_abrasf204 import (
     retorno_substituicao,
 )
 from tests.apoio_emissao_municipal import (
+    QuedaDoProcesso,
     cabecalho,
     cancelamento_ok,
     chave_do_rps,
     consulta_ok,
     dados_do_envio,
+    derrubada,
     emitir,
     gerar_ok,
     gerar_recusado,
@@ -362,7 +363,8 @@ class TestConcorrenciaEIdempotencia:
         assert sorted([primeira.status_code, segunda.status_code]) == [201, 409]
         assert transporte.operacoes().count("SubstituirNfse") == 1
         recusada = primeira if primeira.status_code == 409 else segunda
-        assert "só NFS-e autorizada" in recusada.json()["detail"]
+        # A primeira gravou a intenção antes da rede: a segunda a vê pendente e não manda outro pedido.
+        assert "aguardando o município" in recusada.json()["detail"]
         assert (await _fatura(sessao_db, original)).status is StatusFatura.CANCELADA
 
     async def test_outra_substituicao_espera_a_pendente_ser_reconciliada(
@@ -403,6 +405,90 @@ class TestConcorrenciaEIdempotencia:
         assert outra_fatura.status_code == 409
         assert "outra substituição" in outra_fatura.json()["detail"]
         assert (repeticao.status_code, repeticao.json()["ja_existia"]) == (200, True)
+        assert transporte.operacoes().count("SubstituirNfse") == 1
+
+
+class TestCrash:
+    """Intenção gravada e commitada antes da rede: crash antes/depois do commit e do envio (V7 §12)."""
+
+    async def test_crash_antes_do_commit_nao_deixa_substituta_nem_gasta_numero(
+        self, cliente, sessao_db, prestador, transporte, monkeypatch
+    ) -> None:
+        original = await _original(cliente, prestador)
+
+        def cai(self, pedido, rps):
+            raise QuedaDoProcesso
+
+        with monkeypatch.context() as m:
+            m.setattr(DriverAbrasf204, "preparar_substituicao", cai)
+            await derrubada(_substituir(cliente, prestador, original))
+        assert len((await sessao_db.execute(select(Invoice))).scalars().all()) == 1
+        assert (await _contador(sessao_db, prestador)) == 2
+
+        refeita = await _substituir(cliente, prestador, original)
+        assert refeita.status_code == 201, refeita.text
+
+    async def test_crash_depois_do_commit_e_antes_da_resposta_a_reconciliacao_fecha_a_troca(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        original = await _original(cliente, prestador)
+        transporte.respostas["SubstituirNfse"] = [QuedaDoProcesso()]
+
+        await derrubada(_substituir(cliente, prestador, original))
+
+        nova = (
+            await sessao_db.execute(
+                select(Invoice).where(Invoice.idempotency_key == "subst-0001-aaaa")
+            )
+        ).scalar_one()
+        nova_id = nova.id
+        assert nova.status is StatusFatura.PROCESSANDO
+        assert (await _fatura(sessao_db, original)).status is StatusFatura.AUTORIZADA
+        evento = (await _eventos(sessao_db, nova_id))[-1]
+        assert evento.tipo == "envio_iniciado"
+        assert evento.requisicao["substitui"]["invoice_id"] == original
+        assert (await _contador(sessao_db, prestador)) == 3
+
+        # Mesma chave: devolve a substituta pendente. Outra chave: espera. Nenhuma reenvia.
+        mesma = await _substituir(cliente, prestador, original)
+        outra = await _substituir(cliente, prestador, original, chave="subst-crash-outra")
+        assert (mesma.status_code, outra.status_code) == (200, 409)
+        assert transporte.operacoes().count("SubstituirNfse") == 1
+
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(2), rps=2),
+            consulta_ok(numero_nfse(1), rps=1, cancelada=True),
+        ]
+        concluida = await cliente.post(
+            f"/v1/emissoes/{nova_id}/reconciliar", headers=cabecalho(prestador)
+        )
+        assert concluida.status_code == 200, concluida.text
+        assert concluida.json()["status"] == StatusFatura.AUTORIZADA.value
+        assert (await _fatura(sessao_db, original)).status is StatusFatura.CANCELADA
+
+    async def test_crash_depois_do_envio_e_antes_de_gravar_o_resultado(
+        self, cliente, sessao_db, prestador, transporte, monkeypatch
+    ) -> None:
+        from app.nfse import substituicao_municipal as servico
+
+        original = await _original(cliente, prestador)
+
+        async def cai_ao_gravar_a_nota(*_args, **_kwargs):
+            raise QuedaDoProcesso
+
+        monkeypatch.setattr(servico, "_persistir", cai_ao_gravar_a_nota)
+        await derrubada(_substituir(cliente, prestador, original))
+
+        nova = (
+            await sessao_db.execute(
+                select(Invoice).where(Invoice.idempotency_key == "subst-0001-aaaa")
+            )
+        ).scalar_one()
+        assert nova.status is StatusFatura.PROCESSANDO, (
+            "o município respondeu, mas o motor não gravou"
+        )
+        de_novo = await _substituir(cliente, prestador, original)
+        assert de_novo.status_code == 200
         assert transporte.operacoes().count("SubstituirNfse") == 1
 
 
@@ -492,12 +578,10 @@ class TestRecusaAntesDeEnviar:
     async def test_falha_local_do_driver_desfaz_a_substituta_e_o_numero(
         self, cliente, sessao_db, prestador, transporte, monkeypatch
     ) -> None:
-        async def local(self, pedido, rps):
-            return ResultadoDriver(
-                sucesso=False, mensagem="fora do leiaute", erro_categoria=CategoriaErro.VALIDACAO
-            )
+        def fora_do_leiaute(self, pedido, rps):
+            raise ErroLeiauteAbrasf("fora do leiaute")
 
-        monkeypatch.setattr(DriverAbrasf204, "substituir_nfse", local)
+        monkeypatch.setattr(DriverAbrasf204, "preparar_substituicao", fora_do_leiaute)
         original = await _original(cliente, prestador)
 
         resposta_http = await _substituir(cliente, prestador, original)
@@ -506,19 +590,7 @@ class TestRecusaAntesDeEnviar:
         assert resposta_http.json()["detail"] == "fora do leiaute"
         assert (await _contador(sessao_db, prestador)) == 2
         assert len((await sessao_db.execute(select(Invoice))).scalars().all()) == 1
-
-    async def test_falha_local_sem_mensagem_usa_o_texto_padrao(
-        self, cliente, prestador, transporte, monkeypatch
-    ) -> None:
-        async def local(self, pedido, rps):
-            return ResultadoDriver(sucesso=False, erro_categoria=CategoriaErro.INTERNO)
-
-        monkeypatch.setattr(DriverAbrasf204, "substituir_nfse", local)
-        original = await _original(cliente, prestador)
-
-        resposta_http = await _substituir(cliente, prestador, original)
-
-        assert "montar ou assinar a substituição" in resposta_http.json()["detail"]
+        assert transporte.operacoes() == ["GerarNfse"]
 
     @pytest.mark.parametrize(
         ("erro", "status"),

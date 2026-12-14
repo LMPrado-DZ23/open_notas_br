@@ -248,7 +248,7 @@ class TransporteMunicipal:
             await asyncio.sleep(self.pausa_s)
         fila = self.respostas[operacao]
         item = fila.pop(0) if len(fila) > 1 else fila[0]
-        if isinstance(item, Exception):
+        if isinstance(item, BaseException):
             raise item
         if callable(item):
             return item(corpo)
@@ -339,3 +339,30 @@ def lote_sincrono_recusado(*pares: tuple[int, str]) -> bytes:
         Operacao.RECEPCIONAR_LOTE_RPS_SINCRONO,
         resposta("EnviarLoteRpsSincronoResposta", lista_erros_lote(*pares)),
     )
+
+
+class QuedaDoProcesso(BaseException):
+    """Cancelamento ou queda do processo no meio da requisição: não é `Exception`, ninguém a trata."""
+
+
+def _tem_queda(erro: BaseException | None, vistos: set[int] | None = None) -> bool:
+    vistos = vistos if vistos is not None else set()
+    if erro is None or id(erro) in vistos:
+        return False
+    vistos.add(id(erro))
+    return (
+        isinstance(erro, QuedaDoProcesso)
+        or any(_tem_queda(e, vistos) for e in getattr(erro, "exceptions", ()))
+        or _tem_queda(erro.__cause__, vistos)
+        or _tem_queda(erro.__context__, vistos)
+    )
+
+
+async def derrubada(chamada) -> None:
+    """Executa a requisição e exige que ela tenha sido interrompida pela `QuedaDoProcesso` (o cliente ASGI a embrulha)."""
+    try:
+        await chamada
+    except BaseException as erro:
+        assert _tem_queda(erro), f"interrompida por outra causa: {erro!r}"
+        return
+    raise AssertionError("a requisição terminou sem a queda esperada")

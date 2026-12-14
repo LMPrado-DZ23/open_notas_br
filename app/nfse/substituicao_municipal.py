@@ -34,14 +34,15 @@ from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
 from app.nfse import emissao_municipal
+from app.nfse.abrasf204.assinatura import ErroAssinaturaAbrasf
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
+from app.nfse.abrasf204.esquema import ErroLeiauteAbrasf
 from app.nfse.abrasf204.modelo import CodigoCancelamento, CpfCnpj, PedidoCancelamento
 from app.nfse.abrasf204.roteamento import emissor_do_registro
 from app.nfse.constants import FUSO_BR
 from app.nfse.emissao_municipal import (
     _ambiente,
     _ambiguo,
-    _local,
     _nota_do_rps,
     _persistir,
     _Referencia,
@@ -85,7 +86,7 @@ async def _pendente(sessao: AsyncSession, tenant: Tenant, original: Invoice) -> 
         .join(Invoice, Invoice.id == InvoiceEvent.invoice_id)
         .where(
             InvoiceEvent.tenant_id == tenant.id,
-            InvoiceEvent.tipo == "timeout_ambiguo",
+            InvoiceEvent.tipo.in_(("timeout_ambiguo", "envio_iniciado")),
             InvoiceEvent.requisicao["substitui"]["invoice_id"].astext == str(original.id),
             Invoice.status == StatusFatura.PROCESSANDO,
         )
@@ -190,17 +191,33 @@ async def substituir(
     )
     substitui = {"invoice_id": str(original.id), "numero_nfse": numero_antigo}
 
-    nova.status = StatusFatura.PROCESSANDO
-    await sessao.flush()
     driver = emissor.montar_driver(transporte=transporte, certificado=certificado)
-    resultado = await chamar_sem_excecao(driver.substituir_nfse(pedido, rps))
+    try:
+        preparado = driver.preparar_substituicao(pedido, rps)
+    except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:
+        raise ErroDeEmissao(str(exc)) from exc
+    nova.status = StatusFatura.PROCESSANDO
+    await _registrar_evento(
+        sessao,
+        nova,
+        "envio_iniciado",
+        status="enviando",
+        mensagem="substituição: intenção gravada antes do envio ao município",
+        requisicao={
+            **referencia.como_dict(),
+            "ambiente": config.ambiente.value,
+            "substitui": substitui,
+        },
+    )
+    # Commit ANTES da rede (como a NF-e): interrompido o envio, a substituta (PROCESSANDO, com o RPS e a nota
+    # que ela substitui) já existe e a reconciliação consulta antes de qualquer reenvio.
+    await sessao.commit()
+    resultado = await chamar_sem_excecao(driver.transmitir(preparado))
 
     nota = _nota_do_rps(resultado)
     confirmada_pelo_municipio = nota is not None
     if nota is not None:
         retorno = _retorno(resultado)
-    elif _local(resultado):
-        raise ErroDeEmissao(resultado.mensagem or "falha local ao montar ou assinar a substituição")
     elif _rejeitado(resultado):
         erro = _rejeicao(resultado, "o município recusou a substituição", config.ambiente.value)
         await _registrar_falha(sessao, nova, erro)
@@ -242,7 +259,7 @@ async def substituir(
         referencia=referencia,
         nfse=nota,
         retorno=retorno,
-        xml_enviado=resultado.xml_enviado,
+        xml_enviado=preparado.xml,
         ambiente=config.ambiente,
     )
     if confirmada_pelo_municipio:

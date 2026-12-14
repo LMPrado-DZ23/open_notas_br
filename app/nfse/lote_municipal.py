@@ -47,13 +47,14 @@ from app.db.models.invoice import Invoice
 from app.db.models.nfse_lote_municipal import NfseLoteMunicipal, StatusLoteMunicipal
 from app.db.models.tenant import Tenant
 from app.nfse import emissao_municipal
+from app.nfse.abrasf204.assinatura import ErroAssinaturaAbrasf
 from app.nfse.abrasf204.driver import DriverAbrasf204, TransporteSoapAbrasf
+from app.nfse.abrasf204.esquema import ErroLeiauteAbrasf
 from app.nfse.abrasf204.modelo import IdentificacaoPessoa, IdentificacaoRps, Lote, TipoRps
 from app.nfse.abrasf204.retorno import Mensagem, NfseRetornada, RetornoAbrasf, SituacaoLote
 from app.nfse.abrasf204.roteamento import emissor_do_registro
 from app.nfse.constants import FUSO_BR
 from app.nfse.emissao_municipal import (
-    _local,
     _nota_do_rps,
     _persistir,
     _Referencia,
@@ -79,6 +80,9 @@ from notasbr.cadastros import normalizar_cnpj
 logger = logging.getLogger(__name__)
 
 #: Resumo da recusa de cada item: o município rejeita o lote inteiro por um único erro (manual 2.04, 5.2).
+MENSAGEM_ENVIO_INTERROMPIDO = (
+    "o envio foi interrompido antes de a resposta do município ser registrada; consultado por RPS"
+)
 RESUMO_RECUSA = "o município recusou o lote: um único erro rejeita todos os RPS (manual 2.04, 5.2)"
 
 
@@ -224,6 +228,32 @@ async def _autorizar_itens(
     lote.mensagem = None
 
 
+async def _eventos_ambiguos(
+    sessao: AsyncSession,
+    lote: NfseLoteMunicipal,
+    pendentes: Sequence[tuple[Invoice, dict[str, Any]]],
+    *,
+    codigo: str | None,
+    mensagem: str | None,
+) -> None:
+    """`timeout_ambiguo` em cada fatura sem nota: o que a reconciliação da fatura usa para consultar o RPS."""
+    erro = ErroSefin(
+        TipoErroFiscal.AMBIGUO,
+        "o município não confirmou o lote e a consulta não achou todas as notas",
+        mensagens=[MensagemSefin(codigo=codigo, descricao=mensagem or "")],
+    )
+    for fatura, item in pendentes:
+        await _registrar_evento(
+            sessao,
+            fatura,
+            "timeout_ambiguo",
+            status=erro.tipo.value,
+            mensagem=str(erro),
+            resposta=erro.as_dict(),
+            requisicao={**_referencia(lote, item).como_dict(), "ambiente": lote.ambiente.value},
+        )
+
+
 async def _concluir_por_rps(
     sessao: AsyncSession,
     tenant: Tenant,
@@ -334,6 +364,14 @@ async def enviar(
         for rascunho, numero in zip(rascunhos, numeros, strict=True)
     )
     prestador = rps[0].prestador
+    driver = emissor.montar_driver(transporte=transporte, certificado=certificado)
+    try:
+        preparado = driver.preparar_lote(
+            Lote(id_lote=f"lote{numeros[0]}", numero_lote=numeros[0], prestador=prestador, rps=rps),
+            sincrono=dados.sincrono,
+        )
+    except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:
+        raise ErroDeEmissao(str(exc)) from exc
     lote = NfseLoteMunicipal(
         id=lote_id,
         tenant_id=tenant.id,
@@ -341,7 +379,7 @@ async def enviar(
         codigo_ibge=config.municipio_ibge,
         ambiente=config.ambiente,
         numero_lote=numeros[0],
-        status=StatusLoteMunicipal.ENVIADO,
+        status=StatusLoteMunicipal.ENVIANDO,
         itens=[
             {
                 "invoice_id": str(fatura.id),
@@ -358,30 +396,37 @@ async def enviar(
             "cnpj": prestador.cpf_cnpj.cnpj,
             "inscricao_municipal": prestador.inscricao_municipal,
         },
+        xml_enviado=preparado.xml.decode("utf-8"),
     )
-    for fatura in faturas:
-        fatura.status = StatusFatura.PROCESSANDO
     sessao.add(lote)
-    await sessao.flush()
+    for item, fatura in zip(lote.itens, faturas, strict=True):
+        fatura.status = StatusFatura.PROCESSANDO
+        await _registrar_evento(
+            sessao,
+            fatura,
+            "envio_iniciado",
+            status="enviando",
+            mensagem=f"lote {lote.numero_lote}: intenção gravada antes do envio ao município",
+            requisicao={
+                **_referencia(lote, item).como_dict(),
+                "ambiente": lote.ambiente.value,
+                "lote_id": str(lote.id),
+                "numero_lote": lote.numero_lote,
+            },
+        )
+    # Commit ANTES da rede (como a NF-e): se o envio for interrompido (cancelamento, queda do processo), o
+    # lote com o XML e o número já existe e a consulta resolve antes de qualquer reenvio. Sem isto, o
+    # rollback apagaria a intenção enquanto o município pode ter recebido o lote.
+    await sessao.commit()
 
-    driver = emissor.montar_driver(transporte=transporte, certificado=certificado)
-    lote_rps = Lote(
-        id_lote=f"lote{numeros[0]}", numero_lote=numeros[0], prestador=prestador, rps=rps
-    )
-    resultado = await chamar_sem_excecao(
-        driver.enviar_lote_sincrono(lote_rps)
-        if dados.sincrono
-        else driver.recepcionar_lote(lote_rps)
-    )
-    if _local(resultado):
-        raise ErroDeEmissao(resultado.mensagem or "falha local ao montar ou assinar o lote de RPS")
-    lote.xml_enviado = (resultado.xml_enviado or b"").decode("utf-8")
+    resultado = await chamar_sem_excecao(driver.transmitir(preparado))
 
     if resultado.sucesso and dados.sincrono:
         # O município devolveu as notas na própria chamada: conferidas pelo driver contra os RPS enviados.
         lote.protocolo = resultado.protocolo
         await _autorizar_itens(sessao, tenant, lote, faturas, _retorno(resultado))
     elif resultado.sucesso:
+        lote.status = StatusLoteMunicipal.ENVIADO
         lote.protocolo = resultado.protocolo
         for item, fatura in zip(lote.itens, faturas, strict=True):
             await _registrar_evento(
@@ -402,25 +447,11 @@ async def enviar(
         await _rejeitar(sessao, lote, faturas, _retorno(resultado).erros)
     else:
         # Desfecho ambíguo: sem protocolo legível o município pode ter recebido o lote. Perguntar por RPS.
-        erro = ErroSefin(
-            TipoErroFiscal.AMBIGUO,
-            "o município não confirmou o lote e a consulta não achou todas as notas",
-            mensagens=[MensagemSefin(codigo=resultado.codigo, descricao=resultado.mensagem or "")],
-        )
         lote.mensagem = resultado.mensagem
-        for fatura, item in await _concluir_por_rps(sessao, tenant, lote, faturas, driver):
-            await _registrar_evento(
-                sessao,
-                fatura,
-                "timeout_ambiguo",
-                status=erro.tipo.value,
-                mensagem=str(erro),
-                resposta=erro.as_dict(),
-                requisicao={
-                    **_referencia(lote, item).como_dict(),
-                    "ambiente": lote.ambiente.value,
-                },
-            )
+        pendentes = await _concluir_por_rps(sessao, tenant, lote, faturas, driver)
+        await _eventos_ambiguos(
+            sessao, lote, pendentes, codigo=resultado.codigo, mensagem=resultado.mensagem
+        )
     await sessao.flush()
     logger.info(
         "lote_municipal_enviado",
@@ -458,8 +489,15 @@ async def consultar(
     )
     driver = emissor.montar_driver(transporte=transporte)
 
-    if lote.status is StatusLoteMunicipal.AMBIGUO:
-        await _concluir_por_rps(sessao, tenant, lote, faturas, driver)
+    if lote.status in (StatusLoteMunicipal.ENVIANDO, StatusLoteMunicipal.AMBIGUO):
+        # Sem protocolo: o envio foi interrompido antes da resposta (ou a resposta foi ilegível).
+        era_enviando = lote.status is StatusLoteMunicipal.ENVIANDO
+        lote.mensagem = MENSAGEM_ENVIO_INTERROMPIDO if era_enviando else lote.mensagem
+        pendentes = await _concluir_por_rps(sessao, tenant, lote, faturas, driver)
+        if era_enviando:
+            await _eventos_ambiguos(
+                sessao, lote, pendentes, codigo=None, mensagem=MENSAGEM_ENVIO_INTERROMPIDO
+            )
         return lote
 
     resultado = await chamar_sem_excecao(

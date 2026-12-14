@@ -46,6 +46,7 @@ def upgrade() -> None:
         sa.Column(
             "status",
             sa.Enum(
+                "enviando",
                 "enviado",
                 "processado",
                 "rejeitado",
