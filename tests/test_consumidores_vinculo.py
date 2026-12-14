@@ -544,6 +544,9 @@ _CATALOGOS = [
     "GET /v1/cadastro/nfse/municipios",
     "GET /v1/erros",
     "GET /v1/erros/{codigo}",
+    "GET /v1/rejeicoes",
+    "GET /v1/rejeicoes/{modelo}/{codigo}",
+    "GET /v1/capacidades",
     "GET /v1/cnpj/{cnpj}",
     "GET /v1/tax/aliquotas",
     "GET /v1/tax/aliquotas/{ano}",
@@ -565,6 +568,7 @@ _CATALOGOS = [
 #: API_SERVICE), e `/v2/{modelo}/series/{serie}` mostra o próximo número, que quem emite precisa saber.
 _OPERACOES = [
     "GET /v1/eu",
+    "POST /mcp",
     "POST /v1/fretes/cotacao",
     "POST /v1/emissoes",
     "GET /v1/emissoes",

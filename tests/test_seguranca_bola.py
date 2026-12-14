@@ -47,6 +47,7 @@ ROTAS_PUBLICAS: dict[str, str] = {
     "GET /v1/municipios/{codigo_ibge}": "cadastro público de municípios",
     "GET /v1/cadastro/credenciamento/{uf}": "tabela pública de credenciamento por UF",
     "GET /v1/erros/{codigo}": "catálogo de erros do produto",
+    "GET /v1/rejeicoes/{modelo}/{codigo}": "catálogo de rejeições do autorizador, tabela oficial",
     "GET /v1/cnpj/{cnpj}": "consulta pública de CNPJ",
     "GET /v1/tax/aliquotas/{ano}": "tabela legal de alíquotas",
     "GET /v1/tax/classificacoes/{codigo}": "catálogo de classificação tributária",

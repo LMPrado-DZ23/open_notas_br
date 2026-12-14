@@ -1,0 +1,84 @@
+- documento: CT-e
+  nt: '2024.003'
+  titulo: Nota Técnica 2024.003 - Consolidação da Definição do PAA
+  arquivo_publicado: CTe_Nota_Tecnica_2024_003_PAA_v1.01.pdf
+  pagina: sources/oficiais/cte-distdfe-2026-12-13/svrs-cte-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Cte/Documentos
+  sha256_pagina: 97e781e62c4dd340b4285ae1bcf2202dc9b1f9583cb149fdf1a200e931954202
+  detectado_em: '2026-12-13'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o PDF e registrá-lo no manifesto
+    antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: CT-e
+  nt: '2023.002'
+  titulo: Nota Técnica 2023.002 - Eventos de Insucesso na Entrega v1.01
+  arquivo_publicado: CTe_Nota_Tecnica_2023_002_v1.01 Evento de Insucesso da Entrega.pdf
+  pagina: sources/oficiais/cte-distdfe-2026-12-13/svrs-cte-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Cte/Documentos
+  sha256_pagina: 97e781e62c4dd340b4285ae1bcf2202dc9b1f9583cb149fdf1a200e931954202
+  detectado_em: '2026-12-13'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o PDF e registrá-lo no manifesto
+    antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: CT-e
+  nt: '2022.001'
+  titulo: Nota Técnica 2022.001 1.02
+  arquivo_publicado: CTe_Nota_Tecnica_2022_001_v1.02.pdf
+  pagina: sources/oficiais/cte-distdfe-2026-12-13/svrs-cte-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Cte/Documentos
+  sha256_pagina: 97e781e62c4dd340b4285ae1bcf2202dc9b1f9583cb149fdf1a200e931954202
+  detectado_em: '2026-12-13'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o PDF e registrá-lo no manifesto
+    antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: CT-e
+  nt: '2020.001'
+  titulo: Nota Técnica 2020.001 - NFF (Versão v1.05)
+  arquivo_publicado: CTe_Nota_Tecnica_2020_001_NFF_1.05.pdf
+  pagina: sources/oficiais/cte-distdfe-2026-12-13/svrs-cte-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Cte/Documentos
+  sha256_pagina: 97e781e62c4dd340b4285ae1bcf2202dc9b1f9583cb149fdf1a200e931954202
+  detectado_em: '2026-12-13'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o PDF e registrá-lo no manifesto
+    antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: CT-e
+  nt: '2021.001'
+  titulo: Nota Técnica 2021.001
+  arquivo_publicado: CTe_Nota_Tecnica_2021_001.pdf
+  pagina: sources/oficiais/cte-distdfe-2026-12-13/svrs-cte-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Cte/Documentos
+  sha256_pagina: 97e781e62c4dd340b4285ae1bcf2202dc9b1f9583cb149fdf1a200e931954202
+  detectado_em: '2026-12-13'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o PDF e registrá-lo no manifesto
+    antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: CT-e
+  nt: '2020.002'
+  titulo: Nota Técnica 2020.002 - GTVe (versão 1.04)
+  arquivo_publicado: CTe_Nota_Tecnica_2020_002_GTVe_v1.04.pdf
+  pagina: sources/oficiais/cte-distdfe-2026-12-13/svrs-cte-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Cte/Documentos
+  sha256_pagina: 97e781e62c4dd340b4285ae1bcf2202dc9b1f9583cb149fdf1a200e931954202
+  detectado_em: '2026-12-13'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o PDF e registrá-lo no manifesto
+    antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: CT-e
+  nt: '2019.001'
+  titulo: Nota Técnica 2019.001 - Evento Comprovante de Entrega
+  arquivo_publicado: CTe_Nota_Tecnica_2019_001_Comprovante de Entrega.pdf
+  pagina: sources/oficiais/cte-distdfe-2026-12-13/svrs-cte-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Cte/Documentos
+  sha256_pagina: 97e781e62c4dd340b4285ae1bcf2202dc9b1f9583cb149fdf1a200e931954202
+  detectado_em: '2026-12-13'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o PDF e registrá-lo no manifesto
+    antes de qualquer implementação. O motor não ativa regra sozinho

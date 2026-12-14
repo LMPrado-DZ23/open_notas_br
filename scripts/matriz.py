@@ -2014,11 +2014,99 @@ def _celulas_universais() -> tuple[Celula, ...]:
         for capacidade in multiconsumidor
     )
 
+    #: Capacidades de backend (V7 §10). Cada promovida tem rota ou comando real e um teste que falha se a regra
+    #: sair (mutações relatadas no PR). Índice 25 = §10.1.
+    backend_trabalhadas: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] = {
+        CAPACIDADES_UNIVERSAIS[25]: (
+            Implementacao.IN_PROGRESS,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+            "tests/test_recebidos_rotas.py",
+            "NF-e (DistDFe e manifestação), CT-e e MDF-e pela mesma rota: POST /v2/recebidos/sincronizar, GET "
+            "/v2/recebidos e /v2/recebidos/{chave} (/xml e /pdf) e POST /v2/recebidos/{chave}/manifestacao "
+            "(tests/test_recebidos_rotas.py, tests/test_recebidos_cte_rotas.py, "
+            "tests/test_recebidos_mdfe_rotas.py); NSU contínuo sem lacuna e espera persistida "
+            "(tests/test_recebidos_mdfe.py, tests/test_recebidos_cte.py); webhook recebido.novo "
+            "(tests/test_recebidos_webhook.py). Falta a NFS-e tomada via ADN, BLOQUEADA pela D31 "
+            "(docs/DEPENDENCIAS-DO-DONO.md): sem o Swagger oficial da API de contribuintes do ADN nem o corpo "
+            "da resposta de GET /contribuintes/DFe/{NSU}, o motor não inventa contrato. Pesquisa em "
+            "sources/oficiais/adn-distribuicao-2026-12-13/ e no REQ-19 do manifesto",
+        ),
+        CAPACIDADES_UNIVERSAIS[28]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_capacidades.py",
+            "GET /v1/capacidades (modelo, uf, ambiente): o estado de cada operação vem de "
+            "data/capacidades.json, gerado de scripts/matriz.py (gerar_capacidades --check no gate), em "
+            "implementado, dependencia_externa (com a dependência nomeada), nao_aplicavel (com a fonte), "
+            "em_andamento e nao_iniciado; com uf e ambiente, os serviços do autorizador cadastrados em "
+            "webservices_sefaz e o credenciamento da UF. A matriz ainda é agregada por UF e ambiente nas "
+            "operações: o recorte vem do registro de serviços. O teste compara a resposta com a matriz, "
+            "célula a célula",
+        ),
+        CAPACIDADES_UNIVERSAIS[29]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_rejeicoes.py",
+            "GET /v1/rejeicoes e GET /v1/rejeicoes/{modelo}/{codigo}: código, mensagem literal, causa (condição "
+            "da regra no Anexo I), ação e se repetir adianta, extraídos dos Anexos I oficiais de NF-e e NFC-e, "
+            "CT-e e CT-e OS, MDF-e e NFS-e nacional (data/rejeicoes.json, SHA-256 de cada fonte conferido "
+            "contra o manifesto; extrair_rejeicoes --check no gate). A orientação vai nas recusas do /v2 "
+            "(documento, evento, inutilização) e na manifestação do destinatário. Fora, por falta de fonte "
+            "oficial versionada: resultados cStat de CT-e e MDF-e (só rejeições), NFS-e municipal por padrão "
+            "(cada prefeitura tem a sua tabela) e a orientação nas recusas de NFS-e, que chegam como "
+            "MensagemSefin, em formato à parte",
+        ),
+        CAPACIDADES_UNIVERSAIS[30]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_previa_com_memoria.py",
+            "POST /v1/tributario/simples/previa e POST /v1/tributario/regime/calcular devolvem, em toda "
+            "resposta, os passos da conta e o fundamento (no tributo pendente, motivo e fonte_faltante no "
+            "lugar de zero), a versão da regra e as fontes com arquivo e SHA-256 conferidos contra o arquivo "
+            "e o manifesto; o Simples traz também a vigência da tabela. POST /v1/tributario/calcular, "
+            "POST /v1/tributario/simular e POST /v1/tax/simular também: passos ou memória, versão da regra e "
+            "fonte com hash (MOC 7.0 para as 2 casas; LC 214/2025 no IBS/CBS) e, em fonte_faltante, o que não "
+            "tem fonte oficial versionada (modo de arredondamento do ADR-009; alíquota de referência da "
+            "calculadora RTC, sem hash). O inventário do teste exige a prova de toda rota de cálculo nova",
+        ),
+        CAPACIDADES_UNIVERSAIS[31]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_mcp.py",
+            "llms.txt e docs/API.md gerados do OpenAPI (gerar_llms --check no gate) e servidos em GET "
+            "/llms.txt e GET /api.md (tests/test_documentacao.py). POST /mcp (JSON-RPC 2.0 sobre HTTP, "
+            "protocolo 2025-06-18 e 2025-03-26): cada ferramenta é uma requisição interna à API com a "
+            "credencial do chamador, então escopo, isolamento entre consumidores, cota e limite de taxa são os "
+            "da rota; as duas de escrita (sincronizar_recebidos, manifestar_recebido) têm duas etapas: a "
+            "primeira devolve um token de uso único, com validade de 5 minutos e amarrado à credencial e aos "
+            "argumentos (Redis), e só a segunda, com o token, executa. Sem SSE, sessão nem lote; ferramentas "
+            "de emissão ficam de fora por desenho",
+        ),
+        CAPACIDADES_UNIVERSAIS[32]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_LOCAL,
+            Dependencia.NONE,
+            "tests/test_detectar_nt.py",
+            "scripts/detectar_nt.py lê a página salva do portal (SVRS CT-e, em sources/oficiais), separa as NTs "
+            "cujo identificador nenhuma fonte do manifesto cita para o mesmo documento e registra em "
+            "docs/BACKLOG-NT.yaml o arquivo publicado, a página e o SHA-256 dela, ABERTO e regra_ativada "
+            "falso; nunca altera manifesto, data/ nem app/ (teste de impressão digital da árvore). Limites: só "
+            "há página salva do CT-e (o parser vale para os grupos do portal SVRS); NT conhecida em versão "
+            "nova não é apontada; sem agendamento nem rede, a execução é por comando",
+        ),
+    }
     celulas.extend(
         _c(
             "Capacidades de backend (V7 §10)",
             capacidade,
-            Implementacao.NOT_STARTED,
+            *backend_trabalhadas.get(
+                capacidade, (Implementacao.NOT_STARTED, Validacao.NONE, Dependencia.NONE, "", "")
+            ),
             escopo=Escopo(requisito=f"V7 §10.{numero}"),
         )
         for numero, capacidade in enumerate(CAPACIDADES_UNIVERSAIS[25:], start=1)
