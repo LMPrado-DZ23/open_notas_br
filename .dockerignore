@@ -24,6 +24,7 @@
 # `data/` entra sem mexer no Dockerfile. `sources/` NÃO entra, salvo as tabelas do Simples Nacional.
 !data
 !sources/oficiais/lc123/simples-*.json
+!sources/oficiais/motor-tributario-3-2026-12-14/simples-*.json
 
 # Em `data/` mas fora do runtime: fontes de terceiros usadas só pelos conversores, e exemplos.
 data/fontes
