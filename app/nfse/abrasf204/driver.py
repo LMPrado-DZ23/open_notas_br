@@ -38,6 +38,7 @@ from app.nfse.abrasf204.assinatura import ErroAssinaturaAbrasf
 from app.nfse.abrasf204.esquema import ErroLeiauteAbrasf
 from app.nfse.abrasf204.modelo import (
     CpfCnpj,
+    FiltroNfse,
     IdentificacaoPessoa,
     IdentificacaoRps,
     Lote,
@@ -48,12 +49,15 @@ from app.nfse.abrasf204.montagem import (
     exigir_ids_unicos,
     montar_cabecalho,
     montar_cancelar,
+    montar_consulta_faixa,
     montar_consulta_lote,
     montar_consulta_rps,
+    montar_consulta_servicos,
     montar_gerar_nfse,
     montar_lote,
     montar_pedido_cancelamento,
     montar_rps,
+    montar_substituir,
     serializar,
     validar_lote,
 )
@@ -164,6 +168,8 @@ class _Esperado:
     rps: frozenset[IdRps] | None = None
     numero_lote: int | None = None
     nfse_cancelada: tuple[int, str, int] | None = None
+    #: Número da NFS-e que o pedido de substituição manda cancelar.
+    nfse_substituida: int | None = None
 
     def divergencia(self, retorno: RetornoAbrasf) -> str | None:
         """Descrição da primeira divergência entre retorno de sucesso e pedido, ou `None`."""
@@ -185,6 +191,12 @@ class _Esperado:
             ]
             if len(recebidos) != len(self.rps) or set(recebidos) != self.rps:
                 return f"RPS no retorno {sorted(map(str, recebidos))}, enviados {sorted(self.rps)}"
+        if self.nfse_substituida is not None and (
+            retorno.nfse_substituida is None
+            or int(retorno.nfse_substituida.numero) != self.nfse_substituida
+        ):
+            recebida = None if retorno.nfse_substituida is None else retorno.nfse_substituida.numero
+            return f"NFS-e substituída {recebida}, pedido {self.nfse_substituida}"
         if self.nfse_cancelada is not None and retorno.nfse_cancelada is not None:
             numero, documento, municipio = retorno.nfse_cancelada
             confirmada = (int(numero), documento, int(municipio))
@@ -429,6 +441,91 @@ class DriverAbrasf204:
             prestador=_documento(prestador.cpf_cnpj),
             rps=None if rps is None else frozenset(_id(identificacao) for identificacao in rps),
         )
+        return await self._executar(operacao, envio, esperado)
+
+    async def substituir_nfse(self, pedido: PedidoCancelamento, rps: Rps) -> ResultadoDriver:
+        """`SubstituirNfse` (manual 7.2.5): cancela a NFS-e do `pedido` e gera a do `rps`, num só pedido.
+
+        Assina o pedido (contribuinte, manual 7.3.5) e o RPS (conforme o município); a confirmação da
+        substituição é assinada pela administração e não é verificada aqui.
+        """
+        operacao = Operacao.SUBSTITUIR_NFSE
+        try:
+            assinado = self._assinar(montar_pedido_cancelamento(pedido), pedido.id_pedido)
+            envio = montar_substituir(
+                assinado, self._rps_pronto(rps), id_substituicao=f"subst{rps.identificacao.numero}"
+            )
+        except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:
+            return self._falha_local(operacao, exc)
+        esperado = _Esperado(
+            prestador=_documento(rps.prestador.cpf_cnpj),
+            rps=_ids([rps]),
+            nfse_substituida=pedido.numero_nfse,
+        )
+        return await self._executar(operacao, envio, esperado)
+
+    async def consultar_nfse_prestada(
+        self,
+        prestador: IdentificacaoPessoa,
+        filtro: FiltroNfse,
+        *,
+        pagina: int = 1,
+        tomador: IdentificacaoPessoa | None = None,
+        intermediario: IdentificacaoPessoa | None = None,
+    ) -> ResultadoDriver:
+        """`ConsultarNfseServicoPrestado` (manual 7.2.8): NFS-e do prestador por número ou período."""
+        operacao = Operacao.CONSULTAR_NFSE_SERVICO_PRESTADO
+        try:
+            envio = montar_consulta_servicos(
+                "ConsultarNfseServicoPrestadoEnvio",
+                ("Prestador", prestador),
+                filtro,
+                pagina=pagina,
+                outros=(("Tomador", tomador), ("Intermediario", intermediario)),
+            )
+        except ErroLeiauteAbrasf as exc:
+            return self._falha_local(operacao, exc)
+        esperado = _Esperado(prestador=_documento(prestador.cpf_cnpj))
+        return await self._executar(operacao, envio, esperado)
+
+    async def consultar_nfse_tomada(
+        self,
+        consulente: IdentificacaoPessoa,
+        filtro: FiltroNfse,
+        *,
+        pagina: int = 1,
+        prestador: IdentificacaoPessoa | None = None,
+        tomador: IdentificacaoPessoa | None = None,
+        intermediario: IdentificacaoPessoa | None = None,
+    ) -> ResultadoDriver:
+        """`ConsultarNfseServicoTomado` (manual 7.2.9): NFS-e em que o consulente é tomador ou intermediário."""
+        operacao = Operacao.CONSULTAR_NFSE_SERVICO_TOMADO
+        try:
+            envio = montar_consulta_servicos(
+                "ConsultarNfseServicoTomadoEnvio",
+                ("Consulente", consulente),
+                filtro,
+                pagina=pagina,
+                outros=(
+                    ("Prestador", prestador),
+                    ("Tomador", tomador),
+                    ("Intermediario", intermediario),
+                ),
+            )
+        except ErroLeiauteAbrasf as exc:
+            return self._falha_local(operacao, exc)
+        return await self._executar(operacao, envio, _Esperado())
+
+    async def consultar_nfse_faixa(
+        self, prestador: IdentificacaoPessoa, inicial: int, final: int, *, pagina: int = 1
+    ) -> ResultadoDriver:
+        """`ConsultarNfsePorFaixa` (manual 7.2.10): NFS-e do prestador entre dois números."""
+        operacao = Operacao.CONSULTAR_NFSE_POR_FAIXA
+        try:
+            envio = montar_consulta_faixa(prestador, inicial, final, pagina=pagina)
+        except ErroLeiauteAbrasf as exc:
+            return self._falha_local(operacao, exc)
+        esperado = _Esperado(prestador=_documento(prestador.cpf_cnpj))
         return await self._executar(operacao, envio, esperado)
 
     async def cancelar_nfse(self, pedido: PedidoCancelamento) -> ResultadoDriver:

@@ -127,6 +127,19 @@ class ItemRpsIn(BaseModel):
     referencia_externa: str | None = Field(default=None, max_length=255)
 
 
+class SubstituicaoIn(ItemRpsIn):
+    """`SubstituirNfse`: o serviço da NFS-e nova e o motivo do cancelamento da substituída."""
+
+    codigo_cancelamento: str = Field(
+        ...,
+        pattern=r"^[1-5]$",
+        description=(
+            "`tsCodigoCancelamentoNfse` da substituída: 1 erro na emissão, 2 serviço não prestado, "
+            "3 erro de assinatura, 4 duplicidade, 5 erro de processamento"
+        ),
+    )
+
+
 class LoteRpsIn(BaseModel):
     """Lote de RPS para `RecepcionarLoteRps` (ABRASF 2.04): um único erro rejeita o lote inteiro."""
 
@@ -139,6 +152,13 @@ class LoteRpsIn(BaseModel):
         description="Obrigatório quando o tenant tem configuração fiscal para mais de um município.",
     )
     itens: list[ItemRpsIn] = Field(..., min_length=1, max_length=LIMITE_RPS_POR_LOTE)
+    sincrono: bool = Field(
+        default=False,
+        description=(
+            "`RecepcionarLoteRpsSincrono`: as NFS-e voltam na própria chamada, sem protocolo para "
+            "consultar. O padrão é o assíncrono (`RecepcionarLoteRps`)."
+        ),
+    )
 
 
 class ItemLoteRpsOut(BaseModel):
@@ -170,3 +190,29 @@ class LoteRpsOut(BaseModel):
     ja_existia: bool = Field(
         default=False, description="True quando a Idempotency-Key já tinha criado este lote."
     )
+
+
+class NotaMunicipalOut(BaseModel):
+    """Uma NFS-e municipal devolvida por consulta (leitura; nada é gravado)."""
+
+    numero: str
+    codigo_verificacao: str
+    data_emissao: str
+    cancelada: bool
+    prestador: str | None = Field(default=None, description="CNPJ ou CPF do prestador da nota")
+    rps_numero: int | None = None
+    rps_serie: str | None = None
+
+
+class MensagemMunicipioOut(BaseModel):
+    codigo: str
+    mensagem: str
+    correcao: str | None = None
+
+
+class ConsultaNfseOut(BaseModel):
+    """Página de NFS-e (até 50) ou as mensagens do município quando ele não achou nada."""
+
+    pagina: int | None = None
+    notas: list[NotaMunicipalOut]
+    mensagens: list[MensagemMunicipioOut]

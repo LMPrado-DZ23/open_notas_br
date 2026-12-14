@@ -35,11 +35,13 @@ Fora deste fluxo, de propósito:
 from __future__ import annotations
 
 import logging
+import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, cast
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
@@ -590,11 +592,72 @@ async def reconciliar(
         xml_enviado=None,
         ambiente=invoice.ambiente,
     )
+    if "substitui" in requisicao:
+        # A nota é a substituta de outra: o município já cancelou a substituída.
+        await cancelar_substituida(
+            sessao, tenant, invoice, requisicao["substitui"], confirmado_por="ConsultarNfsePorRps"
+        )
     logger.warning(
         "emissao_municipal_reconciliada",
         extra={"invoice_id": str(invoice.id), "numero_nfse": nfse.numero},
     )
     return invoice
+
+
+# ---------------------------------------------------------------------------------------------
+# Substituição (o município cancela a substituída ao gerar a substituta)
+# ---------------------------------------------------------------------------------------------
+async def cancelar_substituida(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    nova: Invoice,
+    substitui: dict[str, Any],
+    *,
+    confirmado_por: str,
+    xml: bytes | None = None,
+) -> None:
+    """Marca como `CANCELADA` a fatura que a NFS-e `nova` substituiu, com o evento `substituicao`.
+
+    `substitui` é o `{"invoice_id", "numero_nfse"}` gravado no pedido de substituição. O município é quem
+    cancela a nota ao gerar a substituta; aqui só se acompanha o estado local.
+    """
+    original = (
+        await sessao.execute(
+            select(Invoice)
+            .where(Invoice.tenant_id == tenant.id, Invoice.id == uuid.UUID(substitui["invoice_id"]))
+            .with_for_update()
+        )
+    ).scalar_one()
+    documento = (
+        await sessao.execute(
+            select(FiscalDocument).where(
+                FiscalDocument.tenant_id == tenant.id, FiscalDocument.invoice_id == original.id
+            )
+        )
+    ).scalar_one()
+    original.status = StatusFatura.CANCELADA
+    original.erro = None
+    documento.cancelado_em = datetime.now(UTC)
+    sessao.add(
+        InvoiceEvent(
+            tenant_id=tenant.id,
+            invoice_id=original.id,
+            fiscal_document_id=documento.id,
+            tipo="substituicao",
+            sequencia=1,
+            status="registrado",
+            mensagem=f"NFS-e {substitui['numero_nfse']} substituída pela fatura {nova.id}"[:500],
+            xml_evento=None if xml is None else xml.decode("utf-8", errors="replace")[:20000],
+            requisicao={
+                "rota": ROTA_ABRASF,
+                "chave": documento.chave,
+                "numero_nfse": substitui["numero_nfse"],
+                "substituta_invoice_id": str(nova.id),
+            },
+            resposta={"confirmado_por": confirmado_por},
+        )
+    )
+    await sessao.flush()
 
 
 # ---------------------------------------------------------------------------------------------

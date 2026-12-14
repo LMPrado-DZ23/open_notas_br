@@ -1,0 +1,217 @@
+"""Substituição de NFS-e municipal ABRASF 2.04: `SubstituirNfse` (manual 6.1.5 e 7.2.5).
+
+Um pedido só cancela a NFS-e substituída e gera a substituta, com o vínculo entre as duas. É o padrão do
+cancelamento (`emissao_municipal.cancelar`) somado ao da emissão:
+
+1. **Recusa antes do número**: só NFS-e municipal autorizada e ainda não cancelada; registro do município,
+   certificado do próprio prestador (o 2.04 não tem procurador) e RPS da substituta validado no XSD antes
+   de reservar numeração.
+2. **Pedido e RPS assinados** (manual 7.3.5: o contribuinte assina o RPS e o pedido de cancelamento) e o
+   `SubstituirNfseEnvio` validado no XSD antes de sair; falha local desfaz a requisição inteira.
+3. **A substituta é uma fatura nova**, idempotente por chave, com laudo e métrica como toda emissão. A
+   substituída só vira `CANCELADA` quando o município confirma a troca.
+4. **Desfecho ambíguo consultado antes de qualquer reenvio**: sem retorno legível, `ConsultarNfsePorRps` do
+   RPS da substituta; achando a nota, a troca aconteceu. Sem nota, a substituta fica `PROCESSANDO` com o
+   evento `timeout_ambiguo` — que guarda qual nota ela substitui, para a reconciliação da fatura fechar a
+   troca depois.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.assessment.service import competencia_de
+from app.certificates import service as certificados
+from app.core.config import Settings
+from app.core.vault import obter_cofre
+from app.db.models.enums import StatusFatura, TipoDocumento
+from app.db.models.invoice import FiscalDocument, Invoice
+from app.db.models.tenant import Tenant
+from app.nfse import emissao_municipal
+from app.nfse.abrasf204.driver import TransporteSoapAbrasf
+from app.nfse.abrasf204.modelo import CodigoCancelamento, CpfCnpj, PedidoCancelamento
+from app.nfse.abrasf204.roteamento import emissor_do_registro
+from app.nfse.constants import FUSO_BR
+from app.nfse.emissao_municipal import (
+    _ambiente,
+    _ambiguo,
+    _local,
+    _nota_do_rps,
+    _persistir,
+    _Referencia,
+    _rejeicao,
+    _rejeitado,
+    _retorno,
+)
+from app.nfse.rastro_emissao import registrar_laudo
+from app.nfse.schemas import SubstituicaoIn
+from app.nfse.servico import (
+    ErroDeEmissao,
+    RepresentacaoNaoAutorizada,
+    _config_do_tenant,
+    _registrar_evento,
+    _registrar_falha,
+    _reservar_numero_dps_no_banco,
+)
+from notasbr.cadastros import normalizar_cnpj
+
+logger = logging.getLogger(__name__)
+
+
+class SubstituicaoInvalida(ErroDeEmissao):
+    """A fatura não está em estado de ser substituída (não é NFS-e municipal autorizada)."""
+
+
+async def substituir(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    original: Invoice,
+    dados: SubstituicaoIn,
+    *,
+    chave: str,
+    settings: Settings,
+    transporte: TransporteSoapAbrasf,
+) -> Invoice:
+    """`SubstituirNfse`: gera a fatura substituta e, confirmada a troca, cancela a `original`.
+
+    Levanta `SubstituicaoInvalida`/`ErroDeEmissao` e `RepresentacaoNaoAutorizada` para o que impede o envio
+    (o chamador desfaz a transação) e `ErroSefin` para a recusa ou o desfecho ambíguo do município (o
+    chamador grava a transação: a substituta fica `REJEITADA` ou `PROCESSANDO`, com o evento).
+    """
+    documento = await sessao.scalar(
+        select(FiscalDocument).where(
+            FiscalDocument.tenant_id == tenant.id,
+            FiscalDocument.invoice_id == original.id,
+            FiscalDocument.chave.is_not(None),
+        )
+    )
+    if documento is None or not emissao_municipal.eh_municipal(documento):
+        raise SubstituicaoInvalida("a fatura não tem NFS-e municipal ABRASF 2.04 para substituir")
+    if original.status is not StatusFatura.AUTORIZADA:
+        raise SubstituicaoInvalida(
+            f"fatura {original.status.value}: só NFS-e autorizada e não cancelada pode ser substituída"
+        )
+    antiga = _Referencia.de_dict(documento.resposta_bruta or {})
+    numero_antigo = str((documento.resposta_bruta or {})["numero_nfse"])
+    config = await _config_do_tenant(sessao, tenant.id, documento.ambiente, antiga.codigo_ibge)
+    emissor = await emissor_do_registro(
+        sessao,
+        codigo_ibge=antiga.codigo_ibge,
+        ambiente=_ambiente(documento.ambiente.value),
+        tenant_id=tenant.id,
+        cofre=obter_cofre(settings),
+        credencial_suportada=False,
+    )
+
+    registro_cert = await certificados.ativo(sessao, tenant.id)
+    if registro_cert is None:
+        raise ErroDeEmissao(
+            "nenhum certificado A1 ativo: o pedido de substituição precisa ser assinado "
+            "por quem responde pela nota"
+        )
+    certificado = await certificados.abrir_para_uso(
+        sessao, registro_cert, operacao="substituicao", settings=settings
+    )
+    cnpj = antiga.prestador.cpf_cnpj.cnpj or ""
+    if normalizar_cnpj(certificado.cnpj) != normalizar_cnpj(cnpj):
+        raise RepresentacaoNaoAutorizada(
+            "rota municipal ABRASF: o certificado não é do prestador da NFS-e e o padrão 2.04 não "
+            "prevê procuração",
+            situacao="MUNICIPAL_SEM_PROCURACAO",
+        )
+
+    nova = Invoice(
+        tenant_id=tenant.id,
+        idempotency_key=chave,
+        status=StatusFatura.PENDENTE,
+        tipo_documento=TipoDocumento.NFSE,
+        ambiente=documento.ambiente,
+        valor_servico=dados.valor,
+        descricao_servico=dados.descricao,
+        competencia=dados.competencia or competencia_de(),
+        tomador_documento=dados.tomador_documento,
+        tomador_nome=dados.tomador_nome,
+        tomador_email=str(dados.tomador_email) if dados.tomador_email else None,
+        referencia_externa=dados.referencia_externa,
+        payload=dados.model_dump(mode="json"),
+    )
+    rascunho = emissao_municipal.preparar(
+        nova, config, emissor=emissor, prestador_cnpj=cnpj, agora=datetime.now(FUSO_BR)
+    )
+    sessao.add(nova)
+    await sessao.flush()
+    await registrar_laudo(sessao, tenant, nova, municipio_ibge=antiga.codigo_ibge)
+    rps = emissao_municipal.numerar(rascunho, await _reservar_numero_dps_no_banco(sessao, config))
+    referencia = _Referencia(antiga.codigo_ibge, rps.identificacao, rps.prestador)
+    pedido = PedidoCancelamento(
+        id_pedido=f"canc{numero_antigo}",
+        numero_nfse=int(numero_antigo),
+        cpf_cnpj=CpfCnpj(cnpj=cnpj),
+        inscricao_municipal=antiga.prestador.inscricao_municipal,
+        codigo_municipio=antiga.codigo_ibge,
+        codigo_cancelamento=CodigoCancelamento(int(dados.codigo_cancelamento)),
+    )
+    substitui = {"invoice_id": str(original.id), "numero_nfse": numero_antigo}
+
+    nova.status = StatusFatura.PROCESSANDO
+    await sessao.flush()
+    driver = emissor.montar_driver(transporte=transporte, certificado=certificado)
+    resultado = await driver.substituir_nfse(pedido, rps)
+
+    nota = _nota_do_rps(resultado)
+    confirmado_por = "SubstituirNfse"
+    xml = resultado.xml_retorno
+    if nota is not None:
+        retorno = _retorno(resultado)
+    elif _local(resultado):
+        raise ErroDeEmissao(resultado.mensagem or "falha local ao montar ou assinar a substituição")
+    elif _rejeitado(resultado):
+        erro = _rejeicao(resultado, "o município recusou a substituição", config.ambiente.value)
+        await _registrar_falha(sessao, nova, erro)
+        raise erro
+    else:
+        # Desfecho ambíguo: a troca pode ter acontecido. Consultar o RPS da substituta antes de concluir.
+        consulta = await driver.consultar_nfse_por_rps(rps.identificacao, rps.prestador)
+        nota = _nota_do_rps(consulta)
+        if nota is None:
+            erro = _ambiguo(
+                resultado, "o município não confirmou a substituição e a consulta não achou a nota"
+            )
+            await _registrar_evento(
+                sessao,
+                nova,
+                "timeout_ambiguo",
+                status=erro.tipo.value,
+                mensagem=str(erro),
+                resposta=erro.as_dict(),
+                requisicao={
+                    **referencia.como_dict(),
+                    "ambiente": config.ambiente.value,
+                    "substitui": substitui,
+                },
+            )
+            raise erro
+        logger.warning(
+            "substituicao_municipal_recuperada",
+            extra={"invoice_id": str(nova.id), "numero_nfse": nota.numero},
+        )
+        retorno, confirmado_por, xml = _retorno(consulta), "ConsultarNfsePorRps", None
+
+    await _persistir(
+        sessao,
+        tenant,
+        nova,
+        referencia=referencia,
+        nfse=nota,
+        retorno=retorno,
+        xml_enviado=resultado.xml_enviado,
+        ambiente=config.ambiente,
+    )
+    await emissao_municipal.cancelar_substituida(
+        sessao, tenant, nova, substitui, confirmado_por=confirmado_por, xml=xml
+    )
+    return nova

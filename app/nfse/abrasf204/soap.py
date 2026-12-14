@@ -42,6 +42,10 @@ class Operacao(StrEnum):
     CONSULTAR_NFSE_POR_RPS = "ConsultarNfsePorRps"
     CONSULTAR_LOTE_RPS = "ConsultarLoteRps"
     CANCELAR_NFSE = "CancelarNfse"
+    SUBSTITUIR_NFSE = "SubstituirNfse"
+    CONSULTAR_NFSE_SERVICO_PRESTADO = "ConsultarNfseServicoPrestado"
+    CONSULTAR_NFSE_SERVICO_TOMADO = "ConsultarNfseServicoTomado"
+    CONSULTAR_NFSE_POR_FAIXA = "ConsultarNfsePorFaixa"
 
     @property
     def acao_soap(self) -> str:

@@ -61,6 +61,7 @@ from app.nfse.emissao_municipal import (
     _retorno,
 )
 from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
+from app.nfse.rastro_emissao import registrar_laudo
 from app.nfse.roteamento import decidir_rota
 from app.nfse.schemas import LoteRpsIn
 from app.nfse.servico import (
@@ -196,6 +197,22 @@ async def _persistir_nota(
     )
 
 
+async def _autorizar_itens(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    lote: NfseLoteMunicipal,
+    faturas: Sequence[Invoice],
+    retorno: RetornoAbrasf,
+) -> None:
+    """Uma nota por item, achada pelo RPS no retorno; o lote fica `PROCESSADO`."""
+    for item, fatura in zip(lote.itens, faturas, strict=True):
+        await _persistir_nota(
+            sessao, tenant, lote, fatura, item, nota=_nota_do_item(retorno, item), retorno=retorno
+        )
+    lote.status = StatusLoteMunicipal.PROCESSADO
+    lote.mensagem = None
+
+
 async def _concluir_por_rps(
     sessao: AsyncSession,
     tenant: Tenant,
@@ -296,6 +313,8 @@ async def enviar(
 
     sessao.add_all(faturas)
     await sessao.flush()
+    for fatura in faturas:
+        await registrar_laudo(sessao, tenant, fatura, municipio_ibge=dados.municipio_ibge)
     numeros = [await _reservar_numero_dps_no_banco(sessao, config) for _ in faturas]
     rps = tuple(
         emissao_municipal.numerar(rascunho, numero)
@@ -333,14 +352,23 @@ async def enviar(
     await sessao.flush()
 
     driver = emissor.montar_driver(transporte=transporte, certificado=certificado)
-    resultado = await driver.recepcionar_lote(
-        Lote(id_lote=f"lote{numeros[0]}", numero_lote=numeros[0], prestador=prestador, rps=rps)
+    lote_rps = Lote(
+        id_lote=f"lote{numeros[0]}", numero_lote=numeros[0], prestador=prestador, rps=rps
+    )
+    resultado = await (
+        driver.enviar_lote_sincrono(lote_rps)
+        if dados.sincrono
+        else driver.recepcionar_lote(lote_rps)
     )
     if _local(resultado):
         raise ErroDeEmissao(resultado.mensagem or "falha local ao montar ou assinar o lote de RPS")
     lote.xml_enviado = (resultado.xml_enviado or b"").decode("utf-8")
 
-    if resultado.sucesso:
+    if resultado.sucesso and dados.sincrono:
+        # O município devolveu as notas na própria chamada: conferidas pelo driver contra os RPS enviados.
+        lote.protocolo = resultado.protocolo
+        await _autorizar_itens(sessao, tenant, lote, faturas, _retorno(resultado))
+    elif resultado.sucesso:
         lote.protocolo = resultado.protocolo
         for item, fatura in zip(lote.itens, faturas, strict=True):
             await _registrar_evento(
@@ -429,19 +457,7 @@ async def consultar(
     if situacao is not None:
         lote.situacao_municipio = situacao.value
     if resultado.sucesso:
-        retorno = _retorno(resultado)
-        for item, fatura in zip(lote.itens, faturas, strict=True):
-            await _persistir_nota(
-                sessao,
-                tenant,
-                lote,
-                fatura,
-                item,
-                nota=_nota_do_item(retorno, item),
-                retorno=retorno,
-            )
-        lote.status = StatusLoteMunicipal.PROCESSADO
-        lote.mensagem = None
+        await _autorizar_itens(sessao, tenant, lote, faturas, _retorno(resultado))
     elif situacao is SituacaoLote.PROCESSADO_COM_ERRO:
         lote.mensagem = resultado.mensagem
         await _rejeitar(sessao, lote, faturas, _retorno(resultado).erros)

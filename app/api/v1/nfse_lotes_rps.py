@@ -20,12 +20,15 @@ from app.api.v1.emissoes import obter_transporte_municipal
 from app.certificates.service import CertificadoAmbiguo
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
+from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
-from app.db.models.nfse_lote_municipal import NfseLoteMunicipal
+from app.db.models.nfse_lote_municipal import NfseLoteMunicipal, StatusLoteMunicipal
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfse import lote_municipal
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
+from app.nfse.errors import TipoErroFiscal
+from app.nfse.rastro_emissao import contar_emissao
 from app.nfse.schemas import ItemLoteRpsOut, LoteRpsIn, LoteRpsOut
 from app.nfse.servico import (
     ConfiguracaoFiscalAmbigua,
@@ -100,6 +103,25 @@ async def _saida(
     )
 
 
+def _contar_locais(dados: LoteRpsIn) -> None:
+    """Recusa local: cada nota do lote conta como `local`, como a emissão unitária."""
+    for _ in dados.itens:
+        contar_emissao("local")
+
+
+def _contar(antes: dict[uuid.UUID, StatusFatura], saida: LoteRpsOut) -> None:
+    """Conta, por nota, o desfecho que aconteceu nesta chamada (a métrica da emissão unitária)."""
+    for item in saida.itens:
+        if item.status == antes.get(item.invoice_id):
+            continue
+        if item.status is StatusFatura.AUTORIZADA:
+            contar_emissao("autorizada")
+        elif item.status is StatusFatura.REJEITADA:
+            contar_emissao(TipoErroFiscal.REJEICAO.value)
+        elif saida.status is StatusLoteMunicipal.AMBIGUO:
+            contar_emissao("ambigua")
+
+
 @router.post(
     "/nfse/lotes-rps",
     response_model=LoteRpsOut,
@@ -163,6 +185,7 @@ async def enviar_lote(
         raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
     except RepresentacaoNaoAutorizada as exc:
         await db.rollback()
+        _contar_locais(dados)
         raise HTTPException(
             status_code=HTTP_409,
             detail=f"representação bloqueada ({exc.situacao}): {exc}",
@@ -170,9 +193,12 @@ async def enviar_lote(
         ) from exc
     except ErroDeEmissao as exc:
         await db.rollback()
+        _contar_locais(dados)
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
     await db.refresh(lote)
-    return await _saida(db, lote)
+    saida = await _saida(db, lote)
+    _contar({}, saida)
+    return saida
 
 
 @router.get(
@@ -208,9 +234,12 @@ async def consultar_lote(
     estado gravado, sem falar com o município.
     """
     lote = await _lote_do_tenant(db, tenant, lote_id, travar_linha=True)
+    antes = {item.invoice_id: item.status for item in (await _saida(db, lote)).itens}
     lote = await lote_municipal.consultar(
         db, tenant, lote, transporte=transporte, settings=settings
     )
     await db.commit()
     await db.refresh(lote)
-    return await _saida(db, lote)
+    saida = await _saida(db, lote)
+    _contar(antes, saida)
+    return saida

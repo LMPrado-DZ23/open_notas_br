@@ -315,3 +315,22 @@ def lote_processado(*rps: int) -> bytes:
 
 def lote_com_erro(*pares: tuple[int, str]) -> bytes:
     return consulta_lote(3, lista_erros_lote(*pares))
+
+
+def lote_sincrono_ok(*rps: int, numero_lote: int = 1) -> bytes:
+    """`EnviarLoteRpsSincronoResposta`: as NFS-e voltam na própria chamada, uma por RPS."""
+    notas = "".join(comp_nfse(numero_nfse(n), rps=n) for n in rps)
+    return envelope_soap(
+        Operacao.RECEPCIONAR_LOTE_RPS_SINCRONO,
+        resposta(
+            "EnviarLoteRpsSincronoResposta",
+            f"<NumeroLote>{numero_lote}</NumeroLote><ListaNfse>{notas}</ListaNfse>",
+        ),
+    )
+
+
+def lote_sincrono_recusado(*pares: tuple[int, str]) -> bytes:
+    return envelope_soap(
+        Operacao.RECEPCIONAR_LOTE_RPS_SINCRONO,
+        resposta("EnviarLoteRpsSincronoResposta", lista_erros_lote(*pares)),
+    )

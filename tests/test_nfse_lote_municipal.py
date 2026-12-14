@@ -11,7 +11,6 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from app.api.v1 import emissoes
 from app.certificates.service import CertificadoAmbiguo
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
@@ -21,7 +20,6 @@ from app.nfse import lote_municipal
 from app.nfse.abrasf204.driver import ErroTransporteAbrasf
 from app.nfse.abrasf204.esquema import NS_NFSE, validar
 from app.nfse.abrasf204.soap import Operacao
-from app.nfse.adapter import SefinMockAdapter
 from app.nfse.drivers import CategoriaErro, ResultadoDriver
 from app.nfse.servico import ConfiguracaoFiscalAmbigua
 from sqlalchemy import select
@@ -29,7 +27,6 @@ from sqlalchemy import select
 from tests.apoio_abrasf204 import CNPJ_PRESTADOR, IBGE_FICTICIO
 from tests.apoio_emissao_municipal import (
     PROTOCOLO,
-    TransporteMunicipal,
     cabecalho,
     chave_do_rps,
     configurar_municipal,
@@ -42,6 +39,8 @@ from tests.apoio_emissao_municipal import (
     enviar_lote,
     lote_com_erro,
     lote_processado,
+    lote_sincrono_ok,
+    lote_sincrono_recusado,
     numero_nfse,
     recepcao_ok,
     recepcao_recusada,
@@ -52,37 +51,7 @@ from tests.test_fase2_certificado import SENHA, gerar_pfx
 N = f"{{{NS_NFSE}}}"
 ROTA = "/v1/nfse/lotes-rps"
 
-
-@pytest.fixture
-def transporte(app_teste):
-    duble = TransporteMunicipal(
-        RecepcionarLoteRps=recepcao_ok(),
-        ConsultarLoteRps=consulta_lote(2),
-        ConsultarNfsePorRps=consulta_sem_nota(),
-    )
-    app_teste.dependency_overrides[emissoes.obter_transporte_municipal] = lambda: duble
-    yield duble
-    app_teste.dependency_overrides.pop(emissoes.obter_transporte_municipal, None)
-
-
-@pytest.fixture
-def sem_nacional(monkeypatch):
-    """O lote ABRASF não pode cair no dublê nacional (`NFSE_ADAPTER=mock` no ambiente de teste)."""
-
-    def proibido(self, *_args, **_kwargs):
-        raise AssertionError("o lote municipal chamou o emissor nacional")
-
-    for metodo in ("emitir", "consultar_dps", "consultar_nfse", "registrar_evento"):
-        monkeypatch.setattr(SefinMockAdapter, metodo, proibido)
-
-
-@pytest.fixture
-async def prestador(cliente, sessao_db, sem_nacional):
-    tenant = await criar_tenant(cliente)
-    await configurar_municipal(cliente, sessao_db, tenant)
-    await enviar_certificado(cliente, tenant, gerar_pfx(), SENHA)
-    await registrar_municipio(sessao_db)
-    return tenant
+pytest_plugins = ["tests.apoio_fixtures_municipal"]
 
 
 async def _lote(sessao, lote_id: str) -> NfseLoteMunicipal:
@@ -231,6 +200,76 @@ class TestRecepcao:
 
         assert (vazio.status_code, grande.status_code, chave_curta.status_code) == (422, 422, 422)
         assert transporte.envios == []
+
+
+class TestSincrono:
+    """`RecepcionarLoteRpsSincrono`: sem protocolo; as notas voltam na própria chamada."""
+
+    async def test_as_notas_voltam_na_chamada_e_o_lote_ja_nasce_processado(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        resposta = await enviar_lote(cliente, prestador, "lote-sinc-aaaa", sincrono=True)
+
+        assert resposta.status_code == 201, resposta.text
+        corpo = resposta.json()
+        assert corpo["status"] == "processado"
+        assert corpo["protocolo"] is None
+        assert [(i["status"], i["chave"]) for i in corpo["itens"]] == [
+            ("authorized", chave_do_rps(1)),
+            ("authorized", chave_do_rps(2)),
+        ]
+        assert transporte.operacoes() == ["RecepcionarLoteRpsSincrono"]
+        envio = transporte.envios[0]
+        assert envio["acao_soap"] == "http://nfse.abrasf.org.br/RecepcionarLoteRpsSincrono"
+        dados = dados_do_envio(envio["corpo"], Operacao.RECEPCIONAR_LOTE_RPS_SINCRONO)
+        validar(dados, elemento="EnviarLoteRpsSincronoEnvio")
+        assert dados.find("{http://www.w3.org/2000/09/xmldsig#}Signature") is not None
+        documentos = await _documentos(sessao_db)
+        assert {d.numero for d in documentos} == {numero_nfse(1), numero_nfse(2)}
+        assert all("EnviarLoteRpsSincronoEnvio" in d.xml_assinado for d in documentos)
+
+    async def test_recusa_do_lote_rejeita_todas_as_faturas(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        transporte.respostas["RecepcionarLoteRpsSincrono"] = [lote_sincrono_recusado((2, "E50"))]
+
+        corpo = (await enviar_lote(cliente, prestador, "lote-sinc-bbbb", sincrono=True)).json()
+
+        assert corpo["status"] == "rejeitado"
+        assert [i["status"] for i in corpo["itens"]] == ["rejected", "rejected"]
+        assert "E50" in corpo["itens"][1]["erro"] and "E50" not in corpo["itens"][0]["erro"]
+
+    async def test_desfecho_ambiguo_consulta_cada_rps_e_nao_reenvia(
+        self, cliente, prestador, transporte
+    ) -> None:
+        transporte.respostas["RecepcionarLoteRpsSincrono"] = [ErroTransporteAbrasf("caiu")]
+
+        corpo = (await enviar_lote(cliente, prestador, "lote-sinc-cccc", sincrono=True)).json()
+
+        assert corpo["status"] == "ambiguo"
+        assert transporte.operacoes() == [
+            "RecepcionarLoteRpsSincrono",
+            *["ConsultarNfsePorRps"] * 2,
+        ]
+
+    async def test_nota_de_outro_rps_no_retorno_nao_conclui(
+        self, cliente, prestador, transporte
+    ) -> None:
+        transporte.respostas["RecepcionarLoteRpsSincrono"] = [lote_sincrono_ok(1, 7)]
+
+        corpo = (await enviar_lote(cliente, prestador, "lote-sinc-dddd", sincrono=True)).json()
+
+        assert corpo["status"] == "ambiguo", (
+            "retorno que não corresponde ao pedido é desfecho ambíguo"
+        )
+        assert all(i["chave"] is None for i in corpo["itens"])
+
+    async def test_o_modo_faz_parte_da_chave_de_idempotencia(
+        self, cliente, prestador, transporte
+    ) -> None:
+        await enviar_lote(cliente, prestador, "lote-sinc-eeee", sincrono=True)
+        outro_modo = await enviar_lote(cliente, prestador, "lote-sinc-eeee", sincrono=False)
+        assert outro_modo.status_code == 409
 
 
 class TestRecusaLocal:
