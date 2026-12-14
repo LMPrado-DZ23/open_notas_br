@@ -1,4 +1,4 @@
-"""Envio dos eventos RTC ao autorizador, com persistência do XML assinado.
+"""Envio dos eventos RTC (NT 2026.011-RTC v1.00) ao autorizador, com persistência do XML assinado.
 
 O evento RTC vai para o **mesmo** serviço de eventos da NF-e (`NFeRecepcaoEvento`), e a URL vem da tabela
 `webservices_sefaz` por UF/ambiente — o código não escolhe endpoint (A4). Se a UF expuser outro autorizador para
@@ -87,6 +87,9 @@ async def registrar(
     valor_cbs_estorno: Decimal | str | None = None,
     ind_quitacao: str | None = None,
     data_previsao_entrega: str | None = None,
+    tipo_autor: str | None = None,
+    creditos_cbs: dict[str, Decimal | str | int] | None = None,
+    ind_aceitacao: str | None = None,
     quando: datetime | None = None,
 ) -> ResultadoEventoRTCRegistrado:
     """Monta, assina, envia e persiste **só o que o autorizador aceitou**."""
@@ -113,6 +116,9 @@ async def registrar(
         valor_cbs_estorno=valor_cbs_estorno if valor_cbs_estorno is not None else "0.00",
         ind_quitacao=ind_quitacao,
         data_previsao_entrega=data_previsao_entrega,
+        tipo_autor=tipo_autor,
+        creditos_cbs=creditos_cbs,
+        ind_aceitacao=ind_aceitacao,
     )
     assinado = assinar_env_evento(
         montar_env_evento((evento,), id_lote=str(int(momento.timestamp()))), certificado

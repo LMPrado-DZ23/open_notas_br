@@ -1,9 +1,16 @@
-"""Eventos da reforma tributária (RTC, NT 2025.002) emitidos pelo **contribuinte**.
+"""Eventos da reforma tributária (RTC) emitidos pelo **contribuinte**, pela NT 2026.011-RTC v1.00.
 
-Escopo declarado: os cinco eventos do **emitente** (`1121xx`). Os eventos do adquirente (`2111xx`), das
-manifestações de transferência de crédito (`2121xx`) e os do **Fisco** (`4121xx`) não são gerados aqui — os do Fisco
-não são emitidos por contribuinte, e os demais exigem dados que ainda não têm modelo. Ficam listados em
-`EVENTOS_PENDENTES` para ninguém supor cobertura que não existe.
+Fonte: `sources/oficiais/nfe-rtc-v161-2026-12-14/NT-2026.011-RTC-v1.00.pdf` (manifesto `F-NFE-NT-2026-011-RTC-V1-00`),
+que **substitui** a parte de eventos da NT 2025.002 (removida dela na v1.60). Schemas: PL 010i v1.02, pasta `Evento/`.
+
+Escopo declarado: os cinco eventos do **emitente** (`1121xx`) e dois eventos novos da NT 2026.011 que têm schema no
+PL 010i: `211122` (apropriação de crédito de CBS na devolução de venda anterior a 2027, seção 2.13, autorizado no
+**Ambiente Nacional**, `cOrgao` 91) e `211134` (aceite de crédito por nota de débito, seção 2.17, autor
+destinatário). Os demais ficam em `EVENTOS_PENDENTES` com o motivo, para ninguém supor cobertura que não existe.
+
+Disponibilidade (cronograma da NT 2026.011, página 4): o serviço dos eventos novos entra em teste e produção em
+datas próprias (`DISPONIBILIDADE`); antes delas o evento é recusado aqui, sem chegar ao autorizador. O 112110 ganhou
+a regra P01-01 (1354): em produção, só a partir de 2028.
 
 Campos lidos do XSD oficial de cada evento (`src/notasbr/schemas/nfe-eventos-rtc-1.00/`):
 
@@ -22,7 +29,7 @@ assinatura é por evento, como em todos os eventos da NF-e.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from lxml import etree
@@ -52,10 +59,48 @@ EVENTOS: dict[str, tuple[str, str]] = {
         "e112140_v1.00.xsd",
     ),
     "112150": ("Atualização da Data de Previsão de Entrega", "e112150_v1.00.xsd"),
+    "211122": (
+        "Solicitação de Apropriação de Crédito de CBS relativo a bens recebidos em devolução de vendas anteriores a "
+        "janeiro/2027",
+        "e211122_v1.00.xsd",
+    ),
+    "211134": ("Aceite de crédito na apuração por emissão de nota de débito", "e211134_v1.00.xsd"),
 }
 
-#: Eventos que existem no pacote e **não** são gerados por este módulo, com o motivo.
+#: `tpAutor` de cada evento (NT 2026.011): 1 = emitente; 2 = destinatário. O 211122 aceita os dois, e o autor depende
+#: do `tpNF` da nota (2P21-30/40): quem chama informa.
+AUTOR_PADRAO: dict[str, str] = {"211134": "2"}
+AUTORES_ACEITOS: dict[str, frozenset[str]] = {
+    "211122": frozenset({"1", "2"}),
+    "211134": frozenset({"2"}),
+}
+#: Autorizado no Ambiente Nacional (NT 2026.011, seção 2.1 e regra P23-10, 1355): `cOrgao` 91.
+AMBIENTE_NACIONAL = {"211122": "91"}
+#: (teste, produção) do serviço, cronograma da NT 2026.011 v1.00 (página 4). Antes da data: recusa local.
+DISPONIBILIDADE: dict[str, tuple[date, date]] = {
+    "211122": (date(2027, 1, 11), date(2027, 1, 18)),
+    "211134": (date(2027, 1, 11), date(2027, 1, 18)),
+}
+#: P01-01 do 112110 (NT 2026.011, seção 2.3.3, 1354): em produção só a partir deste ano.
+ANO_112110_PRODUCAO = 2028
+
+#: Eventos da NT 2026.011 **sem schema** no PL 010i v1.02: o leiaute da NT existe, a validação oficial não.
+SEM_SCHEMA = "NT 2026.011 v1.00 define o leiaute, mas o PL 010i v1.02 não traz o schema; sem XSD não há validação"
+
+#: Eventos que existem e **não** são gerados por este módulo, com o motivo.
 EVENTOS_PENDENTES: dict[str, str] = {
+    "112124": f"declaração de tributo de bem não internalizado (2.5): {SEM_SCHEMA}",
+    "112160": f"informação de pagamento antecipado (2.9): {SEM_SCHEMA}",
+    "211114": f"estorno de crédito presumido apropriado via nota (2.11): {SEM_SCHEMA}",
+    "211118": f"estorno de crédito presumido apropriado via evento (2.12): {SEM_SCHEMA}",
+    "211144": f"estorno de crédito de combustível (2.19): {SEM_SCHEMA}",
+    "211154": f"estorno de crédito por atividade do adquirente, por solicitação (2.21): {SEM_SCHEMA}",
+    "211158": f"estorno de crédito por atividade do adquirente, automático (2.22): {SEM_SCHEMA}",
+    "211170": f"declaração de IBS na entrada em área incentivada (2.23): {SEM_SCHEMA}",
+    "211180": f"percentuais de participação em consórcio (2.24): {SEM_SCHEMA}",
+    "211190": f"estorno de crédito genérico (2.25): {SEM_SCHEMA}",
+    "412150": "apresentação para desembaraço em área incentivada (2.30): autor Fisco, não é emitido por contribuinte",
+    "412154": "conclusão do desembaraço em área incentivada (2.31): autor Fisco, não é emitido por contribuinte",
     "211110": "apropriação de crédito presumido pelo adquirente: sem modelo de dados ainda",
     "211124": "perecimento informado pelo adquirente: sem modelo de dados ainda",
     "211128": "aceite de débito: sem modelo de dados ainda",
@@ -173,8 +218,14 @@ def montar_evento(
     valor_cbs_estorno: Decimal | str | int = "0.00",
     # 112150
     data_previsao_entrega: str | None = None,
+    # 211122 e 211134: autor (1 emitente, 2 destinatário)
+    tipo_autor: str | None = None,
+    # 211122: {nItem: vCredCBS}
+    creditos_cbs: dict[str, Decimal | str | int] | None = None,
+    # 211134: 0 = não aceite, 1 = aceite
+    ind_aceitacao: str | None = None,
 ) -> etree._Element:
-    """Monta o `evento` de um evento RTC do emitente, na ordem do XSD."""
+    """Monta o `evento` de um evento RTC, na ordem do XSD."""
     if tipo not in EVENTOS:
         pendente = EVENTOS_PENDENTES.get(tipo)
         raise ErroEventoRTC(
@@ -192,11 +243,15 @@ def montar_evento(
 
     descricao, _arquivo = EVENTOS[tipo]
     momento = dh_evento or dh_emi(datetime.now(UTC))
+    _conferir_disponibilidade(tipo, ambiente, date.fromisoformat(momento[:10]))
+    autor = tipo_autor or AUTOR_PADRAO.get(tipo, "1")
+    if autor not in AUTORES_ACEITOS.get(tipo, frozenset({"1"})):
+        raise ErroEventoRTC(f"tpAutor {autor!r} não é aceito no evento {tipo}")
 
     evento = etree.Element(f"{{{NS}}}evento", nsmap={None: NS}, versao=VERSAO)
     inf = etree.SubElement(evento, f"{{{NS}}}infEvento")
     inf.set("Id", f"ID{tipo}{chave}{sequencia:02d}")
-    etree.SubElement(inf, f"{{{NS}}}cOrgao").text = codigo_de(uf)
+    etree.SubElement(inf, f"{{{NS}}}cOrgao").text = AMBIENTE_NACIONAL.get(tipo) or codigo_de(uf)
     etree.SubElement(inf, f"{{{NS}}}tpAmb").text = ambiente
     etree.SubElement(inf, f"{{{NS}}}CNPJ").text = cnpj
     etree.SubElement(inf, f"{{{NS}}}chNFe").text = chave
@@ -209,7 +264,7 @@ def montar_evento(
     det.set("versao", VERSAO)
     etree.SubElement(det, f"{{{NS}}}descEvento").text = descricao
     etree.SubElement(det, f"{{{NS}}}cOrgaoAutor").text = codigo_de(uf)
-    etree.SubElement(det, f"{{{NS}}}tpAutor").text = "1"  # 1 = emitente
+    etree.SubElement(det, f"{{{NS}}}tpAutor").text = autor
     etree.SubElement(det, f"{{{NS}}}verAplic").text = ver_aplic
 
     if tipo == "112110":
@@ -250,13 +305,40 @@ def montar_evento(
             quantidade, rotulo="qNaoFornecida"
         )
         etree.SubElement(estoque, f"{{{NS}}}uNaoFornecida").text = _unidade(unidade)
-    else:  # 112150 — `EVENTOS` tem exatamente estes cinco tipos, então não há fall-through
+    elif tipo == "211122":
+        if not creditos_cbs:
+            raise ErroEventoRTC("211122 exige ao menos um item com o crédito de CBS (gCreditoCBS)")
+        for n_item, valor in creditos_cbs.items():
+            credito = etree.SubElement(det, f"{{{NS}}}gCreditoCBS")
+            credito.set("nItem", _numero_item(n_item))
+            etree.SubElement(credito, f"{{{NS}}}vCredCBS").text = _dec(valor, rotulo="vCredCBS")
+    elif tipo == "211134":
+        if ind_aceitacao not in {"0", "1"}:
+            raise ErroEventoRTC(f"211134 exige indAceitacao 0 ou 1: {ind_aceitacao!r}")
+        etree.SubElement(det, f"{{{NS}}}indAceitacao").text = ind_aceitacao
+    else:  # 112150 — `EVENTOS` tem exatamente estes sete tipos, então não há fall-through
         if not data_previsao_entrega:
             raise ErroEventoRTC("112150 exige a nova data de previsão de entrega")
         etree.SubElement(det, f"{{{NS}}}dPrevEntrega").text = data_previsao_entrega
 
     _validar_det(det, EVENTOS[tipo][1])
     return evento
+
+
+def _conferir_disponibilidade(tipo: str, ambiente: str, dia: date) -> None:
+    """Recusa o evento antes de o serviço existir no ambiente (NT 2026.011, cronograma; P01-01 do 112110)."""
+    if tipo == "112110" and ambiente == "1" and dia.year < ANO_112110_PRODUCAO:
+        raise ErroEventoRTC(
+            "112110 em produção só a partir de 2028 (NT 2026.011 v1.00, 2.3.3, P01-01, 1354: evento não disponível)"
+        )
+    if tipo not in DISPONIBILIDADE:
+        return
+    teste, producao = DISPONIBILIDADE[tipo]
+    inicio = producao if ambiente == "1" else teste
+    if dia < inicio:
+        raise ErroEventoRTC(
+            f"evento {tipo} disponível a partir de {inicio:%d/%m/%Y} neste ambiente (NT 2026.011 v1.00, cronograma)"
+        )
 
 
 def montar_env_evento(eventos: tuple[etree._Element, ...], *, id_lote: str) -> bytes:
@@ -291,6 +373,31 @@ def assinar_env_evento(xml: bytes, certificado) -> bytes:
     return final
 
 
+def montar_proc_evento(env_assinado: bytes, retorno: bytes) -> bytes:
+    """`procEventoNFe` = evento assinado + `retEvento` do autorizador, validado em `procEventoNFe_v1.00.xsd`.
+
+    Só com o evento registrado (`cStat` 135/136, ou duplicidade 573): sem isso não há prova a guardar.
+    """
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    if b"<!DOCTYPE" in retorno.upper():
+        raise ErroEventoRTC("resposta com DOCTYPE: recusada (ADR-005)")
+    evento = etree.fromstring(env_assinado, parser).find(f"{{{NS}}}evento")
+    ret = etree.fromstring(retorno, parser).find(f".//{{{NS}}}retEvento")
+    if evento is None or ret is None:
+        raise ErroEventoRTC("procEventoNFe exige o evento assinado e o retEvento do autorizador")
+    cstat = ret.findtext(f"{{{NS}}}infEvento/{{{NS}}}cStat")
+    if cstat not in CSTAT_SUCESSO | CSTAT_JA_REGISTRADO:
+        raise ErroEventoRTC(f"evento não registrado (cStat {cstat}): não há procEventoNFe")
+    raiz = etree.Element(f"{{{NS}}}procEventoNFe", nsmap={None: NS}, versao=VERSAO)
+    raiz.append(evento)
+    raiz.append(ret)
+    alvo = raiz_schemas() / "nfe-evento-1.00" / "procEventoNFe_v1.00.xsd"
+    schema = etree.XMLSchema(etree.parse(str(alvo), parser))
+    if not schema.validate(raiz):
+        raise ErroEventoRTC(f"procEventoNFe recusado: {schema.error_log.last_error}")
+    return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
+
+
 def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoEventoRTC:
     if isinstance(dados, bytes):
         if b"<!DOCTYPE" in dados.upper():
@@ -321,6 +428,7 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoEventoRTC:
 
 
 __all__ = [
+    "DISPONIBILIDADE",
     "EVENTOS",
     "EVENTOS_PENDENTES",
     "PASTA",
@@ -330,4 +438,5 @@ __all__ = [
     "interpretar_retorno",
     "montar_env_evento",
     "montar_evento",
+    "montar_proc_evento",
 ]

@@ -52,6 +52,10 @@ def evento(tipo: str, **extra: object) -> etree._Element:
         base |= {"numero_item": "1", "quantidade": "1.0000", "unidade": "UN"}
     if tipo == "112150":
         base |= {"data_previsao_entrega": "2026-12-20"}
+    if tipo == "211122":  # NT 2026.011: serviço disponível em teste a partir de 11/01/2027
+        base |= {"creditos_cbs": {"1": "10.00"}, "dh_evento": "2027-01-18T10:00:00-03:00"}
+    if tipo == "211134":
+        base |= {"ind_aceitacao": "1", "dh_evento": "2027-01-18T10:00:00-03:00"}
     base.update(extra)
     return montar_evento(**base)  # type: ignore[arg-type]
 
