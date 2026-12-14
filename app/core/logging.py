@@ -17,6 +17,8 @@ import sys
 from datetime import UTC, datetime
 from typing import Any
 
+from app.core.trace import FiltroTrace
+
 CAMPOS_SENSIVEIS = frozenset(
     {
         "senha",
@@ -110,6 +112,8 @@ def configurar_logging(nivel: str = "INFO", *, json_output: bool = True) -> None
 
     destino = logging.StreamHandler(sys.stdout)
     destino.setFormatter(FormatadorJSON() if json_output else FormatadorTexto())
+    # `trace_id`/`request_id` em todo log de dentro da requisição, não só no log do middleware.
+    destino.addFilter(FiltroTrace())
     raiz.addHandler(destino)
 
     for ruidoso in BIBLIOTECAS_QUE_VAZAM_DADO:

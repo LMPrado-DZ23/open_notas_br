@@ -35,6 +35,7 @@ from app.api.v1.router import router as v1_router
 from app.api.v2 import router as v2_router
 from app.certificates.cofre import ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
+from app.core import trace
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings, validar_ambiente_de_execucao
@@ -96,37 +97,43 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
         request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
-        inicio = time.perf_counter()
+        contexto = trace.iniciar(request.headers.get("traceparent"), request_id=request_id)
+        token = trace.definir(contexto)
         try:
-            resposta = await call_next(request)
-        except Exception:
+            inicio = time.perf_counter()
+            try:
+                resposta = await call_next(request)
+            except Exception:
+                duracao = (time.perf_counter() - inicio) * 1000
+                logger.exception(
+                    "requisicao_falhou",
+                    extra={
+                        "request_id": request_id,
+                        "metodo": request.method,
+                        "rota": _rota(request),
+                        "duracao_ms": round(duracao, 2),
+                    },
+                )
+                # Exceção não tratada vira 500 lá fora: sem esta linha o erro mais grave ficava fora da métrica.
+                _observar_metrica(request, HTTP_500, duracao / 1000)
+                raise
             duracao = (time.perf_counter() - inicio) * 1000
-            logger.exception(
-                "requisicao_falhou",
+            resposta.headers["X-Request-ID"] = request_id
+            resposta.headers["traceparent"] = contexto.traceparent()
+            logger.info(
+                "requisicao",
                 extra={
                     "request_id": request_id,
                     "metodo": request.method,
                     "rota": _rota(request),
+                    "status": resposta.status_code,
                     "duracao_ms": round(duracao, 2),
                 },
             )
-            # Exceção não tratada vira 500 lá fora: sem esta linha o erro mais grave ficava fora da métrica.
-            _observar_metrica(request, HTTP_500, duracao / 1000)
-            raise
-        duracao = (time.perf_counter() - inicio) * 1000
-        resposta.headers["X-Request-ID"] = request_id
-        logger.info(
-            "requisicao",
-            extra={
-                "request_id": request_id,
-                "metodo": request.method,
-                "rota": _rota(request),
-                "status": resposta.status_code,
-                "duracao_ms": round(duracao, 2),
-            },
-        )
-        _observar_metrica(request, resposta.status_code, duracao / 1000)
-        return resposta
+            _observar_metrica(request, resposta.status_code, duracao / 1000)
+            return resposta
+        finally:
+            trace.restaurar(token)
 
 
 def _rota(request: Request) -> str:

@@ -54,3 +54,18 @@ foi feito aqui para não misturar com as correções de defeito deste período.
 - `docs/auditoria_inicial.md` §51 e `docs/MATRIZ-COBERTURA.md` seguem dizendo "sem traces":
   continua verdade e não é contradição.
 - Um leitor do repositório encontra a decisão com data e gatilho, em vez de inferir abandono.
+
+## Adendo 2026-12-14 — o mínimo sem dependência (E15)
+
+A decisão de **não** instalar OpenTelemetry continua. O que entrou, sem pacote novo (`app/core/trace.py`,
+`tests/test_trace.py`):
+
+- a API **continua o trace do chamador** (`traceparent` W3C válido) ou começa um, e devolve o seu
+  `traceparent` em toda resposta; cabeçalho inválido é descartado (entrada não confiável, nada vai cru para o log);
+- **todo** log emitido durante a requisição, de qualquer módulo, sai com `trace_id`, `span_id` e `request_id`
+  (filtro no handler de `configurar_logging`): o trace do parceiro e o log do motor se correlacionam;
+- o log e a métrica usam o **template** da rota (`/v1/x/{id}`), nunca o caminho cru.
+
+Continua **lacuna**, não cobertura: spans por chamada externa, exportação OTLP e a propagação do contexto até o
+worker (a fila é uma tabela; carregar o contexto exige coluna nova e migration, e vem com o gatilho acima).
+
