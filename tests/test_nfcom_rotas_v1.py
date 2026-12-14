@@ -703,3 +703,98 @@ async def test_consulta_recusada_por_soap_fault_e_502_e_nao_grava(
     assert resposta.status_code == 502, resposta.text
     assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
     assert (await _documento(sessao_db, chave)).codigo_status == "280"
+
+
+async def test_consulta_completa_a_prova_do_cancelamento_aceito_por_631(
+    cliente, tenant, transporte_falso, sessao_db
+) -> None:
+    """MOC NFCom 1.00a §4.3.2: a consulta lista os `procEventoNFCom`; só o do cancelamento vinculado (135) desta
+    chave e deste ambiente, válido no XSD, vira a prova do cancelamento que o 631 deixou sem prova."""
+    from app.core import servicos_soap
+    from app.nfcom import evento
+    from app.nfe.soap import desenvelopar
+
+    _autorizador(transporte_falso, recepcao=lambda corpo: c.ret_nfcom(c.chave_do_envio(corpo)))
+    chave = (await _emitir(cliente, tenant)).json()["chave"]
+    _autorizador(
+        transporte_falso, evento=lambda corpo: c.ret_evento(chave, cstat="631", protocolo=None)
+    )
+    await cliente.post(
+        f"/v1/nfcom/{chave}/cancelar",
+        json={"justificativa": "erro de faturamento do periodo"},
+        headers=tenant["cabecalho"],
+    )
+    registro = (await sessao_db.scalars(select(NfeEvento))).one()
+    assert registro.cstat == "631" and registro.proc_evento is None
+    assinado, id_registro = registro.xml_evento.encode(), registro.id
+
+    def proc(**campos) -> str:
+        retorno = desenvelopar(c.ret_evento(chave, **campos), servicos_soap.NFCOM_RECEPCAO_EVENTO)
+        xml = evento.montar_proc(assinado, retorno)
+        return xml.decode().split("?>", 1)[1]
+
+    async def consultar(eventos: str) -> None:
+        _autorizador(
+            transporte_falso,
+            consulta=lambda corpo: c.ret_cons_sit(chave, cstat="101", eventos=eventos),
+        )
+        resposta = await cliente.post(f"/v1/nfcom/{chave}/consultar", headers=tenant["cabecalho"])
+        assert resposta.status_code == 200, resposta.text
+        sessao_db.expire_all()
+
+    # Evento do fisco, cancelamento fora do XSD, 136 (não vinculado) e de produção: nenhum é a prova.
+    fisco = '<procEventoNFCom versao="1.00"><eventoNFCom versao="1.00"><infEvento Id="x">'
+    fisco += "<tpEvento>240140</tpEvento></infEvento></eventoNFCom></procEventoNFCom>"
+    fora_do_xsd = fisco.replace("240140", "110111")
+    await consultar(fisco + fora_do_xsd + proc(cstat="136") + proc(tp_amb="1"))
+    assert (await sessao_db.get(NfeEvento, id_registro)).proc_evento is None
+
+    await consultar(proc())
+    gravado = await sessao_db.get(NfeEvento, id_registro)
+    assert gravado.cstat == "135" and gravado.protocolo_evento == c.PROTOCOLO_EVENTO
+    assert erros_xsd(gravado.proc_evento.encode(), "nfcom-1.00/procEventoNFCom_v1.00.xsd") == []
+
+    # Já com prova, outra consulta não troca nada.
+    await consultar(proc(protocolo="3432600000009999"))
+    assert (await sessao_db.get(NfeEvento, id_registro)).protocolo_evento == c.PROTOCOLO_EVENTO
+
+
+async def test_cancelamento_concorrente_nao_apaga_a_prova_gravada_pelo_outro_pedido(
+    cliente, tenant, transporte_falso, sessao_db
+) -> None:
+    """A trava do cancelamento cai no commit da intenção. Se outro pedido grava o `procEventoNFCom` enquanto este
+    espera a resposta (que então é 631), este não troca a prova por um aceite sem prova."""
+    from app.core import servicos_soap
+    from app.nfcom import evento
+    from app.nfe.soap import desenvelopar
+    from sqlalchemy import update
+
+    _autorizador(transporte_falso, recepcao=lambda corpo: c.ret_nfcom(c.chave_do_envio(corpo)))
+    chave = (await _emitir(cliente, tenant)).json()["chave"]
+
+    async def outro_pedido_ganha(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        assinado = (await sessao_db.scalars(select(NfeEvento.xml_evento))).one().encode()
+        retorno = desenvelopar(c.ret_evento(chave), servicos_soap.NFCOM_RECEPCAO_EVENTO)
+        await sessao_db.execute(
+            update(NfeEvento).values(
+                cstat="135",
+                protocolo_evento=c.PROTOCOLO_EVENTO,
+                proc_evento=evento.montar_proc(assinado, retorno).decode(),
+            )
+        )
+        await sessao_db.commit()
+        return c.ret_evento(chave, cstat="631", protocolo=None)
+
+    transporte_falso["impl"] = outro_pedido_ganha
+    resposta = await cliente.post(
+        f"/v1/nfcom/{chave}/cancelar",
+        json={"justificativa": "erro de faturamento do periodo"},
+        headers=tenant["cabecalho"],
+    )
+
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json()["duplicado"] is True
+    sessao_db.expire_all()
+    registro = (await sessao_db.scalars(select(NfeEvento))).one()
+    assert registro.cstat == "135" and registro.protocolo_evento == c.PROTOCOLO_EVENTO
+    assert registro.proc_evento is not None

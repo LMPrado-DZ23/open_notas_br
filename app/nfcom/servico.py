@@ -21,6 +21,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from lxml import etree
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,7 +36,7 @@ from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
-from app.nfcom import MODELO, NS, ErroNFCom, consulta, evento, gerador, numeracao, transmissao
+from app.nfcom import MODELO, NS, ErroNFCom, consulta, evento, gerador, numeracao, transmissao, xsd
 from app.nfcom.autorizacao import CSTAT_AUTORIZADA, ResultadoNFCom, interpretar_retorno, montar_proc
 from app.nfcom.pedido import DocumentoNFComIn, EmitenteNFComIn, Totais
 from app.nfcom.qrcode import SemFonteOficial
@@ -244,8 +245,51 @@ async def consultar(
         documento.mensagem_status = autorizacao.motivo
     if situacao.cstat == consulta.CSTAT_CANCELADA and documento.cancelado_em is None:
         documento.cancelado_em = datetime.now(UTC)
+    await _prova_do_cancelamento(db, documento, situacao)
     await db.flush()
     return situacao
+
+
+async def _prova_do_cancelamento(
+    db: AsyncSession, documento: FiscalDocument, situacao: consulta.Situacao
+) -> None:
+    """Cancelamento aceito por 631 (ou sem desfecho) ganha o `procEventoNFCom` que a consulta lista (§4.3.2).
+
+    Só o do cancelamento desta chave, neste ambiente, vinculado (135), com protocolo de 16 dígitos e válido no XSD.
+    """
+    registro = await db.scalar(
+        select(NfeEvento).where(
+            NfeEvento.fiscal_document_id == documento.id,
+            NfeEvento.tipo_evento == evento.TIPO_CANCELAMENTO,
+        )
+    )
+    if registro is None or registro.proc_evento is not None:
+        return
+    ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
+    for item in situacao.eventos:
+        resultado = _cancelamento_vinculado(item, chave=documento.chave or "", ambiente=ambiente)
+        if resultado is not None:
+            registro.cstat = resultado.cstat
+            registro.motivo = resultado.motivo
+            registro.protocolo_evento = resultado.protocolo
+            registro.proc_evento = item.xml.decode("utf-8")
+            return
+
+
+def _cancelamento_vinculado(
+    item: consulta.EventoConsultado, *, chave: str, ambiente: str
+) -> evento.ResultadoEvento | None:
+    if item.tipo != evento.TIPO_CANCELAMENTO:
+        return None
+    proc = etree.fromstring(item.xml, xsd.PARSER)
+    try:
+        xsd.validar(proc, "procEventoNFCom_v1.00.xsd")
+    except ErroNFCom:
+        return None
+    retorno = proc.find(f"{{{NS}}}retEventoNFCom")
+    resultado = evento.interpretar_retorno(retorno)
+    vinculado = resultado.registrado and resultado.cstat == evento.CSTAT_VINCULADO
+    return resultado if vinculado and _confere(resultado, chave=chave, ambiente=ambiente) else None
 
 
 # ------------------------------------------------------------------------------------------- cancelamento
@@ -262,9 +306,7 @@ class Cancelamento:
 
 
 def _cnpj_emitente(documento: FiscalDocument) -> str:
-    from lxml import etree
-
-    raiz = etree.fromstring((documento.xml_assinado or "").encode("utf-8"))
+    raiz = etree.fromstring((documento.xml_assinado or "").encode("utf-8"), xsd.PARSER)
     return raiz.findtext(f".//{{{NS}}}emit/{{{NS}}}CNPJ") or ""
 
 
@@ -294,7 +336,8 @@ async def cancelar(
     registrado (135/134/136 ou 631), devolve o gravado sem chamar o autorizador.
     """
     chave = documento.chave or ""
-    await travar(db, tenant.id, f"evento:nfcom:{chave}:{evento.TIPO_CANCELAMENTO}")
+    trava = f"evento:nfcom:{chave}:{evento.TIPO_CANCELAMENTO}"
+    await travar(db, tenant.id, trava)
     registro = await db.scalar(
         select(NfeEvento).where(
             NfeEvento.fiscal_document_id == documento.id,
@@ -371,6 +414,15 @@ async def cancelar(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"{exc}; o desfecho não foi gravado. Repita o mesmo pedido",
         ) from exc
+    # A trava caiu no commit da intenção: outro pedido pode ter gravado a prova enquanto este esperava a resposta
+    # (que então é 631). A prova gravada não é trocada.
+    await travar(db, tenant.id, trava)
+    await db.refresh(registro)
+    await db.refresh(documento)
+    if registro.proc_evento is not None:
+        return Cancelamento(
+            registro, aceito=True, duplicado=True, cancelou=documento.cancelado_em is not None
+        )
     registro.cstat = resultado.cstat
     registro.motivo = resultado.motivo
     registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
