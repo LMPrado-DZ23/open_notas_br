@@ -16510,6 +16510,18 @@
             "minimum": 0.0,
             "title": "Pcbs Ppm"
           },
+          "indTransicao408": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^1$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indtransicao408"
+          },
           "gDif": {
             "anyOf": [
               {
@@ -18213,6 +18225,19 @@
             "maxLength": 2,
             "minLength": 1,
             "title": "Ccredpres"
+          },
+          "xDecPag": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xdecpag"
           },
           "gIBSCredPres": {
             "anyOf": [
@@ -20719,6 +20744,18 @@
             "maximum": 1000000000000000.0,
             "minimum": 0.0,
             "title": "Vcbsestcred Cents"
+          },
+          "dPerda": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dperda"
           }
         },
         "additionalProperties": false,
@@ -21847,6 +21884,16 @@
             "maximum": 1000000000000000.0,
             "minimum": 0.0,
             "title": "Vbc Cents"
+          },
+          "gRedBC": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedBcIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "gIBSUF": {
             "$ref": "#/components/schemas/IbsUfIn"
@@ -25047,6 +25094,32 @@
             ],
             "title": "Cest"
           },
+          "nDPI": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^20\\d{13}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ndpi",
+            "description": "número do DPI na internação (NT 2025.002 v1.60, I07); só NF-e, com grupo II"
+          },
+          "indBemMovelUsado": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[123]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indbemmovelusado",
+            "description": "1 bem móvel usado (art. 171), 2 venda e 3 revenda de bem de capital usado (arts. 406/407)"
+          },
           "indEscala": {
             "anyOf": [
               {
@@ -25461,15 +25534,19 @@
             "title": "Dfereferenciado",
             "description": "não montado: 409"
           },
-          "vItem": {
+          "vItem_cents": {
             "anyOf": [
-              {},
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
               {
                 "type": "null"
               }
             ],
-            "title": "Vitem",
-            "description": "não montado: 409"
+            "title": "Vitem Cents",
+            "description": "valor total do item (NT 2025.002 v1.60, VB01): conferido pela fórmula da VB01-10; obrigatório no item com gIBSCBS a partir de 26/04/2027 (VB01-05)"
           },
           "vProdLiq_cents": {
             "anyOf": [
@@ -30265,6 +30342,40 @@
         ],
         "title": "ReconciliacaoOut"
       },
+      "RedBcIn": {
+        "properties": {
+          "vRedBCIBS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vredbcibs Cents"
+          },
+          "vRedBCCBS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vredbccbs Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RedBcIn",
+        "description": "`gRedBC` (UB16a, NT 2025.002 v1.60): redução da base dos arts. 406 e 407 da LC 214/25.\n\nSó com `indBemMovelUsado` 2 ou 3 (regra UB16a-10, conferida em `app.contrato_v2.regras_rtc`)."
+      },
       "RedIn": {
         "properties": {
           "pRedAliq_ppm": {
@@ -32905,6 +33016,20 @@
             ],
             "title": "Ibscbstot",
             "description": "árvore do IBSCBSTot com as tags do leiaute + sufixo de unidade"
+          },
+          "vNFTot_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vnftot Cents",
+            "description": "total da NF-e com IBS/CBS/IS = soma dos vItem (NT 2025.002 v1.60, W60-10); obrigatório com IBSCBSTot a partir de 26/04/2027 (W60-05)"
           }
         },
         "additionalProperties": false,
@@ -33724,6 +33849,18 @@
       },
       "ValoresIbsCbsIn": {
         "properties": {
+          "competApur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Competapur"
+          },
           "vIBS_cents": {
             "type": "integer",
             "maximum": 1000000000000000.0,
@@ -33744,7 +33881,7 @@
           "vCBS_cents"
         ],
         "title": "ValoresIbsCbsIn",
-        "description": "`gTransfCred`: valores do IBS e da CBS transferidos."
+        "description": "`gTransfCred`: competência de apuração e valores do IBS e da CBS transferidos.\n\n`competApur` (UB106a) entrou no PL 010i (NT 2025.002 v1.60) como **obrigatório** no XSD. Fica opcional aqui\npara que a ausência volte como `422 REGRA_LEIAUTE` com o caminho da tag, conferida pelo próprio XSD."
       },
       "VeiculoTracaoIn": {
         "properties": {

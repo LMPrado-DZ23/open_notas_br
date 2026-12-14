@@ -627,7 +627,9 @@ _CELULAS_NFE = (
         nota=(
             "POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, "
             "itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; "
-            "eventos RTC (112110-112150) em tests/test_nfe_eventos_rtc.py"
+            "NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de "
+            "emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, "
+            "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py"
         ),
     ),
     _c(
@@ -637,7 +639,8 @@ _CELULAS_NFE = (
         Validacao.TESTED_INTEGRATION,
         evidencia=_EVIDENCIA_INTEGRACAO_NFE,
         nota=(
-            "XML da rota e envelope enviado validados no nfe_v4.00.xsd/enviNFe_v4.00.xsd oficiais carregados pelo "
+            "XML da rota e envelope enviado validados no nfe_v4.00.xsd/enviNFe_v4.00.xsd oficiais (leiaute do PL "
+            "010i v1.02, NT 2025.002 v1.60) carregados pelo "
             "teste; XML fora do leiaute recusado com REGRA_LEIAUTE, sem envio, sem gravar e sem consumir número "
             "(tests/test_nfe_rotas_v1_leiaute.py)"
         ),
@@ -784,7 +787,7 @@ _CELULAS_NFE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; contingência SVC (dhCont/xJust) e EPEC (expressão e protocolo do evento no campo 2) em tests/test_contingencia_nfe.py; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas e contingência FS/FS-DA",
+        nota="golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; contingência SVC (dhCont/xJust) e EPEC (expressão e protocolo do evento no campo 2) em tests/test_contingencia_nfe.py; NT 2026.010 v1.10: bloco Total do IBS/CBS/IS (4.1) e total da nota pelo vNFTot (4.11) em tests/test_nfe_rtc_v161.py; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas, contingência FS/FS-DA e o resto da NT 2026.010 (emitente, colunas IBS/CBS/IS por item, QR Code no modelo 55, valores comerciais transitórios)",
     ),
     _c(
         "NF-e (55)",
