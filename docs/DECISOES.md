@@ -644,7 +644,7 @@ A etapa 1 da NT 2025.002 v1.60 (produção em 14/12/2026) troca o schema da NF-e
    O marcador `itens[].vItem` (que só devolvia 409) sai: quem o mandava recebe `422 PEDIDO_INVALIDO` (campo
    desconhecido) e passa a usar `vItem_cents`.
 3. **Regras com vigência** ficam em `app/contrato_v2/regras_rtc.py` e valem pela **data de emissão** (`dhEmi` no fuso
-   do documento, ou hoje em Brasília): homologação usa a data de teste da NT; produção e simulação, a de produção.
+   do documento, ou hoje em Brasília): homologação e simulação (que responde como homologação) usam a data de teste da NT; produção, a de produção.
 4. `vItem` informado é conferido pela VB01-10 e `vNFTot` pela soma dos `vItem` (W60-10), como os demais totais
    (`TOTAL_DIVERGENTE`); a SEFAZ marca a VB01-10 como "implementação futura", o motor confere desde já porque nunca
    aceita total que não fecha.

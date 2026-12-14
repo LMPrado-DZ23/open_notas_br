@@ -113,7 +113,8 @@ async def test_evento_rtc_vai_ao_endpoint_do_ambiente_com_o_tp_amb_dele(
     try:
         await cliente.post(
             f"/v1/nfe/{CHAVE}/eventos-rtc",
-            json={"tipo": "112110", "ind_quitacao": "1", "ambiente": ambiente},
+            # 112150: o 112110 só existe em produção a partir de 2028 (NT 2026.011, P01-01, 1354).
+            json={"tipo": "112150", "data_previsao_entrega": "2027-02-01", "ambiente": ambiente},
             headers=tenant_pronto["cabecalho"],
         )
     finally:

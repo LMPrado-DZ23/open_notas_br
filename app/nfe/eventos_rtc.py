@@ -34,9 +34,11 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from lxml import etree
 
+from app.core.ambiente import ambiente_fiscal
 from app.core.fiscal import dh_emi
 from app.core.schemas import raiz_schemas
 from app.core.ufs import codigo_de
+from app.db.models.enums import AmbienteFiscal
 from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
 
 NS = "http://www.portalfiscal.inf.br/nfe"
@@ -327,14 +329,15 @@ def montar_evento(
 
 def _conferir_disponibilidade(tipo: str, ambiente: str, dia: date) -> None:
     """Recusa o evento antes de o serviço existir no ambiente (NT 2026.011, cronograma; P01-01 do 112110)."""
-    if tipo == "112110" and ambiente == "1" and dia.year < ANO_112110_PRODUCAO:
+    producao_fiscal = ambiente_fiscal(ambiente) is AmbienteFiscal.PRODUCAO
+    if tipo == "112110" and producao_fiscal and dia.year < ANO_112110_PRODUCAO:
         raise ErroEventoRTC(
             "112110 em produção só a partir de 2028 (NT 2026.011 v1.00, 2.3.3, P01-01, 1354: evento não disponível)"
         )
     if tipo not in DISPONIBILIDADE:
         return
     teste, producao = DISPONIBILIDADE[tipo]
-    inicio = producao if ambiente == "1" else teste
+    inicio = producao if producao_fiscal else teste
     if dia < inicio:
         raise ErroEventoRTC(
             f"evento {tipo} disponível a partir de {inicio:%d/%m/%Y} neste ambiente (NT 2026.011 v1.00, cronograma)"

@@ -226,7 +226,7 @@ def test_valor_item_soma_os_componentes_da_formula():
 
 @pytest.mark.parametrize(
     ("ambiente", "antes", "depois"),
-    [("simulacao", "2027-04-25", "2027-04-26"), ("producao", "2027-04-25", "2027-04-26"),
+    [("simulacao", "2027-03-28", "2027-03-29"), ("producao", "2027-04-25", "2027-04-26"),
      ("homologacao", "2027-03-28", "2027-03-29")],
 )  # fmt: skip
 def test_vitem_e_vnftot_obrigatorios_na_etapa_3(ambiente, antes, depois):
@@ -266,6 +266,7 @@ def test_sem_ndpi_o_ii_continua_no_total_e_no_vnf():
 
 def test_ndpi_regras_da_etapa_2():
     corpo = _internacao("2027-03-21T10:00:00-03:00")
+    corpo["ambiente"] = "producao"
     corpo["itens"][0]["nDPI"] = NDPI[:-1] + str((int(NDPI[-1]) + 1) % 10)
     del corpo["itens"][0]["II"]
     _converter(corpo)  # um dia antes: nem DV (I07-20) nem II (I07-30) recusam
@@ -420,7 +421,8 @@ def test_n11_10_origem_obrigatoria_fora_do_mei():
 
 def test_etapa_vigente_por_ambiente():
     assert regras_rtc.ETAPA_3.vigente(date(2027, 4, 26), "producao")
-    assert not regras_rtc.ETAPA_3.vigente(date(2027, 4, 25), "simulacao")
+    assert not regras_rtc.ETAPA_3.vigente(date(2027, 4, 25), "producao")
+    assert regras_rtc.ETAPA_3.vigente(date(2027, 3, 29), "simulacao")
     assert regras_rtc.ETAPA_3.vigente(date(2027, 3, 29), "homologacao")
 
 
@@ -494,6 +496,7 @@ def test_sem_dhemi_a_data_e_a_de_hoje_em_brasilia(monkeypatch):
 
     corpo = _ibs()
     del corpo["dhEmi"]
+    corpo["ambiente"] = "producao"
     monkeypatch.setattr(pedido, "datetime", relogio(25))
     _converter(corpo)  # véspera da etapa 3
     monkeypatch.setattr(pedido, "datetime", relogio(26))

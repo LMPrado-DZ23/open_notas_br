@@ -11,8 +11,8 @@ Fonte: `sources/oficiais/nfe-rtc-v161-2026-12-14/NT-2025.002-RTC-v1.61.pdf` (man
 
 A v1.61 (imediata) altera N11-10, W11-10 e W16-10; as duas últimas estão nos totais (`app.nfe.totais`, exceção do
 `nDPI`) e a N11-10 está aqui. A data comparada é a da emissão (`dhEmi`) no fuso do documento: antes da data a regra
-não recusa, a partir dela recusa. Homologação usa a data de teste; produção e simulação usam a de produção (a
-simulação imita a SEFAZ de produção).
+não recusa, a partir dela recusa. Homologação e simulação usam a data de teste (a simulação responde como
+homologação, `app.core.ambiente`); produção usa a de produção.
 
 Fora daqui, porque dependem de tabela que o repositório não versiona (Tabela de Indicadores de CST, tabela de
 `cClassTrib` com `ind_g*`, tabela de Crédito Presumido com "Apropria via NF" e `indDecPag`, Tabela de Combustíveis
@@ -29,7 +29,9 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
+from app.core.ambiente import ambiente_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro
+from app.db.models.enums import AmbienteFiscal
 from app.nfe.base import digito_verificador
 from app.nfe.totais import caminho, grupo_unico
 
@@ -45,7 +47,8 @@ class Etapa:
     producao: date
 
     def vigente(self, data_emissao: date, ambiente: str) -> bool:
-        inicio = self.homologacao if ambiente == "homologacao" else self.producao
+        homologacao = ambiente_do_contrato_v2(ambiente) is AmbienteFiscal.HOMOLOGACAO
+        inicio = self.homologacao if homologacao else self.producao
         return data_emissao >= inicio
 
 
