@@ -39,6 +39,7 @@ from tests.consumidor_comum import (
 )
 from tests.contrato_v2_comum import pedido, referencia
 from tests.nfe_comum import tenant_com_escopo
+from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 NFCE = {
     "url_qrcode": "https://nfce.example.invalid/qrcode",
@@ -428,6 +429,87 @@ class TestFalhas:
         consulta = await cliente.get(f"/v2/vendas/{corpo['referencia']}", headers=cab)
         assert consulta.status_code == 404 and consulta.json()["codigo"] == "VENDA_NAO_ENCONTRADA"
         assert await _contar(sessao_db, Venda) == 0
+
+    @pytest.mark.parametrize("certificado", [False, True], ids=["sem_config", "sem_certificado"])
+    async def test_nfse_recusada_localmente_no_pagamento_deixa_a_venda_reprocessavel(
+        self, cliente, sessao_db, certificado
+    ) -> None:
+        """A recusa local da NFS-e (sem configuração fiscal ou sem A1) não grava `documento_solicitado`.
+
+        A emissão v1 confirma a fatura e o evento de erro nas recusas locais; dentro da venda isso levava junto
+        o estado `documento_solicitado` sem documento, e o reenvio caía no curto-circuito e nunca emitia.
+        """
+        dados = await tenant_com_escopo(cliente)
+        cab = dados["cabecalho"]
+        if certificado:
+            # Configuração fiscal presente, A1 ausente: a recusa vem depois da rota e do cIndOp.
+            await preparar_emissao_nfse(cliente, cab)
+            for a1 in (await cliente.get("/v1/me/certificados", headers=cab)).json():
+                removido = await cliente.delete(f"/v1/me/certificados/{a1['id']}", headers=cab)
+                assert removido.status_code == 204
+        await _regras(cliente, cab, REGRA_NFSE)
+        corpo = venda(natureza="servico", mercadoria=False, nfce=False, servico=True)
+        ref = corpo["referencia"]
+        await _registrar(cliente, cab, corpo)
+
+        recusada = await _pagar(cliente, cab, ref)
+        assert recusada.status_code == 422, recusada.text
+        estado = (await cliente.get(f"/v2/vendas/{ref}", headers=cab)).json()
+        assert estado["estado"] == "aguardando_gatilho" and estado["documento"] is None
+        assert estado["pagamento_confirmado_em"] is None
+        tenant_id = uuid.UUID(dados["tenant"]["id"])
+        assert await _contar(sessao_db, Invoice, tenant_id=tenant_id) == 0
+
+        await preparar_emissao_nfse(cliente, cab)
+        emitida = await _pagar(cliente, cab, ref)
+        assert emitida.status_code == 200, emitida.text
+        assert emitida.json()["estado"] == "documento_solicitado"
+        assert emitida.json()["documento"]["estado"] == StatusFatura.AUTORIZADA.value
+
+    async def test_nfse_recusada_localmente_no_registro_nao_grava_a_venda(
+        self, cliente, sessao_db
+    ) -> None:
+        dados = await tenant_com_escopo(cliente)
+        cab = dados["cabecalho"]
+        await _regras(cliente, cab, {**REGRA_NFSE, "gatilho": "venda_registrada"})
+        corpo = venda(natureza="servico", mercadoria=False, nfce=False, servico=True)
+
+        recusada = await _registrar(cliente, cab, corpo)
+        assert recusada.status_code == 422, recusada.text
+        consulta = await cliente.get(f"/v2/vendas/{corpo['referencia']}", headers=cab)
+        assert consulta.status_code == 404
+        assert await _contar(sessao_db, Invoice, tenant_id=uuid.UUID(dados["tenant"]["id"])) == 0
+
+        await preparar_emissao_nfse(cliente, cab)
+        emitida = await _registrar(cliente, cab, corpo)
+        assert emitida.status_code == 201, emitida.text
+        assert emitida.json()["documento"]["estado"] == StatusFatura.AUTORIZADA.value
+
+    async def test_nfe_recusada_localmente_no_pagamento_deixa_a_venda_reprocessavel(
+        self, cliente, sessao_db, transporte_falso
+    ) -> None:
+        """NF-e: a recusa local (sem A1) vem antes do documento v2 e não confirma nada; o reenvio emite."""
+        dados = await tenant_com_escopo(cliente)
+        cab = dados["cabecalho"]
+        await _regras(cliente, cab, REGRA_NFE_PAGAMENTO)
+        corpo = venda(presencial=False)
+        await _registrar(cliente, cab, corpo)
+
+        recusada = await _pagar(cliente, cab, corpo["referencia"])
+        assert recusada.status_code == 422 and recusada.json()["codigo"] == "CERTIFICADO_AUSENTE"
+        estado = (await cliente.get(f"/v2/vendas/{corpo['referencia']}", headers=cab)).json()
+        assert estado["estado"] == "aguardando_gatilho" and estado["documento"] is None
+        assert await _contar(sessao_db, DocumentoV2) == 0
+
+        await cliente.post(
+            "/v1/me/certificados",
+            files={"arquivo": ("c.pfx", gerar_pfx(), "application/x-pkcs12")},
+            data={"senha": SENHA.decode(), "apelido": "a1"},
+            headers=cab,
+        )
+        emitida = await _pagar(cliente, cab, corpo["referencia"])
+        assert emitida.status_code == 200, emitida.text
+        assert emitida.json()["documento"]["modelo"] == "nfe"
 
     async def test_regra_que_pede_corpo_ausente_e_recusada_e_a_venda_continua_esperando(
         self, cliente, tenant_pronto
