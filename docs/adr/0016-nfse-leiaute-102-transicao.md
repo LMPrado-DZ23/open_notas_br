@@ -85,6 +85,18 @@ O gerador e o oráculo (`calculadora-rtc-gerador-danfse`, tag 1.0.0 de 22/10/202
 Simples Nacional depende dos campos da Release 4 (pendência acima) e o DANFSe Especial (seção 3, novos fatos
 geradores) depende de nova versão do gerador oficial.
 
+## Contraprova (Codex + DeepSeek, 2026-12-14)
+
+- `NFSE_VERSAO_LEIAUTE_PRODUCAO` é fonte única: `versao_para_emissao` sem preferência lê a configuração, então a
+  DPS montada sem versão fixada, o cliente (endpoint) e os eventos (versão da nota) concordam com 1.01 configurado.
+- Os padrões `TSChaveNFSe`/`TSIdNumEvento` são lidos do XSD versionado. O `TSChaveNFSe` do 1.01 publicado põe o
+  bloco alfanumérico nas posições 7 a 20, não nas da inscrição: é o XSD oficial e o motor o segue (o 1.02 corrigiu).
+  Não há chave 1.01 real de 50 posições no repositório (a de §15 de `docs/REFERENCIAS.md` foi transcrita com 48);
+  a concordância é provada contra o próprio XSD.
+- `versao_do_xml` lê o atributo da raiz pelo parser seguro (comentário, PI e nó interno não contam).
+- A escolha da versão nacional só roda na rota nacional; a leitura auxiliar da NFS-e autorizada nunca impede a
+  gravação; versão gravada desconhecida na reconciliação vira `reconciliacao_inconclusiva` sem consultar.
+
 ## Consequências
 
 - Contrato HTTP inalterado. Configuração nova e aditiva (`NFSE_VERSAO_LEIAUTE_PRODUCAO`, padrão `1.02`).
