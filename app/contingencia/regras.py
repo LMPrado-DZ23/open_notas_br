@@ -20,7 +20,8 @@ O que fica **fora**, com motivo:
   (`cteTiposBasico_v4.00.xsd`, pacote das NT 2026.004/2026.005) tirou o 5 do `tpEmis` dos dois modelos — um
   CT-e com tpEmis 5 não passa no schema do autorizador.
 - Contingência off-line do CT-e e do CT-e OS (tpEmis 2, "Contingencia OffLine" no mesmo XSD): a NT que a criou
-  não está em `sources/`, então prazo, `dhCont`/`xJust`, `sign` e DACTE não têm fonte aqui.
+  (candidata: NT CT-e 2026.004, publicada no portal CT-e) não está versionada em `sources/` — o download aguarda
+  autorização do dono —, então prazo, `dhCont`/`xJust`, `sign` e DACTE não têm fonte aqui.
 - `dhCont`/`xJust` não entram no CT-e em EPEC nem em SVC: o Anexo I (regras G008 e H004, rejeição 586) só os
   aceita na FS-DA. A justificativa do EPEC vai no `xJust` do evento (MOC §6.1, IP04).
 

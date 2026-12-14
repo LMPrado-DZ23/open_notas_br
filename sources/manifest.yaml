@@ -1038,10 +1038,11 @@ fontes:
     data_acesso: "2026-12-03"
     tipo: "PDF document, version 1.7, 24 page(s)"
     status_coleta: coletado
-  - id: F-INS-cte-ct-e-nt-2026-004-v1-01
+  - id: F-INS-bpe-bp-e-nt-2026-004-v1-01
     requisito: [REQ-2]
-    titulo: "CT-e-Nota Técnica 2026.004_v1.01 - Publicada em 30/10/2026"
-    arquivo: sources/oficiais/insumos-2026-12-03/cte/notas-tecnicas/CT-e-NT-2026.004-v1.01.pdf
+    titulo: "BP-e - Nota Técnica 2026.004 v1.01 (Valor Líquido) - outubro de 2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BP-e-NT-BP-e-2026.004-v1.01.pdf
+    observacao: "Coletado em 2026-12-03 com o rótulo 'CT-e-Nota Técnica 2026.004_v1.01' e salvo em cte/notas-tecnicas/, mas o conteúdo é a NT 2026.004 do Projeto Bilhete de Passagem Eletrônico (capa: 'Projeto Bilhete de Passagem Eletrônico ... Nota Técnica 2026.004 – Valor Líquido'). Realocado em 2026-12-14 sem alterar os bytes (mesmo sha256). A NT CT-e 2026.004 do portal CT-e é outro arquivo (exibirArquivo.aspx?conteudo=urai6j7wfLM= para a v1.01) e não está versionada."
     bytes: 805543
     sha256: 81bc605202f3d1b64b365aa9c5a0ccb0dc3d2ea9a7b7c1c7986cc83f9a7741d0
     url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=ir3st%2FsaoU0%3D"

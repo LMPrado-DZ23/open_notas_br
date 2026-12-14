@@ -1198,6 +1198,17 @@ _XSD_TPEMIS_CTE = (
     "XSD vigente src/notasbr/schemas/cte-4.00/cteTiposBasico_v4.00.xsd (pacote das NT 2026.004/2026.005): "
     "ide/tpEmis do {tipo} só aceita {valores}"
 )
+#: Off-line (tpEmis 2) do CT-e e do CT-e OS: a fonte existe no portal, o download para sources/ aguarda o dono.
+_NOTA_OFFLINE_CTE = (
+    "'2 - Contingencia OffLine' está no tpEmis do TCTe e do TCTeOS do XSD vigente (pacote NT 2026.004 RTC). "
+    "Tentativa em 2026-12-14: a página oficial de Notas Técnicas do portal CT-e "
+    "(https://www.cte.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=Y0nErnoZpsg=) respondeu e lista a "
+    "NT CT-e 2026.004 v1.00 (01/10/2026), v1.01 (30/10/2026) e v1.02 (03/12/2026), candidata pela data do "
+    "pacote de schemas; o PDF não foi baixado: download de arquivo exige autorização explícita do dono, e a "
+    "ordem veio do coordenador. O PDF antes versionado como 'CT-e-NT-2026.004' é a NT do BP-e (realocado em "
+    "sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/). Plano: com a autorização, versionar a NT com "
+    "SHA-256, citar as seções e implementar como o off-line do MDF-e (mesma linha, mesma transmissão posterior)"
+)
 _CELULAS_CONTINGENCIA_CTE = (
     _c(
         "CT-e (57)",
@@ -1214,12 +1225,8 @@ _CELULAS_CONTINGENCIA_CTE = (
         "CT-e (57)",
         "contingência",
         Implementacao.NOT_STARTED,
-        nota=(
-            "'2 - Contingencia OffLine' está no tpEmis do XSD vigente, mas a NT que a criou não está em sources/ "
-            "(o arquivo CT-e-NT-2026.004-v1.01.pdf versionado é a NT 2026.004 do BP-e): prazo, dhCont/xJust, "
-            "sign e DACTE sem fonte. Plano: baixar a NT do portal CT-e para sources/ com SHA-256 e implementar "
-            "como o off-line do MDF-e (mesma linha, mesma transmissão posterior)"
-        ),
+        dependencia=Dependencia.AUTORIZACAO_DO_DONO,
+        nota=_NOTA_OFFLINE_CTE,
         escopo=Escopo(operacao="off-line (tpEmis 2)"),
     ),
     _c(
@@ -1249,10 +1256,8 @@ _CELULAS_CONTINGENCIA_CTE = (
         "CT-e OS (67)",
         "contingência",
         Implementacao.NOT_STARTED,
-        nota=(
-            "'2 - Contingência Offline' no tpEmis do TCTeOS vigente sem a NT de origem em sources/; mesmo plano "
-            "do CT-e 57"
-        ),
+        dependencia=Dependencia.AUTORIZACAO_DO_DONO,
+        nota=_NOTA_OFFLINE_CTE,
         escopo=Escopo(operacao="off-line (tpEmis 2)"),
     ),
 )

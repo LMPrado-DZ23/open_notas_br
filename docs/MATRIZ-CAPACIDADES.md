@@ -24,13 +24,13 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | validacao | `NONE` | 67 |
 | validacao | `TESTED_INTEGRATION` | 129 |
 | validacao | `TESTED_LOCAL` | 7 |
-| dependencia | `AUTORIZACAO_DO_DONO` | 5 |
+| dependencia | `AUTORIZACAO_DO_DONO` | 7 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
 | dependencia | `CREDENCIAMENTO` | 31 |
 | dependencia | `CSC` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 1 |
-| dependencia | `NONE` | 149 |
+| dependencia | `NONE` | 147 |
 
 ## 2. Células
 
@@ -147,7 +147,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_transportes.py`](../tests/test_integracao_transportes.py) | XML assinado gravado sem protocolo (rota local), relido depois de descartar o pool byte a byte igual à resposta; a rota de evento acha o documento do tenant e devolve 404 a outro tenant, sem transmitir |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_transportes.py`](../tests/test_integracao_transportes.py) | reserva atômica por tenant+série+modelo; cinco requisições simultâneas, cada uma com app, cliente e sessão próprios, recebem 1 a 5 sem repetir nem pular; chave composta quando a identidade é omitida. A evidência antiga (tests/test_transporte_emissao_rota.py) só tinha reserva sequencial |
 | contingência | operacao=FS-DA (tpEmis 5) | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_contingencia_regras.py`](../tests/test_contingencia_regras.py) | MOC CT-e 4.00 §11.3.2 (FS-DA, 'Aplicável aos modelos 57 e 67') substituído no leiaute: XSD vigente src/notasbr/schemas/cte-4.00/cteTiposBasico_v4.00.xsd (pacote das NT 2026.004/2026.005): ide/tpEmis do TCTe só aceita 1, 2, 3, 4, 7 e 8 (sem o 5) |
-| contingência | operacao=off-line (tpEmis 2) | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | '2 - Contingencia OffLine' está no tpEmis do XSD vigente, mas a NT que a criou não está em sources/ (o arquivo CT-e-NT-2026.004-v1.01.pdf versionado é a NT 2026.004 do BP-e): prazo, dhCont/xJust, sign e DACTE sem fonte. Plano: baixar a NT do portal CT-e para sources/ com SHA-256 e implementar como o off-line do MDF-e (mesma linha, mesma transmissão posterior) |
+| contingência | operacao=off-line (tpEmis 2) | `PENDENTE` | `NOT_STARTED` | `NONE` | `AUTORIZACAO_DO_DONO` |  | '2 - Contingencia OffLine' está no tpEmis do TCTe e do TCTeOS do XSD vigente (pacote NT 2026.004 RTC). Tentativa em 2026-12-14: a página oficial de Notas Técnicas do portal CT-e (https://www.cte.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=Y0nErnoZpsg=) respondeu e lista a NT CT-e 2026.004 v1.00 (01/10/2026), v1.01 (30/10/2026) e v1.02 (03/12/2026), candidata pela data do pacote de schemas; o PDF não foi baixado: download de arquivo exige autorização explícita do dono, e a ordem veio do coordenador. O PDF antes versionado como 'CT-e-NT-2026.004' é a NT do BP-e (realocado em sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/). Plano: com a autorização, versionar a NT com SHA-256, citar as seções e implementar como o off-line do MDF-e (mesma linha, mesma transmissão posterior) |
 
 ### CT-e OS (67)
 
@@ -172,7 +172,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_cteos_rotas.py`](../tests/test_cteos_rotas.py) | reserva por tenant, série e modelo 67, separada do CT-e 57; sem duplicidade sob 5 requisições simultâneas |
 | contingência | operacao=EPEC (tpEmis 4) | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_contingencia_regras.py`](../tests/test_contingencia_regras.py) | MOC CT-e 4.00 §11.2 d) ('Aplicável ao modelo 57') e §11.3.4 ('EPEC – Evento Prévio de Emissão em Contingência (Apenas modelo 57)'); XSD vigente src/notasbr/schemas/cte-4.00/cteTiposBasico_v4.00.xsd (pacote das NT 2026.004/2026.005): ide/tpEmis do TCTeOS só aceita 1, 2, 7 e 8 (sem o 4) |
 | contingência | operacao=FS-DA (tpEmis 5) | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_contingencia_regras.py`](../tests/test_contingencia_regras.py) | MOC CT-e 4.00 §11.3.2 (FS-DA) substituído no leiaute: XSD vigente src/notasbr/schemas/cte-4.00/cteTiposBasico_v4.00.xsd (pacote das NT 2026.004/2026.005): ide/tpEmis do TCTeOS só aceita 1, 2, 7 e 8 (sem o 5) |
-| contingência | operacao=off-line (tpEmis 2) | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | '2 - Contingência Offline' no tpEmis do TCTeOS vigente sem a NT de origem em sources/; mesmo plano do CT-e 57 |
+| contingência | operacao=off-line (tpEmis 2) | `PENDENTE` | `NOT_STARTED` | `NONE` | `AUTORIZACAO_DO_DONO` |  | '2 - Contingencia OffLine' está no tpEmis do TCTe e do TCTeOS do XSD vigente (pacote NT 2026.004 RTC). Tentativa em 2026-12-14: a página oficial de Notas Técnicas do portal CT-e (https://www.cte.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=Y0nErnoZpsg=) respondeu e lista a NT CT-e 2026.004 v1.00 (01/10/2026), v1.01 (30/10/2026) e v1.02 (03/12/2026), candidata pela data do pacote de schemas; o PDF não foi baixado: download de arquivo exige autorização explícita do dono, e a ordem veio do coordenador. O PDF antes versionado como 'CT-e-NT-2026.004' é a NT do BP-e (realocado em sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/). Plano: com a autorização, versionar a NT com SHA-256, citar as seções e implementar como o off-line do MDF-e (mesma linha, mesma transmissão posterior) |
 
 ### MDF-e (58)
 
