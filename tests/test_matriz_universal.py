@@ -5,23 +5,32 @@ from scripts import gerar_estado, gerar_matriz, gerar_painel, matriz
 
 
 def _inicial_cte_os() -> matriz.Celula:
-    """Uma célula do CT-e OS que ainda está no estado inicial (sem evidência)."""
-    return next(
-        c for c in matriz._CELULAS_CTE_OS if c.implementacao is matriz.Implementacao.NOT_STARTED
+    """Uma célula do CT-e OS no estado inicial (sem evidência), como nasce uma célula nova.
+
+    Todas as células agregadas do CT-e OS já saíram do estado inicial; a primeira volta a ele aqui.
+    """
+    return replace(
+        matriz._CELULAS_CTE_OS[0],
+        implementacao=matriz.Implementacao.NOT_STARTED,
+        validacao=matriz.Validacao.NONE,
+        dependencia=matriz.Dependencia.NONE,
+        evidencia="",
+        nota="",
+        fonte="",
     )
 
 
 def _demais_cte_os() -> tuple[matriz.Celula, ...]:
-    escolhida = _inicial_cte_os()
-    return tuple(c for c in matriz._CELULAS_CTE_OS if c is not escolhida)
+    return matriz._CELULAS_CTE_OS[1:]
 
 
 def test_matriz_v7_inclui_documentos_e_dominios_universais_sem_inferir_estado() -> None:
     assert matriz.validar() == []
     assert "CT-e OS (67)" in matriz.DOCUMENTOS
-    assert len([c for c in matriz.CELULAS if c.documento == "CT-e OS (67)"]) == len(
-        matriz.CAPACIDADES
-    )
+    agregadas = [
+        c for c in matriz.CELULAS if c.documento == "CT-e OS (67)" and c.escopo == matriz.Escopo()
+    ]
+    assert len(agregadas) == len(matriz.CAPACIDADES)
     # Célula nova só sai do estado inicial com evidência que existe; sem evidência, fica como nasceu.
     for c in (*matriz._CELULAS_CTE_OS, *matriz.CELULAS_UNIVERSAIS):
         inicial = (c.implementacao, c.validacao, c.dependencia) == (
