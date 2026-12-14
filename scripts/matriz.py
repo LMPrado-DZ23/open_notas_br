@@ -2112,6 +2112,29 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "da resposta de GET /contribuintes/DFe/{NSU}, o motor não inventa contrato. Pesquisa em "
             "sources/oficiais/adn-distribuicao-2026-12-13/ e no REQ-19 do manifesto",
         ),
+        CAPACIDADES_UNIVERSAIS[26]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_vendas.py",
+            "POST /v2/vendas + POST /v2/vendas/{referencia}/pagamento-confirmado: regras gatilho → condição → ação "
+            "da empresa (PUT /v1/me/regras-documento, versionadas, sem editor) decidem NF-e, NFC-e ou NFS-e; a "
+            "mesma venda muda de modelo quando a regra muda, sem regra a venda espera. Emite pelo handler do "
+            "POST /v2/{modelo}/documentos e do POST /v1/emissoes (numeração deles); idempotente por (tenant, "
+            "referência) + hash do corpo, também com 4 requisições simultâneas (1 documento, 1 número); falha antes "
+            "do documento desfaz a venda. SEFAZ simulada em processo",
+        ),
+        CAPACIDADES_UNIVERSAIS[27]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_preflight.py",
+            "GET /v2/preflight (só leitura, não reserva número): ambiente, certificado, credenciamento, CSC, "
+            "responsável técnico, cadastro municipal e série, cada um com situação, bloqueio, dependência e fonte. "
+            "Credenciamento da NF-e por UF de CREDENCIAMENTO-UF-E-MUNICIPIOS.md (data/ufs-credenciamento.json): RJ, "
+            "SE, RR, AL, AP, PA e PB como pendente_confirmacao_oficial, que bloqueia; SC e PA na NFC-e com D25/D26; "
+            "NFS-e pela adesão de data/municipios-nfse.json e pela mesma decidir_rota da emissão",
+        ),
         CAPACIDADES_UNIVERSAIS[28]: (
             Implementacao.IMPLEMENTED,
             Validacao.TESTED_INTEGRATION,
@@ -2178,6 +2201,17 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "falso; nunca altera manifesto, data/ nem app/ (teste de impressão digital da árvore). Limites: só "
             "há página salva do CT-e (o parser vale para os grupos do portal SVRS); NT conhecida em versão "
             "nova não é apontada; sem agendamento nem rede, a execução é por comando",
+        ),
+        CAPACIDADES_UNIVERSAIS[34]: (
+            Implementacao.IN_PROGRESS,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CSRT,
+            "tests/test_responsavel_tecnico.py",
+            "infRespTec (PUT /v1/me/responsavel-tecnico, só o dono) em toda NF-e/NFC-e emitida (v1 e v2) e no "
+            "/v1/nfe/gerar; CSRT por UF no cofre (AES-256-GCM, AAD tenant+UF+idCSRT), até 5 por UF também sob "
+            "concorrência, nunca devolvido nem logado; hashCSRT = base64(SHA-1(CSRT+chave)) conferido no exemplo "
+            "do §2.4 da NT 2018.005 v1.52. Falta: NFC-e do /v1/nfce/gerar (offline), CT-e, CT-e OS e MDF-e. "
+            "Dados reais do dono: D23 (contato), D24 (CSRT do PR), D25/D26 (SC/PA)",
         ),
     }
     celulas.extend(

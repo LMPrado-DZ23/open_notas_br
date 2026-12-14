@@ -158,6 +158,14 @@ Onde isso aparece no produto:
 - a matriz mantém `CREDENCIAMENTO` como dependência dessas células, e a página de cobertura (F25) não anuncia
   PR, SC ou PA como prontos.
 
+Onde o dono entrega, quando tiver (ADR 0016, sem mudar código):
+- **D23**: `PUT /v1/me/responsavel-tecnico` com CNPJ, contato, e-mail e telefone — o grupo passa a sair em toda
+  NF-e/NFC-e do tenant (a NFC-e offline do `/v1/nfce/gerar`, o CT-e e o MDF-e ainda não);
+- **D24**: `PUT /v1/me/responsavel-tecnico/csrt` com `uf: "PR"`, o `idCSRT` e o CSRT — vai selado para o cofre e
+  nunca volta; até 5 por UF;
+- **D25/D26**: continuam ação externa; o `GET /v2/preflight` mostra a NFC-e de SC (D25) como `falta` e o PA como
+  `pendente_confirmacao_oficial` até a fonte confirmar.
+
 ## 1.1 Autorização de uso dos certificados (2026-12-04)
 
 O proprietário informou que há **dois certificados A1 (pessoa física e pessoa jurídica) instalados na máquina** e que
