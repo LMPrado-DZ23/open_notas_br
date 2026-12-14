@@ -338,7 +338,7 @@ async def test_base_reduzida_do_icms_com_fcp_e_st_reduzida(cliente, tenant_pront
     }
     linhas = _linhas(corpo)
     assert linhas["ICMS"]["base"] == "666.70"
-    assert linhas["ICMS"]["reducao_base"] == "33.33"
+    assert linhas["ICMS"]["reducao_base"] == "33.3300"
     assert "IPI não pedido" in linhas["ICMS"]["passos"][1]
     assert linhas["FCP_ST"]["motivo"] == "FCP_ST_SEM_ALIQUOTA"
     assert corpo["grupos_nfe"] is None
@@ -950,3 +950,105 @@ async def test_st_com_fcp_proprio_e_fcp_st_informados(cliente, tenant_pronto) ->
         20000,
         1350,
     )
+
+
+def test_reducao_base_tem_um_formato_so_em_toda_linha_do_motor() -> None:
+    """Toda linha que expõe `reducao_base` sai com 4 casas (`regimes.CASAS_PERCENTUAL`, as do `Percentual` do
+    contrato), informada ou não: "33.3300", "10.0000", "0.0000". Cenários que produzem cada tipo de linha."""
+    from datetime import date
+
+    r = regimes
+    cenarios = [
+        r.calcular(
+            r.Regime.LUCRO_REAL,
+            [r.TributoRegime(t) for t in ("IPI", "ICMS", "FCP", "ICMS_ST", "PIS", "COFINS")],
+            r.Operacao(valor_produto=Decimal("1000.00")),
+            ipi=r.ParamIpi(aliquota=Decimal("10")),
+            icms=r.ParamIcms(
+                origem="0", aliquota=Decimal("18"), reducao_base=Decimal("33.33"), ipi_na_base=False
+            ),
+            fcp=r.ParamFcp(aliquota=Decimal("2"), aliquota_st=Decimal("2")),
+            icms_st=r.ParamSt(
+                mva=Decimal("40"),
+                aliquota_interna_destino=Decimal("18"),
+                reducao_base=Decimal("10"),
+            ),
+        ),
+        r.calcular(
+            r.Regime.LUCRO_PRESUMIDO,
+            [r.TributoRegime(t) for t in ("ICMS", "DIFAL", "PIS", "COFINS", "IBS", "CBS")],
+            r.Operacao(valor_produto=Decimal("1000.00")),
+            icms=r.ParamIcms(origem="0", aliquota=Decimal("12")),
+            difal=r.ParamDifal(
+                metodo=r.MetodoDifal.BASE_UNICA,
+                aliquota_interna_destino=Decimal("18"),
+                aliquota_fcp_destino=Decimal("2"),
+            ),
+            pis_cofins=r.ParamPisCofins(excluir_icms=False),
+            ibs_cbs=r.ParamIbsCbs(data_fato_gerador=date(2026, 12, 13)),
+        ),
+        r.calcular(
+            r.Regime.LUCRO_REAL,
+            [r.TributoRegime.ICMS, r.TributoRegime.DIFAL],
+            r.Operacao(valor_produto=Decimal("1000.00")),
+            icms=r.ParamIcms(origem="0", aliquota=Decimal("12")),
+            difal=r.ParamDifal(
+                metodo=r.MetodoDifal.BASE_UNICA,
+                aliquota_interna_destino=Decimal("18"),
+                aliquota_fcp_destino=Decimal("0"),
+                reducao_base_destino=Decimal("10"),
+            ),
+        ),
+        r.calcular(
+            r.Regime.LUCRO_PRESUMIDO,
+            [r.TributoRegime.ISS],
+            r.Operacao(valor_produto=Decimal("100.00")),
+            iss=r.ParamIss(aliquota=Decimal("2")),
+        ),
+        r.calcular(
+            r.Regime.SIMPLES_NACIONAL,
+            [r.TributoRegime.ICMS_ST, r.TributoRegime.FCP],
+            r.Operacao(valor_produto=Decimal("1000.00")),
+            icms=r.ParamIcms(origem="0", aliquota=Decimal("12")),
+            icms_st=r.ParamSt(mva=Decimal("40"), aliquota_interna_destino=Decimal("18")),
+            fcp=r.ParamFcp(aliquota_st=Decimal("2")),
+            simples=r.ParamSimples(permite_credito=True, aliquota_credito=Decimal("1.25")),
+        ),
+        r.calcular(
+            r.Regime.SIMPLES_NACIONAL,
+            [r.TributoRegime.DIFAL],
+            r.Operacao(valor_produto=Decimal("1000.00")),
+            icms=r.ParamIcms(origem="0", aliquota=Decimal("12")),
+            difal=r.ParamDifal(
+                hipotese=r.HipoteseDifal.ENTRADA_DE_OUTRA_UF,
+                metodo=r.MetodoDifal.BASE_UNICA,
+                aliquota_interna_destino=Decimal("18"),
+                aliquota_fcp_destino=Decimal("0"),
+            ),
+        ),
+    ]
+    vistas: dict[str, set[str]] = {}
+    for resultado in cenarios:
+        for linha in resultado.linhas:
+            if linha.reducao_base is None:
+                continue
+            assert linha.reducao_base.as_tuple().exponent == -4, (linha.tributo, linha.reducao_base)
+            vistas.setdefault(linha.tributo, set()).add(str(linha.reducao_base))
+    assert set(vistas) == {
+        "IPI",
+        "ICMS",
+        "FCP",
+        "ICMS_ST",
+        "FCP_ST",
+        "PIS",
+        "COFINS",
+        "DIFAL",
+        "FCP_UF_DESTINO",
+        "IBS",
+        "CBS",
+        "ISS",
+        "CREDITO_ICMS_SN",
+    }
+    assert vistas["ICMS"] == {"33.3300", "0.0000"}
+    assert vistas["ICMS_ST"] == {"10.0000", "0.0000"}
+    assert vistas["DIFAL"] == {"0.0000", "10.0000"}

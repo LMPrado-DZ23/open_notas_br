@@ -399,6 +399,11 @@ class Memoria:
     motivo: str | None = None
     fonte_faltante: str | None = None
 
+    def __post_init__(self) -> None:
+        # Um formato só para a redução em toda linha do motor: 4 casas (as do `Percentual` do contrato).
+        if self.reducao_base is not None:
+            object.__setattr__(self, "reducao_base", self.reducao_base.quantize(CASAS_PERCENTUAL))
+
     @property
     def calculado(self) -> bool:
         return self.situacao == "calculado"
@@ -915,7 +920,7 @@ def _difal(
             fontes=fontes,
             base=base,
             aliquota=p.aliquota_interna_destino,
-            reducao_base=reducao.quantize(CASAS_PERCENTUAL),
+            reducao_base=reducao,
             valor=valor,
             passos=(
                 *passos_base,
