@@ -19,9 +19,9 @@ O que o leiaute exige, lido do XSD (`e110140_v1.00.xsd`) e não de memória:
 **Assinatura é por evento** (dentro de `infEvento`), como nos demais eventos da NF-e. O envelope `envEvento` é
 validado no `envEPEC_v1.00.xsd` antes de sair.
 
-Escopo declarado: este módulo **monta, assina e valida** o pedido, e lê o retorno. A transmissão ao autorizador de
-contingência continua fora: exige endpoint de SVC (a tabela `webservices_sefaz` é que manda) e o fluxo de entrada e
-saída de contingência — dependência registrada, não inventada.
+Escopo: este módulo **monta, assina e valida** o pedido, e lê o retorno. O envio ao Web Service de Registro de
+Eventos do Ambiente Nacional e o fluxo da contingência (emissão com tpEmis 4, DANFE e transmissão posterior da NF-e
+com a mesma chave) estão em `app.contingencia.nfe` e na rota `/v1/nfe/emitir`.
 """
 
 from __future__ import annotations
@@ -39,6 +39,8 @@ NS = "http://www.portalfiscal.inf.br/nfe"
 VERSAO = "1.00"
 TIPO_EVENTO = "110140"
 DESC_EVENTO = "EPEC"
+#: Sucesso do EPEC no AN: `136` (registrado, sem NF-e vinculada) e `573` (duplicidade: já registrado).
+CSTAT_EPEC_ACEITO = frozenset({"136", "573"})
 #: `tpAutor` 1 = Empresa Emitente, conforme o XSD.
 AUTOR_EMITENTE = "1"
 PASTA = "nfe-epec-1.00"
@@ -57,15 +59,23 @@ class ResultadoEPEC:
     protocolo: str | None
     chave: str | None = None
     tp_evento: str | None = None
+    #: `dhRegEvento` do retorno: data e hora do protocolo do EPEC, que o DANFE imprime (Anexo II §3.9.3).
+    dh_registro: str | None = None
 
     @property
     def aceito(self) -> bool:
-        """`128` = lote processado; `135` = evento registrado; `573` = já estava registrado."""
+        """`128` = lote processado; `136` = EPEC registrado; `573` = já estava registrado.
+
+        O EPEC nunca volta `135`: "não existe a possibilidade do retorno '135 - Evento registrado e vinculado a
+        NF-e' porque este evento somente é autorizado se não existir uma NF-e" (MOC 7.0 §5.12.4). A versão anterior
+        aceitava `135` e recusava o `136`, que é justamente o sucesso.
+        """
+        # `chNFe` e `tpEvento` são opcionais em `retEvento/infEvento` (leiauteEPEC_v1.00.xsd, minOccurs=0): ausente
+        # não recusa; presente e diferente, sim. Quem conhece a chave enviada confere a igualdade.
         return (
             self.cstat_lote == "128"
-            and self.cstat_evento in {"135", "573"}
-            and self.tp_evento == TIPO_EVENTO
-            and self.chave is not None
+            and self.cstat_evento in CSTAT_EPEC_ACEITO
+            and self.tp_evento in (None, TIPO_EVENTO)
         )
 
 
@@ -244,11 +254,13 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoEPEC:
         protocolo=texto("./nfe:retEvento/nfe:infEvento/nfe:nProt"),
         chave=texto("./nfe:retEvento/nfe:infEvento/nfe:chNFe"),
         tp_evento=texto("./nfe:retEvento/nfe:infEvento/nfe:tpEvento"),
+        dh_registro=texto("./nfe:retEvento/nfe:infEvento/nfe:dhRegEvento"),
     )
 
 
 __all__ = [
     "AUTOR_EMITENTE",
+    "CSTAT_EPEC_ACEITO",
     "DESC_EVENTO",
     "PASTA",
     "TIPO_EVENTO",

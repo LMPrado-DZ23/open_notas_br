@@ -83,6 +83,10 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
     _sub(ide, "indPres", "1")
     _sub(ide, "procEmi", "0")
     _sub(ide, "verProc", "notasbr-1.0")
+    if nota.dh_contingencia is not None:
+        # Ordem do XSD: `dhCont` e `xJust` logo depois de `verProc` (e antes de `NFref`).
+        _sub(ide, "dhCont", dh_emi(nota.dh_contingencia))
+        _sub(ide, "xJust", (nota.justificativa_contingencia or "").strip())
 
     emit = _sub(inf, "emit", None)
     _sub(emit, "CNPJ", nota.emitente.cnpj)
@@ -319,6 +323,9 @@ def _infnfe_pronto(
         "idDest": _id_dest(nota),
         **conteudo.ide,
     }
+    if nota.dh_contingencia is not None:
+        ide["dhCont"] = dh_emi(nota.dh_contingencia)
+        ide["xJust"] = (nota.justificativa_contingencia or "").strip()
     emitente = nota.emitente
     dados: dict[str, object] = {
         "@versao": VERSAO,

@@ -29,10 +29,12 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, replace
+from datetime import datetime
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
+from lxml import etree
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -41,6 +43,8 @@ from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
 from app.api.v1.transportes import exigir_certificado_do_emitente, recusa_de_leiaute
 from app.certificates import service as certificados
+from app.contingencia import servico as contingencia
+from app.contingencia.servico import ContingenciaOut
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -90,6 +94,14 @@ class MDFeTransmissaoIn(MDFeIn):
         pattern="^(homologacao|producao)$",
         description="produção exige autorização escrita do dono (A6)",
     )
+    tipo_emissao: Literal["1", "2"] = Field(
+        default="1",
+        description=(
+            "tpEmis: 1 normal (transmite agora); 2 contingência off-line (MOC MDF-e 3.00b §11): emite e assina "
+            "sem transmitir, com sign no QR Code; a chave tem de trazer o mesmo tpEmis. Transmita em até 168 h "
+            "por POST /v1/contingencia/{chave}/transmitir"
+        ),
+    )
 
 
 class DocumentoEmitidoOut(BaseModel):
@@ -99,6 +111,9 @@ class DocumentoEmitidoOut(BaseModel):
     protocolo: str | None = None
     autorizado: bool = Field(description="true só com cStat 100/150 e protocolo gravado")
     em_processamento: bool = False
+    contingencia: ContingenciaOut | None = Field(
+        default=None, description="presente quando o documento foi emitido em contingência"
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,6 +194,8 @@ async def _fluxo(
     interpretar: Callable[[Any], Any],
     montar_proc: Callable[[Any, bytes], bytes | None],
     validar_proc: Callable[..., None],
+    tp_emis: str = "1",
+    transmitir_agora: bool = True,
 ) -> DocumentoEmitidoOut:
     _exigir_escopo_de_transmissao(tenant)
     tenant_id = tenant.id
@@ -201,6 +218,8 @@ async def _fluxo(
         )
     )
     if existente is not None:
+        linha = await contingencia.obter(db, tenant_id=tenant_id, chave=chave)
+        saida = contingencia.para_saida(linha) if linha is not None else None
         if existente.protocolo:
             return DocumentoEmitidoOut(
                 chave=existente.chave or chave,
@@ -208,6 +227,16 @@ async def _fluxo(
                 motivo=existente.mensagem_status,
                 protocolo=existente.protocolo,
                 autorizado=True,
+                contingencia=saida,
+            )
+        if saida is not None:
+            # Emitido em contingência: existe de propósito sem protocolo; regulariza-se por /v1/contingencia.
+            return DocumentoEmitidoOut(
+                chave=existente.chave or chave,
+                cstat=existente.codigo_status or "",
+                motivo=existente.mensagem_status,
+                autorizado=False,
+                contingencia=saida,
             )
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -237,6 +266,20 @@ async def _fluxo(
         raise recusa_de_leiaute(exc, regra=perfil.regra_leiaute) from exc
     except perfil.erros_de_geracao as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+
+    if not transmitir_agora:
+        return await _gravar_em_contingencia(
+            db,
+            tenant=tenant,
+            perfil=perfil,
+            chave=chave,
+            numero=numero,
+            serie=serie,
+            uf=uf,
+            ambiente=ambiente,
+            tp_emis=tp_emis,
+            assinado=assinado,
+        )
 
     url = await _url_do_servico(db, perfil=perfil, uf=uf, ambiente=ambiente)
 
@@ -342,6 +385,76 @@ async def _fluxo(
     )
 
 
+async def _gravar_em_contingencia(
+    db: AsyncSession,
+    *,
+    tenant: Tenant,
+    perfil: _Perfil,
+    chave: str,
+    numero: int,
+    serie: int,
+    uf: str,
+    ambiente: AmbienteFiscal,
+    tp_emis: str,
+    assinado: bytes,
+) -> DocumentoEmitidoOut:
+    """Documento emitido sem autorização prévia: grava o assinado e o prazo, e não transmite.
+
+    MDF-e off-line (MOC 3.00b §11.1): "emiti-lo em contingência Off-line, imprimir o DAMDFE e depois de superado o
+    problema técnico, transmitir o arquivo XML do MDFe para autorização", em até 168 horas, com a mesma chave.
+    """
+    emissao = datetime.fromisoformat(
+        etree.fromstring(assinado).findtext(".//{*}ide/{*}dhEmi") or ""
+    )
+    documento = FiscalDocument(
+        tenant_id=tenant.id,
+        tipo_documento=perfil.tipo,
+        ambiente=ambiente,
+        chave=chave,
+        numero=str(numero),
+        serie=str(serie),
+        xml_assinado=assinado.decode("utf-8"),
+        emitido_em=emissao,
+        mensagem_status=f"emitido em contingência (tpEmis {tp_emis}), sem autorização",
+    )
+    db.add(documento)
+    await db.flush()
+    linha = contingencia.registrar(
+        db,
+        documento=documento,
+        modelo=perfil.modelo,
+        tp_emis=tp_emis,
+        uf=uf,
+        ambiente=tp_amb(ambiente),
+        emitido_em=emissao,
+    )
+    await auditoria.registrar(
+        db,
+        acao=f"{perfil.tipo}.emissao",
+        recurso_tipo=perfil.tipo,
+        recurso_id=chave,
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        resultado="contingencia",
+        detalhe={
+            "chave": chave,
+            "uf": uf.upper(),
+            "modelo": perfil.modelo,
+            "serie": str(serie),
+            "numero": str(numero),
+            "tp_emis": tp_emis,
+        },
+    )
+    await db.commit()
+    return DocumentoEmitidoOut(
+        chave=chave,
+        cstat="",
+        motivo=f"emitido em contingência: transmita até {linha.prazo_transmissao:%d/%m/%Y %H:%M}",
+        autorizado=False,
+        contingencia=contingencia.para_saida(linha),
+    )
+
+
 async def _marcar_sem_confirmacao(
     db: AsyncSession,
     *,
@@ -436,7 +549,11 @@ async def emitir_mdfe(
         ambiente=ambiente,
         assinar=gerar_mdfe,
         # O mesmo ambiente escolhe o endpoint, é gravado no documento e vai no `tpAmb` (ide e QR Code).
-        para_dominio=pedido.para_dominio(ambiente=tp_amb(ambiente)),
+        para_dominio=replace(
+            pedido.para_dominio(ambiente=tp_amb(ambiente)), tipo_emissao=pedido.tipo_emissao
+        ),
+        tp_emis=pedido.tipo_emissao,
+        transmitir_agora=pedido.tipo_emissao == "1",
         transmitir=lambda assinado, url: enviar_mdfe(transporte, url=url, mdfe_assinado=assinado),
         interpretar=mdfe_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.proc(assinado),

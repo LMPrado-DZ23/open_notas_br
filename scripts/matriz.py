@@ -765,14 +765,17 @@ _CELULAS_NFE = (
     _c(
         "NF-e (55)",
         "contingência",
-        Implementacao.IN_PROGRESS,
-        Validacao.TESTED_LOCAL,
-        Dependencia.AUTORIZACAO_DO_DONO,
-        evidencia="tests/test_nfe_epec.py",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_contingencia_nfe.py",
         nota=(
-            "EPEC (110140) monta, assina e valida no XSD oficial (pacote do portal, D28 resolvido); modos do tpEmis "
-            "conferidos contra o leiaute e mapa UF -> SVC-AN/SVC-RS do portal. Falta a TRANSMISSAO ao autorizador "
-            "de contingencia e o fluxo de entrada/saida com regularizacao"
+            "POST /v1/nfe/emitir: SVC-AN/SVC-RS (tpEmis 6/7) só com status 107 da SVC da UF (mapa oficial do "
+            "portal), dhCont/xJust no XML e no DANFE, número novo, sem transmissão posterior (MOC 7.0 Anexo III "
+            "§2.1.3 e §2.3.1); EPEC (tpEmis 4) com o evento 110140 no AN (136/573, §5.12.4), DANFE com a expressão "
+            "do EPEC e o protocolo no campo 2 (Anexo II §3.9.3) e POST /v1/contingencia/{chave}/transmitir com a "
+            "mesma chave em até 168 h (§3.3.8); fluxo indisponível → SVC → retorno → pendente inutilizada sem "
+            "lacuna nem número repetido; XML no XSD 4.00; transporte falso. Fora: FS/FS-DA (tpEmis 2/5)"
         ),
     ),
     _c(
@@ -781,7 +784,7 @@ _CELULAS_NFE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas e contingência FS/EPEC",
+        nota="golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; contingência SVC (dhCont/xJust) e EPEC (expressão e protocolo do evento no campo 2) em tests/test_contingencia_nfe.py; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas e contingência FS/FS-DA",
     ),
     _c(
         "NF-e (55)",
@@ -946,13 +949,17 @@ _CELULAS_NFCE = (
     _c(
         "NFC-e (65)",
         "contingência",
-        Implementacao.IN_PROGRESS,
-        Validacao.TESTED_LOCAL,
-        Dependencia.NONE,
-        evidencia="tests/test_nfce_regularizacao.py",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_contingencia_nfce.py",
         nota=(
-            "QR v3 offline local e fila idempotente de regularização por tenant têm contrato e testes; "
-            "reenvio/transmissão e regularização por UF continuam fora do lote"
+            "off-line (tpEmis 9) por POST /v1/nfce/emitir e /v1/nfce/gerar: número novo, dhCont/xJust "
+            "obrigatórios, prazo até o fim do 1º dia útil seguinte (MOC 7.0 Anexo IV §2-§4); DANFE NFC-e com "
+            "'EMITIDA EM CONTINGÊNCIA' e 2ª via 'Via do Estabelecimento'; POST /v1/contingencia/{chave}/transmitir "
+            "com o mesmo XML e a mesma chave (rejeição, queda e SOAP Fault cobertos); a nº pendente de retorno é "
+            "consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). Fora: "
+            "EPEC da NFC-e (tpEmis 4)"
         ),
     ),
     _c(
@@ -961,7 +968,7 @@ _CELULAS_NFCE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9); fora: segunda via em contingência e conferência de fonte (o manual não fixa)",
+        nota="golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9), com a 2ª via 'Via do Estabelecimento' em tests/test_contingencia_nfce.py; fora: conferência de fonte (o manual não fixa)",
     ),
     _c(
         "NFC-e (65)",
@@ -1145,6 +1152,11 @@ _CELULAS_CTE = (
         Implementacao.NOT_STARTED,
         Validacao.NONE,
         Dependencia.CREDENCIAMENTO,
+        nota=(
+            "regras do MOC CT-e 4.00 §11 (FS-DA 5, EPEC 4, SVC-RS 7, SVC-SP 8; 168 h) e mapa UF -> SVC do portal "
+            "em app/contingencia/regras.py; falta o gerador com tpEmis/dhCont/xJust e sign, o evento EPEC do CT-e "
+            "na SVC, o DACTE em FS-DA (código de barras adicional, Anexo II §2.19.2) e as rotas"
+        ),
     ),
     _c(
         "CT-e (57)",
@@ -1323,9 +1335,16 @@ _CELULAS_MDFE = (
     _c(
         "MDF-e (58)",
         "contingência",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_contingencia_mdfe.py",
+        nota=(
+            "off-line (tpEmis 2) por POST /v1/transportes/mdfe/emitir: tpEmis na chave e no ide, QR Code com sign "
+            "RSA-SHA1 da chave pelo certificado que assina (MOC 3.00b §9.2.2, §11.1-§11.2), XML no XSD 3.00, "
+            "DAMDFE com 'EMISSÃO EM CONTINGÊNCIA' no lugar do protocolo (Anexo II §2.4) e transmissão posterior "
+            "com a mesma chave em até 168 h por POST /v1/contingencia/{chave}/transmitir; transporte falso"
+        ),
     ),
     _c(
         "MDF-e (58)",
@@ -1594,10 +1613,129 @@ _MEI_NAO_APLICAVEL = {
 }
 
 
+_EVIDENCIA_SIMPLES_MEI = "tests/test_motor_tributario_simples_mei.py"
+_EVIDENCIA_IBS_CBS = "tests/test_motor_tributario_ibs_cbs.py"
+_EVIDENCIA_FECOP = "tests/test_motor_tributario_fecop.py"
+#: Simples e MEI fora do DAS (`app/tributario/regimes.py`, Resolução CGSN 140/2018 versionada).
+_FORA_DO_DAS = {
+    ("Simples Nacional", "ICMS-ST"): (
+        "substituto optante: [base x (1 + MVA) x alíquota interna] - dedução pela alíquota interna ou "
+        "interestadual (Res. CGSN 140/2018, art. 5º, XII, a, e art. 28, §§1º a 3º); grupo ICMSSN201/202 validado no "
+        "XSD pelo /v2 com CRT 1"
+    ),
+    ("Simples Nacional", "FCP"): (
+        "FCP-ST sobre a base da ST (NT 2016.002, N23d) e FCP do destino no DIFAL da entrada; o FCP próprio segue o "
+        "ICMS no DAS e o pedido é recusado com FCP_PROPRIO_DO_SIMPLES_NO_DAS"
+    ),
+    ("Simples Nacional", "DIFAL"): (
+        "entrada de outra UF: diferença entre a alíquota interna e a interestadual (Res. CGSN 140/2018, art. 5º, "
+        "XII, h), base única ou dupla (LC 87/1996, art. 13, IX, b, e §6º); a venda a não contribuinte sai pendente "
+        "(o art. 5º, XII, não a lista)"
+    ),
+    ("MEI", "DIFAL"): (
+        "entrada de outra UF pelo art. 5º, XII, h, que o MEI observa (Res. CGSN 140/2018, art. 103, §2º); venda a "
+        "não contribuinte pendente"
+    ),
+    ("MEI", "FCP"): (
+        "FCP do destino no DIFAL da entrada; o FCP próprio está no valor fixo (LC 123/2006, art. 18-A, §3º, V, b) e "
+        "o FCP-ST não existe sem substituição (Res. CGSN 140/2018, art. 103, V): pedido recusado com "
+        "REGIME_MEI_FCP_SO_NO_DIFAL"
+    ),
+}
+#: Não aplicáveis com o dispositivo lido no texto versionado.
+_NAO_APLICAVEL_REFORMA_MEI = {
+    "ICMS-ST": (
+        _EVIDENCIA_SIMPLES_MEI,
+        "Resolução CGSN 140/2018, art. 103, V: não se aplicam ao MEI as atribuições da qualidade de substituto "
+        "tributário (LC 123/2006, art. 18-A, §14)",
+        "POST /v1/tributario/regime/calcular com regime=mei e ICMS_ST volta 422 REGIME_MEI_SEM_SUBSTITUICAO_TRIBUTARIA",
+    ),
+    "CBS": (
+        _EVIDENCIA_IBS_CBS,
+        "LC 214/2025, art. 348, III, c (2026: alíquotas não se aplicam ao optante) e LC 123/2006, art. 18-A, §3º, "
+        "V, d, na redação do art. 517 da LC 214/2025 (2027 em diante: valor fixo mensal do Anexo VII)",
+        "a rota devolve a linha CBS com situacao=nao_aplicavel e o dispositivo",
+    ),
+    "IBS": (
+        _EVIDENCIA_IBS_CBS,
+        "LC 214/2025, art. 348, III, c (2026: alíquotas não se aplicam ao optante) e LC 123/2006, art. 18-A, §3º, "
+        "V, d, na redação do art. 517 da LC 214/2025 (2027 em diante: valor fixo mensal do Anexo VII)",
+        "a rota devolve a linha IBS com situacao=nao_aplicavel e o dispositivo",
+    ),
+}
+_IBS_CBS_REGULAR = (
+    "base do art. 12 da LC 214/2025 menos ICMS, FCP, DIFAL, FCP do destino, PIS, COFINS e ISS do pedido (NT "
+    "2025.002, UB16-10); o não pedido sem declaração em ibs_cbs.nao_incidentes nem regra do regime ou da "
+    "operação deixa IBS e CBS pendentes; 2026: IBS 0,1% estadual (art. 343) e CBS 0,9% (art. 346); 2027-2028: IBS 0,05% + 0,05% "
+    "(art. 344) e CBS só com a alíquota informada (art. 347), senão pendente; 2029 em diante pendente (art. 18, "
+    "§8º); CST 000 e cClassTrib 000001 pela tabela da IT 2025.002 v1.71; grupo IBSCBS validado no XSD pelo /v2"
+)
+_PENDENTES_REFORMA = {
+    ("Simples Nacional", "CBS"): (
+        "2026 não aplicável (LC 214/2025, art. 348, III, c) e 2027 pelo regime regular quando o optante escolhe o "
+        "art. 41, §3º, testados; falta a parcela no DAS: partilha dos Anexos XVIII a XXII da LC 214/2025 (redação "
+        "dos Anexos I a V da LC 123 a partir de 2027) não extraída, e o leiaute para CRT 1 espera NT futura"
+    ),
+    ("Simples Nacional", "IBS"): (
+        "2026 não aplicável (LC 214/2025, art. 348, III, c) e 2027 pelo regime regular quando o optante escolhe o "
+        "art. 41, §3º, testados; falta a parcela no DAS: partilha dos Anexos XVIII a XXII da LC 214/2025 (redação "
+        "dos Anexos I a V da LC 123 a partir de 2027) não extraída, e o leiaute para CRT 1 espera NT futura"
+    ),
+}
+_IS_PENDENTE = (
+    "a rota devolve IS pendente com fonte_faltante: as alíquotas são de lei ordinária (LC 214/2025, arts. 419, 421 e "
+    "422), não publicada nas fontes versionadas; o grupo IS é implementação futura na NT 2025.002"
+)
+
+
 def _celula_tributaria(regime: str, tributo: str) -> Celula:
     escopo = Escopo(regime=regime, tributo=tributo)
     capacidade = CAPACIDADES_UNIVERSAIS[10]
     documento = "Motor tributário universal"
+    implementada = None
+    if (regime, tributo) in _FORA_DO_DAS:
+        implementada = (_EVIDENCIA_SIMPLES_MEI, _FORA_DO_DAS[(regime, tributo)])
+    elif tributo == "FECOP":
+        implementada = (
+            _EVIDENCIA_FECOP,
+            "FECOP é o fundo estadual do ADCT, art. 82 (EC 31/2000; LC CE 37/2003 na redação da LC CE 76/2009) e sai "
+            "pelos campos do FCP do leiaute (NT 2016.002), como o FCP do regime",
+        )
+    elif regime in _PIS_COFINS_POR_REGIME and tributo in ("CBS", "IBS"):
+        implementada = (_EVIDENCIA_IBS_CBS, _IBS_CBS_REGULAR)
+    if implementada is not None:
+        return _c(
+            documento,
+            capacidade,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            evidencia=implementada[0],
+            nota=(
+                f"{_ROTA_REGIMES}: {implementada[1]}. Memória com fundamento, passos, versão da regra e fontes com "
+                "sha256; parâmetro que falta = pendente com fonte_faltante"
+            ),
+            escopo=escopo,
+        )
+    if regime == "MEI" and tributo in _NAO_APLICAVEL_REFORMA_MEI:
+        evidencia, fonte, nota = _NAO_APLICAVEL_REFORMA_MEI[tributo]
+        return _c(
+            documento,
+            capacidade,
+            Implementacao.NOT_APPLICABLE,
+            evidencia=evidencia,
+            fonte=fonte,
+            nota=nota,
+            escopo=escopo,
+        )
+    if (regime, tributo) in _PENDENTES_REFORMA or tributo == "IS":
+        return _c(
+            documento,
+            capacidade,
+            Implementacao.IMPLEMENTATION_PENDING,
+            evidencia=_EVIDENCIA_IBS_CBS,
+            nota=_PENDENTES_REFORMA.get((regime, tributo), _IS_PENDENTE),
+            escopo=escopo,
+        )
     if regime in _PIS_COFINS_POR_REGIME and tributo in _REGIMES_LP_LR:
         detalhe = _REGIMES_LP_LR[tributo] or _PIS_COFINS_POR_REGIME[regime]
         return _c(

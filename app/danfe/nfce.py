@@ -25,8 +25,10 @@ from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
 
 from app.danfe.comum import (
+    TEXTO_VIA_ESTABELECIMENTO,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
+    contingencia_atual,
     data_hora_completa,
     desenhar_avisos,
     em_contingencia_offline,
@@ -311,12 +313,12 @@ def _desenhar_cupom(pdf: canvas.Canvas, dados: DadosCupom, altura: float) -> flo
             pdf.drawString(MARGEM, y, parte)
             y -= tamanho * 0.55 * mm
 
-    def par(esquerda: str, direita: str, tamanho: float = 6.6) -> None:
+    def par(esquerda: str, direita: str, tamanho: float = 6.6, limite: int = 18) -> None:
         nonlocal y
         pdf.setFont("Helvetica", tamanho)
         pdf.setFillColor(ESCURO)
         pdf.drawString(MARGEM, y, esquerda[:52])
-        pdf.drawRightString(largura - MARGEM, y, direita[:18])
+        pdf.drawRightString(largura - MARGEM, y, direita[:limite])
         y -= tamanho * 0.55 * mm
 
     def separador() -> None:
@@ -419,8 +421,13 @@ def _desenhar_cupom(pdf: canvas.Canvas, dados: DadosCupom, altura: float) -> flo
     # Divisão VII: identificação e protocolo de autorização (item 3.1.7).
     par("NFC-e número", dados.numero or "—")
     par("Série", dados.serie or "—")
-    par("Emissão", dados.emissao or "—")
-    if em_contingencia_offline("nfce", dados.tipo_emissao, dados.protocolo):
+    contingencia = em_contingencia_offline("nfce", dados.tipo_emissao, dados.protocolo)
+    if contingencia and contingencia_atual().via_estabelecimento:
+        # 2ª via da contingência: "ao lado da data e hora da emissão" (DANFE NFC-e 6.0, item 3.1.8).
+        par(f"Emissão {dados.emissao or '—'}", TEXTO_VIA_ESTABELECIMENTO, limite=24)
+    else:
+        par("Emissão", dados.emissao or "—")
+    if contingencia:
         # Em contingência a mensagem se repete abaixo da identificação e o protocolo some.
         avisar(avisos[-2:])
     if dados.protocolo:

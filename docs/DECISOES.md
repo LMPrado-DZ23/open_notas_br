@@ -558,3 +558,67 @@ entrada explícita ou pendência, nunca escolha silenciosa do motor.
 - **escolher base única ou dupla por UF** — exigiria tabela de lei estadual que não está nas fontes;
 - **excluir o ICMS da base do cumulativo por padrão** — seria regra sem fonte versionada;
 - **deduzir o desconto do IPI** — contradiz o texto do RIPI que está nas fontes.
+
+## ADR-018 — Simples e MEI fora do DAS, FECOP, IBS/CBS/IS por item (2026-12-13)
+
+Status: aceita. Código: `app/tributario/regimes.py`, `app/tributario/reforma.py`, rota
+`POST /v1/tributario/regime/calcular` (E11, lote 2). Estende o ADR-017.
+
+### Contexto
+
+Das 48 células regime x tributo, 22 seguiam sem classificação: FECOP nos quatro regimes, ICMS-ST/DIFAL/FCP do
+Simples e do MEI, e CBS/IBS/IS nos quatro regimes. A regra continua: sem número de lei, `pendente` com a fonte que
+falta; sem incidência por lei, `nao_aplicavel` com o dispositivo.
+
+### Decisão
+
+1. **Simples, ICMS-ST**: fórmula da Resolução CGSN 140/2018, art. 28, §3º — [base x (1 + MVA) x alíquota interna] -
+   dedução pela alíquota interna ou interestadual sobre a operação própria (§2º, II). Sem linha de ICMS próprio (vai
+   no DAS). Redução de base não está na fórmula: `pendente`. CSOSN 201 ou 202 pelo fato `simples.permite_credito`
+   (LC 123/2006, art. 23); o crédito (pCredSN) sai como linha `CREDITO_ICMS_SN`.
+2. **Simples, FCP**: só o FCP-ST e o FCP do destino na entrada. O FCP próprio segue o ICMS no DAS e o grupo ICMSSN
+   não o tem: pedir FCP sem ST, ou com `fcp.aliquota`, é `PEDIDO_INVALIDO` (`FCP_PROPRIO_DO_SIMPLES_NO_DAS`).
+3. **DIFAL do Simples e do MEI**: a norma mantém fora do DAS só o da aquisição de outra UF (art. 5º, XII, h; o MEI
+   pelo art. 103, §2º). Nova hipótese `difal.hipotese = entrada_de_outra_uf` (vale para todo regime; no regular, LC
+   87/1996, art. 12, XV). A venda do optante a não contribuinte não está no art. 5º, XII: `pendente`. Na entrada, FCP
+   do destino com base dupla fica `pendente` (o Convênio 236/2021, cl. 2ª, §4º, é da venda a não contribuinte).
+4. **MEI**: ICMS-ST `NOT_APPLICABLE` (art. 103, V: o MEI não é substituto); FCP pedido sozinho é recusa estável (o
+   do destino sai com o DIFAL); IBS e CBS `nao_aplicavel` (2026: LC 214/2025, art. 348, III, c; 2027 em diante:
+   valor fixo do art. 18-A, §3º, V, d, da LC 123 na redação do art. 517 da LC 214).
+5. **FECOP**: é o fundo estadual do ADCT, art. 82 (EC 31/2000), com esse nome no Ceará (LC CE 37/2003 na redação da
+   LC CE 76/2009); o leiaute tem um grupo só de fundo de combate à pobreza (NT 2016.002). Fecha pela mesma rota do
+   FCP, com teste próprio e as fontes na memória.
+6. **IBS e CBS**: alíquotas só onde a LC 214 dá número (2026: IBS 0,1% estadual, art. 343, CBS 0,9%, art. 346;
+   2027-2028: IBS 0,05% + 0,05%, art. 344). CBS de 2027-2028 só com a alíquota informada (art. 347); 2029 em diante
+   `pendente` (art. 18, §8º). Base do art. 12 menos os tributos da UB16-10 da NT 2025.002 calculados no pedido; o
+   não pedido segue o item 9. CST 000 / cClassTrib 000001 pela tabela da IT 2025.002
+   v1.71. IBS sem CBS (ou o contrário) é recusa: o grupo gIBSCBS leva os dois. Simples em 2027: regime regular se
+   `ibs_cbs.simples_regime_regular` (art. 41, §3º); no DAS, `pendente` até a partilha dos Anexos XVIII a XXII.
+7. **IS**: sempre `pendente` (alíquotas de lei ordinária, arts. 419, 421 e 422).
+8. **Correção**: `app/tributario/reforma.py` citava o art. 294, III (que é do TEF, futebol) para o IBS de 2029-2032 e
+   dizia que 2026 não tinha IBS. Passa a seguir os arts. 343 e 344; de 2029 em diante, recusa declarada.
+9. **Dedutível não pedido não é zero** (contraprova do Codex): a LC 214/2025, art. 12, §2º, V, tira da base "o
+   montante incidente na operação" do ICMS, do ISS, do PIS e da COFINS, e a UB16-10 subtrai vICMS, vFCP,
+   vICMSUFDest, vFCPUFDest, vPIS, vCOFINS e vISSQN. A primeira versão calculava com a base cheia quando um deles
+   não era pedido, e só a memória avisava. Agora cada dedutível sem linha no pedido precisa de um destes
+   fundamentos, nesta ordem, e a memória registra qual foi usado:
+   - **regime**: no Simples, ICMS, FCP próprio, PIS, COFINS e ISS vão no DAS, que incide sobre a receita bruta do
+     mês (LC 123/2006, art. 13 e art. 18, §3º): não há montante incidente na operação;
+   - **operação**: o item da NF-e tem ICMS ou ISSQN, não os dois (MOC 7.0, Anexo I, grupo U01): com tributo de
+     mercadoria pedido o ISS não incide, e com ISS pedido o ICMS, o FCP e o DIFAL não incidem; com ICMS-ST o
+     DIFAL não incide (NA01, regra 695); com DIFAL de venda o FCP próprio vai ao destino (N17c, regra 876). São as
+     mesmas regras que já recusam essas combinações no pedido;
+   - **declaração**: campo opcional `ibs_cbs.nao_incidentes` (ICMS, FCP, DIFAL, PIS, COFINS, ISS; DIFAL cobre o
+     FCP do destino). Declarar e pedir o mesmo tributo é `PEDIDO_INVALIDO` (`NAO_INCIDENTE_PEDIDO`).
+   Sem fundamento, IBS e CBS ficam `pendente` (`IBS_CBS_DEDUCAO_NAO_INFORMADA`), com a lista do que falta em
+   `fonte_faltante`. `versao_regra` passa a `regimes-2026.12-v3`. Alternativa descartada: presumir não incidência
+   pela ausência no pedido (é a falha apontada). Ponto aberto: a leitura do Simples (DAS sem montante por
+   operação) é do motor sobre o art. 18, §3º; as orientações do CRT 1 virão em NT futura (NT 2025.002,
+   cronograma) e podem mudá-la.
+
+### Consequências
+
+- 13 células passam a `IMPLEMENTED` + `TESTED_INTEGRATION`, 3 a `NOT_APPLICABLE` com fonte e 6 a
+  `IMPLEMENTATION_PENDING` (Simples x CBS/IBS no DAS; IS nos quatro regimes);
+- nova situação `nao_aplicavel` na memória; ela não anula `grupos_nfe` (só `pendente` anula);
+- `versao_regra` passa a `regimes-2026.12-v2`.

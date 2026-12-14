@@ -138,7 +138,15 @@ def test_nfce_sem_destinatario_online_e_offline():
     assert raiz.find(f"{NS}infNFeSupl/{NS}qrCode") is not None
     # Contrato v1 (sem conteúdo) também aceita NFC-e sem destinatário, inclusive offline (tpDest vazio).
     offline = gerar_nfe(
-        _nota(None, destinatario=None, tipo_emissao="9", assinatura_qrcode="QUJD", **comum)
+        _nota(
+            None,
+            destinatario=None,
+            tipo_emissao="9",
+            assinatura_qrcode="QUJD",
+            dh_contingencia=datetime(2026, 1, 2, 8, 0, tzinfo=UTC),
+            justificativa_contingencia="SEFAZ sem resposta no PDV",
+            **comum,
+        )
     )
     qr = etree.fromstring(offline).findtext(f"{NS}infNFeSupl/{NS}qrCode") or ""
     assert qr.endswith("|10.00|||QUJD")  # tpDest e destinatário vazios no QR Code offline v3
