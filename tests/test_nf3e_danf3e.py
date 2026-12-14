@@ -146,3 +146,55 @@ def test_deterministico(certificado) -> None:
 def test_xml_que_nao_e_nf3e(xml) -> None:
     with pytest.raises(ErroRepresentacao):
         gerar_danf3e(xml)
+
+
+def test_preco_unitario_e_quantidade_com_as_casas_do_xml(certificado) -> None:
+    """2.5: preço e quantidade saem como o XML traz (sem arredondar a tarifa), com separador brasileiro."""
+    _, proc = _proc(certificado)
+    texto = _texto(gerar_danf3e(proc))
+    assert "qtd. 150,00 | preço unit. R$ 0,80 |" in texto
+
+
+@pytest.mark.parametrize(
+    ("antes", "depois", "icms"),
+    [
+        # Comentário antes do grupo: o ICMS é achado pelo nome, não pela posição.
+        (b"<imposto><ICMS00>", b"<imposto><!-- x --><ICMS00>", "ICMS R$ 20,40"),
+        # `indSemCST` (a outra escolha do leiaute): sem ICMS, zerado.
+        (
+            b"<ICMS00><CST>00</CST><vBC>120.00</vBC><pICMS>17.00</pICMS><vICMS>20.40</vICMS></ICMS00>",
+            b"<indSemCST>1</indSemCST>",
+            "ICMS R$ 0,00",
+        ),
+    ],
+)
+def test_grupo_do_icms_pelo_nome(certificado, antes, depois, icms) -> None:
+    _, proc = _proc(certificado)
+    assert antes in proc
+    texto = _texto(gerar_danf3e(proc.replace(antes, depois, 1)))
+    assert f"{icms} TOTAL" in texto
+
+
+@pytest.mark.parametrize(
+    ("antes", "depois", "falta"),
+    [
+        (rb"<vNF>120.00</vNF>", b"", "vNF"),
+        (rb"<CPF>12345678909</CPF>", b"", "destinatário"),
+        (rb"<qrCodNF3e>[^<]+</qrCodNF3e>", b"<qrCodNF3e></qrCodNF3e>", "qrCodNF3e"),
+        (rb"<vProd>120.00</vProd>", b"<vProd></vProd>", "vProd"),
+        (rb"<vItem>0.80</vItem>", b"<vItem>x</vItem>", "vItem"),
+        (rb"<vPIS>1.98</vPIS>", b"<vPIS></vPIS>", "PIS/vPIS"),
+        (rb"<vBCIBSCBS>120.00</vBCIBSCBS>", b"", "vBCIBSCBS"),
+        (rb"<dMedAnt>2026-11-09</dMedAnt>", b"<dMedAnt></dMedAnt>", "dMedAnt"),
+        (rb"<detItem>.*?</prod>", b"<detItem>", "detItem/prod"),
+    ],
+)
+def test_dado_ausente_e_erro_de_representacao(certificado, antes, depois, falta) -> None:
+    """XML guardado sem um dado que o DANF3E imprime: erro do catálogo de representações, nunca 500."""
+    import re
+
+    _, proc = _proc(certificado)
+    adulterado = re.sub(antes, depois, proc, count=1, flags=re.S)
+    assert adulterado != proc
+    with pytest.raises(ErroRepresentacao, match=re.escape(falta)):
+        gerar_danf3e(adulterado)

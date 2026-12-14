@@ -381,3 +381,16 @@ class TestLeitura:
             ler_xml(b'<!DOCTYPE x [<!ENTITY a "b">]><x/>')
         with pytest.raises(ErroNF3e, match="malformado"):
             ler_xml(b"<x>")
+
+    @pytest.mark.parametrize("codificacao", ["utf-16", "utf-8"])
+    def test_doctype_em_qualquer_codificacao(self, codificacao) -> None:
+        """A busca de bytes `<!DOCTYPE` não via o texto em UTF-16; a conferência é no documento lido."""
+        xml = f'<?xml version="1.0" encoding="{codificacao}"?><!DOCTYPE x [<!ENTITY a "b">]><x>&a;</x>'
+        with pytest.raises(ErroNF3e, match="DOCTYPE"):
+            ler_xml(xml.encode(codificacao))
+        with pytest.raises(ErroNF3e, match="DOCTYPE"):
+            ler_xml(
+                f'<?xml version="1.0" encoding="{codificacao}"?><!DOCTYPE x><x/>'.encode(
+                    codificacao
+                )
+            )

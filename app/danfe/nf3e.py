@@ -22,8 +22,9 @@ anexo (2.3, 2.4: "Não estão reguladas as posições"); os leiautes de exemplo 
 
 from __future__ import annotations
 
+import re
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from lxml import etree
 from reportlab.lib.units import mm
@@ -45,11 +46,32 @@ from app.nf3e import ErroNF3e, ler_xml
 NS = "http://www.portalfiscal.inf.br/nf3e"
 TITULO = "Documento Auxiliar da Nota Fiscal de Energia Elétrica Eletrônica"
 FASES = {"1": "Monofásico", "2": "Bifásico", "3": "Trifásico"}
+#: Grupos de ICMS do `TImp` (`ICMS00` ... `ICMS90`); a outra escolha do leiaute é `indSemCST` (sem ICMS).
+_GRUPO_ICMS = re.compile(r"ICMS[0-9]{2}")
 
 
-def _moeda(valor: str | Decimal) -> str:
-    texto = f"{Decimal(valor):,.2f}"
-    return texto.replace(",", "X").replace(".", ",").replace("X", ".")
+def _decimal(valor: str, campo: str) -> Decimal:
+    """Valor numérico do XML; ausente ou inválido é erro de representação (nunca 500 nem zero inventado)."""
+    try:
+        return Decimal(valor)
+    except InvalidOperation as exc:
+        raise base.ErroRepresentacao(f"{campo} ausente ou inválido no XML: {valor!r}") from exc
+
+
+def _dia(valor: str, campo: str) -> date:
+    try:
+        return date.fromisoformat(valor)
+    except ValueError as exc:
+        raise base.ErroRepresentacao(f"{campo} ausente ou inválido no XML: {valor!r}") from exc
+
+
+def _br(valor: Decimal, casas: str = ",.2f") -> str:
+    """Separadores brasileiros; `casas=",f"` mantém as casas do XML (preço unitário e quantidade)."""
+    return format(valor, casas).replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _moeda(valor: Decimal) -> str:
+    return _br(valor)
 
 
 def _cnpj(valor: str) -> str:
@@ -101,26 +123,38 @@ def _item(x: _Leitor, det: etree._Element) -> tuple[str, str, Decimal, Decimal, 
     """Linha do item (Divisão IV) e os valores que entram na linha TOTAL."""
     prod = det.find(f"{{{NS}}}detItem/{{{NS}}}prod")
     imposto = det.find(f"{{{NS}}}detItem/{{{NS}}}imposto")
-    assert prod is not None and imposto is not None  # obrigatórios no XSD
-    icms = next(iter(imposto))
+    if prod is None or imposto is None:
+        raise base.ErroRepresentacao("item da NF3e sem detItem/prod ou detItem/imposto")
+    # Pelo nome: `indSemCST` (sem ICMS) deixa base, alíquota e valor zerados.
+    icms = next(
+        (
+            g
+            for g in imposto.iterchildren(f"{{{NS}}}*")
+            if _GRUPO_ICMS.fullmatch(etree.QName(g).localname)
+        ),
+        etree.Element(f"{{{NS}}}indSemCST"),
+    )
     descricao = x.t("n:xProd", prod) + (" (Devolução)" if x.t("n:indDevolucao", prod) else "")
     efetivos = [x.t("n:PISEfet/n:vPISEfet", imposto), x.t("n:COFINSEfet/n:vCOFINSEfet", imposto)]
     if not any(efetivos):
         # 2.5: "É facultado à Distribuidora a apresentação dos valores dessas contribuições de forma
         # separada"; sem os efetivos no XML, o quadro mostra PIS e COFINS do item.
         efetivos = [x.t("n:PIS/n:vPIS", imposto), x.t("n:COFINS/n:vCOFINS", imposto)]
-    pis_cofins = sum((Decimal(v) for v in efetivos if v), Decimal(0))
-    valor_icms = sum((Decimal(x.t(f"n:{t}", icms) or 0) for t in ("vICMS", "vFCP")), Decimal(0))
-    aliquota = sum((Decimal(x.t(f"n:{t}", icms) or 0) for t in ("pICMS", "pFCP")), Decimal(0))
-    valor = Decimal(x.t("n:vProd", prod))
+    pis_cofins = sum((_decimal(v, "PIS/COFINS") for v in efetivos if v), Decimal(0))
+    # Opcionais no grupo (ICMS40 não tem base; FCP é opcional): ausente é zero, não erro.
+    valor_icms = sum(
+        (_decimal(x.t(f"n:{t}", icms) or "0", t) for t in ("vICMS", "vFCP")), Decimal(0)
+    )
+    aliquota = sum((_decimal(x.t(f"n:{t}", icms) or "0", t) for t in ("pICMS", "pFCP")), Decimal(0))
+    valor = _decimal(x.t("n:vProd", prod), "vProd")
     linha = " | ".join(
         (
             f"un. {x.t('n:uMed', prod)}",
-            f"qtd. {x.t('n:qFaturada', prod)}",
-            f"preço unit. R$ {x.t('n:vItem', prod)}",
+            f"qtd. {_br(_decimal(x.t('n:qFaturada', prod), 'qFaturada'), ',f')}",
+            f"preço unit. R$ {_br(_decimal(x.t('n:vItem', prod), 'vItem'), ',f')}",
             f"valor R$ {_moeda(valor)}",
             f"PIS/COFINS R$ {_moeda(pis_cofins)}",
-            f"BC ICMS R$ {_moeda(x.t('n:vBC', icms) or '0')}",
+            f"BC ICMS R$ {_moeda(_decimal(x.t('n:vBC', icms) or '0', 'vBC'))}",
             f"alíq. {aliquota}%",
             f"ICMS R$ {_moeda(valor_icms)}",
         )
@@ -137,8 +171,10 @@ def _tributos(x: _Leitor) -> list[tuple[str, str]]:
     ):
         grupos = x.todos(f"n:infNF3e/n:NFdet/n:det/n:detItem/n:imposto/n:{grupo}")
         if grupos:
-            base_calc = sum((Decimal(x.t("n:vBC", g)) for g in grupos), Decimal(0))
-            valor = sum((Decimal(x.t(f"n:v{grupo}", g)) for g in grupos), Decimal(0))
+            base_calc = sum((_decimal(x.t("n:vBC", g), f"{grupo}/vBC") for g in grupos), Decimal(0))
+            valor = sum(
+                (_decimal(x.t(f"n:v{grupo}", g), f"{grupo}/v{grupo}") for g in grupos), Decimal(0)
+            )
             aliquotas = sorted({x.t(f"n:{aliquota}", g) for g in grupos})
             linhas.append(
                 (
@@ -154,8 +190,13 @@ def _tributos(x: _Leitor) -> list[tuple[str, str]]:
     ):
         valor_trib = x.t(caminho)
         if valor_trib:
-            base_ibs = x.t("n:infNF3e/n:total/n:IBSCBSTot/n:vBCIBSCBS")
-            linhas.append((nome, f"base R$ {_moeda(base_ibs)} | valor R$ {_moeda(valor_trib)}"))
+            base_ibs = _decimal(x.t("n:infNF3e/n:total/n:IBSCBSTot/n:vBCIBSCBS"), "vBCIBSCBS")
+            linhas.append(
+                (
+                    nome,
+                    f"base R$ {_moeda(base_ibs)} | valor R$ {_moeda(_decimal(valor_trib, nome))}",
+                )
+            )
     return linhas
 
 
@@ -198,16 +239,26 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
     )
     dias = ""
     if medicoes:
-        anterior = date.fromisoformat(x.t("n:dMedAnt", medicoes[0]))
-        atual = date.fromisoformat(x.t("n:dMedAtu", medicoes[0]))
+        anterior = _dia(x.t("n:dMedAnt", medicoes[0]), "gMed/dMedAnt")
+        atual = _dia(x.t("n:dMedAtu", medicoes[0]), "gMed/dMedAtu")
         dias = str((atual - anterior).days)
     competencia = x.t("n:infNF3e/n:gFat/n:CompetFat")
-    campo_dest, valor_dest = next(
-        (campo, valor)
-        for campo in ("CNPJ", "CPF", "idOutros")
-        if (valor := x.t(f"n:infNF3e/n:dest/n:{campo}"))
+    identificado = next(
+        (
+            (campo, valor)
+            for campo in ("CNPJ", "CPF", "idOutros")
+            if (valor := x.t(f"n:infNF3e/n:dest/n:{campo}"))
+        ),
+        None,
     )
+    if identificado is None:
+        raise base.ErroRepresentacao("destinatário sem CNPJ, CPF ou idOutros no XML")
+    campo_dest, valor_dest = identificado
     documento_dest = _MASCARAS.get(campo_dest, str)(valor_dest)
+    total_nf = _decimal(x.t("n:infNF3e/n:total/n:vNF"), "vNF")
+    imagem = qr_para_imagem(qrcode)
+    if imagem is None:
+        raise base.ErroRepresentacao("NF3e sem qrCodNF3e: o QR Code é obrigatório no DANF3E (2.4)")
 
     def cabecalho(folhas: Folhas) -> float:
         pdf = folhas.pdf
@@ -250,7 +301,7 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
                 ("Endereço", _endereco(x, "n:dest/n:enderDest")),
                 ("Nro. do cliente", x.t("n:infNF3e/n:acessante/n:idAcesso")),
                 ("Vencimento", _data(x.t("n:infNF3e/n:gFat/n:dVencFat"))),
-                ("Total a pagar", f"R$ {_moeda(x.t('n:infNF3e/n:total/n:vNF'))}"),
+                ("Total a pagar", f"R$ {_moeda(total_nf)}"),
                 ("Referência", f"{competencia[4:]}/{competencia[:4]}"),
                 ("Classificação", x.t("n:infNF3e/n:acessante/n:tpClasse")),
                 (
@@ -277,8 +328,6 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
                 ("Protocolo de autorização:", protocolo_com_data(protocolo, data_aut)),
             ],
         )
-        imagem = qr_para_imagem(qrcode)
-        assert imagem is not None  # `qrCodNF3e` é obrigatório no XSD (minLength 50)
         folhas.imagem("QR CODE", imagem, lado=26 * mm)
         total_valor = sum((i[2] for i in itens), Decimal(0))
         total_pc = sum((i[3] for i in itens), Decimal(0))

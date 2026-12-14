@@ -50,8 +50,14 @@ class ErroNF3e(Exception):
 
 
 def _parser() -> etree.XMLParser:
-    """Parser sem entidades e sem rede: XML de entrada não decide o que o processo lê."""
-    return etree.XMLParser(resolve_entities=False, no_network=True)
+    """Parser endurecido (ADR 0013): sem entidades, sem DTD, sem rede e sem árvore gigante."""
+    return etree.XMLParser(
+        resolve_entities=False,
+        no_network=True,
+        load_dtd=False,
+        dtd_validation=False,
+        huge_tree=False,
+    )
 
 
 @cache
@@ -61,13 +67,18 @@ def _schema(caminho: Path) -> etree.XMLSchema:
 
 
 def ler_xml(xml: bytes) -> etree._Element:
-    """Lê XML recusando DOCTYPE (ADR-005) e XML malformado com erro do domínio."""
-    if b"<!DOCTYPE" in xml.upper():
-        raise ErroNF3e("XML com DOCTYPE: recusado")
+    """Lê XML recusando DOCTYPE (ADR 0013) e XML malformado com erro do domínio.
+
+    O DOCTYPE é conferido **depois** do parse, no documento lido: procurar os bytes `<!DOCTYPE` deixava passar o
+    mesmo texto em UTF-16. As entidades nunca são expandidas (`resolve_entities=False`).
+    """
     try:
-        return etree.fromstring(xml, _parser())
+        raiz = etree.fromstring(xml, _parser())
     except etree.XMLSyntaxError as exc:
         raise ErroNF3e(f"XML malformado: {exc}") from exc
+    if raiz.getroottree().docinfo.doctype:
+        raise ErroNF3e("XML com DOCTYPE: recusado")
+    return raiz
 
 
 def validar_no_schema(raiz: etree._Element, caminho: Path, *, rotulo: str) -> None:
