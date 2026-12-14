@@ -272,7 +272,12 @@ class TestEmissao:
             (lambda chave: c.ret_nfcom(chave, com_protocolo=False), "SEM_CONF"),
             (lambda chave: c.ret_nfcom(chave, protocolo=None), "SEM_CONF"),
             (lambda chave: c.ret_nfcom(chave, protocolo="343260000000012"), "SEM_CONF"),
-            (lambda chave: c.ret_nfcom(chave, tp_amb="9"), "SEM_CONF"),
+            (
+                lambda chave: c.ret_nfcom(chave).replace(
+                    b"SVRS</verAplic><chNFCom>", b"</verAplic><chNFCom>"
+                ),
+                "SEM_CONF",
+            ),
             (lambda chave: c.ret_nfcom(chave[:25] + "000000099" + chave[34:]), "SEM_CONF"),
             (lambda chave: c.ret_nfcom(chave, tp_amb="1"), "SEM_CONF"),
         ],
