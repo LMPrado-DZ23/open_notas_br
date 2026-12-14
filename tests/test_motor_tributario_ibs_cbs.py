@@ -16,9 +16,10 @@ a receita bruta do mês) ou da operação (grupo U01, regras 695 e 876); senão 
 000001 ("Situações tributadas integralmente pelo IBS e CBS", vigência desde 2026-01-01) pela tabela da IT.
 
 Simples e MEI: em 2026 `nao_aplicavel` (art. 348, III, c). De 2027 em diante o MEI recolhe valor fixo (LC
-123/2006, art. 18-A, §3º, V, d, na redação do art. 517 da LC 214) e o Simples recolhe no DAS (pendente até a
-partilha dos Anexos XVIII a XXII ser extraída) ou, com a opção do art. 41, §3º, pelo regime regular. IS: as
-alíquotas são de lei ordinária (arts. 419, 421 e 422), sempre `pendente`.
+123/2006, art. 18-A, §3º, V, d, na redação do art. 517 da LC 214) e o Simples recolhe no DAS (valor do mês pela
+prévia com os Anexos XVIII a XXII; por item, pendente até o algoritmo do gTribSN da NT 2026.005 ser publicado) ou,
+com a opção do art. 41, §3º, pelo regime regular. IS: as alíquotas são de lei ordinária (arts. 419, 421 e 422);
+a MP 1.399/2026 depende de conversão e o grupo IS do leiaute é implementação futura: sempre `pendente`.
 """
 
 from __future__ import annotations
@@ -635,3 +636,50 @@ async def test_nao_incidente_fora_da_ub16_10_e_422(cliente, tenant_pronto) -> No
         headers=tenant_pronto["cabecalho"],
     )
     assert resposta.status_code == 422
+
+
+async def test_is_cita_a_mp_1399_e_o_leiaute_futuro(cliente, tenant_pronto) -> None:
+    """A MP 1.399/2026 está versionada e citada, mas o IS segue pendente: efeitos em 2027 dependem da conversão
+    em lei (Constituição, art. 62, §2º) e o grupo IS da NF-e é implementação futura (NT 2025.002 v1.53)."""
+    corpo = await _calcular(
+        cliente,
+        tenant_pronto,
+        {"regime": "lucro_real", "tributos": ["IS"], "operacao": {"valor_produto": "100.00"}},
+    )
+    linha = _linhas(corpo)["IS"]
+    assert "Medida Provisória 1.399/2026" in linha["fundamento"]
+    assert "art. 62, §2º" in linha["fundamento"]
+    assert "Implementação Futura" in linha["fundamento"]
+    assert "lei de conversão da MP 1.399/2026" in linha["fonte_faltante"]
+    assert {f["arquivo"]: f["sha256"] for f in linha["fontes"]}[
+        regimes.MPV1399.arquivo
+    ] == regimes.MPV1399.sha256
+
+
+def test_nao_incidentes_do_contrato_sao_os_dedutiveis_do_motor() -> None:
+    """O `Literal` de `ibs_cbs.nao_incidentes` é escrito à mão no modelo HTTP; tem de ser exatamente o conjunto
+    dos pedidos que geram as linhas deduzidas da base (UB16-10), senão o contrato aceita ou recusa errado."""
+    import typing
+
+    from app.api.v1.tributario import IbsCbsIn
+
+    anotacao = IbsCbsIn.model_fields["nao_incidentes"].annotation
+    (literal,) = typing.get_args(anotacao)
+    assert set(typing.get_args(literal)) == regimes.NAO_INCIDENTES_DECLARAVEIS
+    assert {"ICMS", "FCP", "DIFAL", "PIS", "COFINS", "ISS"} == regimes.NAO_INCIDENTES_DECLARAVEIS
+
+
+@pytest.mark.parametrize("regime", ["Simples Nacional", "MEI", "Lucro Presumido", "Lucro Real"])
+def test_matriz_is_pendente_com_fonte_oficial_indisponivel_e_pesquisa(regime: str) -> None:
+    from scripts import matriz
+
+    celula = next(
+        c
+        for c in matriz.CELULAS
+        if c.documento == "Motor tributário universal"
+        and (c.escopo.regime, c.escopo.tributo) == (regime, "IS")
+    )
+    assert celula.implementacao is matriz.Implementacao.IMPLEMENTATION_PENDING
+    assert celula.dependencia is matriz.Dependencia.FONTE_OFICIAL_INDISPONIVEL
+    assert "Pesquisa de 2026-12-14" in celula.nota
+    assert "Medida Provisória 1.399/2026" in celula.nota

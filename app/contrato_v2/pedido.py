@@ -79,7 +79,10 @@ INDISPONIVEIS_DOCUMENTO = {
     "autXML": "autorização para obter XML (grupo GA) ainda não montada",
     "exporta": "exportação (grupo ZA) ainda não montada",
     "compra": "informações de compra (grupo ZB) ainda não montadas",
-    "infRespTec": "responsável técnico (grupo ZD) ainda não montado",
+    "infRespTec": (
+        "responsável técnico (grupo ZD) não vem no pedido: o motor monta com os dados do tenant "
+        "(PUT /v1/me/responsavel-tecnico)"
+    ),
     "gCompraGov": "compra governamental (NT 2025.002) ainda não montada",
     "gPagAntecipado": (
         "grupo de antecipação de pagamento do cabeçalho: não deve mais ser preenchido (NT 2025.002 v1.60, BC01-10, "
@@ -359,7 +362,10 @@ class PedidoV2In(Estrito):
     autXML: Any | None = Field(default=None, description="não montado: 409")
     exporta: Any | None = Field(default=None, description="não montado: 409")
     compra: Any | None = Field(default=None, description="não montado: 409")
-    infRespTec: Any | None = Field(default=None, description="não montado: 409")
+    infRespTec: Any | None = Field(
+        default=None,
+        description="vem da configuração do tenant (PUT /v1/me/responsavel-tecnico); no pedido: 409",
+    )
     gCompraGov: Any | None = Field(default=None, description="não montado: 409")
     gPagAntecipado: Any | None = Field(default=None, description="não montado: 409")
 

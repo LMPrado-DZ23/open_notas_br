@@ -1643,7 +1643,7 @@ NF-e. Nada foi transmitido.
 
 **Schemas.** O PL 010i v1.02 troca `leiauteNFe_v4.00.xsd` e `DFeTiposBasicos_v1.00.xsd` (os outros três da pasta `NFe/`
 são byte-idênticos aos do 010h) e os 16 schemas de evento RTC, e traz quatro eventos novos (`e211122`, `e211134`,
-`e412150`, `e412154`). Única mudança que invalida XML que o 010h aceitava: `gTransfCred/competApur` obrigatório (ADR-019).
+`e412150`, `e412154`). Única mudança que invalida XML que o 010h aceitava: `gTransfCred/competApur` obrigatório (ADR-020).
 
 **Diff v1.53 → v1.61 (item da NT → arquivo → teste).**
 

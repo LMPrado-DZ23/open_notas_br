@@ -33,7 +33,7 @@ from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
 ARQUIVO: Final = RAIZ / "sources" / "oficiais" / "lc123" / "simples-anexos-I-a-V.json"
@@ -105,24 +105,28 @@ class ResultadoSimples:
     formula: str = "(RBT12 x aliquota nominal / 100 - valor a deduzir) / RBT12 x 100"
 
 
+def montar_faixas(itens: list[dict[str, Any]]) -> tuple[Faixa, ...]:
+    """Faixas de alíquota no formato dos JSON extraídos (LC 123 até 2026; LC 214 de 2027 em diante)."""
+    return tuple(
+        Faixa(
+            numero=int(item["faixa"]),
+            de=Decimal(item["receita_bruta_12m_de"]),
+            ate=Decimal(item["receita_bruta_12m_ate"]),
+            aliquota_nominal=Decimal(item["aliquota_nominal_percentual"]),
+            valor_a_deduzir=Decimal(item["valor_a_deduzir"]),
+            texto_original=tuple(item["texto_original"]),
+        )
+        for item in itens
+    )
+
+
 @lru_cache(maxsize=1)
 def _anexos() -> dict[str, tuple[Faixa, ...]]:
     bruto = json.loads(ARQUIVO.read_text(encoding="utf-8"))
-    resultado: dict[str, tuple[Faixa, ...]] = {}
-    for identificador, dados in bruto["anexos"].items():
-        faixas = tuple(
-            Faixa(
-                numero=int(item["faixa"]),
-                de=Decimal(item["receita_bruta_12m_de"]),
-                ate=Decimal(item["receita_bruta_12m_ate"]),
-                aliquota_nominal=Decimal(item["aliquota_nominal_percentual"]),
-                valor_a_deduzir=Decimal(item["valor_a_deduzir"]),
-                texto_original=tuple(item["texto_original"]),
-            )
-            for item in dados["faixas"]
-        )
-        resultado[identificador] = faixas
-    return resultado
+    return {
+        identificador: montar_faixas(dados["faixas"])
+        for identificador, dados in bruto["anexos"].items()
+    }
 
 
 def anexos() -> tuple[str, ...]:
@@ -173,12 +177,25 @@ def dinheiro_de(valor: Decimal | str | int, *, rotulo: str) -> Decimal:
     return convertido
 
 
-def faixa_de(anexo: str, rbt12: Decimal | str | int) -> Faixa:
-    """Faixa em que a receita cai. Teto do anexo gera `ExcedeTeto` (tratamento do excesso não implementado)."""
+def faixa_de(
+    anexo: str, rbt12: Decimal | str | int, tabela: tuple[Faixa, ...] | None = None
+) -> Faixa:
+    """Faixa em que a receita cai. Teto do anexo gera `ExcedeTeto` (tratamento do excesso não implementado).
+
+    `tabela` é a do anexo na vigência da competência; sem ela, a da LC 123 até 2026 (Anexos I a V deste módulo).
+    """
     receita = dinheiro_de(rbt12, rotulo="RBT12")
     if receita < 0:
         raise SimplesInvalido(f"RBT12 não pode ser negativa: {receita}")
-    tabela = faixas(anexo)
+    if tabela is None:
+        tabela = faixas(anexo)
+    if not tabela:
+        # Tabela vazia não é "a da LC 123": é dado de vigência sem faixas, recusado com código.
+        raise SemTabelaVigente(
+            f"tabela de faixas vazia para o anexo {anexo.upper()}",
+            codigo="SIMPLES_TABELA_VAZIA",
+            fonte_faltante=f"faixas de alíquota do anexo {anexo.upper()} na vigência da competência",
+        )
     for faixa in tabela:
         if faixa.de <= receita <= faixa.ate:
             return faixa
@@ -283,6 +300,7 @@ __all__ = [
     "efetiva_exibida",
     "faixa_de",
     "faixas",
+    "montar_faixas",
     "valor_devido",
     "valor_devido_exato",
 ]
