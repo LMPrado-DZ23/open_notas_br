@@ -37,7 +37,9 @@ from app.api.v1 import (
     nfe_manifestacao,
     nfe_recibo,
     observabilidade,
+    regras_documento,
     representacoes,
+    responsavel_tecnico,
     tabelas,
     tax,
     tenants,
@@ -73,6 +75,8 @@ router.include_router(emissoes.router)
 router.include_router(cnpj.router)
 router.include_router(tax.router)
 router.include_router(aliquotas_ibscbs.router)
+router.include_router(responsavel_tecnico.router)
+router.include_router(regras_documento.router)
 router.include_router(tabelas.router)
 router.include_router(nfe.router)
 router.include_router(nfce.router)

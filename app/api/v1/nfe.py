@@ -17,6 +17,7 @@ from app.certificates import service as certificados
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
+from app.nfe import responsavel_tecnico_servico
 from app.nfe.pedido import NfeGeradaOut, PedidoNfeIn, gerar_assinado
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
@@ -48,6 +49,7 @@ async def gerar_nfe_assinada(
         )
 
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    chave, xml = gerar_assinado(pedido, certificado)
+    responsavel = await responsavel_tecnico_servico.do_tenant(db, tenant.id, uf=pedido.emitente.uf)
+    chave, xml = gerar_assinado(pedido, certificado, responsavel_tecnico=responsavel)
 
     return NfeGeradaOut(chave=chave, xml=xml, assinado=True, transmitido=False)

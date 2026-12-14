@@ -94,6 +94,18 @@ CHECAGENS: tuple[Checagem, ...] = (
         "matriz de capacidades",
         [sys.executable, "-m", "scripts.gerar_matriz", "--check"],
     ),
+    # V7 §10: a Capability API serve `data/capacidades.json`, gerado da matriz; `llms.txt` e `docs/API.md` saem
+    # do OpenAPI; o catálogo de rejeições sai dos PDFs oficiais com o hash deles. Cada `--check` reprova o
+    # arquivo versionado que divergir da fonte.
+    Checagem(
+        "capacidades por documento",
+        [sys.executable, "-m", "scripts.gerar_capacidades", "--check"],
+    ),
+    Checagem("llms.txt e docs da API", [sys.executable, "-m", "scripts.gerar_llms", "--check"]),
+    Checagem(
+        "catalogo de rejeicoes",
+        [sys.executable, "-m", "scripts.extrair_rejeicoes", "--check"],
+    ),
     # Rastreabilidade (B2): requisito -> fonte oficial -> implementacao -> teste -> evidencia. Reprova
     # requisito obrigatorio sem fonte registrada e caminho citado que nao existe.
     Checagem(

@@ -136,6 +136,10 @@ class CodigoErro(StrEnum):
     #: NFS-e nacional com `c_ind_op` fora do catálogo do indicador de operação (Anexo VII) ou fora de
     #: vigência na data da DPS. `situacao` (`inexistente` | `fora_de_vigencia`) vai no corpo.
     NFSE_CINDOP_INVALIDO = "NFSE_CINDOP_INVALIDO"
+    #: Venda/pedido → documento (V7 §10.2): a referência não tem venda registrada neste tenant.
+    VENDA_NAO_ENCONTRADA = "VENDA_NAO_ENCONTRADA"
+    #: CSRT (NT 2018.005 §2.2): a UF já tem 5 CSRT gravados; o sexto exige revogar um antes.
+    CSRT_LIMITE_DA_UF = "CSRT_LIMITE_DA_UF"
 
 
 @dataclass(frozen=True, slots=True)
@@ -560,6 +564,23 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Entrega de webhook não encontrada",
         mensagem="não há entrega de webhook com este identificador para este tenant",
         proxima_acao="liste GET /v1/me/webhook/entregas e use o id de uma entrega deste tenant",
+    ),
+    CodigoErro.VENDA_NAO_ENCONTRADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=404,
+        titulo="Venda não encontrada",
+        mensagem="não há venda com esta referência para este tenant",
+        proxima_acao="registre a venda em POST /v2/vendas antes de confirmar o pagamento",
+    ),
+    CodigoErro.CSRT_LIMITE_DA_UF: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Limite de CSRT da UF",
+        mensagem="a UF já tem 5 CSRT gravados (NT 2018.005 §2.2); nada foi alterado",
+        proxima_acao=(
+            "apague um CSRT revogado em DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt} "
+            "ou regrave um idCSRT existente"
+        ),
     ),
     CodigoErro.DISTRIBUICAO_EM_ESPERA: Definicao(
         origem=OrigemErro.SEFAZ,
