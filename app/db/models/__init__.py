@@ -15,6 +15,7 @@ from app.db.models.consumidor import (
     UsoConsumidor,
     VinculoConsumidor,
 )
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.credencial_municipal import CredencialMunicipalTenant
 from app.db.models.distribuicao_dfe import DistribuicaoDfeControle, DistribuicaoDfeDocumento
@@ -73,6 +74,7 @@ __all__ = [
     "CredencialServico",
     "DistribuicaoDfeControle",
     "DistribuicaoDfeDocumento",
+    "DocumentoContingencia",
     "DocumentoRecebido",
     "DocumentoV2",
     "Empresa",

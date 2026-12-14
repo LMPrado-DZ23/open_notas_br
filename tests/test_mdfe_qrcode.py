@@ -2,7 +2,8 @@
 
 Formato (MOC MDF-e 3.00b §9.2.1, emissão normal): `<URL do Portal Nacional>?chMDFe=<chave>&tpAmb=<1|2>`, sem
 `sign` (F118). A URL é a da linha "QR Code" da página oficial de serviços do MDF-e (a mesma nos dois ambientes).
-Contingência exige `sign` (F117/F119) e o motor não emite em contingência: recusa antes de assinar.
+Contingência (tpEmis 2) exige `sign` (F117/F119): sem ele o QR Code é recusado antes de assinar; com o certificado,
+`gerar_assinado` produz o `sign` (fluxo completo em `tests/test_contingencia_mdfe.py`).
 """
 
 from __future__ import annotations
@@ -61,8 +62,8 @@ class TestMontagem:
         with pytest.raises(qrcode.ErroQRCode, match="ambiente"):
             qrcode.montar(chave=_chave(), ambiente="3")
 
-    def test_contingencia_recusada(self) -> None:
-        """tpEmis 2 (contingência) exigiria `sign` (F117/F119): o motor não emite MDF-e em contingência."""
+    def test_contingencia_sem_sign_recusada(self) -> None:
+        """tpEmis 2 (contingência) exige `sign` (F117/F119): sem ele, nada de QR Code."""
         with pytest.raises(qrcode.ErroQRCode, match="contingência"):
             qrcode.montar(chave=_chave(tp_emis="2"), ambiente="2")
 
@@ -101,13 +102,15 @@ class TestNoXml:
         referencia = raiz.find(f".//{{{NS_DSIG}}}Reference").get("URI")
         assert referencia == f"#MDFe{dados().chave}"
 
-    def test_contingencia_recusa_antes_de_assinar(self, monkeypatch) -> None:
+    def test_chave_de_contingencia_sem_a_forma_de_emissao_recusa_antes_de_assinar(
+        self, monkeypatch
+    ) -> None:
         from app.mdfe import gerador
 
         assinaturas: list[object] = []
         monkeypatch.setattr("app.nfe.assinatura.assinar_nfe", lambda *a: assinaturas.append(a))
         chave = _chave(tp_emis="2")
-        with pytest.raises(ValueError, match="contingência"):
+        with pytest.raises(ValueError, match="tpEmis da chave"):
             gerador.gerar_assinado(dados(chave=chave), object())
         assert assinaturas == []
 

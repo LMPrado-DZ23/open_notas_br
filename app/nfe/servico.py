@@ -92,6 +92,49 @@ def _montar_procnfe(nota_assinada: bytes, protocolo: etree._Element) -> bytes:
     return etree.tostring(raiz, xml_declaration=True, encoding="UTF-8")
 
 
+@dataclass(frozen=True, slots=True)
+class RetornoAutorizacao:
+    """O que o retorno do `NFeAutorizacao` diz sobre **uma** nota, já com a prova montada quando houver."""
+
+    cstat: str
+    motivo: str | None
+    recibo: str | None
+    protocolo: str | None
+    procnfe: bytes | None
+
+
+def interpretar_autorizacao(
+    resposta: RespostaSefaz, assinada: bytes, chave: str
+) -> RetornoAutorizacao:
+    """Lê `retEnviNFe`: lote (`cStat`), protocolo da nota enviada e o `procNFe` quando autorizada.
+
+    Usado pela emissão e pela transmissão posterior da contingência (mesma chave, mesmo XML assinado): as duas
+    precisam da mesma regra — autorização só com `protNFe` da chave enviada, `cStat` 100/150 e `nProt` (A5).
+    """
+    cstat = resposta.elemento.findtext(f"{NS}cStat") or ""
+    motivo = resposta.elemento.findtext(f"{NS}xMotivo")
+    recibo = _texto(resposta.elemento, "nRec")
+    protocolo_xml = _protocolo_da_nota(resposta, chave)
+    protocolo = None
+    procnfe = None
+    if protocolo_xml is not None and cstat in CSTAT_AUTORIZADA | {"104"}:
+        inf = protocolo_xml.find(f"{NS}infProt")
+        assert inf is not None  # garantido por _protocolo_da_nota
+        cstat_nota = inf.findtext(f"{NS}cStat")
+        numero_protocolo = inf.findtext(f"{NS}nProt")
+        if cstat_nota in CSTAT_AUTORIZADA and numero_protocolo and numero_protocolo.strip():
+            cstat = cstat_nota
+            motivo = inf.findtext(f"{NS}xMotivo")
+            protocolo = numero_protocolo
+            procnfe = _montar_procnfe(assinada, protocolo_xml)
+        elif cstat == "104" and cstat_nota and cstat_nota not in CSTAT_AUTORIZADA:
+            cstat = cstat_nota
+            motivo = inf.findtext(f"{NS}xMotivo")
+    return RetornoAutorizacao(
+        cstat=cstat, motivo=motivo, recibo=recibo, protocolo=protocolo, procnfe=procnfe
+    )
+
+
 async def emitir(
     sessao: AsyncSession,
     *,
@@ -170,25 +213,9 @@ async def emitir(
         await sessao.commit()
         raise
 
-    cstat = resposta.elemento.findtext(f"{NS}cStat") or ""
-    motivo = resposta.elemento.findtext(f"{NS}xMotivo")
-    recibo = _texto(resposta.elemento, "nRec")
-    protocolo_xml = _protocolo_da_nota(resposta, chave)
-    protocolo = None
-    procnfe = None
-    if protocolo_xml is not None and cstat in CSTAT_AUTORIZADA | {"104"}:
-        inf = protocolo_xml.find(f"{NS}infProt")
-        assert inf is not None  # garantido por _protocolo_da_nota
-        cstat_nota = inf.findtext(f"{NS}cStat")
-        numero_protocolo = inf.findtext(f"{NS}nProt")
-        if cstat_nota in CSTAT_AUTORIZADA and numero_protocolo and numero_protocolo.strip():
-            cstat = cstat_nota
-            motivo = inf.findtext(f"{NS}xMotivo")
-            protocolo = numero_protocolo
-            procnfe = _montar_procnfe(assinada, protocolo_xml)
-        elif cstat == "104" and cstat_nota and cstat_nota not in CSTAT_AUTORIZADA:
-            cstat = cstat_nota
-            motivo = inf.findtext(f"{NS}xMotivo")
+    retorno = interpretar_autorizacao(resposta, assinada, chave)
+    cstat, motivo, recibo = retorno.cstat, retorno.motivo, retorno.recibo
+    protocolo, procnfe = retorno.protocolo, retorno.procnfe
 
     documento.codigo_status = cstat[:10]
     documento.mensagem_status = (motivo or "")[:500] or None
@@ -234,7 +261,9 @@ __all__ = [
     "CSTAT_AUTORIZADA",
     "CSTAT_EM_PROCESSAMENTO",
     "ResultadoEmissao",
+    "RetornoAutorizacao",
     "StatusFatura",
     "emitir",
+    "interpretar_autorizacao",
     "valor_total",
 ]

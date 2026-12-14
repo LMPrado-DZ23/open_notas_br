@@ -14,6 +14,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
+from app.danfe.comum import InfoContingencia
+
 
 class ErroRepresentacao(Exception):
     """Base dos erros de representação impressa."""
@@ -73,15 +75,27 @@ def obter(documento: str, formato: str) -> RepresentacaoImpressa:
     return achada
 
 
-def gerar(documento: str, xml: bytes, *, formato: str, simulacao: bool = False) -> bytes:
+def gerar(
+    documento: str,
+    xml: bytes,
+    *,
+    formato: str,
+    simulacao: bool = False,
+    contingencia: InfoContingencia | None = None,
+) -> bytes:
     """Atalho: gera a representação pedida, com a data do PDF tirada do próprio XML (bytes estáveis).
 
     `simulacao=True` (documento do ambiente `simulacao` do contrato v2) troca a marca de homologação pela de
-    simulação em todos os geradores.
+    simulação em todos os geradores. `contingencia` leva o que o impresso em contingência exige e o XML não traz
+    (protocolo do EPEC, 2ª via da NFC-e off-line).
     """
-    from app.danfe.comum import marca_de_simulacao
+    from app.danfe.comum import dados_de_contingencia, marca_de_simulacao
     from app.danfe.deterministico import com_momento_do_xml
 
     representacao = obter(documento, formato)
-    with com_momento_do_xml(xml), marca_de_simulacao(simulacao):
+    with (
+        com_momento_do_xml(xml),
+        marca_de_simulacao(simulacao),
+        dados_de_contingencia(contingencia),
+    ):
         return representacao.gerar(xml)

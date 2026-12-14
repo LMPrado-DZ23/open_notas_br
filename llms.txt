@@ -81,6 +81,14 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/me/vinculos`: Vínculos deste tenant
 - `DELETE /v1/me/vinculos/{vinculo_id}`: Revoga o vínculo; a credencial do consumidor vinculado deixa de valer na hora
 
+## contingencia
+
+- `GET /v1/contingencia`: Documentos emitidos em contingência, com prazo de transmissão e situação
+- `GET /v1/contingencia/{chave}`: Situação da contingência de um documento
+- `POST /v1/contingencia/{chave}/transmitir`: Transmite ao autorizador normal o documento emitido em contingência (mesma chave)
+- `POST /v1/contingencia/{chave}/epec`: (Re)envia o EPEC da NF-e ao Ambiente Nacional
+- `GET /v1/contingencia/{chave}/representacao`: DANFE, DANFE NFC-e ou DAMDFE do documento em contingência
+
 ## contrato-v2
 
 - `GET /v2/version`: Versão da API e do contrato

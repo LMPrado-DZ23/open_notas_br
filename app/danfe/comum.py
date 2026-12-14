@@ -25,6 +25,7 @@ import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from io import BytesIO
 
 import segno
@@ -86,6 +87,66 @@ STATUS_AUTORIZADO = frozenset({"100", "150"})
 #: Contingência off-line da NFC-e (`tpEmis` 9): texto em duas linhas, DANFE NFC-e 6.0, item 3.1.8.
 TIPO_EMISSAO_CONTINGENCIA_OFFLINE = "9"
 TEXTO_CONTINGENCIA = ("EMITIDA EM CONTINGÊNCIA", "Pendente de autorização")
+#: Segunda via da NFC-e em contingência: "ao lado da data e hora da emissão" (DANFE NFC-e 6.0, item 3.1.8;
+#: MOC 7.0 Anexo IV §4, "identificada como 'Via do Estabelecimento'").
+TEXTO_VIA_ESTABELECIMENTO = "Via do Estabelecimento"
+#: EPEC da NF-e (`tpEmis` 4): expressão do corpo do DANFE (MOC 7.0 Visão Geral §3.3.1 e Anexo III §2.1.4).
+TIPO_EMISSAO_EPEC = "4"
+TEXTO_EPEC = f"DANFE impresso em contingência {TRAVESSAO} EPEC regularmente recebida pela Receita Federal do Brasil"
+#: Rótulo do campo 2 do DANFE com EPEC (MOC 7.0 Anexo II §3.9.3).
+ROTULO_PROTOCOLO_EPEC = "PROTOCOLO DE AUTORIZAÇÃO DO EPEC"
+#: MDF-e off-line (`tpEmis` 2): "no local destinado a impressão do Protocolo de Autorização" (MOC MDF-e 3.00b
+#: Anexo II §2.4; Visão Geral §11.2).
+TIPO_EMISSAO_MDFE_OFFLINE = "2"
+TEXTO_MDFE_CONTINGENCIA = "EMISSÃO EM CONTINGÊNCIA"
+
+
+@dataclass(frozen=True, slots=True)
+class InfoContingencia:
+    """O que a representação em contingência precisa e o XML do documento não traz.
+
+    `epec_protocolo`/`epec_data`: número e data/hora do protocolo do EPEC (vêm do retorno do evento, não da
+    NF-e). `via_estabelecimento`: imprime a 2ª via da NFC-e off-line.
+    """
+
+    via_estabelecimento: bool = False
+    epec_protocolo: str = ""
+    epec_data: str = ""
+
+
+_CONTINGENCIA: ContextVar[InfoContingencia | None] = ContextVar(
+    "representacao_em_contingencia", default=None
+)
+
+
+@contextmanager
+def dados_de_contingencia(info: InfoContingencia | None) -> Iterator[None]:
+    marca = _CONTINGENCIA.set(info)
+    try:
+        yield
+    finally:
+        _CONTINGENCIA.reset(marca)
+
+
+def contingencia_atual() -> InfoContingencia:
+    """Dados da contingência da geração em curso (vazios fora dela)."""
+    return _CONTINGENCIA.get() or InfoContingencia()
+
+
+def epec_registrado(documento: str, tipo_emissao: str, protocolo: str) -> bool:
+    """NF-e com EPEC registrado (protocolo e data/hora, Anexo II §3.9.3) e ainda sem a autorização de uso da NF-e."""
+    return (
+        documento == "nfe"
+        and tipo_emissao == TIPO_EMISSAO_EPEC
+        and not protocolo
+        and bool(contingencia_atual().epec_protocolo)
+        and bool(contingencia_atual().epec_data)
+    )
+
+
+def mdfe_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
+    """MDF-e emitido off-line e ainda sem protocolo de autorização."""
+    return documento == "mdfe" and tipo_emissao == TIPO_EMISSAO_MDFE_OFFLINE and not protocolo
 
 
 def em_contingencia_offline(documento: str, tipo_emissao: str, protocolo: str) -> bool:
@@ -124,6 +185,10 @@ def avisos_sem_valor_fiscal(
         avisos.append(TEXTO_AMBIENTE_DESCONHECIDO)
     if em_contingencia_offline(documento, tipo_emissao, protocolo):
         avisos.extend(TEXTO_CONTINGENCIA)
+    elif epec_registrado(documento, tipo_emissao, protocolo):
+        avisos.append(TEXTO_EPEC)
+    elif mdfe_em_contingencia(documento, tipo_emissao, protocolo):
+        avisos.append(TEXTO_MDFE_CONTINGENCIA)
     elif not protocolo:
         prefixo = "" if avisos else f"SEM VALOR FISCAL {TRAVESSAO} "
         avisos.append(prefixo + TEXTO_SEM_PROTOCOLO)

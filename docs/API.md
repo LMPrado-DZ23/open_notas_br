@@ -504,6 +504,71 @@ Revoga o vínculo; a credencial do consumidor vinculado deixa de valer na hora
 - `200`: Successful Response
 - `422`: Validation Error
 
+## contingencia
+
+### `GET /v1/contingencia`
+
+Documentos emitidos em contingência, com prazo de transmissão e situação
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `status` | query | não | pendente\|autorizada\|rejeitada\|sem_confirmacao\|epec_recusado |  |
+| `modelo` | query | não | 55\|58\|65 |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/contingencia/{chave}`
+
+Situação da contingência de um documento
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/contingencia/{chave}/transmitir`
+
+Transmite ao autorizador normal o documento emitido em contingência (mesma chave)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+- `200`: Successful Response
+- `409`: Documento autorizado na SVC: não se retransmite
+- `502`: SOAP Fault: o autorizador recusou o envelope; nada gravado
+- `504`: Autorizador inacessível; a linha fica em sem_confirmacao
+- `422`: Validation Error
+
+### `POST /v1/contingencia/{chave}/epec`
+
+(Re)envia o EPEC da NF-e ao Ambiente Nacional
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+- `200`: Successful Response
+- `502`: SOAP Fault no AN; nada gravado
+- `504`: AN inacessível; repetir é seguro (573 = já registrado)
+- `422`: Validation Error
+
+### `GET /v1/contingencia/{chave}/representacao`
+
+DANFE, DANFE NFC-e ou DAMDFE do documento em contingência
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `via` | query | não | consumidor\|estabelecimento | NFC-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4) |
+
+- `200`: PDF
+- `409`: Contingência sem direito a impresso (EPEC não registrado, SVC sem autorização)
+- `422`: Validation Error
+
 ## contrato-v2
 
 ### `GET /v2/version`
