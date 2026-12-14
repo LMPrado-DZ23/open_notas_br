@@ -526,3 +526,183 @@ class TestEntradasDoScript:
 
         assert saida.value.code == 0
         assert "ensaio" in capsys.readouterr().out
+
+
+class TestGuardaConfinada:
+    """O caminho relativo do manifesto é entrada: não pode levar leitura ou escrita para fora das pastas."""
+
+    @pytest.mark.parametrize(
+        "relativo", ["../fora.txt", "a/../../fora.txt", "/etc/passwd", "C:/Windows/x", ""]
+    )
+    def test_caminho_que_escapa_e_recusado(self, relativo, tmp_path) -> None:
+        with pytest.raises(br.ErroOperacao, match="fora da pasta"):
+            br._dentro_de(tmp_path, relativo)
+
+    @staticmethod
+    def _link_para_fora(monkeypatch, nome: str, destino: Path) -> None:
+        """Simula link simbólico (no Windows criá-lo exige privilégio): `nome` resolve para `destino`."""
+        original = Path.resolve
+
+        def resolve(self: Path, strict: bool = False) -> Path:
+            if self.name == nome:
+                return destino
+            return original(self, strict=strict)
+
+        monkeypatch.setattr(Path, "resolve", resolve)
+
+    def test_caminho_normal_e_aceito_e_link_que_aponta_para_fora_e_recusado(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        assert (
+            br._dentro_de(tmp_path, "2026/12/nota.xml") == (tmp_path / "2026/12/nota.xml").resolve()
+        )
+        self._link_para_fora(monkeypatch, "atalho.xml", tmp_path.parent / "fora" / "atalho.xml")
+
+        with pytest.raises(br.ErroOperacao, match="fora da pasta"):
+            br._dentro_de(tmp_path, "atalho.xml")
+
+    def test_backup_nao_copia_arquivo_que_um_link_leva_para_fora(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        guarda = tmp_path / "guarda"
+        guarda.mkdir()
+        (guarda / "link.txt").write_bytes(b"representa um link para fora")
+        self._link_para_fora(monkeypatch, "link.txt", tmp_path.parent / "segredo.txt")
+
+        with pytest.raises(br.ErroOperacao, match="fora da pasta"):
+            br._copiar_guarda(guarda, tmp_path / "bk")
+        assert not (tmp_path / "bk" / "link.txt").exists()
+
+    @pytest.mark.parametrize("relativo", ["../fora.txt", "/tmp/absoluto.txt"])
+    async def test_manifesto_adulterado_e_recusado_antes_de_criar_banco_e_nada_sai_da_pasta(
+        self, relativo, banco_limpo, banco_restaurado, pg, tmp_path
+    ) -> None:
+        manifesto = await br.fazer_backup(banco_limpo, tmp_path / "bk", pg=pg)
+        pasta = Path(manifesto["pasta"])
+        (tmp_path / "bk" / "fora.txt").write_bytes(b"alvo da leitura fora da guarda")
+        adulterado = br.carregar_manifesto(pasta)
+        adulterado["guarda"] = {relativo: {"sha256": "0" * 64, "bytes": 1}}
+        (pasta / br.ARQUIVO_MANIFESTO).write_text(json.dumps(adulterado), encoding="utf-8")
+        destino = tmp_path / "destino"
+
+        with pytest.raises(br.ErroOperacao, match="fora da pasta"):
+            await br.restaurar(
+                _url_do_banco(banco_restaurado), pasta, pg=pg, guarda_destino=destino
+            )
+        with pytest.raises(br.ErroOperacao, match="fora da pasta"):
+            br._restaurar_guarda(pasta / br.PASTA_GUARDA, destino, adulterado["guarda"])
+        assert not destino.exists()
+        existe = await _ler(
+            banco_limpo, "SELECT 1 FROM pg_database WHERE datname = $1", banco_restaurado
+        )
+        assert existe == []
+
+    async def test_guarda_do_backup_alterada_e_recusada_antes_de_criar_banco(
+        self, banco_limpo, banco_restaurado, pg, tmp_path
+    ) -> None:
+        origem = tmp_path / "origem"
+        origem.mkdir()
+        (origem / "a.xml").write_bytes(b"<a/>")
+        manifesto = await br.fazer_backup(banco_limpo, tmp_path / "bk", pg=pg, guarda=origem)
+        pasta = Path(manifesto["pasta"])
+        (pasta / br.PASTA_GUARDA / "a.xml").write_bytes(b"<adulterado/>")
+
+        with pytest.raises(br.ErroOperacao, match=r"guarda: a\.xml ausente ou alterado"):
+            await br.restaurar(_url_do_banco(banco_restaurado), pasta, pg=pg)
+
+
+class TestFalhaNoMeioDoRestoreNaoDeixaBancoOrfao:
+    async def _existe(self, banco_limpo: str, nome: str) -> bool:
+        achado = await _ler(banco_limpo, "SELECT 1 FROM pg_database WHERE datname = $1", nome)
+        return bool(achado)
+
+    async def test_pg_restore_com_falha_remove_o_banco_e_a_nova_tentativa_funciona(
+        self, banco_limpo, banco_restaurado, pg, tmp_path
+    ) -> None:
+        manifesto = await br.fazer_backup(banco_limpo, tmp_path, pg=pg)
+        pasta = Path(manifesto["pasta"])
+        original = (pasta / br.ARQUIVO_DUMP).read_bytes()
+        invalido = b"isto nao e um dump"
+        (pasta / br.ARQUIVO_DUMP).write_bytes(invalido)
+        coerente = br.carregar_manifesto(pasta)
+        coerente["dump"]["sha256"] = hashlib.sha256(invalido).hexdigest()
+        (pasta / br.ARQUIVO_MANIFESTO).write_text(json.dumps(coerente), encoding="utf-8")
+        url = _url_do_banco(banco_restaurado)
+
+        with pytest.raises(br.ErroOperacao, match="pg_restore falhou"):
+            await br.restaurar(url, pasta, pg=pg)
+        assert not await self._existe(banco_limpo, banco_restaurado), "banco órfão depois da falha"
+
+        # Conserta o dump e repete **com o mesmo nome**: antes da correção parava em "já existe".
+        (pasta / br.ARQUIVO_DUMP).write_bytes(original)
+        coerente["dump"]["sha256"] = hashlib.sha256(original).hexdigest()
+        (pasta / br.ARQUIVO_MANIFESTO).write_text(json.dumps(coerente), encoding="utf-8")
+        relatorio = await br.restaurar(url, pasta, pg=pg)
+        assert relatorio["divergencias"] == []
+
+    async def test_conflito_na_guarda_depois_do_pg_restore_tambem_remove_o_banco(
+        self, banco_limpo, banco_restaurado, pg, tmp_path
+    ) -> None:
+        origem = tmp_path / "origem"
+        origem.mkdir()
+        (origem / "a.xml").write_bytes(b"<a/>")
+        manifesto = await br.fazer_backup(banco_limpo, tmp_path / "bk", pg=pg, guarda=origem)
+        destino = tmp_path / "destino"
+        destino.mkdir()
+        (destino / "a.xml").write_bytes(b"conteudo diferente ja existente")
+
+        with pytest.raises(br.ErroOperacao, match="não sobrescreve"):
+            await br.restaurar(
+                _url_do_banco(banco_restaurado),
+                Path(manifesto["pasta"]),
+                pg=pg,
+                guarda_destino=destino,
+            )
+        assert not await self._existe(banco_limpo, banco_restaurado)
+        assert (destino / "a.xml").read_bytes() == b"conteudo diferente ja existente"
+
+
+class TestColunasXmlDoManifesto:
+    async def test_toda_coluna_xml_dos_modelos_entra_no_manifesto(self, banco_teste) -> None:
+        """Se uma coluna `xml*` virar varchar/xml o filtro por `text` a deixaria de fora em silêncio."""
+        from app.db.base import Base
+        from sqlalchemy import Text
+
+        nos_modelos = {
+            (tabela.name, coluna.name)
+            for tabela in Base.metadata.tables.values()
+            for coluna in tabela.columns
+            if coluna.name.startswith("xml")
+        }
+        assert nos_modelos, "nenhuma coluna xml* encontrada: o teste ficou cego"
+        for tabela in Base.metadata.tables.values():
+            for coluna in tabela.columns:
+                if coluna.name.startswith("xml"):
+                    assert isinstance(coluna.type, Text), f"{tabela.name}.{coluna.name} não é Text"
+
+        conexao = await asyncpg.connect(suporte.dsn_asyncpg(banco_teste), timeout=10)
+        try:
+            no_manifesto = {
+                (r["table_name"], r["column_name"]) for r in await br.colunas_com_xml(conexao)
+            }
+            no_banco = {
+                (r["table_name"], r["column_name"])
+                for r in await conexao.fetch(
+                    "SELECT table_name, column_name FROM information_schema.columns "
+                    "WHERE table_schema = 'public' AND column_name LIKE 'xml%'"
+                )
+            }
+        finally:
+            await conexao.close()
+        assert no_manifesto == nos_modelos == no_banco
+
+    async def test_instante_do_snapshot_fica_dentro_da_janela_do_backup(
+        self, banco_limpo, pg, tmp_path
+    ) -> None:
+        from datetime import UTC, datetime
+
+        antes = datetime.now(UTC)
+        manifesto = await br.fazer_backup(banco_limpo, tmp_path, pg=pg)
+        depois = datetime.now(UTC)
+
+        assert antes <= datetime.fromisoformat(manifesto["snapshot_em"]) <= depois

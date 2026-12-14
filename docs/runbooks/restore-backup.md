@@ -57,7 +57,10 @@ O cliente do PostgreSQL vem de `--pg-bin`/`OPS_PG_BIN`, do `PATH` ou de um cont�
 - antes de tocar no servidor, o restore confere o SHA-256 do dump e do arquivo de XML: backup adulterado ou
   truncado é recusado e o banco de destino **nem é criado**;
 - o restore **não sobrescreve**: banco de destino que já existe, ou arquivo da guarda com conteúdo diferente,
-  aborta. O script nunca apaga nada, fora dos bancos `ensaio_*` que ele próprio cria no `ensaio`;
+  aborta. Caminho da guarda com `..`, absoluto ou que resolva para fora da pasta (manifesto adulterado, link
+  simbólico) é recusado antes de criar o banco. O script nunca apaga nada alheio: só remove o banco que **a
+  própria execução** criou quando o restore falha no meio (para a nova tentativa não esbarrar em "já existe")
+  e os bancos `ensaio_*` do `ensaio`;
 - depois do `pg_restore`, o banco novo é comparado ao manifesto: revisão do Alembic, contagem de **cada**
   tabela, hash de **cada** XML (assinado, autorizado e de evento) e **os contadores de numeração**
   (`numeracao_nfe.proximo_numero`, `credenciais_municipais.ultimo_numero_rps`,

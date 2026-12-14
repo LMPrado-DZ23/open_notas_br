@@ -249,6 +249,16 @@ def _expressao_chave(colunas: Sequence[str]) -> str:
     return "concat_ws(':', " + ", ".join(f"{_ident(c)}::text" for c in colunas) + ")"
 
 
+async def colunas_com_xml(conexao: asyncpg.Connection) -> list[asyncpg.Record]:
+    """Colunas `xml*` que entram no manifesto. O filtro por `text` é deliberado e travado por teste: o teste
+    compara esta lista com as colunas `xml*` dos modelos, então coluna que virar `varchar` ou `xml` reprova."""
+    return await conexao.fetch(
+        "SELECT table_name, column_name FROM information_schema.columns "
+        "WHERE table_schema = 'public' AND data_type = 'text' AND column_name LIKE 'xml%' "
+        "ORDER BY 1, 2"
+    )
+
+
 async def instantaneo(conexao: asyncpg.Connection) -> dict[str, Any]:
     """Estado conferível do banco: revisão, contagens, hashes de XML por linha e contadores.
 
@@ -272,11 +282,7 @@ async def instantaneo(conexao: asyncpg.Connection) -> dict[str, Any]:
     }
 
     xml: list[str] = []
-    colunas_xml = await conexao.fetch(
-        "SELECT table_name, column_name FROM information_schema.columns "
-        "WHERE table_schema = 'public' AND data_type = 'text' AND column_name LIKE 'xml%' "
-        "ORDER BY 1, 2"
-    )
+    colunas_xml = await colunas_com_xml(conexao)
     for coluna in colunas_xml:
         tabela, nome = str(coluna["table_name"]), str(coluna["column_name"])
         chave = _expressao_chave(await _colunas_pk(conexao, tabela))
@@ -318,6 +324,21 @@ def _sha256_arquivo(caminho: Path) -> str:
 # ---------------------------------------------------------------------------------------------------------
 
 
+def _dentro_de(base: Path, relativo: str) -> Path:
+    """`base / relativo`, recusando absoluto, `..` e qualquer caminho que, resolvido, saia de `base`.
+
+    O caminho relativo vem do manifesto, que é arquivo de entrada: manifesto adulterado não pode fazer o
+    restore ler nem escrever fora das pastas do backup e do destino.
+    """
+    if not relativo or Path(relativo).is_absolute() or ".." in Path(relativo).parts:
+        raise ErroOperacao(f"caminho da guarda fora da pasta: {relativo!r}")
+    raiz = base.resolve()
+    alvo = (base / relativo).resolve()
+    if alvo != raiz and raiz not in alvo.parents:
+        raise ErroOperacao(f"caminho da guarda fora da pasta: {relativo!r}")
+    return alvo
+
+
 def _copiar_guarda(origem: Path, destino: Path) -> dict[str, dict[str, Any]]:
     """Copia o diretório e devolve `{caminho relativo: {sha256, bytes}}`."""
     if not origem.is_dir():
@@ -325,7 +346,8 @@ def _copiar_guarda(origem: Path, destino: Path) -> dict[str, dict[str, Any]]:
     arquivos: dict[str, dict[str, Any]] = {}
     for caminho in sorted(p for p in origem.rglob("*") if p.is_file()):
         relativo = caminho.relative_to(origem).as_posix()
-        alvo = destino / relativo
+        _dentro_de(origem, relativo)  # link simbólico que aponta para fora não entra na guarda
+        alvo = _dentro_de(destino, relativo)
         alvo.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(caminho, alvo)
         arquivos[relativo] = {"sha256": _sha256_arquivo(alvo), "bytes": alvo.stat().st_size}
@@ -338,11 +360,11 @@ def _restaurar_guarda(
     """Devolve a guarda ao destino, conferindo o hash. Nunca sobrescreve conteúdo diferente."""
     divergencias: list[str] = []
     for relativo, esperado in sorted(arquivos.items()):
-        copia = origem / relativo
+        copia = _dentro_de(origem, relativo)
+        alvo = _dentro_de(destino, relativo)
         if not copia.is_file() or _sha256_arquivo(copia) != esperado["sha256"]:
             divergencias.append(f"guarda: {relativo} ausente ou alterado no backup")
             continue
-        alvo = destino / relativo
         if alvo.exists():
             if _sha256_arquivo(alvo) != esperado["sha256"]:
                 raise ErroOperacao(
@@ -373,8 +395,13 @@ async def fazer_backup(
         # `pg_export_snapshot` só vale enquanto a transação que o exportou está aberta: o dump e o
         # manifesto enxergam, assim, exatamente o mesmo estado.
         async with conexao.transaction(isolation="repeatable_read", readonly=True):
-            snapshot = await conexao.fetchval("SELECT pg_export_snapshot()")
-            snapshot_em: datetime = await conexao.fetchval("SELECT clock_timestamp()")
+            # O instante é lido **na mesma instrução** que exporta o snapshot (esta é a primeira da transação,
+            # logo a que fixa o snapshot): um `SELECT` à parte depois somaria latência ao RPO medido.
+            linha = await conexao.fetchrow(
+                "SELECT clock_timestamp() AS em, pg_export_snapshot() AS id"
+            )
+            snapshot_em: datetime = linha["em"]
+            snapshot = linha["id"]
             estado = await instantaneo(conexao)
             with (pasta / ARQUIVO_DUMP).open("wb") as saida:
                 await asyncio.to_thread(
@@ -449,6 +476,12 @@ def conferir_arquivos_do_backup(pasta: Path, manifesto: dict[str, Any]) -> list[
     xml = pasta / manifesto["xml"]["arquivo"]
     if not xml.is_file() or _sha256_arquivo(xml) != manifesto["xml"]["sha256"]:
         erros.append("arquivo de hashes de XML ausente ou alterado (SHA-256 diverge do manifesto)")
+    for relativo, esperado in sorted(manifesto["guarda"].items()):
+        copia = _dentro_de(
+            pasta / PASTA_GUARDA, relativo
+        )  # recusa caminho fora da pasta (ErroOperacao)
+        if not copia.is_file() or _sha256_arquivo(copia) != esperado["sha256"]:
+            erros.append(f"guarda: {relativo} ausente ou alterado (SHA-256 diverge do manifesto)")
     return erros
 
 
@@ -516,6 +549,15 @@ async def criar_banco(alvo: Alvo) -> None:
         await conexao.close()
 
 
+async def _derrubar(alvo: Alvo) -> None:
+    """Remove um banco que **esta execução** criou (só é chamado depois de `criar_banco` ter sucesso)."""
+    conexao = await asyncpg.connect(alvo.com_banco("postgres").dsn(), timeout=10)
+    try:
+        await conexao.execute(f"DROP DATABASE IF EXISTS {_ident(alvo.banco)} WITH (FORCE)")
+    finally:
+        await conexao.close()
+
+
 async def restaurar(
     url_destino: str, pasta: Path, *, pg: Pg, guarda_destino: Path | None = None
 ) -> dict[str, Any]:
@@ -528,22 +570,30 @@ async def restaurar(
 
     inicio = time.perf_counter()
     await criar_banco(alvo)
-    with (pasta / manifesto["dump"]["arquivo"]).open("rb") as entrada:
-        await asyncio.to_thread(
-            pg.executar,
-            "pg_restore",
-            alvo,
-            ["--no-owner", "--no-privileges", "--exit-on-error", "--dbname", alvo.banco],
-            entrada=entrada,
-        )
-    fim_restore = time.perf_counter()
+    try:
+        with (pasta / manifesto["dump"]["arquivo"]).open("rb") as entrada:
+            await asyncio.to_thread(
+                pg.executar,
+                "pg_restore",
+                alvo,
+                ["--no-owner", "--no-privileges", "--exit-on-error", "--dbname", alvo.banco],
+                entrada=entrada,
+            )
+        fim_restore = time.perf_counter()
 
-    texto_xml = (pasta / manifesto["xml"]["arquivo"]).read_bytes().decode("utf-8")
-    atual = await _instantaneo_do_banco(alvo)
-    divergencias = comparar(manifesto, texto_xml, atual)
-    if guarda_destino is not None:
-        divergencias += _restaurar_guarda(pasta / PASTA_GUARDA, guarda_destino, manifesto["guarda"])
-    fim = time.perf_counter()
+        texto_xml = (pasta / manifesto["xml"]["arquivo"]).read_bytes().decode("utf-8")
+        atual = await _instantaneo_do_banco(alvo)
+        divergencias = comparar(manifesto, texto_xml, atual)
+        if guarda_destino is not None:
+            divergencias += _restaurar_guarda(
+                pasta / PASTA_GUARDA, guarda_destino, manifesto["guarda"]
+            )
+        fim = time.perf_counter()
+    except BaseException:
+        # O banco é desta execução (`criar_banco` recusou um que já existisse): na falha ele é removido,
+        # senão ficaria órfão e a nova tentativa esbarraria em "já existe".
+        await _derrubar(alvo)
+        raise
 
     return {
         "restaurado": alvo.banco,
