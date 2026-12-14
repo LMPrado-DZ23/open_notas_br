@@ -38,6 +38,7 @@ DOWNLOADS = frozenset(
     {
         "GET /v1/emissoes/{invoice_id}/danfse",
         "GET /v1/emissoes/{invoice_id}/representacao",
+        "GET /v1/contingencia/{chave}/representacao",
         "GET /v1/nfe/{chave}/danfe",
         "GET /v1/transportes/cte-os/{chave}/xml",
         "GET /v2/{modelo}/documentos/{referencia}/xml",
