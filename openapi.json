@@ -75,6 +75,386 @@
         }
       }
     },
+    "/v1/nf3e/emitir": {
+      "post": {
+        "tags": [
+          "nf3e"
+        ],
+        "summary": "Emite a NF3e: numera, confere, assina, valida no XSD, transmite e grava a prova",
+        "operationId": "emitir_nf3e_v1_nf3e_emitir_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NF3eEmissaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NF3eOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Pedido inválido, tributo ou total divergente, fora do leiaute"
+          },
+          "501": {
+            "description": "Sem endpoint da NF3e para a UF e o ambiente"
+          },
+          "502": {
+            "description": "O autorizador recusou o envelope (SOAP Fault): o documento não foi recebido"
+          },
+          "504": {
+            "description": "Sem resposta válida (queda ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado"
+          }
+        }
+      }
+    },
+    "/v1/nf3e/{chave}": {
+      "get": {
+        "tags": [
+          "nf3e"
+        ],
+        "summary": "Situação da NF3e gravada neste tenant",
+        "operationId": "obter_nf3e_v1_nf3e__chave__get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+              "description": "chave de acesso da NF3e (44 posições)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso da NF3e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NF3eOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nf3e/{chave}/xml": {
+      "get": {
+        "tags": [
+          "nf3e"
+        ],
+        "summary": "XML da NF3e gravada (nf3eProc quando autorizada; o assinado quando não)",
+        "operationId": "xml_nf3e_v1_nf3e__chave__xml_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+              "description": "chave de acesso da NF3e (44 posições)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso da NF3e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nf3e/{chave}/pdf": {
+      "get": {
+        "tags": [
+          "nf3e"
+        ],
+        "summary": "DANF3E gerado do XML guardado (sem prova, com a marca de sem valor fiscal)",
+        "operationId": "pdf_nf3e_v1_nf3e__chave__pdf_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+              "description": "chave de acesso da NF3e (44 posições)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso da NF3e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nf3e/{chave}/consultar": {
+      "post": {
+        "tags": [
+          "nf3e"
+        ],
+        "summary": "Consulta a NF3e no autorizador (NF3eConsulta) e grava o veredito com prova; nunca reenvia",
+        "operationId": "consultar_nf3e_v1_nf3e__chave__consultar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+              "description": "chave de acesso da NF3e (44 posições)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso da NF3e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NF3eOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nf3e/{chave}/cancelar": {
+      "post": {
+        "tags": [
+          "nf3e"
+        ],
+        "summary": "Cancela a NF3e autorizada (evento 110111)",
+        "operationId": "cancelar_nf3e_v1_nf3e__chave__cancelar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+              "description": "chave de acesso da NF3e (44 posições)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso da NF3e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelamentoNF3eIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NF3eOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/health/live": {
       "get": {
         "tags": [
@@ -10933,386 +11313,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ControlesMDFeOut"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/nf3e/emitir": {
-      "post": {
-        "tags": [
-          "nf3e"
-        ],
-        "summary": "Emite a NF3e: numera, confere, assina, valida no XSD, transmite e grava a prova",
-        "operationId": "emitir_nf3e_v1_nf3e_emitir_post",
-        "parameters": [
-          {
-            "name": "X-API-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "API key do tenant",
-              "title": "X-Api-Key"
-            },
-            "description": "API key do tenant"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NF3eEmissaoIn"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NF3eOut"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Pedido inválido, tributo ou total divergente, fora do leiaute"
-          },
-          "501": {
-            "description": "Sem endpoint da NF3e para a UF e o ambiente"
-          },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault): o documento não foi recebido"
-          },
-          "504": {
-            "description": "Sem resposta válida (queda ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado"
-          }
-        }
-      }
-    },
-    "/v1/nf3e/{chave}": {
-      "get": {
-        "tags": [
-          "nf3e"
-        ],
-        "summary": "Situação da NF3e gravada neste tenant",
-        "operationId": "obter_nf3e_v1_nf3e__chave__get",
-        "parameters": [
-          {
-            "name": "chave",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
-              "description": "chave de acesso da NF3e (44 posições)",
-              "title": "Chave"
-            },
-            "description": "chave de acesso da NF3e (44 posições)"
-          },
-          {
-            "name": "X-API-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "API key do tenant",
-              "title": "X-Api-Key"
-            },
-            "description": "API key do tenant"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NF3eOut"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/nf3e/{chave}/xml": {
-      "get": {
-        "tags": [
-          "nf3e"
-        ],
-        "summary": "XML da NF3e gravada (nf3eProc quando autorizada; o assinado quando não)",
-        "operationId": "xml_nf3e_v1_nf3e__chave__xml_get",
-        "parameters": [
-          {
-            "name": "chave",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
-              "description": "chave de acesso da NF3e (44 posições)",
-              "title": "Chave"
-            },
-            "description": "chave de acesso da NF3e (44 posições)"
-          },
-          {
-            "name": "X-API-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "API key do tenant",
-              "title": "X-Api-Key"
-            },
-            "description": "API key do tenant"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/xml": {}
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/nf3e/{chave}/pdf": {
-      "get": {
-        "tags": [
-          "nf3e"
-        ],
-        "summary": "DANF3E gerado do XML guardado (sem prova, com a marca de sem valor fiscal)",
-        "operationId": "pdf_nf3e_v1_nf3e__chave__pdf_get",
-        "parameters": [
-          {
-            "name": "chave",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
-              "description": "chave de acesso da NF3e (44 posições)",
-              "title": "Chave"
-            },
-            "description": "chave de acesso da NF3e (44 posições)"
-          },
-          {
-            "name": "X-API-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "API key do tenant",
-              "title": "X-Api-Key"
-            },
-            "description": "API key do tenant"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/pdf": {}
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/nf3e/{chave}/consultar": {
-      "post": {
-        "tags": [
-          "nf3e"
-        ],
-        "summary": "Consulta a NF3e no autorizador (NF3eConsulta) e grava o veredito com prova; nunca reenvia",
-        "operationId": "consultar_nf3e_v1_nf3e__chave__consultar_post",
-        "parameters": [
-          {
-            "name": "chave",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
-              "description": "chave de acesso da NF3e (44 posições)",
-              "title": "Chave"
-            },
-            "description": "chave de acesso da NF3e (44 posições)"
-          },
-          {
-            "name": "X-API-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "API key do tenant",
-              "title": "X-Api-Key"
-            },
-            "description": "API key do tenant"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NF3eOut"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/nf3e/{chave}/cancelar": {
-      "post": {
-        "tags": [
-          "nf3e"
-        ],
-        "summary": "Cancela a NF3e autorizada (evento 110111)",
-        "operationId": "cancelar_nf3e_v1_nf3e__chave__cancelar_post",
-        "parameters": [
-          {
-            "name": "chave",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
-              "description": "chave de acesso da NF3e (44 posições)",
-              "title": "Chave"
-            },
-            "description": "chave de acesso da NF3e (44 posições)"
-          },
-          {
-            "name": "X-API-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "API key do tenant",
-              "title": "X-Api-Key"
-            },
-            "description": "API key do tenant"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CancelamentoNF3eIn"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NF3eOut"
                 }
               }
             }
@@ -35368,7 +35368,7 @@
           "CST"
         ],
         "title": "IcmsIn",
-        "description": "ICMS do item: o grupo sai do `CST` (00 → `ICMS00`, 40/41 → `ICMS40`, 90 → `ICMS90`)."
+        "description": "ICMS do item: o grupo sai do `CST` (00 → `ICMS00`, 40/41 → `ICMS40`, 90 → `ICMS90`). Valor que o grupo\ndo CST não tem é recusado, nunca descartado em silêncio."
       },
       "app__nf3e__pedido__ItemIn": {
         "properties": {
