@@ -17,7 +17,10 @@ O que ele **não** faz, de propósito (regra A4: o motor não inventa alíquota 
   `pendente`, com `motivo` e `fonte_faltante`, nunca zero;
 - não escolhe entre base única e base dupla no DIFAL: o Convênio ICMS 236/2021 (cl. 2ª, §1º) fala em base
   única e a LC 87/1996 (art. 13, §6º, II, redação da LC 190/2022) manda usar a alíquota interna para
-  estabelecer a base do destino. A UF de destino decide pela lei dela; o chamador informa o método;
+  estabelecer a base do destino. A UF de destino decide pela lei dela; o chamador informa o método. A redução
+  de base do destino (Convênio ICMS 153/2015, cl. 1ª, §1º) também é informada; a da origem fica pendente;
+- não monta o grupo ISSQN sem os fatos do serviço que o leiaute exige (cMunFG, cListServ, indISS e
+  indIncentivo): o ISS sai calculado e o grupo, pendente;
 - não aplica a exclusão do ICMS da base do PIS/COFINS cumulativos por conta própria: a Lei 9.718/1998
   (art. 3º, §2º) não a lista. No não cumulativo ela é lei (Lei 10.637/2002 e 10.833/2003, art. 1º, §3º);
 - não deduz desconto da base do IPI: o RIPI (art. 190, §3º) diz que não se deduz, e a validade desse texto
@@ -25,7 +28,8 @@ O que ele **não** faz, de propósito (regra A4: o motor não inventa alíquota 
 - não calcula por item o que o Simples recolhe no DAS (ICMS, IPI, PIS, COFINS e ISS: use a prévia do DAS) nem o
   que o MEI recolhe em valor fixo (LC 123/2006, art. 18-A, §3º, V e VI): pedir isso aqui é erro estável;
 - não fixa alíquota de IBS e CBS fora do que a LC 214/2025 fixa em número (arts. 343, 344 e 346): a CBS de 2027
-  e 2028 só sai com a alíquota informada pelo chamador; o IS fica pendente até a lei ordinária (arts. 419 a 422);
+  e 2028 só sai com a alíquota informada pelo chamador; o IS fica pendente até a lei ordinária (arts. 419 a 422;
+  a MP 1.399/2026 depende de conversão e o grupo IS do leiaute é implementação futura);
 - não supõe que um tributo que sai da base do IBS e da CBS (art. 12, §2º, V; UB16-10) deixou de incidir porque não
   foi pedido: ele é pedido junto, declarado em `ibs_cbs.nao_incidentes` ou afastado pela regra do regime ou da
   operação; sem nenhum dos três, IBS e CBS ficam pendentes.
