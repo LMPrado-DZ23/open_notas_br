@@ -580,11 +580,7 @@ _TRANSPORTE: dict[ModeloV2, str] = {
 }
 #: Identificador estável da capacidade por `tpEmis` (o mesmo vocabulário da NF-e/NFC-e acima), nunca o nome de
 #: exibição da modalidade.
-_CAPACIDADE_TRANSPORTE = {
-    "2": "contingencia.offline",
-    "7": "contingencia.svc_rs",
-    "8": "contingencia.svc_sp",
-}
+_CAPACIDADE_TRANSPORTE = {"2": "offline", "7": "svc_rs", "8": "svc_sp"}
 
 
 class ModalidadeOut(BaseModel):
@@ -654,7 +650,7 @@ def _contingencia_de_transporte(modelo: ModeloV2, uf: str) -> ContingenciaOut:
         ModalidadeOut(
             tpEmis=regra.tp_emis,
             descricao=regra.nome,
-            capacidade=_CAPACIDADE_TRANSPORTE[regra.tp_emis],
+            capacidade=f"contingencia.{_CAPACIDADE_TRANSPORTE[regra.tp_emis]}",
             transmite=True,
             no_motor=(
                 f"{rota} com tipo_emissao {regra.tp_emis}"
