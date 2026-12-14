@@ -237,7 +237,12 @@ class PreviaSimplesOut(BaseModel):
     regra_arredondamento: str
     versao_regra: str
     vigencia_inicio: str
-    vigencia_fim_exclusivo: str
+    vigencia_fim_exclusivo: str | None = Field(
+        description=(
+            "fim exclusivo da tabela usada; null quando a tabela vale sem data de fim (Anexos XVIII a XXII da LC "
+            "214/2025, de 2033 em diante)"
+        )
+    )
     fontes: list[FonteOut]
 
 
@@ -305,6 +310,17 @@ class DifalIn(BaseModel):
             "XII, h)"
         ),
     )
+    reducao_base_destino: Decimal = Field(
+        default=Decimal("0"),
+        ge=0,
+        lt=100,
+        decimal_places=4,
+        description=(
+            "redução de base da operação interna da UF de destino concedida por convênio (Convênio ICMS 153/2015, "
+            "cl. 1ª, §1º), em percentual; o benefício e o número são da lei da UF. Com FCP do destino maior que zero, "
+            "ou na entrada de outra UF, o DIFAL fica pendente (regra da UF)"
+        ),
+    )
 
 
 class IpiRegimeIn(BaseModel):
@@ -339,6 +355,27 @@ class IssRegimeIn(BaseModel):
         le=5,
         decimal_places=4,
         description="alíquota municipal (LC 116/2003, art. 8º, II)",
+    )
+    municipio_fato_gerador: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{7}$",
+        description="cMunFG do grupo ISSQN: código IBGE do município do fato gerador",
+    )
+    item_lista_servico: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{2}\.[0-9]{2}$",
+        description="cListServ do grupo ISSQN: item da Lista de Serviços da LC 116/2003 (NN.NN)",
+    )
+    exigibilidade: str | None = Field(
+        default=None,
+        pattern=r"^[1-7]$",
+        description=(
+            "indISS do grupo ISSQN: 1 exigível, 2 não incidência, 3 isenção, 4 exportação, 5 imunidade, 6 "
+            "suspensa por decisão judicial, 7 suspensa por processo administrativo"
+        ),
+    )
+    incentivo_fiscal: bool | None = Field(
+        default=None, description="indIncentivo do grupo ISSQN: true = 1 (sim), false = 2 (não)"
     )
 
 
@@ -566,7 +603,11 @@ async def previa_simples(
         regra_arredondamento=previa.regra_arredondamento,
         versao_regra=previa.versao_regra,
         vigencia_inicio=previa.vigencia_inicio.isoformat(),
-        vigencia_fim_exclusivo=previa.vigencia_fim_exclusivo.isoformat(),
+        vigencia_fim_exclusivo=(
+            None
+            if previa.vigencia_fim_exclusivo is None
+            else previa.vigencia_fim_exclusivo.isoformat()
+        ),
         fontes=[
             FonteOut(
                 documento=fonte.documento,
