@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 from lxml import etree
 
-from app.core import servicos_soap
+from app.core import recepcao_compactada, servicos_soap
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.cte import autorizacao as cte_autorizacao
 from app.cte.transmissao import enviar as enviar_cte
@@ -28,11 +28,11 @@ from app.cteos import autorizacao as cteos_autorizacao
 from app.cteos.transmissao import enviar as enviar_cteos
 from app.db.models.enums import TipoDocumento
 from app.db.models.webservice_sefaz import ServicoSefaz
+from app.dfe_servicos import ErroLeiaute, Perfil
+from app.dfe_servicos import autorizacao as nucleo_autorizacao
 from app.mdfe import autorizacao as mdfe_autorizacao
 from app.mdfe.transmissao import enviar as enviar_mdfe
-from app.nfcom import ErroNFCom
-from app.nfcom import autorizacao as nfcom_autorizacao
-from app.nfcom.transmissao import enviar as enviar_nfcom
+from app.nfcom.perfil import PERFIL as PERFIL_NFCOM
 from app.nfe.lote import montar_enviNFe
 from app.nfe.servico import interpretar_autorizacao
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
@@ -179,31 +179,59 @@ def _interpretar_cte(resposta: RespostaSefaz, assinado: bytes, chave: str) -> Re
     )
 
 
-def _interpretar_nfcom(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
-    resultado = nfcom_autorizacao.interpretar_retorno(resposta.elemento)
+def _do_nucleo(perfil: Perfil) -> PerfilTransmissao:
+    """Perfil de transmissão de um DF-e do núcleo comum (`app.dfe_servicos`): recepção compactada síncrona e o
+    `*Proc` só com o `prot*` desta chave e deste ambiente, `nProt` de 16 dígitos e válido no XSD."""
 
-    def proc() -> bytes | None:
-        # `autorizada` exige o `protNFCom` e o `nProt` de 16 dígitos (MOC §7.4); fora do XSD não é prova.
-        if not resultado.autorizada:
-            return None
-        assert resultado.protocolo_xml is not None  # `autorizada` exige o protNFCom
-        try:
-            return nfcom_autorizacao.montar_proc(assinado, resultado.protocolo_xml)
-        except ErroNFCom:
-            return None
+    async def enviar(transporte: TransporteSOAP, url: str, assinado: bytes) -> RespostaSefaz:
+        return await recepcao_compactada.enviar(
+            transporte,
+            url=url,
+            xml_assinado=assinado,
+            servico=perfil.recepcao,
+            rotulo=perfil.rotulo,
+        )
 
-    return _protocolo_da_chave(
-        cstat=resultado.cstat,
-        motivo=resultado.motivo,
-        chave_retorno=resultado.chave,
-        protocolo=resultado.protocolo,
-        protocolo_xml=resultado.protocolo_xml,
-        proc=proc,
-        # `montar_proc` já validou no procNFCom_v1.00.xsd.
-        validar_proc=lambda _proc: None,
-        assinado=assinado,
-        chave=chave,
+    def interpretar(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
+        resultado = nucleo_autorizacao.interpretar_retorno(perfil, resposta.elemento)
+
+        def proc() -> bytes | None:
+            # `autorizada` exige o `prot*` e o `nProt` de 16 dígitos (§7.4); fora do XSD não é prova.
+            if not resultado.autorizada:
+                return None
+            assert resultado.protocolo_xml is not None  # `autorizada` exige o prot*
+            try:
+                return nucleo_autorizacao.montar_proc(perfil, assinado, resultado.protocolo_xml)
+            except ErroLeiaute:
+                return None
+
+        return _protocolo_da_chave(
+            cstat=resultado.cstat,
+            motivo=resultado.motivo,
+            chave_retorno=resultado.chave,
+            protocolo=resultado.protocolo,
+            protocolo_xml=resultado.protocolo_xml,
+            proc=proc,
+            # `montar_proc` já validou no XSD do processado.
+            validar_proc=lambda _proc: None,
+            assinado=assinado,
+            chave=chave,
+        )
+
+    return PerfilTransmissao(
+        perfil.modelo,
+        perfil.tipo_documento.value,
+        perfil.rotulo,
+        perfil.ws_recepcao,
+        perfil.slug,
+        enviar,
+        interpretar,
+        autorizacao_sem_prova=nucleo_autorizacao.CSTAT_AUTORIZADA,
     )
+
+
+#: DF-e do núcleo comum com transmissão posterior (off-line), por modelo.
+NUCLEO: dict[str, Perfil] = {PERFIL_NFCOM.modelo: PERFIL_NFCOM}
 
 
 PERFIS: dict[str, PerfilTransmissao] = {
@@ -254,18 +282,7 @@ PERFIS: dict[str, PerfilTransmissao] = {
         lambda transporte, url, assinado: enviar_mdfe(transporte, url=url, mdfe_assinado=assinado),
         _interpretar_mdfe,
     ),
-    "62": PerfilTransmissao(
-        "62",
-        TipoDocumento.NFCOM.value,
-        "NFCom",
-        ServicoSefaz.NFCOM_RECEPCAO,
-        "nfcom",
-        lambda transporte, url, assinado: enviar_nfcom(
-            transporte, url=url, nfcom_assinada=assinado
-        ),
-        _interpretar_nfcom,
-        autorizacao_sem_prova=nfcom_autorizacao.CSTAT_AUTORIZADA,
-    ),
+    **{modelo: _do_nucleo(perfil) for modelo, perfil in NUCLEO.items()},
 }
 
 
@@ -290,6 +307,7 @@ def perfil_de(modelo: str) -> PerfilTransmissao:
 
 __all__ = [
     "CSTAT_DUPLICIDADE",
+    "NUCLEO",
     "PERFIS",
     "PerfilTransmissao",
     "RetornoTransmissao",

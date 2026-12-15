@@ -37,7 +37,7 @@ from app.certificates import service as certificados
 from app.contingencia import nfe as contingencia_nfe
 from app.contingencia import regras
 from app.contingencia import servico as contingencia
-from app.contingencia.transmissao import CSTAT_DUPLICIDADE, perfil_de
+from app.contingencia.transmissao import CSTAT_DUPLICIDADE, NUCLEO, perfil_de
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
@@ -71,12 +71,16 @@ _REPRESENTACAO: dict[str, tuple[str, str, str, str, str]] = {
     "58": ("mdfe", "damdfe", "mdfeProc", "http://www.portalfiscal.inf.br/mdfe", "3.00"),
     "57": ("cte", "dacte", "cteProc", "http://www.portalfiscal.inf.br/cte", "4.00"),
     "67": ("cteos", "dacte_os", "cteOSProc", "http://www.portalfiscal.inf.br/cte", "4.00"),
-    "62": ("nfcom", "danfecom", "nfcomProc", "http://www.portalfiscal.inf.br/nfcom", "1.00"),
+    # DF-e do núcleo comum (NFCom, NFAg, NFGás): o documento auxiliar do perfil.
+    **{
+        modelo: (perfil.slug, perfil.formato_pdf, perfil.proc, perfil.ns, perfil.versao)
+        for modelo, perfil in NUCLEO.items()
+    },
 }
 #: Documento de `GET /v1/transportes/consulta`, que consulta a chave e grava o `proc` (transporte).
 _CONSULTA_TRANSPORTE = {"57": "cte", "67": "cteos", "58": "mdfe"}
-#: Documentos com motor próprio: a rota de consulta pela chave grava o `proc` (e o cancelamento).
-_CONSULTA_PROPRIA = {"62": "nfcom"}
+#: Documentos do núcleo comum: a rota de consulta pela chave grava o `proc` (e o cancelamento).
+_CONSULTA_PROPRIA = {modelo: perfil.slug for modelo, perfil in NUCLEO.items()}
 
 
 class TransmissaoContingenciaOut(BaseModel):

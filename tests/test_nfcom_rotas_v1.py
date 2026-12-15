@@ -338,7 +338,7 @@ class TestEmissao:
 
     async def test_circuito_aberto_nao_envia(self, cliente, tenant, monkeypatch) -> None:
         from app.core.circuit import CircuitoAberto
-        from app.nfcom import servico
+        from app.dfe_servicos import servico
 
         async def aberto(*args, **kwargs):
             raise CircuitoAberto(30)
@@ -590,7 +590,7 @@ class TestCancelamento:
         self, cliente, tenant, transporte_falso, monkeypatch
     ) -> None:
         from app.core.circuit import CircuitoAberto
-        from app.nfcom import servico
+        from app.dfe_servicos import servico
 
         local = await cliente.post("/v1/nfcom", json=_pedido(), headers=tenant["cabecalho"])
         chave_local = etree.fromstring(local.content).find(f"{NS}infNFCom").attrib["Id"][5:]

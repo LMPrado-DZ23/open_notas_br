@@ -1,0 +1,465 @@
+"""API v1 dos DF-e do núcleo comum: gerar, emitir (normal e off-line), consultar, status, XML, PDF e cancelar.
+
+As rotas de cada documento (`app.api.v1.nfcom`, `app.api.v1.nfag`, `app.api.v1.nfgas`) declaram o corpo e a
+resposta e delegam aqui. O corpo é o mesmo do `/v2/<documento>/documentos` (tags do leiaute + sufixo de unidade):
+o cliente manda os tributos e os totais calculados, e o serviço confere e monta — nunca corrige. O número é do
+emissor (por identidade, modelo, série e ambiente). Idempotência por referência e estado com prova são do `/v2`;
+aqui a resposta traz `cStat`, motivo e protocolo como o autorizador os devolveu.
+
+**Contingência off-line** (`tipo_emissao` 2, §11 dos MOC): o documento é gerado, assinado e gravado com `tpEmis` 2,
+`dhCont`/`xJust` e o `sign` no QR Code, **sem transmitir**; a linha de `documentos_contingencia` nasce no mesmo
+commit, com o prazo do manual, e a transmissão posterior, com a mesma chave, é `POST /v1/contingencia/{chave}/
+transmitir`.
+
+**Nada vai a autorizador real nos testes**: o transporte é a dependência `obter_transporte`, substituída por um
+dublê. Produção é recusada salvo modelo habilitado no tenant **e** escopo `producao` na chave.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+from fastapi import Response
+from pydantic import AwareDatetime, Field, model_validator
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.contingencia import servico as contingencia
+from app.contingencia.servico import ContingenciaOut
+from app.contrato_v2.grupos import Estrito
+from app.core import auditoria
+from app.core.ambiente import tp_amb
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.circuit import CircuitoAberto
+from app.core.fiscal import FUSO_BRASILIA
+from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
+from app.danfe import gerar as gerar_representacao
+from app.db.models.enums import AmbienteFiscal
+from app.db.models.invoice import FiscalDocument
+from app.db.models.tenant import Tenant
+from app.dfe_servicos import Perfil, servico
+from app.dfe_servicos.consulta import Status, consultar_status
+from app.nfe.reconciliacao import cstat_da_prova
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+
+MEDIA_XML = "application/xml"
+TP_EMIS_OFFLINE = "2"
+XJUST_MIN = 15
+
+
+class ContingenciaOfflineIn(Estrito):
+    """`dhCont` e `xJust` do `ide` (§11.1 dos MOC; Anexo I, regras G04 a G06). Não vão ao documento auxiliar."""
+
+    dh_cont: AwareDatetime = Field(description="data e hora da entrada em contingência, com fuso")
+    justificativa: str = Field(
+        min_length=XJUST_MIN, max_length=256, description="xJust: motivo da entrada em contingência"
+    )
+
+
+class EmissaoV1(Estrito):
+    """Campos da emissão v1 comuns aos documentos: ambiente, forma de emissão e contingência."""
+
+    ambiente: Literal["homologacao", "producao"] = Field(
+        default="homologacao",
+        description="produção: modelo habilitado no tenant e escopo `producao`",
+    )
+    tipo_emissao: Literal["1", "2"] = Field(
+        default="1",
+        description=(
+            "tpEmis: 1 normal; 2 contingência off-line (§11 do MOC): gera, assina e grava sem transmitir, com "
+            "`contingencia` (dhCont/xJust) e sign no QR Code; transmita por POST /v1/contingencia/{chave}/transmitir "
+            "no prazo do manual"
+        ),
+    )
+    contingencia: ContingenciaOfflineIn | None = Field(
+        default=None,
+        description="dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (Anexo I, G04/G05)",
+    )
+
+    @model_validator(mode="after")
+    def _contingencia_so_no_offline(self) -> EmissaoV1:
+        # G04/G05 (rejeições 415 e 416): dhCont e xJust no off-line, e só nele. O xJust sem os espaços das
+        # pontas tem de ter o mínimo do XSD (15).
+        if (self.tipo_emissao == TP_EMIS_OFFLINE) != (self.contingencia is not None):
+            raise ValueError(
+                "contingencia (dhCont/xJust) é obrigatória com tipo_emissao 2 e só com ele"
+            )
+        if (
+            self.contingencia is not None
+            and len(self.contingencia.justificativa.strip()) < XJUST_MIN
+        ):
+            raise ValueError(
+                "contingencia.justificativa precisa de 15 caracteres sem os espaços das pontas"
+            )
+        return self
+
+
+@dataclass(frozen=True, slots=True)
+class Motor:
+    """O documento na v1: perfil, representação e as duas funções do pacote do documento."""
+
+    perfil: Perfil
+    #: `conferir(emitente, documento, dh_emissao=...)`: totais do motor; recusa o que diverge.
+    conferir: Callable[..., Any]
+    #: `gerar_documento(db, tenant=, emitente=, documento=, totais=, serie=, ambiente=, dh_emissao=,
+    #: certificado=, contingencia=)`: reserva o número, gera, assina, valida e grava sem commit.
+    gerar_documento: Callable[..., Awaitable[FiscalDocument]]
+
+
+def campos_saida(perfil: Perfil, documento: FiscalDocument) -> dict[str, Any]:
+    """Campos da resposta v1. `cstat` é o do autorizador (o da prova); o rótulo interno nunca sai."""
+    return {
+        "chave": documento.chave or "",
+        "numero": int(documento.numero or 0),
+        "serie": int(documento.serie or 0),
+        "ambiente": str(documento.ambiente),
+        "cstat": cstat_da_prova(documento) or None,
+        "motivo": documento.mensagem_status,
+        "protocolo": documento.protocolo,
+        "autorizado": bool(documento.xml_autorizado),
+        "cancelado": documento.cancelado_em is not None,
+        "sem_confirmacao": documento.codigo_status == servico.SEM_CONFIRMACAO,
+    }
+
+
+async def documento(perfil: Perfil, db: AsyncSession, tenant: Tenant, chave: str) -> FiscalDocument:
+    achado = await db.scalar(
+        select(FiscalDocument).where(
+            FiscalDocument.tenant_id == tenant.id,
+            FiscalDocument.tipo_documento == perfil.tipo_documento,
+            FiscalDocument.chave == chave,
+        )
+    )
+    if achado is None:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe=f"{perfil.rotulo} {chave} não encontrada para este tenant",
+        )
+    return achado
+
+
+def momento(pedido: Any) -> datetime:
+    """A data do leiaute é a de Brasília: AAMM da chave, `dhEmi` e o ano do `vTotDFe` (NT 2026.004 §4)."""
+    return (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
+
+
+async def gerar(
+    motor: Motor,
+    db: AsyncSession,
+    tenant: Tenant,
+    pedido: Any,
+    ambiente: AmbienteFiscal,
+    quando: datetime,
+    dados: ContingenciaOfflineIn | None = None,
+) -> FiscalDocument:
+    totais = motor.conferir(pedido.emitente, pedido.documento, dh_emissao=quando)
+    if dados is not None and dados.dh_cont > quando:
+        raise ErroDeCliente(
+            CodigoErro.REGRA_LEIAUTE,
+            detalhe="a entrada em contingência (dhCont) não pode ser posterior à emissão (dhEmi)",
+            detalhes=[{"campo": "contingencia.dh_cont", "regra": "G06 (rejeição 417)"}],
+        )
+    certificado = await servico.certificado_do_emitente(
+        motor.perfil, db, tenant, pedido.emitente.CNPJ
+    )
+    return await motor.gerar_documento(
+        db,
+        tenant=tenant,
+        emitente=pedido.emitente,
+        documento=pedido.documento,
+        totais=totais,
+        serie=pedido.serie,
+        ambiente=ambiente,
+        dh_emissao=quando,
+        certificado=certificado,
+        contingencia=(
+            (dados.dh_cont.astimezone(FUSO_BRASILIA), dados.justificativa.strip())
+            if dados is not None
+            else None
+        ),
+    )
+
+
+async def gerar_xml(motor: Motor, pedido: Any, *, tenant: Tenant, db: AsyncSession) -> Response:
+    """Gera e assina em homologação, sem transmitir; devolve o XML."""
+    gerado = await gerar(motor, db, tenant, pedido, AmbienteFiscal.HOMOLOGACAO, momento(pedido))
+    await db.commit()
+    return Response(content=(gerado.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML)
+
+
+async def emitir(
+    motor: Motor,
+    pedido: Any,
+    *,
+    tenant: Tenant,
+    db: AsyncSession,
+    transporte: TransporteSOAP,
+) -> tuple[FiscalDocument, ContingenciaOut | None]:
+    """Emite: off-line grava sem transmitir; normal grava, transmite e anota o desfecho."""
+    perfil = motor.perfil
+    exigir_escopo_de_transmissao(tenant)
+    ambiente = AmbienteFiscal(pedido.ambiente)
+    exigir_producao_habilitada(tenant, modelo=perfil.slug, ambiente=ambiente)
+    uf = pedido.emitente.enderEmit.UF
+    quando = momento(pedido)
+    if pedido.contingencia is not None:
+        return await _emitir_offline(motor, db, tenant, pedido, ambiente, quando)
+    url = await servico.url_servico(
+        perfil, db, uf=uf, ambiente=tp_amb(ambiente), servico=perfil.ws_recepcao
+    )
+    gerado = await gerar(motor, db, tenant, pedido, ambiente, quando)
+    # Gravado antes do envio: uma queda depois de transmitir deixa o documento aqui, para a consulta resolver.
+    await db.commit()
+    try:
+        await servico.transmitir(
+            perfil,
+            db,
+            gerado,
+            transporte=transporte,
+            url=url,
+            circuito=servico.circuito(perfil, uf),
+        )
+    except CircuitoAberto as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto para {uf}; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
+            chave=gerado.chave,
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        # O documento gravado (e o número) fica com o desfecho consultável pela chave, que vai na resposta.
+        await servico.anotar_falha(perfil, db, gerado, mensagem=f"SOAP Fault: {exc}")
+        await db.commit()
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=(
+                f"o autorizador recusou o envelope da {perfil.rotulo} ({exc}); a {perfil.rotulo} não foi "
+                "recebida"
+            ),
+            motivo=str(exc),
+            chave=gerado.chave,
+        ) from exc
+    except ErroTransporte as exc:
+        await servico.anotar_falha(
+            perfil, db, gerado, codigo=servico.SEM_CONFIRMACAO, mensagem=str(exc)
+        )
+        await db.commit()
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe="o autorizador não respondeu; consulte a chave antes de reenviar",
+            proxima_acao=f"POST /v1/{perfil.slug}/{gerado.chave}/consultar",
+        ) from exc
+    await auditoria.registrar(
+        db,
+        acao=f"{perfil.slug}.emissao",
+        recurso_tipo=perfil.slug,
+        recurso_id=gerado.chave,
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        resultado=gerado.codigo_status,
+        detalhe={"chave": gerado.chave, "cstat": gerado.codigo_status, "uf": uf},
+    )
+    await db.commit()
+    return gerado, None
+
+
+async def _emitir_offline(
+    motor: Motor,
+    db: AsyncSession,
+    tenant: Tenant,
+    pedido: Any,
+    ambiente: AmbienteFiscal,
+    quando: datetime,
+) -> tuple[FiscalDocument, ContingenciaOut | None]:
+    """Documento emitido sem autorização prévia (§11 dos MOC): grava o assinado e o prazo, e não transmite."""
+    perfil = motor.perfil
+    dados: ContingenciaOfflineIn = pedido.contingencia
+    gerado = await gerar(motor, db, tenant, pedido, ambiente, quando, dados)
+    uf = pedido.emitente.enderEmit.UF
+    linha = contingencia.registrar(
+        db,
+        documento=gerado,
+        modelo=perfil.modelo,
+        tp_emis=TP_EMIS_OFFLINE,
+        uf=uf,
+        ambiente=tp_amb(ambiente),
+        emitido_em=quando,
+        dh_cont=dados.dh_cont,
+        justificativa=dados.justificativa.strip(),
+    )
+    await auditoria.registrar(
+        db,
+        acao=f"{perfil.slug}.emissao",
+        recurso_tipo=perfil.slug,
+        recurso_id=gerado.chave,
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        resultado="contingencia",
+        detalhe={"chave": gerado.chave, "uf": uf, "tp_emis": TP_EMIS_OFFLINE},
+    )
+    await db.commit()
+    return gerado, contingencia.para_saida(linha)
+
+
+async def consultar(
+    motor: Motor, chave: str, *, tenant: Tenant, db: AsyncSession, transporte: TransporteSOAP
+) -> FiscalDocument:
+    perfil = motor.perfil
+    gravado = await documento(perfil, db, tenant, chave)
+    url = await servico.url_servico(
+        perfil,
+        db,
+        uf=servico.uf_do_documento(gravado),
+        ambiente=tp_amb(AmbienteFiscal(gravado.ambiente)),
+        servico=perfil.ws_consulta,
+    )
+    try:
+        await servico.consultar(perfil, db, gravado, transporte=transporte, url=url)
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o autorizador respondeu e recusou a consulta; nada é gravado.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou a consulta ({exc}); nada foi gravado",
+            motivo=str(exc),
+        ) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"consulta sem resposta: {exc}"
+        ) from exc
+    await db.commit()
+    return gravado
+
+
+async def status(
+    motor: Motor,
+    *,
+    uf: str,
+    ambiente: AmbienteFiscal,
+    db: AsyncSession,
+    transporte: TransporteSOAP,
+) -> Status:
+    """Status do serviço (§4.4) no autorizador da UF; só leitura, nada é gravado."""
+    perfil = motor.perfil
+    assert perfil.ws_status is not None  # só documento com o serviço de status tem a rota
+    url = await servico.url_servico(
+        perfil, db, uf=uf, ambiente=tp_amb(ambiente), servico=perfil.ws_status
+    )
+    try:
+        return await consultar_status(perfil, transporte, url=url, tp_amb=tp_amb(ambiente))
+    except ErroSefazDefinitivo as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou a consulta de status ({exc})",
+            motivo=str(exc),
+        ) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"status sem resposta: {exc}"
+        ) from exc
+
+
+async def xml(motor: Motor, chave: str, *, tenant: Tenant, db: AsyncSession) -> Response:
+    gravado = await documento(motor.perfil, db, tenant, chave)
+    if not gravado.xml_autorizado:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
+            detalhe=f"{motor.perfil.rotulo} sem protocolo gravado (status {gravado.codigo_status or 'nenhum'})",
+        )
+    corpo = gravado.xml_autorizado.encode("utf-8")
+    resumo = hashlib.sha256(corpo).hexdigest()
+    return Response(
+        content=corpo, media_type=MEDIA_XML, headers={"ETag": f'"{resumo}"', "X-Sha256": resumo}
+    )
+
+
+async def representacao(motor: Motor, chave: str, *, tenant: Tenant, db: AsyncSession) -> Response:
+    gravado = await documento(motor.perfil, db, tenant, chave)
+    conteudo = gravado.xml_autorizado or gravado.xml_assinado or ""
+    pdf = gerar_representacao(
+        motor.perfil.slug, conteudo.encode("utf-8"), formato=motor.perfil.formato_pdf
+    )
+    return Response(content=pdf, media_type="application/pdf")
+
+
+async def cancelar(
+    motor: Motor,
+    chave: str,
+    justificativa: str,
+    *,
+    tenant: Tenant,
+    db: AsyncSession,
+    transporte: TransporteSOAP,
+) -> servico.Cancelamento:
+    perfil = motor.perfil
+    exigir_escopo_de_transmissao(tenant)
+    gravado = await documento(perfil, db, tenant, chave)
+    url = await servico.url_servico(
+        perfil,
+        db,
+        uf=servico.uf_do_documento(gravado),
+        ambiente=tp_amb(AmbienteFiscal(gravado.ambiente)),
+        servico=perfil.ws_evento,
+    )
+    try:
+        return await servico.cancelar(
+            perfil,
+            db,
+            tenant=tenant,
+            documento=gravado,
+            justificativa=justificativa,
+            transporte=transporte,
+            url=url,
+        )
+    except CircuitoAberto as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou o envelope do evento ({exc})",
+        ) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe="o autorizador não respondeu; a tentativa ficou gravada. Repita o MESMO pedido",
+        ) from exc
+
+
+def campos_evento(chave: str, resultado: servico.Cancelamento) -> dict[str, Any]:
+    registro = resultado.registro
+    return {
+        "chave": chave,
+        "tipo_evento": registro.tipo_evento,
+        "sequencia": registro.sequencia,
+        "cstat": registro.cstat,
+        "motivo": registro.motivo,
+        "protocolo": registro.protocolo_evento,
+        "aceito": resultado.aceito,
+        "duplicado": resultado.duplicado,
+        "comprovado": registro.proc_evento is not None,
+    }
+
+
+__all__ = [
+    "MEDIA_XML",
+    "ContingenciaOfflineIn",
+    "EmissaoV1",
+    "Motor",
+    "campos_evento",
+    "campos_saida",
+    "cancelar",
+    "consultar",
+    "documento",
+    "emitir",
+    "gerar",
+    "gerar_xml",
+    "momento",
+    "representacao",
+    "status",
+    "xml",
+]

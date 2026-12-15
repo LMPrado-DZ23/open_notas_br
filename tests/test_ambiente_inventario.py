@@ -59,9 +59,12 @@ EXCECOES: dict[tuple[str, str], str] = {
         "padrão público da manifestação do destinatário"
     ),
     (
-        "app/api/v1/nfcom.py",
+        "app/dfe_servicos/v1.py",
         "ambiente: Literal['homologacao', 'producao'] = Field(default='homologacao'",
-    ): "padrão público da emissão v1 da NFCom; produção exige pedido explícito, tenant habilitado e escopo",
+    ): (
+        "padrão público da emissão v1 da NFCom, da NFAg e da NFGás; produção exige pedido explícito, tenant "
+        "habilitado e escopo"
+    ),
     ("app/api/v1/nfe_inutilizacao.py", "ambiente: str = Field(default='homologacao'"): (
         "padrão público da inutilização v1; produção exige pedido explícito (A6)"
     ),

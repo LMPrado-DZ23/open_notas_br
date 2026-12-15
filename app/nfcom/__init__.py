@@ -16,6 +16,8 @@ Escopo desta entrega, e por quê:
 
 from __future__ import annotations
 
+from app.dfe_servicos import ErroLeiaute
+
 NS = "http://www.portalfiscal.inf.br/nfcom"
 VERSAO = "1.00"
 MODELO = "62"
@@ -69,15 +71,14 @@ CAPACIDADES = {
 }
 
 
-class ErroNFCom(ValueError):
+class ErroNFCom(ErroLeiaute):
     """O documento não cabe no leiaute (XSD ou regra do MOC): erro do pedido, nunca do servidor.
 
     `regra` cita a fonte (regra do Anexo I, XSD) que recusou; vai em `detalhes[].regra` da resposta.
     """
 
     def __init__(self, mensagem: str, *, regra: str = REGRA_XSD) -> None:
-        super().__init__(mensagem)
-        self.regra = regra
+        super().__init__(mensagem, regra=regra)
 
 
 __all__ = ["CAPACIDADES", "LEIAUTE", "MODELO", "NS", "REGRA_XSD", "VERSAO", "ErroNFCom"]

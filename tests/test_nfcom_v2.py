@@ -283,7 +283,7 @@ class TestSemRespostaEReconsulta:
         assert duplicada.json()["estado"] == "situacao_incerta"
 
         from app.core.circuit import CircuitoAberto
-        from app.nfcom import servico
+        from app.dfe_servicos import servico
 
         async def aberto(*args, **kwargs):
             raise CircuitoAberto(15)
@@ -424,7 +424,7 @@ class TestEventos:
         assert (await self._evento(cliente, tenant, ref)).json()["codigo"] == "AUTORIZADOR_RECUSOU"
 
         from app.core.circuit import CircuitoAberto
-        from app.nfcom import servico
+        from app.dfe_servicos import servico
 
         async def aberto(*args, **kwargs):
             raise CircuitoAberto(15)
