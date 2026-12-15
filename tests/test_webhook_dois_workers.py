@@ -140,3 +140,23 @@ async def test_erro_inesperado_em_um_aviso_nao_trava_os_outros(cliente, sessao_d
     falhou = await sessao_db.get(WebhookDelivery, uuid.UUID(vistos[0]))
     assert falhou.status is StatusWebhook.FALHOU
     assert "erro inesperado: RuntimeError: boom" in falhou.ultimo_erro
+
+
+async def test_rodada_para_no_limite_e_deixa_o_resto_na_fila(cliente, sessao_db) -> None:
+    await _enfileirar(cliente, sessao_db)
+    entregues: list[str] = []
+
+    async def receptor(requisicao: httpx.Request) -> httpx.Response:
+        entregues.append(requisicao.headers["X-Notasbr-Delivery"])
+        return httpx.Response(204)
+
+    async with (
+        obter_sessionmaker()() as sessao,
+        httpx.AsyncClient(transport=httpx.MockTransport(receptor)) as http,
+    ):
+        primeira = await webhook_service.processar_pendentes(sessao, limite=2, cliente=http)
+        assert (primeira["entregues"], len(entregues)) == (2, 2)
+        segunda = await webhook_service.processar_pendentes(sessao, limite=2, cliente=http)
+
+    assert segunda["entregues"] == AVISOS - 2
+    assert len(set(entregues)) == AVISOS
