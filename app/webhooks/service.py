@@ -38,7 +38,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import Cofre, ErroDeCriptografia, aad_do_tenant
-from app.core.erro_seguro import descrever_erro
+from app.core.erro_seguro import descrever_erro, pilha_sem_mensagem
 from app.db.models.consumidor import Consumidor, VinculoConsumidor
 from app.db.models.dlq import ItemDLQ
 from app.db.models.enums import StatusWebhook
@@ -836,7 +836,15 @@ async def processar_pendentes(
         except Exception as exc:
             # Isolamento por entrega: uma falha inesperada não pode travar a fila
             # de todo mundo. O registro fica com o motivo e o laço continua.
-            logger.exception("webhook_entrega_inesperada", extra={"entrega_id": str(entrega.id)})
+            # Sem `logger.exception`: ele grava o texto da exceção (de biblioteca, pode ter dado do cliente).
+            logger.error(
+                "webhook_entrega_inesperada",
+                extra={
+                    "entrega_id": str(entrega.id),
+                    "erro": type(exc).__name__,
+                    "pilha": pilha_sem_mensagem(exc),
+                },
+            )
             entrega.status = StatusWebhook.FALHOU
             entrega.ultimo_erro = f"erro inesperado: {descrever_erro(exc)}"
         await sessao.commit()

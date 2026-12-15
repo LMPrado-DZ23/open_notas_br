@@ -105,3 +105,28 @@ async def test_erro_de_banco_na_entrega_do_webhook_nao_vai_para_a_coluna(
     assert falhou == "erro inesperado: DataError"
     assert MARCADOR not in falhou
     assert WebhookDelivery.__tablename__ == "webhook_deliveries"
+
+
+async def test_log_da_entrega_inesperada_tem_o_tipo_e_a_pilha_sem_a_mensagem(
+    cliente, sessao_db, caplog: pytest.LogCaptureFixture
+) -> None:
+    from tests.test_webhook_dois_workers import _enfileirar
+
+    await _enfileirar(cliente, sessao_db)
+
+    async def receptor(_: httpx.Request) -> httpx.Response:
+        raise RuntimeError(f"cpf do cliente {MARCADOR}") from ValueError(MARCADOR)
+
+    with caplog.at_level(logging.DEBUG):
+        async with (
+            obter_sessionmaker()() as sessao,
+            httpx.AsyncClient(transport=httpx.MockTransport(receptor)) as http,
+        ):
+            await webhook_service.processar_pendentes(sessao, limite=1, cliente=http)
+
+    registro = next(r for r in caplog.records if r.message == "webhook_entrega_inesperada")
+    assert registro.erro == "RuntimeError"
+    assert registro.exc_info is None
+    assert "receptor" in registro.pilha and "raise RuntimeError" in registro.pilha, "a pilha segue"
+    assert MARCADOR not in caplog.text
+    assert MARCADOR not in registro.getMessage() + registro.pilha

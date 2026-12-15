@@ -14,3 +14,14 @@ def descrever_erro(exc: BaseException, *, limite: int = 300) -> str:
         texto = str(exc)[:limite]
         return f"{type(exc).__name__}: {texto}" if texto else type(exc).__name__
     return type(exc).__name__
+
+
+def pilha_sem_mensagem(exc: BaseException) -> str:
+    """Pilha de chamadas da exceção, sem o texto dela nem o das exceções encadeadas.
+
+    `logger.exception` grava `str(exc)` junto da pilha (e a de `__cause__`). Para exceção de biblioteca esse texto pode
+    levar dado de quem chamou; aqui sai só o caminho (arquivo, linha, função e a linha de código).
+    """
+    import traceback
+
+    return "".join(traceback.format_tb(exc.__traceback__))
