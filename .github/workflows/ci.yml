@@ -158,6 +158,15 @@ jobs:
       - name: Rotas dos SDKs geradas do contrato
         run: python -m scripts.gerar_sdk_rotas --check
 
+      # O `docs/ESTADO.md` tinha `--check` só no gate local e ficou atrás da matriz. A parte que vem da matriz e da
+      # estrutura também é conferida pela suíte (`tests/test_estado_confere_matriz.py`); aqui entra a página inteira,
+      # contagem de testes inclusive: quem integra regenera (`python -m scripts.gerar_estado`) antes do merge.
+      - name: Estado do projeto em dia com a matriz e a medição
+        run: python -m scripts.gerar_estado --check
+
+      - name: Mapa ONB -> teste
+        run: python -m scripts.gerar_mapa_onb --check
+
       # Propriedade e fuzz (ADR 0018), perfil `ci`: semente fixa e poucos exemplos, o mesmo commit gera sempre os
       # mesmos casos. Passo próprio para a falha aparecer com nome; a suíte abaixo roda os mesmos testes com cobertura.
       - name: Propriedade e fuzz (hypothesis, perfil ci)

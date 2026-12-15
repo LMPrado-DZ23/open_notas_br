@@ -339,6 +339,14 @@ deliberado — renumerar ADR aceita reescreveria histórico — mas é preciso s
 | [`0005-titularidade-e-representacao`](adr/0005-titularidade-e-representacao.md) | Representação por procuração bloqueada até fonte oficial; titular ≠ contribuinte | 2026-11-27 | aceita |
 | [`0003-traces`](adr/0003-traces.md) | OpenTelemetry não agora, com gatilho | 2026-11-27 | aceita (nada instalado) |
 | [`0006-sast-sbom`](adr/0006-sast-sbom.md) | SAST (bandit) no gate; pip-audit e SBOM no CI | 2026-12-02 | aceita e implementada |
+| [`0007-nfce-recibo-local`](adr/0007-nfce-recibo-local.md) | Recibo assíncrono NFC-e como estado local isolado | 2026-12-05 | aceita para a fatia M1-NFCe-6, sem transmissão oficial |
+| [`0008-dsh-auditoria-d1-d9`](adr/0008-dsh-auditoria-d1-d9.md) | Auditoria independente DSH D1–D9 | 2026-12-05 | parcialmente aceita |
+| [`0009-nfce-cancelamento-ator-origem`](adr/0009-nfce-cancelamento-ator-origem.md) | Proveniência da intenção local de cancelamento NFC-e | 2026-12-05 | aceita para a fatia D5, sem transmissão oficial |
+| [`0010-sequencia-eventos-nfe`](adr/0010-sequencia-eventos-nfe.md) | Sequência do XML e serialização dos eventos NF-e | 2026-12-05 | aceita |
+| [`0011-inutilizacao-concorrencia`](adr/0011-inutilizacao-concorrencia.md) | Serialização da inutilização de faixa | 2026-12-05 | aceita |
+| [`0012-conflito-cancelamento-nfce-409`](adr/0012-conflito-cancelamento-nfce-409.md) | Conflito de justificativa no cancelamento NFC-e | 2026-12-05 | aceita |
+| [`0013-parser-xml-fiscal-endurecido`](adr/0013-parser-xml-fiscal-endurecido.md) | Parser XML fiscal endurecido | 2026-12-05 | parcial |
+| [`0014-contrato-v2-dz23`](adr/0014-contrato-v2-dz23.md) | Contrato v2 do DZ23: tributos prontos, referência idempotente e estado com prova | 2026-12-10 | aceita (entrega P0: NF-e e NFC-e) |
 | [`0015-multiconsumidor`](adr/0015-multiconsumidor.md) | Consumidor acima do tenant, vínculo autorizado e expand-contract; cota, webhook e isolamento por consumidor | 2026-12-13 | aceita (primeira e segunda fatias do E10) |
 | [`0016-venda-preflight-responsavel-tecnico`](adr/0016-venda-preflight-responsavel-tecnico.md) | Venda → documento por regra da empresa, preflight por UF/município e infRespTec com CSRT no cofre | 2026-12-13 | aceita (V7 §10.2, §10.3 e §10.10) |
 | [`0017-nfse-leiaute-102-transicao`](adr/0017-nfse-leiaute-102-transicao.md) | NFS-e nacional: leiaute 1.02 por envio (endpoints v2 em produção), 1.01 só como escolha explícita na transição; Release 4 pendente de XSD | 2026-12-14 | aceita |
