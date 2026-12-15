@@ -16,6 +16,7 @@ NFC-e"); DOC-ICP-04 (ITI) para o CPF no e-CPF, lido por `app.certificates.titula
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import logging
 import uuid
@@ -25,13 +26,15 @@ from app.certificates.titular import OID_DADOS_PF
 from app.core.logging import BIBLIOTECAS_QUE_VAZAM_DADO
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.invoice import FiscalDocument
+from app.db.models.numeracao import NumeracaoNFe
 from app.db.models.produtor_rural import ProdutorRural
+from app.nfe import numeracao
 from app.nfe.identidade import Identidade, da_chave
 from app.nfe.transporte import ErroTransporte
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import BestAvailableEncryption, pkcs12
 from lxml import etree
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from tests.contrato_v2_comum import cabecalho, pedido
 from tests.icp_sintetica import PADRAO, campo_pf
@@ -147,7 +150,8 @@ class TestCadastro:
         assert (await cliente.delete(f"{ROTA_CADASTRO}/{SERIE}", headers=cab)).status_code == 204
         assert (await cliente.get(ROTA_CADASTRO, headers=cab)).json() == []
 
-    async def test_regravar_a_serie_troca_o_emitente(self, cliente, tenant_pronto, sessao_db):
+    async def test_serie_nunca_numerada_troca_o_emitente(self, cliente, tenant_pronto, sessao_db):
+        """Sem número reservado nem documento, a série ainda pode mudar de dono (e ser apagada, acima)."""
         cab = tenant_pronto["cabecalho"]
         await _cadastrar(cliente, cab)
         trocado = await _cadastrar(cliente, cab, cpf=OUTRO_CPF, ie="987654321")
@@ -533,3 +537,240 @@ class TestIsolamento:
         assert chave_cpf[6:20] == CNPJ_GEMEO
         assert da_chave(chave_cpf) == Identidade("CPF", CPF_GEMEO)
         assert da_chave(chave_cpf[:22] + "001" + chave_cpf[25:]) == Identidade("CNPJ", CNPJ_GEMEO)
+
+
+# ------------------------------------------------------------------ série numerada não muda de dono
+
+
+async def _reservar_sem_documento(sessao_db, tenant_id: str, modelo: int) -> None:
+    await numeracao.reservar(sessao_db, uuid.UUID(tenant_id), serie=SERIE, modelo=modelo)
+    await sessao_db.commit()
+
+
+async def _vinculo(sessao_db, tenant_id: str) -> tuple[str, str, str] | None:
+    sessao_db.expire_all()
+    registro = await sessao_db.scalar(
+        select(ProdutorRural).where(
+            ProdutorRural.tenant_id == uuid.UUID(tenant_id), ProdutorRural.serie == SERIE
+        )
+    )
+    return None if registro is None else (registro.cpf, registro.uf, registro.ie)
+
+
+class TestSerieNumerada:
+    @pytest.mark.parametrize("modelo", [55, 65])
+    async def test_numero_reservado_sem_documento_trava_troca_e_exclusao(
+        self, cliente, produtor, sessao_db, caplog, modelo
+    ):
+        _logs_como_no_boot(caplog)
+        cab = produtor["cabecalho"]
+        await _reservar_sem_documento(sessao_db, produtor["tenant"]["id"], modelo)
+        for corpo in (
+            {"cpf": OUTRO_CPF, "uf": "GO", "ie": IE},
+            {"cpf": CPF, "uf": "GO", "ie": "987654321"},
+            {"cpf": CPF, "uf": "MT", "ie": IE},
+        ):
+            recusado = await cliente.put(f"{ROTA_CADASTRO}/{SERIE}", json=corpo, headers=cab)
+            assert recusado.status_code == 409, recusado.text
+            assert recusado.json()["codigo"] == "SERIE_DO_PRODUTOR_EM_USO"
+            _sem_cpf(recusado.text, CPF, OUTRO_CPF)
+        apagar = await cliente.delete(f"{ROTA_CADASTRO}/{SERIE}", headers=cab)
+        assert apagar.status_code == 409
+        assert apagar.json()["codigo"] == "SERIE_DO_PRODUTOR_EM_USO"
+        assert await _vinculo(sessao_db, produtor["tenant"]["id"]) == (CPF, "GO", IE)
+        # O mesmo cadastro de novo continua idempotente.
+        igual = await _cadastrar(cliente, cab)
+        assert igual.status_code == 200 and igual.json()["cpf_mascarado"] == "***.982.247-**"
+        _sem_cpf(caplog.text, CPF, CPF_GEMEO)
+
+    async def test_documento_trava_mesmo_com_contador_zerado(
+        self, cliente, produtor, transporte_falso, sessao_db
+    ):
+        transporte_falso["impl"] = autorizar_enviado
+        emitida = await cliente.post(
+            "/v1/nfe/emitir",
+            json=_v1(),
+            headers={**produtor["cabecalho"], "Idempotency-Key": "pf-doc-trava-1"},
+        )
+        assert emitida.status_code == 201, emitida.text
+        await sessao_db.execute(
+            update(NumeracaoNFe)
+            .where(NumeracaoNFe.tenant_id == uuid.UUID(produtor["tenant"]["id"]))
+            .values(proximo_numero=1)
+        )
+        await sessao_db.commit()
+        cab = produtor["cabecalho"]
+        assert (await _cadastrar(cliente, cab, cpf=OUTRO_CPF)).status_code == 409
+        assert (await cliente.delete(f"{ROTA_CADASTRO}/{SERIE}", headers=cab)).status_code == 409
+
+    async def test_outro_tenant_com_a_mesma_serie_nao_interfere(self, cliente, produtor, sessao_db):
+        await _reservar_sem_documento(sessao_db, produtor["tenant"]["id"], 55)
+        outro = await tenant_com_escopo(cliente)
+        assert (await _cadastrar(cliente, outro["cabecalho"])).status_code == 200
+        trocado = await _cadastrar(cliente, outro["cabecalho"], cpf=OUTRO_CPF)
+        assert trocado.status_code == 200
+        assert (
+            await cliente.delete(f"{ROTA_CADASTRO}/{SERIE}", headers=outro["cabecalho"])
+        ).status_code == 204
+        assert await _vinculo(sessao_db, produtor["tenant"]["id"]) == (CPF, "GO", IE)
+
+    async def test_corrida_entre_troca_e_emissao_nunca_numera_para_outro_cpf(
+        self, cliente, produtor, transporte_falso, sessao_db
+    ):
+        """PUT de troca e emissão ao mesmo tempo, no banco real: ou a troca vem antes (e a emissão do CPF antigo é
+        recusada sem número), ou a emissão reserva antes (e a troca recebe 409). Nunca os dois passam."""
+        transporte_falso["impl"] = autorizar_enviado
+        cab = produtor["cabecalho"]
+        for rodada in range(4):
+            emissao_req = cliente.post(
+                "/v1/nfe/emitir",
+                json=_v1(),
+                headers={**cab, "Idempotency-Key": f"pf-corrida-{rodada:04d}"},
+            )
+            troca_req = _cadastrar(cliente, cab, cpf=OUTRO_CPF)
+            emitida, troca = await asyncio.gather(emissao_req, troca_req)
+            assert (emitida.status_code == 201) != (troca.status_code == 200), (
+                emitida.text,
+                troca.text,
+            )
+            if troca.status_code == 200:
+                assert emitida.json()["codigo"] == "EMITENTE_CPF_NAO_CADASTRADO"
+                # Volta o dono para a próxima rodada (série ainda sem número).
+                assert (await _cadastrar(cliente, cab)).status_code == 200
+            else:
+                assert troca.json()["codigo"] == "SERIE_DO_PRODUTOR_EM_USO"
+                break
+        sessao_db.expire_all()
+        documentos = (await sessao_db.scalars(select(FiscalDocument.xml_assinado))).all()
+        assert all(f"<CPF>{CPF}</CPF>" in (xml or "") for xml in documentos)
+        assert await _vinculo(sessao_db, produtor["tenant"]["id"]) == (CPF, "GO", IE)
+
+
+class TestTravaDaNumeracao:
+    async def test_troca_espera_a_reserva_em_andamento_e_recusa(self, cliente, produtor, sessao_db):
+        """Determinístico: a emissão (outra conexão) passou na conferência do cadastro e reservou o número, mas ainda
+        não fez commit. A troca da série espera a mesma trava e, quando a reserva fecha, recebe 409."""
+        from app.db.session import obter_sessionmaker
+        from app.nfe.identidade import exigir_emitente_pf
+
+        tenant = uuid.UUID(produtor["tenant"]["id"])
+        async with obter_sessionmaker()() as emissao:
+            await exigir_emitente_pf(
+                emissao, tenant, cpf=CPF, uf="GO", ie=IE, serie=SERIE, tipo_emissao="1"
+            )
+            await numeracao.reservar(emissao, tenant, serie=SERIE, modelo=55)
+            troca = asyncio.create_task(_cadastrar(cliente, produtor["cabecalho"], cpf=OUTRO_CPF))
+            await asyncio.wait({troca}, timeout=1.0)
+            assert not troca.done(), "a troca não esperou a trava da numeração"
+            await emissao.commit()
+        resposta = await troca
+        assert resposta.status_code == 409, resposta.text
+        assert await _vinculo(sessao_db, produtor["tenant"]["id"]) == (CPF, "GO", IE)
+
+    async def test_emissao_espera_a_troca_em_andamento_e_e_recusada(
+        self, cliente, produtor, sessao_db
+    ):
+        """O outro sentido: a troca segura a trava (série sem número) e muda o dono; a emissão do CPF antigo, que
+        esperava, é recusada e nada é numerado."""
+        from app.db.session import obter_sessionmaker
+        from app.nfe.identidade import exigir_emitente_pf, travar_serie_do_produtor
+
+        tenant = uuid.UUID(produtor["tenant"]["id"])
+        async with obter_sessionmaker()() as troca:
+            await travar_serie_do_produtor(troca, tenant, SERIE)
+
+            async def emitir():
+                async with obter_sessionmaker()() as emissao:
+                    await exigir_emitente_pf(
+                        emissao, tenant, cpf=CPF, uf="GO", ie=IE, serie=SERIE, tipo_emissao="1"
+                    )
+
+            tarefa = asyncio.create_task(emitir())
+            await asyncio.wait({tarefa}, timeout=1.0)
+            assert not tarefa.done(), "a emissão não esperou a trava da troca"
+            await troca.execute(
+                update(ProdutorRural)
+                .where(ProdutorRural.tenant_id == tenant, ProdutorRural.serie == SERIE)
+                .values(cpf=OUTRO_CPF)
+            )
+            await troca.commit()
+        with pytest.raises(Exception, match="cadastrada para outro"):
+            await tarefa
+        sessao_db.expire_all()
+        assert await numeracao.proximo(sessao_db, tenant, serie=SERIE, modelo=55) == 1
+
+
+# ------------------------------------------------------------------ tpEmis por lista do que é aceito
+
+
+@pytest.mark.parametrize("tipo", ["2", "3", "5", "8"])
+async def test_tpemis_fora_da_lista_e_recusado_mesmo_fora_do_esquema(tipo, sessao_db, tenant_id):
+    from app.core.catalogo_erros import ErroDeCliente
+    from app.nfe.identidade import exigir_emitente_pf
+
+    with pytest.raises(ErroDeCliente) as erro:
+        await exigir_emitente_pf(
+            sessao_db, tenant_id, cpf=CPF, uf="GO", ie=IE, serie=SERIE, tipo_emissao=tipo
+        )
+    assert erro.value.codigo.value == "EMITENTE_CPF_NAO_SUPORTADO"
+    assert "2, 3 e 5" in str(erro.value.extras["fonte"])
+
+
+# ------------------------------------------------------------------ CPF nunca volta no 422
+
+
+def _variantes_com_cpf(base: dict, caminho: tuple[str, ...]) -> list[dict]:
+    """CPF como número JSON, com o nome do campo errado (`CPF`) e um terceiro CPF num campo extra."""
+    variantes = []
+    for troca in (
+        lambda d: d.update(cpf=int(CPF)),
+        lambda d: (d.pop("cpf", None), d.update(CPF=CPF)),
+        lambda d: d.update(documento_extra=CPF_GEMEO),
+    ):
+        corpo = copy.deepcopy(base)
+        alvo = corpo
+        for parte in caminho:
+            alvo = alvo[parte]
+        troca(alvo)
+        variantes.append(corpo)
+    return variantes
+
+
+@pytest.mark.parametrize("indice", [0, 1, 2])
+async def test_422_nao_devolve_nem_loga_o_cpf(cliente, produtor, caplog, indice):
+    _logs_como_no_boot(caplog)
+    cab = produtor["cabecalho"]
+    chamadas = [
+        (
+            "put",
+            f"{ROTA_CADASTRO}/{SERIE}",
+            _variantes_com_cpf({"cpf": CPF, "uf": "GO", "ie": IE}, ())[indice],
+            cab,
+        ),
+        ("post", "/v1/nfe/gerar", _variantes_com_cpf(_v1(), ("emitente",))[indice], cab),
+        ("post", "/v1/nfce/gerar", _variantes_com_cpf(_v1(**NFCE), ("emitente",))[indice], cab),
+        (
+            "post",
+            "/v1/nfe/emitir",
+            _variantes_com_cpf(_v1(), ("emitente",))[indice],
+            {**cab, "Idempotency-Key": f"pf-422-{indice:04d}"},
+        ),
+    ]
+    for modelo in ("nfe", "nfce"):
+        extra = (
+            {"nfce": {k: v for k, v in NFCE.items() if k != "modelo"}} if modelo == "nfce" else {}
+        )
+        corpo = _variantes_com_cpf(
+            pedido(emitente=_emitente(), serie=SERIE, **extra), ("emitente",)
+        )[indice]
+        chamadas.append(("post", f"/v2/{modelo}/documentos", corpo, cabecalho(cab, corpo)))
+    for metodo, rota, corpo, cabecalhos in chamadas:
+        resposta = await getattr(cliente, metodo)(rota, json=corpo, headers=cabecalhos)
+        if indice < 2:
+            assert resposta.status_code == 422, (rota, resposta.text)
+            _sem_cpf(resposta.text, CPF)
+        else:
+            # Campo extra: o contrato estrito recusa (422) e o v1 ignora o campo; nos dois, o valor não volta.
+            assert resposta.status_code in (201, 422), (rota, resposta.text)
+            _sem_cpf(resposta.text, CPF_GEMEO)
+    _sem_cpf(caplog.text, CPF, CPF_GEMEO)

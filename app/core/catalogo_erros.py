@@ -77,6 +77,8 @@ class CodigoErro(StrEnum):
     EMITENTE_CPF_NAO_SUPORTADO = "EMITENTE_CPF_NAO_SUPORTADO"
     #: Emitente CPF sem cadastro no tenant para a série (`PUT /v1/me/produtores-rurais/{serie}`).
     EMITENTE_CPF_NAO_CADASTRADO = "EMITENTE_CPF_NAO_CADASTRADO"
+    #: Série do produtor rural já numerada: trocar o CPF, a UF ou a IE (ou apagar) daria a sequência a outro dono.
+    SERIE_DO_PRODUTOR_EM_USO = "SERIE_DO_PRODUTOR_EM_USO"
     #: Certificado ativo que não é o e-CPF do emitente (NT 2018.001 v1.10, F03A, rejeição 227).
     CERTIFICADO_CPF_DIVERGENTE = "CERTIFICADO_CPF_DIVERGENTE"
     #: Prévia do Simples para competência sem tabela carregada (antes de 2018-01 ou a partir da LC 214/2025).
@@ -373,6 +375,16 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Emitente pessoa física sem cadastro para a série",
         mensagem="o CPF, a UF e a IE do emitente não estão cadastrados no tenant para a série pedida",
         proxima_acao="cadastre em PUT /v1/me/produtores-rurais/{serie} (série 920 a 969) e repita o pedido",
+    ),
+    CodigoErro.SERIE_DO_PRODUTOR_EM_USO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Série do produtor rural já numerada",
+        mensagem="a série já teve número reservado ou documento; o emitente dela não muda nem é apagado",
+        proxima_acao=(
+            "cadastre o novo CPF, UF ou IE em outra série de 920 a 969; o vínculo desta série fica como está "
+            "(NT 2018.001 v1.10, 3.2: numeração sequencial por CPF)"
+        ),
     ),
     CodigoErro.CERTIFICADO_CPF_DIVERGENTE: Definicao(
         origem=OrigemErro.VALIDACAO,

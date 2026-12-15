@@ -246,7 +246,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 ## produtores-rurais
 
 - `PUT /v1/me/produtores-rurais/{serie}`: Amarra a série 920-969 do tenant a um emitente pessoa física (CPF, UF e IE de produtor)
-- `DELETE /v1/me/produtores-rurais/{serie}`: Desfaz o vínculo da série com o emitente pessoa física; idempotente
+- `DELETE /v1/me/produtores-rurais/{serie}`: Desfaz o vínculo da série ainda não numerada com o emitente pessoa física; idempotente
 - `GET /v1/me/produtores-rurais`: Séries de emitente pessoa física do tenant
 
 ## rejeicoes

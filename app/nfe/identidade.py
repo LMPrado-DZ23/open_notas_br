@@ -20,9 +20,13 @@ from typing import Final, Literal
 
 from lxml import etree
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.db.models.enums import TipoDocumento
+from app.db.models.invoice import FiscalDocument
+from app.db.models.numeracao import NumeracaoNFe
 from app.db.models.produtor_rural import ProdutorRural
 
 NS: Final = "http://www.portalfiscal.inf.br/nfe"
@@ -107,6 +111,62 @@ FONTE_SVC_CPF: Final = (
 )
 
 
+#: tpEmis aceitos para o emitente CPF: 1 (normal) e 9 (off-line da NFC-e; o esquema do pedido da NF-e não tem o 9).
+TPEMIS_DO_CPF: Final = frozenset({"1", "9"})
+FONTE_TPEMIS_CPF: Final = (
+    "NT 2018.001 v1.10 e NT 2023.002 v1.00 da NFC-e: só a emissão normal (e a off-line da NFC-e) foi tratada para o "
+    "emitente pessoa física; FS-IA, SCAN e FS-DA (2, 3 e 5) não"
+)
+
+
+#: Modelos que contam na série do produtor rural: NF-e e NFC-e (o contador é por tenant, série e modelo).
+MODELOS_DO_PRODUTOR: Final = (55, 65)
+
+
+async def travar_serie_do_produtor(db: AsyncSession, tenant_id: uuid.UUID, serie: int) -> None:
+    """A trava da numeração: a linha do contador de cada modelo da série, até o fim da transação.
+
+    É a mesma linha que `app.nfe.numeracao.reservar` atualiza (e `app.contrato_v2.numeracao.preparar` trava): quem
+    reserva número espera a troca do dono da série terminar, e a troca espera a reserva em andamento. Sem linha, ela
+    nasce com `proximo_numero = 1`, que é o que a ausência já significa. Ordem fixa (55, depois 65): sem deadlock.
+    """
+    for modelo in MODELOS_DO_PRODUTOR:
+        await db.execute(
+            insert(NumeracaoNFe)
+            .values(tenant_id=tenant_id, serie=serie, modelo=modelo, proximo_numero=1)
+            .on_conflict_do_update(
+                index_elements=[NumeracaoNFe.tenant_id, NumeracaoNFe.serie, NumeracaoNFe.modelo],
+                set_={"proximo_numero": NumeracaoNFe.__table__.c.proximo_numero},
+            )
+        )
+
+
+async def serie_usada(db: AsyncSession, tenant_id: uuid.UUID, serie: int) -> bool:
+    """A série já teve número reservado (contador avançado, com ou sem documento) ou documento, em qualquer
+    ambiente e modelo. Chamar depois de `travar_serie_do_produtor`, na mesma transação."""
+    avancado = await db.scalar(
+        select(NumeracaoNFe.id)
+        .where(
+            NumeracaoNFe.tenant_id == tenant_id,
+            NumeracaoNFe.serie == serie,
+            NumeracaoNFe.proximo_numero > 1,
+        )
+        .limit(1)
+    )
+    if avancado is not None:
+        return True
+    documento = await db.scalar(
+        select(FiscalDocument.id)
+        .where(
+            FiscalDocument.tenant_id == tenant_id,
+            FiscalDocument.tipo_documento.in_((TipoDocumento.NFE, TipoDocumento.NFCE)),
+            FiscalDocument.serie == str(serie),
+        )
+        .limit(1)
+    )
+    return documento is not None
+
+
 async def exigir_emitente_pf(
     db: AsyncSession,
     tenant_id: uuid.UUID,
@@ -121,18 +181,18 @@ async def exigir_emitente_pf(
     amarrou àquele CPF, UF e IE (`/v1/me/produtores-rurais`). Emitente CNPJ passa direto."""
     if cpf is None:
         return
-    if tipo_emissao == "4":
+    if tipo_emissao not in TPEMIS_DO_CPF:
+        # Lista do que é aceito, não do que é proibido: tpEmis novo ou fora do esquema não passa por omissão.
+        fonte = {"4": FONTE_EPEC_CPF, "6": FONTE_SVC_CPF, "7": FONTE_SVC_CPF}.get(
+            tipo_emissao, FONTE_TPEMIS_CPF
+        )
         raise ErroDeCliente(
             CodigoErro.EMITENTE_CPF_NAO_SUPORTADO,
-            detalhe="EPEC para emitente pessoa física",
-            fonte=FONTE_EPEC_CPF,
+            detalhe=f"tpEmis {tipo_emissao} para emitente pessoa física",
+            fonte=fonte,
         )
-    if tipo_emissao in {"6", "7"}:
-        raise ErroDeCliente(
-            CodigoErro.EMITENTE_CPF_NAO_SUPORTADO,
-            detalhe="SVC para emitente pessoa física",
-            fonte=FONTE_SVC_CPF,
-        )
+    # Até a reserva do número (na mesma transação), o dono da série não muda: `PUT/DELETE` da série esperam aqui.
+    await travar_serie_do_produtor(db, tenant_id, serie)
     registro = await db.scalar(
         select(ProdutorRural).where(
             ProdutorRural.tenant_id == tenant_id, ProdutorRural.serie == serie
@@ -185,4 +245,6 @@ __all__ = [
     "exigir_certificado_do_emitente",
     "exigir_emitente_pf",
     "recusar_inutilizacao_de_cpf",
+    "serie_usada",
+    "travar_serie_do_produtor",
 ]

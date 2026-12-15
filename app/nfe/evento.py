@@ -15,7 +15,7 @@ Regras que o código impõe (e que a MOC exige):
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Final
 
@@ -56,8 +56,9 @@ class Evento:
     """Dados comuns aos dois eventos do emitente."""
 
     chave: str
-    #: Autor do evento: CNPJ (14) ou, para o emitente pessoa física, CPF (11), que sai na tag `CPF`.
-    cnpj: str
+    #: Autor do evento: CNPJ (14) ou, para o emitente pessoa física, CPF (11), que sai na tag `CPF` do XML (o único
+    #: lugar onde vai: não é gravado em coluna, logado nem devolvido fora do XML do evento). Fora do `repr`.
+    cnpj: str = field(repr=False)
     tp_amb: str
     tp_evento: str
     descricao: str

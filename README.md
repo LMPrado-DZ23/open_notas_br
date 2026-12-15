@@ -361,6 +361,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `PEDIDO_INVALIDO` | 422 | dado inválido no pedido de NF-e |
 | `EMITENTE_CPF_NAO_SUPORTADO` | 422 | operação que a NT 2018.001 v1.10 não prevê para o emitente pessoa física: inutilização (6.1), EPEC (13.1) e SVC (2.4.4); `fonte` no corpo |
 | `EMITENTE_CPF_NAO_CADASTRADO` | 422 | `emitente.cpf` numa série sem cadastro em `PUT /v1/me/produtores-rurais/{serie}` (920 a 969) ou cadastrada para outro CPF, UF ou IE; nada é numerado |
+| `SERIE_DO_PRODUTOR_EM_USO` | 409 | `PUT` que troca CPF, UF ou IE, ou `DELETE`, em série do produtor rural que já teve número reservado ou documento; o vínculo fica e o novo emitente vai para outra série |
 | `CERTIFICADO_CPF_DIVERGENTE` | 422 | o certificado ativo não é o e-CPF do emitente pessoa física (NT 2018.001 v1.10, F03A, rejeição 227) |
 | `SIMULACAO_FISCAL_DESABILITADA` | 403 | retorno fiscal sintético desabilitado no ambiente |
 | `TRANSMISSAO_NAO_DISPONIVEL` | 501 | pedido de transmissão (não há rota) |

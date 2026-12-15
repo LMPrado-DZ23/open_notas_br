@@ -1848,17 +1848,19 @@ Amarra a série 920-969 do tenant a um emitente pessoa física (CPF, UF e IE de 
 Corpo: `application/json`: ProdutorRuralIn
 
 - `200`: Successful Response
+- `409`: SERIE_DO_PRODUTOR_EM_USO: a série já foi numerada e o emitente dela é outro
 - `422`: CPF, UF ou IE fora do leiaute (o valor recebido não é ecoado)
 
 ### `DELETE /v1/me/produtores-rurais/{serie}`
 
-Desfaz o vínculo da série com o emitente pessoa física; idempotente
+Desfaz o vínculo da série ainda não numerada com o emitente pessoa física; idempotente
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `serie` | path | sim | integer | série do estabelecimento rural: 920 a 969 (NT 2018.001 v1.10, 3.2) |
 
 - `204`: Successful Response
+- `409`: SERIE_DO_PRODUTOR_EM_USO: a série já foi numerada; o vínculo fica
 - `422`: Validation Error
 
 ### `GET /v1/me/produtores-rurais`

@@ -5433,6 +5433,9 @@
               }
             }
           },
+          "409": {
+            "description": "SERIE_DO_PRODUTOR_EM_USO: a série já foi numerada e o emitente dela é outro"
+          },
           "422": {
             "description": "CPF, UF ou IE fora do leiaute (o valor recebido não é ecoado)"
           }
@@ -5442,7 +5445,7 @@
         "tags": [
           "produtores-rurais"
         ],
-        "summary": "Desfaz o vínculo da série com o emitente pessoa física; idempotente",
+        "summary": "Desfaz o vínculo da série ainda não numerada com o emitente pessoa física; idempotente",
         "operationId": "apagar_produtor_v1_me_produtores_rurais__serie__delete",
         "parameters": [
           {
@@ -5480,6 +5483,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "409": {
+            "description": "SERIE_DO_PRODUTOR_EM_USO: a série já foi numerada; o vínculo fica"
           },
           "422": {
             "description": "Validation Error",

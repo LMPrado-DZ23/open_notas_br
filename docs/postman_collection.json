@@ -5277,7 +5277,7 @@
           }
         },
         {
-          "name": "Desfaz o vínculo da série com o emitente pessoa física; idempotente",
+          "name": "Desfaz o vínculo da série ainda não numerada com o emitente pessoa física; idempotente",
           "request": {
             "method": "DELETE",
             "header": [

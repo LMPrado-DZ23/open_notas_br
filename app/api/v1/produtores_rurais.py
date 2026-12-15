@@ -13,6 +13,7 @@ auditoria ou mensagem de erro, e a resposta devolve só a forma mascarada (`***.
 from __future__ import annotations
 
 import re
+import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Path, Response, status
@@ -28,6 +29,7 @@ from app.core.ufs import UfDesconhecida, codigo_de
 from app.db.models.produtor_rural import ProdutorRural
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
+from app.nfe.identidade import serie_usada, travar_serie_do_produtor
 from notasbr.cadastros import cpf_valido
 
 router = APIRouter(tags=["produtores-rurais"])
@@ -76,12 +78,28 @@ def _saida(registro: ProdutorRural) -> ProdutorRuralOut:
     )
 
 
+async def _recusar_se_usada(
+    db: AsyncSession, tenant_id: uuid.UUID, serie: int, operacao: str
+) -> None:
+    """Série com número reservado ou documento não muda de dono. Trocar a IE na mesma série também é troca: nenhuma
+    fonte do repositório diz que a IE do produtor muda mantendo a sequência (NT 2018.001 v1.10, 3.2: série por IE)."""
+    if await serie_usada(db, tenant_id, serie):
+        await db.rollback()
+        raise ErroDeCliente(
+            CodigoErro.SERIE_DO_PRODUTOR_EM_USO,
+            detalhe=f"{operacao} recusada: a série {serie} já teve número reservado ou documento",
+        )
+
+
 @router.put(
     f"{ROTA}/{{serie}}",
     response_model=ProdutorRuralOut,
     summary="Amarra a série 920-969 do tenant a um emitente pessoa física (CPF, UF e IE de produtor)",
     responses={
-        422: {"description": "CPF, UF ou IE fora do leiaute (o valor recebido não é ecoado)"}
+        409: {
+            "description": "SERIE_DO_PRODUTOR_EM_USO: a série já foi numerada e o emitente dela é outro"
+        },
+        422: {"description": "CPF, UF ou IE fora do leiaute (o valor recebido não é ecoado)"},
     },
 )
 async def gravar_produtor(
@@ -116,14 +134,21 @@ async def gravar_produtor(
         )
 
     await travar(db, tenant.id, f"{RECURSO}:{serie}")
+    await travar_serie_do_produtor(db, tenant.id, serie)
     registro = await db.scalar(
         select(ProdutorRural).where(
             ProdutorRural.tenant_id == tenant.id, ProdutorRural.serie == serie
         )
     )
+    if registro is not None and (registro.cpf, registro.uf, registro.ie) == (cpf, uf, dados.ie):
+        # O mesmo cadastro de novo: idempotente, sem tocar na linha nem na trilha.
+        await db.commit()
+        return _saida(registro)
     if registro is None:
         registro = ProdutorRural(tenant_id=tenant.id, serie=serie)
         db.add(registro)
+    else:
+        await _recusar_se_usada(db, tenant.id, serie, "troca do CPF, da UF ou da IE")
     registro.cpf, registro.uf, registro.ie = cpf, uf, dados.ie
     await auditoria.registrar(
         db,
@@ -160,7 +185,10 @@ async def listar_produtores(
 @router.delete(
     f"{ROTA}/{{serie}}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Desfaz o vínculo da série com o emitente pessoa física; idempotente",
+    summary="Desfaz o vínculo da série ainda não numerada com o emitente pessoa física; idempotente",
+    responses={
+        409: {"description": "SERIE_DO_PRODUTOR_EM_USO: a série já foi numerada; o vínculo fica"}
+    },
 )
 async def apagar_produtor(
     serie: int = SERIE,
@@ -173,6 +201,8 @@ async def apagar_produtor(
         )
     )
     if registro is not None:
+        await travar_serie_do_produtor(db, tenant.id, serie)
+        await _recusar_se_usada(db, tenant.id, serie, "exclusão do vínculo")
         await db.delete(registro)
         await auditoria.registrar(
             db,
