@@ -377,7 +377,13 @@ class TestRotaNfce:
         assert documento.xml_assinado == corpo["xml"]
         assert documento.protocolo is None
 
-    async def test_nfce_offline_exige_assinatura_e_nao_transmite(self, cliente, pronto) -> None:
+    async def test_nfce_offline_assina_o_qrcode_com_o_a1_e_nao_transmite(
+        self, cliente, pronto
+    ) -> None:
+        """O `assinatura_qrcode` do pedido (obsoleto) é aceito e ignorado: o 8º parâmetro do QR é a assinatura do
+        motor com o A1 do cofre, conferida com o certificado embutido no XML."""
+        from tests.qrcode_offline import conferir_assinatura_do_qrcode
+
         resposta = await cliente.post(
             "/v1/nfce/gerar",
             json={
@@ -400,7 +406,9 @@ class TestRotaNfce:
         dia_emissao = raiz.findtext(f"{NS}infNFe/{NS}ide/{NS}dhEmi")
         assert dia_emissao is not None
         dia = dia_emissao[8:10]
-        assert f"|3|2|{dia}|100.00|1|11144477735|YXNzaW5hdHVyYQ==" in xml
+        assert f"|3|2|{dia}|100.00|2|11144477735|" in xml
+        assert "YXNzaW5hdHVyYQ==" not in xml
+        conferir_assinatura_do_qrcode(xml.encode("utf-8"))
 
     async def test_nfce_reserva_numero_por_serie_e_modelo(self, cliente, pronto) -> None:
         pedido = {

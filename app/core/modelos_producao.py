@@ -1,0 +1,51 @@
+"""A lista única dos modelos cuja produção o operador habilita (`tenant.producao_modelos`).
+
+Daqui saem as constantes que as travas usam (`app.core.transmissao`), o tipo aceito em
+`PUT /v1/admin/tenants/{id}/producao` (enum e tamanho máximo no OpenAPI) e a orientação do
+`AMBIENTE_PRODUCAO_NAO_HABILITADO` no catálogo de erros. Documento novo (NFCom, NF3e, BP-e, NFAg, NFGás, DC-e)
+entra só aqui, com o slug de `ModeloV2`; `tests/test_producao_trava.py` falha se um modelo com motor em `ModeloV2`
+não puder ser habilitado.
+
+Módulo folha de propósito: o catálogo de erros o importa, e a trava importa o catálogo.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Literal
+
+MODELO_NFE = "nfe"
+MODELO_NFCE = "nfce"
+MODELO_CTE = "cte"
+MODELO_CTEOS = "cteos"
+MODELO_MDFE = "mdfe"
+MODELO_NFSE_NACIONAL = "nfse-nacional"
+MODELO_NFSE_MUNICIPAL = "nfse-municipal"
+
+#: Todos os slugs habilitáveis, na ordem em que aparecem no contrato.
+MODELOS_HABILITAVEIS: tuple[str, ...] = (
+    MODELO_NFE,
+    MODELO_NFCE,
+    MODELO_CTE,
+    MODELO_CTEOS,
+    MODELO_MDFE,
+    MODELO_NFSE_NACIONAL,
+    MODELO_NFSE_MUNICIPAL,
+)
+
+if TYPE_CHECKING:
+    ModeloHabilitavel = str
+else:
+    #: `Literal` montado da lista: o OpenAPI publica o `enum` sem segunda cópia dos slugs.
+    ModeloHabilitavel = Literal[MODELOS_HABILITAVEIS]
+
+__all__ = [
+    "MODELOS_HABILITAVEIS",
+    "MODELO_CTE",
+    "MODELO_CTEOS",
+    "MODELO_MDFE",
+    "MODELO_NFCE",
+    "MODELO_NFE",
+    "MODELO_NFSE_MUNICIPAL",
+    "MODELO_NFSE_NACIONAL",
+    "ModeloHabilitavel",
+]

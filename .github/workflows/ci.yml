@@ -141,6 +141,13 @@ jobs:
       - name: Construir o oráculo oficial do DANFSe
         run: python -m scripts.oraculo_danfse_oficial
 
+      # Propriedade e fuzz (ADR 0018), perfil `ci`: semente fixa e poucos exemplos, o mesmo commit gera sempre os
+      # mesmos casos. Passo próprio para a falha aparecer com nome; a suíte abaixo roda os mesmos testes com cobertura.
+      - name: Propriedade e fuzz (hypothesis, perfil ci)
+        env:
+          HYPOTHESIS_PROFILE: ci
+        run: pytest tests/test_propriedade_*.py --no-cov -p no:cacheprovider
+
       - name: Testes com cobertura
         run: pytest --cov=app --cov=notasbr --cov-report=term-missing
 

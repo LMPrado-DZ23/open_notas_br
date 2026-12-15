@@ -27,8 +27,8 @@ from lxml import etree
 from sqlalchemy import delete, func, select, update
 
 from notasbr.chave import montar_chave
-from tests.contrato_v2_comum import situacao
-from tests.nfe_comum import NS, retorno_evento, retorno_stat
+from tests.contrato_v2_comum import evento_enviado, ret_evento, situacao
+from tests.nfe_comum import NS, habilitar_producao, retorno_evento, retorno_stat
 from tests.test_contingencia_nfce import autorizar_com_protocolo_completo
 from tests.test_contingencia_nfe import CONTINGENCIA
 from tests.test_nfe_emissao_servico import PEDIDO
@@ -113,6 +113,8 @@ class Sefaz:
         self.enviados: list[tuple[str, str]] = []
         self.autorizacao: str = "autoriza"  # ou "cai"
         self.situacao: bytes | None = None
+        self.evento_cstat = "135"
+        self.eventos: list[str] = []
 
     async def __call__(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
         if b"<consStatServ" in corpo:
@@ -133,7 +135,10 @@ class Sefaz:
         chave = re.search(rb"<chNFe>(\d{44})</chNFe>", corpo)
         tipo = re.search(rb"<tpEvento>(\d{6})</tpEvento>", corpo)
         assert chave is not None and tipo is not None
-        return retorno_evento(chave=chave.group(1).decode(), tipo=tipo.group(1).decode())
+        self.eventos.append(evento_enviado(corpo))
+        return retorno_evento(
+            chave=chave.group(1).decode(), tipo=tipo.group(1).decode(), cstat=self.evento_cstat
+        )
 
     def tipos(self) -> list[str]:
         return [tipo for tipo, _ in self.enviados]
@@ -213,8 +218,19 @@ class TestEmissaoNaSvc:
         ],
     )
     async def test_emite_na_svc_que_a_pagina_do_ambiente_diz(
-        self, uf, municipio, ambiente, tp_emis, svc, cliente, tenant_pronto, catalogo, sefaz
+        self,
+        uf,
+        municipio,
+        ambiente,
+        tp_emis,
+        svc,
+        cliente,
+        tenant_pronto,
+        catalogo,
+        sefaz,
+        sessao_db,
     ) -> None:
+        await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "nfe")
         pedido = _pedido("GO", tp_emis)
         pedido["ambiente"] = ambiente
         for parte in ("emitente", "destinatario"):
@@ -234,8 +250,9 @@ class TestEmissaoNaSvc:
         ("ambiente", "tp_emis", "svc_certa"), [("2", "6", "SVC-RS"), ("1", "7", "SVC-AN")]
     )
     async def test_pi_com_o_tpemis_da_outra_svc_do_ambiente_e_422_sem_enviar_nem_gastar_numero(
-        self, ambiente, tp_emis, svc_certa, cliente, tenant_pronto, catalogo, sefaz
+        self, ambiente, tp_emis, svc_certa, cliente, tenant_pronto, catalogo, sefaz, sessao_db
     ) -> None:
+        await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "nfe")
         pedido = _pedido("GO", tp_emis)
         pedido["ambiente"] = ambiente
         for parte in ("emitente", "destinatario"):
@@ -384,6 +401,59 @@ class TestCancelamentoNaSvc:
         assert chave_sefaz(uf, "evento") not in _circuitos()
 
     @pytest.mark.parametrize("uf", sorted(CASOS))
+    async def test_573_da_svc_e_provado_pela_consulta_na_propria_svc(
+        self, uf, cliente, tenant_pronto, catalogo, sefaz, sessao_db
+    ) -> None:
+        """O evento já estava registrado na SVC: a prova está nela, e a SEFAZ da UF (fora do ar) não é chamada."""
+        _, svc, _ = CASOS[uf]
+        chave = (await _emitir_na_svc(cliente, tenant_pronto, uf))["chave"]
+        documento = await sessao_db.scalar(
+            select(FiscalDocument).where(FiscalDocument.chave == chave)
+        )
+        sefaz.evento_cstat = "573"
+        sefaz.situacao = situacao(chave, cstat="100", protocolo=_protocolo(documento))
+        corpo = {"justificativa": "Cliente desistiu da compra antes da entrega"}
+        rota, cabecalho = f"/v1/nfe/{chave}/cancelar", tenant_pronto["cabecalho"]
+
+        sem_prova = await cliente.post(rota, json=corpo, headers=cabecalho)
+        assert sem_prova.json()["cancelamento_a_confirmar"] is True, sem_prova.text
+
+        registrado = sefaz.eventos[0] + ret_evento(chave, nprot="135260000000077")
+        sefaz.situacao = situacao(
+            chave, cstat="101", protocolo=_protocolo(documento), eventos=(registrado,)
+        )
+        sefaz.enviados.clear()
+        provado = await cliente.post(rota, json=corpo, headers=cabecalho)
+
+        assert provado.status_code == 200, provado.text
+        assert provado.json()["cancelamento_a_confirmar"] is False
+        assert provado.json()["protocolo"] == "135260000000077"
+        assert sefaz.enviados == [
+            ("evento", _url_svc(svc, "2", "NFeRecepcaoEventoSVC")),
+            ("consulta", _url_svc(svc, "2", "NFeConsultaProtocoloSVC")),
+        ]
+
+    async def test_573_sem_consulta_da_svc_no_catalogo_fica_a_confirmar(
+        self, cliente, tenant_pronto, catalogo, sefaz, sessao_db
+    ) -> None:
+        chave = (await _emitir_na_svc(cliente, tenant_pronto, "GO"))["chave"]
+        await sessao_db.execute(
+            delete(WebserviceSefaz).where(
+                WebserviceSefaz.servico == ServicoSefaz.NFE_CONSULTA_PROTOCOLO_SVC
+            )
+        )
+        await sessao_db.commit()
+        sefaz.evento_cstat = "573"
+        sefaz.enviados.clear()
+        resposta = await cliente.post(
+            f"/v1/nfe/{chave}/cancelar",
+            json={"justificativa": "Cliente desistiu da compra antes da entrega"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.json()["cancelamento_a_confirmar"] is True, resposta.text
+        assert sefaz.tipos() == ["evento"]
+
+    @pytest.mark.parametrize("uf", sorted(CASOS))
     async def test_carta_de_correcao_da_nfe_da_svc_continua_no_autorizador_normal(
         self, uf, cliente, tenant_pronto, catalogo, sefaz
     ) -> None:
@@ -420,6 +490,7 @@ class TestCancelamentoNaSvc:
     async def test_producao_cancela_na_url_de_producao_da_svc(
         self, cliente, tenant_pronto, catalogo, sefaz, sessao_db
     ) -> None:
+        await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "nfe")
         emitida = await _emitir_na_svc(cliente, tenant_pronto, "GO")
         await sessao_db.execute(
             update(FiscalDocument)

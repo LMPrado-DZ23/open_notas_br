@@ -53,7 +53,7 @@
 |---|---|---|---|
 | IDOR entre tenants | `tenant_id` vem da credencial; testes de isolamento | ampliar para rotas novas | F1+ |
 | Escopo amplo demais | `leitura`/`emissao`; `[]` nega | `null` = legado sem restrição (risco C2) | **F1** |
-| Admin estático | token por env (ADR 0001) | substituir por RBAC+MFA | F7 |
+| Admin estático | em produção: `SUPER_ADMIN` pelo token com MFA recente (`ADMIN_MFA_JANELA_MINUTOS`, padrão 15); a aplicação não sobe com `ADMIN_API_KEY` nem com bootstrap aberto (`docs/SEGURANCA/admin-producao.md`, `tests/test_admin_producao.py`) | vínculo `SUPER_ADMIN` inicial só pelo banco; `X-Admin-Token` ainda cria a primeira empresa | F7 |
 | Enumeração de recursos | 404 vs 403 inconsistente? | padronizar | F7 |
 
 ### 3.4 Rede e integrações

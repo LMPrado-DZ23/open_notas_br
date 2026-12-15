@@ -341,7 +341,9 @@ async def test_mdfe_duplicidade_manda_consultar_e_o_documento_autorizado_sincron
     documento = await sessao_db.scalar(
         select(FiscalDocument).where(FiscalDocument.chave == CHAVE_MDFE)
     )
+    # No MDF-e a prova é o XML, que a consulta grava junto com o protocolo.
     documento.protocolo = "958260000000077"
+    documento.xml_autorizado = "<mdfeProc/>"
     await sessao_db.commit()
 
     async def proibido(*, url, corpo, timeout_s):
