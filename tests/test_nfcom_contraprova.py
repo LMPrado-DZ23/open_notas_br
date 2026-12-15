@@ -69,3 +69,54 @@ async def test_ponto_4_consulta_ao_autorizador_exige_o_escopo_de_transmissao(
     assert resposta.status_code == 403, resposta.text
     assert resposta.json()["codigo"] == "ESCOPO_INSUFICIENTE"
     assert chamadas == []
+
+
+@pytest.mark.parametrize(
+    "retorno",
+    [
+        lambda chave: c.ret_cons_sit(chave, com_protocolo=False).replace(
+            b"<cUF>43</cUF>", b'<cUF>43</cUF><protNFCom versao="1.00"/>'
+        ),
+        lambda chave: c.ret_cons_sit(chave, cstat="101", com_protocolo=False).replace(
+            b"<cUF>43</cUF>",
+            b'<cUF>43</cUF><procEventoNFCom versao="1.00"><eventoNFCom><infEvento>'
+            b"<tpEvento>110111</tpEvento><nSeqEvento>x</nSeqEvento></infEvento></eventoNFCom>"
+            b"</procEventoNFCom>",
+        ),
+    ],
+    ids=["protNFCom-sem-infProt", "evento-com-sequencia-nao-numerica"],
+)
+async def test_ponto_5_retorno_incompleto_da_consulta_nao_derruba_nem_autoriza(
+    cliente, tenant, transporte_falso, retorno
+) -> None:
+    chave = await _sem_resposta(cliente, tenant, transporte_falso)
+
+    async def responde(*, url, corpo, timeout_s):
+        return retorno(chave)
+
+    transporte_falso["impl"] = responde
+    resposta = await cliente.post(f"/v1/nfcom/{chave}/consultar", headers=tenant["cabecalho"])
+
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json()["autorizado"] is False
+    documento = await _unico(FiscalDocument)
+    assert documento.xml_autorizado is None and documento.protocolo is None
+
+
+async def test_ponto_5_protnfcom_sem_infprot_na_recepcao_fica_sem_confirmacao(
+    cliente, tenant, transporte_falso
+) -> None:
+    async def responde(*, url, corpo, timeout_s):
+        return c.ret_nfcom(c.chave_do_envio(corpo), com_protocolo=False).replace(
+            b"</xMotivo>", b'</xMotivo><protNFCom versao="1.00"/>'
+        )
+
+    transporte_falso["impl"] = responde
+    resposta = await cliente.post(
+        "/v1/nfcom/emitir",
+        json={"serie": 1, "emitente": c.emitente(), "documento": c.documento()},
+        headers=tenant["cabecalho"],
+    )
+
+    assert resposta.status_code == 200, resposta.text
+    assert (resposta.json()["autorizado"], resposta.json()["sem_confirmacao"]) == (False, True)

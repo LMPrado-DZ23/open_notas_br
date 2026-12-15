@@ -53,12 +53,19 @@ def montar(*, chave: str, tp_amb: str) -> bytes:
     return xml
 
 
+def _sequencia(texto: str | None) -> int:
+    """`nSeqEvento` do evento listado; fora do `TNSeqEvento` (o retorno não passa pelo XSD) vira 0, que nenhum
+    evento usa: o evento não é tomado por nenhum outro."""
+    valor = (texto or "").strip()
+    return int(valor) if valor.isdigit() else 0
+
+
 def interpretar(raiz: etree._Element) -> Situacao:
     autorizacao = interpretar_retorno(raiz)
     eventos = [
         EventoConsultado(
             tipo=(proc.findtext(f"{_PEDIDO}/n:tpEvento", namespaces=_NS) or "").strip(),
-            sequencia=int(proc.findtext(f"{_PEDIDO}/n:nSeqEvento", namespaces=_NS) or "0"),
+            sequencia=_sequencia(proc.findtext(f"{_PEDIDO}/n:nSeqEvento", namespaces=_NS)),
             cstat=(proc.findtext(f"{_RETORNO}/n:cStat", namespaces=_NS) or "").strip(),
             protocolo=(proc.findtext(f"{_RETORNO}/n:nProt", namespaces=_NS) or "").strip() or None,
             xml=etree.tostring(proc),
