@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **225 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 159/192 células concluídas** (82.81%); 33 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 225/225 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 160/192 células concluídas** (83.33%); 33 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 225/225 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -22,8 +22,8 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | implementacao | `NOT_STARTED` | 16 |
 | validacao | `HOMOLOGATED` | 6 |
 | validacao | `NONE` | 53 |
-| validacao | `TESTED_INTEGRATION` | 158 |
-| validacao | `TESTED_LOCAL` | 8 |
+| validacao | `TESTED_INTEGRATION` | 159 |
+| validacao | `TESTED_LOCAL` | 7 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
@@ -319,7 +319,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | logs sem PII nem segredo | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_observabilidade_operacao.py`](../tests/test_observabilidade_operacao.py) | emissão sintética completa (emitir, cancelar, consultar, credencial inválida, corpo inválido, upload de A1) sob LOG_LEVEL=DEBUG e o formatador de produção: varredura de CPF e CNPJ (dígito verificador válido), e-mail, chave de API, PEM, senha e .pfx sem achado; controle negativo reprova com signxml em DEBUG e sqlalchemy.engine em INFO, que vazavam XML e SQL com parâmetros e agora ficam em WARNING |
 | contexto de trace (W3C) e log correlacionado | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_trace.py`](../tests/test_trace.py) | traceparent do chamador continuado ou descartado se inválido, devolvido na resposta; todo log da requisição, de qualquer módulo, com trace_id, span_id e request_id; sem vazamento entre requisições simultâneas. Não chega ao worker (a fila é tabela; ADR 0003) |
 | tracing distribuído com spans e exportação (OTLP) | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` | [`docs/adr/0003-traces.md`](../docs/adr/0003-traces.md) | decisão registrada de não instalar OpenTelemetry sem coletor; gatilho de adoção no ADR |
-| imagem Docker AMD64 e ARM64 com smoke | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_smoke_imagem.py`](../tests/test_smoke_imagem.py) | scripts/smoke_imagem.py: build e execução de linux/amd64 e linux/arm64 (QEMU) sem publicar; banco vazio migrado dentro da imagem, alembic check, /health 200 com banco e Redis, /version, /metrics e dados de runtime. Testes provam a decisão do smoke e o workflow; o build roda no CI (TESTED_LOCAL até o CI do SHA ficar verde) |
+| imagem Docker AMD64 e ARM64 com smoke | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_smoke_imagem.py`](../tests/test_smoke_imagem.py) | scripts/smoke_imagem.py no job 'Imagem Docker' do CI: build de linux/amd64 e linux/arm64 (QEMU) sem publicar, teto de tamanho, banco PostgreSQL vazio migrado dentro da imagem, alembic check, /health 200 com banco e Redis reais do runner, /version, /metrics e dados de runtime como o usuário sem privilégio. Verde nas duas arquiteturas no run 49531567581 (main 5e2a6e4, 15/12/2026: build, tamanho e smoke 'success' nos dois jobs); Dockerfile, smoke e workflow iguais desde então, só a migration 0047 é posterior e passa pelo CI do próprio PR. Os testes locais provam a decisão do smoke e o workflow |
 | compose sem banco e Redis expostos | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_compose_exposicao.py`](../tests/test_compose_exposicao.py) | todo compose do repositório lido: banco e Redis só em 127.0.0.1, sem network_mode host; analisador provado com controles negativos (sem IP, 0.0.0.0, variável, forma curta, sintaxe longa) |
 | carga multi-instância com p50/p95/p99 e zero número duplicado | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
 | teste de mutação (≥80% críticos, ≥60% demais) | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |

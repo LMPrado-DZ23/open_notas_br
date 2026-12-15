@@ -2578,13 +2578,16 @@ _CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
         ),
         CAPACIDADES_OPERACAO[5]: (
             Implementacao.IMPLEMENTED,
-            Validacao.TESTED_LOCAL,
+            Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
             "tests/test_smoke_imagem.py",
-            "scripts/smoke_imagem.py: build e execução de linux/amd64 e linux/arm64 (QEMU) sem publicar; banco "
-            "vazio migrado dentro da imagem, alembic check, /health 200 com banco e Redis, /version, /metrics e "
-            "dados de runtime. Testes provam a decisão do smoke e o workflow; o build roda no CI (TESTED_LOCAL "
-            "até o CI do SHA ficar verde)",
+            "scripts/smoke_imagem.py no job 'Imagem Docker' do CI: build de linux/amd64 e linux/arm64 (QEMU) sem "
+            "publicar, teto de tamanho, banco PostgreSQL vazio migrado dentro da imagem, alembic check, /health "
+            "200 com banco e Redis reais do runner, /version, /metrics e dados de runtime como o usuário sem "
+            "privilégio. Verde nas duas arquiteturas no run 49531567581 (main 5e2a6e4, 15/12/2026: build, "
+            "tamanho e smoke 'success' nos dois jobs); Dockerfile, smoke e workflow iguais desde então, só a "
+            "migration 0047 é posterior e passa pelo CI do próprio PR. Os testes locais provam a decisão do "
+            "smoke e o workflow",
         ),
         CAPACIDADES_OPERACAO[6]: (
             Implementacao.IMPLEMENTED,
