@@ -584,6 +584,80 @@
     ],
     "resposta": "object"
   },
+  "GET /v1/dce/status": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/StatusDCeOut"
+  },
+  "GET /v1/dce/{chave}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/DCeOut"
+  },
+  "GET /v1/dce/{chave}/dace": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ],
+      [
+        "modelo",
+        "query",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/dce/{chave}/xml": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
   "GET /v1/emissoes": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -2058,6 +2132,68 @@
       ]
     ],
     "resposta": "object"
+  },
+  "POST /v1/dce": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emissor"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/dce/emitir": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emissor"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/DCeOut"
+  },
+  "POST /v1/dce/{chave}/cancelar": {
+    "corpo_obrigatorio": [
+      "justificativa"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoDCeOut"
+  },
+  "POST /v1/dce/{chave}/consultar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/DCeOut"
   },
   "POST /v1/emissoes": {
     "corpo_obrigatorio": [

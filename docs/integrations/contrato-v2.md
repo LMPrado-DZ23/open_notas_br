@@ -8,6 +8,14 @@
 | Método | Rota | Para quê | Parâmetros |
 |---|---|---|---|
 | `GET` | `/v2/capacidades` | O que cada modelo faz no contrato v2 | — |
+| `POST` | `/v2/dce/documentos` | Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/dce/documentos/{referencia}` | Estado da DC-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
+| `GET` | `/v2/dce/documentos/{referencia}/eventos` | Linha do tempo de eventos da DC-e com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/dce/documentos/{referencia}/eventos` | Cancela a DC-e (110111) com prova; idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoDCe, ONB-052) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
+| `GET` | `/v2/dce/documentos/{referencia}/pdf` | DACE gerada do XML; sem prova, com a marca de sem valor fiscal (ONB-051) | `referencia` (path, obrigatório), `formato` (query), `If-None-Match` (header) |
+| `POST` | `/v2/dce/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/dce/documentos/{referencia}/xml` | XML autorizado com o protocolo (dceProc) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfce/credenciais/csc` | CSC configurados da NFC-e: só metadados (existe, idToken, datas) | — |
 | `PUT` | `/v2/nfce/credenciais/csc` | Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta | — |
 | `GET` | `/v2/preflight` | O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente | `modelo` (query, obrigatório), `ambiente` (query, obrigatório), `cnpj` (query, obrigatório), `uf` (query), `municipio` (query), `serie` (query) |
@@ -38,6 +46,28 @@
 | `GET` | `/v2/{modelo}/status-servico` | Status do autorizador da UF (consStatServ); nunca emite | `modelo` (path, obrigatório), `uf` (query, obrigatório), `ambiente` (query) |
 
 ## Corpos de entrada
+
+### `PedidoDCeV2In` — `POST /v2/dce/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `referencia` | string | sim |
+| `substitui_referencia` | string ou null | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `dhEmi` | string ou null | não |
+| `serie` | integer | não |
+| `emissor` | EmissorDCeIn | sim |
+| `documento` | DocumentoDCeIn | sim |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
+
+### `EventoV2In` — `POST /v2/dce/documentos/{referencia}/eventos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `tipo` | string | sim |
+| `idempotencia` | string | sim |
+| `dados` | object | não |
 
 ### `CscIn` — `PUT /v2/nfce/credenciais/csc`
 
@@ -118,14 +148,6 @@
 | `gPagAntecipado` | objeto ou null | não |
 | `numero` | integer ou null | não |
 | `finalidade_numero` | `regularizacao` \| `migracao` ou null | não |
-
-### `EventoV2In` — `POST /v2/{modelo}/documentos/{referencia}/eventos`
-
-| Campo | Tipo | Obrigatório |
-|---|---|---|
-| `tipo` | string | sim |
-| `idempotencia` | string | sim |
-| `dados` | object | não |
 
 ### `InutilizacaoV2In` — `POST /v2/{modelo}/inutilizacoes`
 

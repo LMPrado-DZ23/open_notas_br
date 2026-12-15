@@ -555,3 +555,51 @@ class TestPrivacidade:
         assert resposta.json()["codigo"] == "REGRA_LEIAUTE"
         for valor in (*c.DADOS_PESSOAIS, "11144477736", "52998224726"):
             assert valor not in resposta.text
+
+
+async def test_xml_relido_depois_do_pool_igual_byte_a_byte(
+    cliente, tenant, transporte_falso, sessao_db
+) -> None:
+    from app.db.session import dispose_engine
+
+    chave = await _autorizada(cliente, tenant, transporte_falso)
+    await dispose_engine()
+    xml = await cliente.get(f"/v1/dce/{chave}/xml", headers=tenant["cabecalho"])
+    assert xml.status_code == 200
+    assert xml.content == (await _documento(sessao_db, chave)).xml_autorizado.encode()
+
+
+async def test_numeracao_concorrente_em_contextos_independentes_sem_repetir_nem_pular(
+    tenant, sessao_db
+) -> None:
+    import asyncio
+
+    from app.main import criar_app
+    from httpx import ASGITransport, AsyncClient
+
+    async def gerar() -> int:
+        async with AsyncClient(
+            transport=ASGITransport(app=criar_app()), base_url="http://test"
+        ) as http:
+            resposta = await http.post("/v1/dce", json=_pedido(), headers=tenant["cabecalho"])
+            assert resposta.status_code == 200, resposta.text
+            return int(etree.fromstring(resposta.content).findtext(f"{NS}infDCe/{NS}ide/{NS}nDC"))
+
+    numeros = await asyncio.gather(*(gerar() for _ in range(5)))
+
+    assert sorted(numeros) == [1, 2, 3, 4, 5]
+    sessao_db.expire_all()
+    gravados = (await sessao_db.scalars(select(FiscalDocument.numero))).all()
+    assert sorted(int(n) for n in gravados) == [1, 2, 3, 4, 5]
+
+
+async def test_series_e_ambientes_tem_sequencias_proprias(
+    cliente, tenant, transporte_falso
+) -> None:
+    async def numero(**extra) -> str:
+        resposta = await cliente.post("/v1/dce", json=_pedido(**extra), headers=tenant["cabecalho"])
+        return etree.fromstring(resposta.content).findtext(f"{NS}infDCe/{NS}ide/{NS}nDC")
+
+    assert [await numero(), await numero(serie=2), await numero()] == ["1", "1", "2"]
+    serie_910 = await cliente.post("/v1/dce", json=_pedido(serie=910), headers=tenant["cabecalho"])
+    assert serie_910.status_code == 422

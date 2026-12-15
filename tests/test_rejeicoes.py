@@ -39,11 +39,17 @@ class TestFontes:
         manifesto = yaml.safe_load((RAIZ / "sources" / "manifest.yaml").read_text(encoding="utf-8"))
         por_arquivo = {f["arquivo"]: f for f in manifesto["fontes"] if "arquivo" in f}
         fontes = rejeicoes.fontes()
-        assert {f["id"] for f in fontes} == {"nfe", "cte", "mdfe", "nfse"}
+        assert {f["id"] for f in fontes} == {"nfe", "cte", "mdfe", "dce", "nfse"}
         for fonte in fontes:
-            conteudo = (RAIZ / fonte["arquivo"]).read_bytes()
-            assert hashlib.sha256(conteudo).hexdigest() == fonte["sha256"]
-            assert por_arquivo[fonte["arquivo"]]["sha256"] == fonte["sha256"]
+            for arquivo in (fonte, *fonte.get("complementos", ())):
+                conteudo = (RAIZ / arquivo["arquivo"]).read_bytes()
+                assert hashlib.sha256(conteudo).hexdigest() == arquivo["sha256"]
+                assert por_arquivo[arquivo["arquivo"]]["sha256"] == arquivo["sha256"]
+        dce = next(f for f in fontes if f["id"] == "dce")
+        assert [Path(c["arquivo"]).name for c in dce["complementos"]] == [
+            "Manual-DC-e-Viso-Geral.pdf",
+            "NT2024.001-v1.40-Alterao-de-Leiaute-e-Correes.pdf",
+        ]
 
     def test_reextrair_os_pdfs_reproduz_o_arquivo_versionado(self) -> None:
         versionado = json.loads(extrair_rejeicoes.SAIDA.read_text(encoding="utf-8"))
@@ -177,8 +183,11 @@ class TestOrientacao:
         consultar = [r for r in rejeicoes.listar() if r.classe is rejeicoes.CONSULTAR]
         assert {(r.fonte, r.codigo) for r in consultar} == {
             (fonte, codigo) for fonte in ("nfe", "cte", "mdfe") for codigo in ("204", "539")
-        }
-        assert all("Duplicidade" in r.mensagem for r in consultar)
+        } | {("dce", "452"), ("dce", "453")}
+        # 453 da DC-e não diz "Duplicidade": é a mesma DC-e já cancelada na base (Anexo I, B06-30).
+        assert all(
+            "Duplicidade" in r.mensagem for r in consultar if (r.fonte, r.codigo) != ("dce", "453")
+        )
 
     @pytest.mark.parametrize(
         ("modelo", "codigo", "classe", "retentavel"),
@@ -200,6 +209,12 @@ class TestOrientacao:
             ("58", "656", "CORRIGIR_PEDIDO", False),
             ("nfse-nacional", "E1200", "CORRIGIR_PEDIDO", False),
             ("57", "999", None, None),
+            # DC-e (ADR 0030): duplicidade e serviço paralisado pelo manual; o resto, corrigir.
+            ("99", "452", "CONSULTAR_SITUACAO", False),
+            ("99", "453", "CONSULTAR_SITUACAO", False),
+            ("99", "108", "ESPERAR", True),
+            ("99", "812", "CORRIGIR_PEDIDO", False),
+            ("99", "573", "CORRIGIR_PEDIDO", False),
         ],
     )
     def test_classe_por_codigo_e_por_fonte(self, modelo, codigo, classe, retentavel) -> None:

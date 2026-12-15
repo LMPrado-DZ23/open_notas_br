@@ -39,6 +39,9 @@ RAIZ = Path(__file__).resolve().parent.parent
 # Referências a arquivo do repositório que existem no código mas **não são leitura em runtime**.
 # Cada uma precisa de justificativa; o teste reprova a entrada que deixar de existir (lista velha engana).
 NAO_E_LEITURA_DE_RUNTIME = {
+    "sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DC-e-Viso-Geral.pdf": (
+        "app/core/servicos_soap.py: `Fonte.arquivo` dos serviços da DC-e, procedência exibida; só os testes abrem"
+    ),
     "sources/oficiais/insumos-2026-12-03/legislacao/ctn-l5172-compilado.htm": (
         "app/core/retencao.py: `sha256_ctn()` só é chamado por teste e pelo gate (hash da lei); "
         "app/fiscal/retencao.py: texto de procedência"

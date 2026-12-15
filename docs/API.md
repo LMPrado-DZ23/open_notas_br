@@ -175,7 +175,7 @@ Operações que o motor oferece por documento, UF e ambiente, com o estado de ca
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `modelo` | query | não | string | 55, 65, 57, 67, 58, nfse-nacional, nfse-municipal |
+| `modelo` | query | não | string | 55, 65, 57, 67, 58, 99, nfse-nacional, nfse-municipal |
 | `uf` | query | não | string | sigla da UF |
 | `ambiente` | query | não | producao\|homologacao |  |
 
@@ -562,7 +562,7 @@ Documentos emitidos em contingência, com prazo de transmissão e situação
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `status` | query | não | pendente\|autorizada\|rejeitada\|sem_confirmacao\|epec_recusado |  |
-| `modelo` | query | não | 55\|57\|58\|65\|67 |  |
+| `modelo` | query | não | 55\|57\|58\|65\|67\|99 |  |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -619,6 +619,108 @@ DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência
 - `422`: Validation Error
 
 ## contrato-v2
+
+### `POST /v2/dce/documentos`
+
+Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: PedidoDCeV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, emissor fora desta entrega
+- `422`: Pedido inválido, regra do leiaute (inclusive C02-30) ou total divergente
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/dce/documentos/{referencia}`
+
+Estado da DC-e com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/dce/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade agora e grava o veredito (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/dce/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (dceProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/dce/documentos/{referencia}/pdf`
+
+DACE gerada do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `formato` | query | não | dace\|dace_resumida | dace (completa, padrão) ou dace_resumida (Anexo II §2.5) |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Documento sem XML gerado
+- `422`: Validation Error
+
+### `POST /v2/dce/documentos/{referencia}/eventos`
+
+Cancela a DC-e (110111) com prova; idempotente por `idempotencia` (ONB-040/041)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoV2In
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/dce/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos da DC-e com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoDCe, ONB-052)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
 
 ### `GET /v2/version`
 
@@ -970,6 +1072,106 @@ Desativar
 | `codigo_ibge` | path | sim | string |  |
 
 - `200`: Successful Response
+- `422`: Validation Error
+
+## dce
+
+### `POST /v1/dce`
+
+Gera e assina uma DC-e em homologação (não transmite)
+
+Corpo: `application/json`: DCeIn
+
+- `200`: DC-e assinada e validada no XSD oficial
+- `409`: Emissor fora desta entrega (fisco, ECT)
+- `422`: Pedido, regra do leiaute (inclusive a de aplicabilidade C02-30) ou total divergente
+
+### `POST /v1/dce/emitir`
+
+Emite a DC-e: confere, numera, gera, assina, valida, transmite e grava o protocolo
+
+Corpo: `application/json`: DCeEmitirIn
+
+- `200`: Successful Response
+- `409`: Produção não habilitada, emissor fora desta entrega
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `422`: Validation Error
+
+### `GET /v1/dce/status`
+
+Status do serviço do Ambiente Nacional da DCe (DCeStatusServico, sem efeito no banco)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | string | sigla da UF consultada (cUF) |
+| `ambiente` | query | não | homologacao\|producao |  |
+
+- `200`: Successful Response
+- `502`: SOAP Fault
+- `504`: Sem resposta
+- `422`: Validation Error
+
+### `GET /v1/dce/{chave}`
+
+Situação gravada da DC-e (sem ir ao autorizador)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/dce/{chave}/consultar`
+
+Consulta a situação no autorizador e completa a prova (protocolo, cancelamento)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/dce/{chave}/xml`
+
+XML autorizado com o protocolo (dceProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem protocolo
+- `422`: Validation Error
+
+### `GET /v1/dce/{chave}/dace`
+
+DACE em PDF (completa ou resumida); sem protocolo, com a marca de sem valor fiscal ou de contingência
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+| `modelo` | query | não | completa\|resumida | Manual DC-e, Anexo II §2.5.1 (completa) e §2.5.2 (resumida) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/dce/{chave}/cancelar`
+
+Cancela a DC-e (evento 110111, sequência 1) e grava o procEventoDCe
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: app__api__v1__dce__CancelamentoIn
+
+- `200`: Successful Response
+- `409`: DC-e sem protocolo ou já cancelada
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
 - `422`: Validation Error
 
 ## emissao
@@ -1831,7 +2033,7 @@ Lista as rejeições do autorizador com causa, ação e se repetir adianta
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `modelo` | query | não | string | modelo: 55, 65, 57, 67, 58 ou nfse-nacional |
+| `modelo` | query | não | string | modelo: 55, 65, 57, 67, 58, 99 ou nfse-nacional |
 | `tipo` | query | não | string | rejeicao, resultado ou denegacao |
 | `retentavel` | query | não | boolean |  |
 | `limite` | query | não | integer |  |

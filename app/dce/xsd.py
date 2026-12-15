@@ -44,7 +44,9 @@ def _caminho(documento: etree._Element, posicional: str | None) -> str:
     if not achados:
         return posicional or "?"
     elemento = achados[0]
-    nomes = [etree.QName(no).localname for no in (*reversed(list(elemento.iterancestors())), elemento)]
+    nomes = [
+        etree.QName(no).localname for no in (*reversed(list(elemento.iterancestors())), elemento)
+    ]
     return "/" + "/".join(nomes)
 
 

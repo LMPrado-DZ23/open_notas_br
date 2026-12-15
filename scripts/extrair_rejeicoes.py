@@ -1,4 +1,4 @@
-"""Extrai os códigos de rejeição dos Anexos I oficiais (NF-e/NFC-e, CT-e/CT-e OS e MDF-e) para `data/rejeicoes.json`.
+"""Extrai os códigos de rejeição dos Anexos I oficiais (NF-e/NFC-e, CT-e/CT-e OS, MDF-e e DC-e) para `data/rejeicoes.json`.
 
 Cada código sai com a mensagem literal do autorizador (`xMotivo`), o arquivo de origem e o SHA-256 dele. O
 motor não escreve código, mensagem nem regra: o que não está no PDF oficial não entra.
@@ -51,6 +51,19 @@ FONTES: tuple[dict[str, Any], ...] = (
         "modelos": ["58"],
         "titulo": "MOC MDF-e 3.00b, Anexo I, regras de validação",
         "arquivo": f"{_BASE}/mdfe/manuais/MDFe-Anexo-I-Leiaute-RV.pdf",
+    },
+    {
+        # DC-e: o Anexo I traz as regras da autorização; as da consulta, do status e do evento estão na Visão Geral
+        # (§5.2 a §5.5), e a NT 2024.001 v1.40 acrescenta as do ECT, do marketplace e da transportadora. As três
+        # entram na mesma fonte, nessa ordem: a primeira ocorrência de um código dá a mensagem (ADR 0030).
+        "id": "dce",
+        "modelos": ["99"],
+        "titulo": "Manual DC-e, Anexo I, Visão Geral (§5) e NT 2024.001 v1.40, regras de validação",
+        "arquivo": f"{_BASE}/dce/manuais/Manual-DC-e-Anexo-I-Leiaute-DC-e-e-Regras-de-Validao.pdf",
+        "complementos": [
+            f"{_BASE}/dce/manuais/Manual-DC-e-Viso-Geral.pdf",
+            f"{_BASE}/dce/notas-tecnicas/NT2024.001-v1.40-Alterao-de-Leiaute-e-Correes.pdf",
+        ],
     },
     {
         "id": "nfse",
@@ -285,7 +298,16 @@ def montar() -> dict[str, Any]:
             itens = extrair_planilha_nfse(arquivo)
         else:
             itens = extrair_regras(_texto(arquivo, layout=True))
-        fontes.append({**fonte, "sha256": sha256(arquivo)})
+        complementos = [RAIZ / caminho for caminho in fonte.get("complementos", ())]
+        for complemento in complementos:
+            itens += extrair_regras(_texto(complemento, layout=True))
+        registro = {**fonte, "sha256": sha256(arquivo)}
+        if complementos:
+            registro["complementos"] = [
+                {"arquivo": caminho.relative_to(RAIZ).as_posix(), "sha256": sha256(caminho)}
+                for caminho in complementos
+            ]
+        fontes.append(registro)
         rejeicoes.extend({"fonte": fonte["id"], **item} for item in _reunir(itens))
     return {
         "gerado_por": "scripts/extrair_rejeicoes.py",

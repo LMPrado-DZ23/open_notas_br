@@ -786,6 +786,25 @@ export interface EventoTransporte {
   comprovado?: boolean;
 }
 
+/** `DCeOut` — DC-e gravada (`/v1/dce`): `autorizado` só com protocolo de 16 dígitos e `dceProc`; `cstat` é sempre
+ * o do autorizador. A DC-e é a declaração de conteúdo de quem NÃO é contribuinte do ICMS (não é documento de venda). */
+export interface DCeOut {
+  chave: string;
+  numero: number;
+  serie: number;
+  ambiente: string;
+  /** 1 normal, 2 contingência off-line (transmissão posterior por `/v1/contingencia/{chave}/transmitir`). */
+  tp_emis: string;
+  cstat?: string | null;
+  motivo?: string | null;
+  protocolo?: string | null;
+  autorizado: boolean;
+  cancelado: boolean;
+  /** Envio sem desfecho comprovado (sem resposta, autorização sem protocolo válido ou duplicidade): `cstat` vem nulo. */
+  sem_confirmacao?: boolean;
+  proxima_acao?: string | null;
+}
+
 /** `CorrecaoIn` — uma linha da carta de correção de transporte. */
 export interface CorrecaoTransporte {
   grupo: string;
@@ -1437,6 +1456,36 @@ export class ClienteNotas {
         body: JSON.stringify({ justificativa }),
       },
     );
+  }
+
+  /**
+   * `POST /v1/dce/emitir` — DC-e (modelo 99): confere, numera, gera, assina e transmite (ou, com
+   * `contingencia_offline`, gera sem transmitir).
+   *
+   * O corpo é o `DCeEmitirIn` do OpenAPI (`emissor` + `documento` com as tags do leiaute e sufixo `_cents`/`_dec`;
+   * `documento.emit.condicao` declara o enquadramento do remetente, regra C02-30). Idempotência por referência e
+   * estado com prova ficam em `POST /v2/dce/documentos`.
+   */
+  emitirDce(pedido: Record<string, unknown>): Promise<DCeOut> {
+    return this.pedir<DCeOut>("/v1/dce/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/dce/{chave}/consultar` — consulta a DC-e no autorizador e completa a prova. */
+  consultarDce(chave: string): Promise<DCeOut> {
+    return this.pedir<DCeOut>(`/v1/dce/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `POST /v1/dce/{chave}/cancelar` — evento 110111 (único evento da DC-e). */
+  cancelarDce(chave: string, justificativa: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/dce/${encodeURIComponent(chave)}/cancelar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ justificativa }),
+    });
   }
 
   /**

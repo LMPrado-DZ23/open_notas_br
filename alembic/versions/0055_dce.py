@@ -96,7 +96,9 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name="pk_numeracao_dce"),
-        sa.UniqueConstraint("tenant_id", "cnpj", "serie", "tp_amb", name="uq_numeracao_dce_identidade"),
+        sa.UniqueConstraint(
+            "tenant_id", "cnpj", "serie", "tp_amb", name="uq_numeracao_dce_identidade"
+        ),
     )
     op.create_index("ix_numeracao_dce_tenant_id", "numeracao_dce", ["tenant_id"])
     if _tamanho_protocolo() < 16:

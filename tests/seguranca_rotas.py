@@ -238,6 +238,21 @@ CASOS.update(
         "GET /v2/recebidos/{chave}/xml": Caso("recebido"),
         "GET /v2/recebidos/{chave}/pdf": Caso("recebido"),
         "POST /v2/recebidos/{chave}/manifestacao": Caso("recebido", json={"tipo": "ciencia"}),
+        # DC-e (modelo 99): a chave no v1 e a referência no v2 identificam o documento do tenant.
+        "GET /v1/dce/{chave}": Caso("dce"),
+        "GET /v1/dce/{chave}/xml": Caso("dce"),
+        "GET /v1/dce/{chave}/dace": Caso("dce"),
+        "POST /v1/dce/{chave}/consultar": Caso("dce"),
+        "POST /v1/dce/{chave}/cancelar": Caso("dce", json={"justificativa": _JUSTIFICATIVA}),
+        "GET /v2/dce/documentos/{referencia}": Caso("referencia_dce"),
+        "POST /v2/dce/documentos/{referencia}/reconsultar": Caso("referencia_dce"),
+        "GET /v2/dce/documentos/{referencia}/xml": Caso("referencia_dce"),
+        "GET /v2/dce/documentos/{referencia}/pdf": Caso("referencia_dce"),
+        "POST /v2/dce/documentos/{referencia}/eventos": Caso("referencia_dce", json=_EVENTO_V2),
+        "GET /v2/dce/documentos/{referencia}/eventos": Caso("referencia_dce"),
+        "GET /v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
+            "referencia_dce", fixos={"tipo": "cancelamento", "sequencia": "1"}
+        ),
         # Venda → documento (ADR 0016): a referência é da venda do tenant; a de A é igual a inexistente para B.
         "GET /v2/vendas/{referencia}": Caso("venda"),
         "POST /v2/vendas/{referencia}/pagamento-confirmado": Caso("venda"),
@@ -397,7 +412,7 @@ async def cenario(cliente, app_teste, sessao_db):
 
     tenant_a = uuid.UUID(a["tenant"]["id"])
     chave_nfe, chave_nfce, chave_cte = _chave("55", 1), _chave("65", 2), _chave("57", 3)
-    chave_mdfe, chave_cteos = _chave("58", 4), _chave("67", 6)
+    chave_mdfe, chave_cteos, chave_dce = _chave("58", 4), _chave("67", 6), _chave("99", 8)
     nfce = _documento(tenant_a, TipoDocumento.NFCE, chave_nfce)
     nfe = _documento(tenant_a, TipoDocumento.NFE, chave_nfe)
     sessao_db.add_all(
@@ -407,6 +422,7 @@ async def cenario(cliente, app_teste, sessao_db):
             _documento(tenant_a, TipoDocumento.CTE, chave_cte),
             _documento(tenant_a, TipoDocumento.MDFE, chave_mdfe),
             _documento(tenant_a, TipoDocumento.CTE_OS, chave_cteos),
+            dce := _documento(tenant_a, TipoDocumento.DCE, chave_dce),
         ]
     )
     await sessao_db.flush()
@@ -498,6 +514,18 @@ async def cenario(cliente, app_teste, sessao_db):
         situacao="autorizada",
         xml_completo="<nfeProc/>",
     )
+    referencia_dce = uuid.uuid4().hex
+    dce_v2 = DocumentoV2(
+        tenant_id=tenant_a,
+        modelo="dce",
+        referencia=referencia_dce,
+        hash_pedido="0" * 64,
+        ambiente="homologacao",
+        estado="autorizado",
+        fiscal_document_id=dce.id,
+        calculo={},
+        sequencia_aviso=0,
+    )
     referencia_venda = uuid.uuid4().hex
     venda_a = Venda(
         tenant_id=tenant_a,
@@ -507,7 +535,7 @@ async def cenario(cliente, app_teste, sessao_db):
         corpo={},
     )
     csrt_a = CsrtTenant(tenant_id=tenant_a, uf="PR", id_csrt="01", csrt_selado=b"\x00")
-    sessao_db.add_all([documento_v2, nfe_evento, entrega_a, recebido_a, venda_a, csrt_a])
+    sessao_db.add_all([documento_v2, dce_v2, nfe_evento, entrega_a, recebido_a, venda_a, csrt_a])
     await sessao_db.flush()
     sessao_db.add(
         EventoV2(
@@ -540,6 +568,8 @@ async def cenario(cliente, app_teste, sessao_db):
             "cte": (chave_cte, _chave("57", 93)),
             "mdfe": (chave_mdfe, _chave("58", 94)),
             "cteos": (chave_cteos, _chave("67", 97)),
+            "dce": (chave_dce, _chave("99", 98)),
+            "referencia_dce": (referencia_dce, uuid.uuid4().hex),
             "recibo": ("521234567890123", "529999999999999"),
             "referencia_v2": (referencia_a, uuid.uuid4().hex),
             "serie_v2": ("41", "998"),

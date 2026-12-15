@@ -18,6 +18,12 @@ guias plugáveis, fila de trabalho e webhook assinado.
 > `modelo: "65"` com `422 NFCE_NAO_SUPORTADA` para preservar contratos separados.
 > O estado completo, documento por documento, está em [`docs/ESTADO.md`](docs/ESTADO.md).
 
+> **DC-e (Declaração de Conteúdo eletrônica, modelo 99)** em `/v1/dce` e `/v2/dce/documentos`, com DACE. Serve só para
+> o transporte de bens por quem **não é contribuinte do ICMS**, quando o documento fiscal não é exigido (Ajuste SINIEF
+> 05/2021): não é documento de venda e não substitui NF-e/NFC-e. O pedido declara o enquadramento do remetente
+> (`emit.condicao`), e o motor recusa o que a regra C02-30 proíbe. Emitem marketplace, transportadora e o próprio
+> remetente com CNPJ (emissão própria); decisões e fontes no [ADR 0030](docs/adr/0030-dce-pacote-xsd-emissor-e-responsabilidade.md).
+
 > Feito para plugar em qualquer ERP, CRM, e-commerce ou plataforma de serviços.
 > Integração nativa com **[DZ23](https://dz23.com.br)** e **[Brizu](https://brizu.com.br)**;
 > qualquer sistema terceiro usa a mesma API com `X-API-Key`.
