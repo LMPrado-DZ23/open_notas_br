@@ -50,7 +50,7 @@ import tempfile
 import time
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import IO, Any
@@ -75,6 +75,15 @@ CONTADORES: tuple[tuple[str, str], ...] = (
     ("tenant_fiscal_configs", "proximo_numero_dps"),
 )
 
+#: Opções de TLS aceitas na URL e a variável equivalente do libpq, lida por `pg_dump`/`pg_restore` e asyncpg.
+VARIAVEIS_TLS = {
+    "sslmode": "PGSSLMODE",
+    "sslrootcert": "PGSSLROOTCERT",
+    "sslcert": "PGSSLCERT",
+    "sslkey": "PGSSLKEY",
+    "sslcrl": "PGSSLCRL",
+}
+
 #: Quantos identificadores divergentes entram no relatório (o resto vira contagem).
 LIMITE_DIVERGENCIAS_LISTADAS = 5
 
@@ -97,14 +106,42 @@ class Alvo:
     host: str
     porta: int
     banco: str
+    tls: tuple[tuple[str, str], ...] = ()
 
     def com_banco(self, banco: str) -> Alvo:
-        return Alvo(self.usuario, self.senha, self.host, self.porta, banco)
+        return replace(self, banco=banco)
 
     def dsn(self) -> str:
         return URL.create(
-            "postgresql", self.usuario, self.senha, self.host, self.porta, self.banco
+            "postgresql",
+            self.usuario,
+            self.senha,
+            self.host,
+            self.porta,
+            self.banco,
+            query=dict(self.tls),
         ).render_as_string(hide_password=False)
+
+    def ambiente_tls(self) -> dict[str, str]:
+        """As opções de TLS como variáveis do libpq, para os processos filhos."""
+        return {VARIAVEIS_TLS[nome]: valor for nome, valor in self.tls}
+
+
+def _tls_da_url(url: URL) -> tuple[tuple[str, str], ...]:
+    """Opções de TLS da URL. Qualquer outra é recusada: ignorar calado mudaria a conexão pedida."""
+    tls: dict[str, str] = {}
+    for nome, valor in url.query.items():
+        # `ssl` é o nome que o SQLAlchemy usa com o asyncpg; no libpq é `sslmode`.
+        opcao = "sslmode" if nome == "ssl" else nome
+        if opcao not in VARIAVEIS_TLS:
+            raise ErroOperacao(
+                f"opção de conexão não suportada na URL do banco: {nome!r}; use uma URL só com "
+                f"opções de TLS (ssl, {', '.join(VARIAVEIS_TLS)})"
+            )
+        if not isinstance(valor, str) or opcao in tls:
+            raise ErroOperacao(f"opção de conexão repetida na URL do banco: {opcao!r}")
+        tls[opcao] = valor
+    return tuple(tls.items())
 
 
 def alvo_de_url(url: str) -> Alvo:
@@ -117,6 +154,7 @@ def alvo_de_url(url: str) -> Alvo:
         host=parcial.host or "127.0.0.1",
         porta=parcial.port or 5432,
         banco=parcial.database,
+        tls=_tls_da_url(parcial),
     )
 
 
@@ -134,6 +172,7 @@ class Pg:
         ambiente = {**os.environ, "PGPASSWORD": alvo.senha}
         if self.container:
             # Dentro do contêiner o servidor é o `localhost` dele; `-e PGPASSWORD` herda o valor do cliente.
+            # As opções de TLS não vão: a conexão não sai do contêiner e o certificado não é de `127.0.0.1`.
             comando = [
                 "docker",
                 "exec",
@@ -161,7 +200,7 @@ class Pg:
             "-U",
             alvo.usuario,
             *argumentos,
-        ], ambiente
+        ], {**ambiente, **alvo.ambiente_tls()}
 
     def executar(
         self,
@@ -640,8 +679,15 @@ def _alvo_do_ensaio(url_admin: str, nome: str) -> Alvo:
 
 def _migrar(alvo: Alvo) -> None:
     """`alembic upgrade head` no banco do ensaio, por subprocesso (o `env.py` lê `DATABASE_URL`)."""
-    url = alvo.dsn().replace("postgresql://", "postgresql+asyncpg://", 1)
-    ambiente = {**os.environ, "DATABASE_URL": url, "ENVIRONMENT": "test", "PYTHONUTF8": "1"}
+    # O TLS vai pelo ambiente: o SQLAlchemy não aceita as opções do libpq na URL do asyncpg.
+    url = replace(alvo, tls=()).dsn().replace("postgresql://", "postgresql+asyncpg://", 1)
+    ambiente = {
+        **os.environ,
+        **alvo.ambiente_tls(),
+        "DATABASE_URL": url,
+        "ENVIRONMENT": "test",
+        "PYTHONUTF8": "1",
+    }
     resultado = subprocess.run(  # nosec B603 - interpretador atual, argumentos fixos
         [sys.executable, "-m", "alembic", "upgrade", "head"],
         cwd=RAIZ,
@@ -813,6 +859,10 @@ def _parser() -> argparse.ArgumentParser:
 async def _executar(argumentos: argparse.Namespace) -> tuple[int, dict[str, Any] | list[str]]:
     if not argumentos.database_url:
         raise ErroOperacao("informe --database-url (ou DATABASE_URL)")
+    if argumentos.comando == "verificar":
+        # Só lê arquivos e consulta o banco: não exige o cliente do PostgreSQL instalado.
+        divergencias = await verificar(argumentos.database_url, argumentos.backup)
+        return (1 if divergencias else 0), divergencias
     alvo = alvo_de_url(argumentos.database_url)
     pg = detectar_pg(alvo, container=argumentos.pg_container, bin_dir=argumentos.pg_bin)
 
@@ -829,9 +879,6 @@ async def _executar(argumentos: argparse.Namespace) -> tuple[int, dict[str, Any]
             guarda_destino=argumentos.guarda_destino,
         )
         return (1 if relatorio["divergencias"] else 0), relatorio
-    if argumentos.comando == "verificar":
-        divergencias = await verificar(argumentos.database_url, argumentos.backup)
-        return (1 if divergencias else 0), divergencias
     with tempfile.TemporaryDirectory(prefix="ensaio-backup-") as temporario:
         pasta = argumentos.destino or Path(temporario)
         relatorio = await ensaio(
