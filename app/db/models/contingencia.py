@@ -1,7 +1,7 @@
 """Documento emitido em contingência: o que foi emitido fora do fluxo normal e o que falta para regularizar.
 
 Uma linha por chave (tenant + chave), para os modelos com contingência implementada (55, 57, 58, 65 e 67; o
-`CHECK` de 57 e 67 vem da migration 0051):
+`CHECK` de 57 e 67 vem da migration 0047):
 
 | Modelo | `tpEmis` | O que a linha guarda | Fonte |
 |---|---|---|---|

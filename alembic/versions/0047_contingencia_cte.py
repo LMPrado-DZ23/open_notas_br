@@ -1,7 +1,7 @@
 """documentos em contingência também do CT-e (57) e do CT-e OS (67)
 
-Revision ID: 0051
-Revises: 0044
+Revision ID: 0047
+Revises: 0046
 Create Date: 2026-12-14
 
 Amplia o `CHECK` de `documentos_contingencia.modelo` com 57 e 67 (off-line, NT CT-e 2026.004 v1.02 §6, e SVC,
@@ -20,8 +20,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0051"
-down_revision: str | None = "0044"
+revision: str = "0047"
+down_revision: str | None = "0046"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
