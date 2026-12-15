@@ -87,6 +87,7 @@ DOCUMENTOS: tuple[str, ...] = (
     "CT-e OS (67)",
     "MDF-e (58)",
     "NFCom (62)",
+    "NFAg (75)",
 )
 
 CAPACIDADES: tuple[str, ...] = (
@@ -1771,6 +1772,208 @@ _CELULAS_NFCOM = (
     ),
 )
 
+
+#: NFAg (modelo 75): rota real `/v1/nfag` e `/v2/nfag/documentos` pelo núcleo comum, PostgreSQL real e transporte
+#: falso. Fontes: MOC NFAg 1.00l (Visão Geral, Anexo I, Anexo II v1.02), NT 2026.004 v1.02, NT 2026.001 v1.01 e o PL
+#: NT2026.004 RTC 1.02 (ADR 0035).
+_EVIDENCIA_NFAG = "tests/test_nfag_rotas_v1.py"
+_EVIDENCIA_NFAG_FONTES = "tests/test_nfag_fontes.py"
+_FONTE_SERVICOS_NFAG = (
+    "MOC NFAg 1.00l, Visão Geral, §3.1: o autorizador oferece recepção síncrona de uma nota, consulta da situação, "
+    "status do serviço e registro de eventos"
+)
+_FONTE_EVENTOS_NFAG = (
+    "MOC NFAg 1.00l, Visão Geral, §3.6.1 (Relação dos Tipos de Evento): do emitente só o cancelamento (110111); "
+    "a NT 2026.001 v1.01 acrescenta a vinculação de pagamento (110300/110301); os demais são do fisco"
+)
+
+
+def _nfag(
+    capacidade: str,
+    implementacao: Implementacao = Implementacao.IMPLEMENTED,
+    validacao: Validacao = Validacao.TESTED_INTEGRATION,
+    dependencia: Dependencia = Dependencia.NONE,
+    *,
+    evidencia: str = _EVIDENCIA_NFAG,
+    nota: str = "",
+    fonte: str = "",
+    escopo: Escopo | None = None,
+) -> Celula:
+    return _c(
+        "NFAg (75)",
+        capacidade,
+        implementacao,
+        validacao,
+        dependencia,
+        evidencia,
+        nota,
+        fonte,
+        escopo,
+    )
+
+
+_CELULAS_NFAG = (
+    _nfag(
+        "geração",
+        nota=(
+            "POST /v1/nfag e /v2/nfag/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + "
+            "sufixo de unidade), chave do MOC §2.1.3 (Id 'NFAG' + chave, cNF de 7, site 0), ligacao, gMed, gTarif, "
+            "gMedicao, IBSCBS obrigatório (NT 2026.002), PIS, COFINS, TFS, TFU, gFat, gAgencia com gHistCons, "
+            "gQualiAgua, autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G18-G26, G67, "
+            "G70, G102, G167-G171 e NT 2026.004 (1050, 1054, 1068) antes de montar; vTotDFe = vNF em 2026. Fora: "
+            "finNFAg 3, tpFat 2 a 5, gCompraGov, pgtoVinc, retTrib, indDevolucao, gProcRef e os grupos opcionais do "
+            "IBS/CBS (409 CAPACIDADE_INDISPONIVEL); SVRS para as 27 UFs (ADR 0035)"
+        ),
+    ),
+    _nfag(
+        "validação XSD",
+        nota=(
+            "XML da rota validado no nfag_v1.00.xsd do PL NT2026.004 RTC 1.02 (bytes do pacote oficial) carregado "
+            "pelo teste; o XSD também roda antes de gravar, e fora do leiaute é 422 REGRA_LEIAUTE sem consumir "
+            "número; nfagProc, procEventoNFAg, consSitNFAg, consStatServNFAg, evVincPgto e evCancVincPgto no XSD"
+        ),
+    ),
+    _nfag(
+        "assinatura",
+        nota=(
+            "infNFAg assinado (RSA-SHA1, C14N, MOC §3.2.4); DigestValue e SignatureValue recalculados sem signxml; "
+            "um byte adulterado invalida; CNPJ-base do certificado = emitente (rejeição 213)"
+        ),
+    ),
+    _nfag(
+        "transmissão",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/nfag/emitir e /v2/nfag/documentos: SOAP 1.2 com nfagDadosMsg em GZip + Base64 (MOC §3.4.1) "
+            "para a URL da página oficial da SVRS; documento gravado antes do envio; timeout sem confirmação (504, "
+            "`cstat` nulo), SOAP Fault 502, circuito aberto não envia; produção desligada por padrão; resposta "
+            "atrasada relida com trava (núcleo comum, provado também pela NFCom); dado do consumidor fora de log, "
+            "métrica e mensagem de erro; transporte falso, sem SVRS real"
+        ),
+    ),
+    _nfag(
+        "autorização síncrona",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "retNFAg 100/150 só autoriza com protNFAg desta chave e deste tpAmb, nProt de 16 dígitos (§7.4) e "
+            "nfagProc válido no XSD; rejeição, nProt de 15, outra chave e outro ambiente não autorizam; /v2 ONB-031 "
+            "(tests/test_nfag_v2.py); retorno sintético"
+        ),
+    ),
+    _nfag(
+        "autorização assíncrona",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFAG_FONTES,
+        fonte=_FONTE_SERVICOS_NFAG + " e §4.2 (modelo síncrono, uma nota)",
+    ),
+    _nfag(
+        "consulta de recibo",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFAG_FONTES,
+        fonte=_FONTE_SERVICOS_NFAG + "; sem lote não há recibo",
+    ),
+    _nfag(
+        "consulta por chave/situação",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/nfag/{chave}/consultar e /v2 reconsultar: consSitNFAg no XSD, completa a prova sem "
+            "confirmação, marca o cancelamento (101) e grava o procEventoNFAg de evento do emitente sem desfecho; "
+            "217 depois da emissão vira erro_envio no /v2; status do serviço por GET /v1/nfag/status-servico e "
+            "/v2/nfag/status-servico (consStatServNFAg, 107/108/109, §4.4); retorno sintético"
+        ),
+    ),
+    _nfag(
+        "cancelamento",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "evento 110111 sequência 1 (§6.1, L02) no eventoNFAg/evCancNFAg; 135 grava procEventoNFAg válido e "
+            "cancela; repetição não reenvia; intenção gravada antes do envio; /v2 ONB-040/041/052, inclusive o "
+            "cancelamento pedido pela v2 de nota já cancelada pela v1 (tests/test_nfag_v2.py)"
+        ),
+    ),
+    _nfag(
+        "cancelamento",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_nfag_vinculacao.py",
+        nota=(
+            "NT 2026.001 v1.01 §3 e §4: 110300 (evVincPgto, um pgto, CNPJ do recebedor conferido, L11/1001) e "
+            "110301 (evCancVincPgto, só de vinculação registrada, Q05), sequência 1 a 999, vigência pelo "
+            "cronograma (homologação 06/04/2026, produção 04/05/2026), intenção reaproveitada na repetição, prova "
+            "pela consulta; POST /v1/nfag/{chave}/vincular-pagamento e /cancelar-vinculacao e /v2 eventos "
+            "vinculacao_pagamento e cancelamento_vinculacao"
+        ),
+        escopo=Escopo(operacao="vinculação de pagamento (110300) e cancelamento dela (110301)"),
+    ),
+    _nfag(
+        "carta de correção",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFAG_FONTES,
+        fonte=_FONTE_EVENTOS_NFAG,
+    ),
+    _nfag(
+        "inutilização",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFAG_FONTES,
+        fonte=_FONTE_SERVICOS_NFAG + "; não há serviço de inutilização",
+    ),
+    _nfag(
+        "manifestação do destinatário",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFAG_FONTES,
+        fonte=_FONTE_EVENTOS_NFAG + "; não há evento do destinatário",
+    ),
+    _nfag(
+        "distribuição DF-e",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFAG_FONTES,
+        fonte=_FONTE_SERVICOS_NFAG + "; não há serviço de distribuição de DF-e",
+    ),
+    _nfag(
+        "contingência",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_contingencia_nfag.py",
+        nota=(
+            "off-line (tpEmis 2, MOC §11 e §11.1) por POST /v1/nfag/emitir com tipo_emissao 2: tpEmis na chave e no "
+            "ide, dhCont/xJust, QR Code com sign RSA-SHA1 da chave conferido com a chave pública, nada transmitido, "
+            "prazo do fim do primeiro dia útil seguinte; transmissão posterior com a mesma chave por POST "
+            "/v1/contingencia/{chave}/transmitir (autorização sem prova fica sem_confirmacao); DANFAG com "
+            "'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso"
+        ),
+    ),
+    _nfag(
+        "representação (PDF)",
+        evidencia="tests/test_danfag.py",
+        nota=(
+            "DANFAG pelo MOC NFAg Anexo II v1.02 (posições não reguladas): emitente, destinatário e ligação, "
+            "identificação com chave em 11 blocos e protocolo, itens com IBS estadual, municipal e CBS e sinal de "
+            "dedução, tributos e taxas, leituras, histórico de consumo, qualidade da água, informações "
+            "complementares e de pagamento, QR Code do XML, marca de homologação e de sem protocolo; GET "
+            "/v1/nfag/{chave}/danfag e /v2 pdf"
+        ),
+    ),
+    _nfag(
+        "armazenamento",
+        nota=(
+            "XML assinado e nfagProc gravados e devolvidos byte a byte, com ETag/X-Sha256 no /v2; outro tenant "
+            "recebe 404 (tests/test_seguranca_bola.py)"
+        ),
+    ),
+    _nfag(
+        "numeração",
+        nota=(
+            "reserva atômica por tenant + CNPJ emitente + modelo + série + ambiente (numeracao_identidade, CHECK "
+            "ampliado na migration 0053); cinco requisições simultâneas, cada uma com app e sessão próprios, recebem "
+            "1 a 5; erro de leiaute devolve o número; /v2 reaproveita o número da rejeitada (ONB-022)"
+        ),
+    ),
+)
+
 #: Estado comprovado do CT-e OS por capacidade; o que não está aqui continua `NOT_STARTED`.
 _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] = {
     "geração": (
@@ -2737,6 +2940,7 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_CONTINGENCIA_CTE,
     *_CELULAS_MDFE,
     *_CELULAS_NFCOM,
+    *_CELULAS_NFAG,
     *CELULAS_UNIVERSAIS,
     *_CELULAS_OPERACAO,
 )

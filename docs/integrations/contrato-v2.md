@@ -8,6 +8,15 @@
 | Método | Rota | Para quê | Parâmetros |
 |---|---|---|---|
 | `GET` | `/v2/capacidades` | O que cada modelo faz no contrato v2 | — |
+| `POST` | `/v2/nfag/documentos` | Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/nfag/documentos/{referencia}` | Estado da NFAg com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfag/documentos/{referencia}/eventos` | Linha do tempo de eventos da NFAg com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nfag/documentos/{referencia}/eventos` | Cancela a NFAg (110111) com prova; idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFAg, ONB-052) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
+| `GET` | `/v2/nfag/documentos/{referencia}/pdf` | DANFAG gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) | `referencia` (path, obrigatório), `formato` (query), `If-None-Match` (header) |
+| `POST` | `/v2/nfag/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfag/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfagProc) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfag/status-servico` | Status do serviço de autorização da NFAg na UF (NFAgStatusServico); simulação responde 107 | `uf` (query, obrigatório), `ambiente` (query) |
 | `GET` | `/v2/nfce/credenciais/csc` | CSC configurados da NFC-e: só metadados (existe, idToken, datas) | — |
 | `PUT` | `/v2/nfce/credenciais/csc` | Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta | — |
 | `POST` | `/v2/nfcom/documentos` | Emite a NFCom: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
@@ -47,6 +56,28 @@
 
 ## Corpos de entrada
 
+### `PedidoNFAgV2In` — `POST /v2/nfag/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `referencia` | string | sim |
+| `substitui_referencia` | string ou null | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `dhEmi` | string ou null | não |
+| `serie` | integer | não |
+| `emitente` | EmitenteNFAgIn | sim |
+| `documento` | DocumentoNFAgIn | sim |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
+
+### `EventoV2In` — `POST /v2/nfag/documentos/{referencia}/eventos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `tipo` | string | sim |
+| `idempotencia` | string | sim |
+| `dados` | object | não |
+
 ### `CscIn` — `PUT /v2/nfce/credenciais/csc`
 
 | Campo | Tipo | Obrigatório |
@@ -69,14 +100,6 @@
 | `emitente` | EmitenteNFComIn | sim |
 | `documento` | DocumentoNFComIn | sim |
 | `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
-
-### `EventoV2In` — `POST /v2/nfcom/documentos/{referencia}/eventos`
-
-| Campo | Tipo | Obrigatório |
-|---|---|---|
-| `tipo` | string | sim |
-| `idempotencia` | string | sim |
-| `dados` | object | não |
 
 ### `SincronizarRecebidosIn` — `POST /v2/recebidos/sincronizar`
 
