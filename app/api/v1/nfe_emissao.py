@@ -197,10 +197,6 @@ async def emitir_nfe(
     cota: EmissaoCota = Depends(obter_cota),
 ) -> NfeEmitidaOut:
     exigir_escopo_de_transmissao(tenant)
-    # Produção é flag por tenant e modelo (E9): recusa antes da cota, do número, do certificado e da rede.
-    exigir_producao_habilitada(
-        tenant, modelo=SLUG_NFE, ambiente=_ambiente_do_pedido(pedido.ambiente)
-    )
     # Cota **antes** da trava e de qualquer trabalho: o pedido repetido com a mesma chave de idempotência sai
     # pelo caminho de "já existia" abaixo, então a cota não pune retry legítimo — mas um laço novo, sim.
     try:
@@ -283,6 +279,10 @@ async def emitir_nfe(
             proxima_acao=f"consulte /v1/nfe/{existente.chave}/situacao antes de repetir",
         )
 
+    # Produção é flag por tenant e modelo (E9). Depois da repetição (devolver o gravado não transmite nada) e
+    # antes do número, do certificado e da rede.
+    ambiente = _ambiente_do_pedido(pedido.ambiente)
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFE, ambiente=ambiente)
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(
@@ -290,7 +290,6 @@ async def emitir_nfe(
             detalhe="nenhum certificado A1 ativo: a NF-e precisa ser assinada pelo emitente",
         )
 
-    ambiente = _ambiente_do_pedido(pedido.ambiente)
     url = (
         await _url_do_autorizador(db, uf=pedido.emitente.uf, ambiente=ambiente)
         if pedido.tipo_emissao == TPEMIS_NORMAL

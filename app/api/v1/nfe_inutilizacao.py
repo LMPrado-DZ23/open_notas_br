@@ -35,6 +35,7 @@ from app.core.transmissao import (
     modelo_do_codigo,
 )
 from app.core.ufs import UfDesconhecida, codigo_de
+from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
@@ -106,8 +107,10 @@ async def inutilizar_numeracao(
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> InutilizacaoOut:
     exigir_escopo_de_transmissao(tenant)
+    # `ambiente` do pedido é nome ("homologacao"/"producao"): uma conversão só, pela fonte única.
+    ambiente_pedido = AmbienteFiscal(pedido.ambiente)
     exigir_producao_habilitada(
-        tenant, modelo=modelo_do_codigo(pedido.modelo), ambiente=pedido.ambiente
+        tenant, modelo=modelo_do_codigo(pedido.modelo), ambiente=ambiente_pedido
     )
     # Valores do tenant capturados antes de qualquer transação: depois de commit/rollback o ORM expira os
     # atributos e o acesso em código síncrono estoura MissingGreenlet em sessão assíncrona.
@@ -127,7 +130,7 @@ async def inutilizar_numeracao(
             detalhe="certificado sem CNPJ no titular: não há emitente para a inutilização",
         )
 
-    ambiente = tp_amb(pedido.ambiente)
+    ambiente = tp_amb(ambiente_pedido)
     try:
         # O leiaute pede `cUF` numérico (IBGE); a tabela de endpoints usa a sigla. Uma tabela oficial resolve.
         cuf = codigo_de(pedido.uf)

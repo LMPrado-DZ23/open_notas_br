@@ -238,9 +238,6 @@ async def transmitir(
     # Duas transmissões da mesma chave ao mesmo tempo: a segunda espera e vê o desfecho da primeira.
     await travar(db, tenant.id, f"contingencia:{chave}")
     linha = await _linha(db, tenant, chave, para_atualizar=True)
-    exigir_producao_habilitada(
-        tenant, modelo=modelo_do_codigo(linha.modelo), ambiente=ambiente_fiscal(linha.ambiente)
-    )
     regra = regras.modalidade(linha.modelo, linha.tp_emis)
     if not regra.transmissao_posterior:
         raise ErroDeCliente(
@@ -254,6 +251,10 @@ async def transmitir(
     documento = await _documento(db, linha)
     if await _sincronizar(db, tenant, linha, documento):
         return _ja_autorizada(linha, documento)
+    # Produção (E9) depois de devolver a autorização já gravada e antes da rede.
+    exigir_producao_habilitada(
+        tenant, modelo=modelo_do_codigo(linha.modelo), ambiente=ambiente_fiscal(linha.ambiente)
+    )
 
     perfil = perfil_de(linha.modelo)
     assinado = _xml_assinado(documento)

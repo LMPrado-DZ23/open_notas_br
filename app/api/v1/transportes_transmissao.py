@@ -203,8 +203,6 @@ async def _fluxo(
     transmitir_agora: bool = True,
 ) -> DocumentoEmitidoOut:
     exigir_escopo_de_transmissao(tenant)
-    # O modelo é o do perfil da rota (57 CT-e, 67 CT-e OS, 58 MDF-e), não o `mod` da chave do pedido.
-    exigir_producao_habilitada(tenant, modelo=modelo_do_codigo(perfil.modelo), ambiente=ambiente)
     tenant_id = tenant.id
     ator = tenant.api_key_prefix
 
@@ -254,6 +252,9 @@ async def _fluxo(
             proxima_acao=f"consulte a chave {chave} antes de reenviar",
         )
 
+    # Produção (E9) depois da repetição, que só devolve o gravado, e antes do certificado e da rede. O modelo é o
+    # do perfil da rota (57 CT-e, 67 CT-e OS, 58 MDF-e), não o `mod` da chave do pedido.
+    exigir_producao_habilitada(tenant, modelo=modelo_do_codigo(perfil.modelo), ambiente=ambiente)
     registro_cert = await certificados.ativo(db, tenant_id)
     if registro_cert is None:
         raise ErroDeCliente(

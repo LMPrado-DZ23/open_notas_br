@@ -269,7 +269,6 @@ async def registrar(
     tenant_id = tenant.id
     ator = tenant.api_key_prefix
     documento = await _documento_com_protocolo(db, tenant_id=tenant_id, chave=chave)
-    exigir_producao_habilitada(tenant, modelo=SLUG_MDFE, ambiente=documento.ambiente)
     documento_id = documento.id
 
     trava = f"evento:{TIPO_DOCUMENTO}:{chave}:{tipo}"
@@ -290,6 +289,8 @@ async def registrar(
     if unico and ocupadas:
         # Já existe: devolve o que está gravado. Reenviar só renderia 631 ou a rejeição de "já cancelado".
         return _resposta(ocupadas[-1], chave=chave, aceito=True, duplicado=True)
+    # Produção (E9) depois da repetição, que só devolve o gravado, e antes do certificado e da rede.
+    exigir_producao_habilitada(tenant, modelo=SLUG_MDFE, ambiente=documento.ambiente)
     _exigir_autorizado_e_vivo(documento)
 
     registro_cert = await certificados.ativo(db, tenant_id)

@@ -95,11 +95,11 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "documentos.emitir_documento": ("v2", PROVA_V2),
     "operacoes.inutilizar_faixa": ("v2", PROVA_V2),
     "recebidos.manifestar": ("v2", PROVA_V2),
-    "vendas.registrar_venda": ("v2", "documentos.emitir_documento / emissoes.emitir_nfse"),
-    "vendas.confirmar_pagamento": ("v2", "documentos.emitir_documento / emissoes.emitir_nfse"),
+    "vendas.registrar_venda": ("v2", "test_vendas_chegam_as_travas_da_emissao"),
+    "vendas.confirmar_pagamento": ("v2", "test_vendas_chegam_as_travas_da_emissao"),
     # Evento v2 age sobre documento v2 gravado; documento v2 de produção não nasce enquanto `_exigir_producao`
     # responde 409 (ONB-106).
-    "documentos.pedir_evento": ("v2", "documento v2 de produção não existe (ONB-106)"),
+    "documentos.pedir_evento": ("v2", "test_v2_so_aceita_producao_com_trava_nos_eventos"),
 }
 
 #: Rota que fala com o autorizador, mas sem efeito fiscal → motivo.
@@ -229,13 +229,74 @@ def test_o_lote_chega_ao_servico_com_a_trava() -> None:
     assert _chama(servico.emitir, "exigir_producao_habilitada")
 
 
+def test_vendas_chegam_as_travas_da_emissao() -> None:
+    """`registrar_venda` e `confirmar_pagamento` → `_disparar` → `_emitir` → `documentos.emitir_documento`
+    (`_exigir_ambiente` → `_exigir_producao`) ou `emissoes.emitir_nfse` → `servico.emitir` (trava da NFS-e)."""
+    from app.api.v1 import emissoes as rota_nfse
+    from app.api.v2 import documentos, vendas
+    from app.nfse import servico
+
+    assert _chama(vendas.registrar_venda, "_disparar")
+    assert _chama(vendas.confirmar_pagamento, "_disparar")
+    assert _chama(vendas._disparar, "_emitir")
+    assert _chama(vendas._emitir, "emitir_documento")
+    assert _chama(vendas._emitir, "emitir_nfse")
+    assert _chama(documentos.emitir_documento, "_exigir_ambiente")
+    assert _chama(documentos._exigir_ambiente, "_exigir_producao")
+    assert _chama(rota_nfse.emitir_nfse, "emitir")
+    assert _chama(servico.emitir, "exigir_producao_habilitada")
+
+
+def test_v2_so_aceita_producao_com_trava_nos_eventos() -> None:
+    """Hoje `_exigir_producao` recusa toda produção do /v2 (409 até a homologação real, ONB-106), então não existe
+    documento v2 de produção sobre o qual pedir evento. No dia em que a /v2 passar a aceitar produção, este teste
+    falha se `pedir_evento` não chamar `exigir_producao_habilitada`."""
+    from types import SimpleNamespace
+
+    from app.api.v2 import documentos
+    from app.contrato_v2.modelos import ModeloV2
+    from app.core.catalogo_erros import ErroDeCliente
+
+    habilitado = SimpleNamespace(
+        producao_modelos=list(MODELOS_HABILITAVEIS), api_key_escopos=["producao"]
+    )
+    habilitaveis = [modelo for modelo in ModeloV2 if str(modelo) in MODELOS_HABILITAVEIS]
+    recusas = []
+    for modelo in habilitaveis:
+        try:
+            documentos._exigir_producao(habilitado, modelo)
+        except ErroDeCliente as exc:
+            recusas.append(exc.codigo)
+    aceita_producao = recusas != [CodigoErro.CAPACIDADE_INDISPONIVEL] * len(habilitaveis)
+    assert not aceita_producao or _chama(documentos.pedir_evento, "exigir_producao_habilitada")
+
+
 # --------------------------------------------------------------------------------------------- slugs e admin
 def test_slugs_sao_os_do_modelo_v2_e_os_do_admin() -> None:
     from app.contrato_v2.modelos import ModeloV2
 
     assert set(MODELOS_HABILITAVEIS) <= {str(modelo) for modelo in ModeloV2}
-    (literal,) = typing.get_args(admin.ProducaoIn.model_fields["modelos"].annotation)
-    assert set(typing.get_args(literal)) == set(MODELOS_HABILITAVEIS)
+    campo = admin.ProducaoIn.model_fields["modelos"]
+    (literal,) = typing.get_args(campo.annotation)
+    assert typing.get_args(literal) == MODELOS_HABILITAVEIS
+    assert admin.ProducaoIn.model_json_schema()["properties"]["modelos"]["maxItems"] == len(
+        MODELOS_HABILITAVEIS
+    )
+
+
+def test_todo_modelo_com_motor_pode_ser_habilitado() -> None:
+    """Documento novo com motor (NFCom, NF3e, BP-e...) entra na lista única, ou não haveria como ligar a produção."""
+    from app.contrato_v2.modelos import MODELOS
+
+    com_motor = {str(m.slug) for m in MODELOS.values() if m.motor_v1 or m.motor_v2}
+    assert com_motor <= set(MODELOS_HABILITAVEIS), com_motor - set(MODELOS_HABILITAVEIS)
+
+
+def test_catalogo_orienta_com_a_mesma_lista() -> None:
+    from app.core.catalogo_erros import CATALOGO
+
+    orientacao = CATALOGO[CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO].proxima_acao or ""
+    assert f"({', '.join(MODELOS_HABILITAVEIS)})" in orientacao
 
 
 @pytest.mark.parametrize(
@@ -405,9 +466,17 @@ class _Espiao:
         return retorno_nfe("<cStat>999</cStat><xMotivo>sonda</xMotivo>")
 
 
+#: CT-e e CT-e OS: o evento lê o CNPJ do emitente do XML assinado gravado (`infCte/emit/CNPJ`).
+_XML_CTE = (
+    '<CTe xmlns="http://www.portalfiscal.inf.br/cte"><infCte><emit>'
+    f"<CNPJ>{CNPJ}</CNPJ></emit></infCte></CTe>"
+)
+
+
 def _documento(
     tenant_id: uuid.UUID, tipo: TipoDocumento, chave: str, *, protocolo: str | None = "1"
 ) -> FiscalDocument:
+    xml = _XML_CTE if tipo in (TipoDocumento.CTE, TipoDocumento.CTE_OS) else "<NFe/>"
     return FiscalDocument(
         tenant_id=tenant_id,
         tipo_documento=tipo,
@@ -417,7 +486,7 @@ def _documento(
         serie="1",
         codigo_status="100" if protocolo else None,
         protocolo=protocolo and "135260000000001",
-        xml_assinado="<NFe/>",
+        xml_assinado=xml,
         xml_autorizado="<nfeProc/>" if protocolo else None,
     )
 
@@ -443,6 +512,7 @@ async def tenant_de_producao(cliente, app_teste, sessao_db, monkeypatch):
     from app.core.resiliencia import registro_padrao
 
     registro_padrao.resetar()
+    sobrescritas_antes = dict(app_teste.dependency_overrides)
     espiao = _Espiao()
     for info in pkgutil.iter_modules(v1.__path__):
         modulo = importlib.import_module(f"{v1.__name__}.{info.name}")
@@ -509,6 +579,8 @@ async def tenant_de_producao(cliente, app_teste, sessao_db, monkeypatch):
         )
     await sessao_db.commit()
     yield {"cabecalho": cabecalho, "espiao": espiao, "abertos": abertos}
+    app_teste.dependency_overrides.clear()
+    app_teste.dependency_overrides.update(sobrescritas_antes)
     registro_padrao.resetar()
 
 
@@ -544,3 +616,134 @@ async def test_habilitar_o_modelo_libera_a_trava(cliente, sessao_db, tenant_de_p
     )
     assert resposta.json().get("codigo") != CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO.value
     assert tenant_de_producao["abertos"] == ["assinatura"]
+
+
+# ------------------------------------------------------------- repetição devolve o gravado, sem trava de produção
+#: Rota → (método, caminho, corpo, como semear o que já existe). A produção do modelo está desligada: devolver o
+#: resultado gravado não transmite nada, então a repetição não pode virar 403.
+async def _semear_emissao(
+    sessao, tenant_id, tipo: TipoDocumento, chave: str, idempotencia: str | None
+):
+    fatura = None
+    if idempotencia is not None:
+        fatura = Invoice(
+            tenant_id=tenant_id,
+            idempotency_key=idempotencia,
+            tipo_documento=tipo,
+            valor_servico="100.00",
+            descricao_servico="Venda",
+            competencia="2026-12",
+            ambiente=AmbienteFiscal.PRODUCAO,
+        )
+        sessao.add(fatura)
+        await sessao.flush()
+    documento = _documento(tenant_id, tipo, chave)
+    documento.invoice_id = fatura.id if fatura is not None else None
+    sessao.add(documento)
+    await sessao.commit()
+
+
+async def _semear_cancelamento(sessao, tenant_id, chave: str):
+    documento = await sessao.scalar(
+        select(FiscalDocument).where(
+            FiscalDocument.tenant_id == tenant_id, FiscalDocument.chave == chave
+        )
+    )
+    sessao.add(
+        NfeEvento(
+            tenant_id=tenant_id,
+            fiscal_document_id=documento.id,
+            tipo_evento="110111",
+            sequencia=1,
+            cstat="135",
+            protocolo_evento="135260000000099",
+            xml_evento="<evento/>",
+        )
+    )
+    await sessao.commit()
+
+
+REPETICOES = {
+    "nfe_emissao.emitir_nfe": "nfe",
+    "nfce.emitir_nfce": "nfce",
+    "transportes_transmissao.emitir_cte": "cte",
+    "transportes_transmissao.emitir_mdfe": "mdfe",
+    "transportes_cteos.emitir_cteos": "cteos",
+    "transportes_eventos.cancelar_cte": "cancelamento",
+    "transportes_cteos.cancelar_cteos": "cancelamento",
+    "transportes_eventos_mdfe.cancelar_mdfe": "cancelamento",
+    "contingencia.transmitir": "contingencia",
+}
+
+
+@pytest.mark.parametrize("rota", sorted(REPETICOES))
+async def test_repeticao_devolve_o_gravado_com_a_producao_desligada(
+    rota, cliente, sessao_db, tenant_de_producao
+) -> None:
+    from app.db.models.tenant import Tenant
+
+    tenant = (await sessao_db.scalars(select(Tenant).where(Tenant.slug.like("prod-trava-%")))).one()
+    metodo, caminho, corpo = PEDIDOS[rota]
+    idempotencia = f"repeticao-{rota}"
+    tipo = REPETICOES[rota]
+    if tipo in ("nfe", "nfce"):
+        documento = TipoDocumento.NFE if tipo == "nfe" else TipoDocumento.NFCE
+        await _semear_emissao(
+            sessao_db,
+            tenant.id,
+            documento,
+            _chave("55" if tipo == "nfe" else "65", 70),
+            idempotencia,
+        )
+    elif tipo in ("cte", "mdfe", "cteos"):
+        documento = {"cte": TipoDocumento.CTE, "mdfe": TipoDocumento.MDFE}.get(
+            tipo, TipoDocumento.CTE_OS
+        )
+        await _semear_emissao(sessao_db, tenant.id, documento, corpo["chave"], None)
+    elif tipo == "cancelamento":
+        await _semear_cancelamento(sessao_db, tenant.id, caminho.split("/")[-2])
+    else:
+        linha = await sessao_db.scalar(
+            select(DocumentoContingencia).where(
+                DocumentoContingencia.chave == CHAVES["nfce_offline"]
+            )
+        )
+        documento = await sessao_db.get(FiscalDocument, linha.fiscal_document_id)
+        documento.protocolo = "135260000000077"
+        await sessao_db.commit()
+
+    resposta = await cliente.request(
+        metodo,
+        caminho,
+        json=corpo,
+        headers={**tenant_de_producao["cabecalho"], "Idempotency-Key": idempotencia},
+    )
+
+    assert resposta.status_code in (200, 201), resposta.text
+    dados = resposta.json()
+    assert (
+        dados.get("ja_existia")
+        or dados.get("duplicado")
+        or dados.get("autorizado")
+        or dados.get("status") == "autorizada"
+    ), dados
+    assert tenant_de_producao["espiao"].chamadas == []
+    assert tenant_de_producao["abertos"] == []
+
+
+@pytest.mark.parametrize(
+    ("valor", "status"), [("homologacao", None), ("producao", 403), ("1", 422), ("PRODUCAO", 422)]
+)
+async def test_inutilizacao_le_o_ambiente_pela_fonte_unica(
+    valor, status, cliente, tenant_de_producao
+) -> None:
+    """Cada valor que o pedido aceita (`homologacao`, `producao`) e os que ele recusa. Homologação passa da trava
+    (falta o endpoint da UF: 501); produção sem habilitação, 403; fora do domínio, 422."""
+    _, caminho, corpo = PEDIDOS["nfe_inutilizacao.inutilizar_numeracao"]
+    resposta = await cliente.post(
+        caminho, json={**corpo, "ambiente": valor}, headers=tenant_de_producao["cabecalho"]
+    )
+    if status is None:
+        assert resposta.json().get("codigo") != CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO.value
+    else:
+        assert resposta.status_code == status, resposta.text

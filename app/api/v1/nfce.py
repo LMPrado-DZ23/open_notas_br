@@ -274,9 +274,6 @@ async def emitir_nfce(
 ) -> NfeEmitidaOut:
     """Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho."""
     exigir_escopo_de_transmissao(tenant)
-    exigir_producao_habilitada(
-        tenant, modelo=SLUG_NFCE, ambiente=_ambiente_do_pedido(pedido.ambiente)
-    )
     await travar(db, tenant.id, idempotency_key)
     fatura_existente = await db.scalar(
         select(Invoice).where(
@@ -304,6 +301,11 @@ async def emitir_nfce(
                 )
             return await _resposta_nfce_existente(db, existente)
 
+    # Produção é flag por tenant e modelo (E9). Depois da repetição (devolver o gravado não transmite nada) e
+    # antes da cota, do número, do certificado e da rede.
+    exigir_producao_habilitada(
+        tenant, modelo=SLUG_NFCE, ambiente=_ambiente_do_pedido(pedido.ambiente)
+    )
     try:
         await cota.verificar(str(tenant.id))
     except CotaDeEmissaoExcedida as exc:

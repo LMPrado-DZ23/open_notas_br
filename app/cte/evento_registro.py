@@ -391,9 +391,6 @@ async def registrar(
     documento = await _documento(db, perfil=perfil, tenant_id=tenant_id, chave=chave)
     documento_id = documento.id
     ambiente_fiscal = _ambiente(documento, ambiente, perfil=perfil)
-    exigir_producao_habilitada(
-        tenant, modelo=modelo_do_codigo(perfil.modelo), ambiente=ambiente_fiscal
-    )
     tp_amb_evento = tp_amb(ambiente_fiscal)
     cnpj = _cnpj_do_documento(documento, perfil=perfil)
 
@@ -422,6 +419,10 @@ async def registrar(
     if gravado is not None:
         # Já existe no autorizador: devolve o que está gravado, sem transmitir de novo.
         return _resposta(gravado, chave=chave, aceito=True, duplicado=True)
+    # Produção (E9) depois da repetição, que só devolve o gravado, e antes do certificado e da rede.
+    exigir_producao_habilitada(
+        tenant, modelo=modelo_do_codigo(perfil.modelo), ambiente=ambiente_fiscal
+    )
     _exigir_vivo(documento, perfil=perfil, tipo=tipo, anteriores=anteriores)
 
     registro_cert = await certificados.ativo(db, tenant_id)
