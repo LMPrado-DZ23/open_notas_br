@@ -67,6 +67,13 @@ def montar(perfil: Perfil, *, chave: str, tp_amb: str) -> bytes:
     return xml
 
 
+def _sequencia(texto: str | None) -> int:
+    """`nSeqEvento` do evento listado; fora do `TNSeqEvento` (o retorno não passa pelo XSD) vira 0, que nenhum
+    evento usa: o evento não é tomado por nenhum outro."""
+    valor = (texto or "").strip()
+    return int(valor) if valor.isdigit() else 0
+
+
 def interpretar(perfil: Perfil, raiz: etree._Element) -> Situacao:
     ns = {"n": perfil.ns}
     pedido = f"n:{perfil.evento_raiz}/n:infEvento"
@@ -74,7 +81,7 @@ def interpretar(perfil: Perfil, raiz: etree._Element) -> Situacao:
     eventos = [
         EventoConsultado(
             tipo=(proc.findtext(f"{pedido}/n:tpEvento", namespaces=ns) or "").strip(),
-            sequencia=int(proc.findtext(f"{pedido}/n:nSeqEvento", namespaces=ns) or "0"),
+            sequencia=_sequencia(proc.findtext(f"{pedido}/n:nSeqEvento", namespaces=ns)),
             cstat=(proc.findtext(f"{retorno}/n:cStat", namespaces=ns) or "").strip(),
             protocolo=(proc.findtext(f"{retorno}/n:nProt", namespaces=ns) or "").strip() or None,
             xml=etree.tostring(proc),
