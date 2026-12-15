@@ -17,7 +17,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.documento_travado import reler_com_trava
 from app.db.models.invoice import FiscalDocument
-from app.nfe.reconciliacao import tem_autorizacao
 
 
 class DocumentoNaoEncontrado(Exception):
@@ -81,8 +80,6 @@ async def aplicar_retorno(
 
     O filtro de tenant e modelo é obrigatório. A chave do protocolo também precisa coincidir
     com a consultada; isso impede gravar prova de outro documento em um ``SEM_CONF``.
-
-    Com protocolo ou XML já gravado, só a mesma autorização é aceita. Se faltava o XML, ela o completa.
     """
     # A consulta já voltou: daqui até o commit a linha fica travada, e a autorização que outra transação gravou
     # enquanto a rede respondia é vista aqui, não sobrescrita.
@@ -99,24 +96,24 @@ async def aplicar_retorno(
     if chave_retorno and chave_retorno != chave:
         raise RetornoInconsistente("retorno de consulta pertence a outra chave")
 
-    if tem_autorizacao(documento):
+    if documento.xml_autorizado is not None:
         if not getattr(retorno, "autorizada", False):
             raise RetornoInconsistente("documento já autorizado não pode ser degradado")
         protocolo_retorno = getattr(retorno, "protocolo", None)
         if protocolo_retorno != documento.protocolo:
             raise RetornoInconsistente("protocolo divergente da prova persistida")
-        if documento.xml_autorizado:
-            return _resultado(
-                tenant_id=tenant_id,
-                documento=documento,
-                tipo_documento=tipo_documento,
-                chave=chave,
-                cstat=retorno.cstat,
-                motivo=getattr(retorno, "motivo", None),
-                autorizada=True,
-                protocolo=documento.protocolo,
-                xml_autorizado=documento.xml_autorizado.encode("utf-8"),
-            )
+        xml_existente = documento.xml_autorizado.encode("utf-8")
+        return _resultado(
+            tenant_id=tenant_id,
+            documento=documento,
+            tipo_documento=tipo_documento,
+            chave=chave,
+            cstat=retorno.cstat,
+            motivo=getattr(retorno, "motivo", None),
+            autorizada=True,
+            protocolo=documento.protocolo,
+            xml_autorizado=xml_existente,
+        )
 
     protocolo_xml = getattr(retorno, "protocolo_xml", None)
     xml_autorizado: bytes | None = None
