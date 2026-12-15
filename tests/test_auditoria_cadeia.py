@@ -372,6 +372,51 @@ class TestLegado:
         relatorio = await auditoria_cadeia.verificar(sessao_db)
         assert not relatorio.integra and not relatorio.legado_confere
 
+    @pytest.mark.parametrize(
+        ("cadeia", "seq", "com_hash"),
+        [
+            (False, True, True),  # seq e hash, sem cadeia: não entra em cadeia nenhuma
+            (False, True, False),  # só seq
+            (True, False, True),  # cadeia e hash, sem seq
+            (True, False, False),  # só cadeia
+            (False, False, True),  # só hash
+        ],
+    )
+    async def test_linha_que_nenhuma_cadeia_confere_reprova(
+        self, sessao_db, cadeia: bool, seq: bool, com_hash: bool
+    ) -> None:
+        tenant = await _tenant_com_eventos(sessao_db, f"fora-{cadeia:d}{seq:d}{com_hash:d}", 1)
+        intrusa = uuid.uuid4()
+        valor_cadeia = f"'{tenant}'" if cadeia else "NULL"
+        valor_seq = "99" if seq else "NULL"
+        valor_hash = "'" + "c" * 64 + "'" if com_hash else "NULL"
+        await _adulterar(
+            sessao_db,
+            f"INSERT INTO {TABELA} (id, acao, recurso_tipo, ator, criado_em, cadeia_id, seq, hash) VALUES "
+            f"('{intrusa}', 'intrusa', 'teste', 'x', now(), {valor_cadeia}, {valor_seq}, {valor_hash})",
+        )
+        relatorio = await auditoria_cadeia.verificar(sessao_db)
+        dados = relatorio.para_dict()
+        assert not relatorio.integra
+        assert dados["fora_da_cadeia"] == {"total": 1, "primeiro_evento_id": str(intrusa)}
+
+    async def test_elo_com_cadeia_e_seq_mas_sem_hash_quebra_a_cadeia(self, sessao_db) -> None:
+        tenant = await _tenant_com_eventos(sessao_db, "fora-sem-hash", 1)
+        await _adulterar(
+            sessao_db,
+            f"INSERT INTO {TABELA} (id, acao, recurso_tipo, ator, criado_em, cadeia_id, seq) VALUES "
+            f"('{uuid.uuid4()}', 'intrusa', 'teste', 'x', now(), '{tenant}', 2)",
+        )
+        assert await _quebra(sessao_db, tenant) == (2, "encadeamento_quebrado")
+
+    async def test_cadeia_sem_cabeca_reprova(self, sessao_db) -> None:
+        tenant = await _tenant_com_eventos(sessao_db, "fora-sem-cabeca", 2)
+        await sessao_db.execute(text(f"DELETE FROM auditoria_cadeias WHERE cadeia_id = '{tenant}'"))
+        await sessao_db.commit()
+        relatorio = await auditoria_cadeia.verificar(sessao_db)
+        assert not relatorio.integra
+        assert relatorio.cadeias[0].primeira_quebra is not None
+
     async def test_evento_tirado_da_sequencia_aparece(self, sessao_db) -> None:
         """Cópia de um elo com `seq` nulo: fica fora da paginação por `seq`, mas tem hash — não é legado."""
         tenant = await _tenant_com_eventos(sessao_db, "legado-seq-nulo", 2)

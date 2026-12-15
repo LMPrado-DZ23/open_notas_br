@@ -31,7 +31,7 @@ from typing import Any, Protocol, cast
 
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from sqlalchemy import and_, false, func, not_, null, select, text, update
+from sqlalchemy import and_, false, func, not_, null, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -191,8 +191,8 @@ class Relatorio:
     cadeias: list[RelatorioCadeia] = field(default_factory=list)
     legado_encontrado: int = 0
     legado_esperado: int = 0
-    #: Linhas sem `seq` que não são legado: com algum campo do elo, ou gravadas depois do marco. A paginação por
-    #: `seq` não as enxerga; sem esta contagem, tirar um evento da sequência o escondia da verificação.
+    #: Linhas que não são legado e que nenhuma cadeia conferiu (sem `cadeia_id` ou sem `seq`). A paginação por cadeia
+    #: e `seq` não as enxerga; sem esta contagem, tirar um evento da sequência o escondia da verificação.
     fora_da_cadeia: int = 0
     primeiro_fora_da_cadeia: str | None = None
 
@@ -396,15 +396,19 @@ async def verificar(
     # Legado = linha sem nenhum campo do elo, gravada até o marco. Sem marco, nenhuma linha é legado.
     legado = and_(
         AuditoriaEvento.hash.is_(None),
+        AuditoriaEvento.seq.is_(None),
         AuditoriaEvento.cadeia_id.is_(None),
         AuditoriaEvento.hash_anterior.is_(None),
         AuditoriaEvento.criado_em <= marco.criado_em if marco else false(),
     )
-    sem_seq = AuditoriaEvento.seq.is_(None)
     relatorio.legado_encontrado = (
-        await sessao.execute(select(func.count()).where(sem_seq, legado))
+        await sessao.execute(select(func.count()).where(legado))
     ).scalar_one()
-    fora = and_(sem_seq, not_(legado))
+    # Só a linha com `cadeia_id` e `seq` passa pela conferência de uma cadeia (acima); a que não é legado e não tem os
+    # dois não foi conferida por ninguém e reprova. Hash ausente com os dois quebra a própria cadeia.
+    fora = and_(
+        or_(AuditoriaEvento.cadeia_id.is_(None), AuditoriaEvento.seq.is_(None)), not_(legado)
+    )
     relatorio.fora_da_cadeia = (await sessao.execute(select(func.count()).where(fora))).scalar_one()
     primeiro = (
         await sessao.execute(
