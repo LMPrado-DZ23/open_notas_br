@@ -1687,7 +1687,9 @@ _CELULAS_NFCOM = (
             "prova de NFCom sem confirmação e marca o cancelamento (101, `cancelado` no /v2, nunca `autorizado`); "
             "217 depois da emissão vira erro_envio no /v2, salvo autorização gravada durante a consulta; eventos do "
             "fisco lidos do procEventoNFCom (tests/test_nfcom_soap.py, tests/test_nfcom_corrida.py); rejeição com "
-            "a orientação do catálogo do Anexo I da NFCom; retorno sintético"
+            "a orientação do catálogo do Anexo I da NFCom; retorno incompleto (protNFCom sem infProt) não autoriza "
+            "nem derruba; consulta v1 exige escopo de transmissão e grava trilha; status do serviço em GET "
+            "/v1/nfcom/status (NFComStatusServico, §4.4; tests/test_nfcom_contraprova.py); retorno sintético"
         ),
     ),
     _nfcom(
@@ -1695,9 +1697,11 @@ _CELULAS_NFCOM = (
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
             "evento 110111 sequência 1 (§6.1, L02) no eventoNFCom/evCancNFCom; 135 grava procEventoNFCom válido e cancela, "
-            "134/136 registram sem cancelar (§5.1.7), 631 é aceite cuja prova a consulta completa, rejeição permite nova "
+            "134/136 registram sem cancelar (§5.1.7), 631 não é aceite: a consulta traz o procEventoNFCom vinculado "
+            "desta chave e ambiente ou o estado fica incerto (a repetição consulta, não reenvia), rejeição permite nova "
             "tentativa, pedido concorrente (ou a consulta) não troca a prova, retorno de outra chave/tipo/sequência/ambiente "
-            "não é gravado; intenção gravada antes do envio; /v2 ONB-040/041/052 (tests/test_nfcom_v2.py)"
+            "não é gravado; intenção gravada antes do envio e reenviada igual; outra justificativa é 409; /v2 "
+            "ONB-040/041/052 (tests/test_nfcom_v2.py, tests/test_nfcom_cancelamento_repeticao.py)"
         ),
     ),
     _nfcom(

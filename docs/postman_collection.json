@@ -4875,6 +4875,35 @@
           }
         },
         {
+          "name": "Status do serviço de autorização da NFCom na UF (NFComStatusServico; não emite)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfcom/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfcom",
+                "status"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Situação gravada da NFCom (sem ir ao autorizador)",
           "request": {
             "method": "GET",

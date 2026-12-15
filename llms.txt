@@ -229,6 +229,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 
 - `POST /v1/nfcom`: Gera e assina uma NFCom em homologação (não transmite)
 - `POST /v1/nfcom/emitir`: Emite NFCom: confere, numera, gera, assina, valida, transmite e grava o protocolo
+- `GET /v1/nfcom/status`: Status do serviço de autorização da NFCom na UF (NFComStatusServico; não emite)
 - `GET /v1/nfcom/{chave}`: Situação gravada da NFCom (sem ir ao autorizador)
 - `POST /v1/nfcom/{chave}/consultar`: Consulta a situação no autorizador e completa a prova (protocolo, cancelamento)
 - `GET /v1/nfcom/{chave}/xml`: XML autorizado com o protocolo (nfcomProc)

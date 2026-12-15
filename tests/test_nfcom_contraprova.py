@@ -220,3 +220,72 @@ async def test_ponto_10_consulta_pelo_v1_grava_trilha_como_o_v2_e_o_cancelamento
         ).one()
     assert (trilha.recurso_id, trilha.resultado) == (chave, "100")
     assert trilha.detalhe["chave"] == chave
+
+
+async def test_ponto_12_status_do_servico_pelo_registro_e_pelo_xsd(
+    cliente, tenant, transporte_falso
+) -> None:
+    """MOC NFCom 1.00a §4.4: NFComStatusServico/nfcomStatusServicoNF, consStatServNFCom sem compactação."""
+    from app.nfcom.status import montar
+
+    from tests.verificacao_xmldsig import erros_xsd
+
+    enviados: list[dict] = []
+
+    async def responde(*, url, corpo, timeout_s):
+        enviados.append({"url": url, "corpo": corpo})
+        return c.ret_cons_stat_serv(
+            cstat="108", extras="<tMed>3</tMed><xObs>manutencao programada</xObs>"
+        )
+
+    transporte_falso["impl"] = responde
+    resposta = await cliente.get(
+        "/v1/nfcom/status?uf=rs&ambiente=homologacao", headers=tenant["cabecalho"]
+    )
+
+    assert resposta.status_code == 200, resposta.text
+    corpo = resposta.json()
+    assert (corpo["cstat"], corpo["em_operacao"], corpo["uf"]) == ("108", False, "RS")
+    assert (corpo["tempo_medio_s"], corpo["observacao"]) == ("3", "manutencao programada")
+    assert enviados[0]["url"] == c.URL_STATUS
+    assert b"<xServ>STATUS</xServ>" in enviados[0]["corpo"]
+    assert b"NFComDadosMsg" in enviados[0]["corpo"]
+    assert erros_xsd(montar(tp_amb="2"), "nfcom-1.00/consStatServNFCom_v1.00.xsd") == []
+
+    sem_endpoint = await cliente.get(
+        "/v1/nfcom/status?uf=SP&ambiente=producao", headers=tenant["cabecalho"]
+    )
+    assert sem_endpoint.status_code == 501
+    assert sem_endpoint.json()["codigo"] == "TRANSMISSAO_NAO_DISPONIVEL"
+
+
+@pytest.mark.parametrize("falha", ["fault", "queda", "circuito"])
+async def test_ponto_12_status_sem_resposta_ou_recusado(
+    cliente, tenant, transporte_falso, monkeypatch, falha
+) -> None:
+    from app.core.circuit import CircuitoAberto
+
+    async def responde(*, url, corpo, timeout_s):
+        if falha == "queda":
+            raise TimeoutError("sem resposta")
+        return (
+            b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><soap:Fault>'
+            b"<soap:Reason><soap:Text>recusado</soap:Text></soap:Reason></soap:Fault></soap:Body>"
+            b"</soap:Envelope>"
+        )
+
+    transporte_falso["impl"] = responde
+    if falha == "circuito":
+        from app.api.v1 import nfcom as rota
+
+        async def executar_aberto(*args, **kwargs):
+            raise CircuitoAberto(10)
+
+        monkeypatch.setattr(rota, "executar", executar_aberto)
+
+    resposta = await cliente.get(
+        "/v1/nfcom/status?uf=RS&ambiente=homologacao", headers=tenant["cabecalho"]
+    )
+
+    esperado = {"fault": 502, "queda": 504, "circuito": 504}[falha]
+    assert resposta.status_code == esperado, resposta.text

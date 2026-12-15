@@ -12112,6 +12112,89 @@
         }
       }
     },
+    "/v1/nfcom/status": {
+      "get": {
+        "tags": [
+          "nfcom"
+        ],
+        "summary": "Status do serviço de autorização da NFCom na UF (NFComStatusServico; não emite)",
+        "operationId": "status_nfcom_v1_nfcom_status_get",
+        "parameters": [
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 2,
+              "description": "UF do emitente",
+              "title": "Uf"
+            },
+            "description": "UF do emitente"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AmbienteFiscal",
+              "description": "ambiente do autorizador consultado"
+            },
+            "description": "ambiente do autorizador consultado"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusNFComOut"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "UF sem endpoint de status publicado"
+          },
+          "502": {
+            "description": "O autorizador recusou o envelope (SOAP Fault)"
+          },
+          "504": {
+            "description": "Autorizador sem resposta"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfcom/{chave}": {
       "get": {
         "tags": [
@@ -22175,7 +22258,7 @@
           "enderEmit"
         ],
         "title": "EmitenteNFComIn",
-        "description": "Grupo `emit`. CNPJ numérico: a chave de acesso deste motor ainda não monta CNPJ alfanumérico."
+        "description": "Grupo `emit`. CNPJ só numérico: o `TCnpj` do pacote aceita letras, mas a NT 2025.001-RTC v1.14a §15 manda não\nusá-las até a NT que mude as validações (também no `dest`)."
       },
       "EmitenteOSIn": {
         "properties": {
@@ -26147,7 +26230,9 @@
             "anyOf": [
               {
                 "items": {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 3000,
+                  "minLength": 1
                 },
                 "type": "array",
                 "maxItems": 5
@@ -34859,6 +34944,99 @@
         ],
         "title": "StatusFatura",
         "description": "Ciclo de vida da fatura que originará o documento fiscal."
+      },
+      "StatusNFComOut": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat",
+            "description": "cStat do autorizador: 107 em operação, 108/109 paralisado (MOC §4.4.6)"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "em_operacao": {
+            "type": "boolean",
+            "title": "Em Operacao"
+          },
+          "recebido_em": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recebido Em",
+            "description": "dhRecbto"
+          },
+          "tempo_medio_s": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tempo Medio S",
+            "description": "tMed: tempo médio de resposta dos últimos 5 minutos"
+          },
+          "retorno_previsto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retorno Previsto",
+            "description": "dhRetorno"
+          },
+          "observacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacao",
+            "description": "xObs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uf",
+          "ambiente",
+          "cstat",
+          "motivo",
+          "em_operacao",
+          "recebido_em",
+          "tempo_medio_s",
+          "retorno_previsto",
+          "observacao"
+        ],
+        "title": "StatusNFComOut"
       },
       "StatusOut": {
         "properties": {

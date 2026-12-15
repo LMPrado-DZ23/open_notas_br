@@ -1712,6 +1712,21 @@ Corpo: `application/json`: NFComEmitirIn
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
 - `422`: Validation Error
 
+### `GET /v1/nfcom/status`
+
+Status do serviço de autorização da NFCom na UF (NFComStatusServico; não emite)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | string | UF do emitente |
+| `ambiente` | query | sim | AmbienteFiscal | ambiente do autorizador consultado |
+
+- `200`: Successful Response
+- `501`: UF sem endpoint de status publicado
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `504`: Autorizador sem resposta
+- `422`: Validation Error
+
 ### `GET /v1/nfcom/{chave}`
 
 Situação gravada da NFCom (sem ir ao autorizador)

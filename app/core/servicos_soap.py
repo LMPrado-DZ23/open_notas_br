@@ -871,6 +871,13 @@ NFCOM_CONSULTA = _nfcom(
 NFCOM_RECEPCAO_EVENTO = _nfcom(
     "nfcom.recepcao_evento", "NFComRecepcaoEvento", "nfcomRecepcaoEvento", "retEventoNFCom", "§5"
 )
+NFCOM_STATUS = _nfcom(
+    "nfcom.status_servico",
+    "NFComStatusServico",
+    "nfcomStatusServicoNF",
+    "retConsStatServNFCom",
+    "§4.4",
+)
 
 #: Todas as entradas, na ordem do relatório. O inventário confere que cada uma tem fonte declarada.
 SERVICOS: tuple[ServicoSoap, ...] = (
@@ -896,6 +903,7 @@ SERVICOS: tuple[ServicoSoap, ...] = (
     NFCOM_RECEPCAO,
     NFCOM_CONSULTA,
     NFCOM_RECEPCAO_EVENTO,
+    NFCOM_STATUS,
 )
 
 __all__ = [
@@ -914,6 +922,7 @@ __all__ = [
     "NFCOM_CONSULTA",
     "NFCOM_RECEPCAO",
     "NFCOM_RECEPCAO_EVENTO",
+    "NFCOM_STATUS",
     "NFE_AUTORIZACAO",
     "NFE_CONSULTA_PROTOCOLO",
     "NFE_DISTRIBUICAO_DFE",

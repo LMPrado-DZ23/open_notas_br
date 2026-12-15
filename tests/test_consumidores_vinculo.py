@@ -650,6 +650,7 @@ _OPERACOES = [
     "GET /v1/transportes/cte-os/{chave}",
     "GET /v1/transportes/cte-os/{chave}/xml",
     "GET /v1/transportes/status",
+    "GET /v1/nfcom/status",
     "GET /v1/transportes/consulta",
     "GET /v1/transportes/mdfe/nao-encerrados",
     "POST /v1/transportes/mdfe/distribuicao/consultar",

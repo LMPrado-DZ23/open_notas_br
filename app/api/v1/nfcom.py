@@ -15,7 +15,7 @@ import hashlib
 from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +28,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.fiscal import FUSO_BRASILIA
+from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import gerar as gerar_representacao
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
@@ -36,6 +37,7 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
 from app.nfcom import evento, servico
+from app.nfcom import status as status_servico
 from app.nfcom.pedido import DocumentoNFComIn, EmitenteNFComIn, conferir
 from app.nfe.reconciliacao import cstat_da_prova
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
@@ -242,6 +244,77 @@ async def emitir_nfcom(
     )
     await db.commit()
     return _saida(documento)
+
+
+class StatusNFComOut(BaseModel):
+    uf: str
+    ambiente: str
+    cstat: str = Field(
+        description="cStat do autorizador: 107 em operação, 108/109 paralisado (MOC §4.4.6)"
+    )
+    motivo: str | None
+    em_operacao: bool
+    recebido_em: str | None = Field(description="dhRecbto")
+    tempo_medio_s: str | None = Field(
+        description="tMed: tempo médio de resposta dos últimos 5 minutos"
+    )
+    retorno_previsto: str | None = Field(description="dhRetorno")
+    observacao: str | None = Field(description="xObs")
+
+
+@router.get(
+    "/status",
+    response_model=StatusNFComOut,
+    summary="Status do serviço de autorização da NFCom na UF (NFComStatusServico; não emite)",
+    responses={
+        501: {"description": "UF sem endpoint de status publicado"},
+        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
+        504: {"description": "Autorizador sem resposta"},
+    },
+)
+async def status_nfcom(
+    uf: str = Query(min_length=2, max_length=2, description="UF do emitente"),
+    ambiente: AmbienteFiscal = Query(description="ambiente do autorizador consultado"),
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> StatusNFComOut:
+    sigla = uf.upper()
+    tp = tp_amb(ambiente)
+    url = await servico.url_servico(db, uf=sigla, ambiente=tp, servico=ServicoSefaz.NFCOM_STATUS)
+    try:
+        resultado = await executar(
+            registro_padrao,
+            chave_sefaz(sigla, "nfcom-status"),
+            lambda: status_servico.consultar(transporte, url=url, tp_amb=tp),
+            erros_transitorios=(ErroTransporte,),
+        )
+    except CircuitoAberto as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto para {sigla}; tente em {exc.retry_after_s:.0f}s",
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou a consulta de status ({exc})",
+            motivo=str(exc),
+        ) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"status sem resposta: {exc}"
+        ) from exc
+    return StatusNFComOut(
+        uf=sigla,
+        ambiente=str(ambiente),
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        em_operacao=resultado.em_operacao,
+        recebido_em=resultado.recebido_em,
+        tempo_medio_s=resultado.tempo_medio_s,
+        retorno_previsto=resultado.retorno_previsto,
+        observacao=resultado.observacao,
+    )
 
 
 @router.get(

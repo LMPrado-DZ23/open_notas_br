@@ -802,6 +802,19 @@ export interface NFComOut {
   sem_confirmacao?: boolean;
 }
 
+/** `StatusNFComOut` — status do serviço da NFCom: 107 em operação, 108/109 paralisado. */
+export interface StatusNFComOut {
+  uf: string;
+  ambiente: string;
+  cstat: string;
+  motivo?: string | null;
+  em_operacao: boolean;
+  recebido_em?: string | null;
+  tempo_medio_s?: string | null;
+  retorno_previsto?: string | null;
+  observacao?: string | null;
+}
+
 /** `CorrecaoIn` — uma linha da carta de correção de transporte. */
 export interface CorrecaoTransporte {
   grupo: string;
@@ -1472,6 +1485,12 @@ export class ClienteNotas {
   /** `POST /v1/nfcom/{chave}/consultar` — consulta a NFCom no autorizador e completa a prova. */
   consultarNfcom(chave: string): Promise<NFComOut> {
     return this.pedir<NFComOut>(`/v1/nfcom/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `GET /v1/nfcom/status` — status do serviço de autorização da NFCom na UF (MOC §4.4); não emite. */
+  statusNfcom(uf: string, ambiente: "homologacao" | "producao"): Promise<StatusNFComOut> {
+    const consulta = `uf=${encodeURIComponent(uf)}&ambiente=${encodeURIComponent(ambiente)}`;
+    return this.pedir<StatusNFComOut>(`/v1/nfcom/status?${consulta}`, { method: "GET" });
   }
 
   /** `POST /v1/nfcom/{chave}/cancelar` — evento 110111 (único evento do emitente da NFCom). */

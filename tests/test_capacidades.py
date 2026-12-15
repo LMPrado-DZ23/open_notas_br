@@ -186,6 +186,7 @@ class TestRecorte:
             "NFComConsulta",
             "NFComRecepcao",
             "NFComRecepcaoEvento",
+            "NFComStatusServico",
         ]
         assert documento["credenciamento"] is None, "o roteiro de credenciamento não cobre a NFCom"
         por_capacidade = {o["capacidade"]: o["estado"] for o in documento["operacoes"]}
