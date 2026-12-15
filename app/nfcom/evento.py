@@ -30,6 +30,8 @@ from app.nfcom.perfil import PERFIL
 from app.nfe.transporte import RespostaSefaz, TransporteSOAP
 
 SERVICO = servicos_soap.NFCOM_RECEPCAO_EVENTO
+#: MOC NFCom 1.00a §3.6.1 e §3.6.2: eventos de marcação do Fisco (código e descrição), do perfil.
+EVENTOS_DO_FISCO = dict(PERFIL.eventos_fisco)
 
 
 def montar_cancelamento(
@@ -67,6 +69,7 @@ __all__ = [
     "CSTAT_DUPLICADO",
     "CSTAT_REGISTRADO",
     "CSTAT_VINCULADO",
+    "EVENTOS_DO_FISCO",
     "MAX_JUSTIFICATIVA",
     "MIN_JUSTIFICATIVA",
     "SEQUENCIA_CANCELAMENTO",

@@ -27,7 +27,13 @@ from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.dfe_servicos import v1
-from app.dfe_servicos.v1 import MEDIA_XML, CancelamentoVinculacaoIn, EmissaoV1, VinculacaoIn
+from app.dfe_servicos.v1 import (
+    MEDIA_XML,
+    CancelamentoVinculacaoIn,
+    EmissaoV1,
+    EventoFiscoOut,
+    VinculacaoIn,
+)
 from app.nfcom import evento, servico
 from app.nfcom.pedido import DocumentoNFComIn, EmitenteNFComIn, conferir
 from app.nfcom.perfil import PERFIL
@@ -76,6 +82,14 @@ class NFComOut(BaseModel):
         default=False,
         description="a consulta deu o documento por cancelado (cStat 101), mas sem o procEventoNFCom que prova o "
         "cancelamento: nem autorizado nem cancelado até a reconsulta trazer o evento",
+    )
+    substituida: bool = Field(
+        default=False,
+        description="o Fisco registrou 240140 (Autorizada NFCom de Substituição): outro documento o substitui",
+    )
+    eventos_fisco: list[EventoFiscoOut] = Field(
+        default_factory=list,
+        description="eventos de marcação do Fisco (MOC §3.6.2) gravados com prova pela consulta",
     )
     sem_confirmacao: bool = Field(
         default=False,
@@ -148,7 +162,7 @@ async def emitir_nfcom(
     documento, contingencia = await v1.emitir(
         MOTOR, pedido, tenant=tenant, db=db, transporte=transporte
     )
-    return NFComOut(**v1.campos_saida(PERFIL, documento), contingencia=contingencia)
+    return NFComOut(**await v1.saida(PERFIL, db, documento), contingencia=contingencia)
 
 
 class StatusNFComOut(BaseModel):
@@ -204,7 +218,7 @@ async def status_nfcom(
 async def situacao_nfcom(
     chave: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> NFComOut:
-    return NFComOut(**v1.campos_saida(PERFIL, await v1.documento(PERFIL, db, tenant, chave)))
+    return NFComOut(**await v1.saida(PERFIL, db, await v1.documento(PERFIL, db, tenant, chave)))
 
 
 @router.post(
@@ -219,7 +233,7 @@ async def consultar_nfcom(
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> NFComOut:
     documento = await v1.consultar(MOTOR, chave, tenant=tenant, db=db, transporte=transporte)
-    return NFComOut(**v1.campos_saida(PERFIL, documento))
+    return NFComOut(**await v1.saida(PERFIL, db, documento))
 
 
 @router.get(

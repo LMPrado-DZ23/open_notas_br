@@ -77,6 +77,11 @@ class Perfil:
     ws_status: ServicoSefaz | None
     #: Página oficial de serviços extraída (`scripts.extrair_servicos_svrs`): autorizador da UF e URL do QR Code.
     arquivo_servicos: Path
+    #: Eventos de marcação do Fisco da "Relação dos Tipos de Evento" (§3.6.1 de cada MOC): `tpEvento` e descrição.
+    eventos_fisco: tuple[tuple[str, str], ...] = ()
+    #: Quem referencia o documento no faturamento conjunto, como a regra L09 do MOC o nomeia ("NFCom de
+    #: Cofaturamento", "NFAg de Faturamento Conjunto", "NFGas Agregadora").
+    faturamento_conjunto: str = ""
 
     @property
     def inf(self) -> str:
@@ -126,6 +131,14 @@ class Perfil:
     @property
     def ev_canc(self) -> str:
         return f"evCanc{self.radical}"
+
+    @property
+    def fin(self) -> str:
+        """Finalidade do documento no `ide`: `finNFCom`, `finNFAg`, `finNFGas`."""
+        return f"fin{self.radical}"
+
+    def descricao_fisco(self, tipo: str) -> str:
+        return dict(self.eventos_fisco)[tipo]
 
     def xsd(self, raiz: str) -> str:
         """Nome do arquivo XSD de uma raiz: `xsd("nfcom")` = `nfcom_v1.00.xsd`."""

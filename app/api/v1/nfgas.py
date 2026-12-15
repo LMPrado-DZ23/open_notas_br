@@ -28,7 +28,13 @@ from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.dfe_servicos import evento, v1
-from app.dfe_servicos.v1 import MEDIA_XML, CancelamentoVinculacaoIn, EmissaoV1, VinculacaoIn
+from app.dfe_servicos.v1 import (
+    MEDIA_XML,
+    CancelamentoVinculacaoIn,
+    EmissaoV1,
+    EventoFiscoOut,
+    VinculacaoIn,
+)
 from app.nfe.transporte import TransporteSOAP
 from app.nfgas import servico
 from app.nfgas.pedido import DocumentoNFGasIn, EmitenteNFGasIn, conferir
@@ -73,6 +79,14 @@ class NFGasOut(BaseModel):
         default=False,
         description="a consulta deu o documento por cancelado (cStat 101), mas sem o procEventoNFGas que prova o "
         "cancelamento: nem autorizado nem cancelado até a reconsulta trazer o evento",
+    )
+    substituida: bool = Field(
+        default=False,
+        description="o Fisco registrou 240140 (Autorizada NFGas de Substituição): outro documento o substitui",
+    )
+    eventos_fisco: list[EventoFiscoOut] = Field(
+        default_factory=list,
+        description="eventos de marcação do Fisco (MOC §3.6.2) gravados com prova pela consulta",
     )
     sem_confirmacao: bool = Field(
         default=False,
@@ -157,7 +171,7 @@ async def emitir_nfgas(
     documento, contingencia = await v1.emitir(
         MOTOR, pedido, tenant=tenant, db=db, transporte=transporte
     )
-    return NFGasOut(**v1.campos_saida(PERFIL, documento), contingencia=contingencia)
+    return NFGasOut(**await v1.saida(PERFIL, db, documento), contingencia=contingencia)
 
 
 @router.get(
@@ -193,7 +207,7 @@ async def status_nfgas(
 async def situacao_nfgas(
     chave: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> NFGasOut:
-    return NFGasOut(**v1.campos_saida(PERFIL, await v1.documento(PERFIL, db, tenant, chave)))
+    return NFGasOut(**await v1.saida(PERFIL, db, await v1.documento(PERFIL, db, tenant, chave)))
 
 
 @router.post(
@@ -208,7 +222,7 @@ async def consultar_nfgas(
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> NFGasOut:
     documento = await v1.consultar(MOTOR, chave, tenant=tenant, db=db, transporte=transporte)
-    return NFGasOut(**v1.campos_saida(PERFIL, documento))
+    return NFGasOut(**await v1.saida(PERFIL, db, documento))
 
 
 @router.get(

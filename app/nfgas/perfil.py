@@ -37,6 +37,16 @@ PERFIL = Perfil(
     ws_evento=ServicoSefaz.NFGAS_RECEPCAO_EVENTO,
     ws_status=ServicoSefaz.NFGAS_STATUS,
     arquivo_servicos=ARQUIVO_SERVICOS,
+    # MOC NFGas 1.00g, Visão Geral §3.6.1 ("Relação dos Tipos de Evento"): sem NFGas de ajuste.
+    eventos_fisco=(
+        ("240140", "Autorizada NFGas de Substituição"),
+        ("240160", "Autorizada NFGas Agregadora"),
+        ("240161", "Cancelada NFGas Agregadora"),
+        ("240162", "Substituída NFGas Agregadora"),
+        ("240170", "Liberação Prazo Cancelamento"),
+    ),
+    # Regra L09 do evento de cancelamento (MOC NFGas 1.00g §6.1.1, rejeição 526).
+    faturamento_conjunto="NFGas Agregadora",
 )
 
 __all__ = ["PERFIL"]

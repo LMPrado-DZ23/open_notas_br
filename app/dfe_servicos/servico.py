@@ -52,6 +52,8 @@ from app.nfe.reconciliacao import tem_autorizacao
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 
 SEM_CONFIRMACAO = "SEM_CONF"
+#: `fin*` 3: documento de substituição (L07 dos três MOC: não pode ser cancelado, rejeição 524).
+FINALIDADE_SUBSTITUICAO = "3"
 #: Eventos de pagamento do emitente (NT 2026.001 v1.01): a vinculação e o cancelamento dela.
 EVENTOS_DE_PAGAMENTO = (evento.TIPO_VINCULACAO, evento.TIPO_CANCELAMENTO_VINCULACAO)
 
@@ -361,6 +363,7 @@ async def consultar(
         # consulta listar o `procEvento*` vinculado.
         documento.codigo_status = consulta.CSTAT_CANCELADA
         documento.mensagem_status = situacao.motivo
+    await _registrar_eventos_do_fisco(perfil, db, documento, situacao)
     await db.flush()
     return situacao
 
@@ -511,6 +514,132 @@ async def _prova_dos_pagamentos(
             if achado is not None:
                 _gravar_prova(registro, achado[0], item.xml)
                 break
+
+
+# ------------------------------------------------------------------------------------- eventos do Fisco
+
+
+async def _registrar_eventos_do_fisco(
+    perfil: Perfil, db: AsyncSession, documento: FiscalDocument, situacao: consulta.Situacao
+) -> None:
+    """Eventos de marcação do Fisco (§3.6.2) listados pela consulta: grava o `procEvento*` de cada um que prova o
+    evento desta chave, tipo, sequência e ambiente, vinculado (135), pela mesma régua dos eventos do emitente
+    (`prova_listada`). O 136 (documento inexistente quando o evento chegou) e o 134 (em outra situação) não
+    bloqueiam o cancelamento nem marcam o documento. O que já está gravado fica."""
+    tipos = dict(perfil.eventos_fisco)
+    if not any(item.tipo in tipos for item in situacao.eventos):
+        return
+    chave = documento.chave or ""
+    ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
+    gravados = {
+        (tipo, sequencia)
+        for tipo, sequencia in await db.execute(
+            select(NfeEvento.tipo_evento, NfeEvento.sequencia).where(
+                NfeEvento.fiscal_document_id == documento.id
+            )
+        )
+    }
+    for item in situacao.eventos:
+        if item.tipo not in tipos or (item.tipo, item.sequencia) in gravados:
+            continue
+        achado = prova_listada(
+            perfil,
+            item,
+            chave=chave,
+            ambiente=ambiente,
+            tipo=item.tipo,
+            sequencia=item.sequencia,
+            vinculado=True,
+        )
+        if achado is None:
+            continue
+        resultado, pedido = achado
+        registro = NfeEvento(
+            tenant_id=documento.tenant_id,
+            fiscal_document_id=documento.id,
+            tipo_evento=item.tipo,
+            sequencia=item.sequencia,
+            xml_evento=etree.tostring(pedido).decode("utf-8"),
+        )
+        _gravar_prova(registro, resultado, item.xml)
+        db.add(registro)
+        gravados.add((item.tipo, item.sequencia))
+
+
+@dataclass(frozen=True, slots=True)
+class SituacaoFiscal:
+    """Efeito dos eventos do Fisco gravados na situação do documento (§6.1.1 dos MOC, regras L06, L08 e L09)."""
+
+    eventos: tuple[NfeEvento, ...]
+
+    def _quantos(self, *tipos: str) -> int:
+        return sum(item.tipo_evento in tipos for item in self.eventos)
+
+    @property
+    def substituida(self) -> bool:
+        """240140: outro documento o substituiu (situação 102); não pode mais ser cancelado (L06, 224)."""
+        return self._quantos(evento.FISCO_SUBSTITUICAO) > 0
+
+    @property
+    def ajuste_ativo(self) -> bool:
+        """240150 sem o 240151 correspondente: referenciada por NFCom de Ajuste autorizada (L08, 525)."""
+        return self._quantos(evento.FISCO_AJUSTE) > self._quantos(evento.FISCO_AJUSTE_CANCELADO)
+
+    @property
+    def conjunto_ativo(self) -> bool:
+        """240160 sem o 240161/240162: referenciado por documento de faturamento conjunto autorizado (L09, 526)."""
+        return self._quantos(evento.FISCO_CONJUNTO) > self._quantos(*evento.FISCO_CONJUNTO_LIBERADO)
+
+
+async def situacao_fiscal(
+    perfil: Perfil, db: AsyncSession, documento: FiscalDocument
+) -> SituacaoFiscal:
+    eventos = await db.scalars(
+        select(NfeEvento)
+        .where(
+            NfeEvento.fiscal_document_id == documento.id,
+            NfeEvento.tipo_evento.in_([tipo for tipo, _ in perfil.eventos_fisco]),
+        )
+        .order_by(NfeEvento.tipo_evento, NfeEvento.sequencia)
+    )
+    return SituacaoFiscal(tuple(eventos))
+
+
+def exigir_cancelavel(perfil: Perfil, fiscal: SituacaoFiscal) -> None:
+    """Recusas do cancelamento que os eventos do Fisco gravados permitem conferir aqui (§6.1.1 dos MOC)."""
+    rotulo = perfil.rotulo
+    for bloqueia, regra in (
+        (fiscal.substituida, f"a {rotulo} foi substituída (L06, 224)"),
+        (
+            fiscal.ajuste_ativo,
+            f"a {rotulo} está referenciada por {rotulo} de Ajuste autorizada (L08, 525)",
+        ),
+        (
+            fiscal.conjunto_ativo,
+            f"a {rotulo} está referenciada por {perfil.faturamento_conjunto} autorizada (L09, 526)",
+        ),
+    ):
+        if bloqueia:
+            raise ErroDeCliente(CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO, detalhe=regra)
+
+
+def finalidade(perfil: Perfil, documento: FiscalDocument) -> str:
+    """`ide/fin*` do XML gravado (0 normal, 3 substituição; 4 ajuste na NFCom)."""
+    raiz = etree.fromstring((documento.xml_assinado or "").encode("utf-8"), parser_endurecido())
+    return raiz.findtext(f".//{{{perfil.ns}}}ide/{{{perfil.ns}}}{perfil.fin}") or ""
+
+
+async def conferir_cancelamento(
+    perfil: Perfil, db: AsyncSession, documento: FiscalDocument
+) -> None:
+    """Recusas do cancelamento que se conferem sem ir à rede: L07 (o documento de substituição não se cancela,
+    524) e as que os eventos do Fisco gravados mostram (L06, L08, L09)."""
+    if finalidade(perfil, documento) == FINALIDADE_SUBSTITUICAO:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=f"a {perfil.rotulo} de substituição não pode ser cancelada (L07, 524)",
+        )
+    exigir_cancelavel(perfil, await situacao_fiscal(perfil, db, documento))
 
 
 # ------------------------------------------------------------------------------------------- cancelamento
@@ -669,6 +798,7 @@ async def cancelar(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"cancelamento pede {perfil.rotulo} autorizada e não cancelada",
         )
+    await conferir_cancelamento(perfil, db, documento)
     if registro is not None and registro.cstat is None and registro.xml_evento:
         # Tentativa sem desfecho: reenvia o mesmo evento assinado (mesmo `dhEvento`), não um novo. Outra
         # justificativa não troca o que pode já estar registrado no autorizador.
@@ -793,8 +923,10 @@ async def _provar_duplicidade(
 
 __all__ = [
     "EVENTOS_DE_PAGAMENTO",
+    "FINALIDADE_SUBSTITUICAO",
     "SEM_CONFIRMACAO",
     "Cancelamento",
+    "SituacaoFiscal",
     "anotar_falha",
     "assinatura",
     "cancelar",
@@ -802,10 +934,13 @@ __all__ = [
     "circuito",
     "cnpj_emitente",
     "confere",
+    "conferir_cancelamento",
     "consultar",
     "encerrado_sem_prova",
+    "exigir_cancelavel",
     "exigir_prova_do_retorno",
     "fechado",
+    "finalidade",
     "gerar_documento",
     "gravar",
     "proc_do_evento",
@@ -813,6 +948,7 @@ __all__ = [
     "recusa_de_leiaute",
     "reler",
     "sem_fonte",
+    "situacao_fiscal",
     "transmitir",
     "trava_evento",
     "uf_do_documento",

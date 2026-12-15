@@ -74,6 +74,7 @@ from app.dfe_servicos import Perfil, evento, servico, vinculacao
 from app.dfe_servicos.autorizacao import CSTAT_AUTORIZADA, CSTAT_INCERTA
 from app.dfe_servicos.consulta import CSTAT_NAO_CONSTA, Status, consultar_status
 from app.dfe_servicos.simulador import SefazSimulada, url_simulador
+from app.dfe_servicos.v1 import EventoFiscoOut, eventos_fisco
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 
 HTTP_200 = 200
@@ -486,6 +487,17 @@ async def reconsultar(
     return saida(motor, registro, documento)
 
 
+async def listar_eventos_fisco(
+    motor: Motor, referencia: str, *, tenant: Tenant, db: AsyncSession
+) -> list[EventoFiscoOut]:
+    """Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; §3.6.2 dos MOC)."""
+    registro = await registro_obrigatorio(db, tenant, motor.modelo, referencia)
+    documento = await documento_do_registro(db, registro)
+    if documento is None:
+        return []
+    return eventos_fisco(motor.perfil, await servico.situacao_fiscal(motor.perfil, db, documento))
+
+
 def resposta_xml(corpo: bytes) -> Response:
     resumo = hashlib.sha256(corpo).hexdigest()
     return Response(
@@ -754,6 +766,11 @@ async def pedir_evento(
         if codigo == evento.TIPO_CANCELAMENTO_VINCULACAO
         else ""
     )
+    if item is None and codigo == evento.TIPO_CANCELAMENTO:
+        # Antes de gravar o pedido: a recusa conferível aqui (L06 a L09) não deixa evento incerto na linha do tempo.
+        documento_fiscal = await documento_do_registro(db, registro)
+        assert documento_fiscal is not None  # `autorizado` só existe com documento
+        await servico.conferir_cancelamento(perfil, db, documento_fiscal)
     if item is None and codigo in servico.EVENTOS_DE_PAGAMENTO:
         # Antes de gravar o pedido: o evento antes da vigência não deixa evento incerto na linha do tempo.
         vinculacao.exigir_vigente(perfil, _tp(registro))
@@ -927,6 +944,7 @@ __all__ = [
     "estado",
     "extrair_prova",
     "listar_eventos",
+    "listar_eventos_fisco",
     "pdf_documento",
     "pedir_evento",
     "prova_completa",

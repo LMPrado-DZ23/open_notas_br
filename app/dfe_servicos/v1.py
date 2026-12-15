@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import Response
-from pydantic import AwareDatetime, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -130,6 +130,39 @@ def campos_saida(perfil: Perfil, documento: FiscalDocument) -> dict[str, Any]:
         "cancelado": documento.cancelado_em is not None,
         "situacao_incerta": incerta,
         "sem_confirmacao": documento.codigo_status == servico.SEM_CONFIRMACAO,
+    }
+
+
+class EventoFiscoOut(BaseModel):
+    """Evento de marcação do Fisco (§3.6.2 dos MOC) gravado com prova pela consulta."""
+
+    tipo_evento: str
+    descricao: str
+    sequencia: int
+    cstat: str | None
+    protocolo: str | None
+
+
+def eventos_fisco(perfil: Perfil, fiscal: servico.SituacaoFiscal) -> list[EventoFiscoOut]:
+    return [
+        EventoFiscoOut(
+            tipo_evento=item.tipo_evento,
+            descricao=perfil.descricao_fisco(item.tipo_evento),
+            sequencia=item.sequencia,
+            cstat=item.cstat,
+            protocolo=item.protocolo_evento,
+        )
+        for item in fiscal.eventos
+    ]
+
+
+async def saida(perfil: Perfil, db: AsyncSession, documento: FiscalDocument) -> dict[str, Any]:
+    """`campos_saida` e o efeito dos eventos do Fisco gravados: `substituida` (240140) e a lista deles."""
+    fiscal = await servico.situacao_fiscal(perfil, db, documento)
+    return {
+        **campos_saida(perfil, documento),
+        "substituida": fiscal.substituida,
+        "eventos_fisco": eventos_fisco(perfil, fiscal),
     }
 
 
@@ -581,6 +614,7 @@ __all__ = [
     "CancelamentoVinculacaoIn",
     "ContingenciaOfflineIn",
     "EmissaoV1",
+    "EventoFiscoOut",
     "Motor",
     "PagamentoIn",
     "VinculacaoIn",
@@ -591,10 +625,12 @@ __all__ = [
     "consultar",
     "documento",
     "emitir",
+    "eventos_fisco",
     "gerar",
     "gerar_xml",
     "momento",
     "representacao",
+    "saida",
     "status",
     "vincular",
     "xml",

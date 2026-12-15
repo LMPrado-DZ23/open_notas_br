@@ -33,6 +33,18 @@ PERFIL = Perfil(
     ws_evento=ServicoSefaz.NFCOM_RECEPCAO_EVENTO,
     ws_status=ServicoSefaz.NFCOM_STATUS,
     arquivo_servicos=ARQUIVO,
+    # MOC NFCom 1.00a, Visão Geral §3.6.1 ("Relação dos Tipos de Evento") e §3.6.2.
+    eventos_fisco=(
+        ("240140", "Autorizada NFCom de Substituição"),
+        ("240150", "Autorizada NFCom de Ajuste"),
+        ("240151", "Cancelada NFCom de Ajuste"),
+        ("240160", "Autorizada NFCom de Cofaturamento"),
+        ("240161", "Cancelada NFCom de Cofaturamento"),
+        ("240162", "Substituída NFCom de Cofaturamento"),
+        ("240170", "Liberação Prazo Cancelamento"),
+    ),
+    # Regra L09 do evento de cancelamento (MOC NFCom 1.00a §6.1.1, rejeição 526).
+    faturamento_conjunto="NFCom de Cofaturamento",
 )
 
 __all__ = ["PERFIL"]

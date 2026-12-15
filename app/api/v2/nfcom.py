@@ -45,6 +45,7 @@ from app.core.cota_emissao import EmissaoCota
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.dfe_servicos import v2
+from app.dfe_servicos.v1 import EventoFiscoOut
 from app.nfcom import servico
 from app.nfcom.pedido import DocumentoNFComIn, EmitenteNFComIn, conferir
 from app.nfcom.perfil import PERFIL
@@ -199,6 +200,17 @@ async def reconsultar(
     return await v2.reconsultar(
         MOTOR, referencia, tenant=tenant, db=db, transporte_real=transporte_real
     )
+
+
+@router.get(
+    "/documentos/{referencia}/eventos-fisco",
+    response_model=list[EventoFiscoOut],
+    summary="Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFCom §3.6.2)",
+)
+async def listar_eventos_fisco(
+    referencia: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
+) -> list[EventoFiscoOut]:
+    return await v2.listar_eventos_fisco(MOTOR, referencia, tenant=tenant, db=db)
 
 
 @router.get(

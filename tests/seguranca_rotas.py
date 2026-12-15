@@ -285,6 +285,7 @@ CASOS.update(
         "GET /v2/nfag/documentos/{referencia}/pdf": Caso("referencia_nfag"),
         "POST /v2/nfag/documentos/{referencia}/eventos": Caso("referencia_nfag", json=_EVENTO_V2),
         "GET /v2/nfag/documentos/{referencia}/eventos": Caso("referencia_nfag"),
+        "GET /v2/nfag/documentos/{referencia}/eventos-fisco": Caso("referencia_nfag"),
         "GET /v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
             "referencia_nfag", fixos={"tipo": "cancelamento", "sequencia": "1"}
         ),
@@ -314,6 +315,7 @@ CASOS.update(
         "GET /v2/nfgas/documentos/{referencia}/pdf": Caso("referencia_nfgas"),
         "POST /v2/nfgas/documentos/{referencia}/eventos": Caso("referencia_nfgas", json=_EVENTO_V2),
         "GET /v2/nfgas/documentos/{referencia}/eventos": Caso("referencia_nfgas"),
+        "GET /v2/nfgas/documentos/{referencia}/eventos-fisco": Caso("referencia_nfgas"),
         "GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
             "referencia_nfgas", fixos={"tipo": "cancelamento", "sequencia": "1"}
         ),

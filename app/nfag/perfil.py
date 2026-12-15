@@ -37,6 +37,16 @@ PERFIL = Perfil(
     ws_evento=ServicoSefaz.NFAG_RECEPCAO_EVENTO,
     ws_status=ServicoSefaz.NFAG_STATUS,
     arquivo_servicos=ARQUIVO_SERVICOS,
+    # MOC NFAg 1.00l, Visão Geral §3.6.1 ("Relação dos Tipos de Evento", p. 20): sem NFAg de ajuste.
+    eventos_fisco=(
+        ("240140", "Autorizada NFAg de Substituição"),
+        ("240160", "Autorizada NFAg de Faturamento Conjunto"),
+        ("240161", "Cancelada NFAg de Faturamento Conjunto"),
+        ("240162", "Substituída NFAg de Faturamento Conjunto"),
+        ("240170", "Liberação Prazo Cancelamento"),
+    ),
+    # Regra L09 do evento de cancelamento (MOC NFAg 1.00l §6.1.1, rejeição 526).
+    faturamento_conjunto="NFAg de Faturamento Conjunto",
 )
 
 __all__ = ["PERFIL"]

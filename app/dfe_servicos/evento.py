@@ -36,6 +36,14 @@ SEQUENCIA_CANCELAMENTO = 1
 CSTAT_REGISTRADO = frozenset({"134", "135", "136"})
 CSTAT_VINCULADO = "135"
 CSTAT_DUPLICADO = "631"
+#: Eventos de marcação do **Fisco** (§3.6.1, "Relação dos Tipos de Evento", e §3.6.2 dos três MOC), gerados na
+#: autorização (ou no cancelamento) de outro documento que referencia este e listados pela consulta. Os códigos são
+#: os mesmos nos três; o ajuste (240150/240151) só existe na NFCom. O que cada documento tem fica no perfil.
+FISCO_SUBSTITUICAO = "240140"
+FISCO_AJUSTE, FISCO_AJUSTE_CANCELADO = "240150", "240151"
+FISCO_CONJUNTO = "240160"
+FISCO_CONJUNTO_LIBERADO = frozenset({"240161", "240162"})
+FISCO_LIBERACAO_PRAZO = "240170"
 MIN_JUSTIFICATIVA = 15
 MAX_JUSTIFICATIVA = 255
 
@@ -261,6 +269,12 @@ __all__ = [
     "CSTAT_DUPLICADO",
     "CSTAT_REGISTRADO",
     "CSTAT_VINCULADO",
+    "FISCO_AJUSTE",
+    "FISCO_AJUSTE_CANCELADO",
+    "FISCO_CONJUNTO",
+    "FISCO_CONJUNTO_LIBERADO",
+    "FISCO_LIBERACAO_PRAZO",
+    "FISCO_SUBSTITUICAO",
     "MAX_JUSTIFICATIVA",
     "MIN_JUSTIFICATIVA",
     "NPAG_MAXIMO",
