@@ -76,6 +76,13 @@ def resposta(cstat: str = "135", **extra) -> bytes:
     return envelope(ret_evento(cstat, **extra))
 
 
+def sem_campo(corpo: bytes, campo: str) -> bytes:
+    """Tira um campo do `infEvento` do retorno, como o XSD permite (e o `tpAmb`, que a leitura tolera)."""
+    import re
+
+    return re.sub(rf"<{campo}>[^<]*</{campo}>".encode(), b"", corpo)
+
+
 def schema(arquivo: str) -> etree.XMLSchema:
     return etree.XMLSchema(etree.parse(str(DIR / arquivo)))
 
@@ -1385,19 +1392,80 @@ class TestDesfechoDesconhecido:
         assert retorno.status_code == 504, retorno.text
         assert (await _documento(sessao_db)).cancelado_em is None
 
-    async def test_registro_sem_os_campos_opcionais_do_retorno_e_aceite(
+    @pytest.mark.parametrize("campo", ["tpAmb", "chMDFe", "tpEvento", "nSeqEvento"])
+    async def test_aceite_sem_um_dos_quatro_campos_nao_e_prova(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, campo
+    ) -> None:
+        """`chMDFe`, `tpEvento` e `nSeqEvento` são opcionais no XSD, mas sem eles o retorno não diz de qual
+        evento fala: o aceite fica pendente (como a queda de rede), nada é afirmado, e a repetição fecha."""
+        transporte_falso["resposta"] = sem_campo(resposta("135", tipo="110114"), campo)
+
+        retorno = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 504, retorno.text
+        assert retorno.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        [pendente] = await _eventos(sessao_db)
+        assert (pendente.cstat, pendente.protocolo_evento, pendente.proc_evento) == (
+            None,
+            None,
+            None,
+        )
+
+        transporte_falso["resposta"] = resposta("135", tipo="110114")
+        repetido = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+        assert repetido.status_code == 200, repetido.text
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "135")]
+
+    @pytest.mark.parametrize(
+        "extra",
+        [{"tp_amb": "1"}, {"chave": "52" + "9" * 42}, {"tipo": "110111"}, {"sequencia": 2}],
+        ids=["ambiente", "chave", "tipo", "sequencia"],
+    )
+    async def test_aceite_com_campo_trocado_nao_e_prova(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, extra
+    ) -> None:
+        transporte_falso["resposta"] = resposta("135", **{"tipo": "110114", **extra})
+
+        retorno = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 504, retorno.text
+        [pendente] = await _eventos(sessao_db)
+        assert pendente.cstat is None
+
+    @pytest.mark.parametrize("campo", ["tpAmb", "chMDFe", "tpEvento", "nSeqEvento"])
+    async def test_631_sem_um_dos_quatro_campos_nao_e_aceite(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, campo
+    ) -> None:
+        transporte_falso["resposta"] = sem_campo(resposta("631", protocolo=None), campo)
+
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert retorno.status_code == 504, retorno.text
+        assert (await _documento(sessao_db)).cancelado_em is None
+
+    async def test_rejeicao_sem_os_campos_continua_rejeicao(
         self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
     ) -> None:
-        """`chMDFe`, `tpEvento` e `nSeqEvento` são `minOccurs=0`: ausência não reprova o registro."""
-        transporte_falso["resposta"] = resposta("135", com_vinculo=False)
+        """O XSD deixa os campos opcionais: rejeição enxuta é rejeição, não falha de transporte."""
+        transporte_falso["resposta"] = resposta("215", com_vinculo=False, protocolo=None)
 
         retorno = await cliente.post(
             f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
         )
 
         assert retorno.status_code == 200, retorno.text
-        assert retorno.json()["aceito"] is True
-        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "135")]
+        assert retorno.json()["aceito"] is False
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "215")]
 
     async def test_outra_requisicao_resolveu_a_intencao_durante_a_espera(
         self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db, monkeypatch

@@ -279,13 +279,18 @@ async def url_evento(
 def _confere_com_o_enviado(
     resultado: ResultadoEventoCTe, *, ambiente: str, chave: str, tipo: str, sequencia: int
 ) -> bool:
-    """O retorno fala deste evento? `chCTe`, `tpEvento` e `nSeqEvento` são opcionais no `TRetEvento`."""
-    numero = resultado.sequencia
+    """O retorno prova **este** evento? Ambiente, chave, tipo e sequência têm de vir e bater.
+
+    O `TRetEvento` deixa `chCTe`, `tpEvento` e `nSeqEvento` opcionais: o retorno sem eles é válido no XSD, mas não
+    diz de qual documento nem de qual evento fala, e não prova o registro. Faltando ou divergindo um deles num
+    retorno de aceite, a tentativa fica pendente (o mesmo desfecho da queda de rede) e quem fecha é a consulta
+    ou a repetição. Retorno de rejeição não passa por aqui: pode vir sem os campos e continua rejeição.
+    """
     return (
-        resultado.ambiente in (None, ambiente)
-        and resultado.chave in (None, chave)
-        and resultado.tipo_evento in (None, tipo)
-        and (numero is None or (numero.isdigit() and int(numero) == sequencia))
+        resultado.ambiente == ambiente
+        and resultado.chave == chave
+        and resultado.tipo_evento == tipo
+        and resultado.sequencia == str(sequencia)
     )
 
 
@@ -533,7 +538,8 @@ async def registrar(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=(
                 f"o autorizador respondeu {resultado.cstat}, mas o retorno não corresponde ao evento "
-                "enviado (ambiente, chave, tipo ou sequência): o desfecho não será gravado como aceite"
+                "enviado (ambiente, chave, tipo e sequência têm de vir e bater): o desfecho não será "
+                "gravado como aceite e a tentativa fica pendente"
             ),
         )
     proc: bytes | None = None

@@ -470,6 +470,99 @@ class TestCancelamento:
         assert len(enviados) == 1
 
 
+def sem_campo(corpo: bytes, campo: str) -> bytes:
+    """Tira um campo do `infEvento` do retorno, como o XSD permite (e o `tpAmb`, que a leitura tolera)."""
+    return re.sub(rf"<{campo}>[^<]*</{campo}>".encode(), b"", corpo)
+
+
+CAMPOS_DA_PROVA = ["tpAmb", "chCTe", "tpEvento", "nSeqEvento"]
+TROCAS_DA_PROVA = [
+    {"tp_amb": "1"},
+    {"tipo": "110110"},
+    {"sequencia": 2},
+]
+
+
+class TestProvaDoRetorno:
+    """Para valer como prova, ambiente, chave, tipo e sequência têm de vir e bater; senão a tentativa fica
+    pendente (como na queda de rede) e a repetição fecha. Rejeição sem os campos continua rejeição."""
+
+    @pytest.mark.parametrize("campo", CAMPOS_DA_PROVA)
+    async def test_aceite_sem_um_dos_quatro_campos_fica_pendente(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db, campo
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = sem_campo(ret_evento(), campo)
+
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta.status_code == 504, resposta.text
+        assert (await _documento(sessao_db)).cancelado_em is None
+        [pendente] = await _eventos(sessao_db)
+        assert (pendente.cstat, pendente.protocolo_evento, pendente.proc_evento) == (
+            None,
+            None,
+            None,
+        )
+        estado["resposta"] = ret_evento()
+        assert (await cancelar(cliente, tenant_pronto["cabecalho"])).status_code == 200
+
+    @pytest.mark.parametrize("troca", [*TROCAS_DA_PROVA, {"chave": "9" * 44}])
+    async def test_aceite_com_campo_trocado_fica_pendente(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db, troca
+    ) -> None:
+        estado, _enviados = capturar
+        corpo = ret_evento(**{k: v for k, v in troca.items() if k != "chave"})
+        if "chave" in troca:
+            corpo = corpo.replace(CHAVE.encode(), troca["chave"].encode())
+        estado["resposta"] = corpo
+
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta.status_code == 504, resposta.text
+        assert (await _documento(sessao_db)).cancelado_em is None
+
+    @pytest.mark.parametrize("campo", CAMPOS_DA_PROVA)
+    async def test_631_sem_um_dos_quatro_campos_nao_e_aceite(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db, campo
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = sem_campo(
+            ret_evento("631", motivo="Rejeicao: Duplicidade de evento", protocolo=None),
+            campo,
+        )
+
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta.status_code == 504, resposta.text
+        assert (await _documento(sessao_db)).cancelado_em is None
+
+    async def test_631_com_campo_trocado_nao_e_aceite(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = ret_evento("631", protocolo=None, sequencia=2)
+
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta.status_code == 504, resposta.text
+
+    async def test_rejeicao_sem_os_campos_continua_rejeicao(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        corpo = ret_evento("574", protocolo=None)
+        for campo in ("chCTe", "tpEvento", "nSeqEvento"):
+            corpo = sem_campo(corpo, campo)
+        estado["resposta"] = corpo
+
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.json()["aceito"] is False
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "574")]
+
+
 class TestRecusas:
     async def test_chave_de_outro_tenant_e_404(
         self, cliente, tenant_pronto, documento_cte, capturar
