@@ -48,8 +48,10 @@ a mais em `bpeTiposBasico_v1.00.xsd` e os eventos do fisco `evTributacaoSN`/`evC
    Com as NTs baixadas em 15/12/2026 (`sources/oficiais/bpe-nts-2026-12-15/`), entram também:
    - excesso de bagagem **110117** (NT BP-e 2020.001 v1.01 §1; o código também está na documentação do
      `evExcessoBagagem_v1.00.xsd`): `qBagagem` e `vTotBag`, sequência até 99 (J02), recusado antes de enviar quando há
-     não embarque registrado (J07, rejeição 705). O grupo `IBSCBS` e o `vTotDFe` do evento (opcionais no XSD vigente,
-     NT 2025.001 RTC) não são montados;
+     não embarque registrado (J07, rejeição 705). O grupo `IBSCBS` (`TTribBPe`, com a conta NBR 5891 conferida) e o
+     `vTotDFe` do evento (opcionais no XSD, NT 2025.001 RTC) entram quando pedidos: a NT 2026.004 v1.02 §4 dá a fórmula
+     (2026: `vTotBag`; de 2027 em diante soma o IBS e a CBS) e o motor a confere pelo ano do `dhEvento`. Só pelo `/v1`:
+     o `dados` do `/v2` é plano e não carrega o grupo;
    - vinculação do pagamento **110300** e o cancelamento dela **110301** (NT BP-e 2026.001 v1.01 §3 e §4),
      sequência de 1 a 999 (L02/Q02), aceitos a partir de 06/04/2026 em homologação e 04/05/2026 em produção (dia do
      `dhEvento` em Brasília). A NT diz que não há exigência de uso em 2026; o motor transmite quando pedido.
@@ -101,6 +103,11 @@ a mais em `bpeTiposBasico_v1.00.xsd` e os eventos do fisco `evTributacaoSN`/`evC
 7. **Contingência pelo `/v2`**: o contrato v2 não emite em contingência nenhum documento (CT-e, CT-e OS, NF-e e
    NFC-e só têm o `GET /v2/{modelo}/contingencia`, informativo, e a emissão é pela `/v1`); o BP-e fica como está,
    com a contingência off-line pela `/v1/bpe/emitir` e a transmissão posterior pela `/v1/contingencia`.
+
+   **Impedimentos entre eventos** (conferidos antes de enviar, com a regra da fonte): cancelamento com não embarque
+   registrado (MOC §7.1, J09, rejeição 504) ou com fornecimento não realizado (NT 2026.004 §6, rejeição 1086); 112140 com
+   não embarque (NT 2026.004 §6, J07, rejeição 1084). Valem para as três variantes; antes deste lote o BP-e normal
+   não os conferia.
 
 ## Consequências
 

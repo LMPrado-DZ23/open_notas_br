@@ -329,8 +329,24 @@ def _sobrescrever_transportes(app) -> None:
                     app.dependency_overrides[getattr(modulo, nome)] = lambda: _Duble()
 
 
+_NS_BPE = "http://www.portalfiscal.inf.br/bpe"
+#: XML mínimo que o DABPE aceita (as divisões saem vazias): o download do BP-e lê o gravado, então o dono de A precisa
+#: de um documento que gere PDF. TA: o processado não existe, a prova é o `protBPe`.
+BPE_ASSINADO = f'<BPe xmlns="{_NS_BPE}"><infBPe/></BPe>'
+BPE_AUTORIZADO = f'<bpeProc xmlns="{_NS_BPE}">{BPE_ASSINADO}</bpeProc>'
+BPE_TA_ASSINADO = f'<BPeTA xmlns="{_NS_BPE}"><infBPe/></BPeTA>'
+BPE_TA_AUTORIZADO = f'<protBPe xmlns="{_NS_BPE}"><infProt/></protBPe>'
+BPE_TM_ASSINADO = f'<BPeTM xmlns="{_NS_BPE}"><infBPe/></BPeTM>'
+BPE_TM_AUTORIZADO = f'<bpeTMProc xmlns="{_NS_BPE}">{BPE_TM_ASSINADO}</bpeTMProc>'
+
+
 def _documento(
-    tenant_id: uuid.UUID, tipo: TipoDocumento, chave: str, *, xml: str = "<NFe/>"
+    tenant_id: uuid.UUID,
+    tipo: TipoDocumento,
+    chave: str,
+    *,
+    xml: str = "<NFe/>",
+    autorizado: str = "<nfeProc/>",
 ) -> FiscalDocument:
     return FiscalDocument(
         tenant_id=tenant_id,
@@ -343,7 +359,7 @@ def _documento(
         codigo_status="100",
         protocolo="135260000000001",
         xml_assinado=xml,
-        xml_autorizado="<nfeProc/>",
+        xml_autorizado=autorizado,
     )
 
 
@@ -466,9 +482,23 @@ async def cenario(cliente, app_teste, sessao_db):
             _documento(tenant_a, TipoDocumento.CTE, chave_cte),
             _documento(tenant_a, TipoDocumento.MDFE, chave_mdfe),
             _documento(tenant_a, TipoDocumento.CTE_OS, chave_cteos),
-            bpe := _documento(tenant_a, TipoDocumento.BPE, chave_bpe),
-            bpe_tm := _documento(tenant_a, TipoDocumento.BPE, chave_bpe_tm, xml="<BPeTM/>"),
-            bpe_ta := _documento(tenant_a, TipoDocumento.BPE, chave_bpe_ta, xml="<BPeTA/>"),
+            bpe := _documento(
+                tenant_a, TipoDocumento.BPE, chave_bpe, xml=BPE_ASSINADO, autorizado=BPE_AUTORIZADO
+            ),
+            bpe_tm := _documento(
+                tenant_a,
+                TipoDocumento.BPE,
+                chave_bpe_tm,
+                xml=BPE_TM_ASSINADO,
+                autorizado=BPE_TM_AUTORIZADO,
+            ),
+            bpe_ta := _documento(
+                tenant_a,
+                TipoDocumento.BPE,
+                chave_bpe_ta,
+                xml=BPE_TA_ASSINADO,
+                autorizado=BPE_TA_AUTORIZADO,
+            ),
         ]
     )
     await sessao_db.flush()

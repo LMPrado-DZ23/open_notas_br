@@ -407,7 +407,7 @@ def test_ta_comprador_com_endereco_leva_o_endereco_do_ibge(certificado) -> None:
     }
     _, xml = _gerar(certificado, documento=doc)
     ender = etree.fromstring(xml).find(f"{NS}infBPe/{NS}comp/{NS}enderComp")
-    assert ender.findtext(f"{NS}xMun") == "PORTO ALEGRE" and erros_xsd(xml, XSD) == []
+    assert ender.findtext(f"{NS}xMun") == "Porto Alegre" and erros_xsd(xml, XSD) == []
 
 
 def test_ta_limite_do_vbp_e_o_da_regra_f63_e_nao_o_do_bpe_normal() -> None:
