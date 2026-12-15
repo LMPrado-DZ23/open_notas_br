@@ -743,9 +743,12 @@ class TestExportacao:
     def test_pedido_lista_detalhe_e_cancelamento(self) -> None:
         transporte = TransporteFalso(corpo={"id": "e1", "estado": "pendente"})
         cliente = _cliente(transporte)
-        assert cliente.solicitar_exportacao(
-            inicio="2026-01-01T00:00:00Z", fim="2026-01-31T23:59:59Z", documentos=["nfe"]
-        )["estado"] == "pendente"
+        assert (
+            cliente.solicitar_exportacao(
+                inicio="2026-01-01T00:00:00Z", fim="2026-01-31T23:59:59Z", documentos=["nfe"]
+            )["estado"]
+            == "pendente"
+        )
         assert transporte.ultima["metodo"] == "POST"
         assert json.loads(transporte.ultima["corpo"]) == {
             "inicio": "2026-01-01T00:00:00Z",
@@ -777,8 +780,12 @@ class TestExportacao:
         certo = hashlib.sha256(zip_ok).hexdigest()
         cliente = Cliente("https://api.exemplo.com", "k", transporte=transporte(certo, zip_ok))
         assert cliente.baixar_exportacao("e1") == zip_ok
-        assert Cliente("https://a.b", "k", transporte=transporte(None, zip_ok)).baixar_exportacao("e1")
+        assert Cliente("https://a.b", "k", transporte=transporte(None, zip_ok)).baixar_exportacao(
+            "e1"
+        )
         with pytest.raises(ErroDeRede, match="SHA-256"):
-            Cliente("https://a.b", "k", transporte=transporte("0" * 64, zip_ok)).baixar_exportacao("e1")
+            Cliente("https://a.b", "k", transporte=transporte("0" * 64, zip_ok)).baixar_exportacao(
+                "e1"
+            )
         with pytest.raises(ErroDeRede, match="sem ZIP"):
             Cliente("https://a.b", "k", transporte=transporte(None, b"{}")).baixar_exportacao("e1")

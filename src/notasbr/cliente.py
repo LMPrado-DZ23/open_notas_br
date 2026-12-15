@@ -825,7 +825,9 @@ class Cliente:
 
     def exportacoes(self, *, limite: int = 50) -> list[dict[str, Any]]:
         """`GET /v1/exportacoes` — pedidos que esta credencial alcança, do mais novo para o mais antigo."""
-        dados = json.loads(self._pedir("GET", f"/v1/exportacoes?limite={limite}").corpo.decode("utf-8"))
+        dados = json.loads(
+            self._pedir("GET", f"/v1/exportacoes?limite={limite}").corpo.decode("utf-8")
+        )
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem lista de exportações")
         return [dict(item) for item in dados]
@@ -841,13 +843,17 @@ class Cliente:
     def baixar_exportacao(self, exportacao_id: str) -> bytes:
         """`GET /v1/exportacoes/{id}/arquivo` — o ZIP, conferido contra o SHA-256 que a API declarou."""
         resposta = self._pedir(
-            "GET", f"/v1/exportacoes/{exportacao_id}/arquivo", cabecalhos={"Accept": "application/zip"}
+            "GET",
+            f"/v1/exportacoes/{exportacao_id}/arquivo",
+            cabecalhos={"Accept": "application/zip"},
         )
         if not resposta.corpo.startswith(b"PK"):
             raise ErroDeRede("a API respondeu sem ZIP")
         declarado = {k.lower(): v for k, v in resposta.cabecalhos.items()}.get("x-arquivo-sha256")
         if declarado and hashlib.sha256(resposta.corpo).hexdigest() != declarado:
-            raise ErroDeRede("o ZIP recebido não confere com o SHA-256 declarado (download incompleto?)")
+            raise ErroDeRede(
+                "o ZIP recebido não confere com o SHA-256 declarado (download incompleto?)"
+            )
         return resposta.corpo
 
 
