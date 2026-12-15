@@ -56,6 +56,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
+from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -69,7 +70,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe import cancelamento_substituicao as substituicao
 from app.nfe import evento as eventos_nfe
-from app.nfe import evento_servico
+from app.nfe import evento_servico, qrcode_uf
 from app.nfe import servico as emissao
 from app.nfe.base import NotaFiscal
 from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemovido
@@ -487,6 +488,21 @@ async def emitir_documento(
 
     numeracao_v2.conferir_numero_explicito(pedido)
     convertido = converter(pedido, modelo_codigo=str(cfg.codigo))
+    if pedido.nfce is not None:
+        # QR Code v3 (o /v2 não monta o v2) e URLs da UF conferidos no registry antes de numerar.
+        try:
+            qrcode_uf.conferir(
+                uf=pedido.emitente.uf,
+                tp_amb=tp_amb_do_contrato_v2(pedido.ambiente),
+                versao="3",
+                url_qrcode=pedido.nfce.url_qrcode,
+                url_consulta=pedido.nfce.url_consulta,
+                tp_emis="1",
+                pessoa_fisica=False,
+                hoje=datetime.now(FUSO_BRASILIA).date(),
+            )
+        except qrcode_uf.QrCodeRecusado as exc:
+            raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     numero: int | None = pedido.numero
     documento_anterior: FiscalDocument | None = None
     descartados: tuple[uuid.UUID, ...] = ()

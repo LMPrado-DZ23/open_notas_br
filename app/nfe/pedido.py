@@ -25,6 +25,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 from app.contingencia.servico import ContingenciaOut
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nfe.base import ConteudoPronto, Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
+from app.nfe.csc import CscAberto
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from app.nfe.validacao import ErroValidacaoNFe, validar_xsd
 
@@ -151,6 +152,13 @@ class PedidoNfceIn(PedidoNfeIn):
     #: `False` monta `indSinc=0`; o envio continua proibido neste ambiente e é
     #: exercitado somente com transporte sintético.
     sincrono: bool = True
+    versao_qrcode: Literal["2", "3"] = Field(
+        default="3",
+        description=(
+            "Versão do QR Code (NT 2025.001): 3 (padrão, sem CSC; aceita em todas as UFs) ou 2 (só emissão normal, "
+            "com o CSC da UF e do ambiente lido do cofre: PUT /v2/nfce/credenciais/csc; sem ele, CSC_AUSENTE)"
+        ),
+    )
     #: Obsoleto: aceito para não quebrar cliente, e **ignorado**. O motor assina o QR Code off-line com o A1 do
     #: cofre (NT 2025.001; DANFE NFC-e v6.0 §4.4.2); assinatura vinda do pedido nunca vai para o documento.
     assinatura_qrcode: str | None = Field(
@@ -296,6 +304,7 @@ def montar_nota(
         ambiente=pedido.ambiente,
         url_qrcode=getattr(pedido, "url_qrcode", None),
         url_consulta=getattr(pedido, "url_consulta", None),
+        versao_qrcode=getattr(pedido, "versao_qrcode", "3"),
         tipo_emissao=pedido.tipo_emissao,
         dh_contingencia=pedido.contingencia.dh_cont if pedido.contingencia else None,
         justificativa_contingencia=(
@@ -360,6 +369,8 @@ def gerar_nfce_assinado(
     *,
     numero: int = 1,
     serie: int | None = None,
+    responsavel_tecnico: ResponsavelTecnico | None = None,
+    csc: CscAberto | None = None,
 ) -> tuple[str, str]:
     """Monta, assina e valida no XSD uma NFC-e para devolução local, sem rede."""
     nota = montar_nota(
@@ -368,6 +379,8 @@ def gerar_nfce_assinado(
         serie=pedido.serie if serie is None else serie,
         permitir_nfce=True,
     )
+    nota.responsavel_tecnico = responsavel_tecnico
+    nota.csc = csc
     assinado = _assinar_no_leiaute(nota, certificado)
     chave = _extrair_chave(assinado)
     return chave, assinado.decode("utf-8")

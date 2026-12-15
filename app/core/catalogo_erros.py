@@ -33,6 +33,8 @@ class CodigoErro(StrEnum):
     ESCOPO_INSUFICIENTE = "ESCOPO_INSUFICIENTE"
     #: O tenant não tem certificado A1 ativo — nada que exija assinatura pode seguir.
     CERTIFICADO_AUSENTE = "CERTIFICADO_AUSENTE"
+    #: NFC-e com QR Code v2 sem CSC/`idToken` da UF e do ambiente no cofre (ONB-080): nada foi numerado.
+    CSC_AUSENTE = "CSC_AUSENTE"
     #: O certificado ativo está fora da validade declarada.
     CERTIFICADO_VENCIDO = "CERTIFICADO_VENCIDO"
     #: Mais de um certificado A1 ativo para o tenant: assinar ou conectar com um deles seria escolher às cegas.
@@ -172,6 +174,15 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Certificado digital ausente",
         mensagem="o tenant não tem certificado A1 ativo",
         proxima_acao="envie o A1 em POST /v1/me/certificados e ative com POST /v1/me/certificados/{id}/ativar",
+    ),
+    CodigoErro.CSC_AUSENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="CSC da NFC-e ausente",
+        mensagem="o QR Code v2 da NFC-e exige o CSC da UF e do ambiente, e o cofre não tem nenhum",
+        proxima_acao=(
+            "grave o CSC em PUT /v2/nfce/credenciais/csc, ou emita com versao_qrcode 3, que não usa CSC"
+        ),
     ),
     CodigoErro.CERTIFICADO_AMBIGUO: Definicao(
         origem=OrigemErro.VALIDACAO,

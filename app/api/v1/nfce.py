@@ -10,6 +10,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.api.v1 import nfe_eventos
 from app.api.v1.nfe_consulta import (
     AMBIENTE_CONSULTA,
     ReconciliacaoOut,
@@ -40,6 +41,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
+from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -48,6 +50,7 @@ from app.core.transmissao import (
     exigir_escopo_de_transmissao,
     exigir_producao_habilitada,
 )
+from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import STATUS_PENDENTE
 from app.db.models.enums import (
     AmbienteFiscal,
@@ -64,15 +67,22 @@ from app.db.session import get_session
 from app.nfe import (
     cancelamento_nfce_offline,
     consulta_recibo_nfce_offline,
+    evento_servico,
     numeracao,
+    qrcode_uf,
     reconciliacao,
     regularizacao_offline,
+    responsavel_tecnico_servico,
 )
+from app.nfe import csc as csc_nfce
 from app.nfe import servico as emissao
 from app.nfe.consulta import montar_consSitNFe, validar_pedido
+from app.nfe.csc import CscAberto
+from app.nfe.evento import TP_CANCELAMENTO
 from app.nfe.pedido import NfeGeradaOut, PedidoNfceIn, erro_de_leiaute, gerar_nfce_assinado
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
+from app.webhooks import service as webhooks
 
 router = APIRouter(prefix="/nfce", tags=["nfce"])
 
@@ -121,12 +131,12 @@ class CancelamentoNfceIn(BaseModel):
     justificativa: str = Field(
         min_length=15,
         max_length=255,
-        description="15 a 255 caracteres (MOC 7.0 §4.9.1); apenas intenção local",
+        description="15 a 255 caracteres (MOC 7.0 §4.9.1); vai inteira no xJust do evento 110111",
     )
 
 
 class CancelamentoNfceOut(BaseModel):
-    """Estado local; nunca afirma cancelamento aceito pela SEFAZ."""
+    """Cancelamento da NFC-e. `autorizada` e `registrado` só com o evento registrado e a prova gravada."""
 
     chave: str = Field(min_length=44, max_length=44)
     justificativa: str
@@ -141,6 +151,25 @@ class CancelamentoNfceOut(BaseModel):
     protocolo: str | None = None
     evento_preparado: bool = False
     evento_preparado_em: datetime | None = None
+    tipo_evento: str | None = Field(
+        default=None, description="110111 quando o evento foi transmitido"
+    )
+    sequencia: int | None = Field(default=None, description="nSeqEvento do evento transmitido")
+    registrado: bool = Field(
+        default=False,
+        description="true quando o cancelamento está registrado no autorizador, com prova",
+    )
+    ja_estava_registrado: bool = Field(
+        default=False,
+        description="true quando nada foi enviado agora (repetição) ou o autorizador respondeu 573 com a prova",
+    )
+    cancelamento_a_confirmar: bool = Field(
+        default=False,
+        description=(
+            "true quando o autorizador respondeu 573 e a consulta não trouxe a prova: a nota não foi marcada como "
+            "cancelada. Repita o pedido para consultar de novo"
+        ),
+    )
 
 
 class CancelamentoNfceSimuladaIn(BaseModel):
@@ -201,6 +230,37 @@ def _cancelamento_out(linha: cancelamento_nfce_offline.NfceCancelamento) -> Canc
         protocolo=resultado.protocolo,
         evento_preparado=linha.xml_evento_preparado is not None,
         evento_preparado_em=resultado.evento_preparado_em,
+    )
+
+
+def _cancelamento_transmitido(
+    linha: cancelamento_nfce_offline.NfceCancelamento | None,
+    *,
+    chave: str,
+    justificativa: str,
+    solicitado_por: str,
+    evento: nfe_eventos.EventoOut,
+) -> CancelamentoNfceOut:
+    """Contrato antigo do cancelamento (campos da intenção local) com o desfecho do evento transmitido."""
+    return CancelamentoNfceOut(
+        chave=chave,
+        justificativa=linha.justificativa if linha is not None else justificativa,
+        solicitado_por=linha.solicitado_por if linha is not None else solicitado_por,
+        origem=linha.origem if linha is not None else "api_key",
+        status=linha.status if linha is not None else StatusCancelamentoNfce.PENDENTE,
+        cstat=evento.cstat,
+        motivo=evento.motivo,
+        simulada=False,
+        # Cancelamento aceito só com prova: o 573 sem ela (`cancelamento_a_confirmar`) não conta.
+        autorizada=evento.registrado and not evento.cancelamento_a_confirmar,
+        protocolo=evento.protocolo,
+        evento_preparado=linha is not None and linha.xml_evento_preparado is not None,
+        evento_preparado_em=linha.evento_preparado_em if linha is not None else None,
+        tipo_evento=evento.tipo_evento,
+        sequencia=evento.sequencia,
+        registrado=evento.registrado,
+        ja_estava_registrado=evento.ja_estava_registrado,
+        cancelamento_a_confirmar=evento.cancelamento_a_confirmar,
     )
 
 
@@ -276,6 +336,33 @@ async def _resposta_nfce_existente(db: AsyncSession, documento: FiscalDocument) 
     )
 
 
+async def _qrcode_do_pedido(
+    db: AsyncSession, tenant: Tenant, pedido: PedidoNfceIn, ambiente: AmbienteFiscal
+) -> CscAberto | None:
+    """Versão e URLs do QR Code conferidas no registry da UF e, no v2, o CSC aberto do cofre.
+
+    Antes de reservar número: recusa (422 `PEDIDO_INVALIDO`, com a fonte) ou `CSC_AUSENTE` não queimam a sequência.
+    """
+    codigo = tp_amb(ambiente)
+    try:
+        qrcode_uf.conferir(
+            uf=pedido.emitente.uf,
+            tp_amb=codigo,
+            versao=pedido.versao_qrcode,
+            url_qrcode=pedido.url_qrcode,
+            url_consulta=pedido.url_consulta,
+            tp_emis=pedido.tipo_emissao,
+            # O emitente da NFC-e é CNPJ (`EmitenteIn.cnpj`); o CPF do produtor rural ainda não entra (ONB-113).
+            pessoa_fisica=False,
+            hoje=datetime.now(FUSO_BRASILIA).date(),
+        )
+    except qrcode_uf.QrCodeRecusado as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    if pedido.versao_qrcode != "2":
+        return None
+    return await csc_nfce.do_cofre(db, tenant_id=tenant.id, uf=pedido.emitente.uf, tp_amb=codigo)
+
+
 @router.post(
     "/emitir",
     response_model=NfeEmitidaOut,
@@ -331,6 +418,7 @@ async def emitir_nfce(
     exigir_producao_habilitada(
         tenant, modelo=SLUG_NFCE, ambiente=_ambiente_do_pedido(pedido.ambiente)
     )
+    csc = await _qrcode_do_pedido(db, tenant, pedido, _ambiente_do_pedido(pedido.ambiente))
     try:
         await cota.verificar(str(tenant.id))
     except CotaDeEmissaoExcedida as exc:
@@ -421,6 +509,7 @@ async def emitir_nfce(
                 url=url,
                 ambiente=ambiente,
                 serie=pedido.serie,
+                ajustar_nota=lambda nota: setattr(nota, "csc", csc),
             ),
             erros_transitorios=(ErroTransporte,),
         )
@@ -620,6 +709,7 @@ async def gerar_nfce_assinada(
         )
     # Gera documento de produção (número reservado; off-line já tem efeito fiscal): mesma trava da emissão.
     exigir_producao_habilitada(tenant, modelo=SLUG_NFCE, ambiente=ambiente)
+    csc = await _qrcode_do_pedido(db, tenant, pedido, ambiente)
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(
@@ -650,7 +740,15 @@ async def gerar_nfce_assinada(
             contingencia=contingencia.para_saida(emitido.linha),
         )
     numero = await numeracao.reservar(db, tenant.id, serie=pedido.serie, modelo=65)
-    chave, xml = gerar_nfce_assinado(pedido, certificado, numero=numero, serie=pedido.serie)
+    responsavel = await responsavel_tecnico_servico.do_tenant(db, tenant.id, uf=pedido.emitente.uf)
+    chave, xml = gerar_nfce_assinado(
+        pedido,
+        certificado,
+        numero=numero,
+        serie=pedido.serie,
+        responsavel_tecnico=responsavel,
+        csc=csc,
+    )
     documento = FiscalDocument(
         tenant_id=tenant.id,
         tipo_documento=TipoDocumento.NFCE,
@@ -751,17 +849,73 @@ async def simular_regularizacao_nfce(
 @router.post(
     "/{chave}/cancelamento",
     response_model=CancelamentoNfceOut,
-    summary="Enfileira intenção local de cancelamento NFC-e, sem transmissão",
+    summary="Cancela a NFC-e (evento 110111) — transmite ao autorizador, com a prova gravada",
+    responses={
+        404: {"description": "NFC-e inexistente para este tenant"},
+        409: {
+            "description": "Outra justificativa já pedida, ou NFC-e cancelada por outro evento (110112)"
+        },
+        422: {
+            "description": "NFC-e sem autorização, ou evento recusado pela autoridade (cStat literal)"
+        },
+        504: {"description": "Autorizador inacessível; repetir o mesmo pedido é seguro"},
+    },
 )
-async def enfileirar_cancelamento_nfce(
+async def cancelar_nfce(
     chave: str,
     pedido: CancelamentoNfceIn,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> CancelamentoNfceOut:
-    """Registra a intenção sobre uma NFC-e já autorizada, sem abrir transporte."""
+    """Mesmo serviço do `/v1/nfe/{chave}/cancelar` e do `/v2` (`app.nfe.evento_servico.registrar`).
+
+    Até 15/12/2026 esta rota só gravava a intenção local, sem transmitir. Agora ela grava a intenção (quem pediu,
+    com que justificativa) e transmite o 110111 com o endereço de evento do modelo 65 da UF do emitente:
+
+    - 135: `registrado` e `autorizada` true, `cstat` e `protocolo` do evento, a nota fica cancelada e o webhook
+      `nfce.cancelada` sai;
+    - 573: a consulta de situação busca a prova; sem ela, `cancelamento_a_confirmar` e a nota não muda;
+    - rejeição: 422 com o `cStat` literal; queda: 504, e repetir o mesmo pedido é seguro;
+    - repetição depois do cancelamento: o evento gravado volta (`ja_estava_registrado`), nada é enviado;
+    - NFC-e cancelada por substituição (110112): 409, nada é enviado.
+    """
     exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
+    documento = await db.scalar(
+        select(FiscalDocument).where(
+            FiscalDocument.tenant_id == tenant.id,
+            FiscalDocument.chave == chave,
+            FiscalDocument.tipo_documento == TipoDocumento.NFCE,
+        )
+    )
+    if documento is None:
+        raise ErroDeCliente(CodigoErro.DOCUMENTO_NAO_ENCONTRADO, detalhe=f"NFC-e {chave}")
+    if reconciliacao.foi_cancelada(documento):
+        # Repetição: devolve o 110111 gravado com prova, antes da trava de produção e sem rede.
+        gravado = await evento_servico.cancelamento_com_prova(db, documento.id, TP_CANCELAMENTO)
+        if gravado is None:
+            raise ErroDeCliente(
+                CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+                detalhe=f"a NFC-e {chave} já foi cancelada por outro evento; nada foi enviado",
+            )
+        linha = await cancelamento_nfce_offline.obter(db, tenant_id=tenant.id, chave=chave)
+        return _cancelamento_transmitido(
+            linha,
+            chave=chave,
+            justificativa=pedido.justificativa,
+            solicitado_por=tenant.api_key_prefix,
+            evento=nfe_eventos.EventoOut(
+                chave=chave,
+                tipo_evento=TP_CANCELAMENTO,
+                sequencia=gravado.sequencia,
+                cstat=gravado.cstat or "",
+                motivo=gravado.motivo,
+                protocolo=gravado.protocolo_evento,
+                registrado=True,
+                ja_estava_registrado=True,
+            ),
+        )
     try:
         linha = await cancelamento_nfce_offline.enfileirar(
             db,
@@ -771,15 +925,54 @@ async def enfileirar_cancelamento_nfce(
             solicitado_por=tenant.api_key_prefix,
             origem="api_key",
         )
-    except cancelamento_nfce_offline.DocumentoNaoEncontrado as exc:
-        raise ErroDeCliente(CodigoErro.DOCUMENTO_NAO_ENCONTRADO, detalhe=str(exc)) from exc
     except cancelamento_nfce_offline.DocumentoNaoCancelavel as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     except cancelamento_nfce_offline.ConflitoCancelamento as exc:
         raise ErroDeCliente(CodigoErro.CANCELAMENTO_NFCE_CONFLITO) from exc
     except cancelamento_nfce_offline.CancelamentoNfceInvalido as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    return _cancelamento_out(linha)
+    evento = await nfe_eventos._registrar(
+        chave=chave,
+        tipo=TP_CANCELAMENTO,
+        texto=linha.justificativa,
+        tenant=tenant,
+        db=db,
+        transporte=transporte,
+        modelo=MODELO_NFCE,
+    )
+    linha = await cancelamento_nfce_offline.obter(db, tenant_id=tenant.id, chave=chave)
+    assert linha is not None  # gravada por `enfileirar` acima, na mesma credencial
+    linha.ultimo_cstat = evento.cstat[:4]
+    linha.ultimo_motivo = (evento.motivo or "")[:500] or None
+    linha.simulada = False
+    # O aviso segue a nota gravada (relida com trava), não o cStat: cancelada agora, pelo 135 ou pela prova do 573.
+    # Repetição concorrente (o outro pedido cancelou e avisou) devolve o 135 gravado com `ja_estava_registrado`.
+    gravada = await reler_com_trava(db, tenant.id, FiscalDocument.id == documento.id)
+    assert (
+        gravada is not None
+    )  # o `NfeEvento` gravado tem chave estrangeira com CASCADE para a nota
+    if reconciliacao.foi_cancelada(gravada) and (
+        not evento.ja_estava_registrado or evento.cstat in evento_servico.CSTAT_JA_REGISTRADO
+    ):
+        await webhooks.enfileirar(
+            db,
+            tenant,
+            tipo_evento="nfce.cancelada",
+            payload={
+                "chave": chave,
+                "tipo_evento": TP_CANCELAMENTO,
+                "protocolo": evento.protocolo,
+                "cstat": evento.cstat,
+            },
+        )
+    await db.commit()
+    return _cancelamento_transmitido(
+        linha,
+        chave=chave,
+        justificativa=linha.justificativa,
+        solicitado_por=linha.solicitado_por,
+        evento=evento,
+    )
 
 
 @router.get(

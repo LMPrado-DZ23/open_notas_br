@@ -328,8 +328,7 @@ async def cancelar_por_substituicao(
         cstat=resultado.cstat,
         motivo=resultado.motivo,
         protocolo=resultado.protocolo,
-        registrado=resultado.registrado
-        or (resultado.ja_estava_registrado and not resultado.cancelamento_a_confirmar),
+        registrado=resultado.registrado or resultado.ja_estava_registrado,
         ja_estava_registrado=resultado.ja_estava_registrado,
         cancelamento_a_confirmar=resultado.cancelamento_a_confirmar,
     )
