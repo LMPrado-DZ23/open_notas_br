@@ -123,14 +123,15 @@ async def _prova_do_cancelamento(
     )
 
 
-async def _gravar_prova(
+async def gravar_prova(
     sessao: AsyncSession,
     *,
     tenant_id: uuid.UUID,
     documento: FiscalDocument,
     prova: reconsulta.EventoConsultado,
-) -> None:
-    """O evento como o autorizador o registrou, na sequência dele: um pedido repetido não cria outra linha."""
+) -> NfeEvento:
+    """O evento como o autorizador o registrou, na sequência dele: um pedido repetido não cria outra linha, e o
+    573 sem prova gravado nessa sequência recebe a prova."""
     registro = await sessao.scalar(
         select(NfeEvento).where(
             NfeEvento.fiscal_document_id == documento.id,
@@ -151,6 +152,7 @@ async def _gravar_prova(
     registro.protocolo_evento = prova.protocolo
     registro.xml_evento = prova.xml_evento
     registro.proc_evento = prova.xml_retorno
+    return registro
 
 
 def _evento(
@@ -288,7 +290,7 @@ async def registrar(
             transporte, url=url_consulta, chave=chave, tipo=tipo, tp_amb=tp_amb(documento.ambiente)
         )
         if prova is not None:
-            await _gravar_prova(sessao, tenant_id=tenant_id, documento=documento, prova=prova)
+            await gravar_prova(sessao, tenant_id=tenant_id, documento=documento, prova=prova)
             await _cancelar(sessao, documento, motivo=prova.motivo)
             await sessao.commit()
             return ResultadoRegistro(
@@ -335,9 +337,11 @@ async def registrar(
 __all__ = [
     "CSTAT_JA_REGISTRADO",
     "CSTAT_SUCESSO",
+    "TIPOS_CANCELAMENTO",
     "DocumentoNaoAutorizado",
     "DocumentoNaoEncontrado",
     "EventoRecusado",
     "ResultadoRegistro",
+    "gravar_prova",
     "registrar",
 ]

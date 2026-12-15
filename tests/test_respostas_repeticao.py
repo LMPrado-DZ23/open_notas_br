@@ -36,6 +36,7 @@ from sqlalchemy import delete, select
 
 from tests import cteos_comum
 from tests.contrato_v2_comum import evento_enviado, prot_nfe, ret_evento, situacao
+from tests.contrato_v2_comum import referencia as referencia_v2
 from tests.disputa import gravar, situacao_gravada
 from tests.nfe_comum import autorizar_enviado, retorno_evento, retorno_nfe, tenant_com_escopo
 from tests.test_contingencia_cte import (
@@ -997,3 +998,72 @@ async def test_carta_de_correcao_com_573_nao_consulta_nem_cancela(
     assert nfe_autorizada.consultas == 0
     assert (await _documento()).codigo_status == "100"
     assert await _fatura_do_documento() is StatusFatura.AUTORIZADA
+
+
+# ------------------------------------------------------------------ 573 no cancelamento v2
+
+
+async def _ligar_fatura(sessao_db, tenant_pronto, referencia_v2: str) -> None:
+    """O v2 não cria fatura; aqui ela é ligada à mão para provar que o 573 com prova também a fecha."""
+    fatura = Invoice(
+        tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+        idempotency_key=f"v2-{referencia_v2}",
+        status=StatusFatura.AUTORIZADA,
+        valor_servico="10.00",
+        descricao_servico="venda",
+        competencia="2026-12",
+    )
+    sessao_db.add(fatura)
+    await sessao_db.commit()
+    await gravar((await _documento()).id, invoice_id=fatura.id)
+
+
+@pytest.mark.parametrize("consulta", ["com_prova", "sem_prova", "sem_endpoint"])
+async def test_v2_cancelamento_573_so_cancela_com_a_prova_da_consulta(
+    cliente, tenant_pronto, transporte_falso, sessao_db, consulta: str
+) -> None:
+    if consulta != "sem_endpoint":
+        await _consulta_cadastrada(sessao_db)
+    cab = tenant_pronto["cabecalho"]
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    await _ligar_fatura(sessao_db, tenant_pronto, ref)
+    autorizador = Autorizador(chave, await _digest(sessao_db, chave))
+    autorizador.evento = retorno_evento(chave=chave, cstat="573")
+    autorizador.consulta = autorizador.prova if consulta == "com_prova" else autorizador.sem_prova
+    transporte_falso["impl"] = autorizador
+    idempotencia = referencia_v2()
+
+    resposta = await cliente.post(
+        f"/v2/nfe/documentos/{ref}/eventos",
+        json={
+            "tipo": "cancelamento",
+            "idempotencia": idempotencia,
+            "dados": {"justificativa": "Cancelamento por erro de digitacao no pedido"},
+        },
+        headers=cab,
+    )
+
+    assert resposta.status_code < 300, resposta.text
+    provado = consulta == "com_prova"
+    assert resposta.json()["estado"] == ("registrado" if provado else "situacao_incerta")
+    documento = (await cliente.get(f"/v2/nfe/documentos/{ref}", headers=cab)).json()
+    assert (documento["estado"] == "cancelado") is provado
+    assert ((await _documento()).codigo_status == "CANCELADA") is provado
+    assert await _fatura_do_documento() is (
+        StatusFatura.CANCELADA if provado else StatusFatura.AUTORIZADA
+    )
+    assert autorizador.consultas == (0 if consulta == "sem_endpoint" else 1)
+    if provado or consulta == "sem_endpoint":
+        return
+
+    # A reconsulta do evento (v2) pega o 573 sem prova e fecha quando a prova aparece.
+    autorizador.consulta = autorizador.prova
+    resolvido = await cliente.post(
+        f"/v2/nfe/documentos/{ref}/eventos/{idempotencia}/reconsultar", headers=cab
+    )
+    assert resolvido.json()["estado"] == "registrado", resolvido.text
+    assert (await cliente.get(f"/v2/nfe/documentos/{ref}", headers=cab)).json()[
+        "estado"
+    ] == "cancelado"
+    assert await _fatura_do_documento() is StatusFatura.CANCELADA

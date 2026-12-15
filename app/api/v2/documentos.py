@@ -1080,6 +1080,18 @@ async def pedir_evento(
     )
     certificado = await _certificado_do_emitente(db, tenant, cnpj)
     transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
+    try:
+        # Prova do cancelamento que volta 573 (`evento_servico.registrar`). Sem endpoint, o evento fica incerto, e
+        # a reconsulta do evento resolve depois.
+        url_consulta: str | None = await _url(
+            db,
+            ambiente=registro.ambiente,
+            modelo=str(cfg.codigo),
+            uf=uf,
+            servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+        )
+    except ErroDeCliente:
+        url_consulta = None
     if existente is None:
         evento = EventoV2(
             tenant_id=tenant.id,
@@ -1115,6 +1127,7 @@ async def pedir_evento(
                 certificado=certificado,
                 transporte=transporte,
                 tipo_documento=documento.tipo_documento,
+                url_consulta=url_consulta,
             ),
             erros_transitorios=(ErroTransporte,),
         )
@@ -1159,9 +1172,10 @@ async def pedir_evento(
             NfeEvento.sequencia == resultado.sequencia,
         )
     )
-    if gravado is None:
-        # Sem o `NfeEvento` gravado não há prova local do registro: nunca anunciar evento registrado nem
-        # documento cancelado sem prova (ONB-031). Fica incerto, como um timeout.
+    if gravado is None or resultado.cancelamento_a_confirmar:
+        # Sem o `NfeEvento` gravado, ou só com o 573 do cancelamento sem a prova da consulta, não há prova local do
+        # registro: nunca anunciar evento registrado nem documento cancelado sem prova (ONB-031). Fica incerto, como
+        # um timeout, e a reconsulta do evento acha o 573 sem vínculo e consulta de novo.
         evento.estado = "situacao_incerta"
     else:
         evento.nfe_evento_id = gravado.id
@@ -1321,6 +1335,10 @@ async def reconsultar_evento(
                 )
             ).all()
         )
+        if orfao is not None:
+            # O registro local deste pedido (o 573 sem prova) não é "outro evento já gravado": a prova da consulta
+            # na mesma sequência é a dele.
+            conhecidas.discard(orfao.sequencia)
         candidato = min(
             (
                 item
@@ -1331,18 +1349,9 @@ async def reconsultar_evento(
             default=None,
         )
         if candidato is not None and candidato.com_prova:
-            gravado = NfeEvento(
-                tenant_id=tenant.id,
-                fiscal_document_id=documento.id,
-                tipo_evento=candidato.tp_evento,
-                sequencia=candidato.sequencia,
-                cstat=candidato.cstat,
-                motivo=candidato.motivo,
-                protocolo_evento=candidato.protocolo,
-                xml_evento=candidato.xml_evento,
-                proc_evento=candidato.xml_retorno,
+            gravado = await evento_servico.gravar_prova(
+                db, tenant_id=tenant.id, documento=documento, prova=candidato
             )
-            db.add(gravado)
             await db.flush()
             await marcar_registrado(gravado)
         elif (
