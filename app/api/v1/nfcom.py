@@ -275,7 +275,7 @@ async def consultar_nfcom(
         servico=ServicoSefaz.NFCOM_CONSULTA,
     )
     try:
-        await servico.consultar(db, documento, transporte=transporte, url=url)
+        situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador respondeu e recusou a consulta; nada é gravado.
         raise ErroDeCliente(
@@ -287,6 +287,20 @@ async def consultar_nfcom(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"consulta sem resposta: {exc}"
         ) from exc
+    await auditoria.registrar(
+        db,
+        acao="nfcom.consultar",
+        recurso_tipo=servico.SLUG,
+        recurso_id=chave,
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        resultado=situacao.cstat,
+        detalhe={
+            "chave": chave,
+            "cstat": situacao.cstat,
+            "autorizado": bool(documento.xml_autorizado),
+        },
+    )
     await db.commit()
     return _saida(documento)
 

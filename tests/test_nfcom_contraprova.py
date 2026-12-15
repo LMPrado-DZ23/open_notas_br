@@ -196,3 +196,27 @@ async def test_ponto_10_numero_da_rejeitada_so_e_reaproveitado_pelo_mesmo_emiten
 
     assert substituta.json()["estado"] == "autorizado", substituta.text
     assert (substituta.json()["numero"], seguinte.json()["numero"]) == (1, 2)
+
+
+async def test_ponto_10_consulta_pelo_v1_grava_trilha_como_o_v2_e_o_cancelamento(
+    cliente, tenant, transporte_falso
+) -> None:
+    from app.db.models.auditoria import AuditoriaEvento
+
+    chave = await _sem_resposta(cliente, tenant, transporte_falso)
+
+    async def autorizada(*, url, corpo, timeout_s):
+        return c.ret_cons_sit(chave)
+
+    transporte_falso["impl"] = autorizada
+    resposta = await cliente.post(f"/v1/nfcom/{chave}/consultar", headers=tenant["cabecalho"])
+
+    assert resposta.json()["autorizado"] is True, resposta.text
+    async with obter_sessionmaker()() as outra:
+        trilha = (
+            await outra.scalars(
+                select(AuditoriaEvento).where(AuditoriaEvento.acao == "nfcom.consultar")
+            )
+        ).one()
+    assert (trilha.recurso_id, trilha.resultado) == (chave, "100")
+    assert trilha.detalhe["chave"] == chave
