@@ -51,7 +51,11 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import (
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+    modelo_do_codigo,
+)
 from app.cte import REGRA_XSD as REGRA_XSD_CTE
 from app.cte import ErroCTe
 from app.cte import autorizacao as cte_autorizacao
@@ -199,6 +203,8 @@ async def _fluxo(
     transmitir_agora: bool = True,
 ) -> DocumentoEmitidoOut:
     exigir_escopo_de_transmissao(tenant)
+    # O modelo é o do perfil da rota (57 CT-e, 67 CT-e OS, 58 MDF-e), não o `mod` da chave do pedido.
+    exigir_producao_habilitada(tenant, modelo=modelo_do_codigo(perfil.modelo), ambiente=ambiente)
     tenant_id = tenant.id
     ator = tenant.api_key_prefix
 

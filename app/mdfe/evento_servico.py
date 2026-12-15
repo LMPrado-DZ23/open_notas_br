@@ -70,6 +70,8 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.transmissao import MODELO_MDFE as SLUG_MDFE
+from app.core.transmissao import exigir_producao_habilitada
 from app.core.ufs import sigla_de
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -267,6 +269,7 @@ async def registrar(
     tenant_id = tenant.id
     ator = tenant.api_key_prefix
     documento = await _documento_com_protocolo(db, tenant_id=tenant_id, chave=chave)
+    exigir_producao_habilitada(tenant, modelo=SLUG_MDFE, ambiente=documento.ambiente)
     documento_id = documento.id
 
     trava = f"evento:{TIPO_DOCUMENTO}:{chave}:{tipo}"

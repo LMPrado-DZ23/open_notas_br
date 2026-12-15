@@ -42,7 +42,11 @@ from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorI
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
+from app.core.transmissao import (
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+)
 from app.db.models.enums import (
     AmbienteFiscal,
     StatusCancelamentoNfce,
@@ -270,6 +274,9 @@ async def emitir_nfce(
 ) -> NfeEmitidaOut:
     """Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho."""
     exigir_escopo_de_transmissao(tenant)
+    exigir_producao_habilitada(
+        tenant, modelo=SLUG_NFCE, ambiente=_ambiente_do_pedido(pedido.ambiente)
+    )
     await travar(db, tenant.id, idempotency_key)
     fatura_existente = await db.scalar(
         select(Invoice).where(
@@ -554,6 +561,8 @@ async def gerar_nfce_assinada(
     """Devolve o XML NFC-e assinado; não há chamada a autorizador."""
     # Antes de reservar número: ambiente fora do leiaute é 422, sem queimar a sequência.
     ambiente = _ambiente_do_pedido(pedido.ambiente)
+    # Gera documento de produção (número reservado; off-line já tem efeito fiscal): mesma trava da emissão.
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFCE, ambiente=ambiente)
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(

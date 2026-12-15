@@ -137,12 +137,16 @@ async def revogar_chave_do_tenant(
 class ProducaoIn(BaseModel):
     """Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.
 
-    `nfe`/`nfce` valem para o contrato v2; `nfse-nacional`/`nfse-municipal` para toda transmissão de NFS-e em
-    produção (`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele
-    é recusada com `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de qualquer envio.
+    Vale para toda transmissão com efeito fiscal em produção, no `/v1` e no `/v2`: emissão, eventos,
+    cancelamento, inutilização, contingência (EPEC, transmissão posterior) e manifestação. `nfe`, `nfce`,
+    `cte`, `cteos` e `mdfe` para os documentos da SEFAZ; `nfse-nacional`/`nfse-municipal` para a NFS-e
+    (`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele é recusada
+    com `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de reservar número, abrir o certificado ou conectar.
     """
 
-    modelos: list[Literal["nfe", "nfce", "nfse-nacional", "nfse-municipal"]] = Field(max_length=4)
+    modelos: list[
+        Literal["nfe", "nfce", "cte", "cteos", "mdfe", "nfse-nacional", "nfse-municipal"]
+    ] = Field(max_length=7)
 
 
 @router.put(

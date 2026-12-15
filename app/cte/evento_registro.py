@@ -58,6 +58,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import chave_sefaz, registro_padrao
+from app.core.transmissao import exigir_producao_habilitada, modelo_do_codigo
 from app.core.ufs import sigla_de
 from app.cte import NS
 from app.cte import evento as construtor
@@ -390,6 +391,9 @@ async def registrar(
     documento = await _documento(db, perfil=perfil, tenant_id=tenant_id, chave=chave)
     documento_id = documento.id
     ambiente_fiscal = _ambiente(documento, ambiente, perfil=perfil)
+    exigir_producao_habilitada(
+        tenant, modelo=modelo_do_codigo(perfil.modelo), ambiente=ambiente_fiscal
+    )
     tp_amb_evento = tp_amb(ambiente_fiscal)
     cnpj = _cnpj_do_documento(documento, perfil=perfil)
 

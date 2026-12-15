@@ -22,6 +22,7 @@ from uuid import UUID
 import pytest
 from lxml import etree
 
+from tests.nfe_comum import habilitar_producao
 from tests.test_transporte_schemas import cte
 
 NS_CTE = "http://www.portalfiscal.inf.br/cte"
@@ -215,9 +216,10 @@ class TestRecusas:
         assert resposta.status_code == 422
 
     async def test_ambiente_de_producao_sem_endpoint_e_501(
-        self, cliente, tenant_pronto, endpoint_cte, transporte_falso
+        self, cliente, sessao_db, tenant_pronto, endpoint_cte, transporte_falso
     ) -> None:
         """Produção sem credenciamento tem de recusar antes de qualquer chamada externa (A6)."""
+        await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "cte")
         resposta = await cliente.post(
             "/v1/transportes/cte/emitir",
             json={**cte(data_emissao="2026-11-26T12:00:00"), "ambiente": "producao"},
@@ -373,6 +375,7 @@ class TestAmbienteDeEmissao:
         from app.db.models.invoice import FiscalDocument
         from sqlalchemy import select
 
+        await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "cte")
         enviados = _capturar_envios(transporte_falso)
         resposta = await cliente.post(
             "/v1/transportes/cte/emitir",

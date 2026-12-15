@@ -20,7 +20,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
+from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.transmissao import MODELO_NFE as SLUG_NFE
+from app.core.transmissao import exigir_producao_habilitada
 from app.core.ufs import sigla_de
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -161,6 +164,7 @@ async def registrar_evento_rtc(
 ) -> EventoRTCOut:
     _chave_valida(chave)
     tenant = _tenant_do_sujeito(sujeito)
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFE, ambiente=ambiente_fiscal(pedido.ambiente))
 
     registro_certificado = await certificados.ativo(db, tenant.id)
     if registro_certificado is None:

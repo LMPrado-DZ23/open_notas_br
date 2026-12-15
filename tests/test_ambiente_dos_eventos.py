@@ -15,6 +15,8 @@ from app.db.models.enums import AmbienteFiscal
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from lxml import etree
 
+from tests.nfe_comum import habilitar_producao
+
 NS = "http://www.portalfiscal.inf.br/nfe"
 CHAVE = "52261211222333000181550010000000011000000019"
 URL = {"1": "https://producao.sefaz.invalida/ws", "2": "https://homologacao.sefaz.invalida/ws"}
@@ -85,6 +87,7 @@ async def test_manifestacao_vai_ao_endpoint_do_ambiente_com_o_tp_amb_dele(
 
     from tests.test_nfe_manifestacao_rota import retorno_evento
 
+    await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "nfe")
     await _endpoints(sessao_db, ServicoSefaz.NFE_RECEPCAO_EVENTO)
     enviados = _capturar(app_teste, nfe_manifestacao.obter_transporte, retorno_evento())
     try:
@@ -108,6 +111,7 @@ async def test_evento_rtc_vai_ao_endpoint_do_ambiente_com_o_tp_amb_dele(
 
     from tests.test_nfe_eventos_rtc_rota import retorno_evento
 
+    await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "nfe")
     await _endpoints(sessao_db, ServicoSefaz.NFE_RECEPCAO_EVENTO)
     enviados = _capturar(app_teste, nfe_eventos_rtc.obter_transporte, retorno_evento())
     try:
@@ -129,6 +133,7 @@ async def test_inutilizacao_vai_ao_endpoint_do_ambiente_com_o_tp_amb_dele(
 ) -> None:
     from tests.test_nfe_inutilizacao_rota import _corpo, _retorno
 
+    await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "nfe")
     await _endpoints(sessao_db, ServicoSefaz.NFE_INUTILIZACAO)
     enviados: list[tuple[str, bytes]] = []
 

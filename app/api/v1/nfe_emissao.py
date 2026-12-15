@@ -43,7 +43,11 @@ from app.core.cota_emissao import (
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import MODELO_NFE as SLUG_NFE
+from app.core.transmissao import (
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+)
 from app.db.models.contingencia import STATUS_REJEITADA, DocumentoContingencia
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
@@ -193,6 +197,10 @@ async def emitir_nfe(
     cota: EmissaoCota = Depends(obter_cota),
 ) -> NfeEmitidaOut:
     exigir_escopo_de_transmissao(tenant)
+    # Produção é flag por tenant e modelo (E9): recusa antes da cota, do número, do certificado e da rede.
+    exigir_producao_habilitada(
+        tenant, modelo=SLUG_NFE, ambiente=_ambiente_do_pedido(pedido.ambiente)
+    )
     # Cota **antes** da trava e de qualquer trabalho: o pedido repetido com a mesma chave de idempotência sai
     # pelo caminho de "já existia" abaixo, então a cota não pune retry legítimo — mas um laço novo, sim.
     try:

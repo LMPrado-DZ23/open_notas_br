@@ -21,9 +21,43 @@ from app.db.models.enums import AmbienteFiscal
 if TYPE_CHECKING:
     from app.db.models.tenant import Tenant
 
-#: Modelos da NFS-e na lista `tenant.producao_modelos` (mesmos slugs de `ModeloV2`).
+#: Modelos na lista `tenant.producao_modelos` (mesmos slugs de `ModeloV2`; `tests/test_producao_trava.py` confere).
+MODELO_NFE = "nfe"
+MODELO_NFCE = "nfce"
+MODELO_CTE = "cte"
+MODELO_CTEOS = "cteos"
+MODELO_MDFE = "mdfe"
 MODELO_NFSE_NACIONAL = "nfse-nacional"
 MODELO_NFSE_MUNICIPAL = "nfse-municipal"
+
+#: Todos os slugs que o operador pode habilitar em `PUT /v1/admin/tenants/{id}/producao`.
+MODELOS_HABILITAVEIS = (
+    MODELO_NFE,
+    MODELO_NFCE,
+    MODELO_CTE,
+    MODELO_CTEOS,
+    MODELO_MDFE,
+    MODELO_NFSE_NACIONAL,
+    MODELO_NFSE_MUNICIPAL,
+)
+
+#: Código do modelo (`mod` do leiaute, coluna `modelo` de `webservices_sefaz`) → slug.
+_MODELO_DO_CODIGO = {
+    "55": MODELO_NFE,
+    "65": MODELO_NFCE,
+    "57": MODELO_CTE,
+    "67": MODELO_CTEOS,
+    "58": MODELO_MDFE,
+}
+
+
+def modelo_do_codigo(codigo: str) -> str:
+    """`mod` ("55", "65", "57", "67", "58") → slug de `producao_modelos`.
+
+    Código fora da tabela volta como está: nenhum slug habilitável coincide com ele, então a produção é recusada
+    (falha fechada) e a homologação segue.
+    """
+    return _MODELO_DO_CODIGO.get(codigo, codigo)
 
 
 def exigir_escopo_de_transmissao(tenant: Tenant) -> None:
