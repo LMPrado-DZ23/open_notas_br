@@ -4,7 +4,10 @@ Os manuais são unânimes: superado o problema, o documento vai ao autorizador n
 manter a mesma chave de acesso, inclusive com a manutenção do mesmo código numérico original" (MOC 7.0 Anexo IV
 §3; MOC MDF-e 3.00b §11.1); "A Chave de Acesso desta NF-e é exatamente a mesma Chave de Acesso do EPEC" (MOC 7.0
 §3.3.1); no CT-e e no CT-e OS off-line, o mesmo XML vai depois à SEFAZ autorizadora (NT CT-e 2026.004 v1.02 §6),
-e depois de 168 h a autorização sai "fora de prazo" (150, regra G103/H077), que continua sendo autorização. Por isso aqui não se gera nada: lê-se o `xml_assinado` gravado na emissão e envia-se como está.
+e depois de 168 h a autorização sai "fora de prazo" (150, regra G103/H077), que continua sendo autorização; na NFCom
+off-line, "deve-se manter a mesma chave de acesso, inclusive com a manutenção do mesmo código numérico original"
+(MOC NFCom 1.00a §11.1), e depois de 120 h a autorização sai fora de prazo (150, Anexo I G38). Por isso aqui não se
+gera nada: lê-se o `xml_assinado` gravado na emissão e envia-se como está.
 
 Cada modelo muda só o que é dele — serviço da tabela oficial, envelope e leitura do retorno. O resto (trava,
 circuito, erros, gravação) é comum e fica na rota `/v1/contingencia/{chave}/transmitir`.
@@ -27,6 +30,9 @@ from app.db.models.enums import TipoDocumento
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.mdfe import autorizacao as mdfe_autorizacao
 from app.mdfe.transmissao import enviar as enviar_mdfe
+from app.nfcom import ErroNFCom
+from app.nfcom import autorizacao as nfcom_autorizacao
+from app.nfcom.transmissao import enviar as enviar_nfcom
 from app.nfe.lote import montar_enviNFe
 from app.nfe.servico import interpretar_autorizacao
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
@@ -57,6 +63,9 @@ class PerfilTransmissao:
     circuito: str
     enviar: Callable[[TransporteSOAP, str, bytes], Awaitable[RespostaSefaz]]
     interpretar: Callable[[RespostaSefaz, bytes, str], RetornoTransmissao]
+    #: `cStat` de autorização que chegou sem prova que confere (protocolo de outra chave ou ambiente, fora do
+    #: tamanho ou do XSD): o documento pode estar autorizado, e o desfecho é por consulta, nunca rejeição.
+    autorizacao_sem_prova: frozenset[str] = frozenset()
 
 
 def _numero(assinado: bytes) -> str:
@@ -170,6 +179,33 @@ def _interpretar_cte(resposta: RespostaSefaz, assinado: bytes, chave: str) -> Re
     )
 
 
+def _interpretar_nfcom(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
+    resultado = nfcom_autorizacao.interpretar_retorno(resposta.elemento)
+
+    def proc() -> bytes | None:
+        # `autorizada` exige o `protNFCom` e o `nProt` de 16 dígitos (MOC §7.4); fora do XSD não é prova.
+        if not resultado.autorizada:
+            return None
+        assert resultado.protocolo_xml is not None  # `autorizada` exige o protNFCom
+        try:
+            return nfcom_autorizacao.montar_proc(assinado, resultado.protocolo_xml)
+        except ErroNFCom:
+            return None
+
+    return _protocolo_da_chave(
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        chave_retorno=resultado.chave,
+        protocolo=resultado.protocolo,
+        protocolo_xml=resultado.protocolo_xml,
+        proc=proc,
+        # `montar_proc` já validou no procNFCom_v1.00.xsd.
+        validar_proc=lambda _proc: None,
+        assinado=assinado,
+        chave=chave,
+    )
+
+
 PERFIS: dict[str, PerfilTransmissao] = {
     "55": PerfilTransmissao(
         "55",
@@ -218,18 +254,31 @@ PERFIS: dict[str, PerfilTransmissao] = {
         lambda transporte, url, assinado: enviar_mdfe(transporte, url=url, mdfe_assinado=assinado),
         _interpretar_mdfe,
     ),
+    "62": PerfilTransmissao(
+        "62",
+        TipoDocumento.NFCOM.value,
+        "NFCom",
+        ServicoSefaz.NFCOM_RECEPCAO,
+        "nfcom",
+        lambda transporte, url, assinado: enviar_nfcom(
+            transporte, url=url, nfcom_assinada=assinado
+        ),
+        _interpretar_nfcom,
+        autorizacao_sem_prova=nfcom_autorizacao.CSTAT_AUTORIZADA,
+    ),
 }
 
 
 #: Duplicidade da mesma chave: NF-e/NFC-e "204 Duplicidade de NF-e" (MOC 7.0 Anexo I, regra 2B08-20), MDF-e
 #: "204 Duplicidade de MDFe [nProt][dhAut]" (MOC MDF-e 3.00b Anexo I, regra F82) e CT-e "204 Duplicidade de CTe
-#: [nProt][dhAut]" (MOC CT-e 4.00 Anexo I, regra G158). O documento pode estar autorizado:
+#: [nProt][dhAut]" (MOC CT-e 4.00 Anexo I, regra G158) e NFCom "204 Duplicidade de NFCom [nProt][dhAut]" (MOC NFCom
+#: 1.00a Anexo I, regra G40). O documento pode estar autorizado:
 #: o desfecho é por consulta da chave, nunca rejeição. 539 (mesmo número, outra chave) é rejeição de verdade.
 CSTAT_DUPLICIDADE = frozenset({"204"})
 
 
 def perfil_de(modelo: str) -> PerfilTransmissao:
-    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 65 e 67 têm transmissão posterior aqui."""
+    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 62, 65 e 67 têm transmissão posterior aqui."""
     perfil = PERFIS.get(modelo)
     if perfil is None:
         raise ErroDeCliente(

@@ -6,9 +6,10 @@ RTC SN 1.01 (`src/notasbr/schemas/nfcom-1.00/`).
 
 Escopo desta entrega, e por quê:
 
-- **emissão normal** (`tpEmis` 1), NFCom **normal** (`finNFCom` 0) com **faturamento normal** (`tpFat` 0). A
-  contingência off-line (`tpEmis` 2, MOC §11), a NFCom de substituição e de ajuste (`finNFCom` 3/4) e o
-  cofaturamento e o faturamento centralizado (`tpFat` 1/2) são recusados com `409 CAPACIDADE_INDISPONIVEL`;
+- emissão **normal** (`tpEmis` 1) e em **contingência off-line** (`tpEmis` 2, MOC §11, só na rota v1), NFCom
+  **normal** (`finNFCom` 0) com **faturamento normal** (`tpFat` 0). A NFCom de substituição e de ajuste
+  (`finNFCom` 3/4) e o cofaturamento e o faturamento centralizado (`tpFat` 1/2) são recusados com
+  `409 CAPACIDADE_INDISPONIVEL`;
 - só o serviço de **um** autorizador por UF publicado na página oficial (MG, MS, MT e RS): para as demais UFs não há
   fonte oficial de qual autorizador as atende (`sources/manifest.yaml`, `nao_encontrado`).
 """
@@ -25,7 +26,7 @@ LEIAUTE = {"versao": VERSAO, "pacote": "PL_NFCOM_1.00 NT2026.005 RTC SN 1.01"}
 #: O que o motor monta e o que recusa (`/v2/capacidades`, ONB-210).
 CAPACIDADES = {
     "grupos": [
-        "ide (normal: tpEmis 1, finNFCom 0, tpFat 0; indPrePago, indCessaoMeiosRede)",
+        "ide (tpEmis 1, e 2 com dhCont/xJust na rota v1; finNFCom 0, tpFat 0; indPrePago, indCessaoMeiosRede)",
         "emit, dest (CNPJ, CPF ou idOutros), assinante com contrato e terminal principal",
         "det/prod com cClass e sinal de dedução (cClass 5xxxxxx)",
         "ICMS00, ICMS20, ICMS40, ICMS51, ICMS90, ICMSSN ou indSemCST",
@@ -34,7 +35,14 @@ CAPACIDADES = {
         "total com vTotDFe (NT 2026.004), gFat com gPIX, infAdic",
     ],
     "indisponiveis": [
-        {"capacidade": "tpEmis=2", "motivo": "contingência off-line (MOC §11) ainda não emitida"},
+        {
+            "capacidade": "tpEmis=2 no /v2",
+            "motivo": "contingência off-line (MOC §11) só por POST /v1/nfcom/emitir e /v1/contingencia",
+        },
+        {
+            "capacidade": "evento 110300/110301",
+            "motivo": "vinculação de pagamento: a NT 2026.001 da NFCom não está nas fontes do repositório",
+        },
         {
             "capacidade": "finNFCom=3/4",
             "motivo": "NFCom de substituição (gSub) e de ajuste ainda não",

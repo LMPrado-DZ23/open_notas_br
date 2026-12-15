@@ -92,7 +92,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/contingencia/{chave}`: Situação da contingência de um documento
 - `POST /v1/contingencia/{chave}/transmitir`: Transmite ao autorizador normal o documento emitido em contingência (mesma chave)
 - `POST /v1/contingencia/{chave}/epec`: (Re)envia o EPEC da NF-e ao Ambiente Nacional
-- `GET /v1/contingencia/{chave}/representacao`: DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência
+- `GET /v1/contingencia/{chave}/representacao`: DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DANFE-COM do documento em contingência
 
 ## contrato-v2
 

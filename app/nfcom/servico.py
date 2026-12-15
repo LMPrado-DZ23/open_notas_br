@@ -114,15 +114,27 @@ async def gerar_documento(
     dh_emissao: datetime,
     certificado,
     numero: int | None = None,
+    contingencia: tuple[datetime, str] | None = None,
 ) -> FiscalDocument:
-    """Reserva o número (ou usa o dado), gera, assina, valida e acrescenta o documento à sessão (sem commit)."""
+    """Reserva o número (ou usa o dado), gera, assina, valida e acrescenta o documento à sessão (sem commit).
+
+    `contingencia` (`dhCont`, `xJust`) emite off-line (`tpEmis` 2, MOC §11.1): mesma numeração, chave com o tpEmis 2
+    e QR Code com o `sign`; quem chama grava a linha de `documentos_contingencia` no mesmo commit.
+    """
     tp = tp_amb(ambiente)
     if numero is None:
         numero = await numeracao.reservar(
             db, tenant.id, cnpj=emitente.CNPJ, serie=serie, ambiente=tp
         )
     identificacao = gerador.Identificacao(
-        serie=serie, numero=numero, cnf=gerador.cnf_aleatorio(), ambiente=tp, dh_emissao=dh_emissao
+        serie=serie,
+        numero=numero,
+        cnf=gerador.cnf_aleatorio(),
+        ambiente=tp,
+        dh_emissao=dh_emissao,
+        tp_emis=gerador.TP_EMIS_OFFLINE if contingencia else gerador.TP_EMIS_NORMAL,
+        dh_cont=contingencia[0] if contingencia else None,
+        x_just=contingencia[1] if contingencia else None,
     )
     try:
         chave, xml = gerador.gerar_assinado(
@@ -146,6 +158,9 @@ async def gerar_documento(
         serie=str(serie),
         xml_assinado=xml.decode("utf-8"),
         emitido_em=datetime.now(UTC),
+        mensagem_status=(
+            "emitida em contingência off-line (tpEmis 2), sem autorização" if contingencia else None
+        ),
     )
     db.add(gravado)
     await db.flush()

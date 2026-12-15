@@ -1746,7 +1746,7 @@
           }
         },
         {
-          "name": "DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência",
+          "name": "DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DANFE-COM do documento em contingência",
           "request": {
             "method": "GET",
             "header": [
@@ -4865,7 +4865,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"serie\": 1,\n  \"dhEmi\": \"\",\n  \"emitente\": {},\n  \"documento\": {},\n  \"ambiente\": \"homologacao\"\n}",
+              "raw": "{\n  \"serie\": 1,\n  \"dhEmi\": \"\",\n  \"emitente\": {},\n  \"documento\": {},\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"

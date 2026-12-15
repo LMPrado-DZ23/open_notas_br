@@ -1622,7 +1622,7 @@ _CELULAS_NFCOM = (
             "sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais "
             "somados com o sinal do cClass (§7.7) e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 "
             "(TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar "
-            "(tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py). Fora: tpEmis 2, finNFCom 3/4, tpFat 1/2, "
+            "(tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py). Fora: finNFCom 3/4, tpFat 1/2, "
             "ICMSUFDest, retTrib e gDif/gDevTrib/gRed (409 CAPACIDADE_INDISPONIVEL)"
             + _NOTA_UFS_NFCOM
         ),
@@ -1730,13 +1730,18 @@ _CELULAS_NFCOM = (
     ),
     _nfcom(
         "contingência",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        evidencia="",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_contingencia_nfcom.py",
         nota=(
-            "plano: contingência off-line do MOC §11 (tpEmis 2, dhCont/xJust, chave nova com o mesmo cNF, QR Code "
-            "com sign RSA-SHA1 da chave, DANFE-COM 'EMITIDO EM CONTINGÊNCIA', transmissão até o fim do primeiro "
-            "dia útil); hoje tpEmis 2 é 409 CAPACIDADE_INDISPONIVEL"
+            "off-line (tpEmis 2, MOC §11 e §11.1) por POST /v1/nfcom/emitir com tipo_emissao 2: tpEmis na chave e no "
+            "ide, dhCont/xJust só no off-line (G04/G05) e dhCont até a emissão (G06), QR Code com sign RSA-SHA1 da "
+            "chave pelo certificado que assina (§9.2.2; G146-G148) conferido com a chave pública, XML no XSD, nada "
+            "transmitido; linha de contingência com o prazo do fim do primeiro dia útil seguinte (§11.1); "
+            "transmissão posterior com a mesma chave e o mesmo XML por POST /v1/contingencia/{chave}/transmitir "
+            "(150 fora de prazo é autorização, G38; 204 e 100 sem protocolo desta chave/ambiente/16 dígitos ficam "
+            "sem_confirmacao com a consulta como próxima ação; resposta atrasada relida com trava não troca a "
+            "autorização gravada pela consulta); DANFE-COM com 'EMITIDO EM CONTINGÊNCIA' e 'Pendente de "
+            "autorização' no lugar do protocolo, sem dhCont/xJust (Anexo II §2.1.3); transporte falso"
         ),
     ),
     _nfcom(

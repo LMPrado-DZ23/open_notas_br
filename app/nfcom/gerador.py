@@ -9,6 +9,10 @@ nSiteAutoriz(1) cNF(7) DV(1) — diferente da NF-e, o cNF tem 7 posições e o s
 é o módulo 11 do §7.3 (`notasbr.chave.calcular_dv`). `nSiteAutoriz` é 0: o §7.4 reserva outros valores para
 autorizador com vários sites, e nenhum autorizador publica essa relação.
 
+Contingência off-line (§11.1 e §11.2): `tpEmis` 2 na chave e no `ide`, `dhCont` e `xJust` no `ide` (regras G04 a G06,
+rejeições 415 a 417) e o QR Code com o `sign` da chave (§9.2.2; G146 a G148, rejeições 469 a 471). O `sign` é a
+assinatura RSA-SHA1 da chave pelo certificado que assina a NFCom (`app.contingencia.assinatura.assinar_chave`).
+
 A assinatura é a do leiaute (RSA-SHA1, C14N, enveloped, MOC §3.2.4), a mesma da NF-e e do MDF-e
 (`app.nfe.assinatura.assinar_nfe`), sobre `infNFCom` (`Id="NFCom" + chave`); `infNFComSupl` fica fora da
 assinatura e antes dela (`TNFCom`).
@@ -18,6 +22,7 @@ from __future__ import annotations
 
 import re
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -38,8 +43,9 @@ from app.nfcom.pedido import (
 from notasbr.chave import calcular_dv
 
 VERSAO_PROCESSO = "open-notas-br"
-#: Emissão normal (tpEmis 1) e site único do autorizador (nSiteAutoriz 0).
+#: Emissão normal (tpEmis 1), contingência off-line (tpEmis 2, MOC §11) e site único do autorizador (nSiteAutoriz 0).
 TP_EMIS_NORMAL = "1"
+TP_EMIS_OFFLINE = "2"
 SITE_UNICO = "0"
 #: Larguras da chave (§2.1.3): série de 3 posições e número de 9 (`TSerie`, `TNF`: 1 a 999.999.999).
 SERIE_MAXIMA = 999
@@ -56,6 +62,10 @@ class Identificacao:
     cnf: str
     ambiente: str
     dh_emissao: datetime
+    #: `tpEmis` 1 (normal) ou 2 (off-line); no off-line, `dh_cont` e `x_just` são obrigatórios (G05).
+    tp_emis: str = TP_EMIS_NORMAL
+    dh_cont: datetime | None = None
+    x_just: str | None = None
 
 
 def cnf_aleatorio() -> str:
@@ -64,7 +74,14 @@ def cnf_aleatorio() -> str:
 
 
 def montar_chave(
-    *, cuf: str, dh_emissao: datetime, cnpj: str, serie: int, numero: int, cnf: str
+    *,
+    cuf: str,
+    dh_emissao: datetime,
+    cnpj: str,
+    serie: int,
+    numero: int,
+    cnf: str,
+    tp_emis: str = TP_EMIS_NORMAL,
 ) -> str:
     """Chave do §2.1.3; campo fora da largura (número além de 999.999.999, série além de 999) é recusado."""
     if not (
@@ -73,15 +90,16 @@ def montar_chave(
         and 0 <= serie <= SERIE_MAXIMA
         and 1 <= numero <= NUMERO_MAXIMO
         and re.fullmatch(r"[0-9]{7}", cnf)
+        and tp_emis in (TP_EMIS_NORMAL, TP_EMIS_OFFLINE)
     ):
         raise ErroNFCom(
             f"campo da chave de acesso fora da largura (cUF {cuf}, CNPJ {cnpj}, série {serie}, "
-            f"número {numero}, cNF {cnf})",
+            f"número {numero}, cNF {cnf}, tpEmis {tp_emis})",
             regra=REGRA_CHAVE,
         )
     base = (
         f"{cuf}{dh_emissao.strftime('%y%m')}{cnpj}{MODELO}{serie:03d}{numero:09d}"
-        f"{TP_EMIS_NORMAL}{SITE_UNICO}{cnf}"
+        f"{tp_emis}{SITE_UNICO}{cnf}"
     )
     return base + calcular_dv(base)
 
@@ -228,8 +246,14 @@ def gerar(
     totais: Totais,
     *,
     cuf: str,
+    sign: Callable[[str], str] | None = None,
 ) -> tuple[str, etree._Element]:
-    """Monta o XML (sem assinatura) e devolve `(chave, raiz)`."""
+    """Monta o XML (sem assinatura) e devolve `(chave, raiz)`.
+
+    `sign` assina a chave para o QR Code; obrigatório no off-line (§9.2.2), proibido no normal (G147).
+    """
+    if (identificacao.tp_emis == TP_EMIS_OFFLINE) != (sign is not None):
+        raise ValueError("o sign do QR Code vai no off-line e só nele (MOC §9.2.2)")
     chave = montar_chave(
         cuf=cuf,
         dh_emissao=identificacao.dh_emissao,
@@ -237,6 +261,7 @@ def gerar(
         serie=identificacao.serie,
         numero=identificacao.numero,
         cnf=identificacao.cnf,
+        tp_emis=identificacao.tp_emis,
     )
     raiz = etree.Element("NFCom", nsmap={None: NS})
     inf = _sub(raiz, "infNFCom")
@@ -253,7 +278,7 @@ def gerar(
         ("cNF", identificacao.cnf),
         ("cDV", chave[-1]),
         ("dhEmi", dh_emi(identificacao.dh_emissao)),
-        ("tpEmis", TP_EMIS_NORMAL),
+        ("tpEmis", identificacao.tp_emis),
         ("nSiteAutoriz", SITE_UNICO),
         ("cMunFG", documento.ide.cMunFG),
         ("finNFCom", documento.ide.finNFCom),
@@ -263,6 +288,9 @@ def gerar(
         _sub(ide, tag, valor)
     _opcional(ide, "indPrePago", documento.ide.indPrePago)
     _opcional(ide, "indCessaoMeiosRede", documento.ide.indCessaoMeiosRede)
+    if identificacao.dh_cont is not None:
+        _sub(ide, "dhCont", dh_emi(identificacao.dh_cont))
+        _sub(ide, "xJust", identificacao.x_just)
 
     emit = _sub(inf, "emit")
     _sub(emit, "CNPJ", emitente.CNPJ)
@@ -335,7 +363,12 @@ def gerar(
     _sub(
         supl,
         "qrCodNFCom",
-        qrcode.montar(chave=chave, uf=emitente.enderEmit.UF, ambiente=identificacao.ambiente),
+        qrcode.montar(
+            chave=chave,
+            uf=emitente.enderEmit.UF,
+            ambiente=identificacao.ambiente,
+            sign=sign(chave) if sign is not None else None,
+        ),
     )
     return chave, raiz
 
@@ -349,10 +382,22 @@ def gerar_assinado(
     *,
     cuf: str,
 ) -> tuple[str, bytes]:
-    """Gera, assina e **valida** no `nfcom_v1.00.xsd`. Fora do leiaute é `ErroNFCom`."""
+    """Gera, assina e **valida** no `nfcom_v1.00.xsd`. Fora do leiaute é `ErroNFCom`.
+
+    No off-line, o `sign` do QR Code sai do mesmo certificado que assina a NFCom (§9.2.2).
+    """
+    from app.contingencia.assinatura import assinar_chave
     from app.nfe.assinatura import assinar_nfe
 
-    chave, raiz = gerar(emitente, documento, identificacao, totais, cuf=cuf)
+    offline = identificacao.tp_emis == TP_EMIS_OFFLINE
+    chave, raiz = gerar(
+        emitente,
+        documento,
+        identificacao,
+        totais,
+        cuf=cuf,
+        sign=(lambda texto: assinar_chave(texto, certificado)) if offline else None,
+    )
     assinado = assinar_nfe(
         b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz), certificado
     )
@@ -361,6 +406,8 @@ def gerar_assinado(
 
 
 __all__ = [
+    "TP_EMIS_NORMAL",
+    "TP_EMIS_OFFLINE",
     "Identificacao",
     "cnf_aleatorio",
     "decimal_leiaute",

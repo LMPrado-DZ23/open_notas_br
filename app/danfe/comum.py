@@ -112,6 +112,23 @@ TIPO_EMISSAO_CTE_OFFLINE = "2"
 TEXTO_CTE_CONTINGENCIA = "DACTE em Contingência - impresso em decorrência de problemas técnicos"
 
 
+#: NFCom off-line (`tpEmis` 2), ainda sem protocolo: "imprimir em destaque o texto em duas linhas: 'EMITIDO EM
+#: CONTINGÊNCIA Pendente de autorização'", "na Divisão III no lugar do protocolo de autorização" (MOC NFCom Anexo II
+#: v1.00 §2.1.3; Visão Geral §11.1).
+TIPO_EMISSAO_FATURA_OFFLINE = "2"
+TEXTO_CONTINGENCIA_FATURA = ("EMITIDO EM CONTINGÊNCIA", "Pendente de autorização")
+DOCUMENTOS_FATURA = frozenset({"nfcom"})
+
+
+def fatura_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
+    """NFCom emitida off-line e ainda sem protocolo de autorização."""
+    return (
+        documento in DOCUMENTOS_FATURA
+        and tipo_emissao == TIPO_EMISSAO_FATURA_OFFLINE
+        and not protocolo
+    )
+
+
 def titulo_contingencia_cte(tipo_emissao: str) -> str:
     """Título do quadro com o `dhCont`/`xJust` do XML no DACTE e no DACTE OS, pelo `tpEmis` lido do mesmo XML.
 
@@ -228,6 +245,8 @@ def avisos_sem_valor_fiscal(
         avisos.append(TEXTO_MDFE_CONTINGENCIA)
     elif cte_em_contingencia(documento, tipo_emissao, protocolo):
         avisos.append(TEXTO_CTE_CONTINGENCIA)
+    elif fatura_em_contingencia(documento, tipo_emissao, protocolo):
+        avisos.extend(TEXTO_CONTINGENCIA_FATURA)
     elif not protocolo:
         prefixo = "" if avisos else f"SEM VALOR FISCAL {TRAVESSAO} "
         avisos.append(prefixo + TEXTO_SEM_PROTOCOLO)

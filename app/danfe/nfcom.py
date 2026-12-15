@@ -8,7 +8,9 @@ de cima para baixo:
 - Divisão II (§2.1.2): nome e CNPJ/CPF/idOutros do destinatário, endereço, número do cliente (`iCodAssinante`),
   vencimento (`gFat/dVencFat`), total em reais (`vNF`), referência (`gFat/CompetFat`) e telefone principal;
 - Divisão III (§2.1.3): número, série, data de emissão (dd/mm/aaaa), "Protocolo de autorização:" com data e hora,
-  "Consulte pela Chave de Acesso em" e a chave em 11 blocos de 4, e o QR Code de `infNFComSupl/qrCodNFCom`;
+  "Consulte pela Chave de Acesso em" e a chave em 11 blocos de 4, e o QR Code de `infNFComSupl/qrCodNFCom`; na
+  contingência off-line (`tpEmis` 2) ainda sem protocolo, "EMITIDO EM CONTINGÊNCIA" e "Pendente de autorização"
+  em duas linhas no lugar do protocolo (`dhCont` e `xJust` não são impressos, Visão Geral §11.1);
 - Divisão IV (§2.1.4): itens (descrição, unidade, quantidade, preço unitário, valor, PIS/COFINS, base do ICMS,
   alíquota pICMS + pFCP e ICMS + FCP), com sinal negativo para `cClass` de dedução e "(Devolução)" quando houver
   `indDevolucao`, e a linha "TOTAL";
@@ -30,11 +32,13 @@ from reportlab.pdfgen import canvas
 
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import (
+    TEXTO_CONTINGENCIA_FATURA,
     ZONA_AVISO_PAISAGEM,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
     data_hora_completa,
     desenhar_avisos,
+    fatura_em_contingencia,
     protocolo_com_data,
     qr_para_imagem,
 )
@@ -66,6 +70,7 @@ class DadosDanfeCom:
     serie: str = ""
     emissao: str = ""
     ambiente: str = ""
+    tipo_emissao: str = ""
     protocolo: str = ""
     status: str = ""
     data_autorizacao: str = ""
@@ -177,6 +182,7 @@ def extrair_danfecom(xml: bytes) -> DadosDanfeCom:
         serie=_valor(inf, "ide/serie"),
         emissao=_data(_valor(inf, "ide/dhEmi")),
         ambiente=_valor(inf, "ide/tpAmb"),
+        tipo_emissao=_valor(inf, "ide/tpEmis"),
         protocolo=_valor(protocolo, "nProt"),
         status=_valor(protocolo, "cStat"),
         data_autorizacao=data_hora_completa(_valor(protocolo, "dhRecbto")),
@@ -256,7 +262,13 @@ def _cabecalho(f: Folhas, dados: DadosDanfeCom) -> float:
     )
     desenhar_avisos(
         pdf,
-        avisos_sem_valor_fiscal("nfcom", dados.ambiente, dados.protocolo, status=dados.status),
+        avisos_sem_valor_fiscal(
+            "nfcom",
+            dados.ambiente,
+            dados.protocolo,
+            tipo_emissao=dados.tipo_emissao,
+            status=dados.status,
+        ),
         x_inicio=ZONA_AVISO_PAISAGEM[0],
         x_fim=ZONA_AVISO_PAISAGEM[1],
         y=y,
@@ -302,10 +314,20 @@ def _quadros(f: Folhas, dados: DadosDanfeCom) -> None:
         [
             ("NÚMERO / SÉRIE", f"{dados.numero} / {dados.serie}"),
             ("DATA DE EMISSÃO", dados.emissao),
-            (
-                "PROTOCOLO DE AUTORIZAÇÃO:",
-                protocolo_com_data(dados.protocolo, dados.data_autorizacao)
-                or "sem protocolo no XML",
+            *(
+                # Duas linhas no lugar do protocolo (Anexo II §2.1.3).
+                [
+                    ("PROTOCOLO DE AUTORIZAÇÃO:", TEXTO_CONTINGENCIA_FATURA[0]),
+                    ("", TEXTO_CONTINGENCIA_FATURA[1]),
+                ]
+                if fatura_em_contingencia("nfcom", dados.tipo_emissao, dados.protocolo)
+                else [
+                    (
+                        "PROTOCOLO DE AUTORIZAÇÃO:",
+                        protocolo_com_data(dados.protocolo, dados.data_autorizacao)
+                        or "sem protocolo no XML",
+                    )
+                ]
             ),
             ("CONSULTE PELA CHAVE DE ACESSO EM", dados.qr_code.split("?", 1)[0]),
             ("CHAVE DE ACESSO", chave_em_blocos(dados.chave)),
@@ -343,7 +365,11 @@ def _quadros(f: Folhas, dados: DadosDanfeCom) -> None:
             *[
                 ("AVISO", aviso)
                 for aviso in avisos_sem_valor_fiscal(
-                    "nfcom", dados.ambiente, dados.protocolo, status=dados.status
+                    "nfcom",
+                    dados.ambiente,
+                    dados.protocolo,
+                    tipo_emissao=dados.tipo_emissao,
+                    status=dados.status,
                 )
             ],
         ],

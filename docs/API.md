@@ -562,7 +562,7 @@ Documentos emitidos em contingência, com prazo de transmissão e situação
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `status` | query | não | pendente\|autorizada\|rejeitada\|sem_confirmacao\|epec_recusado |  |
-| `modelo` | query | não | 55\|57\|58\|65\|67 |  |
+| `modelo` | query | não | 55\|57\|58\|62\|65\|67 |  |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -607,7 +607,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 
 ### `GET /v1/contingencia/{chave}/representacao`
 
-DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência
+DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DANFE-COM do documento em contingência
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|

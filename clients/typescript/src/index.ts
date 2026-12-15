@@ -800,6 +800,8 @@ export interface NFComOut {
   cancelado: boolean;
   /** Envio sem desfecho comprovado (sem resposta, ou autorização sem protocolo válido): `cstat` vem nulo. */
   sem_confirmacao?: boolean;
+  /** Emitida off-line (`tipo_emissao` 2, MOC NFCom §11): prazo e situação da transmissão posterior. */
+  contingencia?: Contingencia | null;
 }
 
 /** `CorrecaoIn` — uma linha da carta de correção de transporte. */
@@ -1459,7 +1461,9 @@ export class ClienteNotas {
    * `POST /v1/nfcom/emitir` — NFCom (modelo 62): confere, numera, gera, assina e transmite.
    *
    * O corpo é o `NFComEmitirIn` do OpenAPI (tags do leiaute com sufixo `_cents`/`_ppm`/`_dec`). Idempotência por
-   * referência e estado com prova ficam em `POST /v2/nfcom/documentos`.
+   * referência e estado com prova ficam em `POST /v2/nfcom/documentos`. Com `tipo_emissao: "2"` e
+   * `contingencia: {dh_cont, justificativa}` a NFCom sai off-line (MOC §11), sem transmitir: depois,
+   * `transmitirContingencia(chave)` até o fim do primeiro dia útil seguinte.
    */
   emitirNfcom(pedido: Record<string, unknown>): Promise<NFComOut> {
     return this.pedir<NFComOut>("/v1/nfcom/emitir", {

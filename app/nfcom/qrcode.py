@@ -1,8 +1,8 @@
 """QR Code da NFCom (`infNFComSupl/qrCodNFCom`), emissão normal.
 
 MOC NFCom 1.00a, Visão Geral, §9.2.1: "Endereço do site da Secretaria da Fazenda de localização do emitente",
-seguido de `?chNFCom=<chave>&tpAmb=<1|2>`; o parâmetro `sign` é só da contingência off-line (§9.2.2), que este
-motor não emite. §9.4: a URL vai no XML, em `infNFComSupl/qrCodNFCom`. Regra G142 (rejeição 464): o endereço é o
+seguido de `?chNFCom=<chave>&tpAmb=<1|2>`; na contingência off-line (§9.2.2) vem ainda `&sign=` com a assinatura
+RSA-SHA1 (Base64) da chave (regras G146 a G148: obrigatório no off-line, proibido no normal). §9.4: a URL vai no XML, em `infNFComSupl/qrCodNFCom`. Regra G142 (rejeição 464): o endereço é o
 publicado para a UF, sem considerar maiúsculas.
 
 O endereço sai da página oficial de serviços (`data/nfcom_servicos_svrs.json`, extraído por
@@ -41,15 +41,16 @@ def autorizador(uf: str) -> str:
     return str(sigla)
 
 
-def montar(*, chave: str, uf: str, ambiente: str) -> str:
-    """URL do QR Code para `chave`, no `tpAmb` dado ("1" ou "2")."""
+def montar(*, chave: str, uf: str, ambiente: str, sign: str | None = None) -> str:
+    """URL do QR Code para `chave`, no `tpAmb` dado ("1" ou "2"), com `&sign=` no off-line (§9.2.2)."""
     sigla = autorizador(uf)
     base = _servicos()["autorizadores"][sigla]["ambientes"][ambiente]["qrcode"]
     if base is None:
         raise SemFonteOficial(
             f"o autorizador {sigla} não publica a URL de QR Code da NFCom no ambiente {ambiente}"
         )
-    return f"{base}?chNFCom={chave}&tpAmb={ambiente}"
+    url = f"{base}?chNFCom={chave}&tpAmb={ambiente}"
+    return url if sign is None else f"{url}&sign={sign}"
 
 
 __all__ = ["ARQUIVO", "SemFonteOficial", "autorizador", "montar"]
