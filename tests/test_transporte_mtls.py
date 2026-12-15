@@ -118,6 +118,20 @@ async def endpoints(sessao_db, servidor) -> None:
                 fonte_url="https://www.nfe.fazenda.gov.br/portal/",
             )
         )
+    # Eventos da reforma (NT 2026.011, 2.1): a rota usa a linha da SVRS, não a da UF da chave.
+    sessao_db.add(
+        WebserviceSefaz(
+            modelo="55",
+            uf="RS",
+            ambiente="2",
+            servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+            url=servidor.url(f"ws/{ServicoSefaz.NFE_RECEPCAO_EVENTO.value}"),
+            versao_soap="1.2",
+            versao_layout="1.00",
+            fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+            autorizador="SVRS",
+        )
+    )
     await sessao_db.commit()
 
 
