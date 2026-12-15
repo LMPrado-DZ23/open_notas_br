@@ -688,6 +688,19 @@ fontes:
     versao_declarada: "NT 2023.001 v1.03"
     status_coleta: coletado
     resultado: "A NT desativa o serviço de inutilização."
+  - id: F-NT-CTE-2026-004-V1-02
+    requisito: [REQ-2]
+    titulo: "Nota Técnica CT-e 2026.004 v1.02 — Valor Líquido (inclui §6: formas de emissão do CTe, CTeOS e CTe Simplificado)"
+    arquivo: sources/oficiais/cte-nt-2026-004-2026-12-14/CTe-NT-2026.004-v1.02.pdf
+    bytes: 1200905
+    sha256: 34a6033a96358b9e567b4675100c8b2c9033a8e96dc63318146b5ddf003046df
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=FFpcPHMUmas="
+    url_pagina: "https://www.cte.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=Y0nErnoZpsg="
+    data_acesso: "2026-12-14"
+    versao_declarada: "NT 2026.004 v1.02 (novembro de 2026); produção 14/12/2026"
+    tipo: "PDF document, version 1.7, 19 page(s)"
+    status_coleta: coletado
+    resultado: "§6 (p. 10-11): tpEmis 5 (FS-DA) deixa de ser aceito; o evento EPEC (110113) deixa de ser aceito (629), o CT-e tpEmis 4 segue recepcionado para conciliar EPEC já registrado; Contingência OffLine (tpEmis 2) aceita de forma imediata, com dhCont/xJust (G008/G009, H004/H005), sign no QR Code (G215/G217, H131/H133) e autorização fora de prazo (150) depois de 168 h (G103/H077)."
   - id: F-INS-nfe-anexo-i-leiaute-e-regra-de-validao-nf-e-e-nfc-e
     requisito: [REQ-2]
     titulo: "Anexo I - Leiaute e Regra de Validação - NF-e e NFC-e"
@@ -1038,10 +1051,11 @@ fontes:
     data_acesso: "2026-12-03"
     tipo: "PDF document, version 1.7, 24 page(s)"
     status_coleta: coletado
-  - id: F-INS-cte-ct-e-nt-2026-004-v1-01
+  - id: F-INS-bpe-bp-e-nt-2026-004-v1-01
     requisito: [REQ-2]
-    titulo: "CT-e-Nota Técnica 2026.004_v1.01 - Publicada em 30/10/2026"
-    arquivo: sources/oficiais/insumos-2026-12-03/cte/notas-tecnicas/CT-e-NT-2026.004-v1.01.pdf
+    titulo: "BP-e - Nota Técnica 2026.004 v1.01 (Valor Líquido) - outubro de 2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BP-e-NT-BP-e-2026.004-v1.01.pdf
+    observacao: "Coletado em 2026-12-03 com o rótulo 'CT-e-Nota Técnica 2026.004_v1.01' e salvo em cte/notas-tecnicas/, mas o conteúdo é a NT 2026.004 do Projeto Bilhete de Passagem Eletrônico (capa: 'Projeto Bilhete de Passagem Eletrônico ... Nota Técnica 2026.004 – Valor Líquido'). Realocado em 2026-12-14 sem alterar os bytes (mesmo sha256). A NT CT-e 2026.004 do portal CT-e é outro arquivo (exibirArquivo.aspx?conteudo=urai6j7wfLM= para a v1.01) e não está versionada."
     bytes: 805543
     sha256: 81bc605202f3d1b64b365aa9c5a0ccb0dc3d2ea9a7b7c1c7986cc83f9a7741d0
     url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=ir3st%2FsaoU0%3D"

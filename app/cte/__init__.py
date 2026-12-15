@@ -16,11 +16,13 @@ faz o mesmo. Até aqui só o teste aplicava esse XSD; a produção aplicava só 
 from __future__ import annotations
 
 import enum
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
 from lxml import etree
 
+from app.core.fiscal import FUSO_BRASILIA
 from app.core.schemas import raiz_schemas
 
 DIR_SCHEMAS = raiz_schemas() / "cte-4.00"
@@ -68,6 +70,38 @@ class PapelTomador(enum.StrEnum):
 
 class ErroCTe(Exception):
     """XML inválido para o leiaute do CT-e."""
+
+
+#: Contingência off-line (`tpEmis` 2), a única forma de emissão com `dhCont`/`xJust` (NT CT-e 2026.004 v1.02 §6).
+EMISSAO_OFFLINE = "2"
+
+
+def conferir_dhcont_xjust(
+    *, tipo_emissao: str, dh_cont: datetime | None, justificativa: str | None, emissao: datetime
+) -> None:
+    """Regras do `dhCont`/`xJust` no CT-e e no CT-e OS; levanta `ValueError` com a rejeição.
+
+    NT CT-e 2026.004 v1.02 §6: G009/H005 (587) exige os dois no off-line, G008/H004 (586) proíbe nas demais formas;
+    Anexo I G010/H006 (588): a entrada em contingência não pode ser posterior à emissão. `dhCont` sem fuso é recusado
+    (o leiaute exige `TDateTimeUTC`, e comparar com a emissão seria adivinhar o fuso); a API já exige fuso
+    (`ContingenciaIn.dh_cont` é `AwareDatetime`), e a recusa aqui protege quem chama o gerador direto.
+    """
+    informados = dh_cont is not None or justificativa is not None
+    if tipo_emissao != EMISSAO_OFFLINE:
+        if informados:
+            raise ValueError("rejeição 586: dhCont e xJust só na contingência off-line (tpEmis 2)")
+        return
+    if dh_cont is None or not justificativa:
+        raise ValueError(
+            "rejeição 587: dhCont e xJust são obrigatórios na contingência off-line (tpEmis 2)"
+        )
+    if dh_cont.tzinfo is None:
+        raise ValueError("dhCont precisa de fuso horário (TDateTimeUTC do leiaute)")
+    # Sem fuso, a emissão é a hora de Brasília (`app.core.fiscal.dh_emi` faz o mesmo no `dhEmi`).
+    if dh_cont > (emissao if emissao.tzinfo is not None else emissao.replace(tzinfo=FUSO_BRASILIA)):
+        raise ValueError(
+            "rejeição 588: data de entrada em contingência posterior à data de emissão"
+        )
 
 
 @lru_cache(maxsize=4)

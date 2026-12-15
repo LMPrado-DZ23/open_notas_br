@@ -739,3 +739,35 @@ A etapa 1 da NT 2025.002 v1.60 (produção em 14/12/2026) troca o schema da NF-e
 - `finNFe` 5 e 6 continuam indisponíveis; com eles, as regras da nota de débito (tpNFDebito 09, B25.1-30) ficam como
   pendência nomeada.
 
+
+## ADR-021 — Contingência do CT-e e do CT-e OS pela NT CT-e 2026.004 v1.02 e o DACTE do off-line (2026-12-15)
+
+Status: aceita. Código: `app/contingencia/regras.py`, `app/contingencia/cte.py`, `app/api/v1/transportes_transmissao.py`,
+`app/cte/gerador.py`, `app/danfe/comum.py`, `app/danfe/cte.py`, `app/danfe/cteos.py`, migration `0047`. Fonte:
+`sources/oficiais/cte-nt-2026-004-2026-12-14/CTe-NT-2026.004-v1.02.pdf` (sha256 no `sources/manifest.yaml`).
+
+### Contexto
+
+A NT CT-e 2026.004 v1.02 §6 (produção em 14/12/2026) muda as formas de emissão do CT-e e do CT-e OS: o `tpEmis` deixa
+de aceitar 5 (FS-DA), o evento EPEC deixa de ser aceito e entra o 2 (Contingência OffLine), com `dhCont`/`xJust`
+obrigatórios (G008/G009, H004/H005; rejeições 586 e 587) e prazo de 168 h. O Anexo II do MOC (DACTE) ainda não foi
+republicado com a expressão do off-line.
+
+### Decisão
+
+1. CT-e (57) e CT-e OS (67) aceitam off-line (`tpEmis` 2) e SVC (7/8); EPEC (4) e FS-DA (5) ficam `NOT_APPLICABLE`
+   com a citação da NT. Este motor nunca registrou EPEC de CT-e, então não há documento a conciliar.
+2. O DACTE do off-line, enquanto não tem protocolo, leva a expressão da FS-DA do MOC CT-e 4.00 §11.3.2
+   ("DACTE em Contingência - impresso em decorrência de problemas técnicos") e **não** leva "SEM VALOR FISCAL": a
+   NT troca "5 (FS-DA)" por "2 (Contingência OffLine)" nas mesmas regras, então o off-line é o sucessor normativo da
+   FS-DA, e o documento acompanha a prestação antes da autorização. Homologação continua com a marca de sem valor.
+3. A migration `0047` estende o `CHECK` de modelo de `documentos_contingencia` a 57 e 67 (encadeada depois da `0046`).
+4. Documento autorizado na SVC é consultado e cancelado na SVC, pelo `tpEmis` da chave (MOC CT-e 4.00 §4.5.6 e §6.2.1): a
+   SEFAZ de origem pode estar fora do ar ou ainda não o conhecer. A SVC recusa os demais eventos (N09, rejeição 530), que
+   seguem no autorizador normal.
+
+### Consequências
+
+- Célula do DACTE do off-line com a pendência nomeada: confirmar a expressão quando o Anexo II for republicado.
+- `tipo_emissao` do pedido de CT-e só aceita 1, 2, 7 e 8: 4 ou 5 voltam 422 de validação antes de qualquer envio, e
+  a descrição do campo no OpenAPI cita a NT.

@@ -20,6 +20,15 @@ Ordem do fluxo, e por que ela importa:
 Sem retentativa automática: reenviar às cegas pode duplicar documento fiscal. Timeout depois do envio grava
 `SEM_CONF` e a mensagem manda consultar a chave antes de reenviar (504 `AUTORIZADOR_INACESSIVEL`).
 
+**Contingência** (`tpEmis` diferente de 1; regras em `app.contingencia.regras`), com a linha em
+`documentos_contingencia` no mesmo commit do documento e a regularização por `/v1/contingencia`:
+
+- **SVC** (CT-e e CT-e OS, tpEmis 7/8): a SVC tem de ser a da UF (mapa oficial; Anexo I G011) e estar em operação
+  (`113`, MOC CT-e 4.00 §11.3.3), e o documento vai a ela — o fluxo de cima, com o endereço da SVC e circuito
+  próprio. Não há transmissão posterior;
+- **off-line** (tpEmis 2 no MDF-e, no CT-e e no CT-e OS): grava o assinado e o prazo, sem transmitir. No CT-e e no
+  CT-e OS o `dhCont`/`xJust` do pedido vai no XML e na linha (NT CT-e 2026.004 v1.02 §6).
+
 SOAP Fault (`ErroSefazDefinitivo`) é outra coisa: o autorizador respondeu e recusou o pedido no envelope, sem
 receber o documento. Para CT-e (57), CT-e OS (67) e MDF-e (58) sai 502 `AUTORIZADOR_RECUSOU`, não retentável e
 sem gravar nada (`_Perfil.recusas_definitivas`).
@@ -35,7 +44,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
 from lxml import etree
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,8 +52,11 @@ from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.transportes import exigir_certificado_do_emitente, recusa_de_leiaute
 from app.certificates import service as certificados
+from app.contingencia import cte as contingencia_cte
+from app.contingencia import regras
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
+from app.contingencia.transmissao import prova_da_chave
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -52,12 +64,13 @@ from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
+from app.cte import EMISSAO_OFFLINE, ErroCTe
 from app.cte import REGRA_XSD as REGRA_XSD_CTE
-from app.cte import ErroCTe
 from app.cte import autorizacao as cte_autorizacao
 from app.cte.gerador import gerar_assinado as gerar_cte
 from app.cte.schemas import CTeIn
 from app.cte.transmissao import enviar as enviar_cte
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
@@ -69,6 +82,7 @@ from app.mdfe import autorizacao as mdfe_autorizacao
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
 from app.mdfe.transmissao import enviar as enviar_mdfe
+from app.nfe.pedido import ContingenciaIn
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz, TransporteSOAP
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
@@ -84,6 +98,57 @@ class CTeTransmissaoIn(CTeIn):
         default="homologacao",
         pattern="^(homologacao|producao)$",
         description="produção exige autorização escrita do dono (A6)",
+    )
+    tipo_emissao: Literal["1", "2", "7", "8"] = Field(
+        default="1",
+        description=(
+            "tpEmis: 1 normal; 2 contingência off-line (NT CT-e 2026.004 v1.02 §6): emite e assina sem transmitir, "
+            "com contingencia (dhCont/xJust) e sign no QR Code; transmita por POST /v1/contingencia/{chave}/"
+            "transmitir (depois de 168 h a autorização sai fora de prazo, 150); 7 SVC-RS e 8 SVC-SP (MOC CT-e 4.00 "
+            "§11.3.3): a SVC da UF, em operação (113), autoriza. A chave tem de trazer o mesmo tpEmis. EPEC (4) e "
+            "FS-DA (5) deixaram de ser aceitos (NT 2026.004 §6)"
+        ),
+    )
+    contingencia: ContingenciaIn | None = Field(
+        default=None,
+        description="dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (NT CT-e 2026.004 §6, G008/G009)",
+    )
+
+    @model_validator(mode="after")
+    def _contingencia_so_no_offline(self) -> CTeTransmissaoIn:
+        exigir_contingencia_so_no_offline(self.tipo_emissao, self.contingencia)
+        return self
+
+
+#: `xJust` do `ide` do CT-e e do CT-e OS: `minLength` 15 no `cteTiposBasico_v4.00.xsd`.
+XJUST_MIN = 15
+
+
+def exigir_contingencia_so_no_offline(
+    tipo_emissao: str, contingencia: ContingenciaIn | None
+) -> None:
+    """`contingencia` (dhCont/xJust) com o off-line e só com ele (G008/G009 e H004/H005: rejeições 586 e 587).
+
+    O `xJust` vai ao XML sem os espaços das pontas (`com_contingencia`): é esse texto que tem de ter no mínimo 15
+    caracteres (`xJust` do `ide` no XSD), não o pedido com espaços.
+    """
+    if (tipo_emissao == EMISSAO_OFFLINE) != (contingencia is not None):
+        raise ValueError(
+            "contingencia (dhCont/xJust) é obrigatória com tipo_emissao 2 e só com ele"
+        )
+    if contingencia is not None and len(contingencia.justificativa.strip()) < XJUST_MIN:
+        raise ValueError(
+            f"contingencia.justificativa precisa de {XJUST_MIN} caracteres sem os espaços das pontas (xJust)"
+        )
+
+
+def com_contingencia(dados: Any, tipo_emissao: str, contingencia: ContingenciaIn | None) -> Any:
+    """O domínio do CT-e/CT-e OS com a forma de emissão e o `dhCont`/`xJust` do pedido."""
+    return replace(
+        dados,
+        tipo_emissao=tipo_emissao,
+        dh_cont=contingencia.dh_cont if contingencia else None,
+        justificativa=contingencia.justificativa.strip() if contingencia else None,
     )
 
 
@@ -196,7 +261,6 @@ async def _fluxo(
     montar_proc: Callable[[Any, bytes], bytes | None],
     validar_proc: Callable[..., None],
     tp_emis: str = "1",
-    transmitir_agora: bool = True,
 ) -> DocumentoEmitidoOut:
     exigir_escopo_de_transmissao(tenant)
     tenant_id = tenant.id
@@ -248,6 +312,9 @@ async def _fluxo(
             proxima_acao=f"consulte a chave {chave} antes de reenviar",
         )
 
+    regra = regras.modalidade(perfil.modelo, tp_emis) if tp_emis != "1" else None
+    svc = _svc_da_uf(perfil, uf=uf, tp_emis=tp_emis, regra=regra)
+
     registro_cert = await certificados.ativo(db, tenant_id)
     if registro_cert is None:
         raise ErroDeCliente(
@@ -268,7 +335,7 @@ async def _fluxo(
     except perfil.erros_de_geracao as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 
-    if not transmitir_agora:
+    if regra is not None and regra.transmissao_posterior:
         return await _gravar_em_contingencia(
             db,
             tenant=tenant,
@@ -282,22 +349,46 @@ async def _fluxo(
             assinado=assinado,
         )
 
-    url = await _url_do_servico(db, perfil=perfil, uf=uf, ambiente=ambiente)
+    if svc is None:
+        url = await _url_do_servico(db, perfil=perfil, uf=uf, ambiente=ambiente)
+    else:
+        url = await contingencia_cte.url_da_svc(
+            db, svc=svc, modelo=perfil.modelo, ambiente=tp_amb(ambiente), servico=perfil.servico
+        )
+        await contingencia_cte.exigir_svc_em_operacao(
+            db, transporte, svc=svc, uf=uf, modelo=perfil.modelo, ambiente=tp_amb(ambiente)
+        )
+
+    def em_contingencia(documento: FiscalDocument) -> DocumentoContingencia | None:
+        """Na SVC, a linha nasce com o documento, na mesma transação, antes de anotar o desfecho."""
+        if svc is None:
+            return None
+        return contingencia.registrar(
+            db,
+            documento=documento,
+            modelo=perfil.modelo,
+            tp_emis=tp_emis,
+            uf=uf,
+            ambiente=tp_amb(ambiente),
+            emitido_em=_emissao(assinado),
+            autorizador=svc,
+        )
 
     async def chamada() -> RespostaSefaz:
         return await transmitir(assinado, url)
 
+    circuito = svc or uf.upper()
     try:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(uf.upper(), perfil.tipo),
+            chave_sefaz(circuito, perfil.tipo),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )
     except CircuitoAberto as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"circuito aberto para {uf.upper()}; tente em {exc.retry_after_s:.0f}s",
+            detalhe=f"circuito aberto para {circuito}; tente em {exc.retry_after_s:.0f}s",
         ) from exc
     except perfil.recusas_definitivas as exc:
         # O autorizador respondeu e recusou o envelope: o documento não foi recebido, e repetir o mesmo
@@ -308,7 +399,7 @@ async def _fluxo(
             motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
-        await _marcar_sem_confirmacao(
+        sem_confirmacao = await _marcar_sem_confirmacao(
             db,
             tenant_id=tenant_id,
             tipo=perfil.tipo,
@@ -319,19 +410,22 @@ async def _fluxo(
             serie=serie,
             xml_assinado=assinado.decode("utf-8", errors="replace"),
         )
+        linha_svc = em_contingencia(sem_confirmacao)
+        if linha_svc is not None:
+            contingencia.anotar_sem_confirmacao(linha_svc, motivo=str(exc) or "sem resposta")
+        await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe="o autorizador não respondeu; consulte a chave antes de reenviar",
         ) from exc
 
     resultado = interpretar(resposta.elemento)
-    chave_final = getattr(resultado, "chave", None) or chave
 
     documento = FiscalDocument(
         tenant_id=tenant_id,
         tipo_documento=perfil.tipo,
         ambiente=ambiente,
-        chave=chave_final,
+        chave=chave,
         numero=str(numero),
         serie=str(serie),
         codigo_status=resultado.cstat,
@@ -341,13 +435,20 @@ async def _fluxo(
     )
 
     if resultado.autorizada:
-        proc = montar_proc(resultado, assinado)
+        # Protocolo de outra chave ou de outro `tpAmb` não prova este documento (A5): é como não ter protocolo.
+        desta_chave = prova_da_chave(
+            chave_retorno=resultado.chave,
+            protocolo_xml=resultado.protocolo_xml,
+            chave=chave,
+            ambiente=tp_amb(ambiente),
+        )
+        proc = montar_proc(resultado, assinado) if desta_chave else None
         if proc is None:
             # Autorização sem protocolo não é autorização (A5): não grava como autorizada.
             raise ErroDeCliente(
                 CodigoErro.AUTORIZADOR_INACESSIVEL,
                 detalhe=(
-                    f"autorizador respondeu {resultado.cstat} sem protocolo de {perfil.rotulo}: "
+                    f"autorizador respondeu {resultado.cstat} sem protocolo de {perfil.rotulo} desta chave: "
                     "o documento não será marcado como autorizado"
                 ),
             )
@@ -355,35 +456,67 @@ async def _fluxo(
         documento.xml_autorizado = proc.decode("utf-8")
 
     db.add(documento)
+    await db.flush()
+    linha_svc = em_contingencia(documento)
+    if linha_svc is not None:
+        contingencia.anotar_tentativa(
+            linha_svc,
+            cstat=resultado.cstat,
+            motivo=resultado.motivo,
+            autorizada=resultado.autorizada,
+        )
     await db.commit()
 
     await auditoria.registrar(
         db,
         acao=f"{perfil.tipo}.emissao",
         recurso_tipo=perfil.tipo,
-        recurso_id=chave_final,
+        recurso_id=chave,
         ator=ator,
         tenant_id=tenant_id,
         resultado="autorizada" if resultado.autorizada else resultado.cstat,
         detalhe={
-            "chave": chave_final,
+            "chave": chave,
             "cstat": resultado.cstat,
             "uf": uf.upper(),
             "modelo": perfil.modelo,
             "serie": str(serie),
             "numero": str(numero),
+            "tp_emis": tp_emis,
         },
     )
     await db.commit()
 
     return DocumentoEmitidoOut(
-        chave=chave_final,
+        chave=chave,
         cstat=resultado.cstat,
         motivo=resultado.motivo,
         protocolo=resultado.protocolo,
         autorizado=resultado.autorizada,
         em_processamento=resultado.em_processamento,
+        contingencia=contingencia.para_saida(linha_svc) if linha_svc is not None else None,
     )
+
+
+def _svc_da_uf(
+    perfil: _Perfil, *, uf: str, tp_emis: str, regra: regras.Modalidade | None
+) -> str | None:
+    """Nome da SVC quando o pedido é de SVC; ela tem de ser a da UF (Anexo I G011, rejeição 516)."""
+    if regra is None or regra.transmissao_posterior:
+        return None
+    try:
+        return regras.conferir_svc(perfil.modelo, uf, tp_emis)
+    except regras.ContingenciaInvalida as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+
+
+def _ide(assinado: bytes, campo: str) -> str | None:
+    return etree.fromstring(assinado).findtext(f".//{{*}}ide/{{*}}{campo}")
+
+
+def _emissao(assinado: bytes) -> datetime:
+    """`dhEmi` do documento assinado: o prazo da contingência conta da emissão (MOC MDF-e §11.1; NT CT-e 2026.004)."""
+    return datetime.fromisoformat(_ide(assinado, "dhEmi") or "")
 
 
 async def _gravar_em_contingencia(
@@ -403,10 +536,9 @@ async def _gravar_em_contingencia(
 
     MDF-e off-line (MOC 3.00b §11.1): "emiti-lo em contingência Off-line, imprimir o DAMDFE e depois de superado o
     problema técnico, transmitir o arquivo XML do MDFe para autorização", em até 168 horas, com a mesma chave.
+    CT-e e CT-e OS off-line (NT CT-e 2026.004 v1.02 §6): o mesmo, com o `dhCont`/`xJust` do XML gravados na linha.
     """
-    emissao = datetime.fromisoformat(
-        etree.fromstring(assinado).findtext(".//{*}ide/{*}dhEmi") or ""
-    )
+    emissao = _emissao(assinado)
     documento = FiscalDocument(
         tenant_id=tenant.id,
         tipo_documento=perfil.tipo,
@@ -428,6 +560,8 @@ async def _gravar_em_contingencia(
         uf=uf,
         ambiente=tp_amb(ambiente),
         emitido_em=emissao,
+        dh_cont=datetime.fromisoformat(dh_cont) if (dh_cont := _ide(assinado, "dhCont")) else None,
+        justificativa=_ide(assinado, "xJust"),
     )
     await auditoria.registrar(
         db,
@@ -467,8 +601,8 @@ async def _marcar_sem_confirmacao(
     numero: int | None = None,
     serie: int | None = None,
     xml_assinado: str | None = None,
-) -> None:
-    """Timeout depois do envio: grava `SEM_CONF` para o documento não ficar invisível.
+) -> FiscalDocument:
+    """Timeout depois do envio: grava `SEM_CONF` para o documento não ficar invisível (o chamador faz o commit).
 
     `SEM_CONF` (o mesmo sentinela da NF-e) significa "foi enviado e não sabemos o desfecho"; a consulta por
     chave é que resolve. O ambiente é o que foi usado no envio, não um palpite.
@@ -476,20 +610,20 @@ async def _marcar_sem_confirmacao(
     O XML assinado vai junto: sem ele, uma autorização descoberta depois na consulta não teria como
     montar o `cteProc`/`mdfeProc` — a prova fiscal existiria no autorizador e não aqui.
     """
-    db.add(
-        FiscalDocument(
-            tenant_id=tenant_id,
-            tipo_documento=tipo,
-            ambiente=ambiente,
-            chave=chave,
-            numero=str(numero) if numero is not None else None,
-            serie=str(serie) if serie is not None else None,
-            codigo_status="SEM_CONF",
-            mensagem_status=motivo[:500],
-            xml_assinado=xml_assinado,
-        )
+    documento = FiscalDocument(
+        tenant_id=tenant_id,
+        tipo_documento=tipo,
+        ambiente=ambiente,
+        chave=chave,
+        numero=str(numero) if numero is not None else None,
+        serie=str(serie) if serie is not None else None,
+        codigo_status="SEM_CONF",
+        mensagem_status=motivo[:500],
+        xml_assinado=xml_assinado,
     )
-    await db.commit()
+    db.add(documento)
+    await db.flush()
+    return documento
 
 
 @router.post(
@@ -517,7 +651,10 @@ async def emitir_cte(
         uf=pedido.emitente.uf,
         ambiente=ambiente,
         assinar=gerar_cte,
-        para_dominio=pedido.para_dominio(ambiente=tp_amb(ambiente)),
+        para_dominio=com_contingencia(
+            pedido.para_dominio(ambiente=tp_amb(ambiente)), pedido.tipo_emissao, pedido.contingencia
+        ),
+        tp_emis=pedido.tipo_emissao,
         transmitir=lambda assinado, url: enviar_cte(transporte, url=url, cte_assinado=assinado),
         interpretar=cte_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.procnfe(assinado),
@@ -554,7 +691,6 @@ async def emitir_mdfe(
             pedido.para_dominio(ambiente=tp_amb(ambiente)), tipo_emissao=pedido.tipo_emissao
         ),
         tp_emis=pedido.tipo_emissao,
-        transmitir_agora=pedido.tipo_emissao == "1",
         transmitir=lambda assinado, url: enviar_mdfe(transporte, url=url, mdfe_assinado=assinado),
         interpretar=mdfe_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.proc(assinado),
@@ -570,5 +706,7 @@ def _ambiente(nome: str) -> AmbienteFiscal:
 __all__ = [
     "MODELO_CTE",
     "MODELO_MDFE",
+    "com_contingencia",
+    "exigir_contingencia_so_no_offline",
     "router",
 ]
