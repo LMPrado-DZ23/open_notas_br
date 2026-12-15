@@ -319,6 +319,68 @@ class TestMunicipal:
         assert ambiente_teste.operacoes() == ["GerarNfse"]
         assert envios_nacionais == []
 
+    async def test_lote_de_rps_em_producao_sem_habilitacao_nao_sai(
+        self, cliente, sessao_db, ambiente_teste, envios_nacionais
+    ) -> None:
+        """O lote ABRASF é emissão municipal: a mesma trava, antes do certificado e do número."""
+        tenant = await self._prestador(cliente, sessao_db)
+        await _habilitar(cliente, tenant, ["nfse-nacional"])
+
+        resposta = await cliente.post(
+            "/v1/nfse/lotes-rps",
+            json={
+                "ambiente": "producao",
+                "itens": [{"valor": "150.00", "descricao": "Suporte tecnico"}],
+            },
+            headers={**_cab(tenant), "Idempotency-Key": "prod-lote-0001"},
+        )
+
+        assert resposta.status_code == 403, resposta.text
+        assert resposta.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
+        assert ambiente_teste.envios == []
+        await _nada_consumido(sessao_db, tenant)
+
+    async def test_lote_de_rps_em_producao_sem_escopo_producao_nao_sai(
+        self, cliente, sessao_db, ambiente_teste, envios_nacionais
+    ) -> None:
+        tenant = await self._prestador(cliente, sessao_db)
+        await _habilitar(cliente, tenant, ["nfse-municipal"])
+        await _escopos(sessao_db, tenant, ["leitura", "emissao"])
+
+        resposta = await cliente.post(
+            "/v1/nfse/lotes-rps",
+            json={
+                "ambiente": "producao",
+                "itens": [{"valor": "150.00", "descricao": "Suporte tecnico"}],
+            },
+            headers={**_cab(tenant), "Idempotency-Key": "prod-lote-0002"},
+        )
+
+        assert resposta.status_code == 403, resposta.text
+        assert resposta.json()["codigo"] == "ESCOPO_INSUFICIENTE"
+        assert ambiente_teste.envios == []
+
+    async def test_substituicao_em_producao_desligada_nao_sai(
+        self, cliente, sessao_db, ambiente_teste, envios_nacionais
+    ) -> None:
+        tenant = await self._prestador(cliente, sessao_db)
+        await _habilitar(cliente, tenant, ["nfse-municipal"])
+        emitida = await _emitir(cliente, tenant, "prod-mun-subst")
+        assert emitida.status_code == 201, emitida.text
+        await _habilitar(cliente, tenant, [])
+
+        resposta = await cliente.post(
+            f"/v1/emissoes/{emitida.json()['invoice_id']}/substituicao",
+            json={"valor": "180.00", "descricao": "Refeito", "codigo_cancelamento": "1"},
+            headers={**_cab(tenant), "Idempotency-Key": "prod-subst-0001"},
+        )
+
+        assert resposta.status_code == 403, resposta.text
+        assert resposta.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
+        assert ambiente_teste.operacoes() == ["GerarNfse"]
+        sessao_db.expire_all()
+        assert (await _config(sessao_db, tenant)).proximo_numero_dps == 2
+
 
 async def test_admin_aceita_os_modelos_da_nfse_e_recusa_desconhecido(cliente, ambiente_teste):
     tenant = await _tenant(cliente)

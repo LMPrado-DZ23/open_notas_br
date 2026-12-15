@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.assessment.service import competencia_de
 from app.certificates import service as certificados
 from app.core.config import Settings
+from app.core.transmissao import MODELO_NFSE_MUNICIPAL, exigir_producao_habilitada
 from app.core.vault import obter_cofre
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
@@ -132,6 +133,8 @@ async def substituir(
     antiga = _Referencia.de_dict(documento.resposta_bruta or {})
     numero_antigo = str((documento.resposta_bruta or {})["numero_nfse"])
     config = await _config_do_tenant(sessao, tenant.id, documento.ambiente, antiga.codigo_ibge)
+    # Substituir cancela uma nota e gera outra: a mesma trava de produção da emissão e do cancelamento.
+    exigir_producao_habilitada(tenant, modelo=MODELO_NFSE_MUNICIPAL, ambiente=documento.ambiente)
     emissor = await emissor_do_registro(
         sessao,
         codigo_ibge=antiga.codigo_ibge,

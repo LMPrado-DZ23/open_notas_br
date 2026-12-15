@@ -41,6 +41,7 @@ from app.assessment.service import competencia_de
 from app.certificates import service as certificados
 from app.core.ambiente import tp_amb
 from app.core.config import Settings
+from app.core.transmissao import MODELO_NFSE_MUNICIPAL, exigir_producao_habilitada
 from app.core.vault import obter_cofre
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import Invoice
@@ -322,6 +323,9 @@ async def enviar(
             raise ErroDeEmissao(
                 f"item {numero}: o lote ABRASF só atende a rota municipal ({decisao.motivo})"
             )
+    # Produção é flag desligada por padrão (E9), como na emissão unitária: antes do município, do certificado e do
+    # número.
+    exigir_producao_habilitada(tenant, modelo=MODELO_NFSE_MUNICIPAL, ambiente=config.ambiente)
     emissor = await emissao_municipal.resolver(
         sessao, tenant=tenant, config=config, decisao=decisoes[0], settings=settings
     )
