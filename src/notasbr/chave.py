@@ -1,24 +1,44 @@
-"""Chave de acesso de 44 dígitos (NF-e, NFC-e, CT-e, MDF-e, CT-e OS).
+"""Chave de acesso de 44 posições (NF-e, NFC-e, CT-e, MDF-e, CT-e OS).
 
 Layout fixo, da esquerda para a direita::
 
     cUF(2) AAMM(4) CNPJ(14) mod(2) serie(3) nNF(9) tpEmis(1) cNF(8) DV(1)
 
-O DV é módulo 11 com pesos 2..9 aplicados da direita para a esquerda sobre os 43
-primeiros dígitos. Resto < 2 resulta em 0; caso contrário o DV é ``11 - resto``.
+Com o CNPJ alfanumérico, as 12 primeiras posições do CNPJ podem ter letras maiúsculas: a expressão do XSD passa a
+``[0-9]{6}[A-Z0-9]{12}[0-9]{26}`` (Nota Técnica Conjunta DF-e 2025.001 v1.00, §5).
 
-Este módulo não inventa: se um documento usar outro layout (a NFS-e, por
-exemplo, não usa esta chave), ele não é aceito aqui.
+O DV é módulo 11 com pesos 2..9 aplicados da direita para a esquerda sobre as 43
+primeiras posições, cada uma valendo ``código ASCII - 48`` (dígito vale ele mesmo, ``A`` vale 17, ``Z`` 42:
+NT 2025.001 §5, "Cálculo do DV da Chave de Acesso", e Anexo II). Resto < 2 resulta em 0; caso contrário o DV é
+``11 - resto``. Para chave só com dígitos o resultado é o de sempre.
+
+Este módulo é o único lugar do projeto que interpreta a chave de acesso (`tests/test_cnpj_alfa_inventario.py`).
+Não inventa: se um documento usar outro layout (a NFS-e, por exemplo, não usa esta chave), ele não é aceito aqui.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
-from .cadastros import apenas_digitos
+from .cadastros import (
+    CnpjAlfanumericoNaoAceito,
+    apenas_digitos,
+    normalizar_cnpj,
+)
 from .erros import ChaveInvalida
 
 TAMANHO_CHAVE = 44
+
+#: Expressão da chave de acesso nos XSD vigentes (`TChNFe`, `TChDFe`, ...; NT 2025.001 §5).
+PADRAO_CHAVE = "[0-9]{6}[0-9A-Z]{12}[0-9]{26}"
+#: Chave dos leiautes que ainda não aceitam letras (XSD com `[0-9]{44}`).
+PADRAO_CHAVE_NUMERICA = "[0-9]{44}"
+
+_CHAVE = re.compile(PADRAO_CHAVE)
+_CHAVE_NUMERICA = re.compile(PADRAO_CHAVE_NUMERICA)
+_BASE_43 = re.compile("[0-9]{6}[0-9A-Z]{12}[0-9]{25}")
+_ALFANUMERICO = re.compile("[0-9A-Z]+")
 
 #: Códigos IBGE de UF usados na posição `cUF` da chave.
 UFS: dict[str, str] = {
@@ -99,28 +119,74 @@ AMBIENTES: dict[str, str] = {
 _PESOS_DV = (2, 3, 4, 5, 6, 7, 8, 9)
 
 
-def calcular_dv(primeiros_43: str) -> str:
-    """Calcula o DV de uma chave a partir dos 43 primeiros dígitos."""
-    base = apenas_digitos(primeiros_43)
-    if len(base) != TAMANHO_CHAVE - 1:
-        raise ValueError(f"o cálculo do DV espera {TAMANHO_CHAVE - 1} dígitos, recebeu {len(base)}")
+def normalizar_chave(valor: str | None) -> str:
+    """Forma canônica da chave: sem espaço nem pontuação e em maiúsculas (as letras são do CNPJ alfanumérico)."""
+    return normalizar_cnpj(valor)
+
+
+def forma_chave(valor: str | None) -> bool:
+    """True se `valor` já está na forma canônica do XSD (`[0-9]{6}[0-9A-Z]{12}[0-9]{26}`), sem conferir o DV."""
+    return bool(valor) and _CHAVE.fullmatch(valor or "") is not None
+
+
+def chave_alfanumerica(valor: str | None) -> bool:
+    """True se a chave tem letra (emitente com CNPJ alfanumérico)."""
+    num = normalizar_chave(valor)
+    return _CHAVE.fullmatch(num) is not None and _CHAVE_NUMERICA.fullmatch(num) is None
+
+
+def dv_modulo11(base: str) -> str:
+    """Módulo 11 com pesos 2..9 da direita para a esquerda, cada posição valendo ``ASCII - 48``.
+
+    É o DV da chave de acesso (NT 2025.001 §5 e Anexo II) e de outros identificadores que seguem a mesma regra
+    (o `nDPI` da NF-e, por exemplo). Aceita só ``[0-9A-Z]``: minúscula valeria outro número.
+    """
+    if not _ALFANUMERICO.fullmatch(base):
+        raise ValueError(f"o módulo 11 só aceita [0-9A-Z], recebeu {base!r}")
     soma = 0
-    # Da direita para a esquerda, ciclando os pesos 2..9.
     for posicao, caractere in enumerate(reversed(base)):
-        soma += int(caractere) * _PESOS_DV[posicao % len(_PESOS_DV)]
+        soma += (ord(caractere) - 48) * _PESOS_DV[posicao % len(_PESOS_DV)]
     resto = soma % 11
     return "0" if resto < 2 else str(11 - resto)
 
 
+def calcular_dv(primeiros_43: str) -> str:
+    """Calcula o DV de uma chave a partir das 43 primeiras posições (CNPJ alfanumérico aceito)."""
+    base = normalizar_chave(primeiros_43)
+    if not _BASE_43.fullmatch(base):
+        raise ValueError(
+            f"o cálculo do DV espera {TAMANHO_CHAVE - 1} posições no formato da chave, recebeu {base!r}"
+        )
+    return dv_modulo11(base)
+
+
 def chave_valida(valor: str | None) -> bool:
-    """True se tem 44 dígitos e o DV confere."""
-    num = apenas_digitos(valor)
-    if len(num) != TAMANHO_CHAVE:
+    """True se tem a forma da chave (dígitos, e letras só no CNPJ) e o DV confere."""
+    num = normalizar_chave(valor)
+    if not _CHAVE.fullmatch(num):
         return False
-    try:
-        return calcular_dv(num[:43]) == num[43]
-    except ValueError:  # pragma: no cover - tamanho já foi checado acima
-        return False
+    return calcular_dv(num[:43]) == num[43]
+
+
+def exigir_chave_numerica(valor: str | None, *, leiaute: str) -> str:
+    """Devolve a chave canônica quando o leiaute só aceita dígitos; levanta `CnpjAlfanumericoNaoAceito`."""
+    num = normalizar_chave(valor)
+    if chave_alfanumerica(num):
+        raise CnpjAlfanumericoNaoAceito(
+            f"o leiaute {leiaute} ainda não aceita chave de acesso com CNPJ alfanumérico "
+            f"(XSD vigente: {PADRAO_CHAVE_NUMERICA}); chave recebida: {num}"
+        )
+    return num
+
+
+def cnpj_da_chave(valor: str | None) -> str:
+    """CNPJ (ou CPF completado com zeros) do emitente gravado na chave, posições 7 a 20."""
+    return normalizar_chave(valor)[6:20]
+
+
+def modelo_da_chave(valor: str | None) -> str:
+    """Modelo do documento gravado na chave, posições 21 e 22."""
+    return normalizar_chave(valor)[20:22]
 
 
 def montar_chave(
@@ -134,8 +200,9 @@ def montar_chave(
     tp_emis: str = "1",
     c_nf: str,
 ) -> str:
-    """Monta uma chave de 44 dígitos com os campos preenchidos à esquerda por zero.
+    """Monta uma chave de 44 posições com os campos preenchidos à esquerda por zero.
 
+    O CNPJ pode ser alfanumérico; CPF (emitente pessoa física) é completado com zeros até 14.
     Útil para testes e para conferir uma chave calculada por outro sistema.
     """
     aamm = apenas_digitos(aamm)
@@ -144,7 +211,7 @@ def montar_chave(
     partes = (
         apenas_digitos(c_uf).zfill(2),
         aamm,
-        apenas_digitos(cnpj).zfill(14),
+        normalizar_cnpj(cnpj).zfill(14),
         apenas_digitos(modelo).zfill(2),
         apenas_digitos(str(serie)).zfill(3),
         apenas_digitos(str(numero)).zfill(9),
@@ -152,8 +219,10 @@ def montar_chave(
         apenas_digitos(c_nf).zfill(8),
     )
     base = "".join(partes)
-    if len(base) != 43:
-        raise ValueError(f"chave base deveria ter 43 dígitos, tem {len(base)}: {base!r}")
+    if not _BASE_43.fullmatch(base):
+        raise ValueError(
+            f"chave base deveria ter 43 posições no formato da chave, tem {len(base)}: {base!r}"
+        )
     return base + calcular_dv(base)
 
 
@@ -161,7 +230,7 @@ def montar_chave(
 class ChaveAcesso:
     """Chave de acesso decomposta.
 
-    `valor` é sempre a string de 44 dígitos. Construa com :meth:`parse` em vez de
+    `valor` é sempre a string canônica de 44 posições. Construa com :meth:`parse` em vez de
     instanciar direto, para não manter uma chave inconsistente em memória.
     """
 
@@ -180,9 +249,14 @@ class ChaveAcesso:
     @classmethod
     def parse(cls, valor: str) -> ChaveAcesso:
         """Decompõe a chave. Levanta :class:`ChaveInvalida` se a forma não bater."""
-        num = apenas_digitos(valor)
+        num = normalizar_chave(valor)
         if len(num) != TAMANHO_CHAVE:
-            raise ChaveInvalida(f"chave deve ter {TAMANHO_CHAVE} dígitos, recebeu {len(num)}")
+            raise ChaveInvalida(f"chave deve ter {TAMANHO_CHAVE} posições, recebeu {len(num)}")
+        if not _CHAVE.fullmatch(num):
+            raise ChaveInvalida(
+                "chave fora do formato: dígitos, com letras só nas 12 primeiras posições do CNPJ "
+                f"({PADRAO_CHAVE})"
+            )
         if calcular_dv(num[:43]) != num[43]:
             raise ChaveInvalida(f"dígito verificador não confere para a chave {num}")
         return cls(
