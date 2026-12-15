@@ -331,6 +331,18 @@ async def test_contingencia_da_nfe_lista_svc_e_epec_com_transmissao(cliente, ten
     assert "tipo_emissao 7" in capacidades["contingencia.svc_rs"]["no_motor"]
 
 
+@pytest.mark.parametrize(
+    ("ambiente", "svc"), [(None, "SVC-AN"), ("producao", "SVC-AN"), ("homologacao", "SVC-RS")]
+)
+async def test_contingencia_diz_a_svc_do_ambiente(cliente, tenant_pronto, ambiente, svc):
+    """O PI usa uma SVC em produção e outra em homologação (páginas oficiais)."""
+    filtros = {"uf": "PI"} | ({"ambiente": ambiente} if ambiente else {})
+    resposta = await cliente.get(
+        "/v2/nfe/contingencia", params=filtros, headers=tenant_pronto["cabecalho"]
+    )
+    assert resposta.json()["autorizador_contingencia"] == svc
+
+
 async def test_contingencia_da_nfce_e_offline_local(cliente, tenant_pronto):
     dados = (
         await cliente.get(

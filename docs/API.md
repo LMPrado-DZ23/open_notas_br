@@ -797,6 +797,7 @@ Modalidades de contingência do modelo e o que o motor faz em cada uma
 |---|---|---|---|---|
 | `modelo` | path | sim | ModeloV2 |  |
 | `uf` | query | sim | string |  |
+| `ambiente` | query | não | homologacao\|producao | a SVC da NF-e pode mudar de um ambiente para o outro (PI) |
 
 - `200`: Successful Response
 - `422`: Validation Error
