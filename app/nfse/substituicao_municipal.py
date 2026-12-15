@@ -61,7 +61,7 @@ from app.nfse.servico import (
     _registrar_falha,
     _reservar_numero_dps_no_banco,
 )
-from app.nfse.substituicao import payload_da_substituicao
+from app.nfse.substituicao import confirmacao_aberta, payload_da_substituicao
 from notasbr.cadastros import normalizar_cnpj
 
 logger = logging.getLogger(__name__)
@@ -93,7 +93,9 @@ async def _reler(sessao: AsyncSession, fatura: Invoice) -> Invoice:
 
 
 async def _pendente(sessao: AsyncSession, tenant: Tenant, original: Invoice) -> bool:
-    """Já existe substituta desta NFS-e esperando o município (desfecho ambíguo ainda sem nota)?"""
+    """Já existe substituta desta NFS-e esperando o município (desfecho ambíguo ainda sem nota) ou autorizada com
+    a troca ainda a confirmar (`substituicao_a_confirmar` sem desfecho)? As duas podem gerar uma segunda substituta.
+    """
     achado = await sessao.scalar(
         select(InvoiceEvent.id)
         .join(Invoice, Invoice.id == InvoiceEvent.invoice_id)
@@ -105,7 +107,7 @@ async def _pendente(sessao: AsyncSession, tenant: Tenant, original: Invoice) -> 
         )
         .limit(1)
     )
-    return achado is not None
+    return achado is not None or await confirmacao_aberta(sessao, original.id) is not None
 
 
 async def substituir(
@@ -134,8 +136,8 @@ async def substituir(
         )
     if await _pendente(sessao, tenant, original):
         raise SubstituicaoInvalida(
-            "já há uma substituição desta NFS-e aguardando o município: reconcilie a substituta em "
-            "POST /v1/emissoes/{id}/reconciliar antes de pedir outra"
+            "já há uma substituição desta NFS-e aguardando o município ou com a troca ainda a confirmar: "
+            "reconcilie a substituta em POST /v1/emissoes/{id}/reconciliar antes de pedir outra"
         )
     bruta = documento.resposta_bruta or {}
     if not bruta.keys() >= REFERENCIA_GRAVADA:

@@ -744,10 +744,10 @@ async def cancelar_substituida(
     await sessao.flush()
 
 
-async def substituida_cancelada(
+async def _nota_substituida(
     sessao: AsyncSession, tenant: Tenant, substitui: dict[str, Any], *, driver: DriverAbrasf204
-) -> bool:
-    """A NFS-e antiga consta cancelada no município (`NfseCancelamento` no `CompNfse`)?
+) -> NfseRetornada | None:
+    """A NFS-e antiga como o município a mostra agora (`ConsultarNfsePorRps`), ou `None` sem resposta legível.
 
     Só lê, sem trava: a pergunta vai à rede, e trava nenhuma atravessa a rede (`app/db/documento_travado.py`).
     """
@@ -761,8 +761,89 @@ async def substituida_cancelada(
     ).scalar_one()
     antiga = _Referencia.de_dict(documento.resposta_bruta or {})
     consulta = await chamar_sem_excecao(driver.consultar_nfse_por_rps(antiga.rps, antiga.prestador))
-    nota = _nota_do_rps(consulta)
+    return _nota_do_rps(consulta)
+
+
+async def substituida_cancelada(
+    sessao: AsyncSession, tenant: Tenant, substitui: dict[str, Any], *, driver: DriverAbrasf204
+) -> bool:
+    """A NFS-e antiga consta cancelada no município (`NfseCancelamento` no `CompNfse`)? Só lê, sem trava."""
+    nota = await _nota_substituida(sessao, tenant, substitui, driver=driver)
     return nota is not None and nota.cancelada
+
+
+async def reconciliar_confirmacao(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    substituta: Invoice,
+    vinculo: dict[str, Any],
+    *,
+    transporte: TransporteSoapAbrasf,
+    settings: Settings,
+) -> Invoice:
+    """Resolve o `substituicao_a_confirmar` da NFS-e que a `substituta` (autorizada) deveria ter substituído.
+
+    A mesma regra da nacional (`app/nfse/substituicao.py::reconciliar_confirmacao`): pergunta ao município, sem
+    trava, a NFS-e antiga; depois relê com trava (substituta, depois substituída) e grava:
+
+    - a antiga consta cancelada (`NfseCancelamento`): a troca aconteceu, ela vira `CANCELADA` com o evento
+      `substituicao`;
+    - a antiga consta ativa: a troca não aconteceu, evento `substituicao_nao_ocorreu` e ela fica livre para outra
+      substituição;
+    - sem resposta legível: nada muda, o bloqueio continua.
+    """
+    from app.nfse.substituicao import confirmacao_aberta
+
+    substitui = {
+        "invoice_id": str((substituta.payload or {})["substitui_invoice_id"]),
+        "numero_nfse": str(vinculo["numero_nfse"]),
+    }
+    documento = (
+        await sessao.execute(
+            select(FiscalDocument).where(
+                FiscalDocument.tenant_id == tenant.id, FiscalDocument.invoice_id == substituta.id
+            )
+        )
+    ).scalar_one()
+    emissor = await emissor_do_registro(
+        sessao,
+        codigo_ibge=_Referencia.de_dict(documento.resposta_bruta or {}).codigo_ibge,
+        ambiente=_ambiente(substituta.ambiente.value),
+        tenant_id=tenant.id,
+        cofre=obter_cofre(settings),
+        credencial_suportada=CREDENCIAL_SUPORTADA,
+    )
+    nota = await _nota_substituida(
+        sessao, tenant, substitui, driver=emissor.montar_driver(transporte=transporte)
+    )
+    if nota is None:
+        logger.warning(
+            "substituicao_municipal_confirmacao_inconclusiva",
+            extra={"invoice_id": str(substituta.id)},
+        )
+        return substituta
+
+    substituta = await _reler_fatura(sessao, substituta)
+    original, _ = await _original(sessao, tenant, substitui)
+    if await confirmacao_aberta(sessao, original.id) != vinculo:
+        return substituta  # outra reconciliação resolveu enquanto o município respondia
+    if nota.cancelada:
+        await cancelar_substituida(
+            sessao, tenant, substituta, substitui, confirmado_por="ConsultarNfsePorRps"
+        )
+        return substituta
+    await _registrar_evento(
+        sessao,
+        original,
+        "substituicao_nao_ocorreu",
+        status="nao_ocorreu",
+        mensagem=(
+            f"o município mostra a NFS-e {substitui['numero_nfse']} ativa, sem NfseCancelamento: a troca pela "
+            f"substituta {substituta.id} não aconteceu e a nota pode ser substituída"
+        ),
+        requisicao=vinculo,
+    )
+    return substituta
 
 
 async def registrar_confirmacao(

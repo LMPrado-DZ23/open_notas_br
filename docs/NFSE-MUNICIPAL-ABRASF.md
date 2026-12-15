@@ -95,7 +95,7 @@ A fatura substituída é travada antes de qualquer checagem: duas substituiçõe
 um só `SubstituirNfse` (a outra recebe 409), e enquanto houver substituta esperando o município nenhuma outra é
 aceita. A idempotência inclui a fatura substituída: a mesma chave em outra fatura é 409. Achar a nota nova não
 prova o cancelamento da antiga: o cancelamento local só acontece depois da consulta da NFS-e antiga mostrar
-`NfseCancelamento`; sem isso a antiga fica `authorized` com o evento `substituicao_a_confirmar` e a próxima ação.
+`NfseCancelamento`; sem isso a antiga fica `authorized` com o evento `substituicao_a_confirmar` e a próxima ação. Enquanto esse vínculo estiver aberto, outra substituição da mesma nota é 409: `POST /v1/emissoes/{substituta}/reconciliar` consulta a antiga sem trava e resolve (consta cancelada: a antiga vira `cancelled` com o evento `substituicao`; consta ativa: evento `substituicao_nao_ocorreu` e a nota fica livre; sem resposta: nada muda). É a mesma regra da substituição nacional, e a rota é uma só (`app/api/v1/emissoes_substituicao.py`).
 
 **Consultas** (`app/nfse/consulta_municipal.py`): só leem e não gravam nada além do uso do certificado. O
 `Prestador` (ou `Consulente`) do pedido é sempre o CNPJ do certificado do próprio tenant: nenhum parâmetro o troca.

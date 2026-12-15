@@ -924,6 +924,18 @@ async def reconciliar_emissao(
             )
         )
         assert documento is not None and documento.chave is not None  # autorizada
+        if emissao_municipal.eh_municipal(documento):
+            return await emissao_municipal.reconciliar_confirmacao(
+                sessao,
+                tenant,
+                invoice,
+                vinculo_aberto,
+                transporte=transporte_municipal
+                or TransporteAbrasfDoTenant(
+                    sessao, tenant.id, ambiente=invoice.ambiente.value, settings=conf
+                ),
+                settings=conf,
+            )
         cliente, proprio = await _cliente_da_reconciliacao(
             sessao, tenant, invoice.ambiente, adapter, conf, versao_do_xml(documento.xml_autorizado)
         )
