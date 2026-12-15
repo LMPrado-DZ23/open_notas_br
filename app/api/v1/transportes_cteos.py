@@ -39,7 +39,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
-from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
+from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.transportes import (
     MEDIA_XML,
     _certificado_do_tenant,
@@ -52,6 +52,7 @@ from app.api.v1.transportes_transmissao import DocumentoEmitidoOut, _ambiente, _
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
+from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as evento_cte
 from app.cteos import MODELO, REGRA_XSD, ErroCTeOS, evento_servico
 from app.cteos import autorizacao as cteos_autorizacao
@@ -217,7 +218,7 @@ async def _registrar_evento(
     db: AsyncSession,
     transporte: TransporteSOAP,
 ) -> EventoCTeOSOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     try:
         resultado = await evento_servico.registrar(
             db, tenant=tenant, transporte=transporte, chave=chave, pedido=pedido, ambiente=ambiente

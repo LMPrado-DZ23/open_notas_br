@@ -1,0 +1,69 @@
+"""Regras de acesso comuns a toda rota que fala com o autorizador.
+
+Duas travas, nomes públicos, um só lugar — antes `_exigir_escopo_de_transmissao` era privada de
+`app.api.v1.nfe_emissao` e importada por NFC-e, CT-e OS, MDF-e e /v2 (nome privado atravessando módulo,
+o que `tests/test_transmissao_regras.py` agora proíbe):
+
+- :func:`exigir_escopo_de_transmissao`: chave legada (sem lista de escopos) não transmite por omissão;
+- :func:`exigir_producao_habilitada`: produção é flag **desligada por padrão**, por tenant, documento e
+  ambiente (MASTER_MISSION E9, §11 e §14). Exige a habilitação do modelo pelo operador
+  (`tenant.producao_modelos`, `PUT /v1/admin/tenants/{id}/producao`) **e** o escopo `producao` na chave.
+  Homologação não passa por aqui.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.db.models.enums import AmbienteFiscal
+
+if TYPE_CHECKING:
+    from app.db.models.tenant import Tenant
+
+#: Modelos da NFS-e na lista `tenant.producao_modelos` (mesmos slugs de `ModeloV2`).
+MODELO_NFSE_NACIONAL = "nfse-nacional"
+MODELO_NFSE_MUNICIPAL = "nfse-municipal"
+
+
+def exigir_escopo_de_transmissao(tenant: Tenant) -> None:
+    """Transmissão exige escopo **declarado**: chave legada (sem lista) não emite por omissão.
+
+    Só o caso `None` é tratado aqui: chave com lista e sem `emissao` já é barrada por `deps._exigir_escopo`
+    em qualquer método que não seja leitura, antes de chegar ao handler. Duplicar a checagem criaria um
+    ramo que nenhum request alcança — cobertura morta disfarçada de defesa.
+    """
+    if tenant.api_key_escopos is None:
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe=(
+                "transmissão exige chave com escopo explícito; esta chave é anterior ao conceito de escopo "
+                "e não tem restrição declarada"
+            ),
+            proxima_acao="emita uma chave nova com escopo 'emissao' e use-a para transmitir",
+        )
+
+
+def exigir_producao_habilitada(
+    tenant: Tenant, *, modelo: str, ambiente: AmbienteFiscal | str
+) -> None:
+    """Em produção, o modelo precisa estar habilitado para o tenant e a chave precisa do escopo `producao`.
+
+    Recusa antes de qualquer envio: certificado, número e transmissão vêm depois. **Falha fechada**: só a
+    homologação sai cedo, comparada por valor (`AmbienteFiscal` é `StrEnum`; a string crua "homologacao"
+    vale o mesmo). `"producao"` cru, valor desconhecido ou vazio passam pelas conferências.
+    """
+    if ambiente == AmbienteFiscal.HOMOLOGACAO:
+        return
+    if modelo not in (tenant.producao_modelos or []):
+        raise ErroDeCliente(
+            CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO,
+            detalhe=f"produção do modelo {modelo} não está habilitada para este tenant",
+            modelo=modelo,
+        )
+    if "producao" not in (tenant.api_key_escopos or []):
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe="ambiente=producao exige o escopo `producao` na chave de API",
+            escopo_exigido="producao",
+        )

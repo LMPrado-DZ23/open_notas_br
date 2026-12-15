@@ -44,6 +44,7 @@ from tests.apoio_emissao_municipal import (
     registrar_municipio,
     remover_municipio,
 )
+from tests.test_emissoes_ramos import habilitar_producao_nfse
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 N = f"{{{NS_NFSE}}}"
@@ -295,6 +296,7 @@ class TestRecusaAntesDeEnviar:
         )
         await enviar_certificado(cliente, tenant, gerar_pfx(), SENHA)
         await registrar_municipio(sessao_db, "9999951", homologado=False)
+        await habilitar_producao_nfse(sessao_db, tenant)
 
         resposta = await emitir(cliente, tenant, "producao-0001", ambiente="producao")
 

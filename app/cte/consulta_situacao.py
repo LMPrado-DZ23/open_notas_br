@@ -25,7 +25,7 @@ from functools import cache
 
 from lxml import etree
 
-from app.core import servicos_soap
+from app.core import servicos_soap, xml_seguro
 from app.core.schemas import raiz_schemas
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
 
@@ -93,10 +93,10 @@ async def consultar_situacao(
 def interpretar_retorno(dados: bytes | etree._Element, *, chave: str) -> SituacaoCTe:
     """Interpreta ``retConsSitCTe`` preservando o ``protCTe`` recebido."""
     if isinstance(dados, bytes):
-        if b"<!DOCTYPE" in dados.upper():
-            raise ValueError("resposta com DOCTYPE: recusada")
         try:
-            raiz = etree.fromstring(dados)
+            raiz = xml_seguro.ler_xml_externo(dados)
+        except xml_seguro.XmlComDtd as exc:
+            raise ValueError("resposta com DOCTYPE: recusada (ADR 0013)") from exc
         except etree.XMLSyntaxError as exc:
             raise ValueError(f"resposta mal formada: {exc}") from exc
     else:

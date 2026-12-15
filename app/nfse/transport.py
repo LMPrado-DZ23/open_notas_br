@@ -197,7 +197,9 @@ def _parece_html(texto: str) -> bool:
     try:
         from lxml import etree
 
-        raiz = etree.fromstring(texto.strip().encode("utf-8", errors="ignore"))
+        from app.core import xml_seguro
+
+        raiz = xml_seguro.ler_xml_externo(texto.strip().encode("utf-8", errors="ignore"))
     except Exception:
         return False
     return etree.QName(raiz).localname.lower() == "html"
