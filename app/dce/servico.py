@@ -359,12 +359,17 @@ class Cancelamento:
 
 
 def _confere(resultado: evento.ResultadoEvento, *, chave: str, ambiente: str) -> bool:
-    """O retorno fala deste evento? Campo opcional ausente não reprova (o `TRetEvento` os deixa 0-1)."""
+    """O retorno prova **este** evento? Ambiente, chave, tipo e sequência têm de vir e bater.
+
+    O `TRetEvento` deixa `chDCe`, `tpEvento` e `nSeqEvento` opcionais (0-1): o retorno sem eles é válido no XSD, mas
+    não diz de qual DC-e nem de qual evento fala, e não prova o cancelamento. Faltando um, a tentativa fica pendente
+    e o desfecho sai da consulta, que traz o `procEventoDCe` completo.
+    """
     return (
         resultado.ambiente == ambiente
-        and resultado.chave in (None, chave)
-        and resultado.tipo in (None, evento.TIPO_CANCELAMENTO)
-        and resultado.sequencia in (None, str(evento.SEQUENCIA_CANCELAMENTO))
+        and resultado.chave == chave
+        and resultado.tipo == evento.TIPO_CANCELAMENTO
+        and resultado.sequencia == str(evento.SEQUENCIA_CANCELAMENTO)
     )
 
 
@@ -444,7 +449,8 @@ async def cancelar(
     try:
         if aceito and not _confere(resultado, chave=chave, ambiente=ambiente):
             raise ErroDCe(
-                "o retorno não corresponde ao evento enviado (ambiente, chave, tipo ou sequência)"
+                "o retorno não prova o evento enviado (ambiente, chave, tipo ou sequência ausente ou "
+                "divergente); consulte a DC-e para gravar o desfecho"
             )
         if resultado.registrado:
             proc = evento.montar_proc(assinado, resposta.elemento).decode("utf-8")

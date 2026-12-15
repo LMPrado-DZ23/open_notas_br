@@ -2648,7 +2648,8 @@ _CELULAS_DCE = (
         nota=(
             "evento 110111, sequência 1, com tpEmit, CNPJAutor = CNPJ da chave e o identificador do usuário "
             "emitente da DC-e (NT 2024.001 §4.1); registro provado pelo nProt de 16 dígitos conferido contra chave, "
-            "tipo, sequência e ambiente (as fontes não dão o cStat do registro no prazo: ADR 0030, item 4.5); 573 "
+            "tipo, sequência e ambiente, todos presentes (retorno sem chDCe, tpEvento ou nSeqEvento fica pendente e a "
+            "consulta fecha, tests/test_dce_prova_evento.py; as fontes não dão o cStat do registro: ADR 0030, item 4.5); 573 "
             "aceito sem prova; rejeição (501) não cancela; intenção gravada antes do envio e repetição segura; /v2 "
             "ONB-040/041/052"
         ),

@@ -175,16 +175,21 @@ def ret_evento(
     cstat: str = "135",
     protocolo: str | None = PROTOCOLO_EVENTO,
     tp_amb: str = "2",
-    **campos: str,
+    **campos: str | None,
 ) -> bytes:
-    """`retEventoDCe` (Visão Geral §5.4.2); `campos` troca chDCe, tpEvento ou nSeqEvento."""
+    """`retEventoDCe` (Visão Geral §5.4.2); `campos` troca chDCe, tpEvento ou nSeqEvento (`None` omite a tag,
+    o que o `TRetEvento` permite)."""
     valores = {"chDCe": chave, "tpEvento": "110111", "nSeqEvento": "1", **campos}
+
+    def tag(nome: str) -> str:
+        return "" if valores[nome] is None else f"<{nome}>{valores[nome]}</{nome}>"
+
     nprot = f"<nProt>{protocolo}</nProt>" if protocolo else ""
     return envelope(
         f'<retEventoDCe xmlns="{NS}" versao="1.00"><infEvento><tpAmb>{tp_amb}</tpAmb>'
         f"<verAplic>PR</verAplic><cOrgao>41</cOrgao><cStat>{cstat}</cStat><xMotivo>Evento {cstat}</xMotivo>"
-        f"<chDCe>{valores['chDCe']}</chDCe><tpEvento>{valores['tpEvento']}</tpEvento>"
-        f"<xEvento>Cancelamento homologado</xEvento><nSeqEvento>{valores['nSeqEvento']}</nSeqEvento>"
+        f"{tag('chDCe')}{tag('tpEvento')}"
+        f"<xEvento>Cancelamento homologado</xEvento>{tag('nSeqEvento')}"
         f"<dhRegEvento>{DH_RECEBIMENTO}</dhRegEvento>{nprot}</infEvento></retEventoDCe>",
         "DCeRecepcaoEvento",
     )
@@ -243,3 +248,16 @@ __all__ = [
     "ret_evento",
     "tenant_dce",
 ]
+
+
+def proc_evento(xml_evento: str, chave: str) -> str:
+    """`procEventoDCe` completo (evento gravado + retorno com chave, tipo e sequência), como a consulta o traz."""
+    from lxml import etree
+
+    retorno = etree.fromstring(ret_evento(chave)).find(f".//{{{NS}}}retEventoDCe")
+    return (
+        f'<procEventoDCe xmlns="{NS}" versao="1.00">'
+        + etree.tostring(etree.fromstring(xml_evento.encode())).decode()
+        + etree.tostring(retorno).decode()
+        + "</procEventoDCe>"
+    )
