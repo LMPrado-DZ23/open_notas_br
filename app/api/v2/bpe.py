@@ -151,9 +151,13 @@ def prova_completa(prova: dict[str, str | None], *, tp_amb: str, chave: str | No
 
 
 def _estado(documento: FiscalDocument, registro: DocumentoV2) -> str:
-    """Desfecho da transmissão no vocabulário da ONB-030 (o BP-e não tem denegação nem lote em processamento)."""
+    """Desfecho da transmissão no vocabulário da ONB-030 (o BP-e não tem denegação nem lote em processamento).
+
+    A ONB-030 não tem estado de substituição: o bilhete substituído (situação 102) é, como o cancelado, "Documento
+    Inválido - Sem Valor Fiscal" (MOC BP-e 1.00b §11.3) e sai `cancelado`, com a prova da autorização.
+    """
     if documento.xml_autorizado:
-        if documento.cancelado_em is not None:
+        if documento.cancelado_em is not None or servico.foi_substituido(documento):
             return "cancelado"
         prova = extrair_prova(documento.xml_autorizado)
         return (

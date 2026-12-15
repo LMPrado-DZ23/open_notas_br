@@ -81,9 +81,15 @@ class BPeOut(BaseModel):
     motivo: str | None = None
     protocolo: str | None = None
     autorizado: bool = Field(
-        description="true só com cStat 100/150, protocolo de 15 dígitos e bpeProc gravado, e sem cancelamento"
+        description=(
+            "true só com cStat 100/150, protocolo de 15 dígitos e bpeProc gravado, sem cancelamento nem substituição"
+        )
     )
     cancelado: bool = False
+    substituido: bool = Field(
+        default=False,
+        description="a consulta deu a situação 102 (substituição homologada, MOC §4.2): o bilhete não vale mais",
+    )
     proxima_acao: str | None = None
 
 
@@ -129,6 +135,7 @@ def _tp_emis(documento: FiscalDocument) -> str:
 
 def _saida(documento: FiscalDocument, *, proxima_acao: str | None = None) -> BPeOut:
     cancelado = documento.cancelado_em is not None
+    substituido = servico.foi_substituido(documento)
     return BPeOut(
         chave=documento.chave or "",
         numero=int(documento.numero or 0),
@@ -138,8 +145,9 @@ def _saida(documento: FiscalDocument, *, proxima_acao: str | None = None) -> BPe
         cstat=cstat_da_prova(documento),
         motivo=documento.mensagem_status,
         protocolo=documento.protocolo,
-        autorizado=bool(documento.xml_autorizado) and not cancelado,
+        autorizado=bool(documento.xml_autorizado) and not cancelado and not substituido,
         cancelado=cancelado,
+        substituido=substituido,
         proxima_acao=proxima_acao,
     )
 

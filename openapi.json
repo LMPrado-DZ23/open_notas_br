@@ -16910,11 +16910,17 @@
           "autorizado": {
             "type": "boolean",
             "title": "Autorizado",
-            "description": "true só com cStat 100/150, protocolo de 15 dígitos e bpeProc gravado, e sem cancelamento"
+            "description": "true só com cStat 100/150, protocolo de 15 dígitos e bpeProc gravado, sem cancelamento nem substituição"
           },
           "cancelado": {
             "type": "boolean",
             "title": "Cancelado",
+            "default": false
+          },
+          "substituido": {
+            "type": "boolean",
+            "title": "Substituido",
+            "description": "a consulta deu a situação 102 (substituição homologada, MOC §4.2): o bilhete não vale mais",
             "default": false
           },
           "proxima_acao": {

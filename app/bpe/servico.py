@@ -68,6 +68,12 @@ RECUSA_ENVELOPE = "FAULT"
 CANCELADA = "CANCELADA"
 
 
+def foi_substituido(documento: FiscalDocument) -> bool:
+    """A consulta deu a situação 102: o bilhete foi autorizado e depois substituído (MOC §4.2); não vale mais
+    ("O BP-e foi Substituído - Documento Inválido - Sem Valor Fiscal", §11.3) e não recebe evento (J06, §6)."""
+    return documento.codigo_status == consulta.CSTAT_SUBSTITUIDA
+
+
 def exigir_producao(tenant: Tenant) -> None:
     """Produção exige o modelo habilitado pelo operador **e** o escopo `producao` na chave (desligada por padrão)."""
     if SLUG not in (tenant.producao_modelos or []):
@@ -304,6 +310,11 @@ async def consultar(
             atual.mensagem_status = situacao.autorizacao.motivo
     if situacao.cstat == consulta.CSTAT_CANCELADA and tem_autorizacao(atual):
         _marcar_cancelado(atual, situacao.motivo)
+    elif situacao.cstat == consulta.CSTAT_SUBSTITUIDA and tem_autorizacao(atual):
+        # O `protBPe` gravado acima prova a autorização; a situação diz que ela não vale mais. Cancelado não chega
+        # aqui: o autorizador não substitui BP-e cancelado (MOC §5.3, regra F78, rejeição 451).
+        atual.codigo_status = consulta.CSTAT_SUBSTITUIDA
+        atual.mensagem_status = (situacao.motivo or "")[:500] or None
     await _provas_dos_eventos(db, atual, situacao)
     await db.flush()
     return situacao
@@ -422,6 +433,11 @@ def _exigir_vivo(documento: FiscalDocument, definicao: evento.TipoEvento) -> Non
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"{definicao.tipo} pede BP-e autorizado e não cancelado",
+        )
+    if foi_substituido(documento):
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=f"o BP-e foi substituído: o autorizador recusa {definicao.tipo} (MOC BP-e 1.00b §6, J06)",
         )
 
 
@@ -630,6 +646,7 @@ __all__ = [
     "circuito",
     "consultar",
     "exigir_producao",
+    "foi_substituido",
     "gerar_documento",
     "proc_autorizado",
     "recusa_de_leiaute",

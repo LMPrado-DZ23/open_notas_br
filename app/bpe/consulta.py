@@ -4,6 +4,9 @@ Situação: pedido `consSitBPe` (tpAmb, xServ "CONSULTAR", chBPe), validado no X
 `retConsSitBPe`: `cStat` da situação ("Final do Processamento": 100 autorizado, 101 cancelado, 102 substituído, 150
 autorizado fora de prazo; 217 não consta), o `protBPe` e os eventos com protocolo (`procEventoBPe`, 0-N).
 
+`Situacao.autorizacao` é o **protocolo da autorização** (o `infProt` traz 100 também no bilhete cancelado ou
+substituído): prova de que o bilhete foi autorizado, nunca de que ainda vale. O que vale agora é `Situacao.cstat`.
+
 Status: pedido `consStatServBPe` (tpAmb, xServ "STATUS"); retorno `retConsStatServBPe` com 107 ("Serviço em
 Operação"), 108 ou 109 (paralisado), `dhRecbto`, `tMed`, `dhRetorno` e `xObs` (§4.3, "Final do Processamento").
 """
@@ -23,6 +26,8 @@ SERVICO = servicos_soap.BPE_CONSULTA
 SERVICO_STATUS = servicos_soap.BPE_STATUS
 #: Situação cancelada ("101 - Cancelamento homologado", §7.1, "Final do Processamento").
 CSTAT_CANCELADA = "101"
+#: Situação substituída ("102 - Substituição do BP-e homologada", §4.2, "Final do Processamento").
+CSTAT_SUBSTITUIDA = "102"
 CSTAT_NAO_CONSTA = "217"
 CSTAT_EM_OPERACAO = "107"
 _NS = {"n": NS}
@@ -134,6 +139,7 @@ __all__ = [
     "CSTAT_CANCELADA",
     "CSTAT_EM_OPERACAO",
     "CSTAT_NAO_CONSTA",
+    "CSTAT_SUBSTITUIDA",
     "SERVICO",
     "SERVICO_STATUS",
     "EventoConsultado",

@@ -264,6 +264,28 @@ class TestSemRespostaEReconsulta:
         assert reconsultada.json()["estado"] == "autorizado"
         assert reconsultada.json()["autoridade"] == "sefaz"
 
+    async def test_reconsulta_102_nao_da_o_bilhete_substituido_por_autorizado(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        """Contraprova: a ONB-030 não tem estado de substituição; o bilhete substituído é "Documento Inválido -
+        Sem Valor Fiscal" (MOC BP-e 1.00b §11.3), como o cancelado, e sai `cancelado` com a prova da autorização."""
+
+        async def cai(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            raise TimeoutError("sem resposta")
+
+        transporte_falso["impl"] = cai
+        corpo = pedido(ambiente="homologacao")
+        assert (await _emitir(cliente, tenant, corpo)).status_code == 504
+        rota = f"/v2/bpe/documentos/{corpo['referencia']}"
+        chave = (await cliente.get(rota, headers=tenant["cabecalho"])).json()["chave"]
+        _autorizador(transporte_falso, lambda pedido_xml: c.ret_cons_sit(chave, cstat="102"))
+
+        reconsultada = await cliente.post(f"{rota}/reconsultar", headers=tenant["cabecalho"])
+
+        assert reconsultada.status_code == 200, reconsultada.text
+        assert reconsultada.json()["estado"] == "cancelado"
+        assert reconsultada.json()["prova"]["cStat"] == "100"
+
     async def test_homologacao_fault_circuito_e_duplicidade(
         self, cliente, tenant, transporte_falso, monkeypatch
     ) -> None:

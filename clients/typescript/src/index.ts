@@ -508,7 +508,7 @@ export interface Problema {
 
 /** Erro de cliente com status e código preservados. `retryable=false` significa: não insista. */
 /** `BPeOut` — BP-e gravado (`/v1/bpe`): `autorizado` só com protocolo de 15 dígitos e `bpeProc`, e sem
- * cancelamento; `cstat` é sempre o do autorizador (vazio sem resposta). */
+ * cancelamento nem substituição; `cstat` é sempre o do autorizador (vazio sem resposta). */
 export interface BPeOut {
   chave: string;
   numero: number;
@@ -521,6 +521,8 @@ export interface BPeOut {
   protocolo?: string | null;
   autorizado: boolean;
   cancelado: boolean;
+  /** A consulta deu a situação 102 (substituição homologada, MOC BP-e §4.2): o bilhete não vale mais. */
+  substituido: boolean;
   proxima_acao?: string | null;
 }
 

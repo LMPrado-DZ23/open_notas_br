@@ -560,6 +560,47 @@ class TestConsultaEStatus:
         documento = await _documento(sessao_db, chave)
         assert documento.codigo_status == "CANCELADA" and cancelada.json()["cstat"] == "100"
 
+    async def test_consulta_102_completa_a_prova_sem_dar_o_bilhete_por_autorizado(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """Contraprova: o `protBPe` da consulta é o da autorização (cStat 100) também no bilhete substituído; a
+        situação 102 ("Substituição do BP-e homologada", MOC §4.2) é o que vale, e o bilhete não recebe evento
+        (J06, §6)."""
+
+        async def cai(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            raise TimeoutError("sem resposta")
+
+        transporte_falso["impl"] = cai
+        await _emitir(cliente, tenant)
+        chave = (await sessao_db.scalars(select(FiscalDocument.chave))).one()
+        _autorizador(transporte_falso, consulta=lambda corpo: c.ret_cons_sit(chave, cstat="102"))
+
+        resposta = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+
+        assert resposta.status_code == 200, resposta.text
+        corpo = resposta.json()
+        assert corpo["autorizado"] is False and corpo["substituido"] is True
+        assert corpo["cancelado"] is False and corpo["protocolo"] == c.PROTOCOLO
+        documento = await _documento(sessao_db, chave)
+        assert documento.codigo_status == "102" and documento.xml_autorizado is not None
+        enviados: list[dict] = []
+        _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave), enviados=enviados)
+        evento_recusado = await _evento(cliente, tenant, chave)
+        assert evento_recusado.status_code == 409 and enviados == []
+        assert "substituído" in evento_recusado.json()["detail"]
+
+    async def test_bilhete_autorizado_que_a_consulta_da_como_substituido(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        _autorizador(transporte_falso, consulta=lambda corpo: c.ret_cons_sit(chave, cstat="102"))
+
+        resposta = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+
+        assert resposta.json()["autorizado"] is False and resposta.json()["substituido"] is True
+        situacao = await cliente.get(f"/v1/bpe/{chave}", headers=tenant["cabecalho"])
+        assert situacao.json()["substituido"] is True and situacao.json()["cstat"] == "100"
+
     async def test_consulta_de_outro_ambiente_nao_completa_a_prova(
         self, cliente, tenant, transporte_falso, sessao_db
     ) -> None:
