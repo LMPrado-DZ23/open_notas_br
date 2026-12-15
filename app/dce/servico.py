@@ -42,7 +42,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.ufs import codigo_de, sigla_de
+from app.core.ufs import codigo_de
 from app.core.xml_seguro import parser_endurecido
 from app.db.documento_travado import reler_com_trava
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
@@ -191,11 +191,6 @@ async def anotar_falha(
         documento.codigo_status = codigo
     documento.mensagem_status = mensagem[:500]
     await db.flush()
-
-
-def uf_do_documento(documento: FiscalDocument) -> str:
-    """UF do usuário emitente, pela posição cUF da chave."""
-    return sigla_de((documento.chave or "")[:2])
 
 
 def _autoriza(documento: FiscalDocument, resultado: ResultadoDCe) -> bool:
@@ -358,9 +353,9 @@ async def status(
 @dataclass(frozen=True, slots=True)
 class Cancelamento:
     registro: NfeEvento
+    #: Na DC-e o aceite é o cancelamento: o evento só existe para cancelar (Visão Geral §3.1).
     aceito: bool
     duplicado: bool
-    cancelou: bool
 
 
 def _confere(resultado: evento.ResultadoEvento, *, chave: str, ambiente: str) -> bool:
@@ -400,9 +395,7 @@ async def cancelar(
     if registro is not None and (
         registro.proc_evento is not None or registro.cstat == evento.CSTAT_DUPLICADO
     ):
-        return Cancelamento(
-            registro, aceito=True, duplicado=True, cancelou=documento.cancelado_em is not None
-        )
+        return Cancelamento(registro, aceito=True, duplicado=True)
     if not documento.protocolo or documento.cancelado_em is not None:
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
@@ -467,9 +460,7 @@ async def cancelar(
     await reler(db, documento)
     await db.refresh(registro, with_for_update=True)
     if registro.proc_evento is not None:
-        return Cancelamento(
-            registro, aceito=True, duplicado=True, cancelou=documento.cancelado_em is not None
-        )
+        return Cancelamento(registro, aceito=True, duplicado=True)
     registro.cstat = resultado.cstat
     registro.motivo = resultado.motivo
     registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
@@ -487,7 +478,7 @@ async def cancelar(
         detalhe={"chave": chave, "tipo_evento": evento.TIPO_CANCELAMENTO, "aceito": aceito},
     )
     await db.commit()
-    return Cancelamento(registro, aceito=aceito, duplicado=duplicado, cancelou=aceito)
+    return Cancelamento(registro, aceito=aceito, duplicado=duplicado)
 
 
 __all__ = [
@@ -505,5 +496,4 @@ __all__ = [
     "reler",
     "status",
     "transmitir",
-    "uf_do_documento",
 ]

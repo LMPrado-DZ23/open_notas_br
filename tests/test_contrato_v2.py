@@ -67,7 +67,7 @@ async def test_version_declara_contrato_2(cliente):
 async def test_capacidades_lista_todos_os_modelos_e_quem_tem_motor(cliente, tenant_pronto):
     corpo = (await cliente.get("/v2/capacidades", headers=tenant_pronto["cabecalho"])).json()
     por_modelo = {m["modelo"]: m for m in corpo["modelos"]}
-    assert {m for m, v in por_modelo.items() if v["motor_v2"]} == {"nfe", "nfce"}
+    assert {m for m, v in por_modelo.items() if v["motor_v2"]} == {"nfe", "nfce", "dce"}
     # ONB-210: modelos futuros aparecem com motor desligado, sem rota que finja funcionar.
     for futuro in ("nf3e", "nfag", "bpe", "gtve", "nfcom", "nfgas"):
         assert por_modelo[futuro]["motor_v2"] is False
@@ -78,7 +78,7 @@ async def test_capacidades_lista_todos_os_modelos_e_quem_tem_motor(cliente, tena
     assert por_modelo["nfe"]["producao_habilitada"] is False
 
 
-@pytest.mark.parametrize("modelo", ["cte", "dce", "nfse-nacional", "gtve"])
+@pytest.mark.parametrize("modelo", ["cte", "nfse-nacional", "gtve"])
 async def test_modelo_sem_motor_responde_501_em_toda_rota(cliente, tenant_pronto, modelo):
     cab = tenant_pronto["cabecalho"]
     corpo = pedido()

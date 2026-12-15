@@ -387,3 +387,8 @@ class TestMensagens:
 
     def test_xsd_carrega_cada_esquema_uma_vez(self) -> None:
         assert xsd.esquema("dce_v1.00.xsd") is xsd.esquema("dce_v1.00.xsd")
+
+
+async def test_envio_exige_dce_assinada() -> None:
+    with pytest.raises(ValueError, match="assinada"):
+        await autorizacao.enviar(object(), url="https://x.invalid", dce_assinada=b"<DCe/>")

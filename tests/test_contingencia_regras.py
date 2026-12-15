@@ -124,7 +124,10 @@ def test_modalidade_fora_do_manual_e_recusada() -> None:
     with pytest.raises(regras.ContingenciaInvalida, match="aceitos: 4, 6, 7"):
         regras.modalidade("55", "9")
     with pytest.raises(regras.ContingenciaInvalida, match="aceitos: nenhum"):
-        regras.modalidade("99", "1")
+        regras.modalidade("64", "1")
+    # DC-e (ADR 0030): só o off-line, tpEmis 2.
+    with pytest.raises(regras.ContingenciaInvalida, match="aceitos: 2"):
+        regras.modalidade("99", "9")
 
 
 @cache

@@ -134,3 +134,10 @@ def test_formatos() -> None:
     assert quantidade("") == "" and quantidade("0.5000") == "0,5" and quantidade("10.0000") == "10"
     assert numero_com_mascara("1234") == "000.001.234" and numero_com_mascara("") == ""
     assert mascarar_documento(None) == ""
+
+
+def test_sem_qr_code_nao_desenha_o_quadro() -> None:
+    from app.danfe.dce import DadosDace, gerar_dace
+
+    texto = _texto(gerar_dace(DadosDace(chave="4" * 44, numero="1", serie="1")))
+    assert "DACE" in texto and "QR-CODE" not in texto

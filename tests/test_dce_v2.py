@@ -429,7 +429,11 @@ class TestEventos:
         )
         rejeitado = await self._evento(cliente, tenant, ref)
         assert rejeitado.json()["estado"] == "rejeitado"
-        assert rejeitado.json()["rejeicao"] == {"cStat": "501", "xMotivo": "Evento 501"}
+        rejeicao = rejeitado.json()["rejeicao"]
+        assert (rejeicao["cStat"], rejeicao["xMotivo"]) == ("501", "Evento 501")
+        # V7 §10.5: o cStat ganha a orientação do Anexo I da DC-e (Visão Geral §5.5.3, prazo de cancelamento).
+        assert rejeicao["orientacao"]["fonte"] == "dce"
+        assert rejeicao["orientacao"]["classe"] == "CORRIGIR_PEDIDO"
         documento = await cliente.get(f"/v2/dce/documentos/{ref}", headers=tenant["cabecalho"])
         assert documento.json()["estado"] == "autorizado"
 
@@ -491,6 +495,11 @@ class TestRotasGenericas:
         )
 
         assert pdf.json()["codigo"] == "DOCUMENTO_SEM_XML_AUTORIZADO"
+        evento = await cliente.get(
+            f"/v2/dce/documentos/{corpo['referencia']}/eventos/cancelamento/1/xml",
+            headers=tenant["cabecalho"],
+        )
+        assert evento.json()["codigo"] == "DOCUMENTO_SEM_XML_AUTORIZADO"
         reconsulta = await cliente.post(
             f"/v2/dce/documentos/{corpo['referencia']}/reconsultar", headers=tenant["cabecalho"]
         )
@@ -582,3 +591,38 @@ async def test_substituicao_com_outro_assinante_nao_reaproveita_o_numero(cliente
     resposta = await _emitir(cliente, tenant, nova)
     # Outro CNPJ na chave: o número da rejeitada não serve, e o certificado do tenant não assina por ele.
     assert resposta.json()["codigo"] == "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
+
+
+async def test_cancelada_pela_v1_e_pedida_de_novo_pela_v2_sem_erro_500(
+    cliente, tenant, transporte_falso
+) -> None:
+    """Pedido do coordenador (defeito visto na NF3e): cancelar pela /v1, depois pela /v2, e repetir a /v2."""
+    _autorizador(transporte_falso, lambda corpo: c.ret_dce(c.chave_do_envio(corpo)))
+    corpo = await TestEventos()._autorizada(cliente, tenant, ambiente="homologacao")
+    ref = corpo["referencia"]
+    chave = (await cliente.get(f"/v2/dce/documentos/{ref}", headers=tenant["cabecalho"])).json()[
+        "chave"
+    ]
+    enviados: list[bytes] = []
+
+    async def evento(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        enviados.append(corpo)
+        return c.ret_evento(chave)
+
+    transporte_falso["impl"] = evento
+    v1 = await cliente.post(
+        f"/v1/dce/{chave}/cancelar",
+        json={"justificativa": JUSTIFICATIVA["justificativa"]},
+        headers=tenant["cabecalho"],
+    )
+    assert v1.status_code == 200 and v1.json()["comprovado"] is True, v1.text
+
+    v2 = await TestEventos()._evento(cliente, tenant, ref)
+    assert v2.status_code == 201, v2.text
+    assert v2.json()["estado"] == "registrado"
+    assert v2.json()["prova_evento"]["nProt"] == c.PROTOCOLO_EVENTO
+    repetido = await TestEventos()._evento(cliente, tenant, ref)
+    assert repetido.status_code == 200 and repetido.json()["ja_existia"] is True
+    assert len(enviados) == 1, "o evento já registrado não volta ao autorizador"
+    estado = await cliente.get(f"/v2/dce/documentos/{ref}", headers=tenant["cabecalho"])
+    assert estado.json()["estado"] == "cancelado"

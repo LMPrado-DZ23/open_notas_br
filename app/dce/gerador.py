@@ -28,9 +28,11 @@ from decimal import Decimal
 
 from lxml import etree
 
+from app.core.ambiente import tp_amb
 from app.core.fiscal import dh_emi
 from app.core.xml_seguro import parser_endurecido
 from app.danfse.localidades import municipio
+from app.db.models.enums import AmbienteFiscal
 from app.dce import MODELO, NS, VERSAO, ErroDCe, servicos, xsd
 from app.dce.pedido import (
     UF_EXTERIOR,
@@ -271,7 +273,7 @@ def gerar(
 
     dest = _sub(inf, "dest")
     _sub(dest, *identificador(dest_in))
-    homologacao = identificacao.ambiente == "2"
+    homologacao = identificacao.ambiente == tp_amb(AmbienteFiscal.HOMOLOGACAO)
     _sub(dest, "xNome", NOME_HOMOLOGACAO if homologacao else dest_in.xNome)
     _endereco_dest(dest, dest_in.enderDest)
 

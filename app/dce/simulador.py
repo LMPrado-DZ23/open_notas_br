@@ -8,7 +8,7 @@ começando com `9` (o `TProt` da DC-e tem 16).
 Cenários: `autorizar` (100), `rejeitar` (999, sem protocolo) e `sem_resposta` (o envio estoura). O evento de
 cancelamento é registrado com `nProt` (o `cStat` 135 do retorno simulado é sintético: as fontes não dão o código do
 registro, e o motor decide pelo protocolo — ADR 0030, item 4.5); a consulta responde 217 (o simulador não guarda
-estado) e o status, 107.
+estado).
 """
 
 from __future__ import annotations
@@ -69,8 +69,6 @@ class SefazSimuladaDCe:
             return self._evento(pedido)
         if tipo == "consSitDCe":
             return self._consulta(pedido)
-        if tipo == "consStatServDCe":
-            return self._status()
         return self._autorizar(pedido)
 
     def _autorizar(self, dce: etree._Element) -> bytes:
@@ -114,14 +112,6 @@ class SefazSimuladaDCe:
             "<xMotivo>SIMULACAO: Rejeição: DCe inexistente na base de dados do SITE de autorização "
             f"consultado</xMotivo><cUF>{chave[:2]}</cUF><dhRecbto>{_agora()}</dhRecbto>"
             f"<chDCe>{chave}</chDCe></retConsSitDCe>"
-        )
-
-    def _status(self) -> bytes:
-        return _envelope(
-            f'<retConsStatServDCe xmlns="{NS}" versao="1.00"><tpAmb>{TP_AMB}</tpAmb>'
-            f"<verAplic>{VER_APLIC}</verAplic><cStat>107</cStat>"
-            "<xMotivo>SIMULACAO: Serviço em Operação</xMotivo><cUF>41</cUF>"
-            f"<dhRecbto>{_agora()}</dhRecbto></retConsStatServDCe>"
         )
 
 

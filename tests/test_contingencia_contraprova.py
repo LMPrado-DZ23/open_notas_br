@@ -444,7 +444,7 @@ def test_proc_de_desenho_leva_a_versao_do_leiaute() -> None:
 def test_modelo_sem_perfil_de_transmissao_e_erro_de_dominio() -> None:
     """Modelo sem contingência com transmissão posterior não tem perfil."""
     with pytest.raises(ErroDeCliente) as erro:
-        perfil_de("99")
+        perfil_de("64")
     assert erro.value.codigo.value == "CONTINGENCIA_NAO_SUPORTADA"
 
 

@@ -423,9 +423,29 @@ class TestCancelamento:
             + etree.tostring(retorno)
             + b"</procEventoDCe>"
         )
+        # Primeiro só eventos que não provam o cancelamento: outro tipo e um processado fora do XSD.
+        outro_tipo = proc.decode().replace(
+            "<tpEvento>110111</tpEvento>", "<tpEvento>110112</tpEvento>", 1
+        )
+        fora_do_xsd = (
+            proc.decode()
+            .replace("<xEvento>", "<xEvento>X", 1)
+            .replace("<dhRegEvento>2026-12-15", "<dhRegEvento>2026-13-15", 1)
+        )
         _autorizador(
             transporte_falso,
-            consulta=lambda corpo: c.ret_cons_sit(chave, cstat="101", eventos=proc.decode()),
+            consulta=lambda corpo: c.ret_cons_sit(
+                chave, cstat="101", eventos=outro_tipo + fora_do_xsd
+            ),
+        )
+        await cliente.post(f"/v1/dce/{chave}/consultar", headers=tenant["cabecalho"])
+        sessao_db.expire_all()
+        assert (await sessao_db.scalars(select(NfeEvento))).one().proc_evento is None
+        _autorizador(
+            transporte_falso,
+            consulta=lambda corpo: c.ret_cons_sit(
+                chave, cstat="101", eventos=outro_tipo + proc.decode()
+            ),
         )
         await cliente.post(f"/v1/dce/{chave}/consultar", headers=tenant["cabecalho"])
         sessao_db.expire_all()

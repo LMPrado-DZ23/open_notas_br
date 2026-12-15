@@ -103,9 +103,11 @@ class TestFontes:
     def test_codigo_ou_modelo_fora_da_fonte_nao_existe(self) -> None:
         assert rejeicoes.buscar("55", "000") is None
         assert rejeicoes.buscar("57", "999") is None
-        assert rejeicoes.buscar("99", "204") is None
-        assert rejeicoes.listar(modelo="99") == []
-        assert rejeicoes.fonte_do_modelo("99") is None
+        assert rejeicoes.buscar("64", "204") is None
+        assert rejeicoes.listar(modelo="64") == []
+        assert rejeicoes.fonte_do_modelo("64") is None
+        # A DC-e (99) tem fonte; o 204 da NF-e não existe nela.
+        assert rejeicoes.fonte_do_modelo("99") == "dce" and rejeicoes.buscar("99", "204") is None
 
 
 class TestRegras:
@@ -226,10 +228,14 @@ class TestOrientacao:
         assert (achada.classe.nome, achada.retentavel) == (classe, retentavel)
         assert achada.acao.strip()
 
-    def test_so_a_nfe_tem_espera_e_a_mensagem_justifica(self) -> None:
+    def test_so_nfe_e_dce_tem_espera_e_a_mensagem_justifica(self) -> None:
         esperam = {r.codigo for r in rejeicoes.listar() if r.classe is rejeicoes.ESPERAR}
-        assert esperam == rejeicoes.ESPERA_NFE
-        assert {r.fonte for r in rejeicoes.listar() if r.classe is rejeicoes.ESPERAR} == {"nfe"}
+        assert esperam == rejeicoes.ESPERA_NFE | rejeicoes.ESPERA_DCE
+        # A DC-e tem os seus 108/109 (Visão Geral K03/K04); 656 é só da NF-e.
+        assert {r.fonte for r in rejeicoes.listar() if r.classe is rejeicoes.ESPERAR} == {
+            "nfe",
+            "dce",
+        }
         assert "Paralisado" in rejeicoes.buscar("55", "108").mensagem  # type: ignore[union-attr]
         assert "Consumo indevido" in rejeicoes.buscar("55", "656").mensagem  # type: ignore[union-attr]
 
@@ -291,10 +297,10 @@ class TestRotas:
         ausente = await cliente.get("/v1/rejeicoes/57/999", headers=cabecalho)
         assert ausente.status_code == 404
         assert ausente.json()["codigo"] == "DOCUMENTO_NAO_ENCONTRADO"
-        sem_tabela = await cliente.get("/v1/rejeicoes/99/204", headers=cabecalho)
+        sem_tabela = await cliente.get("/v1/rejeicoes/64/204", headers=cabecalho)
         assert sem_tabela.status_code == 422
         assert sem_tabela.json()["codigo"] == "PEDIDO_INVALIDO"
-        lista = await cliente.get("/v1/rejeicoes?modelo=99", headers=cabecalho)
+        lista = await cliente.get("/v1/rejeicoes?modelo=64", headers=cabecalho)
         assert lista.status_code == 422
 
     async def test_lista_filtra_por_modelo_tipo_e_retentabilidade(self, cliente, cabecalho) -> None:
