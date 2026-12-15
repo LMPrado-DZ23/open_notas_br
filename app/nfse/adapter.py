@@ -779,8 +779,8 @@ def _nfse_de_dps(
     subst = ""
     if substituida is not None:
         antiga, c_motivo, x_motivo = substituida
-        descricao = f"<xMotivo>{esc(x_motivo)}</xMotivo>" if x_motivo else ""
-        subst = f"<subst><chSubstda>{esc(antiga)}</chSubstda><cMotivo>{esc(c_motivo)}</cMotivo>{descricao}</subst>"
+        motivo = f"<xMotivo>{esc(x_motivo)}</xMotivo>" if x_motivo else ""
+        subst = f"<subst><chSubstda>{esc(antiga)}</chSubstda><cMotivo>{esc(c_motivo)}</cMotivo>{motivo}</subst>"
     prest = f"<prest><CNPJ>{esc(prestador_doc)}</CNPJ>"
     if op_simp_nac:
         prest += f"<regTrib><opSimpNac>{esc(op_simp_nac)}</opSimpNac></regTrib>"

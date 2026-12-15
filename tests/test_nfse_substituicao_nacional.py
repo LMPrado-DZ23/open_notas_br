@@ -252,6 +252,10 @@ class TestFluxoCompleto:
         assert pdf.headers["content-type"] == "application/pdf"
         xml = (await _documentos(sessao_db, corpo["invoice_id"]))[0].xml_autorizado
         assert f"NFS-e Subst.: {chave_antiga}" in parse_danfse(xml).informacoes_complementares
+        # O motivo da troca vai em `subst/xMotivo`; a descrição do serviço continua a da DPS enviada.
+        descricoes = [no.text for no in etree.fromstring(xml.encode()).iter(f"{N}xDescServ")]
+        enviada = etree.fromstring(_dps_enviadas(sefin)[-1]).findtext(f".//{N}xDescServ")
+        assert set(descricoes) == {enviada} and enviada != MOTIVO
 
     async def test_consulta_de_quem_nao_participa_de_substituicao(
         self, cliente, sessao_db, tenant, sefin
