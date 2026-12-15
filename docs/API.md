@@ -690,7 +690,7 @@ XML autorizado com o protocolo (nfeProc)
 
 ### `POST /v2/{modelo}/documentos/{referencia}/eventos`
 
-Pede um evento (cancelamento, carta de correção) com prova
+Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -1585,6 +1585,23 @@ Reconcilia NFC-e sem confirmação: consulta a chave e grava o veredito
 
 - `200`: Successful Response
 - `422`: Validation Error
+
+### `POST /v1/nfce/{chave}/cancelamento-substituicao`
+
+Cancela a NFC-e por substituição (evento 110112, NT 2018.004) — transmite ao autorizador
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: CancelamentoSubstituicaoIn
+
+- `201`: Successful Response
+- `200`: Já estava registrado: nada foi enviado de novo
+- `404`: NFC-e inexistente para este tenant
+- `409`: Prazo de 168 h vencido ou NFC-e sem autorização / já cancelada
+- `422`: Regra da NT 2018.004 violada ou evento recusado pela autoridade
+- `504`: Autorizador inacessível; repetir é seguro
 
 ## nfe
 

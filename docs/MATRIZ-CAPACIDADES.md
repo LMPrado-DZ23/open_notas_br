@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**225 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 155/196 células concluídas** (79.08%); 29 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 225/225 células: esse recorte é prova de homologação e não multiplica o denominador.
+**227 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 156/198 células concluídas** (78.79%); 29 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 227/227 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,21 +16,21 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 4 |
-| implementacao | `IMPLEMENTED` | 165 |
+| implementacao | `IMPLEMENTED` | 166 |
 | implementacao | `IN_PROGRESS` | 7 |
 | implementacao | `NOT_APPLICABLE` | 29 |
-| implementacao | `NOT_STARTED` | 20 |
+| implementacao | `NOT_STARTED` | 21 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 53 |
-| validacao | `TESTED_INTEGRATION` | 154 |
+| validacao | `NONE` | 54 |
+| validacao | `TESTED_INTEGRATION` | 155 |
 | validacao | `TESTED_LOCAL` | 12 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
-| dependencia | `CERTIFICADO_A1` | 8 |
+| dependencia | `CERTIFICADO_A1` | 9 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
 | dependencia | `CREDENCIAMENTO` | 33 |
 | dependencia | `CSC` | 1 |
 | dependencia | `CSRT` | 1 |
-| dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 9 |
+| dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 10 |
 | dependencia | `NONE` | 153 |
 
 ## 2. Células
@@ -122,12 +122,14 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_consulta_recibo.py`](../tests/test_nfce_consulta_recibo.py) | POST /v1/nfce/emitir aceita sincrono=false, monta indSinc=0 e persiste nRec para reconciliação; transporte permanece sintético e não há autorização oficial |
 | consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `CERTIFICADO_A1` | [`tests/test_nfce_consulta_recibo.py`](../tests/test_nfce_consulta_recibo.py) | fila idempotente por tenant/chave, estados locais e simulação de 103/104/100/106; consReciNFe real e homologação continuam fora do escopo |
 | consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfce_consulta.py`](../tests/test_nfce_consulta.py) | GET/POST por chave usam consSitNFe/retConsSitNFe, endpoint modelo65 da tabela oficial, isolamento tenant/tipo e rejeição de protocolo de outra chave; transporte sintético, sem homologação ou transmissão real |
-| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_contrato_v2.py`](../tests/test_contrato_v2.py) | transmitido pelo contrato v2 (POST /v2/nfce/documentos/{referencia}/eventos): evento 110111 assinado, envEvento validado no XSD oficial, retEvento com protocolo e procEventoNFe servido por rota (ONB-111). Contra SEFAZ simulada e dublê de transporte; sem homologação real. Endereço do evento do modelo 65 pela página oficial da NFC-e (SVRS) em AM, GO, MS, MT, PR, RS e SP, produção e homologação, e nunca o do 55 (tests/test_nfce_eventos_endpoints_rotas.py); as outras 20 UF seguem com a linha de terceiro (ACBr) até a relação UF -> autorizador da NFC-e entrar como fonte oficial. Cancelamento por substituição da NFC-e não existe no projeto. A rota v1 de intenção local continua em tests/test_nfce_cancelamento.py |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_contrato_v2.py`](../tests/test_contrato_v2.py) | transmitido pelo contrato v2 (POST /v2/nfce/documentos/{referencia}/eventos): evento 110111 assinado, envEvento validado no XSD oficial, retEvento com protocolo e procEventoNFe servido por rota (ONB-111). Contra SEFAZ simulada e dublê de transporte; sem homologação real. Endereço do evento do modelo 65 pela página oficial da NFC-e (SVRS) em AM, GO, MS, MT, PR, RS e SP, produção e homologação, e nunca o do 55 (tests/test_nfce_eventos_endpoints_rotas.py); as outras 20 UF seguem com a linha de terceiro (ACBr) até a relação UF -> autorizador da NFC-e entrar como fonte oficial. O cancelamento por substituição (110112) tem linha própria. A rota v1 de intenção local continua em tests/test_nfce_cancelamento.py |
+| cancelamento | operacao=cancelamento por substituição (110112) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_cancelamento_substituicao.py`](../tests/test_nfce_cancelamento_substituicao.py) | evento 110112 da NT 2018.004 por POST /v1/nfce/{chave}/cancelamento-substituicao e por POST /v2/nfce/documentos/{referencia}/eventos (tipo=cancelamento_substituicao, tests/test_contrato_v2_cancelamento_substituicao.py): regras da NT §2.7 conferidas antes de assinar (tpEmis 1 e 9, 168 h da autorização, emissão até 2 h, vNF, vICMS, destinatário e itens, substituta autorizada do mesmo tenant e emitente; tests/test_nfce_substituicao_regras.py), envelope no XSD genérico e no envEventoCancSubst_v1.00 do pacote oficial, endereço de evento do modelo 65, nota relida com trava depois da rede; sucesso, rejeição, queda, resposta atrasada (reconsulta), repetição e dois pedidos simultâneos; a nota vira cancelada, a substituta não muda, a fatura dela fecha e sai o webhook. Transporte falso; sem homologação |
 | carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e não admite carta de correção; correção é por cancelamento |
 | inutilização | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `CREDENCIAMENTO` | [`tests/test_nfe_inutilizacao_rota.py`](../tests/test_nfe_inutilizacao_rota.py) | POST /v1/nfe/inutilizacao seleciona o endpoint de modelo 65 e envia mod=65 com transporte e resposta sintéticos; sem transmissão oficial. HOMOLOGATED depende de credenciamento (D2) |
 | manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | NFC-e é documento de consumidor final; não há manifestação |
 | distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CSC` |  |  |
-| contingência | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_contingencia_nfce.py`](../tests/test_contingencia_nfce.py) | off-line (tpEmis 9) por POST /v1/nfce/emitir e /v1/nfce/gerar: número novo, dhCont/xJust obrigatórios, prazo até o fim do 1º dia útil seguinte (MOC 7.0 Anexo IV §2-§4); DANFE NFC-e com 'EMITIDA EM CONTINGÊNCIA' e 2ª via 'Via do Estabelecimento'; POST /v1/contingencia/{chave}/transmitir com o mesmo XML e a mesma chave (rejeição, queda e SOAP Fault cobertos); a nº pendente de retorno é consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). Fora: EPEC da NFC-e (tpEmis 4) |
+| contingência | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_contingencia_nfce.py`](../tests/test_contingencia_nfce.py) | off-line (tpEmis 9) por POST /v1/nfce/emitir e /v1/nfce/gerar: número novo, dhCont/xJust obrigatórios, prazo até o fim do 1º dia útil seguinte (MOC 7.0 Anexo IV §2-§4); DANFE NFC-e com 'EMITIDA EM CONTINGÊNCIA' e 2ª via 'Via do Estabelecimento'; POST /v1/contingencia/{chave}/transmitir com o mesmo XML e a mesma chave (rejeição, queda e SOAP Fault cobertos); a nº pendente de retorno é consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). O EPEC da NFC-e (tpEmis 4) tem linha própria |
+| contingência | operacao=EPEC (tpEmis 4) | `PENDENTE` | `NOT_STARTED` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_nfce_epec_fora.py`](../tests/test_nfce_epec_fora.py) | EPEC da NFC-e: 'a critério da UF' (MOC 7.0 Anexo I, regra B22-60, rejeição 714) e só a SEFAZ-SP o mantém (NT 2016.002 v1.61). O leiaute está no pacote oficial 'Evento EPEC NFC-e v1.00', mas faltam o endereço do serviço (a página oficial da SEFAZ-SP no repositório lista só a NF-e) e as regras e o cStat de sucesso do evento: POST /v1/nfce/emitir e /v1/nfce/gerar recusam tipo_emissao 4 com o motivo, sem reservar número nem transmitir |
 | representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_golden_representacoes.py`](../tests/test_golden_representacoes.py) | golden do DANFE NFC-e conferido contra o manual 6.0: totais, consulta pela chave com a URL do XML, consumidor, protocolo com data, QR Code igual ao campo do XML, homologação e contingência off-line (tpEmis 9), com a 2ª via 'Via do Estabelecimento' em tests/test_contingencia_nfce.py; fora: conferência de fonte (o manual não fixa) |
 | armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_nfe_nfce.py`](../tests/test_integracao_nfe_nfce.py) | XML assinado gravado sem protocolo (rota local), relido depois de descartar o pool byte a byte igual à resposta; outro tenant recebe 404 na rota que lê o documento pela chave |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_nfe_nfce.py`](../tests/test_integracao_nfe_nfce.py) | reserva por tenant + série + modelo; cinco POST /v1/nfce/gerar simultâneos, cada um com app, cliente e sessão próprios, recebem 1 a 5 sem repetir nem pular, e o contador termina em 6 |

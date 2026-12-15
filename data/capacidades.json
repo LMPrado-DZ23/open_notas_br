@@ -268,7 +268,19 @@
           "dependencia": "CERTIFICADO_A1",
           "evidencia": "tests/test_contrato_v2.py",
           "fonte": "",
-          "nota": "transmitido pelo contrato v2 (POST /v2/nfce/documentos/{referencia}/eventos): evento 110111 assinado, envEvento validado no XSD oficial, retEvento com protocolo e procEventoNFe servido por rota (ONB-111). Contra SEFAZ simulada e dublê de transporte; sem homologação real. Endereço do evento do modelo 65 pela página oficial da NFC-e (SVRS) em AM, GO, MS, MT, PR, RS e SP, produção e homologação, e nunca o do 55 (tests/test_nfce_eventos_endpoints_rotas.py); as outras 20 UF seguem com a linha de terceiro (ACBr) até a relação UF -> autorizador da NFC-e entrar como fonte oficial. Cancelamento por substituição da NFC-e não existe no projeto. A rota v1 de intenção local continua em tests/test_nfce_cancelamento.py"
+          "nota": "transmitido pelo contrato v2 (POST /v2/nfce/documentos/{referencia}/eventos): evento 110111 assinado, envEvento validado no XSD oficial, retEvento com protocolo e procEventoNFe servido por rota (ONB-111). Contra SEFAZ simulada e dublê de transporte; sem homologação real. Endereço do evento do modelo 65 pela página oficial da NFC-e (SVRS) em AM, GO, MS, MT, PR, RS e SP, produção e homologação, e nunca o do 55 (tests/test_nfce_eventos_endpoints_rotas.py); as outras 20 UF seguem com a linha de terceiro (ACBr) até a relação UF -> autorizador da NFC-e entrar como fonte oficial. O cancelamento por substituição (110112) tem linha própria. A rota v1 de intenção local continua em tests/test_nfce_cancelamento.py"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {
+            "operacao": "cancelamento por substituição (110112)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_nfce_cancelamento_substituicao.py",
+          "fonte": "",
+          "nota": "evento 110112 da NT 2018.004 por POST /v1/nfce/{chave}/cancelamento-substituicao e por POST /v2/nfce/documentos/{referencia}/eventos (tipo=cancelamento_substituicao, tests/test_contrato_v2_cancelamento_substituicao.py): regras da NT §2.7 conferidas antes de assinar (tpEmis 1 e 9, 168 h da autorização, emissão até 2 h, vNF, vICMS, destinatário e itens, substituta autorizada do mesmo tenant e emitente; tests/test_nfce_substituicao_regras.py), envelope no XSD genérico e no envEventoCancSubst_v1.00 do pacote oficial, endereço de evento do modelo 65, nota relida com trava depois da rede; sucesso, rejeição, queda, resposta atrasada (reconsulta), repetição e dois pedidos simultâneos; a nota vira cancelada, a substituta não muda, a fatura dela fecha e sai o webhook. Transporte falso; sem homologação"
         },
         {
           "capacidade": "carta de correção",
@@ -318,7 +330,19 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contingencia_nfce.py",
           "fonte": "",
-          "nota": "off-line (tpEmis 9) por POST /v1/nfce/emitir e /v1/nfce/gerar: número novo, dhCont/xJust obrigatórios, prazo até o fim do 1º dia útil seguinte (MOC 7.0 Anexo IV §2-§4); DANFE NFC-e com 'EMITIDA EM CONTINGÊNCIA' e 2ª via 'Via do Estabelecimento'; POST /v1/contingencia/{chave}/transmitir com o mesmo XML e a mesma chave (rejeição, queda e SOAP Fault cobertos); a nº pendente de retorno é consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). Fora: EPEC da NFC-e (tpEmis 4)"
+          "nota": "off-line (tpEmis 9) por POST /v1/nfce/emitir e /v1/nfce/gerar: número novo, dhCont/xJust obrigatórios, prazo até o fim do 1º dia útil seguinte (MOC 7.0 Anexo IV §2-§4); DANFE NFC-e com 'EMITIDA EM CONTINGÊNCIA' e 2ª via 'Via do Estabelecimento'; POST /v1/contingencia/{chave}/transmitir com o mesmo XML e a mesma chave (rejeição, queda e SOAP Fault cobertos); a nº pendente de retorno é consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). O EPEC da NFC-e (tpEmis 4) tem linha própria"
+        },
+        {
+          "capacidade": "contingência",
+          "escopo": {
+            "operacao": "EPEC (tpEmis 4)"
+          },
+          "implementacao": "NOT_STARTED",
+          "validacao": "NONE",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "evidencia": "tests/test_nfce_epec_fora.py",
+          "fonte": "pendente: SEFAZ-SP, relação de web services da NFC-e com o serviço de EPEC, e a especificação do evento EPEC da NFC-e (regras de validação e retorno)",
+          "nota": "EPEC da NFC-e: 'a critério da UF' (MOC 7.0 Anexo I, regra B22-60, rejeição 714) e só a SEFAZ-SP o mantém (NT 2016.002 v1.61). O leiaute está no pacote oficial 'Evento EPEC NFC-e v1.00', mas faltam o endereço do serviço (a página oficial da SEFAZ-SP no repositório lista só a NF-e) e as regras e o cStat de sucesso do evento: POST /v1/nfce/emitir e /v1/nfce/gerar recusam tipo_emissao 4 com o motivo, sem reservar número nem transmitir"
         },
         {
           "capacidade": "representação (PDF)",

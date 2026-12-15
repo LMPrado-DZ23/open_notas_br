@@ -2287,7 +2287,7 @@
           }
         },
         {
-          "name": "Pede um evento (cancelamento, carta de correção) com prova",
+          "name": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova",
           "request": {
             "method": "POST",
             "header": [
@@ -4186,6 +4186,45 @@
               ]
             },
             "description": ""
+          }
+        },
+        {
+          "name": "Cancela a NFC-e por substituição (evento 110112, NT 2018.004) — transmite ao autorizador",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfce/{chave}/cancelamento-substituicao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfce",
+                "{chave}",
+                "cancelamento-substituicao"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"justificativa\": \"\",\n  \"chave_substituta\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         },
         {
