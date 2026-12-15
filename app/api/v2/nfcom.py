@@ -250,11 +250,13 @@ async def _numero_reaproveitado(
             DocumentoV2.substitui_referencia == anterior.referencia,
         )
     )
-    # Rejeição não consome o número no autorizador (MOC NFCom 1.00a §4.2.6); a mesma série e o mesmo ambiente.
+    # Rejeição não consome o número no autorizador (MOC NFCom 1.00a §4.2.6); o mesmo emitente (a numeração é por
+    # CNPJ: o número de outra filial sairia de novo na sequência desta), a mesma série e o mesmo ambiente.
     if (
         documento is None
         or ja_reaproveitado is not None
         or documento.protocolo
+        or (documento.chave or "")[6:20] != pedido.emitente.CNPJ
         or documento.serie != str(pedido.serie)
         or anterior.ambiente != pedido.ambiente
     ):

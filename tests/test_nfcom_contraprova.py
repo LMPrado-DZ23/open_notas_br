@@ -174,3 +174,25 @@ async def test_ponto_6_cnpj_do_certificado_e_normalizado_antes_de_comparar(
     certificado = await servico.certificado_do_emitente(None, tenant, "11222333000262")
 
     assert certificado.cnpj == do_certificado
+
+
+async def test_ponto_10_numero_da_rejeitada_so_e_reaproveitado_pelo_mesmo_emitente(
+    cliente, tenant
+) -> None:
+    """A numeração é por CNPJ emitente (app/nfcom/numeracao.py): o número da tentativa rejeitada de uma filial
+    não pode ir para outra, cuja sequência o reservaria de novo."""
+    from tests.test_nfcom_v2 import _emitir as emitir_v2
+    from tests.test_nfcom_v2 import pedido as pedido_v2
+
+    filial = c.emitente(CNPJ="11222333000262")
+    assert (await emitir_v2(cliente, tenant, pedido_v2())).json()["numero"] == 1
+    rejeitada = pedido_v2(cenario_simulacao="rejeitar")
+    assert (await emitir_v2(cliente, tenant, rejeitada)).json()["numero"] == 2
+
+    substituta = await emitir_v2(
+        cliente, tenant, pedido_v2(emitente=filial, substitui_referencia=rejeitada["referencia"])
+    )
+    seguinte = await emitir_v2(cliente, tenant, pedido_v2(emitente=filial))
+
+    assert substituta.json()["estado"] == "autorizado", substituta.text
+    assert (substituta.json()["numero"], seguinte.json()["numero"]) == (1, 2)
