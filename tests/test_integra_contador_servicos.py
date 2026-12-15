@@ -909,3 +909,28 @@ async def test_validade_do_termo_respeita_o_fuso_da_string(
         )
     )
     assert registro.expira_em == esperado_utc
+
+
+async def test_indice_da_dasn_le_lista_vazia_e_aviso_200_e_nao_engole_recusa_de_entrada() -> None:
+    """A consulta 152 não tem recusa de "sem declaração": os `Aviso-DASNSIMEI-*` vêm com HTTP 200 e sem `dados`;
+    `EntradaIncorreta-DASNSIMEI-10000` (400) é entrada inválida e sobe."""
+
+    class _Resp:
+        def __init__(self, dados: Any) -> None:
+            self.dados = dados
+
+        async def __call__(self, servico: Any, dados: dict[str, Any]) -> Resposta:
+            return Resposta(200, (), self.dados, "{}", "0" * 64)
+
+        contribuinte = type("C", (), {"numero": CONTRIBUINTE})()
+
+    assert await contratos._indice_dasn(_Resp(None), "2026") == {"declaracoes": []}
+    assert await contratos._indice_dasn(_Resp([]), "2026") == {"declaracoes": []}
+    lista = [{"idDeclaracao": "111111112026002"}, {"idDeclaracao": "111111112026001"}]
+    assert await contratos._indice_dasn(_Resp(lista), "2026") == {
+        "declaracoes": ["111111112026001", "111111112026002"]
+    }
+    falha = _Falha("EntradaIncorreta-DASNSIMEI-10000")
+    falha.contribuinte = _Resp(None).contribuinte
+    with pytest.raises(RecusaDefinitiva):
+        await contratos._indice_dasn(falha, "2026")

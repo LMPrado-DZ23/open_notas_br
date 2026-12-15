@@ -67,6 +67,8 @@ class EstadoServicos:
     dasn: dict[tuple[str, int], list[dict[str, Any]]] = field(default_factory=dict)
     #: (CNPJ, ano) com estouro de até 20%: a regra do limite não é do simulador, o teste a declara.
     excessos: set[tuple[str, int]] = field(default_factory=set)
+    #: (CNPJ, ano) cuja entrega a página recusa com `Aviso-DASNSIMEI-1000x` e HTTP 200, sem declaração.
+    dasn_avisos: dict[tuple[str, int], tuple[str, str]] = field(default_factory=dict)
     #: Documentos de arrecadação pagos, por contribuinte (o que o PAGTOWEB lista).
     pagamentos: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     #: Receitas que o Sicalc conhece: código → descrição.
@@ -543,6 +545,9 @@ class ServicosSimulados(CaixaPostalSimulada, DctfwebSimulada, MitSimulado, Parce
         ano = self._cnpj_e_ano(contribuinte, dados)
         if not isinstance(dados.get("declaracao"), dict):
             raise Recusa(400, "EntradaIncorreta-DASNSIMEI-10000", "Dados de entrada inválidos.")
+        aviso = self.servicos.dasn_avisos.get((contribuinte, ano))
+        if aviso is not None:
+            return [mensagem(*aviso)], None
         anteriores = self.servicos.dasn.setdefault((contribuinte, ano), [])
         declaracao = {
             "cnpjCompleto": contribuinte,

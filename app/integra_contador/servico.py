@@ -761,6 +761,17 @@ async def escrever(
         )
         await _gravar(db, tenant, operacao_id, _desfecho("indeterminada", sem_aceite))
         raise erro_de_cliente(sem_aceite, operacao_id=str(operacao_id)) from None
+    if reconciliacao is not None and reconciliacao.numero(resposta.dados) is None:
+        # 200 sem o número que a escrita cria (as `Aviso-DASNSIMEI-1000x` da página vêm com HTTP 200 e sem
+        # declaração): não prova a criação e não prova que nada foi gravado; só a consulta decide.
+        sem_numero = ResultadoIndeterminado(
+            CodigoErro.INTEGRA_CONTADOR_RESULTADO_INDETERMINADO,
+            f"{pedido.servico.id_sistema}.{pedido.servico.id_servico}: 200 sem o número que a escrita cria",
+            http_status=resposta.http_status,
+            mensagens=resposta.mensagens,
+        )
+        await _gravar(db, tenant, operacao_id, _desfecho("indeterminada", sem_numero))
+        raise erro_de_cliente(sem_numero, operacao_id=str(operacao_id)) from None
     return await _gravar(db, tenant, operacao_id, _concluir(resposta, reconciliacao))
 
 

@@ -210,3 +210,22 @@ async def test_emissoes_isolam_o_outro_tenant(cliente, configuracao) -> None:
         f"/v1/integra-contador/operacoes/{feita.json()['operacao_id']}", headers=_cab(tenant_b)
     )
     assert alheia.status_code == 404
+
+
+async def test_dasn_aviso_com_http_200_sem_declaracao_nao_conclui(cliente, configuracao) -> None:
+    """`Aviso-DASNSIMEI-10006` e irmãs vêm com HTTP 200 e sem declaração (página de mensagens): não é `concluida`."""
+    tenant = await _pronto(cliente)
+    simulador = _simulador(tenant)
+    simulador.servicos.dasn_avisos[(CONTRIBUINTE, 2026)] = (
+        "Aviso-DASNSIMEI-10006",
+        "Não foi gerado DAS para o ano-calendário 2026.",
+    )
+    sem_numero = await _transmitir(cliente, tenant, "av-1", DASN, "2026")
+    assert sem_numero.status_code == 504
+    assert sem_numero.json()["codigo"] == "INTEGRA_CONTADOR_RESULTADO_INDETERMINADO"
+    assert sem_numero.json()["mensagens"][0]["codigo"] == "Aviso-DASNSIMEI-10006"
+    # A consulta da declaração do ano (200, lista vazia) não acha número novo: segue aberta, nada reenvia.
+    ainda = await _reconciliar(cliente, tenant, sem_numero.json()["operacao_id"])
+    assert ainda.json()["situacao"] == "indeterminada"
+    assert (await _transmitir(cliente, tenant, "av-2", DASN, "2026")).status_code == 409
+    assert _envios(simulador, "TRANSDECLARACAO151") == 1
