@@ -13,11 +13,6 @@ from app.certificates.cofre import CertificadoA1, _carregar_raizes_do_sistema
 
 
 class TestRaizesDoSistema:
-    def test_nao_explode_em_plataforma_sem_loja(self) -> None:
-        # Em Linux não existe `ssl.enum_certificates`; a função precisa ser inerte, não falhar.
-        ctx = ssl.create_default_context()
-        assert isinstance(_carregar_raizes_do_sistema(ctx), int)
-
     def test_ssl_context_do_certificado_continua_valido(self) -> None:
         from tests.test_fase2_certificado import SENHA, gerar_pfx
 
@@ -25,12 +20,15 @@ class TestRaizesDoSistema:
         ctx = cert.ssl_context()
         assert ctx.minimum_version == ssl.TLSVersion.TLSv1_2
 
-    def test_raizes_sao_carregaveis_quando_a_loja_existe(self) -> None:
-        # Só roda onde há loja (Windows). Em CI Linux é pulado, e isso é honesto: o que se testa
-        # aqui é a importação das raízes do SO, que não existe naquele ambiente.
-        if not hasattr(ssl, "enum_certificates"):
-            import pytest
+    def test_loja_real_do_sistema(self) -> None:
+        """Contra a loja de verdade: no Windows carrega raízes; no Linux não há loja a importar.
 
-            pytest.skip("plataforma sem ssl.enum_certificates (Linux)")
-        ctx = ssl.create_default_context()
-        assert _carregar_raizes_do_sistema(ctx) > 0
+        O laço sobre a loja (formato ignorado, raiz recusada) é exercitado com loja simulada em
+        `tests/test_cofre_geradores_ramos.py`; aqui vale o que a plataforma em que roda oferece.
+        """
+        carregadas = _carregar_raizes_do_sistema(ssl.create_default_context())
+        if hasattr(ssl, "enum_certificates"):
+            assert carregadas > 0
+        else:
+            # `create_default_context` já usa a loja do sistema: a função é inerte.
+            assert carregadas == 0
