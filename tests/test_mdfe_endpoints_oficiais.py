@@ -61,11 +61,18 @@ def test_remocao_das_linhas_cobertas_e_por_modelo_e_uf() -> None:
     linhas = [
         {"uf": "GO", "modelo": "58", "ambiente": "1", "servico": "MDFeStatusServico"},
         {"uf": "GO", "modelo": "55", "ambiente": "1", "servico": "NFeStatusServico"},
+        {"uf": "GO", "modelo": "55", "ambiente": "1", "servico": "NFeDistribuicaoDFe"},
+        {"uf": "GO", "modelo": "65", "ambiente": "1", "servico": "NFeStatusServico"},
         {"uf": "GO", "modelo": "57", "ambiente": "1", "servico": "CTeStatusServico"},
         {"uf": "MG", "modelo": "57", "ambiente": "1", "servico": "CTeStatusServico"},
     ]
     restantes = acbr.sem_linhas_oficiais(linhas)
-    assert [(linha["uf"], linha["modelo"]) for linha in restantes] == [("GO", "55"), ("GO", "57")]
+    # NF-e sai por chave (a oficial cobre GO/55/1/NFeStatusServico, não a distribuição); NFC-e fica.
+    assert [(linha["uf"], linha["modelo"], linha["servico"]) for linha in restantes] == [
+        ("GO", "55", "NFeDistribuicaoDFe"),
+        ("GO", "65", "NFeStatusServico"),
+        ("GO", "57", "CTeStatusServico"),
+    ]
 
 
 def test_ufs_de_arquivo_ausente_e_vazio(tmp_path, monkeypatch) -> None:

@@ -67,13 +67,14 @@ class TestCatalogoCombinado:
         ]
         assert faltando == []
 
-    def test_nfe_e_nfce_continuam_como_o_acbr_gera(self) -> None:
+    def test_nfce_continua_como_o_acbr_gera_e_nfe_saiu_para_a_oficial(self) -> None:
         terceiro, _ = _catalogo()
         gerado, _ = acbr.linhas_acbr()
-        alvo = {"55", "65"}
-        assert sorted((e for e in terceiro if e["modelo"] in alvo), key=_chave) == sorted(
-            (e for e in gerado if e["modelo"] in alvo), key=_chave
+        assert sorted((e for e in terceiro if e["modelo"] == "65"), key=_chave) == sorted(
+            (e for e in gerado if e["modelo"] == "65"), key=_chave
         )
+        # NF-e (55): as seis linhas por UF e ambiente vêm da página oficial (`tests/test_nfe_endpoints_oficiais.py`).
+        assert not [e for e in terceiro if e["modelo"] == "55"]
 
     def test_arquivo_do_acbr_esta_em_dia(self) -> None:
         terceiro, _ = _catalogo()
@@ -82,6 +83,8 @@ class TestCatalogoCombinado:
         esperado = [e for e in gerado if not (e["modelo"] in {"57", "67"} and e["uf"] in ufs)]
         # MDF-e (58) sai inteiro: a página oficial dele cobre as 27 UFs.
         esperado = [e for e in esperado if e["modelo"] != "58"]
+        # NF-e (55) sai inteira: a oficial cobre os cinco serviços do ACBr nas 27 UFs e nos dois ambientes.
+        esperado = [e for e in esperado if e["modelo"] != "55"]
         assert sorted(terceiro, key=_chave) == sorted(esperado, key=_chave)
         assert acbr.sem_linhas_oficiais(gerado) == esperado
 
