@@ -143,10 +143,13 @@ def test_migration_0047_le_o_check_atual_e_e_reversivel() -> None:
         _check(_lista(antes))
         assert _alembic("upgrade", "head").returncode == 0
         _rodar(_semear_cte())
+        # Migrations posteriores (a 0052 do BP-e põe '63') também ampliam o CHECK: compara com o que está nele.
+        na_cabeca = _modelos()
+        assert {"57", "67"} <= na_cabeca
         recusada = _alembic("downgrade", anterior)
         assert recusada.returncode != 0
         assert "documento(s) de CT-e/CT-e OS em contingência" in recusada.stderr
-        assert _modelos() == antes | {"57", "67"}, "downgrade recusado não desfaz nada"
+        assert _modelos() == na_cabeca, "downgrade recusado não desfaz nada"
     finally:
         _rodar(_limpar())
         final = _alembic("upgrade", "head")

@@ -127,6 +127,114 @@ Verificar Laudo
 - `200`: Successful Response
 - `422`: Validation Error
 
+## bpe
+
+### `POST /v1/bpe`
+
+Gera e assina um BP-e em homologação (não transmite)
+
+Corpo: `application/json`: BPeIn
+
+- `200`: BP-e assinado e validado no XSD oficial
+- `409`: Capacidade fora desta entrega ou UF sem autorizador publicado
+- `422`: Pedido, regra do leiaute, tributo ou valor divergente
+
+### `POST /v1/bpe/emitir`
+
+Emite BP-e: confere, numera, gera, assina, valida, transmite e grava o protocolo
+
+Corpo: `application/json`: BPeEmitirIn
+
+- `200`: Successful Response
+- `409`: Produção não habilitada, capacidade fora desta entrega
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `422`: Validation Error
+
+### `GET /v1/bpe/status`
+
+Status do serviço do autorizador do BP-e da UF (BPeStatusServico, MOC §4.3)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | string | UF do emitente |
+| `ambiente` | query | não | homologacao\|producao |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/bpe/{chave}`
+
+Situação gravada do BP-e (sem ir ao autorizador)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/bpe/{chave}/consultar`
+
+Consulta a situação no autorizador e completa a prova (protocolo, cancelamento, eventos)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/bpe/{chave}/xml`
+
+XML autorizado com o protocolo (bpeProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem protocolo
+- `422`: Validation Error
+
+### `GET /v1/bpe/{chave}/dabpe`
+
+DABPE em PDF; sem protocolo, com a marca de sem valor fiscal (ou de contingência)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/bpe/{chave}/eventos`
+
+Registra evento do BP-e (110111, 110115, 110116 ou 112140) e grava o procEventoBPe
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: EventoBPeIn
+
+- `200`: Successful Response
+- `409`: BP-e sem protocolo ou cancelado, evento sem XSD publicado, outro pedido em curso
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `422`: Validation Error
+
+### `GET /v1/bpe/{chave}/eventos`
+
+Eventos do BP-e gravados aqui, com a prova (procEventoBPe) quando houver
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ## cadastro
 
 ### `GET /v1/cadastro/credenciamento`
@@ -607,18 +715,120 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 
 ### `GET /v1/contingencia/{chave}/representacao`
 
-DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência
+DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DABPE do documento em contingência
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `via` | query | não | consumidor\|estabelecimento | NFC-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4) |
+| `via` | query | não | consumidor\|estabelecimento | NFC-e e BP-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4; MOC BP-e 1.00b Anexo II §2.2.10) |
 
 - `200`: PDF
 - `409`: Contingência sem direito a impresso (EPEC não registrado, SVC sem autorização)
 - `422`: Validation Error
 
 ## contrato-v2
+
+### `POST /v2/bpe/documentos`
+
+Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: PedidoBPeV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, capacidade fora desta entrega
+- `422`: Pedido inválido, regra do leiaute, tributo ou total divergente
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/bpe/documentos/{referencia}`
+
+Estado do BP-e com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/bpe/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade agora e grava o veredito (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/bpe/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (bpeProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/bpe/documentos/{referencia}/pdf`
+
+DABPE gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `formato` | query | não | string | só dabpe |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Documento sem XML gerado
+- `422`: Validation Error
+
+### `POST /v2/bpe/documentos/{referencia}/eventos`
+
+Evento do BP-e com prova (110111, 110115, 110116, 112140); idempotente por `idempotencia` (ONB-040/041)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoV2In
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/bpe/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos do BP-e com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/bpe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoBPe, ONB-052)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
 
 ### `GET /v2/version`
 

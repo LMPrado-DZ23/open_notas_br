@@ -13,6 +13,7 @@
  *   reconciliação, recibo e DANFE;
  * - contingência (NF-e, NFC-e e MDF-e): listar, consultar, transmitir depois com a mesma chave, reenviar EPEC e
  *   imprimir em contingência (`/v1/contingencia`);
+ * - BP-e modelo 63 (`/v1/bpe`): emitir (normal ou contingência off-line), consultar, status e eventos;
  * - erro tipado com `codigo` estável (o ERP compara código, nunca mensagem).
  *
  * O contrato completo está em `docs/integrations/dz23.md`.
@@ -506,6 +507,43 @@ export interface Problema {
 }
 
 /** Erro de cliente com status e código preservados. `retryable=false` significa: não insista. */
+/** `BPeOut` — BP-e gravado (`/v1/bpe`): `autorizado` só com protocolo de 15 dígitos e `bpeProc`, e sem
+ * cancelamento; `cstat` é sempre o do autorizador (vazio sem resposta). */
+export interface BPeOut {
+  chave: string;
+  numero: number;
+  serie: number;
+  ambiente: string;
+  /** 1 normal, 2 contingência off-line (transmitida depois por `/v1/contingencia/{chave}/transmitir`). */
+  tp_emis: string;
+  cstat: string;
+  motivo?: string | null;
+  protocolo?: string | null;
+  autorizado: boolean;
+  cancelado: boolean;
+  proxima_acao?: string | null;
+}
+
+/** `EventoBPeOut` — evento do BP-e; `comprovado` só com `procEventoBPe` gravado (o aceite por 631 não tem). */
+export interface EventoBPeOut {
+  chave: string;
+  tipo_evento: string;
+  sequencia: number;
+  cstat: string | null;
+  motivo: string | null;
+  protocolo: string | null;
+  aceito: boolean;
+  duplicado: boolean;
+  comprovado: boolean;
+}
+
+/** Tipos de evento do BP-e que o motor transmite (MOC BP-e 1.00b §7; NT 2026.004 v1.02 §6). */
+export type TipoEventoBPe =
+  | "cancelamento"
+  | "nao_embarque"
+  | "alteracao_poltrona"
+  | "fornecimento_nao_realizado";
+
 export class ErroApi extends Error {
   readonly status: number;
   readonly codigo: CodigoErro | undefined;
@@ -2161,6 +2199,41 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+  }
+
+  /**
+   * `POST /v1/bpe/emitir` — BP-e (modelo 63): confere, numera, gera, assina e transmite; com `contingencia`
+   * (dhCont e xJust), gera off-line e não transmite.
+   *
+   * O corpo é o `BPeEmitirIn` do OpenAPI (tags do leiaute com sufixo `_cents`/`_ppm`). Idempotência por referência
+   * e estado com prova ficam em `POST /v2/bpe/documentos`.
+   */
+  emitirBpe(pedido: Record<string, unknown>): Promise<BPeOut> {
+    return this.pedir<BPeOut>("/v1/bpe/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/bpe/{chave}/consultar` — consulta o BP-e no autorizador e completa a prova. */
+  consultarBpe(chave: string): Promise<BPeOut> {
+    return this.pedir<BPeOut>(`/v1/bpe/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `POST /v1/bpe/{chave}/eventos` — cancelamento, não embarque, alteração de poltrona ou fornecimento não realizado. */
+  eventoBpe(chave: string, tipo: TipoEventoBPe, dados: Record<string, unknown>): Promise<EventoBPeOut> {
+    return this.pedir<EventoBPeOut>(`/v1/bpe/${encodeURIComponent(chave)}/eventos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tipo, dados }),
+    });
+  }
+
+  /** `GET /v1/bpe/status` — status do serviço do autorizador do BP-e da UF (BPeStatusServico). */
+  statusBpe(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<Record<string, unknown>> {
+    const parametros = new URLSearchParams({ uf, ambiente });
+    return this.pedir(`/v1/bpe/status?${parametros.toString()}`);
   }
 
   private escopoRecebido(escopo: EscopoRecebido & { formato?: string }): string {

@@ -58,7 +58,7 @@ from app.api.v2.documentos import (
     registro_obrigatorio,
     verificar_cota,
 )
-from app.bpe import servico
+from app.bpe import ErroBPe, servico
 from app.bpe.autorizacao import CSTAT_AUTORIZADA, CSTAT_INCERTA
 from app.bpe.consulta import CSTAT_NAO_CONSTA
 from app.bpe.pedido import DocumentoBPeIn, EmitenteBPeIn, conferir
@@ -617,6 +617,13 @@ async def pedir_evento(
             detalhe=f"o BP-e não tem o evento {pedido.tipo!r} do emitente (MOC BP-e 1.00b §3.6)",
         )
     definicao = servico.tipo_disponivel(pedido.tipo)
+    dados = _dados(pedido.dados)
+    assert definicao.campos is not None  # `tipo_disponivel` só devolve tipo com montador
+    try:
+        # Os campos do `detEvento` conferidos antes de gravar o pedido: recusa de leiaute não deixa evento pendente.
+        definicao.campos(dados)
+    except ErroBPe as exc:
+        raise servico.recusa_de_leiaute(exc) from exc
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
     await travar(db, tenant.id, f"v2ev:{registro.id}:{pedido.idempotencia}")
@@ -665,7 +672,7 @@ async def pedir_evento(
             tenant=tenant,
             documento=documento,
             definicao=definicao,
-            dados=_dados(pedido.dados),
+            dados=dados,
             transporte=transporte,
             url=url,
         )

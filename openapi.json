@@ -75,6 +75,583 @@
         }
       }
     },
+    "/v1/bpe": {
+      "post": {
+        "tags": [
+          "bpe"
+        ],
+        "summary": "Gera e assina um BP-e em homologação (não transmite)",
+        "operationId": "gerar_bpe_v1_bpe_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BPeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "BP-e assinado e validado no XSD oficial",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Capacidade fora desta entrega ou UF sem autorizador publicado"
+          },
+          "422": {
+            "description": "Pedido, regra do leiaute, tributo ou valor divergente"
+          }
+        }
+      }
+    },
+    "/v1/bpe/emitir": {
+      "post": {
+        "tags": [
+          "bpe"
+        ],
+        "summary": "Emite BP-e: confere, numera, gera, assina, valida, transmite e grava o protocolo",
+        "operationId": "emitir_bpe_v1_bpe_emitir_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BPeEmitirIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BPeOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Produção não habilitada, capacidade fora desta entrega"
+          },
+          "502": {
+            "description": "O autorizador recusou o envelope (SOAP Fault)"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe/status": {
+      "get": {
+        "tags": [
+          "bpe"
+        ],
+        "summary": "Status do serviço do autorizador do BP-e da UF (BPeStatusServico, MOC §4.3)",
+        "operationId": "status_bpe_v1_bpe_status_get",
+        "parameters": [
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 2,
+              "description": "UF do emitente",
+              "title": "Uf"
+            },
+            "description": "UF do emitente"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "homologacao",
+                "producao"
+              ],
+              "type": "string",
+              "default": "homologacao",
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusBPeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe/{chave}": {
+      "get": {
+        "tags": [
+          "bpe"
+        ],
+        "summary": "Situação gravada do BP-e (sem ir ao autorizador)",
+        "operationId": "situacao_bpe_v1_bpe__chave__get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BPeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe/{chave}/consultar": {
+      "post": {
+        "tags": [
+          "bpe"
+        ],
+        "summary": "Consulta a situação no autorizador e completa a prova (protocolo, cancelamento, eventos)",
+        "operationId": "consultar_bpe_v1_bpe__chave__consultar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BPeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe/{chave}/xml": {
+      "get": {
+        "tags": [
+          "bpe"
+        ],
+        "summary": "XML autorizado com o protocolo (bpeProc)",
+        "operationId": "xml_bpe_v1_bpe__chave__xml_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem protocolo"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe/{chave}/dabpe": {
+      "get": {
+        "tags": [
+          "bpe"
+        ],
+        "summary": "DABPE em PDF; sem protocolo, com a marca de sem valor fiscal (ou de contingência)",
+        "operationId": "dabpe_v1_bpe__chave__dabpe_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe/{chave}/eventos": {
+      "post": {
+        "tags": [
+          "bpe"
+        ],
+        "summary": "Registra evento do BP-e (110111, 110115, 110116 ou 112140) e grava o procEventoBPe",
+        "operationId": "registrar_evento_bpe_v1_bpe__chave__eventos_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoBPeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoBPeOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "BP-e sem protocolo ou cancelado, evento sem XSD publicado, outro pedido em curso"
+          },
+          "502": {
+            "description": "O autorizador recusou o envelope (SOAP Fault)"
+          },
+          "504": {
+            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "bpe"
+        ],
+        "summary": "Eventos do BP-e gravados aqui, com a prova (procEventoBPe) quando houver",
+        "operationId": "listar_eventos_bpe_v1_bpe__chave__eventos_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoBPeOut"
+                  },
+                  "title": "Response Listar Eventos Bpe V1 Bpe  Chave  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/health/live": {
       "get": {
         "tags": [
@@ -7398,7 +7975,7 @@
         "tags": [
           "contingencia"
         ],
-        "summary": "DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência",
+        "summary": "DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DABPE do documento em contingência",
         "operationId": "representacao_v1_contingencia__chave__representacao_get",
         "parameters": [
           {
@@ -7423,11 +8000,11 @@
                 "estabelecimento"
               ],
               "type": "string",
-              "description": "NFC-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4)",
+              "description": "NFC-e e BP-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4; MOC BP-e 1.00b Anexo II §2.2.10)",
               "default": "consumidor",
               "title": "Via"
             },
-            "description": "NFC-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4)"
+            "description": "NFC-e e BP-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4; MOC BP-e 1.00b Anexo II §2.2.10)"
           },
           {
             "name": "X-API-Key",
@@ -12390,6 +12967,568 @@
         }
       }
     },
+    "/v2/bpe/documentos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+        "operationId": "emitir_v2_bpe_documentos_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoBPeV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo, capacidade fora desta entrega"
+          },
+          "422": {
+            "description": "Pedido inválido, regra do leiaute, tributo ou total divergente"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          }
+        }
+      }
+    },
+    "/v2/bpe/documentos/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Estado do BP-e com prova, sem ir à autoridade",
+        "operationId": "consultar_v2_bpe_documentos__referencia__get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe/documentos/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "operationId": "reconsultar_v2_bpe_documentos__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe/documentos/{referencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML autorizado com o protocolo (bpeProc)",
+        "operationId": "xml_documento_v2_bpe_documentos__referencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem prova"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe/documentos/{referencia}/pdf": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "DABPE gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)",
+        "operationId": "pdf_documento_v2_bpe_documentos__referencia__pdf_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "dabpe",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "só dabpe",
+              "title": "Formato"
+            },
+            "description": "só dabpe"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "304": {
+            "description": "If-None-Match igual ao ETag: o PDF não mudou"
+          },
+          "409": {
+            "description": "Documento sem XML gerado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe/documentos/{referencia}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Evento do BP-e com prova (110111, 110115, 110116, 112140); idempotente por `idempotencia` (ONB-040/041)",
+        "operationId": "pedir_evento_v2_bpe_documentos__referencia__eventos_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Linha do tempo de eventos do BP-e com prova",
+        "operationId": "listar_eventos_v2_bpe_documentos__referencia__eventos_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoV2Out"
+                  },
+                  "title": "Response Listar Eventos V2 Bpe Documentos  Referencia  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do evento com o protocolo (procEventoBPe, ONB-052)",
+        "operationId": "xml_evento_v2_bpe_documentos__referencia__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/version": {
       "get": {
         "tags": [
@@ -14939,6 +16078,32 @@
         ],
         "title": "AdiIn"
       },
+      "AgenciaIn": {
+        "properties": {
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome"
+          },
+          "CNPJ": {
+            "type": "string",
+            "pattern": "^[0-9]{14}$",
+            "title": "Cnpj"
+          },
+          "enderAgencia": {
+            "$ref": "#/components/schemas/app__bpe__pedido__EnderecoIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xNome",
+          "CNPJ",
+          "enderAgencia"
+        ],
+        "title": "AgenciaIn"
+      },
       "AjusteCompetIn": {
         "properties": {
           "competApur": {
@@ -15208,7 +16373,7 @@
           },
           "pagamentos": {
             "items": {
-              "$ref": "#/components/schemas/PagamentoIn"
+              "$ref": "#/components/schemas/app__mdfe__schemas__PagamentoIn"
             },
             "type": "array",
             "title": "Pagamentos",
@@ -15539,6 +16704,37 @@
         "title": "ApuracaoOut",
         "description": "Apuração consolidada."
       },
+      "AutXmlIn": {
+        "properties": {
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AutXmlIn"
+      },
       "AutorizacaoOut": {
         "properties": {
           "url": {
@@ -15565,6 +16761,185 @@
           "escopos"
         ],
         "title": "AutorizacaoOut"
+      },
+      "BPeEmitirIn": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, agora"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteBPeIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoBPeIn"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente",
+            "description": "produção: modelo bpe habilitado no tenant e escopo `producao`",
+            "default": "homologacao"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaBPeIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "contingência off-line (tpEmis 2, MOC BP-e 1.00b §12): o bilhete é gerado com dhCont, xJust e o sign no QR Code e NÃO é transmitido; a transmissão é a posterior, por POST /v1/contingencia/{chave}/transmitir"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emitente",
+          "documento"
+        ],
+        "title": "BPeEmitirIn"
+      },
+      "BPeIn": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, agora"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteBPeIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoBPeIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emitente",
+          "documento"
+        ],
+        "title": "BPeIn"
+      },
+      "BPeOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "numero": {
+            "type": "integer",
+            "title": "Numero"
+          },
+          "serie": {
+            "type": "integer",
+            "title": "Serie"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "tp_emis": {
+            "type": "string",
+            "title": "Tp Emis",
+            "description": "1 normal, 2 contingência off-line"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat",
+            "description": "cStat do autorizador (vazio sem resposta); nunca um rótulo interno"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "autorizado": {
+            "type": "boolean",
+            "title": "Autorizado",
+            "description": "true só com cStat 100/150, protocolo de 15 dígitos e bpeProc gravado, e sem cancelamento"
+          },
+          "cancelado": {
+            "type": "boolean",
+            "title": "Cancelado",
+            "default": false
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "numero",
+          "serie",
+          "ambiente",
+          "tp_emis",
+          "cstat",
+          "autorizado"
+        ],
+        "title": "BPeOut"
       },
       "BancoIn": {
         "properties": {
@@ -16046,7 +17421,7 @@
           },
           "componentes": {
             "items": {
-              "$ref": "#/components/schemas/ComponenteIn"
+              "$ref": "#/components/schemas/app__cteos__schemas__ComponenteIn"
             },
             "type": "array",
             "title": "Componentes"
@@ -16054,16 +17429,16 @@
           "icms": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/Icms00In"
+                "$ref": "#/components/schemas/app__cteos__schemas__Icms00In"
               },
               {
-                "$ref": "#/components/schemas/Icms20In"
+                "$ref": "#/components/schemas/app__cteos__schemas__Icms20In"
               },
               {
-                "$ref": "#/components/schemas/Icms45In"
+                "$ref": "#/components/schemas/app__cteos__schemas__Icms45In"
               },
               {
-                "$ref": "#/components/schemas/Icms90In"
+                "$ref": "#/components/schemas/app__cteos__schemas__Icms90In"
               },
               {
                 "$ref": "#/components/schemas/IcmsOutraUFIn"
@@ -16076,10 +17451,10 @@
             "discriminator": {
               "propertyName": "grupo",
               "mapping": {
-                "ICMS00": "#/components/schemas/Icms00In",
-                "ICMS20": "#/components/schemas/Icms20In",
-                "ICMS45": "#/components/schemas/Icms45In",
-                "ICMS90": "#/components/schemas/Icms90In",
+                "ICMS00": "#/components/schemas/app__cteos__schemas__Icms00In",
+                "ICMS20": "#/components/schemas/app__cteos__schemas__Icms20In",
+                "ICMS45": "#/components/schemas/app__cteos__schemas__Icms45In",
+                "ICMS90": "#/components/schemas/app__cteos__schemas__Icms90In",
                 "ICMSOutraUF": "#/components/schemas/IcmsOutraUFIn",
                 "ICMSSN": "#/components/schemas/IcmsSNIn"
               }
@@ -16351,7 +17726,7 @@
           },
           "componentes": {
             "items": {
-              "$ref": "#/components/schemas/ComponenteIn"
+              "$ref": "#/components/schemas/app__cteos__schemas__ComponenteIn"
             },
             "type": "array",
             "title": "Componentes"
@@ -16359,16 +17734,16 @@
           "icms": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/Icms00In"
+                "$ref": "#/components/schemas/app__cteos__schemas__Icms00In"
               },
               {
-                "$ref": "#/components/schemas/Icms20In"
+                "$ref": "#/components/schemas/app__cteos__schemas__Icms20In"
               },
               {
-                "$ref": "#/components/schemas/Icms45In"
+                "$ref": "#/components/schemas/app__cteos__schemas__Icms45In"
               },
               {
-                "$ref": "#/components/schemas/Icms90In"
+                "$ref": "#/components/schemas/app__cteos__schemas__Icms90In"
               },
               {
                 "$ref": "#/components/schemas/IcmsOutraUFIn"
@@ -16381,10 +17756,10 @@
             "discriminator": {
               "propertyName": "grupo",
               "mapping": {
-                "ICMS00": "#/components/schemas/Icms00In",
-                "ICMS20": "#/components/schemas/Icms20In",
-                "ICMS45": "#/components/schemas/Icms45In",
-                "ICMS90": "#/components/schemas/Icms90In",
+                "ICMS00": "#/components/schemas/app__cteos__schemas__Icms00In",
+                "ICMS20": "#/components/schemas/app__cteos__schemas__Icms20In",
+                "ICMS45": "#/components/schemas/app__cteos__schemas__Icms45In",
+                "ICMS90": "#/components/schemas/app__cteos__schemas__Icms90In",
                 "ICMSOutraUF": "#/components/schemas/IcmsOutraUFIn",
                 "ICMSSN": "#/components/schemas/IcmsSNIn"
               }
@@ -17215,80 +18590,132 @@
         ],
         "title": "CardIn"
       },
-      "CbsIn": {
+      "CartaoIn": {
         "properties": {
-          "pCBS_ppm": {
-            "type": "integer",
-            "maximum": 1000000.0,
-            "minimum": 0.0,
-            "title": "Pcbs Ppm"
+          "tpIntegra": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Tpintegra"
           },
-          "indTransicao408": {
+          "CNPJ": {
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^1$"
+                "pattern": "^[0-9]{14}$"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Indtransicao408"
+            "title": "Cnpj"
           },
-          "gDif": {
+          "tBand": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DifIn"
+                "type": "string",
+                "enum": [
+                  "01",
+                  "02",
+                  "03",
+                  "04",
+                  "05",
+                  "06",
+                  "99"
+                ]
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Tband"
           },
-          "gDevTrib": {
+          "xBand": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DevTribIn"
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 2
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Xband"
           },
-          "gRed": {
+          "cAut": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RedIn"
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Caut"
           },
-          "gALCZFMCBS": {
+          "nsuTrans": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/AlcZfmCbsIn"
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Nsutrans"
           },
-          "vCBS_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vcbs Cents"
+          "nsuHost": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nsuhost"
+          },
+          "nParcelas": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nparcelas"
+          },
+          "infAdCard": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadcard"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "pCBS_ppm",
-          "vCBS_cents"
+          "tpIntegra"
         ],
-        "title": "CbsIn"
+        "title": "CartaoIn"
       },
       "CbsSnIn": {
         "properties": {
@@ -17726,34 +19153,6 @@
         ],
         "title": "CofinsStIn"
       },
-      "ComponenteIn": {
-        "properties": {
-          "nome": {
-            "type": "string",
-            "maxLength": 15,
-            "minLength": 1,
-            "title": "Nome"
-          },
-          "valor": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Valor"
-          }
-        },
-        "type": "object",
-        "required": [
-          "nome",
-          "valor"
-        ],
-        "title": "ComponenteIn"
-      },
       "ComponentePagamentoIn": {
         "properties": {
           "tipo": {
@@ -17801,6 +19200,76 @@
           "valor"
         ],
         "title": "ComponentePagamentoIn"
+      },
+      "CompradorIn": {
+        "properties": {
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome"
+          },
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "idEstrangeiro": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idestrangeiro"
+          },
+          "IE": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9]{0,14}|ISENTO)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ie"
+          },
+          "enderComp": {
+            "$ref": "#/components/schemas/app__bpe__pedido__EnderecoIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xNome",
+          "enderComp"
+        ],
+        "title": "CompradorIn",
+        "description": "Grupo `comp`: exatamente um de CNPJ, CPF e idEstrangeiro (escolha do XSD)."
       },
       "CondicaoIn": {
         "properties": {
@@ -18457,6 +19926,29 @@
           "created_at"
         ],
         "title": "ConsumidorOut"
+      },
+      "ContingenciaBPeIn": {
+        "properties": {
+          "dhCont": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dhcont"
+          },
+          "xJust": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 15,
+            "title": "Xjust"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dhCont",
+          "xJust"
+        ],
+        "title": "ContingenciaBPeIn",
+        "description": "Emissão em contingência off-line (`tpEmis` 2, MOC §12.1): data/hora da entrada e justificativa."
       },
       "ContingenciaIn": {
         "properties": {
@@ -20204,6 +21696,97 @@
         ],
         "title": "DispositivoValePedagioIn"
       },
+      "DocumentoBPeIn": {
+        "properties": {
+          "ide": {
+            "$ref": "#/components/schemas/IdeBPeIn"
+          },
+          "comp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompradorIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "agencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgenciaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "infPassagem": {
+            "$ref": "#/components/schemas/PassagemIn"
+          },
+          "infViagem": {
+            "items": {
+              "$ref": "#/components/schemas/ViagemIn"
+            },
+            "type": "array",
+            "maxItems": 99,
+            "minItems": 1,
+            "title": "Infviagem"
+          },
+          "infValorBPe": {
+            "$ref": "#/components/schemas/ValorBPeIn"
+          },
+          "imp": {
+            "$ref": "#/components/schemas/ImpBPeIn"
+          },
+          "pag": {
+            "items": {
+              "$ref": "#/components/schemas/app__bpe__pedido__PagamentoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Pag"
+          },
+          "autXML": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AutXmlIn"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autxml"
+          },
+          "infAdic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InfAdicIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ide",
+          "infPassagem",
+          "infViagem",
+          "infValorBPe",
+          "imp",
+          "pag"
+        ],
+        "title": "DocumentoBPeIn",
+        "description": "Corpo do modelo 63 (ONB-012): as tags do leiaute, na mesma árvore do XML."
+      },
       "DocumentoCapacidadesOut": {
         "properties": {
           "modelo": {
@@ -20991,6 +22574,141 @@
         "title": "EmissaoOut",
         "description": "Resultado de uma emissão."
       },
+      "EmitenteBPeIn": {
+        "properties": {
+          "CNPJ": {
+            "type": "string",
+            "pattern": "^[0-9]{14}$",
+            "title": "Cnpj"
+          },
+          "IE": {
+            "type": "string",
+            "pattern": "^[0-9]{2,14}$",
+            "title": "Ie"
+          },
+          "IEST": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2,14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iest"
+          },
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome"
+          },
+          "xFant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xfant"
+          },
+          "IM": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Im"
+          },
+          "CNAE": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnae"
+          },
+          "CRT": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Crt"
+          },
+          "enderEmit": {
+            "$ref": "#/components/schemas/EnderEmitIn"
+          },
+          "TAR": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tar"
+          },
+          "ISUFEmit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{8,9}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isufemit"
+          },
+          "tpRegimeIBSCBS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpregimeibscbs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CNPJ",
+          "IE",
+          "xNome",
+          "CRT",
+          "enderEmit"
+        ],
+        "title": "EmitenteBPeIn",
+        "description": "Grupo `emit`. CNPJ numérico: a chave de acesso deste motor ainda não monta CNPJ alfanumérico."
+      },
       "EmitenteOSIn": {
         "properties": {
           "cnpj": {
@@ -21033,7 +22751,7 @@
             "title": "Crt"
           },
           "endereco": {
-            "$ref": "#/components/schemas/EnderecoIn"
+            "$ref": "#/components/schemas/app__cteos__schemas__EnderecoIn"
           },
           "fone": {
             "anyOf": [
@@ -21181,21 +22899,21 @@
         ],
         "title": "EncerramentoMDFeIn"
       },
-      "EnderecoIn": {
+      "EnderEmitIn": {
         "properties": {
-          "logradouro": {
+          "xLgr": {
             "type": "string",
             "maxLength": 60,
             "minLength": 2,
-            "title": "Logradouro"
+            "title": "Xlgr"
           },
-          "numero": {
+          "nro": {
             "type": "string",
             "maxLength": 60,
             "minLength": 1,
-            "title": "Numero"
+            "title": "Nro"
           },
-          "complemento": {
+          "xCpl": {
             "anyOf": [
               {
                 "type": "string",
@@ -21206,81 +22924,86 @@
                 "type": "null"
               }
             ],
-            "title": "Complemento"
+            "title": "Xcpl"
           },
-          "bairro": {
+          "xBairro": {
             "type": "string",
             "maxLength": 60,
             "minLength": 2,
-            "title": "Bairro"
+            "title": "Xbairro"
           },
-          "municipio_ibge": {
+          "cMun": {
             "type": "string",
-            "pattern": "^\\d{7}$",
-            "title": "Municipio Ibge"
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmun"
           },
-          "municipio": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Municipio"
-          },
-          "uf": {
-            "type": "string",
-            "enum": [
-              "AC",
-              "AL",
-              "AM",
-              "AP",
-              "BA",
-              "CE",
-              "DF",
-              "ES",
-              "GO",
-              "MA",
-              "MG",
-              "MS",
-              "MT",
-              "PA",
-              "PB",
-              "PE",
-              "PI",
-              "PR",
-              "RJ",
-              "RN",
-              "RO",
-              "RR",
-              "RS",
-              "SC",
-              "SE",
-              "SP",
-              "TO"
-            ],
-            "title": "Uf"
-          },
-          "cep": {
+          "xMun": {
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{8}$"
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmun"
+          },
+          "CEP": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{8}$"
               },
               {
                 "type": "null"
               }
             ],
             "title": "Cep"
+          },
+          "UF": {
+            "type": "string",
+            "pattern": "^(AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)$",
+            "title": "Uf"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7,12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
-          "logradouro",
-          "numero",
-          "bairro",
-          "municipio_ibge",
-          "municipio",
-          "uf"
+          "xLgr",
+          "nro",
+          "xBairro",
+          "cMun",
+          "UF"
         ],
-        "title": "EnderecoIn"
+        "title": "EnderEmitIn",
+        "description": "`TEndeEmi`. `xMun` ausente sai da tabela do IBGE pelo `cMun`."
       },
       "EnderecoOut": {
         "properties": {
@@ -21769,6 +23492,104 @@
           "criado_em"
         ],
         "title": "EventoAuditoriaOut"
+      },
+      "EventoBPeIn": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Tipo",
+            "description": "cancelamento, nao_embarque, alteracao_poltrona ou fornecimento_nao_realizado"
+          },
+          "dados": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Dados",
+            "description": "justificativa (cancelamento, não embarque), poltrona, ou vIBS_cents e vCBS_cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo"
+        ],
+        "title": "EventoBPeIn"
+      },
+      "EventoBPeOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "aceito": {
+            "type": "boolean",
+            "title": "Aceito"
+          },
+          "duplicado": {
+            "type": "boolean",
+            "title": "Duplicado"
+          },
+          "comprovado": {
+            "type": "boolean",
+            "title": "Comprovado",
+            "description": "há procEventoBPe gravado; o aceite por 631 não tem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "tipo_evento",
+          "sequencia",
+          "cstat",
+          "motivo",
+          "protocolo",
+          "aceito",
+          "duplicado",
+          "comprovado"
+        ],
+        "title": "EventoBPeOut"
       },
       "EventoCTeOSOut": {
         "properties": {
@@ -22895,10 +24716,10 @@
             ]
           },
           "gIBSUF": {
-            "$ref": "#/components/schemas/IbsUfIn"
+            "$ref": "#/components/schemas/app__contrato_v2__grupos__IbsUfIn"
           },
           "gIBSMun": {
-            "$ref": "#/components/schemas/IbsMunIn"
+            "$ref": "#/components/schemas/app__contrato_v2__grupos__IbsMunIn"
           },
           "vIBS_cents": {
             "type": "integer",
@@ -22907,7 +24728,7 @@
             "title": "Vibs Cents"
           },
           "gCBS": {
-            "$ref": "#/components/schemas/CbsIn"
+            "$ref": "#/components/schemas/app__contrato_v2__grupos__CbsIn"
           },
           "gTribRegular": {
             "anyOf": [
@@ -22940,6 +24761,42 @@
           "gCBS"
         ],
         "title": "GIbsCbsIn"
+      },
+      "GrupoIbsCbsIn": {
+        "properties": {
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "gIBSUF": {
+            "$ref": "#/components/schemas/app__bpe__pedido__IbsUfIn"
+          },
+          "gIBSMun": {
+            "$ref": "#/components/schemas/app__bpe__pedido__IbsMunIn"
+          },
+          "vIBS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibs Cents"
+          },
+          "gCBS": {
+            "$ref": "#/components/schemas/app__bpe__pedido__CbsIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vBC_cents",
+          "gIBSUF",
+          "gIBSMun",
+          "vIBS_cents",
+          "gCBS"
+        ],
+        "title": "GrupoIbsCbsIn",
+        "description": "`gIBSCBS` sem diferimento, devolução, redução nem tributação regular."
       },
       "GuiaOut": {
         "properties": {
@@ -23062,59 +24919,6 @@
         ],
         "title": "HistoricoRtcOut"
       },
-      "IbsMunIn": {
-        "properties": {
-          "pIBSMun_ppm": {
-            "type": "integer",
-            "maximum": 1000000.0,
-            "minimum": 0.0,
-            "title": "Pibsmun Ppm"
-          },
-          "gDif": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DifIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gDevTrib": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DevTribIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gRed": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RedIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "vIBSMun_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vibsmun Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "pIBSMun_ppm",
-          "vIBSMun_cents"
-        ],
-        "title": "IbsMunIn"
-      },
       "IbsSnIn": {
         "properties": {
           "pIBSSN_ppm": {
@@ -23137,285 +24941,6 @@
           "vIBSSN_cents"
         ],
         "title": "IbsSnIn"
-      },
-      "IbsUfIn": {
-        "properties": {
-          "pIBSUF_ppm": {
-            "type": "integer",
-            "maximum": 1000000.0,
-            "minimum": 0.0,
-            "title": "Pibsuf Ppm"
-          },
-          "gDif": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DifIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gDevTrib": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DevTribIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gRed": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RedIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "vIBSUF_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vibsuf Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "pIBSUF_ppm",
-          "vIBSUF_cents"
-        ],
-        "title": "IbsUfIn"
-      },
-      "Icms00In": {
-        "properties": {
-          "grupo": {
-            "type": "string",
-            "const": "ICMS00",
-            "title": "Grupo"
-          },
-          "base": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Base"
-          },
-          "aliquota": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Aliquota"
-          },
-          "valor": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Valor"
-          }
-        },
-        "type": "object",
-        "required": [
-          "grupo",
-          "base",
-          "aliquota",
-          "valor"
-        ],
-        "title": "Icms00In"
-      },
-      "Icms20In": {
-        "properties": {
-          "grupo": {
-            "type": "string",
-            "const": "ICMS20",
-            "title": "Grupo"
-          },
-          "reducao_base": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Reducao Base"
-          },
-          "base": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Base"
-          },
-          "aliquota": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Aliquota"
-          },
-          "valor": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Valor"
-          }
-        },
-        "type": "object",
-        "required": [
-          "grupo",
-          "reducao_base",
-          "base",
-          "aliquota",
-          "valor"
-        ],
-        "title": "Icms20In"
-      },
-      "Icms45In": {
-        "properties": {
-          "grupo": {
-            "type": "string",
-            "const": "ICMS45",
-            "title": "Grupo"
-          },
-          "cst": {
-            "type": "string",
-            "enum": [
-              "40",
-              "41",
-              "51"
-            ],
-            "title": "Cst"
-          }
-        },
-        "type": "object",
-        "required": [
-          "grupo",
-          "cst"
-        ],
-        "title": "Icms45In"
-      },
-      "Icms90In": {
-        "properties": {
-          "grupo": {
-            "type": "string",
-            "const": "ICMS90",
-            "title": "Grupo"
-          },
-          "reducao_base": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reducao Base"
-          },
-          "base": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Base"
-          },
-          "aliquota": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Aliquota"
-          },
-          "valor": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Valor"
-          },
-          "credito": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credito"
-          }
-        },
-        "type": "object",
-        "required": [
-          "grupo",
-          "base",
-          "aliquota",
-          "valor"
-        ],
-        "title": "Icms90In"
       },
       "IcmsIn": {
         "properties": {
@@ -24380,6 +25905,27 @@
         ],
         "title": "IcmsSNIn"
       },
+      "IcmsSnIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "const": "90",
+            "title": "Cst"
+          },
+          "indSN": {
+            "type": "string",
+            "const": "1",
+            "title": "Indsn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "indSN"
+        ],
+        "title": "IcmsSnIn"
+      },
       "IcmsStIn": {
         "properties": {
           "mva": {
@@ -24524,6 +26070,75 @@
         "title": "IcmsUfDestIn",
         "description": "Grupo `ICMSUFDest` (DIFAL a consumidor final não contribuinte, NT 2015.003)."
       },
+      "IdeBPeIn": {
+        "properties": {
+          "mod": {
+            "type": "string",
+            "const": "63",
+            "title": "Mod",
+            "default": "63"
+          },
+          "modal": {
+            "type": "string",
+            "enum": [
+              "1",
+              "3",
+              "4"
+            ],
+            "title": "Modal"
+          },
+          "tpBPe": {
+            "type": "string",
+            "pattern": "^[0-9]$",
+            "title": "Tpbpe"
+          },
+          "indPres": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "9"
+            ],
+            "title": "Indpres"
+          },
+          "UFIni": {
+            "type": "string",
+            "pattern": "^(AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)$",
+            "title": "Ufini"
+          },
+          "cMunIni": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmunini"
+          },
+          "UFFim": {
+            "type": "string",
+            "pattern": "^(AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO|EX)$",
+            "title": "Uffim"
+          },
+          "cMunFim": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmunfim"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "modal",
+          "tpBPe",
+          "indPres",
+          "UFIni",
+          "cMunIni",
+          "UFFim",
+          "cMunFim"
+        ],
+        "title": "IdeBPeIn",
+        "description": "O que o cliente informa do `ide`; série, número, cBP, cDV, tpAmb, tpEmis e dhEmi são do emissor (ONB-023)."
+      },
       "IdentidadeOut": {
         "properties": {
           "sujeito": {
@@ -24634,6 +26249,113 @@
         ],
         "title": "IiIn"
       },
+      "ImpBPeIn": {
+        "properties": {
+          "ICMS00": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__bpe__pedido__Icms00In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ICMS20": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__bpe__pedido__Icms20In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ICMS45": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__bpe__pedido__Icms45In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ICMS90": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__bpe__pedido__Icms90In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ICMSSN": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IcmsSnIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vTotTrib_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vtottrib Cents"
+          },
+          "infAdFisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadfisco"
+          },
+          "IBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__bpe__pedido__IbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vTotDFe_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vtotdfe Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ImpBPeIn",
+        "description": "Exatamente um grupo de ICMS (escolha do `TImp`); IBSCBS e vTotDFe da reforma."
+      },
       "ImpostoDevolIn": {
         "properties": {
           "pDevol_ppm": {
@@ -24684,6 +26406,39 @@
           "documentos"
         ],
         "title": "InclusaoDFeMDFeIn"
+      },
+      "InfAdicIn": {
+        "properties": {
+          "infAdFisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadfisco"
+          },
+          "infCpl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infcpl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "InfAdicIn"
       },
       "InfIntermedIn": {
         "properties": {
@@ -28824,183 +30579,6 @@
         "title": "PagIn",
         "description": "Grupo `pag` (YA): formas de pagamento e troco."
       },
-      "PagamentoIn": {
-        "properties": {
-          "nome": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 60,
-                "minLength": 2
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Nome"
-          },
-          "cpf": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{11}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cpf"
-          },
-          "cnpj": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cnpj"
-          },
-          "id_estrangeiro": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 20,
-                "minLength": 5
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id Estrangeiro"
-          },
-          "componentes": {
-            "items": {
-              "$ref": "#/components/schemas/ComponentePagamentoIn"
-            },
-            "type": "array",
-            "minItems": 1,
-            "title": "Componentes"
-          },
-          "valor_contrato": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Valor Contrato"
-          },
-          "alto_desempenho": {
-            "type": "boolean",
-            "title": "Alto Desempenho",
-            "default": false
-          },
-          "forma_pagamento": {
-            "type": "string",
-            "enum": [
-              "0",
-              "1"
-            ],
-            "title": "Forma Pagamento",
-            "description": "indPag: 0 à vista, 1 a prazo"
-          },
-          "valor_adiantamento": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Valor Adiantamento"
-          },
-          "antecipa_adiantamento": {
-            "type": "boolean",
-            "title": "Antecipa Adiantamento",
-            "default": false
-          },
-          "parcelas": {
-            "items": {
-              "$ref": "#/components/schemas/ParcelaIn"
-            },
-            "type": "array",
-            "title": "Parcelas",
-            "default": []
-          },
-          "tipo_antecipacao": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "0",
-                  "1",
-                  "2"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tipo Antecipacao",
-            "description": "tpAntecip: 0 não permite, 1 permite, 2 permite mediante confirmação"
-          },
-          "banco": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BancoIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "cnpj_ipef": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cnpj Ipef"
-          },
-          "pix": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 60,
-                "minLength": 2
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pix"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "componentes",
-          "valor_contrato",
-          "forma_pagamento"
-        ],
-        "title": "PagamentoIn",
-        "description": "`infPag`. Dados bancários: `banco`, **ou** `cnpj_ipef`, **ou** `pix` — exatamente um."
-      },
       "PaginaTenants": {
         "properties": {
           "total": {
@@ -29240,6 +30818,156 @@
         ],
         "title": "ParteTributoOut"
       },
+      "PassageiroIn": {
+        "properties": {
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "tpDoc": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5"
+            ],
+            "title": "Tpdoc"
+          },
+          "nDoc": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 2,
+            "title": "Ndoc"
+          },
+          "xDoc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xdoc"
+          },
+          "dNasc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dnasc"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7,12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xNome",
+          "tpDoc",
+          "nDoc"
+        ],
+        "title": "PassageiroIn"
+      },
+      "PassagemIn": {
+        "properties": {
+          "cLocOrig": {
+            "type": "string",
+            "maxLength": 7,
+            "minLength": 1,
+            "title": "Clocorig"
+          },
+          "xLocOrig": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xlocorig"
+          },
+          "cLocDest": {
+            "type": "string",
+            "maxLength": 7,
+            "minLength": 1,
+            "title": "Clocdest"
+          },
+          "xLocDest": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xlocdest"
+          },
+          "dhEmb": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dhemb"
+          },
+          "infPassageiro": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PassageiroIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cLocOrig",
+          "xLocOrig",
+          "cLocDest",
+          "xLocDest",
+          "dhEmb"
+        ],
+        "title": "PassagemIn"
+      },
       "PassoOut": {
         "properties": {
           "titulo": {
@@ -29263,6 +30991,94 @@
           "titulo"
         ],
         "title": "PassoOut"
+      },
+      "PedidoBPeV2In": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia",
+            "description": "tentativa anterior que terminou sem bilhete (rejeitado ou erro de envio)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteBPeIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoBPeIn"
+          },
+          "cenario_simulacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "autorizar",
+                  "rejeitar",
+                  "sem_resposta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenario Simulacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "referencia",
+          "ambiente",
+          "calculo",
+          "emitente",
+          "documento"
+        ],
+        "title": "PedidoBPeV2In",
+        "description": "Pedido de emissão do BP-e no contrato v2 (envelope do DZ23: tags do leiaute + sufixo de unidade)."
       },
       "PedidoNfceIn": {
         "properties": {
@@ -33042,6 +34858,90 @@
         ],
         "title": "StatusApuracao"
       },
+      "StatusBPeOut": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "em_operacao": {
+            "type": "boolean",
+            "title": "Em Operacao"
+          },
+          "recebido_em": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recebido Em"
+          },
+          "tempo_medio_s": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tempo Medio S"
+          },
+          "retorno_previsto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retorno Previsto"
+          },
+          "observacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uf",
+          "ambiente",
+          "cstat",
+          "motivo",
+          "em_operacao"
+        ],
+        "title": "StatusBPeOut"
+      },
       "StatusCancelamentoNfce": {
         "type": "string",
         "enum": [
@@ -33973,7 +35873,7 @@
             "title": "Fone"
           },
           "endereco": {
-            "$ref": "#/components/schemas/EnderecoIn"
+            "$ref": "#/components/schemas/app__cteos__schemas__EnderecoIn"
           },
           "email": {
             "anyOf": [
@@ -34699,6 +36599,31 @@
         ],
         "title": "TransporteConsultaOut"
       },
+      "TravessiaIn": {
+        "properties": {
+          "tpVeiculo": {
+            "type": "string",
+            "pattern": "^(0[1-9]|1[0-9]|2[0-9])$",
+            "title": "Tpveiculo"
+          },
+          "sitVeiculo": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Sitveiculo"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tpVeiculo",
+          "sitVeiculo"
+        ],
+        "title": "TravessiaIn"
+      },
       "TribCompraGovIn": {
         "properties": {
           "pAliqIBSUF_ppm": {
@@ -35186,6 +37111,104 @@
         ],
         "title": "ValidationError"
       },
+      "ValorBPeIn": {
+        "properties": {
+          "vBP_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbp Cents"
+          },
+          "vBPLiq_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbpliq Cents"
+          },
+          "vDesconto_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vdesconto Cents"
+          },
+          "vPgto_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vpgto Cents"
+          },
+          "vTroco_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vtroco Cents"
+          },
+          "tpDesconto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0[1-9]|1[0-3]|99)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpdesconto"
+          },
+          "xDesconto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xdesconto"
+          },
+          "cDesconto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cdesconto"
+          },
+          "Comp": {
+            "items": {
+              "$ref": "#/components/schemas/app__bpe__pedido__ComponenteIn"
+            },
+            "type": "array",
+            "maxItems": 99,
+            "minItems": 1,
+            "title": "Comp"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vBP_cents",
+          "vDesconto_cents",
+          "vPgto_cents",
+          "vTroco_cents",
+          "Comp"
+        ],
+        "title": "ValorBPeIn"
+      },
       "ValoresIbsCbsIn": {
         "properties": {
           "competApur": {
@@ -35578,6 +37601,132 @@
           "ambiente"
         ],
         "title": "VersaoOut"
+      },
+      "ViagemIn": {
+        "properties": {
+          "cPercurso": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Cpercurso"
+          },
+          "xPercurso": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Xpercurso"
+          },
+          "tpViagem": {
+            "type": "string",
+            "enum": [
+              "00",
+              "01"
+            ],
+            "title": "Tpviagem"
+          },
+          "tpServ": {
+            "type": "string",
+            "pattern": "^([1-9]|10|11)$",
+            "title": "Tpserv"
+          },
+          "tpAcomodacao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5"
+            ],
+            "title": "Tpacomodacao"
+          },
+          "tpTrecho": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Tptrecho"
+          },
+          "dhViagem": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dhviagem"
+          },
+          "dhConexao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhconexao"
+          },
+          "prefixo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prefixo"
+          },
+          "poltrona": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poltrona"
+          },
+          "plataforma": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plataforma"
+          },
+          "infTravessia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TravessiaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cPercurso",
+          "xPercurso",
+          "tpViagem",
+          "tpServ",
+          "tpAcomodacao",
+          "tpTrecho",
+          "dhViagem"
+        ],
+        "title": "ViagemIn"
       },
       "VinculoCredencialOut": {
         "properties": {
@@ -36579,6 +38728,581 @@
         ],
         "title": "ContingenciaOut"
       },
+      "app__bpe__pedido__CbsIn": {
+        "properties": {
+          "pCBS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pcbs Ppm"
+          },
+          "vCBS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcbs Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pCBS_ppm",
+          "vCBS_cents"
+        ],
+        "title": "CbsIn"
+      },
+      "app__bpe__pedido__ComponenteIn": {
+        "properties": {
+          "tpComp": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "06",
+              "99"
+            ],
+            "title": "Tpcomp"
+          },
+          "vComp_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcomp Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tpComp",
+          "vComp_cents"
+        ],
+        "title": "ComponenteIn"
+      },
+      "app__bpe__pedido__EnderecoIn": {
+        "properties": {
+          "xLgr": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Xlgr"
+          },
+          "nro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nro"
+          },
+          "xCpl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xcpl"
+          },
+          "xBairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Xbairro"
+          },
+          "cMun": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmun"
+          },
+          "xMun": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmun"
+          },
+          "CEP": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cep"
+          },
+          "UF": {
+            "type": "string",
+            "pattern": "^(AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO|EX)$",
+            "title": "Uf"
+          },
+          "cPais": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,4}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpais"
+          },
+          "xPais": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xpais"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7,12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xLgr",
+          "nro",
+          "xBairro",
+          "cMun",
+          "UF"
+        ],
+        "title": "EnderecoIn",
+        "description": "`TEndereco` (comprador e agência): UF \"EX\" com município 9999999 para o exterior."
+      },
+      "app__bpe__pedido__IbsCbsIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^[0-9]{3}$",
+            "title": "Cst"
+          },
+          "cClassTrib": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Cclasstrib"
+          },
+          "indDoacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "1"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inddoacao"
+          },
+          "gIBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrupoIbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "cClassTrib"
+        ],
+        "title": "IbsCbsIn",
+        "description": "Grupo `IBSCBS` do bilhete (NT BP-e 2025.001 RTC v1.14a). CST e cClassTrib vêm do cliente (ONB-010)."
+      },
+      "app__bpe__pedido__IbsMunIn": {
+        "properties": {
+          "pIBSMun_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pibsmun Ppm"
+          },
+          "vIBSMun_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibsmun Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pIBSMun_ppm",
+          "vIBSMun_cents"
+        ],
+        "title": "IbsMunIn"
+      },
+      "app__bpe__pedido__IbsUfIn": {
+        "properties": {
+          "pIBSUF_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pibsuf Ppm"
+          },
+          "vIBSUF_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibsuf Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pIBSUF_ppm",
+          "vIBSUF_cents"
+        ],
+        "title": "IbsUfIn"
+      },
+      "app__bpe__pedido__Icms00In": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "const": "00",
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pICMS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Picms Ppm"
+          },
+          "vICMS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicms Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "vBC_cents",
+          "pICMS_ppm",
+          "vICMS_cents"
+        ],
+        "title": "Icms00In"
+      },
+      "app__bpe__pedido__Icms20In": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "const": "20",
+            "title": "Cst"
+          },
+          "pRedBC_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Predbc Ppm"
+          },
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pICMS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Picms Ppm"
+          },
+          "vICMS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicms Cents"
+          },
+          "vICMSDeson_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsdeson Cents"
+          },
+          "cBenef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([!-ÿ]{8}|[!-ÿ]{10})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cbenef"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "pRedBC_ppm",
+          "vBC_cents",
+          "pICMS_ppm",
+          "vICMS_cents"
+        ],
+        "title": "Icms20In"
+      },
+      "app__bpe__pedido__Icms45In": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "enum": [
+              "40",
+              "41",
+              "51"
+            ],
+            "title": "Cst"
+          },
+          "vICMSDeson_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsdeson Cents"
+          },
+          "cBenef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([!-ÿ]{8}|[!-ÿ]{10})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cbenef"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST"
+        ],
+        "title": "Icms45In"
+      },
+      "app__bpe__pedido__Icms90In": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "const": "90",
+            "title": "Cst"
+          },
+          "pRedBC_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Predbc Ppm"
+          },
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pICMS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Picms Ppm"
+          },
+          "vICMS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicms Cents"
+          },
+          "vCred_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vcred Cents"
+          },
+          "vICMSDeson_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsdeson Cents"
+          },
+          "cBenef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([!-ÿ]{8}|[!-ÿ]{10})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cbenef"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "vBC_cents",
+          "pICMS_ppm",
+          "vICMS_cents"
+        ],
+        "title": "Icms90In"
+      },
+      "app__bpe__pedido__PagamentoIn": {
+        "properties": {
+          "tPag": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "06",
+              "99"
+            ],
+            "title": "Tpag"
+          },
+          "xPag": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xpag"
+          },
+          "nDocPag": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ndocpag"
+          },
+          "vPag_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vpag Cents"
+          },
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CartaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tPag",
+          "vPag_cents"
+        ],
+        "title": "PagamentoIn"
+      },
       "app__contingencia__servico__ContingenciaOut": {
         "properties": {
           "chave": {
@@ -36779,6 +39503,81 @@
         "title": "ContingenciaOut",
         "description": "Estado da contingência de um documento. `status=autorizada` só existe com protocolo no documento."
       },
+      "app__contrato_v2__grupos__CbsIn": {
+        "properties": {
+          "pCBS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pcbs Ppm"
+          },
+          "indTransicao408": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^1$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indtransicao408"
+          },
+          "gDif": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DifIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gDevTrib": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevTribIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gRed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gALCZFMCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlcZfmCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vCBS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcbs Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pCBS_ppm",
+          "vCBS_cents"
+        ],
+        "title": "CbsIn"
+      },
       "app__contrato_v2__grupos__IbsCbsIn": {
         "properties": {
           "CST": {
@@ -36899,6 +39698,112 @@
         "title": "IbsCbsIn",
         "description": "Grupo `IBSCBS` (tipo `TTribNFe`, NT 2025.002). `CST` e `cClassTrib` são do chamador."
       },
+      "app__contrato_v2__grupos__IbsMunIn": {
+        "properties": {
+          "pIBSMun_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pibsmun Ppm"
+          },
+          "gDif": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DifIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gDevTrib": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevTribIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gRed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vIBSMun_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibsmun Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pIBSMun_ppm",
+          "vIBSMun_cents"
+        ],
+        "title": "IbsMunIn"
+      },
+      "app__contrato_v2__grupos__IbsUfIn": {
+        "properties": {
+          "pIBSUF_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pibsuf Ppm"
+          },
+          "gDif": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DifIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gDevTrib": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevTribIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gRed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vIBSUF_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibsuf Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pIBSUF_ppm",
+          "vIBSUF_cents"
+        ],
+        "title": "IbsUfIn"
+      },
       "app__contrato_v2__grupos__VeiculoIn": {
         "properties": {
           "placa": {
@@ -37013,6 +39918,361 @@
           "acao"
         ],
         "title": "RegraIn"
+      },
+      "app__cteos__schemas__ComponenteIn": {
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 15,
+            "minLength": 1,
+            "title": "Nome"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nome",
+          "valor"
+        ],
+        "title": "ComponenteIn"
+      },
+      "app__cteos__schemas__EnderecoIn": {
+        "properties": {
+          "logradouro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Logradouro"
+          },
+          "numero": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "complemento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complemento"
+          },
+          "bairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Bairro"
+          },
+          "municipio_ibge": {
+            "type": "string",
+            "pattern": "^\\d{7}$",
+            "title": "Municipio Ibge"
+          },
+          "municipio": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Municipio"
+          },
+          "uf": {
+            "type": "string",
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO"
+            ],
+            "title": "Uf"
+          },
+          "cep": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cep"
+          }
+        },
+        "type": "object",
+        "required": [
+          "logradouro",
+          "numero",
+          "bairro",
+          "municipio_ibge",
+          "municipio",
+          "uf"
+        ],
+        "title": "EnderecoIn"
+      },
+      "app__cteos__schemas__Icms00In": {
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "const": "ICMS00",
+            "title": "Grupo"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo",
+          "base",
+          "aliquota",
+          "valor"
+        ],
+        "title": "Icms00In"
+      },
+      "app__cteos__schemas__Icms20In": {
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "const": "ICMS20",
+            "title": "Grupo"
+          },
+          "reducao_base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Reducao Base"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo",
+          "reducao_base",
+          "base",
+          "aliquota",
+          "valor"
+        ],
+        "title": "Icms20In"
+      },
+      "app__cteos__schemas__Icms45In": {
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "const": "ICMS45",
+            "title": "Grupo"
+          },
+          "cst": {
+            "type": "string",
+            "enum": [
+              "40",
+              "41",
+              "51"
+            ],
+            "title": "Cst"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo",
+          "cst"
+        ],
+        "title": "Icms45In"
+      },
+      "app__cteos__schemas__Icms90In": {
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "const": "ICMS90",
+            "title": "Grupo"
+          },
+          "reducao_base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reducao Base"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "credito": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credito"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo",
+          "base",
+          "aliquota",
+          "valor"
+        ],
+        "title": "Icms90In"
       },
       "app__cteos__schemas__VeiculoIn": {
         "properties": {
@@ -37153,6 +40413,183 @@
           "uf"
         ],
         "title": "EmitenteIn"
+      },
+      "app__mdfe__schemas__PagamentoIn": {
+        "properties": {
+          "nome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome"
+          },
+          "cpf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "id_estrangeiro": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Estrangeiro"
+          },
+          "componentes": {
+            "items": {
+              "$ref": "#/components/schemas/ComponentePagamentoIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Componentes"
+          },
+          "valor_contrato": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Contrato"
+          },
+          "alto_desempenho": {
+            "type": "boolean",
+            "title": "Alto Desempenho",
+            "default": false
+          },
+          "forma_pagamento": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1"
+            ],
+            "title": "Forma Pagamento",
+            "description": "indPag: 0 à vista, 1 a prazo"
+          },
+          "valor_adiantamento": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Adiantamento"
+          },
+          "antecipa_adiantamento": {
+            "type": "boolean",
+            "title": "Antecipa Adiantamento",
+            "default": false
+          },
+          "parcelas": {
+            "items": {
+              "$ref": "#/components/schemas/ParcelaIn"
+            },
+            "type": "array",
+            "title": "Parcelas",
+            "default": []
+          },
+          "tipo_antecipacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "0",
+                  "1",
+                  "2"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Antecipacao",
+            "description": "tpAntecip: 0 não permite, 1 permite, 2 permite mediante confirmação"
+          },
+          "banco": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BancoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cnpj_ipef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj Ipef"
+          },
+          "pix": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pix"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "componentes",
+          "valor_contrato",
+          "forma_pagamento"
+        ],
+        "title": "PagamentoIn",
+        "description": "`infPag`. Dados bancários: `banco`, **ou** `cnpj_ipef`, **ou** `pix` — exatamente um."
       },
       "app__nfe__pedido__EmitenteIn": {
         "properties": {

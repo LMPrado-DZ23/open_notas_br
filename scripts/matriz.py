@@ -86,6 +86,7 @@ DOCUMENTOS: tuple[str, ...] = (
     "CT-e (57)",
     "CT-e OS (67)",
     "MDF-e (58)",
+    "BP-e (63)",
 )
 
 CAPACIDADES: tuple[str, ...] = (
@@ -1735,6 +1736,234 @@ _NAO_APLICAVEL_CTE_OS: dict[str, str] = {
 _EVIDENCIA_NAO_APLICAVEL_CTE_OS = "tests/test_cteos_nao_aplicavel.py"
 
 
+#: BP-e (modelo 63), E17.3: rota real `/v1/bpe` e `/v2/bpe/documentos`, PostgreSQL real e transporte falso.
+_EVIDENCIA_BPE = "tests/test_bpe_rotas_v1.py"
+_EVIDENCIA_BPE_FONTES = "tests/test_bpe_fontes.py"
+_NOTA_UFS_BPE = (
+    "; endpoints e QR Code só de MG, MS, MT, PR, SP e RS (página oficial de serviços, anomalias da página fora do "
+    "catálogo): para as outras UFs não há fonte oficial de qual autorizador as atende (sources/manifest.yaml, "
+    "nao_encontrado), e a emissão recusa"
+)
+_FONTE_SERVICOS_BPE = (
+    "MOC BP-e 1.00b, Visão Geral, §3.1: o autorizador oferece recepção, consulta da situação, status do serviço e "
+    "registro de eventos"
+)
+_FONTE_EVENTOS_BPE = (
+    "MOC BP-e 1.00b, Visão Geral, §3.6: eventos do emitente 110111, 110115 e 110116 (e 112140, NT 2026.004 v1.02 "
+    "§6); os demais são do fisco"
+)
+
+
+def _bpe(
+    capacidade: str,
+    implementacao: Implementacao = Implementacao.IMPLEMENTED,
+    validacao: Validacao = Validacao.TESTED_INTEGRATION,
+    dependencia: Dependencia = Dependencia.NONE,
+    *,
+    evidencia: str = _EVIDENCIA_BPE,
+    nota: str = "",
+    fonte: str = "",
+    escopo: Escopo | None = None,
+) -> Celula:
+    return _c(
+        "BP-e (63)",
+        capacidade,
+        implementacao,
+        validacao,
+        dependencia,
+        evidencia,
+        nota,
+        fonte,
+        escopo,
+    )
+
+
+_CELULAS_BPE = (
+    _bpe(
+        "geração",
+        nota=(
+            "POST /v1/bpe e /v2/bpe/documentos (BP-e normal, modais 1, 3 e 4): XML conferido contra o pedido (tags do "
+            "leiaute + sufixo de unidade), chave do MOC §2.1 (cBP de 8), dhValidade da regra F55, xMun do IBGE, "
+            "regras F07 a F104 do §5.3 antes de montar, base x alíquota NBR 5891 e somas exatas (tests/"
+            "test_bpe_gerador.py). Fora: tpBPe 3, gMultaJuros, gCompraGov, ICMSUFFim e gDif/gDevTrib/gRed (409)"
+            + _NOTA_UFS_BPE
+        ),
+        fonte="docs/adr/0020-bpe-pacote-xsd-e-vigencias.md",
+    ),
+    _bpe(
+        "geração",
+        Implementacao.NOT_STARTED,
+        Validacao.NONE,
+        evidencia="",
+        nota=(
+            "BP-e TM (transporte metropolitano, raiz BPeTM, serviço BPeRecepcaoTM só em MG e SVRS) e BP-e TA (aéreo, "
+            "BPeTA, BPeRecepcaoTA só na SVRS, NT TA 2025.002 v2.00 de 80 páginas): motor fora desta entrega, "
+            "pendente com esse nome; os esquemas já estão no pacote vigente (ADR 0020 §4)"
+        ),
+        escopo=Escopo(versao="BPeTM e BPeTA"),
+    ),
+    _bpe(
+        "validação XSD",
+        nota=(
+            "XML da rota validado no bpe_v1.00.xsd (PL_BPe_100b NT 2026.005 RTC SN 1.01, bytes do pacote oficial) "
+            "carregado pelo teste; o XSD também roda em produção antes de gravar, e fora do leiaute é 422 "
+            "REGRA_LEIAUTE sem gravar e sem consumir número; bpeProc, procEventoBPe, consSitBPe e consStatServBPe "
+            "no XSD"
+        ),
+    ),
+    _bpe(
+        "assinatura",
+        nota=(
+            "infBPe assinado (RSA-SHA1, C14N, MOC §3.2); DigestValue e SignatureValue recalculados sem signxml com "
+            "a chave do A1 de teste; um byte adulterado invalida; CNPJ-base do certificado = emitente (E03); sign "
+            "do QR Code da contingência conferido com a chave pública"
+        ),
+    ),
+    _bpe(
+        "transmissão",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/bpe/emitir e /v2/bpe/documentos: SOAP 1.2 com bpeDadosMsg em GZip + Base64 (MOC §3.4) para a "
+            "URL do catálogo; documento gravado antes do envio e relido com trava depois da resposta; timeout é "
+            "SEM_CONF (504), SOAP Fault 502, circuito aberto não envia; produção desligada por padrão; transporte "
+            "falso, sem autorizador real" + _NOTA_UFS_BPE
+        ),
+    ),
+    _bpe(
+        "autorização síncrona",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "retBPe 100/150 só autoriza com protBPe desta chave e deste tpAmb, nProt de 15 dígitos (§8.5) e bpeProc "
+            "válido no XSD; rejeição, 100 sem protocolo, nProt de 16, protBPe fora do leiaute e resposta atrasada "
+            "sobre autorização gravada por outra transação não autorizam nem rebaixam; /v2 ONB-031 "
+            "(tests/test_bpe_v2.py)"
+        ),
+    ),
+    _bpe(
+        "autorização assíncrona",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_BPE_FONTES,
+        fonte=_FONTE_SERVICOS_BPE + " e §4.1 ('síncrona sem a formação de lotes')",
+    ),
+    _bpe(
+        "consulta de recibo",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_BPE_FONTES,
+        fonte=_FONTE_SERVICOS_BPE + "; sem lote não há recibo",
+    ),
+    _bpe(
+        "consulta por chave/situação",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/bpe/{chave}/consultar e /v2 reconsultar: consSitBPe no XSD, completa a prova (bpeProc) e "
+            "eventos sem desfecho (procEventoBPe 135 desta chave, ambiente e sequência), 101 marca cancelado; "
+            "GET /v1/bpe/status (BPeStatusServico, §4.3: 107/108/109)"
+        ),
+    ),
+    _bpe(
+        "cancelamento",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "registro de eventos como tabela: 110111 (§7.1), 110115 (§7.2), 110116 com sequência até 99 (§7.3) e "
+            "112140 (NT 2026.004 v1.02 §6) no XSD de cada tipo e no eventoBPe; 135 grava procEventoBPe, 134/136 "
+            "registram sem cancelar, 631 aceite sem prova, rejeição, retorno de outro evento não é gravado, "
+            "intenção gravada antes do envio e trava retomada para a rede; /v2 ONB-040/041/052"
+        ),
+    ),
+    _bpe(
+        "cancelamento",
+        Implementacao.NOT_STARTED,
+        Validacao.NONE,
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        evidencia="",
+        nota=(
+            "XSD da NT 2026.006: eventos 110130 (confirmação do embarque) e 110131 (cancelamento dela), homologação "
+            "02/2027 e produção 03/2027; o pacote de esquema não foi publicado até 2026-12-15 (sources/manifest.yaml, "
+            "F-SVRS-BPE-NT2026006-100). Declarados no registro de eventos e recusados (409) até o XSD sair"
+        ),
+        escopo=Escopo(
+            operacao="eventos 110130/110131 (NT 2026.006)", vigencia="homologação 02/2027"
+        ),
+    ),
+    _bpe(
+        "cancelamento",
+        Implementacao.NOT_STARTED,
+        Validacao.NONE,
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        evidencia="",
+        nota=(
+            "excesso de bagagem: o XSD evExcessoBagagem está no pacote, mas o código do tpEvento vem da nota técnica "
+            "que criou o evento, fora de sources/ (sources/manifest.yaml, nao_encontrado); declarado e recusado (409)"
+        ),
+        escopo=Escopo(operacao="evento excesso de bagagem"),
+    ),
+    _bpe(
+        "carta de correção",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_BPE_FONTES,
+        fonte=_FONTE_EVENTOS_BPE + "; não há carta de correção",
+    ),
+    _bpe(
+        "inutilização",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_BPE_FONTES,
+        fonte=_FONTE_SERVICOS_BPE + "; não há serviço de inutilização",
+    ),
+    _bpe(
+        "manifestação do destinatário",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_BPE_FONTES,
+        fonte=_FONTE_EVENTOS_BPE + "; não há evento do destinatário",
+    ),
+    _bpe(
+        "distribuição DF-e",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_BPE_FONTES,
+        fonte=_FONTE_SERVICOS_BPE + "; não há serviço de distribuição de DF-e",
+    ),
+    _bpe(
+        "contingência",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "off-line do MOC §12 (tpEmis 2): dhCont e xJust no ide (F07), sign RSA-SHA1 da chave no QR Code "
+            "(§10.2), linha em documentos_contingencia com prazo até o fim do primeiro dia útil seguinte, DABPE "
+            "'EMITIDO EM CONTINGÊNCIA / Pendente de autorização' e 2ª via, transmissão posterior com a mesma chave "
+            "por /v1/contingencia (204 vira sem_confirmacao); só no /v1"
+        ),
+    ),
+    _bpe(
+        "representação (PDF)",
+        evidencia="tests/test_bpe_dabpe.py",
+        nota=(
+            "DABPE pelo MOC BP-e 1.00b Anexo II (A4, posições não reguladas): divisões I a VII, X a XII, trechos com "
+            "CONEXÃO, valores com vírgula, passageiro, protocolo suprimido na contingência, marcas de homologação e "
+            "contingência; GET /v1/bpe/{chave}/dabpe e /v2 pdf (ONB-051)"
+        ),
+    ),
+    _bpe(
+        "armazenamento",
+        nota=(
+            "XML assinado e bpeProc gravados, relidos depois de descartar o pool byte a byte iguais à resposta, com "
+            "ETag/X-Sha256; outro tenant recebe 404 (tests/test_seguranca_bola.py)"
+        ),
+    ),
+    _bpe(
+        "numeração",
+        nota=(
+            "reserva atômica por tenant + CNPJ emitente + série + tpAmb (tabela numeracao_bpe, migration 0052); "
+            "cinco requisições simultâneas recebem 1 a 5; erro de leiaute devolve o número; série esgotada recusa; "
+            "/v2 reaproveita o número da rejeitada (ONB-022)"
+        ),
+    ),
+)
+
+
 def _celula_cte_os(capacidade: str) -> Celula:
     if capacidade in _ESTADO_CTE_OS:
         return _c("CT-e OS (67)", capacidade, *_ESTADO_CTE_OS[capacidade])
@@ -2545,6 +2774,7 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_CTE_OS,
     *_CELULAS_CONTINGENCIA_CTE,
     *_CELULAS_MDFE,
+    *_CELULAS_BPE,
     *CELULAS_UNIVERSAIS,
     *_CELULAS_OPERACAO,
 )

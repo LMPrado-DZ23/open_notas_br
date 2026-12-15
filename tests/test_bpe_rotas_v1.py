@@ -1,0 +1,1021 @@
+"""BP-e (modelo 63) pela rota real `/v1/bpe`, PostgreSQL real e transporte falso (nada sai da máquina).
+
+Prova, por célula da matriz do BP-e:
+
+- **geração e XSD**: XML da rota no `bpe_v1.00.xsd` carregado pelo teste, chave do MOC §2.1, QR Code da página
+  oficial, `xMun` do IBGE; fora do leiaute é `422 REGRA_LEIAUTE` sem gravar e sem consumir número;
+- **assinatura**: DigestValue e SignatureValue recalculados sem `signxml`; um byte adulterado invalida;
+- **transmissão e autorização**: envelope SOAP 1.2 com o BP-e em GZip + Base64 (§3.4) para a URL do catálogo; só
+  `100`/`150` com `nProt` de 15 dígitos desta chave e deste `tpAmb` autoriza; rejeição, sem protocolo, timeout,
+  SOAP Fault e circuito aberto; resposta atrasada não troca a prova gravada por outra transação;
+- **consulta e status**: completa a prova, marca o cancelamento (101), status 107;
+- **eventos**: cancelamento, não embarque, alteração de poltrona (sequências) e fornecimento não realizado, com
+  `procEventoBPe`; 631, 134/136, rejeição, retorno de outro evento, timeout e repetição; NT 2026.006 recusada;
+- **contingência off-line**: `tpEmis` 2 sem transmitir, linha de regularização e transmissão posterior;
+- **numeração**: cinco requisições simultâneas recebem 1 a 5; produção desligada por padrão.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import gzip
+import uuid
+from datetime import UTC, datetime
+from typing import ClassVar
+
+import pytest
+from app.bpe import evento
+from app.core import servicos_soap
+from app.db.models.bpe import NumeracaoBPe
+from app.db.models.contingencia import DocumentoContingencia
+from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.tenant import Tenant
+from app.db.session import dispose_engine
+from app.nfe.soap import desenvelopar
+from httpx import ASGITransport, AsyncClient
+from lxml import etree
+from sqlalchemy import select, update
+
+from tests import bpe_comum as c
+from tests.test_fase2_certificado import SENHA
+from tests.verificacao_xmldsig import (
+    AssinaturaInvalida,
+    adulterar_um_byte,
+    certificado_der,
+    erros_xsd,
+    verificar_assinatura,
+)
+
+NS = f"{{{c.NS}}}"
+JUSTIFICATIVA = "passageiro desistiu da viagem"
+FAULT = (
+    b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><soap:Fault>'
+    b"<soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code><soap:Reason><soap:Text>"
+    b"recusado</soap:Text></soap:Reason></soap:Fault></soap:Body></soap:Envelope>"
+)
+
+
+def _pedido(**extra) -> dict:
+    return {
+        "serie": 1,
+        "dhEmi": c.MOMENTO.isoformat(),
+        "emitente": c.emitente(),
+        "documento": c.documento(),
+        **extra,
+    }
+
+
+@pytest.fixture(autouse=True)
+def circuitos_limpos():
+    """O registro de circuitos é global: falhas de um teste não podem abrir o circuito do seguinte."""
+    from app.core.resiliencia import registro_padrao
+
+    registro_padrao.resetar()
+    yield
+    registro_padrao.resetar()
+
+
+@pytest.fixture
+async def tenant(cliente, sessao_db, transporte_falso):
+    dados = await c.tenant_bpe(cliente, sessao_db)
+    await c.cadastrar_endpoints(sessao_db)
+    return dados
+
+
+def _autorizador(estado, *, recepcao=None, consulta=None, evento=None, status=None, enviados=None):
+    """Transporte falso que responde por tipo de pedido."""
+
+    async def responder(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        if enviados is not None:
+            enviados.append({"url": url, "corpo": corpo})
+        if b"eventoBPe" in corpo:
+            return evento(corpo)
+        if b"consSitBPe" in corpo:
+            return consulta(corpo)
+        if b"consStatServBPe" in corpo:
+            return status(corpo)
+        return recepcao(corpo)
+
+    estado["impl"] = responder
+
+
+def _autoriza(estado, **extra) -> None:
+    _autorizador(estado, recepcao=lambda corpo: c.ret_bpe(c.chave_do_envio(corpo)), **extra)
+
+
+async def _emitir(cliente, tenant, **extra):
+    return await cliente.post("/v1/bpe/emitir", json=_pedido(**extra), headers=tenant["cabecalho"])
+
+
+async def _autorizado(cliente, tenant, transporte_falso) -> str:
+    _autoriza(transporte_falso)
+    resposta = await _emitir(cliente, tenant)
+    assert resposta.status_code == 200 and resposta.json()["autorizado"], resposta.text
+    return resposta.json()["chave"]
+
+
+async def _documento(sessao_db, chave: str) -> FiscalDocument:
+    sessao_db.expire_all()
+    return (
+        await sessao_db.execute(select(FiscalDocument).where(FiscalDocument.chave == chave))
+    ).scalar_one()
+
+
+async def _evento(cliente, tenant, chave: str, tipo: str = "cancelamento", **dados):
+    dados = dados or {"justificativa": JUSTIFICATIVA}
+    return await cliente.post(
+        f"/v1/bpe/{chave}/eventos", json={"tipo": tipo, "dados": dados}, headers=tenant["cabecalho"]
+    )
+
+
+class TestGeracao:
+    async def test_xml_da_rota_passa_no_xsd_e_a_assinatura_confere(self, cliente, tenant) -> None:
+        resposta = await cliente.post("/v1/bpe", json=_pedido(), headers=tenant["cabecalho"])
+
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.headers["content-type"].startswith("application/xml")
+        xml = resposta.content
+        assert erros_xsd(xml, "bpe-1.00/bpe_v1.00.xsd") == []
+        raiz = etree.fromstring(xml)
+        inf = raiz.find(f"{NS}infBPe")
+        chave = inf.attrib["Id"][3:]
+        # MOC §2.1: cUF, AAMM, CNPJ, 63, série, número, tpEmis 1, cBP de 8, DV.
+        assert (
+            chave[:6] == "432612" and chave[6:20] == c.emitente()["CNPJ"] and chave[20:22] == "63"
+        )
+        assert chave[22:25] == "001" and chave[25:34] == "000000001" and chave[34] == "1"
+        assert inf.findtext(f"{NS}ide/{NS}cBP") == chave[35:43]
+        assert inf.findtext(f"{NS}emit/{NS}enderEmit/{NS}xMun") == "Porto Alegre"
+        assert raiz.findtext(f"{NS}infBPeSupl/{NS}qrCodBPe") == (
+            f"https://dfe-portal.svrs.rs.gov.br/bpe/qrCode?chBPe={chave}&tpAmb=2"
+        )
+        der = certificado_der(tenant["pfx"], SENHA.decode())
+        assert verificar_assinatura(xml, der).tag == f"{NS}infBPe"
+        with pytest.raises(AssinaturaInvalida):
+            verificar_assinatura(adulterar_um_byte(xml, b"<xNome>"), der)
+
+    async def test_fora_do_xsd_recusa_sem_consumir_numero(self, cliente, tenant, sessao_db) -> None:
+        documento = c.documento()
+        # pRedBC é TDec_0302Opc: zero não cabe no leiaute; a conta da base e do imposto confere.
+        documento["imp"] = {
+            "ICMS20": {
+                "CST": "20",
+                "pRedBC_ppm": 0,
+                "vBC_cents": 8500,
+                "pICMS_ppm": 120000,
+                "vICMS_cents": 1020,
+            }
+        }
+        recusado = await cliente.post(
+            "/v1/bpe", json=_pedido(documento=documento), headers=tenant["cabecalho"]
+        )
+
+        assert recusado.status_code == 422, recusado.text
+        assert recusado.json()["codigo"] == "REGRA_LEIAUTE"
+        assert "bpe_v1.00.xsd" in recusado.json()["detalhes"][0]["regra"]
+        assert (await sessao_db.scalars(select(FiscalDocument))).all() == []
+        seguinte = await cliente.post("/v1/bpe", json=_pedido(), headers=tenant["cabecalho"])
+        assert etree.fromstring(seguinte.content).findtext(f".//{NS}nBP") == "1"
+
+    async def test_uf_sem_autorizador_publicado_e_capacidade_indisponivel(
+        self, cliente, tenant, sessao_db
+    ) -> None:
+        goiania = "5208707"
+        emitente = c.emitente()
+        emitente["enderEmit"].update({"cMun": goiania, "UF": "GO"})
+        documento = c.documento()
+        documento["ide"].update(
+            {"UFIni": "GO", "cMunIni": goiania, "UFFim": "GO", "cMunFim": goiania}
+        )
+
+        resposta = await cliente.post(
+            "/v1/bpe",
+            json=_pedido(emitente=emitente, documento=documento),
+            headers=tenant["cabecalho"],
+        )
+
+        assert resposta.status_code == 409, resposta.text
+        assert (
+            resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
+            and "GO" in resposta.json()["detail"]
+        )
+        assert (await sessao_db.scalars(select(FiscalDocument))).all() == []
+
+    async def test_certificado_de_outro_cnpj_base_e_recusado(self, cliente, tenant) -> None:
+        resposta = await cliente.post(
+            "/v1/bpe",
+            json=_pedido(emitente=c.emitente(CNPJ="11444777000161")),
+            headers=tenant["cabecalho"],
+        )
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["codigo"] == "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
+
+    async def test_sem_certificado_e_recusado(self, cliente, tenant, sessao_db) -> None:
+        from app.db.models.tenant import TenantCertificate
+
+        await sessao_db.execute(update(TenantCertificate).values(ativo=False))
+        await sessao_db.commit()
+        resposta = await cliente.post("/v1/bpe", json=_pedido(), headers=tenant["cabecalho"])
+        assert resposta.json()["codigo"] == "CERTIFICADO_AUSENTE", resposta.text
+
+    async def test_serie_esgotada_recusa(self, cliente, tenant, sessao_db) -> None:
+        sessao_db.add(
+            NumeracaoBPe(
+                tenant_id=uuid.UUID(tenant["id"]),
+                cnpj=c.emitente()["CNPJ"],
+                serie=1,
+                tp_amb="2",
+                proximo_numero=1_000_000_000,
+            )
+        )
+        await sessao_db.commit()
+
+        resposta = await cliente.post("/v1/bpe", json=_pedido(), headers=tenant["cabecalho"])
+
+        assert resposta.status_code == 422, resposta.text
+        assert (
+            resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+            and "use outra série" in resposta.json()["detail"]
+        )
+
+
+class TestTransmissao:
+    async def test_autoriza_com_protocolo_de_15_digitos_e_grava_o_bpeproc(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        enviados: list[dict] = []
+        _autoriza(transporte_falso, enviados=enviados)
+
+        resposta = await _emitir(cliente, tenant)
+
+        assert resposta.status_code == 200, resposta.text
+        corpo = resposta.json()
+        assert corpo["autorizado"] is True and corpo["cstat"] == "100"
+        assert corpo["protocolo"] == c.PROTOCOLO and corpo["tp_emis"] == "1"
+        assert enviados[0]["url"] == c.URL_RECEPCAO
+        envelope = etree.fromstring(enviados[0]["corpo"])
+        dados = envelope.find(".//{http://www.portalfiscal.inf.br/bpe/wsdl/BPeRecepcao}bpeDadosMsg")
+        assert dados is not None and dados.text
+        bpe = etree.fromstring(gzip.decompress(base64.b64decode(dados.text)))
+        assert bpe.tag == f"{NS}BPe"
+        documento = await _documento(sessao_db, corpo["chave"])
+        assert erros_xsd(documento.xml_autorizado.encode(), "bpe-1.00/procBPe_v1.00.xsd") == []
+
+        await dispose_engine()
+        xml = await cliente.get(f"/v1/bpe/{corpo['chave']}/xml", headers=tenant["cabecalho"])
+        assert xml.status_code == 200 and xml.content == documento.xml_autorizado.encode()
+        assert xml.headers["x-sha256"] and xml.headers["etag"]
+        situacao = await cliente.get(f"/v1/bpe/{corpo['chave']}", headers=tenant["cabecalho"])
+        assert situacao.json()["autorizado"] is True
+
+    @pytest.mark.parametrize(
+        ("resposta", "cstat"),
+        [
+            (lambda chave: c.ret_bpe(chave, cstat="539", com_protocolo=False), "539"),
+            (lambda chave: c.ret_bpe(chave, cstat="100", protocolo=None), ""),
+            (lambda chave: c.ret_bpe(chave, protocolo="3432600000001234"), ""),
+            (lambda chave: c.ret_bpe("4" * 44), ""),
+            (lambda chave: c.ret_bpe(chave, tp_amb="1"), ""),
+            (lambda chave: c.ret_bpe(chave, cstat="999"), "999"),
+            # protBPe desta chave, mas fora do leiaute: o bpeProc não monta e não é prova.
+            (lambda chave: c.ret_bpe(chave).replace(c.DH_RECEBIMENTO.encode(), b"ontem"), ""),
+        ],
+    )
+    async def test_sem_prova_da_autorizacao_nao_autoriza(
+        self, cliente, tenant, transporte_falso, sessao_db, resposta, cstat
+    ) -> None:
+        """Rejeição, 100 sem nProt, nProt de 16, protocolo de outra chave ou de outro tpAmb não são prova; e o
+        `cstat` da resposta nunca é o rótulo interno (SEM_CONF)."""
+        _autorizador(transporte_falso, recepcao=lambda corpo: resposta(c.chave_do_envio(corpo)))
+
+        emitida = await _emitir(cliente, tenant)
+
+        assert emitida.status_code == 200, emitida.text
+        assert emitida.json()["autorizado"] is False and emitida.json()["cstat"] == cstat
+        documento = await _documento(sessao_db, emitida.json()["chave"])
+        assert documento.xml_autorizado is None and documento.protocolo is None
+        sem_xml = await cliente.get(
+            f"/v1/bpe/{emitida.json()['chave']}/xml", headers=tenant["cabecalho"]
+        )
+        assert sem_xml.status_code == 409
+
+    async def test_timeout_fault_e_circuito(
+        self, cliente, tenant, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        async def cai(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            raise TimeoutError("sem resposta")
+
+        transporte_falso["impl"] = cai
+        sem_resposta = await _emitir(cliente, tenant)
+        assert sem_resposta.status_code == 504, sem_resposta.text
+        documento = (await sessao_db.scalars(select(FiscalDocument))).one()
+        assert documento.codigo_status == "SEM_CONF" and documento.xml_assinado
+
+        transporte_falso["impl"] = None
+        transporte_falso["resposta"] = FAULT
+        recusada = await _emitir(cliente, tenant)
+        assert recusada.status_code == 502, recusada.text
+        gravada = await _documento(sessao_db, recusada.json()["chave"])
+        assert gravada.codigo_status == "FAULT" and gravada.mensagem_status.startswith("SOAP Fault")
+        situacao = await cliente.get(f"/v1/bpe/{gravada.chave}", headers=tenant["cabecalho"])
+        assert situacao.json()["cstat"] == "" and situacao.json()["autorizado"] is False
+
+        from app.bpe import servico
+        from app.core.circuit import CircuitoAberto
+
+        async def aberto(*args, **kwargs):
+            raise CircuitoAberto(30)
+
+        monkeypatch.setattr(servico, "executar", aberto)
+        fechado = await _emitir(cliente, tenant)
+        assert fechado.status_code == 504 and "circuito aberto" in fechado.json()["detail"]
+
+    async def test_resposta_atrasada_nao_troca_a_autorizacao_gravada_por_outra_transacao(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """Defeito 1: enquanto o envio espera, a consulta grava a autorização; a resposta (rejeição) chega depois e
+        não a apaga, porque o documento é relido com trava antes de gravar."""
+        from app.bpe import autorizacao
+
+        async def consulta_ganha(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            chave = c.chave_do_envio(corpo)
+            documento = (await sessao_db.scalars(select(FiscalDocument))).one()
+            retorno = autorizacao.interpretar_retorno(
+                desenvelopar(c.ret_bpe(chave), servicos_soap.BPE_RECEPCAO)
+            )
+            proc = autorizacao.montar_proc(documento.xml_assinado.encode(), retorno.protocolo_xml)
+            await sessao_db.execute(
+                update(FiscalDocument).values(
+                    xml_autorizado=proc.decode(), protocolo=c.PROTOCOLO, codigo_status="100"
+                )
+            )
+            await sessao_db.commit()
+            return c.ret_bpe(chave, cstat="999", com_protocolo=False)
+
+        transporte_falso["impl"] = consulta_ganha
+        resposta = await _emitir(cliente, tenant)
+
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.json()["autorizado"] is True and resposta.json()["cstat"] == "100"
+        assert (await _documento(sessao_db, resposta.json()["chave"])).protocolo == c.PROTOCOLO
+
+    async def test_queda_depois_que_outra_transacao_autorizou_nao_rebaixa(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        from app.bpe import autorizacao
+
+        async def autoriza_e_cai(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            documento = (await sessao_db.scalars(select(FiscalDocument))).one()
+            retorno = autorizacao.interpretar_retorno(
+                desenvelopar(c.ret_bpe(c.chave_do_envio(corpo)), servicos_soap.BPE_RECEPCAO)
+            )
+            proc = autorizacao.montar_proc(documento.xml_assinado.encode(), retorno.protocolo_xml)
+            await sessao_db.execute(
+                update(FiscalDocument).values(
+                    xml_autorizado=proc.decode(), protocolo=c.PROTOCOLO, codigo_status="100"
+                )
+            )
+            await sessao_db.commit()
+            raise TimeoutError("sem resposta")
+
+        transporte_falso["impl"] = autoriza_e_cai
+        resposta = await _emitir(cliente, tenant)
+
+        assert resposta.status_code == 504
+        documento = (await sessao_db.scalars(select(FiscalDocument))).one()
+        sessao_db.expire_all()
+        documento = (await sessao_db.scalars(select(FiscalDocument))).one()
+        assert documento.codigo_status == "100" and documento.protocolo == c.PROTOCOLO
+
+    async def test_sem_endpoint_recusa_antes_de_numerar(
+        self, cliente, sessao_db, transporte_falso
+    ) -> None:
+        tenant = await c.tenant_bpe(cliente, sessao_db)
+
+        resposta = await _emitir(cliente, tenant)
+
+        assert resposta.status_code == 501, resposta.text
+        assert resposta.json()["codigo"] == "TRANSMISSAO_NAO_DISPONIVEL"
+        assert (await sessao_db.scalars(select(FiscalDocument))).all() == []
+
+    async def test_emitir_exige_escopo_de_transmissao(
+        self, cliente, sessao_db, transporte_falso
+    ) -> None:
+        tenant = await c.tenant_bpe(cliente, sessao_db, escopos=("leitura",))
+        resposta = await _emitir(cliente, tenant)
+        assert resposta.status_code == 403, resposta.text
+
+
+class TestProducaoDesligadaPorPadrao:
+    async def test_sem_habilitacao_e_sem_escopo_recusa_e_com_os_dois_transmite(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        nao_habilitada = await _emitir(cliente, tenant, ambiente="producao")
+        assert nao_habilitada.status_code == 403, nao_habilitada.text
+        assert nao_habilitada.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
+
+        registro = await sessao_db.get(Tenant, uuid.UUID(tenant["id"]))
+        registro.producao_modelos = ["bpe"]
+        await sessao_db.commit()
+        sem_escopo = await _emitir(cliente, tenant, ambiente="producao")
+        assert sem_escopo.json()["codigo"] == "ESCOPO_INSUFICIENTE"
+
+        registro.api_key_escopos = ["leitura", "emissao", "producao"]
+        await sessao_db.commit()
+        await c.cadastrar_endpoints(sessao_db, ambiente="1")
+        enviados: list[dict] = []
+        _autorizador(
+            transporte_falso,
+            recepcao=lambda corpo: c.ret_bpe(c.chave_do_envio(corpo), tp_amb="1"),
+            enviados=enviados,
+        )
+        producao = await _emitir(cliente, tenant, ambiente="producao")
+
+        assert producao.status_code == 200, producao.text
+        assert producao.json()["ambiente"] == "producao" and producao.json()["numero"] == 1
+        bpe = c.bpe_do_envio(enviados[0]["corpo"])
+        assert bpe.findtext(f".//{NS}ide/{NS}tpAmb") == "1"
+        assert bpe.findtext(f".//{NS}qrCodBPe").endswith("&tpAmb=1")
+
+
+class TestContingencia:
+    CONTINGENCIA: ClassVar[dict[str, str]] = {
+        "dhCont": "2026-12-15T09:50:00-03:00",
+        "xJust": "falha de comunicacao com a sefaz",
+    }
+
+    async def test_offline_nao_transmite_e_regulariza_pela_rota_de_contingencia(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        enviados: list[dict] = []
+        _autoriza(transporte_falso, enviados=enviados)
+
+        emitida = await _emitir(cliente, tenant, contingencia=self.CONTINGENCIA)
+
+        assert emitida.status_code == 200, emitida.text
+        corpo = emitida.json()
+        assert corpo["tp_emis"] == "2" and corpo["autorizado"] is False and corpo["cstat"] == ""
+        assert corpo["proxima_acao"] == f"POST /v1/contingencia/{corpo['chave']}/transmitir"
+        assert enviados == []
+        linha = (await sessao_db.scalars(select(DocumentoContingencia))).one()
+        assert (linha.modelo, linha.tp_emis, linha.status, linha.uf) == (
+            "63",
+            "2",
+            "pendente",
+            "RS",
+        )
+        # MOC §12: até o fim do primeiro dia útil seguinte (15/12/2026 é terça).
+        assert linha.prazo_transmissao.isoformat() == "2026-12-17T02:59:59+00:00"
+        listada = await cliente.get(
+            f"/v1/contingencia/{corpo['chave']}", headers=tenant["cabecalho"]
+        )
+        assert listada.json()["modalidade"] == "off-line" and "MOC BP-e" in listada.json()["fonte"]
+
+        impresso = await cliente.get(
+            f"/v1/contingencia/{corpo['chave']}/representacao", headers=tenant["cabecalho"]
+        )
+        assert impresso.status_code == 200 and impresso.content.startswith(b"%PDF")
+        segunda_via = await cliente.get(
+            f"/v1/contingencia/{corpo['chave']}/representacao",
+            params={"via": "estabelecimento"},
+            headers=tenant["cabecalho"],
+        )
+        assert segunda_via.status_code == 200 and segunda_via.content != impresso.content
+
+        transmitida = await cliente.post(
+            f"/v1/contingencia/{corpo['chave']}/transmitir", headers=tenant["cabecalho"]
+        )
+        assert transmitida.status_code == 200, transmitida.text
+        assert (
+            transmitida.json()["autorizado"] is True
+            and transmitida.json()["protocolo"] == c.PROTOCOLO
+        )
+        # A mesma chave e o mesmo XML assinado da emissão (MOC §12.1).
+        assert c.chave_do_envio(enviados[0]["corpo"]) == corpo["chave"]
+        documento = await _documento(sessao_db, corpo["chave"])
+        assert erros_xsd(documento.xml_autorizado.encode(), "bpe-1.00/procBPe_v1.00.xsd") == []
+        assert (await cliente.get(f"/v1/bpe/{corpo['chave']}", headers=tenant["cabecalho"])).json()[
+            "autorizado"
+        ]
+
+    @pytest.mark.parametrize(
+        ("resposta", "status"),
+        [
+            (lambda chave: c.ret_bpe(chave, cstat="204", com_protocolo=False), "sem_confirmacao"),
+            (lambda chave: c.ret_bpe(chave, cstat="999", com_protocolo=True), "rejeitada"),
+            (lambda chave: c.ret_bpe(chave, tp_amb="1"), "rejeitada"),
+        ],
+    )
+    async def test_transmissao_posterior_sem_prova(
+        self, cliente, tenant, transporte_falso, sessao_db, resposta, status
+    ) -> None:
+        chave = (await _emitir(cliente, tenant, contingencia=self.CONTINGENCIA)).json()["chave"]
+        _autorizador(transporte_falso, recepcao=lambda corpo: resposta(chave))
+
+        transmitida = await cliente.post(
+            f"/v1/contingencia/{chave}/transmitir", headers=tenant["cabecalho"]
+        )
+
+        assert transmitida.status_code == 200, transmitida.text
+        assert transmitida.json()["autorizado"] is False
+        assert transmitida.json()["contingencia"]["status"] == status
+        if status == "sem_confirmacao":
+            assert transmitida.json()["proxima_acao"].endswith(f"POST /v1/bpe/{chave}/consultar")
+
+
+class TestConsultaEStatus:
+    async def test_consulta_completa_a_prova_e_marca_cancelamento(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        async def cai(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            raise TimeoutError("sem resposta")
+
+        transporte_falso["impl"] = cai
+        await _emitir(cliente, tenant)
+        chave = (await sessao_db.scalars(select(FiscalDocument.chave))).one()
+        sem_resposta = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+        assert sem_resposta.status_code == 504, sem_resposta.text
+
+        transporte_falso["impl"] = None
+        transporte_falso["resposta"] = FAULT
+        recusada = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+        assert recusada.status_code == 502, recusada.text
+
+        _autorizador(transporte_falso, consulta=lambda corpo: c.ret_cons_sit(chave))
+        consultada = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+        assert consultada.status_code == 200, consultada.text
+        assert consultada.json()["autorizado"] is True and consultada.json()["cstat"] == "100"
+
+        # Prova já gravada não é trocada por outra resposta.
+        _autorizador(
+            transporte_falso,
+            consulta=lambda corpo: c.ret_cons_sit(chave, cstat="101", tp_amb_protocolo="2"),
+        )
+        cancelada = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+        assert cancelada.json()["cancelado"] is True and cancelada.json()["autorizado"] is False
+        documento = await _documento(sessao_db, chave)
+        assert documento.codigo_status == "CANCELADA" and cancelada.json()["cstat"] == "100"
+
+    async def test_consulta_de_outro_ambiente_nao_completa_a_prova(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        _autorizador(
+            transporte_falso,
+            recepcao=lambda corpo: c.ret_bpe(
+                c.chave_do_envio(corpo), cstat="204", com_protocolo=False
+            ),
+        )
+        chave = (await _emitir(cliente, tenant)).json()["chave"]
+        _autorizador(
+            transporte_falso,
+            consulta=lambda corpo: c.ret_cons_sit(chave, cstat="101", tp_amb_protocolo="1"),
+        )
+
+        resposta = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+
+        assert resposta.json()["autorizado"] is False and resposta.json()["cancelado"] is False
+        assert (await _documento(sessao_db, chave)).xml_autorizado is None
+
+    async def test_status_do_servico(self, cliente, tenant, transporte_falso, monkeypatch) -> None:
+        enviados: list[dict] = []
+        _autorizador(transporte_falso, status=lambda corpo: c.ret_status(), enviados=enviados)
+
+        resposta = await cliente.get(
+            "/v1/bpe/status", params={"uf": "rs"}, headers=tenant["cabecalho"]
+        )
+
+        assert resposta.status_code == 200, resposta.text
+        corpo = resposta.json()
+        assert corpo["cstat"] == "107" and corpo["em_operacao"] is True and corpo["uf"] == "RS"
+        assert corpo["tempo_medio_s"] == "1" and corpo["recebido_em"] == c.DH_RECEBIMENTO
+        assert enviados[0]["url"] == c.URL_STATUS
+        pedido = c.pedido_do_envio(enviados[0]["corpo"])
+        assert pedido.findtext(f"{NS}xServ") == "STATUS" and pedido.findtext(f"{NS}tpAmb") == "2"
+
+        _autorizador(transporte_falso, status=lambda corpo: c.ret_status("108"))
+        paralisado = await cliente.get(
+            "/v1/bpe/status", params={"uf": "RS"}, headers=tenant["cabecalho"]
+        )
+        assert paralisado.json()["em_operacao"] is False
+
+        invalida = await cliente.get(
+            "/v1/bpe/status", params={"uf": "XX"}, headers=tenant["cabecalho"]
+        )
+        assert invalida.status_code == 422 and invalida.json()["codigo"] == "PEDIDO_INVALIDO"
+        sem_endpoint = await cliente.get(
+            "/v1/bpe/status", params={"uf": "SP"}, headers=tenant["cabecalho"]
+        )
+        assert sem_endpoint.status_code == 501
+
+        transporte_falso["impl"] = None
+        transporte_falso["resposta"] = FAULT
+        recusado = await cliente.get(
+            "/v1/bpe/status", params={"uf": "RS"}, headers=tenant["cabecalho"]
+        )
+        assert recusado.status_code == 502
+
+        async def cai(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            raise TimeoutError("sem resposta")
+
+        transporte_falso["impl"] = cai
+        sem_resposta = await cliente.get(
+            "/v1/bpe/status", params={"uf": "RS"}, headers=tenant["cabecalho"]
+        )
+        assert sem_resposta.status_code == 504
+
+        from app.bpe import servico
+        from app.core.circuit import CircuitoAberto
+
+        async def aberto(*args, **kwargs):
+            raise CircuitoAberto(30)
+
+        monkeypatch.setattr(servico, "executar", aberto)
+        fechado = await cliente.get(
+            "/v1/bpe/status", params={"uf": "RS"}, headers=tenant["cabecalho"]
+        )
+        assert fechado.status_code == 504 and "circuito aberto" in fechado.json()["detail"]
+
+    async def test_dabpe_do_xml_gravado(self, cliente, tenant, transporte_falso) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        pdf = await cliente.get(f"/v1/bpe/{chave}/dabpe", headers=tenant["cabecalho"])
+        assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+        inexistente = await cliente.get(f"/v1/bpe/{'4' * 44}", headers=tenant["cabecalho"])
+        assert inexistente.status_code == 404
+
+
+class TestEventos:
+    async def test_cancelamento_135_com_prova_e_repeticao_sem_reenvio(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        enviados: list[dict] = []
+        _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave), enviados=enviados)
+
+        resposta = await _evento(cliente, tenant, chave)
+
+        assert resposta.status_code == 200, resposta.text
+        corpo = resposta.json()
+        assert corpo["aceito"] and corpo["comprovado"] and corpo["protocolo"] == c.PROTOCOLO_EVENTO
+        assert (corpo["tipo_evento"], corpo["sequencia"]) == ("110111", 1)
+        pedido = c.pedido_do_envio(enviados[0]["corpo"])
+        inf = pedido.find(f"{NS}infEvento")
+        assert inf.get("Id") == f"ID110111{chave}01" and len(inf.get("Id")) == 54
+        assert inf.findtext(f"{NS}detEvento/{NS}evCancBPe/{NS}nProt") == c.PROTOCOLO
+        assert enviados[0]["url"] == c.URL_EVENTO
+        registro = (await sessao_db.scalars(select(NfeEvento))).one()
+        assert erros_xsd(registro.proc_evento.encode(), "bpe-1.00/procEventoBPe_v1.00.xsd") == []
+        situacao = await cliente.get(f"/v1/bpe/{chave}", headers=tenant["cabecalho"])
+        assert situacao.json()["cancelado"] is True and situacao.json()["autorizado"] is False
+
+        repetido = await _evento(cliente, tenant, chave)
+        assert repetido.json()["duplicado"] is True and len(enviados) == 1
+        # BP-e cancelado não recebe outro evento.
+        embarque = await _evento(
+            cliente, tenant, chave, "nao_embarque", justificativa=JUSTIFICATIVA
+        )
+        assert (
+            embarque.status_code == 409
+            and embarque.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+        )
+        lista = await cliente.get(f"/v1/bpe/{chave}/eventos", headers=tenant["cabecalho"])
+        assert [(e["tipo_evento"], e["comprovado"]) for e in lista.json()] == [("110111", True)]
+
+    @pytest.mark.parametrize("cstat", ["134", "136"])
+    async def test_registrado_sem_vinculo_nao_cancela(
+        self, cliente, tenant, transporte_falso, cstat
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave, cstat=cstat))
+
+        resposta = await _evento(cliente, tenant, chave)
+
+        assert resposta.json()["aceito"] is True and resposta.json()["cstat"] == cstat
+        assert (await cliente.get(f"/v1/bpe/{chave}", headers=tenant["cabecalho"])).json()[
+            "cancelado"
+        ] is False
+
+    async def test_631_aceita_sem_prova_e_a_consulta_completa(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        _autorizador(
+            transporte_falso, evento=lambda corpo: c.ret_evento(chave, cstat="631", protocolo=None)
+        )
+        aceito = await _evento(cliente, tenant, chave)
+        assert (
+            aceito.json()["aceito"]
+            and aceito.json()["duplicado"]
+            and not aceito.json()["comprovado"]
+        )
+        registro = (await sessao_db.scalars(select(NfeEvento))).one()
+        registro.cstat = (
+            None  # desfecho ainda pendente para a consulta completar (como depois de um timeout)
+        )
+        await sessao_db.commit()
+        assinado, id_registro = registro.xml_evento.encode(), registro.id
+
+        def proc(**campos) -> str:
+            retorno = desenvelopar(c.ret_evento(chave, **campos), servicos_soap.BPE_RECEPCAO_EVENTO)
+            return evento.montar_proc(assinado, retorno).decode().split("?>", 1)[1]
+
+        async def consultar(eventos: str) -> None:
+            _autorizador(
+                transporte_falso,
+                consulta=lambda corpo: c.ret_cons_sit(chave, cstat="101", eventos=eventos),
+            )
+            resposta = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+            assert resposta.status_code == 200, resposta.text
+            sessao_db.expire_all()
+
+        outro = '<procEventoBPe versao="1.00"><eventoBPe versao="1.00"><infEvento Id="x">'
+        outro += "<tpEvento>110111</tpEvento><nSeqEvento>1</nSeqEvento></infEvento></eventoBPe></procEventoBPe>"
+        outro_tipo = outro.replace("110111", "110115")
+        await consultar(
+            outro + outro_tipo + proc(cstat="136") + proc(tp_amb="1") + proc(nSeqEvento="2")
+        )
+        assert (await sessao_db.get(NfeEvento, id_registro)).proc_evento is None
+
+        await consultar(proc())
+        gravado = await sessao_db.get(NfeEvento, id_registro)
+        assert gravado.cstat == "135" and gravado.protocolo_evento == c.PROTOCOLO_EVENTO
+
+    async def test_rejeicao_retorno_de_outro_evento_e_timeout(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        _autorizador(
+            transporte_falso, evento=lambda corpo: c.ret_evento(chave, cstat="220", protocolo=None)
+        )
+        rejeitado = await _evento(cliente, tenant, chave)
+        assert rejeitado.status_code == 200 and rejeitado.json()["aceito"] is False
+        assert rejeitado.json()["cstat"] == "220"
+
+        _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave, tpEvento="110115"))
+        outro = await _evento(cliente, tenant, chave)
+        assert outro.status_code == 504 and outro.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+
+        async def cai(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            raise TimeoutError("sem resposta")
+
+        transporte_falso["impl"] = cai
+        sem_resposta = await _evento(cliente, tenant, chave)
+        assert sem_resposta.status_code == 504
+        registro = (await sessao_db.scalars(select(NfeEvento))).one()
+        assert registro.cstat is None and registro.sequencia == 1
+
+        _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave))
+        repetido = await _evento(cliente, tenant, chave)
+        assert repetido.json()["aceito"] is True and repetido.json()["sequencia"] == 1
+
+    async def test_fault_e_circuito(self, cliente, tenant, transporte_falso, monkeypatch) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        transporte_falso["impl"] = None
+        transporte_falso["resposta"] = FAULT
+        assert (await _evento(cliente, tenant, chave)).status_code == 502
+
+        from app.bpe import servico
+        from app.core.circuit import CircuitoAberto
+
+        async def aberto(*args, **kwargs):
+            raise CircuitoAberto(30)
+
+        monkeypatch.setattr(servico, "executar", aberto)
+        fechado = await _evento(cliente, tenant, chave)
+        assert fechado.status_code == 504 and "circuito aberto" in fechado.json()["detail"]
+
+    async def test_nao_embarque_poltrona_e_fornecimento(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        enviados: list[dict] = []
+
+        def responde(corpo: bytes) -> bytes:
+            inf = c.pedido_do_envio(corpo).find(f"{NS}infEvento")
+            return c.ret_evento(
+                chave,
+                tpEvento=inf.findtext(f"{NS}tpEvento"),
+                nSeqEvento=inf.findtext(f"{NS}nSeqEvento"),
+            )
+
+        _autorizador(transporte_falso, evento=responde, enviados=enviados)
+        embarque = await _evento(
+            cliente, tenant, chave, "nao_embarque", justificativa=JUSTIFICATIVA
+        )
+        primeira = await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="15")
+        segunda = await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="16")
+        fornecimento = await _evento(
+            cliente, tenant, chave, "fornecimento_nao_realizado", vIBS_cents=8, vCBS_cents=76
+        )
+
+        assert [r.json()["tipo_evento"] for r in (embarque, primeira, segunda, fornecimento)] == [
+            "110115",
+            "110116",
+            "110116",
+            "112140",
+        ]
+        assert [primeira.json()["sequencia"], segunda.json()["sequencia"]] == [1, 2]
+        assert all(r.json()["comprovado"] for r in (embarque, primeira, segunda, fornecimento))
+        poltrona = c.pedido_do_envio(enviados[2]["corpo"])
+        assert poltrona.find(f"{NS}infEvento").get("Id") == f"ID110116{chave}02"
+        assert poltrona.findtext(f".//{NS}evAlteracaoPoltrona/{NS}poltrona") == "16"
+        tributos = c.pedido_do_envio(enviados[3]["corpo"])
+        assert tributos.findtext(f".//{NS}evFornNaoRealizBPe/{NS}vCBS") == "0.76"
+        assert (await cliente.get(f"/v1/bpe/{chave}", headers=tenant["cabecalho"])).json()[
+            "cancelado"
+        ] is False
+
+    async def test_poltrona_pendente_e_pedido_diferente_e_recusado(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+
+        async def cai(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            raise TimeoutError("sem resposta")
+
+        transporte_falso["impl"] = cai
+        assert (
+            await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="15")
+        ).status_code == 504
+        outra = await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="20")
+        assert outra.status_code == 409 and outra.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        _autorizador(
+            transporte_falso,
+            evento=lambda corpo: c.ret_evento(chave, tpEvento="110116", nSeqEvento="1"),
+        )
+        mesma = await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="15")
+        assert mesma.json()["aceito"] is True and mesma.json()["sequencia"] == 1
+
+    async def test_consulta_completa_a_prova_da_poltrona_sem_cancelar(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+
+        async def cai(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            raise TimeoutError("sem resposta")
+
+        transporte_falso["impl"] = cai
+        await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="15")
+        registro = (await sessao_db.scalars(select(NfeEvento))).one()
+        retorno = desenvelopar(
+            c.ret_evento(chave, tpEvento="110116"), servicos_soap.BPE_RECEPCAO_EVENTO
+        )
+        proc = evento.montar_proc(registro.xml_evento.encode(), retorno).decode().split("?>", 1)[1]
+        _autorizador(transporte_falso, consulta=lambda corpo: c.ret_cons_sit(chave, eventos=proc))
+
+        resposta = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+
+        assert resposta.json()["cancelado"] is False and resposta.json()["autorizado"] is True
+        sessao_db.expire_all()
+        assert (await sessao_db.scalars(select(NfeEvento))).one().proc_evento is not None
+
+    async def test_outro_pedido_que_regrava_a_intencao_vence(
+        self, cliente, tenant, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        """A trava cai no commit da intenção; se outro pedido grava a própria intenção nesse intervalo, este
+        desiste sem transmitir."""
+        from app.bpe import servico
+
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        enviados: list[dict] = []
+        _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave), enviados=enviados)
+        original = servico.travar
+        chamadas = {"n": 0}
+
+        async def travar_com_outro_pedido(db, tenant_id, chave_trava):
+            chamadas["n"] += 1
+            if chamadas["n"] == 2:
+                await sessao_db.execute(update(NfeEvento).values(xml_evento="<outro/>"))
+                await sessao_db.commit()
+            await original(db, tenant_id, chave_trava)
+
+        monkeypatch.setattr(servico, "travar", travar_com_outro_pedido)
+        resposta = await _evento(cliente, tenant, chave)
+
+        assert (
+            resposta.status_code == 409 and resposta.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        )
+        assert enviados == []
+
+    async def test_sequencia_maxima_da_poltrona(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        documento = await _documento(sessao_db, chave)
+        sessao_db.add(
+            NfeEvento(
+                tenant_id=documento.tenant_id,
+                fiscal_document_id=documento.id,
+                tipo_evento="110116",
+                sequencia=99,
+                cstat="135",
+                proc_evento="<procEventoBPe/>",
+            )
+        )
+        await sessao_db.commit()
+        resposta = await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="15")
+        assert resposta.status_code == 409 and "sequência máxima 99" in resposta.json()["detail"]
+
+    @pytest.mark.parametrize(
+        ("tipo", "dados", "status", "codigo", "trecho"),
+        [
+            (
+                "confirmacao_embarque",
+                {"x": "1"},
+                409,
+                "CAPACIDADE_INDISPONIVEL",
+                "XSD da NT 2026.006",
+            ),
+            (
+                "cancelamento_confirmacao_embarque",
+                {"x": "1"},
+                409,
+                "CAPACIDADE_INDISPONIVEL",
+                "XSD da NT 2026.006",
+            ),
+            ("excesso_bagagem", {"x": "1"}, 409, "CAPACIDADE_INDISPONIVEL", "código do tpEvento"),
+            ("substituicao", {"x": "1"}, 422, "EVENTO_INEXISTENTE_NO_MODELO", "substituicao"),
+            ("cancelamento", {"justificativa": "curta"}, 422, "REGRA_LEIAUTE", "justificativa"),
+            ("alteracao_poltrona", {"poltrona": "007"}, 422, "REGRA_LEIAUTE", "poltrona"),
+            ("fornecimento_nao_realizado", {"vIBS_cents": "8"}, 422, "REGRA_LEIAUTE", "vIBS_cents"),
+        ],
+    )
+    async def test_evento_recusado_antes_de_enviar(
+        self, cliente, tenant, transporte_falso, tipo, dados, status, codigo, trecho
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        enviados: list[dict] = []
+        _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave), enviados=enviados)
+
+        resposta = await _evento(cliente, tenant, chave, tipo, **dados)
+
+        assert resposta.status_code == status, resposta.text
+        assert resposta.json()["codigo"] == codigo and trecho in str(resposta.json())
+        assert enviados == []
+
+    async def test_evento_de_bpe_sem_protocolo_e_recusado(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        _autorizador(
+            transporte_falso,
+            recepcao=lambda corpo: c.ret_bpe(
+                c.chave_do_envio(corpo), cstat="999", com_protocolo=False
+            ),
+        )
+        chave = (await _emitir(cliente, tenant)).json()["chave"]
+        resposta = await _evento(cliente, tenant, chave)
+        assert (
+            resposta.status_code == 409
+            and resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+        )
+
+    async def test_consulta_que_grava_o_desfecho_durante_a_rede_nao_e_trocada(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """A consulta trava o documento, não a chave do evento: se ela grava a prova do cancelamento enquanto este
+        pedido espera a resposta (que então é 631), a prova fica."""
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+
+        async def consulta_ganha(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            assinado = (await sessao_db.scalars(select(NfeEvento.xml_evento))).one().encode()
+            retorno = desenvelopar(c.ret_evento(chave), servicos_soap.BPE_RECEPCAO_EVENTO)
+            await sessao_db.execute(
+                update(NfeEvento).values(
+                    cstat="135",
+                    protocolo_evento=c.PROTOCOLO_EVENTO,
+                    proc_evento=evento.montar_proc(assinado, retorno).decode(),
+                )
+            )
+            await sessao_db.execute(update(FiscalDocument).values(cancelado_em=datetime.now(UTC)))
+            await sessao_db.commit()
+            return c.ret_evento(chave, cstat="631", protocolo=None)
+
+        transporte_falso["impl"] = consulta_ganha
+        resposta = await _evento(cliente, tenant, chave)
+
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.json()["duplicado"] is True and resposta.json()["comprovado"] is True
+        sessao_db.expire_all()
+        registro = (await sessao_db.scalars(select(NfeEvento))).one()
+        assert registro.cstat == "135" and registro.protocolo_evento == c.PROTOCOLO_EVENTO
+
+
+async def test_numeracao_concorrente_em_contextos_independentes_sem_repetir_nem_pular(
+    tenant, sessao_db
+) -> None:
+    from app.main import criar_app
+
+    async def gerar() -> int:
+        async with AsyncClient(
+            transport=ASGITransport(app=criar_app()), base_url="http://test"
+        ) as http:
+            resposta = await http.post("/v1/bpe", json=_pedido(), headers=tenant["cabecalho"])
+            assert resposta.status_code == 200, resposta.text
+            return int(etree.fromstring(resposta.content).findtext(f"{NS}infBPe/{NS}ide/{NS}nBP"))
+
+    numeros = await asyncio.gather(*(gerar() for _ in range(5)))
+
+    assert sorted(numeros) == [1, 2, 3, 4, 5]
+    sessao_db.expire_all()
+    gravados = (await sessao_db.scalars(select(FiscalDocument.numero))).all()
+    assert sorted(int(n) for n in gravados) == [1, 2, 3, 4, 5]

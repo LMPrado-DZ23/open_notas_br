@@ -28,6 +28,18 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/tax/audit`: Listar Por Trace
 - `GET /v1/tax/audit/{registro_id}/integridade`: Verificar Laudo
 
+## bpe
+
+- `POST /v1/bpe`: Gera e assina um BP-e em homologação (não transmite)
+- `POST /v1/bpe/emitir`: Emite BP-e: confere, numera, gera, assina, valida, transmite e grava o protocolo
+- `GET /v1/bpe/status`: Status do serviço do autorizador do BP-e da UF (BPeStatusServico, MOC §4.3)
+- `GET /v1/bpe/{chave}`: Situação gravada do BP-e (sem ir ao autorizador)
+- `POST /v1/bpe/{chave}/consultar`: Consulta a situação no autorizador e completa a prova (protocolo, cancelamento, eventos)
+- `GET /v1/bpe/{chave}/xml`: XML autorizado com o protocolo (bpeProc)
+- `GET /v1/bpe/{chave}/dabpe`: DABPE em PDF; sem protocolo, com a marca de sem valor fiscal (ou de contingência)
+- `POST /v1/bpe/{chave}/eventos`: Registra evento do BP-e (110111, 110115, 110116 ou 112140) e grava o procEventoBPe
+- `GET /v1/bpe/{chave}/eventos`: Eventos do BP-e gravados aqui, com a prova (procEventoBPe) quando houver
+
 ## cadastro
 
 - `GET /v1/cadastro/credenciamento`: Lista as UFs com roteiro próprio e o estado de cada uma
@@ -92,10 +104,18 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/contingencia/{chave}`: Situação da contingência de um documento
 - `POST /v1/contingencia/{chave}/transmitir`: Transmite ao autorizador normal o documento emitido em contingência (mesma chave)
 - `POST /v1/contingencia/{chave}/epec`: (Re)envia o EPEC da NF-e ao Ambiente Nacional
-- `GET /v1/contingencia/{chave}/representacao`: DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência
+- `GET /v1/contingencia/{chave}/representacao`: DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DABPE do documento em contingência
 
 ## contrato-v2
 
+- `POST /v2/bpe/documentos`: Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+- `GET /v2/bpe/documentos/{referencia}`: Estado do BP-e com prova, sem ir à autoridade
+- `POST /v2/bpe/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
+- `GET /v2/bpe/documentos/{referencia}/xml`: XML autorizado com o protocolo (bpeProc)
+- `GET /v2/bpe/documentos/{referencia}/pdf`: DABPE gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
+- `POST /v2/bpe/documentos/{referencia}/eventos`: Evento do BP-e com prova (110111, 110115, 110116, 112140); idempotente por `idempotencia` (ONB-040/041)
+- `GET /v2/bpe/documentos/{referencia}/eventos`: Linha do tempo de eventos do BP-e com prova
+- `GET /v2/bpe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoBPe, ONB-052)
 - `GET /v2/version`: Versão da API e do contrato
 - `GET /v2/capacidades`: O que cada modelo faz no contrato v2
 - `POST /v2/{modelo}/documentos`: Emite o documento: valida, monta, assina, valida no XSD e transmite

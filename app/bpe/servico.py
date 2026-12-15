@@ -565,6 +565,17 @@ async def registrar_evento(
             detalhe=f"{exc}; o desfecho não foi gravado. Repita o mesmo pedido",
         ) from exc
     atual = await _reler(db, documento)
+    # A consulta (que trava o documento, não esta chave de evento) pode ter gravado o desfecho durante a rede: a
+    # prova gravada fica, e este retorno não a troca.
+    await db.refresh(registro)
+    if registro.cstat is not None:
+        await db.commit()
+        return RegistroEvento(
+            registro,
+            aceito=_registrado(registro),
+            duplicado=True,
+            cancelou=atual.cancelado_em is not None,
+        )
     registro.cstat = resultado.cstat
     registro.motivo = resultado.motivo
     registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
