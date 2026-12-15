@@ -19,11 +19,12 @@ from pathlib import Path
 
 import pytest
 from app.contingencia import svc as roteamento
+from app.core.catalogo_erros import ErroDeCliente
 from app.core.resiliencia import chave_sefaz, registro_padrao
-from app.db.models.invoice import FiscalDocument
+from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from lxml import etree
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 
 from notasbr.chave import montar_chave
 from tests.contrato_v2_comum import situacao
@@ -200,17 +201,49 @@ class TestEmissaoNaSvc:
         assert registro_padrao.obter(chave_sefaz(svc, "autorizacao"))._falhas == 1
         assert registro_padrao.obter(chave_sefaz(uf, "autorizacao"))._falhas == 0
 
-    async def test_uf_na_svc_diferente_da_que_a_pagina_diz_no_ambiente_e_501_sem_enviar(
-        self, cliente, tenant_pronto, catalogo, sefaz
+    @pytest.mark.parametrize(
+        ("uf", "municipio", "ambiente", "tp_emis", "svc"),
+        [
+            # PI: a página de produção o põe na SVC-AN e a de homologação na SVC-RS.
+            ("PI", "2211001", "2", "7", "SVC-RS"),
+            ("PI", "2211001", "1", "6", "SVC-AN"),
+            # MG não diverge: SVC-AN nos dois ambientes.
+            ("MG", "3106200", "2", "6", "SVC-AN"),
+            ("MG", "3106200", "1", "6", "SVC-AN"),
+        ],
+    )
+    async def test_emite_na_svc_que_a_pagina_do_ambiente_diz(
+        self, uf, municipio, ambiente, tp_emis, svc, cliente, tenant_pronto, catalogo, sefaz
     ) -> None:
-        """PI: SVC-AN em produção e SVC-RS em homologação (páginas oficiais). `tpEmis` 6 em homologação não vai à SVC-RS."""
-        pedido = _pedido("GO", "6")
+        pedido = _pedido("GO", tp_emis)
+        pedido["ambiente"] = ambiente
+        for parte in ("emitente", "destinatario"):
+            pedido[parte]["uf"] = uf
+            pedido[parte]["codigo_municipio"] = municipio
+
+        resposta = await cliente.post("/v1/nfe/emitir", json=pedido, headers=_cab(tenant_pronto))
+
+        assert resposta.status_code == 201, resposta.text
+        assert resposta.json()["contingencia"]["autorizador"] == svc
+        assert sefaz.enviados == [
+            ("status", _url_svc(svc, ambiente, "NFeStatusServicoSVC")),
+            ("autorizacao", _url_svc(svc, ambiente, "NFeAutorizacaoSVC")),
+        ]
+
+    @pytest.mark.parametrize(
+        ("ambiente", "tp_emis", "svc_certa"), [("2", "6", "SVC-RS"), ("1", "7", "SVC-AN")]
+    )
+    async def test_pi_com_o_tpemis_da_outra_svc_do_ambiente_e_422_sem_enviar_nem_gastar_numero(
+        self, ambiente, tp_emis, svc_certa, cliente, tenant_pronto, catalogo, sefaz
+    ) -> None:
+        pedido = _pedido("GO", tp_emis)
+        pedido["ambiente"] = ambiente
         for parte in ("emitente", "destinatario"):
             pedido[parte]["uf"] = "PI"
             pedido[parte]["codigo_municipio"] = "2211001"
         resposta = await cliente.post("/v1/nfe/emitir", json=pedido, headers=_cab(tenant_pronto))
-        assert resposta.status_code == 501, resposta.text
-        assert "SVC-RS" in resposta.json()["detail"]
+        assert resposta.status_code == 422, resposta.text
+        assert svc_certa in resposta.json()["detail"]
         assert sefaz.enviados == []
 
 
@@ -494,25 +527,109 @@ class TestRoteamentoPelaChave:
             is None
         )
 
-    async def test_linha_sem_autorizador_vale_e_com_outro_e_recusada(
+    async def test_linha_sem_autorizador_e_recusada_e_pede_recarregar_os_enderecos(
         self, sessao_db, catalogo
     ) -> None:
-        await sessao_db.execute(
-            update(WebserviceSefaz)
-            .where(
-                WebserviceSefaz.uf == "GO",
-                WebserviceSefaz.servico == ServicoSefaz.NFE_CONSULTA_PROTOCOLO_SVC,
-                WebserviceSefaz.ambiente == "2",
+        await _sem_autorizador(sessao_db, ServicoSefaz.NFE_CONSULTA_PROTOCOLO_SVC)
+        with pytest.raises(ErroDeCliente) as erro:
+            await roteamento.url_na_svc(
+                sessao_db,
+                svc="SVC-AN",
+                uf="GO",
+                ambiente="2",
+                servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO_SVC,
+                rotulo="consulta",
             )
-            .values(autorizador=None)
+        assert erro.value.codigo.name == "TRANSMISSAO_NAO_DISPONIVEL"
+        assert "não diz qual SVC" in erro.value.detalhe
+        assert "importar_catalogo data/endpoints_nfe_oficial.json" in erro.value.detalhe
+
+    async def test_linha_de_outra_svc_e_recusada_e_a_da_svc_certa_vale(
+        self, sessao_db, catalogo
+    ) -> None:
+        argumentos = {
+            "uf": "GO",
+            "ambiente": "2",
+            "servico": ServicoSefaz.NFE_CONSULTA_PROTOCOLO_SVC,
+            "rotulo": "consulta",
+        }
+        with pytest.raises(ErroDeCliente, match="atendida pela SVC-RS"):
+            await roteamento.url_na_svc(sessao_db, svc="SVC-AN", **argumentos)
+        assert await roteamento.url_na_svc(sessao_db, svc="SVC-RS", **argumentos) == _url_svc(
+            "SVC-RS", "2", "NFeConsultaProtocoloSVC"
         )
-        await sessao_db.commit()
-        url = await roteamento.url_na_svc(
-            sessao_db,
-            svc="SVC-AN",
-            uf="GO",
-            ambiente="2",
-            servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO_SVC,
-            rotulo="consulta",
+
+
+async def _sem_autorizador(sessao_db, *servicos: ServicoSefaz) -> None:
+    await sessao_db.execute(
+        update(WebserviceSefaz)
+        .where(WebserviceSefaz.servico.in_(servicos), WebserviceSefaz.modelo == "55")
+        .values(autorizador=None)
+    )
+    await sessao_db.commit()
+
+
+@pytest.fixture
+def sem_certificado_aberto(monkeypatch):
+    """Falha o teste se a rota chegar a abrir o certificado do tenant (a recusa tem de vir antes)."""
+    from app.certificates import service as certificados
+
+    async def nao_abrir(*args, **kwargs):
+        raise AssertionError("certificado aberto antes de recusar a linha sem autorizador")
+
+    monkeypatch.setattr(certificados, "abrir_para_uso", nao_abrir)
+
+
+class TestLinhaSemAutorizador:
+    """Linha dos serviços `*SVC` sem `autorizador` não é conferível: 501 antes de certificado, número e rede."""
+
+    @pytest.mark.parametrize(
+        "servico", [ServicoSefaz.NFE_AUTORIZACAO_SVC, ServicoSefaz.NFE_STATUS_SVC]
+    )
+    async def test_emissao_recusa_antes_de_abrir_certificado_gastar_numero_ou_chamar_a_rede(
+        self, servico, cliente, tenant_pronto, catalogo, sefaz, sessao_db, sem_certificado_aberto
+    ) -> None:
+        await _sem_autorizador(sessao_db, servico)
+        resposta = await cliente.post(
+            "/v1/nfe/emitir", json=_pedido("GO", "7"), headers=_cab(tenant_pronto)
         )
-        assert url == _url_svc("SVC-RS", "2", "NFeConsultaProtocoloSVC")
+        assert resposta.status_code == 501, resposta.text
+        assert resposta.json()["codigo"] == "TRANSMISSAO_NAO_DISPONIVEL"
+        assert "recarregue os endereços" in resposta.json()["detail"]
+        assert sefaz.enviados == []
+        assert await sessao_db.scalar(select(func.count()).select_from(FiscalDocument)) == 0
+        assert await sessao_db.scalar(select(func.count()).select_from(Invoice)) == 0
+
+    async def test_cancelamento_recusa_antes_de_abrir_certificado_ou_chamar_a_rede(
+        self, cliente, tenant_pronto, catalogo, sefaz, sessao_db, monkeypatch
+    ) -> None:
+        emitida = await _emitir_na_svc(cliente, tenant_pronto, "GO")
+        await _sem_autorizador(sessao_db, ServicoSefaz.NFE_RECEPCAO_EVENTO_SVC)
+        sefaz.enviados.clear()
+        from app.certificates import service as certificados
+
+        async def nao_abrir(*args, **kwargs):
+            raise AssertionError("certificado aberto")
+
+        monkeypatch.setattr(certificados, "abrir_para_uso", nao_abrir)
+        resposta = await cliente.post(
+            f"/v1/nfe/{emitida['chave']}/cancelar",
+            json={"justificativa": "Cliente desistiu da compra antes da entrega"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 501, resposta.text
+        assert "recarregue os endereços" in resposta.json()["detail"]
+        assert sefaz.enviados == []
+
+    async def test_consulta_recusa_sem_chamar_a_rede(
+        self, cliente, tenant_pronto, catalogo, sefaz, sessao_db
+    ) -> None:
+        emitida = await _emitir_na_svc(cliente, tenant_pronto, "GO")
+        await _sem_autorizador(sessao_db, ServicoSefaz.NFE_CONSULTA_PROTOCOLO_SVC)
+        sefaz.enviados.clear()
+        resposta = await cliente.get(
+            f"/v1/nfe/{emitida['chave']}/situacao?uf=GO", headers=tenant_pronto["cabecalho"]
+        )
+        assert resposta.status_code == 501, resposta.text
+        assert "recarregue os endereços" in resposta.json()["detail"]
+        assert sefaz.enviados == []

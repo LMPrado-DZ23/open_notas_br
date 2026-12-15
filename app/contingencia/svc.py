@@ -52,7 +52,8 @@ async def url_na_svc(
 
     A UF não é atendida pela mesma SVC em produção e em homologação em todos os casos (PI: SVC-AN em produção,
     SVC-RS em homologação, nas páginas oficiais): a linha diz quem atende, e `tpEmis` de outra SVC não vai ao endereço
-    errado. Linha sem `autorizador` (carga antiga) não pode ser conferida e vale.
+    errado. Linha **sem** `autorizador` não pode ser conferida e é recusada também: nenhuma carga anterior trouxe linha
+    destes serviços, então não há compatibilidade a manter (a carga atual sempre grava o `autorizador`).
     """
     achado = (
         await db.execute(
@@ -70,7 +71,16 @@ async def url_na_svc(
             detalhe=f"sem endpoint de {rotulo} para {uf.upper()} (modelo 55, tpAmb {ambiente})",
         )
     url, autorizador = achado
-    if autorizador is not None and autorizador != svc:
+    if autorizador is None:
+        raise ErroDeCliente(
+            CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+            detalhe=(
+                f"a linha de {rotulo} para {uf.upper()} (tpAmb {ambiente}) não diz qual SVC a atende, e o "
+                "endereço não é usado sem essa conferência: recarregue os endereços "
+                "(python -m scripts.importar_catalogo data/endpoints_nfe_oficial.json --aplicar)"
+            ),
+        )
+    if autorizador != svc:
         raise ErroDeCliente(
             CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
             detalhe=(
