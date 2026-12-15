@@ -59,8 +59,8 @@ from app.danfse.localidades import municipio
 from notasbr.xml_util import filhos, local, parse_seguro, primeiro, texto_em
 
 TITULO = "Documento Auxiliar do Bilhete de Passagem Eletrônico"
-#: MOC BP-e 1.00b Anexo I, campo 103 (`tpServ`): tipo do serviço da viagem (Divisão III, "Tipo (ou Classe)"). Os
-#: códigos 10 e 11 do XSD vigente não têm descrição em fonte de `sources/`: saem como o código.
+#: MOC BP-e 1.00b Anexo I, campo 103 (`tpServ`): tipo do serviço da viagem (Divisão III, "Tipo (ou Classe)"); 10 e 11
+#: pela NT BP-e 2021.001 §3 ("10-Cama, 11-Micro-ônibus"). Código fora da tabela sai como o código.
 SERVICOS = {
     "1": "CONVENCIONAL COM SANITÁRIO",
     "2": "CONVENCIONAL SEM SANITÁRIO",
@@ -71,6 +71,8 @@ SERVICOS = {
     "7": "SEMIURBANO",
     "8": "LONGITUDINAL",
     "9": "TRAVESSIA",
+    "10": "CAMA",
+    "11": "MICRO-ÔNIBUS",
 }
 #: Anexo I, campo 123 (`tpComp`): componentes do valor (Divisão IV).
 COMPONENTES = {

@@ -235,3 +235,11 @@ def test_xml_sem_qr_code_sai_sem_a_imagem(certificado) -> None:
     raiz.remove(raiz.find(f"{{{NS}}}infBPeSupl"))
     pdf = gerar_representacao("bpe", etree.tostring(raiz), formato="dabpe")
     assert "QR CODE" not in _texto(pdf)
+
+
+@pytest.mark.parametrize(("codigo", "descricao"), [("10", "CAMA"), ("11", "MICRO-ÔNIBUS")])
+def test_tipos_de_servico_da_nt_2021_001(certificado, codigo, descricao) -> None:
+    """NT BP-e 2021.001 §3: tpServ 10 (Cama) e 11 (Micro-ônibus)."""
+    documento = c.documento(infViagem=[c.viagem(tpServ=codigo)])
+    (trecho,) = extrair_dabpe(_xml(certificado, documento)).trechos
+    assert trecho.tipo == descricao

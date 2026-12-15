@@ -160,6 +160,8 @@ def test_codigos_dos_eventos_novos_estao_nas_nts() -> None:
     vinculo = _texto_pdf(INSUMOS / "notas-tecnicas" / "BP-e-NT-BP-e-NT-2026-001-RTC-v1.01.pdf")
     assert "Código do Tipo de Evento: 110300" in vinculo and "110301" in vinculo
     assert "06 abril 2026" in vinculo and "04 maio 2026" in vinculo
+    servicos = _texto_pdf(NTS / "BPe_Nota_Tecnica_2021_001.pdf")
+    assert "10-Cama" in servicos and "11-Micro-ônibus" in servicos
     assert {"2": date(2026, 4, 6), "1": date(2026, 5, 4)} == evento.VIGENCIA_VINCULACAO
 
 
