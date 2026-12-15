@@ -372,6 +372,15 @@ class TestTitular:
         certificado = PADRAO.titular(chave, san_valor=der_texto("12ABC34501DE35", tag))
         assert titular_do_certificado(certificado) == Titular("CNPJ", "12ABC34501DE35")
 
+    def test_cnpj_alfanumerico_do_titular_chega_ao_a1(self) -> None:
+        """O CNPJ do A1 é o do titular conferido, com letras; antes saía do leitor que só aceita dígitos."""
+        chave = chave_rsa()
+        # Só no SAN: o CN não traz o CNPJ, então nenhuma leitura de reserva acha outro valor.
+        certificado = PADRAO.titular(chave, cnpj=None, san_valor=der_texto("12ABC34501DE35"))
+        a1 = _a1(certificado, chave)
+        assert (a1.cnpj, a1.cpf) == ("12ABC34501DE35", None)
+        assert _conferir(certificado, chave)[-1] == PADRAO.raiz
+
     def test_sem_restricoes_basicas_e_sem_uso_estendido_passam(self) -> None:
         chave = chave_rsa()
         certificado = (
