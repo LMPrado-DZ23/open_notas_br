@@ -892,7 +892,7 @@
   titulo: Pacote de Schemas NFAG 1.00j
   arquivo_publicado: PL_NFAg_1.00j.zip
   categoria: SCHEMAS
-  versao: '1.00'
+  versao: 1.00j
   motivo: NOVA
   versoes_conhecidas: []
   pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfag-documentos.html
@@ -1726,7 +1726,7 @@
   titulo: Pacote de Schemas NFGas 1.00e
   arquivo_publicado: PL_NFGas_1.00e.zip
   categoria: SCHEMAS
-  versao: '1.00'
+  versao: 1.00e
   motivo: NOVA
   versoes_conhecidas: []
   pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfgas-documentos.html

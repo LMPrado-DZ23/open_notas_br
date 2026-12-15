@@ -160,6 +160,8 @@ class TestLeituraDaPagina:
             ("PL_NFCOM_1.00_NT2023002_Rev1.01.zip", "2023.002", "1.01"),
             ("PL_CTe_400_NT2026.001 RTC_VincPgto_1.01c_corr_2.zip", "2026.001", "1.01c"),
             ("PL_010i_v1.02.zip", None, "1.02"),
+            ("PL_NFAg_1.00j.zip", None, "1.00j"),
+            ("PL_NFAg_1.00e_NT2026.001 RTC_VincPgto_1.01_Corr.zip", "2026.001", "1.01"),
             ("PL_CTe_400.zip", None, None),
         ],
     )
