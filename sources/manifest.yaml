@@ -3632,6 +3632,96 @@ fontes:
       Não publica a relação UF -> autorizador: não diz quais UF a SVRS atende, e a da NF-e não vale para a NFC-e. Só as 7 UF
       com tabela própria têm linha oficial; as outras 20 ficam com o ACBr (terceiro). Fonte que falta: relação UF ->
       autorizador da NFC-e (Portal da NFC-e / ENCAT).
+  - id: F-SP-NFCE-EPEC-NT2014003
+    requisito: [REQ-2]
+    orgao: "SEFAZ-SP"
+    titulo: "NT 2014.003 v1.01 — Evento Prévio de Emissão em Contingência (EPEC) da NFC-e"
+    url_pagina: "https://www.nfce.fazenda.sp.gov.br/NFCePortal/ArquivosReferenciados/NT2014.003_v1.01.pdf"
+    arquivo: sources/oficiais/nfce-epec-sp-2026-12-15/NT2014.003_v1.01.pdf
+    bytes: 241503
+    sha256: 2a529b61f0ea25be6512036386e0edc1d0d72ed68f75b6a62da6d3c53e978e1b
+    data_acesso: "2026-12-15"
+    tipo: "PDF 1.4, 20 páginas"
+    status_coleta: coletado
+    uso: >
+      Leiaute de entrada (§03.2) e retorno (§03.3) do evento 110140 da NFC-e, regras de negócio (§03.9), sucesso só com cStat 136 (§03.10), frase do DANFE e via em duplicata (§03.1 e §03.1a D), controle de EPEC pendente e bloqueio (§04, rejeição 142 com chNFePend), regularização com a mesma chave (§05.1).
+    limitacao: >
+      Leiaute 3.10 (2014). Não traz o namespace nem a action do Web Service, só diz que o endereço é informado pela UF (§03.1a A); cita o nfeCabecMsg no SOAP Header (§03.7); não fixa o prazo legal de transmissão nem a versão do leiaute (schema eventoEPEC_v9.99).
+  - id: F-SP-NFCE-EPEC-XSD
+    requisito: [REQ-2]
+    orgao: "SEFAZ-SP"
+    titulo: "Esquemas XML do evento EPEC da NFC-e (PL 1.01: eventoEPEC_v0.01, retEventoEPEC_v0.01, tiposBasico_v3.10, xmldsig)"
+    url_pagina: "https://www.nfce.fazenda.sp.gov.br/NFCePortal/ArquivosReferenciados/Evento_EPEC_NFCe_PL1.01.zip"
+    arquivo: sources/oficiais/nfce-epec-sp-2026-12-15/Evento_EPEC_NFCe_PL1.01.zip
+    bytes: 8510
+    sha256: 96bf0d37a5cbed3d1f761ed289654b62104f0a0206b5f13caf7bca201d78b9c3
+    data_acesso: "2026-12-15"
+    tipo: "Zip archive data"
+    status_coleta: coletado
+    uso: >
+      XSD instalados sem alteração em src/notasbr/schemas/nfe-epec-nfce-0.01/. Bytes idênticos ao pacote do Portal Nacional (F-INS-nfe-evento-epec-nfce-v1-00).
+    limitacao: >
+      O nome dos arquivos dá a versão 0.01 (MOC 7.0 §4.4.3: versão no nome do schema, depois de '_v'); o XSD só restringe o formato N.NN.
+  - id: F-SP-NFCE-WEBSERVICES
+    requisito: [REQ-2]
+    orgao: "SEFAZ-SP"
+    titulo: "Portal da SEFAZ-SP — NFC-e, WebServices (versão 4.00 e contingência EPEC, homologação e produção)"
+    url_pagina: "https://portal.fazenda.sp.gov.br/servicos/nfce/Paginas/WebServices.aspx"
+    arquivo: sources/oficiais/nfce-epec-sp-2026-12-15/WebServices-portal.html
+    bytes: 120216
+    sha256: 2d6d19773cc00dc3ef6900a6a0512712fd60efe5db11e5813c3f7274e0557b50
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF e LF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Endereços de RecepcaoEPEC e EPECStatusServico (rotulado NfeStatusServico2) da contingência EPEC da NFC-e, homologação e produção, transcritos em data/nfce_epec_sp.json.
+    limitacao: >
+      Três dos quatro endereços de EPEC terminam em '.asm' (RecepcaoEPEC nos dois ambientes e EPECStatusServico em produção); só o EPECStatusServico de homologação termina em '.asmx'. Não há WSDL, namespace nem action.
+  - id: F-SP-NFCE-PORTAL-URLWS
+    requisito: [REQ-2]
+    orgao: "SEFAZ-SP"
+    titulo: "Portal da NFC-e SP — URL QR Code / WebServices"
+    url_pagina: "https://www.nfce.fazenda.sp.gov.br/NFCePortal/Paginas/URLWebServices.aspx"
+    arquivo: sources/oficiais/nfce-epec-sp-2026-12-15/URLWebServices.html
+    bytes: 57653
+    sha256: 6bf4143e7d82a725f31b7e8d90238a028538f71b64536b8f9d96263249c84f36
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Guardada como prova da tentativa de leitura.
+    limitacao: >
+      A página baixada é só a moldura: o conteúdo é montado por script e não está no HTML.
+  - id: F-SP-NFCE-PORTAL-CONTINGENCIA
+    requisito: [REQ-2]
+    orgao: "SEFAZ-SP"
+    titulo: "Portal da NFC-e SP — Contingência"
+    url_pagina: "https://www.nfce.fazenda.sp.gov.br/NFCePortal/Paginas/Contingencia.aspx"
+    arquivo: sources/oficiais/nfce-epec-sp-2026-12-15/Contingencia.html
+    bytes: 31853
+    sha256: 3288e59f917ccdf6c958d218e9ef1a4d072d9ca47cd0d506d89668b49d55c66d
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Guardada como prova da tentativa de leitura do prazo e das regras de contingência de SP.
+    limitacao: >
+      Só a moldura da página, sem o texto (montado por script): não traz o prazo legal de transmissão.
+  - id: F-SP-NFCE-PORTAL-ARQUIVOS
+    requisito: [REQ-2]
+    orgao: "SEFAZ-SP"
+    titulo: "Portal da NFC-e SP — Arquivos Vigentes"
+    url_pagina: "https://www.nfce.fazenda.sp.gov.br/NFCePortal/Paginas/ArquivosVigentes.aspx"
+    arquivo: sources/oficiais/nfce-epec-sp-2026-12-15/ArquivosVigentes.html
+    bytes: 32651
+    sha256: 6a52dbe662557345b37fcc413e2110c97f85f7dcba03629f6fc35ec9819bfa6e
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Guardada como prova da tentativa de leitura da lista de arquivos vigentes.
+    limitacao: >
+      Só a moldura da página, sem a lista (montada por script).
   - id: F-MT-LC87-1996
     requisito: [REQ-2]
     orgao: "Presidencia da Republica - Planalto"

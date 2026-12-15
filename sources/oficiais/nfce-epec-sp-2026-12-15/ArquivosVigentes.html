@@ -1,0 +1,399 @@
+
+
+<!DOCTYPE html>
+
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head><meta id="ctl00_HeadMeta" content="IE=8" http-equiv="X-UA-Compatible" /><title>
+	Secretaria da Fazenda - Governo do Estado de São Paulo
+</title>
+
+    <!--///////////////////////////////////////////TAGS -->
+    <meta name="description" content="Secretaria da Fazenda - Governo do Estado de São Paulo" /><meta name="keywords" content="secretaria da fazenda, são paulo, ipva, icms, nota fiscal paulista, nota fiscal de consumidor eletrônica" /><meta content="text/html; charset=iso-8859-1" http-equiv="Content-Type" /><link rel="shortcut icon" href="../favicon.ico" type="image/x-icon" /><link rel="icon" type="image/x-icon" href="../favicon.ico" />
+
+    <!--///////////////////////////////////////////ESTILOS -->
+    <link rel="stylesheet" type="text/css" href="../arquivos/estilos.css" /><link rel="stylesheet" type="text/css" href="../arquivos/barrasp.css" /><link rel="stylesheet" type="text/css" href="../arquivos/menus.css" />
+
+    <!--///////////////////////////////////////////SCRIPTS -->
+    <script type="text/JavaScript">
+    <!--
+    function MM_jumpMenu(selObj, restore) {
+        eval("window.open('" + selObj.options[selObj.selectedIndex].value + "','_blank')");
+        if (restore) selObj.selectedIndex = 0;
+    }
+    //-->
+    </script>
+
+    <script type="text/javascript">
+        function IEHoverPseudo() {
+            try {
+                var navItems = document.getElementById("primary-nav").getElementsByTagName("li");
+
+                for (var i = 0; i < navItems.length; i++) {
+                    if (navItems[i].className == "menuparent") {
+                        navItems[i].onmouseover = function () { this.className += " over"; }
+                        navItems[i].onmouseout = function () { this.className = "menuparent"; }
+                    }
+                }
+            }
+            catch (err)
+            { }
+        }
+        window.onload = IEHoverPseudo;
+    </script>
+
+    <script type="text/javascript">
+        <!--//--><![CDATA[//><!--
+
+    sfHover = function () {
+        var sfEls = document.getElementById("nav").getElementsByTagName("LI");
+        for (var i = 0; i < sfEls.length; i++) {
+            sfEls[i].onmouseover = function () {
+                this.className += " sfhover";
+            }
+            sfEls[i].onmouseout = function () {
+                this.className = this.className.replace(new RegExp(" sfhover\\b"), "");
+            }
+        }
+    }
+    if (window.attachEvent) window.attachEvent("onload", sfHover);
+
+    //--><!]]></script>
+
+    <script type="text/javascript" src="/NFCePortal/arquivos/rotinasTerraForum.js"></script>
+    <script type="text/javascript" src="/NFCePortal/Scripts/jquery-3.7.1.min.js"></script>
+    <script type="text/javascript" src="/NFCePortal/Scripts/jquery-ui-1.13.2.min.js"></script>
+    <script type="text/javascript" src='/NFCePortal/Scripts/scripts.js'></script>
+    <meta name="GENERATOR" content="MSHTML 10.00.9200.16721" />
+</head>
+
+<body id="tf_body">
+    <form name="aspnetForm" method="post" action="./ArquivosVigentes.aspx" id="aspnetForm">
+<div>
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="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" />
+</div>
+
+<div>
+
+	<input type="hidden" name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="10A752C4" />
+</div>
+        <div id="barrasp_global">
+            <div id="barrasp_nav">
+                <ul>
+                    <li><a href="http://www.saopaulo.sp.gov.br/" target="_blank">Portal do Governo </a></li>
+                    <li><a href="http://www.cidadao.sp.gov.br/" target="_blank">Cidadão.SP</a> </li>
+                    <li><a href="http://www.investimentos.sp.gov.br/" target="_blank">Investimentos.SP</a></li>
+                </ul>
+                <select onchange="MM_jumpMenu(this,0)" name="menu1" class="barrasp_nav_FORM" style="margin:10px 0px 0px 5px;">
+                    <option selected="selected">Destaques</option>
+                    <option value="http://www.saopaulo.sp.gov.br/sis/noticias.asp">SP Notícias</option>
+                    <option value="">Destaques</option>
+                    <option value="http://www.poupatempo.sp.gov.br">Poupatempo</option>
+                    <option value="http://www.acessasaopaulo.sp.gov.br">Acessa São Paulo</option>
+                    <option value="http://www.e-negociospublicos.com.br">Licitações</option>
+                    <option value="">---------------------------------</option>
+                    <option value="">Secretarias:</option>
+                    <option value="http://www.sap.sp.gov.br">- Administração Penitenciária</option>
+                    <option value="http://www.agricultura.sp.gov.br">- Agricultura e Abastecimento</option>
+                    <option value="http://www.desenvolvimentosocial.sp.gov.br">- Assistência e Desenvolvimento Social</option>
+                    <option value="http://www.casacivil.sp.gov.br">- Casa Civil</option>
+                    <option value="http://www.casamilitar.sp.gov.br">- Casa Militar</option>
+                    <option value="http://www.saopaulo.sp.gov.br/linha/sec_comunic.htm">- Comunicação</option>
+                    <option value="http://www.cultura.sp.gov.br">- Cultura</option>
+                    <option value="http://www.desenvolvimento.sp.gov.br">- Desenvolvimento</option>
+                    <option value="http://www.pessoacomdeficiencia.sp.gov.br">- Direitos da Pessoa com Deficiência</option>
+                    <option value="http://www.planejamento.sp.gov.br">- Economia e Planejamento</option>
+                    <option value="http://www.educacao.sp.gov.br">- Educação</option>
+                    <option value="http://www.emprego.sp.gov.br">- Emprego e Relações do Trabalho</option>
+                    <option value="http://www.saopaulo.sp.gov.br/linha/sec_ensinosup.htm">- Ensino Superior</option>
+                    <option value="http://www.sejel.sp.gov.br">- Esporte e Lazer</option>
+                    <option value="http://www.fazenda.sp.gov.br">- Fazenda</option>
+                    <option value="http://www.saopaulo.sp.gov.br/linha/sec_gestao.htm">- Gestão Pública</option>
+                    <option value="http://www.habitacao.sp.gov.br">- Habitação</option>
+                    <option value="http://www.justica.sp.gov.br">- Justiça e Defesa da Cidadania</option>
+                    <option value="http://www.ambiente.sp.gov.br">- Meio Ambiente</option>
+                    <option value="http://www.pge.sp.gov.br">- Procuradoria Geral do Estado</option>
+                    <option value="http://www.saopaulo.sp.gov.br/linha/sec_rel_inst.htm">- Relações Institucionais</option>
+                    <option value="http://www.energia.sp.gov.br">- Saneamento e Energia</option>
+                    <option value="http://www.saude.sp.gov.br">- Saúde</option>
+                    <option value="http://www.ssp.sp.gov.br">- Segurança Pública</option>
+                    <option value="http://www.transportes.sp.gov.br">- Transportes</option>
+                    <option value="http://www.stm.sp.gov.br">- Transportes Metropolitanos</option>
+                </select>
+                <h1 id="barrasp_logo">
+                    <a title="Governo do Estado de São Paulo"
+                        href="http://www.saopaulo.sp.gov.br/" target="_blank">Portal do Governo do Estado de São Paulo</a>
+                </h1>
+            </div>
+        </div>
+        <table cellspacing="0" cellpadding="0" width="776" align="center" border="0">
+            <tbody>
+                <tr>
+                    <td align="center">
+                        <div id="tf_header">
+                            <h1 id="logo">
+                                <a title="Secretaria da Fazenda do Estado de São Paulo"
+                                    href="http://www.fazenda.sp.gov.br/">Secretaria da Fazenda
+                                </a>
+                            </h1>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td align="center">
+                        <div id="menutopo">
+                            <ul id="nav">
+                                <li><a href="http://www.fazenda.sp.gov.br/">Home</a> </li>
+                                <li><a href="#">Institucional</a>
+                                    <ul>
+                                        <li><a href="http://www.fazenda.sp.gov.br/institucional/oque.shtm">Sobre a Secretaria</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/institucional/endereco.shtm">Endereços - Secretaria e Postos</a>
+                                        </li>
+                                        <li><a href="http://www.fazesp.sp.gov.br/">Escola Fazendária - Fazesp</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/bibliotecapesquisa/Sistema/Anonimo/Abertura.aspx">Biblioteca</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/educacao_fiscal/">Educação Fiscal</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/ouvidoria/">Ouvidoria</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/etica/">Ética</a>
+                                        </li>
+                                        <!-- <li><a href="http://www.institucional.jucesp.sp.gov.br" target="_blank">Jucesp</a></li> -->
+                                        <li><a href="http://www.codecon.sp.gov.br/">Codecon </a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/tit/">Tribunal de Impostos e Taxas</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/cpsec/">CPSEC</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/rh_folha/">RH-Folh@</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/cpp/">CPP</a>
+                                    </li></ul>			
+                                </li>
+                                <li><a href="http://www.fazenda.sp.gov.br/servicos/default.shtm">Produtos e Serviços</a>
+                                </li>
+                                <li><a href="http://www.fazenda.sp.gov.br/legislacao/">Legislação</a>
+                                </li>
+                                <li><a href="http://www.fazenda.sp.gov.br/contas1/default.shtm">Prestando Contas</a>
+                                </li>
+                                <li><a href="http://www.fazenda.sp.gov.br/municipios/">Municípios e Parcerias</a>
+                                </li>
+                                <li><a href="http://www.fazenda.sp.gov.br/publicacao/noticias.aspx">Notícias</a>
+                                </li>
+                                <li><a href="http://www.fazenda.sp.gov.br/download/default.shtm">Download</a>
+                                </li>
+                                <li class="menusemborda">
+                                    <a href="#">Fale Conosco</a>
+                                    <ul>
+                                        <li><a href="http://www.fazenda.sp.gov.br/email/default2.asp">Correio Eletrônico</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/email/telefone.shtm">Telefones</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/email/atendimento_presencial.shtm">Atendimento Presencial</a>
+                                        </li>
+                                    </ul>
+                                </li>
+                            </ul>
+                            <ul></ul>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <table cellspacing="0" cellpadding="0" width="776" align="center" border="0">
+                            <tbody>
+                                <tr>
+                                    <td id="tf_colesq" valign="top" width="160">
+                                        <ul id="primary-nav">
+                                            <div class="tf_topomenuesq"></div>
+                                            <li><a href="/NFCePortal/Default.aspx">Home - NFC-e</a>
+
+                                            </li>
+                                            <li class="menuparent">
+                                                <a>Credenciamento</a>
+                                                <ul>
+                                                    <li>
+                                                        <a href="https://www.nfce.fazenda.sp.gov.br/NFCeSiteContribuinte?c=s">- com validade jurídica</a>
+                                                    </li>
+                                                    <li>
+                                                        <a href="https://www.homologacao.nfce.fazenda.sp.gov.br/NFCeSiteContribuinte?c=s">- ambiente de testes</a>
+                                                    </li>
+                                                </ul>
+                                            </li>
+                                            <li class="menuparent">
+                                                <a>Consulta à NFC-e</a>
+                                                <ul>
+                                                    <li>
+                                                        <a href="https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica">- com validade jurídica</a>
+                                                    </li>
+                                                    <li>
+                                                        <a href="https://www.homologacao.nfce.fazenda.sp.gov.br/NFCeConsultaPublica">- ambiente de testes</a>
+                                                    </li>
+                                                </ul>
+                                            </li>
+                                            <li class="menuparent">
+                                                <a>Consulta Inutilização</a>
+                                                <ul>
+                                                    <li>
+                                                        <a href="https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica?c=i">- com validade jurídica</a>
+                                                    </li>
+                                                    <li>
+                                                        <a href="https://www.homologacao.nfce.fazenda.sp.gov.br/NFCeConsultaPublica?c=i">- ambiente de testes</a>
+                                                    </li>
+                                                </ul>
+                                            </li>                                            
+                                            <li class="menuparent">
+                                                <a>Gerenciar Cód Segurança</a>
+                                                <ul>
+                                                    <li>
+                                                        <a href="https://www.nfce.fazenda.sp.gov.br/NFCeSiteContribuinte">- com validade jurídica</a>
+                                                    </li>
+                                                    <li>
+                                                        <a href="https://www.homologacao.nfce.fazenda.sp.gov.br/NFCeSiteContribuinte">- ambiente de testes</a>
+                                                    </li>
+                                                </ul>
+                                            </li>
+                                            <li>
+                                                <a href="/NFCePortal/Paginas/URLWebServices.aspx">URL QR Code / WebServices</a>
+                                            </li>
+                                            <li>
+                                                <a href="/NFCePortal/Paginas/GeraQRCode.aspx">Validar XML / Calcular QR-Code</a>
+                                            </li>
+                                            <li class="menuparent">
+                                                <a>Downloads</a>
+                                                <ul>
+                                                    <li>
+                                                        <a href="/NFCePortal/Paginas/ArquivosVigentes.aspx">Arquivos Vigentes</a>
+                                                    </li>
+                                                    <li>
+                                                        <a href="/NFCePortal/Paginas/HistoricoArquivos.aspx">Histórico de Arquivos</a>
+                                                    </li>
+                                                </ul>
+                                            </li>
+                                            <li class="menuparent">
+                                                <a>Legislação</a>
+                                                <ul>
+                                                    <li>
+                                                        <a href="/NFCePortal/Paginas/LegislacaoEmVigor.aspx">Legislação em Vigor</a>
+                                                    </li>
+                                                    <li>
+                                                        <a href="/NFCePortal/Paginas/HistoricoLegislacao.aspx">Histórico</a>
+                                                    </li>
+                                                </ul>
+                                            </li>
+                                            <li>
+                                                <a href="/NFCePortal/Paginas/Contingencia.aspx">Contingência</a>
+                                            </li>
+                                            <li>
+                                                <a href="/NFCePortal/Paginas/DuvidasFrequentes.aspx">Dúvidas Freqüentes</a>
+                                            </li>
+                                            <li>
+                                                <a href="https://www.fazenda.sp.gov.br/email/default2.asp">Fale Conosco</a>
+                                            </li>
+                                            <li>
+                                                <a href="/NFCePortal/Paginas/Links.aspx">Links</a>
+                                            </li>
+                                            <li>
+                                                <a href="/NFCePortal/Paginas/UsuariosFirefox.aspx">Para usuários Firefox</a>
+                                            </li>
+                                            <li class="tf_basemenuesq"></li>
+                                        </ul>
+                                    </td>
+                                    <td id="tf_main" valign="top">
+                                        <div id="tf_texto">
+                                            <div id="tf_navegacao">
+                                                <img src="/NFCePortal/arquivos/bullet-voltar.jpg" width="12" height="12" />
+                                                <a href="javascript:history.back();">Voltar</a>
+                                                <img src="/NFCePortal/arquivos/bullet-home.gif" width="12" height="12" />
+                                                <a href="http://www.fazenda.sp.gov.br/">Página Inicial</a>
+                                                <img src="/NFCePortal/arquivos/bullet-imprimir.gif" width="12" height="12" />
+                                                <a href="javascript:self.print();">Imprimir</a>
+                                            </div>
+                                            
+    <table cellspacing="0" cellpadding="0" width="590" border="0">
+        <div id="tf_breadcrumb">
+            <script>mostraBreadcrumb('Downloads > Arquivos Vigentes');</script>
+        </div>
+        <h1>Nota Fiscal de Consumidor Eletrônica</h1>
+        <div id="tf_linha"></div>
+        <tbody>
+            <tr>
+                <td>
+                    <!-- o texto começa aqui -->
+                        <div>
+                            <script type='text/javascript'>
+                                     function CarregaConteudoIFrame()
+                                     {
+                                         var doc = document.getElementById('iFrameContent').contentWindow.document;
+                                         if (doc.body.innerHTML == "")
+                                         {
+                                             doc.open();
+                                             doc.write('<div id="Conteudo" style="width: 590px"><h1 style="padding-bottom: 5px; margin: 0px; padding-left: 0px; padding-right: 0px; color: rgb(204,51,51); font-size: 18px; font-weight: bold; padding-top: 0px"><span style="font-family: arial, helvetica, sans-serif">Arquivos Vigentes</span></h1><ul>	<li><span style="font-family: arial, helvetica, sans-serif"><span style="font-size: 11px"><b>Manual de Orienta&ccedil;&atilde;o</b></span></span>	<p><span style="font-family: arial, helvetica, sans-serif"><span style="font-size: 11px"><a href="http://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=URCYvjVMIzI=" style="color: rgb(204,51,51); text-decoration: none" target="_parent">Manual de Orienta&ccedil;&atilde;o do Contribuinte - Vers&atilde;o 6.0 - maio de 2015&nbsp;</a></span></span></p>	</li>	<li><span style="font-family: arial, helvetica, sans-serif"><span style="font-size: 11px"><b>Manual de Especifica&ccedil;&otilde;es T&eacute;cnicas do DANFE NFC-e e QRCode</b></span></span>	<p><span style="font-family: arial, helvetica, sans-serif"><span style="font-size: 11px"><a href="http://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=vwYH3TKdk24=" style="color: rgb(204,51,51); text-decoration: none" target="_parent">Manual de Especifica&ccedil;&otilde;es T&eacute;cnicas do DANFE NFC-e e QRCode - vers&atilde;o 3.4</a></span></span></p>	</li>	<li><span style="font-family: arial, helvetica, sans-serif"><span style="font-size: 11px"><b>Schemas XML</b></span></span>	<p><span style="font-family: arial, helvetica, sans-serif"><span style="font-size: 11px"><a href="http://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=j/4492kADog=" style="color: rgb(204,51,51); text-decoration: none" target="_parent">Esquemas XML NF-e - Pacote de Libera&ccedil;&atilde;o No. 8i&nbsp;(22/03/2015) (ZIP)</a></span></span></p>	<p><span style="font-family: arial, helvetica, sans-serif"><span style="font-size: 11px"><a href="http://www.nfce.fazenda.sp.gov.br/NFCePortal/ArquivosReferenciados/Evento_EPEC_NFCe_PL1.01.zip" style="color: rgb(204,51,51); text-decoration: none" target="_parent">Esquema XML NFC-e &ndash; EPEC - Pacote de Libera&ccedil;&atilde;o 1.01 (03/12/2014) (ZIP)</a></span></span></p>	</li></ul></div>');
+                                             doc.close();
+                                             document.getElementById('iFrameContent').style.height = 
+                                                 document.getElementById('iFrameContent').contentWindow.document.getElementById('Conteudo').offsetHeight + 'px';
+                                             $('#iFrameContent').contents().find('#Avisos').removeAttr('contenteditable');
+                                             $('#iFrameContent').contents().find('#Avisos a').css('word-break','break-all');
+                                         }
+                                     }
+                                 </script>
+                                 <iframe id='iFrameContent' onload='CarregaConteudoIFrame()' frameborder='0' width='100%' marginheight='0' marginwidth='0' scrolling='no' style='margin-bottom: 20px'>                                
+                                 </iframe>
+                                 
+                        </div>
+                    <table width="100%" border="0">
+                        <tr>
+                            <td>
+                                <div align="right">
+                                    <a class="2" id="PaginaInicial" href="../Default.aspx">Pág. Inicial NFC-e</a>
+                                </div>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+                                            
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td align="right">
+                        <div id="tf_rodape_versao" style="font-size: 10px; color: gray">
+                            Versão do Site: 1.2.5.1-P20-0
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <div id="tf_rodape">
+                            Secretaria da Fazenda do Estado de São Paulo - Av.
+                        Rangel Pestana, 300 - São Paulo / SP - 01017-911 - PABX (11)3243-3400
+                        &nbsp; | &nbsp; <a href="https://portal.fazenda.sp.gov.br/Paginas/mapa-do-site.aspx">Mapa do Site </a>
+                            <!-- Secretaria da Fazenda do Estado de S&atilde;o Paulo &nbsp; | &nbsp; <a href="/mapa_do_site">Mapa do Site</a> -->
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+        <!--
+               <TABLE width="100%" border=0>
+                   <TR>
+                       <TD width="20%" align="left">&nbsp;</TD>
+                       <TD width="60%" align="center" valign="middle"><font color="#444444" size="1">Secretaria da Fazenda do Estado de São Paulo</TD>
+                       <TD width="20%" align="right" valign="middle"><a href="/mapa_do_site">Mapa do Site</a></TD>
+                   </TR>
+               </TABLE>
+    -->
+    </form>
+</body>
+
+
+
+</html>
