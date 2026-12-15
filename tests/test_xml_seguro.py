@@ -276,7 +276,14 @@ def test_teto_de_tamanho_e_o_da_biblioteca_e_vem_antes_de_ler() -> None:
     from notasbr.xml_util import LIMITE_PADRAO_BYTES
 
     assert xml_seguro.LIMITE_XML_EXTERNO_BYTES == LIMITE_PADRAO_BYTES == 20 * 1024 * 1024
-    no_teto = b"<r>" + b"a" * (xml_seguro.LIMITE_XML_EXTERNO_BYTES - 7) + b"</r>"
+    # O libxml2 recente recusa nó de texto acima de 10.000.000 bytes sem `huge_tree` (que o parser endurecido do
+    # ADR 0013 não liga). Por isso o documento no teto vem em muitos elementos curtos, não em um texto único.
+    bloco = b"<i>" + b"a" * 1000 + b"</i>"
+    abre, fecha = b"<r>", b"</r>"
+    corpo_bytes = xml_seguro.LIMITE_XML_EXTERNO_BYTES - len(abre) - len(fecha)
+    cheios, resto = divmod(corpo_bytes, len(bloco))
+    # O resto (< len(bloco)) completa como texto da raiz, depois dos filhos: longe de 10 MB.
+    no_teto = abre + bloco * cheios + b"b" * resto + fecha
     assert len(no_teto) == xml_seguro.LIMITE_XML_EXTERNO_BYTES
     assert xml_seguro.ler_xml_externo(no_teto).tag == "r"
     with pytest.raises(xml_seguro.XmlGrandeDemais, match="excede o teto") as erro:
