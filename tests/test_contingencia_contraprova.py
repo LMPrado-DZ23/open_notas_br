@@ -12,7 +12,7 @@
 | 10 | a fatura da NFC-e off-line fecha `AUTORIZADA`/`REJEITADA` como na emissão normal |
 | 11 | `/v1/nfce/gerar` off-line devolve a contingência e grava trilha |
 | 13 | `proc` de desenho com `versao`; XML assinado ausente é erro do catálogo |
-| C1 | o `CHECK` de modelo (migration 0051) aceita CT-e (57) e CT-e OS (67) e recusa modelo sem contingência |
+| C1 | o `CHECK` de modelo (migration 0047) aceita CT-e (57) e CT-e OS (67) e recusa modelo sem contingência |
 | C4 | EPEC só conta registrado com protocolo e data/hora juntos (MOC 7.0 Anexo II §3.9.3) |
 """
 
