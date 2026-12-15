@@ -467,7 +467,8 @@ de usuários, gestão comercial SaaS, billing e assinaturas, onboarding visual e
 **Consequência para o MFA:** o motor **não coleta fator**. Ele:
 - autentica serviços com credencial própria (API key com escopo, rotação e revogação);
 - **valida token de identidade** quando a operação é humana: issuer, audience, assinatura, expiração e claims;
-- exige **evidência confiável de MFA/reautenticação** (`amr`/`acr` do provedor) para operações humanas críticas;
+- exige **evidência confiável de MFA/reautenticação** (`amr`/`acr` do provedor) para operações humanas críticas: dois
+  fatores de tipos diferentes (RFC 8176) ou `acr` cadastrado em `OIDC_ACR_MFA`, sempre com `auth_time` recente;
 - nunca aceita cabeçalho arbitrário do frontend como identidade ou tenant;
 - registra **quem** (usuário do provedor) e **qual serviço** fez a operação, na auditoria.
 
