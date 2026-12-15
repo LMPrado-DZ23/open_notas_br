@@ -553,7 +553,23 @@ def _msg(codigo: str) -> dict[str, object]:
             RecusaDefinitiva,
             "RECUSA_SERPRO",
         ),
-        (200, _msg("Erro-PGDASD-MSG_ISN_022"), TRANSMITIR_DECLARACAO, Inacessivel, "INACESSIVEL"),
+        # Erro com 200 numa escrita: a fonte não garante ausência de efeito (MSG_ISN_031, "problema na
+        # transmissão"), então é indeterminado; numa leitura, só falha transitória.
+        (
+            200,
+            _msg("Erro-PGDASD-MSG_ISN_031"),
+            TRANSMITIR_DECLARACAO,
+            ResultadoIndeterminado,
+            "RESULTADO_INDETERMINADO",
+        ),
+        (
+            200,
+            _msg("Erro-PGDASD-MSG_ISN_012"),
+            GERAR_DAS,
+            ResultadoIndeterminado,
+            "RESULTADO_INDETERMINADO",
+        ),
+        (200, _msg("Erro-PGDASD-MSG_ISN_001"), CONSULTAR_DECLARACOES, Inacessivel, "INACESSIVEL"),
         (202, _msg("Sucesso-PGDASD"), CONSULTAR_DECLARACOES, Inacessivel, "INACESSIVEL"),
         (202, _msg("Sucesso-PGDASD"), GERAR_DAS, ResultadoIndeterminado, "RESULTADO_INDETERMINADO"),
         (200, "<html>", TRANSMITIR_DECLARACAO, ResultadoIndeterminado, "RESULTADO_INDETERMINADO"),

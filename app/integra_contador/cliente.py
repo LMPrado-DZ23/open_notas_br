@@ -26,6 +26,7 @@ Regras do conector:
    consulta antes de qualquer nova tentativa. Conexão que nem abriu (`ConnectError`) não enviou nada;
 4. **recusa é definitiva**: 400, 403, 404 e mensagem `EntradaIncorreta-*` não mudam nada na Receita (a regra b
    da entrega do PGDAS-D: "No caso de qualquer erro encontrado, nenhum dado será salvo") e não se repetem.
+   Mensagem `Erro-*` com 200 numa escrita é indeterminada: a fonte não garante que nada foi gravado.
 """
 
 from __future__ import annotations
@@ -430,10 +431,19 @@ class ClienteIntegraContador:
                 mensagens=mensagens,
             )
         if any(m.codigo.startswith("Erro") for m in mensagens):
-            # Erro de negócio com 200: o serviço diz que nada foi salvo (regra b) e manda tentar mais tarde.
+            detalhe = f"{rotulo}: erro interno do serviço ({_resumo(mensagens)})"
+            if servico.tipo.muda_estado:
+                # A regra b da entrega ("nenhum dado será salvo") fala de erro de validação; `MSG_ISN_031` ("Houve
+                # um problema na transmissão") e o `/Emitir` não garantem ausência de efeito: consultar antes.
+                raise ResultadoIndeterminado(
+                    CodigoErro.INTEGRA_CONTADOR_RESULTADO_INDETERMINADO,
+                    detalhe,
+                    http_status=status,
+                    mensagens=mensagens,
+                )
             raise Inacessivel(
                 CodigoErro.INTEGRA_CONTADOR_INACESSIVEL,
-                f"{rotulo}: erro interno do serviço, nada gravado ({_resumo(mensagens)})",
+                detalhe,
                 http_status=status,
                 mensagens=mensagens,
             )
