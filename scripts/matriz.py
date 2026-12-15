@@ -738,7 +738,8 @@ _CELULAS_NFE = (
             "itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; "
             "NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de "
             "emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, "
-            "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py"
+            "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos "
+            "RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py"
         ),
     ),
     _c(
@@ -822,7 +823,9 @@ _CELULAS_NFE = (
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_nfe_eventos_transmissao.py",
         nota=(
-            "evento 110111 com campos da MOC 7.0 §4.9.1, envelope validado no XSD oficial; "
+            "evento 110111 com campos da MOC 7.0 §4.9.1, envelope validado no XSD oficial; endereço do "
+            "NFeRecepcaoEvento por UF do emitente e ambiente do documento (27 UF x 2) da página oficial "
+            "Relação de Serviços Web, nas rotas reais (tests/test_nfe_eventos_endpoints_rotas.py); "
             "HOMOLOGATED depende de credenciamento (D2)"
         ),
     ),
@@ -834,8 +837,8 @@ _CELULAS_NFE = (
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_nfe_eventos_transmissao.py",
         nota=(
-            "evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; "
-            "HOMOLOGATED depende de credenciamento (D2)"
+            "evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; mesmo endereço "
+            "oficial por UF e ambiente do cancelamento; HOMOLOGATED depende de credenciamento (D2)"
         ),
     ),
     _c(
@@ -859,7 +862,8 @@ _CELULAS_NFE = (
         evidencia="tests/test_nfe_manifestacao_rota.py",
         nota=(
             "4 eventos (210200/210210/210220/210240) com o mapa do XSD oficial, assinatura por evento, rota e "
-            "persistência; falta A1 ICP-Brasil para transmitir. Endpoint do AN confirmado na página oficial"
+            "persistência; falta A1 ICP-Brasil para transmitir. Endpoint do AN (cOrgao 90) confirmado nas páginas "
+            "oficiais de produção e de homologação (hom1.nfe.fazenda.gov.br); a rota usa a linha AN, não a UF da chave"
         ),
     ),
     _c(
@@ -1024,6 +1028,8 @@ _CELULAS_NFCE = (
             "transmitido pelo contrato v2 (POST /v2/nfce/documentos/{referencia}/eventos): evento 110111 "
             "assinado, envEvento validado no XSD oficial, retEvento com protocolo e procEventoNFe servido "
             "por rota (ONB-111). Contra SEFAZ simulada e dublê de transporte; sem homologação real. "
+            "Pendência: o catálogo não tem NFeRecepcaoEvento do modelo 65 (a página oficial lida é a da NF-e; "
+            "o endereço do 65 não é presumido igual ao do 55), e o evento da NFC-e responde 501 até a fonte da NFC-e entrar. "
             "A rota v1 de intenção local continua em tests/test_nfce_cancelamento.py"
         ),
     ),

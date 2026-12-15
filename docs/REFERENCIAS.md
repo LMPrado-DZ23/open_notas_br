@@ -1430,7 +1430,7 @@ Investigação completa em `docs/INVESTIGACAO-WSDL-DFE.md`. Resumo do que tem pe
   `nfeDistDFeInteresse`, `SOAPAction` = namespace/operação, entrada `nfeDadosMsg` dentro de
   `nfeDistDFeInteresse`, retorno `nfeDistDFeInteresseResult` (NFePHP `c5a9a64a…`, Zeus DFe.NET `41acf9c2…`).
 
-**Sem fonte lida:** endpoint de homologação do AN (`hom.nfe.fazenda.gov.br`) — informado pelo dono.
+**Fonte lida em 2026-12-15:** endpoint de homologação do AN é `hom1.nfe.fazenda.gov.br` (página oficial de homologação, `sources/oficiais/webservices-nfe-2026-12-15`); o `hom.nfe.fazenda.gov.br` informado pelo dono antes não consta nela e foi trocado.
 
 O **WSDL oficial não foi obtido**: `hom` e `www1` respondem **403** a cliente automatizado (GET e POST, com e sem
 cookies/Referer); `www.nfe.fazenda.gov.br` responde 404. O handshake TLS conclui nas duas pontas e o servidor
@@ -1576,6 +1576,18 @@ Envelope: cada `e1121xx_v1.00.xsd` declara **só `detEvento`** — validar o `en
 `POST /v1/nfe/{chave}/eventos-rtc` e `GET /v1/nfe/{chave}/eventos-rtc` registram e listam os eventos da reforma.
 A URL vem da tabela `webservices_sefaz` (`NFeRecepcaoEvento`) — **sem linha cadastrada, a rota recusa** com
 `TRANSMISSAO_NAO_DISPONIVEL` (status 501, origem `INTERNO`) em vez de inventar host.
+
+**Atualização de 2026-12-15 — o catálogo passou a ter o endereço de `NFeRecepcaoEvento`.** Até então
+`data/endpoints_nfe_acbr.json` não trazia nenhuma linha do serviço (o conversor grafava a chave do INI errada) e
+cancelamento, carta de correção, manifestação e eventos da RTC respondiam 501 em qualquer UF. Agora
+`data/endpoints_nfe_oficial.json` traz as 27 UF x 2 ambientes, extraído das páginas oficiais "Relação de Serviços Web"
+(Portal Nacional, produção e homologação, e Portal SVRS; `sources/oficiais/webservices-nfe-2026-12-15/`) por
+`scripts/extrair_webservices_nfe.py`. O autorizador de cada UF é o da seção da página (10 UF próprias, MA na SVAN, 16
+na SVRS). Os eventos da RTC usam a linha de `autorizador = 'SVRS'` (um único endereço por ambiente) e o 211122 usa o
+AN. A manifestação do destinatário usa a linha `AN` (`cOrgao` 90), não a UF da chave. Pendências: a NFC-e (65) não
+está nessas páginas, então não há `NFeRecepcaoEvento` do modelo 65 e o evento da NFC-e continua 501 (mensagem
+cita modelo, UF e ambiente). Testes: `tests/test_nfe_endpoints_oficiais.py` e
+`tests/test_nfe_eventos_endpoints_rotas.py`.
 
 Persistência em `nfe_eventos_rtc` (migration **0022**), única por
 `tenant + chave + tipo + sequência`. Guarda o **XML assinado** — é a evidência do que foi enviado.

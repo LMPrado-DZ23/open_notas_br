@@ -93,6 +93,27 @@ homologados (testados) : 0
 UFs com autorização cadastrada: 0/27 (0.0%)
 ```
 
+## NF-e (55) pela fonte oficial (2026-12-15)
+
+As páginas "Relação de Serviços Web" do Portal Nacional (produção e homologação) e do Portal SVRS ficam em
+`sources/oficiais/webservices-nfe-2026-12-15/` (hash em `ORIGEM.md` e em `sources/manifest.yaml`). O extrator
+`scripts/extrair_webservices_nfe.py` (`--apply` grava, `--check` confere) gera:
+
+- `data/nfe_servicos_oficial.json`: autorizador, ambiente, modelo, serviço, versão e URL; UF -> autorizador; UF por SVC
+  (por ambiente: o PI muda de SVC entre produção e homologação); conferência contra a SVRS; anomalias (`?wsdl` removido);
+- `data/endpoints_nfe_oficial.json`: 324 linhas (27 UF x 2 ambientes x 6 serviços do enum), formato de `scripts.importar_catalogo`.
+
+Carga, nesta ordem: `data/endpoints_nfe_acbr.json` (terceiro: NFC-e e o que a oficial não cobre), `data/endpoints_nfe_oficial.json`
+(a oficial prevalece por chave `uf, modelo, ambiente, serviço`; `scripts.converter_acbr_nfe` já tira do ACBr o que ela cobre)
+e `data/endpoints_an.json` (`scripts.registrar_endpoints_an`: Ambiente Nacional, que não é UF). O AN de homologação é
+`hom1.nfe.fazenda.gov.br`, como a página oficial publica.
+
+Comparado com o ACBr: nenhuma divergência nos cinco serviços que ele carrega (270 linhas) nem no evento do INI (ele não
+entra na carga por erro de chave no conversor). Pendências, com o documento que falta: NFC-e (65) — relação de serviços
+web da NFC-e (Portal SVRS, link "Portal da NFCe"); `NfeConsultaCadastro` sem valor no enum; `NFeAutorizacaoSVC` e
+`NFeStatusServicoSVC` por UF (o dado está no JSON, a carga não); SVC de homologação (`data/contingencia_uf.json` é o mapa
+de produção).
+
 ## Ordem recomendada de onboarding
 
 1. **Uma UF em homologação**, começando por `NFeStatusServico` — é a chamada mais barata e
