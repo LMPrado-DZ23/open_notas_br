@@ -470,7 +470,10 @@ async def _eventos_emitido(
     for evento in (
         await sessao.execute(
             select(NfeEvento)
-            .where(NfeEvento.fiscal_document_id == documento.id)
+            .where(
+                NfeEvento.fiscal_document_id == documento.id,
+                NfeEvento.tenant_id == documento.tenant_id,
+            )
             .order_by(NfeEvento.created_at, NfeEvento.id)
         )
     ).scalars():
@@ -516,6 +519,7 @@ async def _eventos_emitido(
             select(InvoiceEvent)
             .where(
                 InvoiceEvent.fiscal_document_id == documento.id,
+                InvoiceEvent.tenant_id == documento.tenant_id,
                 InvoiceEvent.xml_evento.is_not(None),
             )
             .order_by(InvoiceEvent.created_at, InvoiceEvent.id)
@@ -651,20 +655,28 @@ def _nome_evento(base: str, evento: EventoLido, coluna: str) -> str:
 
 
 async def _ler_fontes(
-    sessao: AsyncSession, itens: Sequence[ExportacaoItem]
+    sessao: AsyncSession, tenant_id: uuid.UUID, itens: Sequence[ExportacaoItem]
 ) -> dict[uuid.UUID, FiscalDocument | DocumentoRecebido]:
+    """As linhas de origem dos itens, **só do tenant do pedido** (defesa em profundidade: o item nunca aponta para
+    outro tenant pela coleta, mas a leitura não confia nisso). Linha de outro tenant fica de fora como apagada."""
     lidos: dict[uuid.UUID, FiscalDocument | DocumentoRecebido] = {}
     emitidos = [i.origem_id for i in itens if i.origem == "fiscal_documents"]
     recebidos = [i.origem_id for i in itens if i.origem == "documentos_recebidos"]
     if emitidos:
         for documento in (
-            await sessao.execute(select(FiscalDocument).where(FiscalDocument.id.in_(emitidos)))
+            await sessao.execute(
+                select(FiscalDocument).where(
+                    FiscalDocument.id.in_(emitidos), FiscalDocument.tenant_id == tenant_id
+                )
+            )
         ).scalars():
             lidos[documento.id] = documento
     if recebidos:
         for recebido in (
             await sessao.execute(
-                select(DocumentoRecebido).where(DocumentoRecebido.id.in_(recebidos))
+                select(DocumentoRecebido).where(
+                    DocumentoRecebido.id.in_(recebidos), DocumentoRecebido.tenant_id == tenant_id
+                )
             )
         ).scalars():
             lidos[recebido.id] = recebido
@@ -797,6 +809,7 @@ async def _escrever_manifesto(montagem: _Montagem, gerado_em: datetime) -> None:
                         select(ExportacaoItem)
                         .where(
                             ExportacaoItem.exportacao_id == pedido.id,
+                            ExportacaoItem.tenant_id == pedido.tenant_id,
                             ExportacaoItem.incluido.is_(True),
                             ExportacaoItem.ordem > ultimo,
                         )
@@ -836,20 +849,31 @@ async def _escrever_manifesto(montagem: _Montagem, gerado_em: datetime) -> None:
 async def montar(sessao: AsyncSession, pedido: Pedido, settings: Settings) -> bool:
     """Escreve o ZIP. `False` = o pedido foi encerrado aqui (acesso revogado)."""
     # Recomeço limpo: partes e itens de evento de uma montagem interrompida não valem.
-    await sessao.execute(delete(ExportacaoParte).where(ExportacaoParte.exportacao_id == pedido.id))
+    await sessao.execute(
+        delete(ExportacaoParte).where(
+            ExportacaoParte.exportacao_id == pedido.id,
+            ExportacaoParte.tenant_id == pedido.tenant_id,
+        )
+    )
     await sessao.execute(
         delete(ExportacaoItem).where(
-            ExportacaoItem.exportacao_id == pedido.id, ExportacaoItem.tipo == "evento"
+            ExportacaoItem.exportacao_id == pedido.id,
+            ExportacaoItem.tenant_id == pedido.tenant_id,
+            ExportacaoItem.tipo == "evento",
         )
     )
     await sessao.execute(
         update(ExportacaoItem)
-        .where(ExportacaoItem.exportacao_id == pedido.id)
+        .where(
+            ExportacaoItem.exportacao_id == pedido.id,
+            ExportacaoItem.tenant_id == pedido.tenant_id,
+        )
         .values(incluido=None, situacao=None, cstat=None, nome=None, sha256=None, tamanho=None)
     )
     maior = await sessao.scalar(
         select(func.coalesce(func.max(ExportacaoItem.ordem), 0)).where(
-            ExportacaoItem.exportacao_id == pedido.id
+            ExportacaoItem.exportacao_id == pedido.id,
+            ExportacaoItem.tenant_id == pedido.tenant_id,
         )
     )
     montagem = _Montagem(
@@ -879,6 +903,7 @@ async def montar(sessao: AsyncSession, pedido: Pedido, settings: Settings) -> bo
                     select(ExportacaoItem)
                     .where(
                         ExportacaoItem.exportacao_id == pedido.id,
+                        ExportacaoItem.tenant_id == pedido.tenant_id,
                         ExportacaoItem.tipo == "documento",
                         ExportacaoItem.ordem > ultimo,
                     )
@@ -891,7 +916,7 @@ async def montar(sessao: AsyncSession, pedido: Pedido, settings: Settings) -> bo
         )
         if not itens:
             break
-        origens = await _ler_fontes(sessao, itens)
+        origens = await _ler_fontes(sessao, pedido.tenant_id, itens)
         for item in itens:
             await _montar_item(montagem, item, origens.get(item.origem_id))
             ultimo = item.ordem

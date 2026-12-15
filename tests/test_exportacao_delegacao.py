@@ -374,7 +374,7 @@ class TestRevogacaoNoMeio:
         original = processamento._ler_fontes
         chamadas = 0
 
-        async def ler_e_revogar(sessao, itens):
+        async def ler_e_revogar(sessao, tenant_id, itens):
             nonlocal chamadas
             chamadas += 1
             if chamadas == 1:
@@ -383,7 +383,7 @@ class TestRevogacaoNoMeio:
                     f"/v1/me/vinculos/{cenario['c']['id']}", headers=cenario["a"]["cab"]
                 )
                 assert revogado.status_code == 200
-            return await original(sessao, itens)
+            return await original(sessao, tenant_id, itens)
 
         monkeypatch.setattr(processamento, "_ler_fontes", ler_e_revogar)
         async with obter_sessionmaker()() as sessao:

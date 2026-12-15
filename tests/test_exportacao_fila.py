@@ -30,6 +30,7 @@ from tests.exportacao_comum import (
     pedir,
     proc,
     processar,
+    recebido,
     sha256,
 )
 
@@ -287,6 +288,48 @@ class TestDocumentoMudaDuranteAGeracao:
         dados = manifesto((await baixar(cliente, cenario["a"]["cab"], pedido["id"]))[0])
         assert dados["contagem"]["documentos"] == 4
         assert dados["contagem"]["descartados"] == {"situacao_fora_do_filtro": 1}
+
+
+class TestDefesaEmProfundidade:
+    async def test_item_que_aponta_para_documento_de_outro_tenant_nao_entra(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        """Mesmo com um item adulterado (origem de outro tenant), a montagem só lê linhas do tenant do pedido."""
+        b = cenario["tenant_b"]
+        de_b = documento(
+            b, TipoDocumento.NFE, chave("55", 90), xml_autorizado=proc(chave("55", 90))
+        )
+        recebido_b = recebido(b, chave("55", 91))
+        sessao_db.add_all([de_b, recebido_b])
+        await sessao_db.commit()
+        pedido = (await pedir(cliente, cenario["a"]["cab"])).json()
+        pegado = await _pegar()
+        async with obter_sessionmaker()() as sessao:
+            assert await processamento.coletar(sessao, pegado, configuracao())
+        itens = (
+            (await sessao_db.execute(select(ExportacaoItem).order_by(ExportacaoItem.ordem)))
+            .scalars()
+            .all()
+        )
+        await sessao_db.execute(
+            update(ExportacaoItem).where(ExportacaoItem.id == itens[0].id).values(origem_id=de_b.id)
+        )
+        await sessao_db.execute(
+            update(ExportacaoItem)
+            .where(ExportacaoItem.id == itens[1].id)
+            .values(origem="documentos_recebidos", origem_id=recebido_b.id)
+        )
+        await sessao_db.commit()
+        async with obter_sessionmaker()() as sessao:
+            assert await processamento.montar(sessao, pegado, configuracao())
+        arquivo, corpo, _ = await baixar(cliente, cenario["a"]["cab"], pedido["id"])
+        assert proc(chave("55", 90)).encode() not in b"".join(
+            arquivo.read(n) for n in arquivo.namelist()
+        )
+        assert chave("55", 91).encode() not in corpo
+        dados = manifesto(arquivo)
+        assert dados["contagem"]["descartados"] == {"documento_apagado": 2}
+        assert dados["contagem"]["documentos"] == 3
 
 
 class TestSituacao:
