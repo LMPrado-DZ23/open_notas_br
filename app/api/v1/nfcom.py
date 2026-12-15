@@ -264,6 +264,9 @@ async def consultar_nfcom(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> NFComOut:
+    # Vai ao autorizador com o A1 do tenant (e grava o veredito): a régua da transmissão, como a reconciliação
+    # da NF-e (`POST /v1/nfe/{chave}/reconciliar`).
+    exigir_escopo_de_transmissao(tenant)
     documento = await _documento(db, tenant, chave)
     url = await servico.url_servico(
         db,
