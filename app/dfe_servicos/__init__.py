@@ -69,7 +69,7 @@ class Perfil:
     recepcao: ServicoSoap
     consulta: ServicoSoap
     evento: ServicoSoap
-    #: Status do serviço (§4.4); `None` quando o documento ainda não o oferece por rota.
+    #: Status do serviço (§4.4); `None` quando o documento não o oferece.
     status: ServicoSoap | None
     ws_recepcao: ServicoSefaz
     ws_consulta: ServicoSefaz

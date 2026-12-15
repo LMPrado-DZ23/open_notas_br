@@ -36,6 +36,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.fiscal import FUSO_BRASILIA
+from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import gerar as gerar_representacao
 from app.db.models.enums import AmbienteFiscal
@@ -354,14 +355,28 @@ async def status(
     db: AsyncSession,
     transporte: TransporteSOAP,
 ) -> Status:
-    """Status do serviço (§4.4) no autorizador da UF; só leitura, nada é gravado."""
+    """Status do serviço (§4.4) no autorizador da UF; só leitura, nada é gravado.
+
+    Passa pelo circuito do serviço de status da UF (`<uf>/<documento>-status`): o laço de consultas que o MOC
+    desaconselha (mínimo de 3 minutos entre elas) não martela um autorizador fora do ar.
+    """
     perfil = motor.perfil
     assert perfil.ws_status is not None  # só documento com o serviço de status tem a rota
-    url = await servico.url_servico(
-        perfil, db, uf=uf, ambiente=tp_amb(ambiente), servico=perfil.ws_status
-    )
+    sigla = uf.upper()
+    tp = tp_amb(ambiente)
+    url = await servico.url_servico(perfil, db, uf=sigla, ambiente=tp, servico=perfil.ws_status)
     try:
-        return await consultar_status(perfil, transporte, url=url, tp_amb=tp_amb(ambiente))
+        return await executar(
+            registro_padrao,
+            chave_sefaz(sigla, f"{perfil.slug}-status"),
+            lambda: consultar_status(perfil, transporte, url=url, tp_amb=tp),
+            erros_transitorios=(ErroTransporte,),
+        )
+    except CircuitoAberto as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto para {sigla}; tente em {exc.retry_after_s:.0f}s",
+        ) from exc
     except ErroSefazDefinitivo as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,

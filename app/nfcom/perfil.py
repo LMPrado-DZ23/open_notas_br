@@ -26,12 +26,12 @@ PERFIL = Perfil(
     recepcao=servicos_soap.NFCOM_RECEPCAO,
     consulta=servicos_soap.NFCOM_CONSULTA,
     evento=servicos_soap.NFCOM_RECEPCAO_EVENTO,
-    # A NFCom ainda não oferece o status do serviço por rota (`/v2/nfcom/status-servico` é 409).
-    status=None,
+    # Status do serviço (MOC §4.4) pela v1 (`GET /v1/nfcom/status`); `/v2/nfcom/status-servico` segue 409.
+    status=servicos_soap.NFCOM_STATUS,
     ws_recepcao=ServicoSefaz.NFCOM_RECEPCAO,
     ws_consulta=ServicoSefaz.NFCOM_CONSULTA,
     ws_evento=ServicoSefaz.NFCOM_RECEPCAO_EVENTO,
-    ws_status=None,
+    ws_status=ServicoSefaz.NFCOM_STATUS,
     arquivo_servicos=ARQUIVO,
 )
 

@@ -5,7 +5,8 @@ Consulta: pedido `consSit*` (tpAmb, xServ "CONSULTAR", chave), validado no XSD a
 o `prot*` e os eventos com protocolo (`procEvento*`, 0-N) — inclusive os de marcação do fisco.
 
 Status: pedido `consStatServ*` (tpAmb, xServ "STATUS"); retorno `retConsStatServ*` com `cStat` 107 ("Serviço em
-operação"), 108 (paralisado momentaneamente) ou 109 (paralisado sem previsão), `tMed` e `dhRetorno` opcionais.
+operação"), 108 (paralisado momentaneamente) ou 109 (paralisado sem previsão), `cUF`, e `tMed`, `dhRetorno` e
+`xObs` opcionais.
 """
 
 from __future__ import annotations
@@ -50,6 +51,9 @@ class Status:
     tempo_medio: str | None
     retorno_previsto: str | None
     momento: str | None
+    #: `cUF` e `xObs` do retorno (§4.4.2).
+    uf: str | None = None
+    observacao: str | None = None
 
     @property
     def em_operacao(self) -> bool:
@@ -129,6 +133,8 @@ def interpretar_status(perfil: Perfil, raiz: etree._Element) -> Status:
         tempo_medio=campo("tMed"),
         retorno_previsto=campo("dhRetorno"),
         momento=campo("dhRecbto"),
+        uf=campo("cUF"),
+        observacao=campo("xObs"),
     )
 
 

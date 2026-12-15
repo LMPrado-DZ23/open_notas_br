@@ -159,6 +159,7 @@ async def test_ponto_6_cnpj_do_certificado_e_normalizado_antes_de_comparar(
 ) -> None:
     from types import SimpleNamespace
 
+    from app.certificates import service as certificados
     from app.nfcom import servico
 
     async def ativo(db, tenant_id):
@@ -167,8 +168,8 @@ async def test_ponto_6_cnpj_do_certificado_e_normalizado_antes_de_comparar(
     async def abrir(db, registro, *, operacao):
         return SimpleNamespace(cnpj=do_certificado)
 
-    monkeypatch.setattr(servico.certificados, "ativo", ativo)
-    monkeypatch.setattr(servico.certificados, "abrir_para_uso", abrir)
+    monkeypatch.setattr(certificados, "ativo", ativo)
+    monkeypatch.setattr(certificados, "abrir_para_uso", abrir)
     tenant = SimpleNamespace(id=None)
 
     certificado = await servico.certificado_do_emitente(None, tenant, "11222333000262")
@@ -276,7 +277,7 @@ async def test_ponto_12_status_sem_resposta_ou_recusado(
 
     transporte_falso["impl"] = responde
     if falha == "circuito":
-        from app.api.v1 import nfcom as rota
+        from app.dfe_servicos import v1 as rota
 
         async def executar_aberto(*args, **kwargs):
             raise CircuitoAberto(10)

@@ -15,7 +15,7 @@ dublê. Produção é recusada salvo modelo `nfcom` habilitado no tenant **e** e
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +23,7 @@ from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.grupos import Estrito
+from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.dfe_servicos import v1
@@ -140,6 +141,53 @@ async def emitir_nfcom(
         MOTOR, pedido, tenant=tenant, db=db, transporte=transporte
     )
     return NFComOut(**v1.campos_saida(PERFIL, documento), contingencia=contingencia)
+
+
+class StatusNFComOut(BaseModel):
+    uf: str
+    ambiente: str
+    cstat: str = Field(
+        description="cStat do autorizador: 107 em operação, 108/109 paralisado (MOC §4.4.6)"
+    )
+    motivo: str | None
+    em_operacao: bool
+    recebido_em: str | None = Field(description="dhRecbto")
+    tempo_medio_s: str | None = Field(
+        description="tMed: tempo médio de resposta dos últimos 5 minutos"
+    )
+    retorno_previsto: str | None = Field(description="dhRetorno")
+    observacao: str | None = Field(description="xObs")
+
+
+@router.get(
+    "/status",
+    response_model=StatusNFComOut,
+    summary="Status do serviço de autorização da NFCom na UF (NFComStatusServico; não emite)",
+    responses={
+        501: {"description": "UF sem endpoint de status publicado"},
+        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
+        504: {"description": "Autorizador sem resposta"},
+    },
+)
+async def status_nfcom(
+    uf: str = Query(min_length=2, max_length=2, description="UF do emitente"),
+    ambiente: AmbienteFiscal = Query(description="ambiente do autorizador consultado"),
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> StatusNFComOut:
+    resultado = await v1.status(MOTOR, uf=uf, ambiente=ambiente, db=db, transporte=transporte)
+    return StatusNFComOut(
+        uf=uf.upper(),
+        ambiente=str(ambiente),
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        em_operacao=resultado.em_operacao,
+        recebido_em=resultado.momento,
+        tempo_medio_s=resultado.tempo_medio,
+        retorno_previsto=resultado.retorno_previsto,
+        observacao=resultado.observacao,
+    )
 
 
 @router.get(
