@@ -18,7 +18,6 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
-import re
 import zipfile
 from dataclasses import dataclass
 from datetime import datetime
@@ -30,19 +29,16 @@ from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from cryptography.x509.oid import ExtendedKeyUsageOID
 
-from app.certificates.cofre import OID_CNPJ, ErroCertificado
+from app.certificates.cofre import ErroCertificado
+from app.certificates.titular import titular_do_certificado
 from app.core.catalogo_erros import CodigoErro
 from app.core.config import Settings
-from notasbr.cadastros import cnpj_valido
 
 logger = logging.getLogger(__name__)
 
 RAIZ_DO_PROJETO = Path(__file__).resolve().parents[2]
 #: ICP-Brasil não passa de raiz → AC de 1º nível → AC de 2º nível → titular. Folga para AC de 3º nível.
 PROFUNDIDADE_MAXIMA = 6
-
-_TAGS_DE_TEXTO = {0x04, 0x0C, 0x13, 0x16}  # OCTET STRING, UTF8String, PrintableString, IA5String
-_RE_CNPJ_SAN = re.compile(r"[0-9A-Z]{12}[0-9]{2}")
 
 
 class ErroRepositorioICP(RuntimeError):
@@ -157,24 +153,6 @@ def repositorio(conf: Settings) -> RepositorioDeConfianca:
     )
 
 
-def _cnpj_do_san(certificado: x509.Certificate) -> str | None:
-    """CNPJ do `otherName` 2.16.76.1.3.3, lido pelo DER (tag + tamanho curto + texto)."""
-    try:
-        san = certificado.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
-    except x509.ExtensionNotFound:
-        return None
-    for outro in san.get_values_for_type(x509.OtherName):
-        if outro.type_id != OID_CNPJ:
-            continue
-        valor = outro.value
-        if len(valor) < 2 or valor[0] not in _TAGS_DE_TEXTO or valor[1] != len(valor) - 2:
-            continue
-        texto = valor[2:].decode("ascii", errors="replace").strip().upper()
-        if _RE_CNPJ_SAN.fullmatch(texto) and cnpj_valido(texto):
-            return texto
-    return None
-
-
 def _conferir_folha(folha: x509.Certificate) -> None:
     try:
         basicas = folha.extensions.get_extension_for_class(x509.BasicConstraints).value
@@ -196,10 +174,10 @@ def _conferir_folha(folha: x509.Certificate) -> None:
         raise ErroCadeia(
             "o uso estendido da chave não inclui autenticação de cliente, exigida na conexão com o autorizador"
         )
-    if _cnpj_do_san(folha) is None:
+    if titular_do_certificado(folha) is None:
         raise ErroCadeia(
-            "o certificado não traz CNPJ válido no campo ICP-Brasil 2.16.76.1.3.3 do nome alternativo: "
-            "não é e-CNPJ"
+            "o certificado não identifica o titular por CNPJ nem por CPF válidos (campos ICP-Brasil 2.16.76.1.3.3 "
+            "e 2.16.76.1.3.1 do nome alternativo, ou serialNumber do titular): não é e-CNPJ nem e-CPF"
         )
 
 

@@ -97,12 +97,24 @@ Provado em `tests/test_cofre_icp_brasil.py::TestUso` com linha gravada como ante
 - A rota de envio devolve o corpo do catálogo (com `codigo`) quando a recusa tem código; o resto segue o 422 antigo.
 - Dois códigos novos no catálogo de erros.
 
+## Adendo (2026-12-15): e-CPF e titular pelo serialNumber
+
+Fonte: DOC-ICP-04 v8.4 compilado (ITI), `sources/oficiais/iti-doc-icp-04-2026-12-15/` (`F-ITI-DOC-ICP-04-V8.4`). O
+titular passa a ser lido por `app/certificates/titular.titular_do_certificado(x509.Certificate) -> Titular | None`
+(`Titular.tipo` = `"CNPJ"` ou `"CPF"`, `Titular.documento`), também exposto como `CertificadoA1.titular` e
+`CertificadoA1.cpf`:
+
+1. `otherName` 2.16.76.1.3.3 (e-CNPJ);
+2. `otherName` 2.16.76.1.3.1 (e-CPF): das 55 posições (nascimento ddmmaaaa, CPF, NIS, RG, órgão/UF), só as posições 9
+   a 19 — o CPF — são lidas; o resto é descartado na própria leitura e não vai para banco, log nem resposta;
+3. `serialNumber` (OID 2.5.4.5) do DN do titular, que substitui os dois `otherName` depois de 31/12/2028 (nota (*)
+   do DOC-ICP-04: "provisória, até 31/12/2028"; depois, "opcional").
+
+CNPJ e CPF conferidos pelo DV. O cofre aceita e-CPF; `CertificadoA1.cnpj` fica `None` nele. A emissão por CPF nas
+rotas é do lote `claude/nfe-conteudo-2`.
+
 ## Pendências
 
-- **e-CPF**: emitente pessoa física (produtor rural) usa A1 com o OID 2.16.76.1.3.1, não o 2.16.76.1.3.3. O leiaute
-  desse campo está no DOC-ICP-04 do ITI, que não está em `sources/oficiais/`. Até lá, e-CPF é recusado como
-  `CERTIFICADO_CADEIA_INVALIDA`. Documento a obter: **DOC-ICP-04 — Requisitos mínimos para as políticas de
-  certificado na ICP-Brasil**, publicado pelo ITI (endereço a confirmar na coleta; não está no manifesto).
 - **Atualização do pacote**: o ITI republica o `ACcompactado.zip` quando credencia ou descredencia AC; a raiz v5 vence
   em 2029-03-02. Trocar o pacote exige trocar `CERTIFICADO_ICP_PACOTE_SHA512` junto (o SHA-512 é o do
   `hashsha512.txt` da mesma página). Sem rotina automática: baixar da rede em runtime ampliaria a superfície.

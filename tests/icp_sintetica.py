@@ -178,6 +178,8 @@ class IcpSintetica:
         ),
         basicas: x509.BasicConstraints | None = None,
         san_valor: bytes | None = None,
+        san_oid: x509.ObjectIdentifier = OID_CNPJ,
+        serial_dn: str | None = None,
         lcr: Sequence[str] = (),
         emissor: x509.Name | None = None,
         chave_emissor: Chave | None = None,
@@ -187,7 +189,18 @@ class IcpSintetica:
         cn = f"Empresa Teste LTDA:{cnpj}" if cnpj else "Empresa Teste LTDA"
         construtor = (
             x509.CertificateBuilder()
-            .subject_name(nome(cn, "Empresa Teste LTDA"))
+            .subject_name(
+                x509.Name(
+                    [
+                        *nome(cn, "Empresa Teste LTDA"),
+                        *(
+                            [x509.NameAttribute(NameOID.SERIAL_NUMBER, serial_dn)]
+                            if serial_dn
+                            else []
+                        ),
+                    ]
+                )
+            )
             .issuer_name(emissor or self.nome_ac)
             .public_key(chave.public_key())
             .serial_number(serial or x509.random_serial_number())
@@ -206,7 +219,7 @@ class IcpSintetica:
         if san_valor is not None or (cnpj and not apenas_cn):
             valor = san_valor if san_valor is not None else der_texto(cnpj or "")
             construtor = construtor.add_extension(
-                x509.SubjectAlternativeName([x509.OtherName(OID_CNPJ, valor)]), critical=False
+                x509.SubjectAlternativeName([x509.OtherName(san_oid, valor)]), critical=False
             )
         if lcr:
             construtor = construtor.add_extension(pontos_de_lcr(lcr), critical=False)
@@ -243,3 +256,16 @@ class IcpSintetica:
 PADRAO = IcpSintetica()
 
 __all__ = ["PADRAO", "IcpSintetica", "certificado_de_ac", "chave_rsa", "der_texto", "nome"]
+
+
+#: e-CPF de teste (DOC-ICP-04, OID 2.16.76.1.3.1): nascimento ddmmaaaa + CPF + NIS + RG + órgão/UF. Os valores além
+#: do CPF são marcadores reconhecíveis, para o teste provar que não vazam.
+NASCIMENTO = "07041983"
+CPF = "52998224725"
+NIS = "17033259504"
+RG = "MG9876543210123"
+ORGAO = "SSPMG     "
+
+
+def campo_pf(cpf: str = CPF) -> bytes:
+    return der_texto(NASCIMENTO + cpf + NIS + RG + ORGAO, 0x04)

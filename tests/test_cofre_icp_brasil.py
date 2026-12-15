@@ -21,6 +21,7 @@ from app.certificates import service as certificados
 from app.certificates.cofre import CertificadoA1, selar_pfx
 from app.certificates.icp_brasil import ErroCadeia, ErroRepositorioICP
 from app.certificates.revogacao import Pedido, SituacaoRevogacao
+from app.certificates.titular import OID_CNPJ, OID_DADOS_PF, Titular, titular_do_certificado
 from app.core.config import Settings
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.certificado_uso import CertificadoUso
@@ -36,8 +37,13 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, ObjectIdentifier
 from sqlalchemy import select
 
 from tests.icp_sintetica import (
+    CPF,
+    NASCIMENTO,
+    NIS,
     PADRAO,
+    RG,
     IcpSintetica,
+    campo_pf,
     certificado_de_ac,
     chave_rsa,
     der_texto,
@@ -322,7 +328,7 @@ class TestTitular:
         san = x509.SubjectAlternativeName(
             [x509.OtherName(ObjectIdentifier("2.16.76.1.3.1"), der_texto("0" * 20))]
         )
-        assert icp_brasil._cnpj_do_san(certificado) is None
+        assert titular_do_certificado(certificado) is None
         construido = (
             x509.CertificateBuilder()
             .subject_name(certificado.subject)
@@ -334,13 +340,13 @@ class TestTitular:
             .add_extension(san, critical=False)
             .sign(PADRAO.chave_ac, certificado.signature_hash_algorithm)  # type: ignore[arg-type]
         )
-        assert icp_brasil._cnpj_do_san(construido) is None
+        assert titular_do_certificado(construido) is None
 
     @pytest.mark.parametrize("tag", [0x04, 0x13, 0x16])
     def test_cnpj_em_outras_tags_de_texto_e_alfanumerico(self, tag: int) -> None:
         chave = chave_rsa()
         certificado = PADRAO.titular(chave, san_valor=der_texto("12ABC34501DE35", tag))
-        assert icp_brasil._cnpj_do_san(certificado) == "12ABC34501DE35"
+        assert titular_do_certificado(certificado) == Titular("CNPJ", "12ABC34501DE35")
 
     def test_sem_restricoes_basicas_e_sem_uso_estendido_passam(self) -> None:
         chave = chave_rsa()
@@ -355,7 +361,7 @@ class TestTitular:
             .add_extension(uso_de_titular(), critical=True)
             .add_extension(
                 x509.SubjectAlternativeName(
-                    [x509.OtherName(icp_brasil.OID_CNPJ, der_texto("11222333000181"))]
+                    [x509.OtherName(OID_CNPJ, der_texto("11222333000181"))]
                 ),
                 critical=False,
             )
@@ -376,6 +382,53 @@ class TestTitular:
             chave, inicio=datetime.now(UTC) - timedelta(days=10), dias_validade=-1
         )
         assert _conferir(certificado, chave)[-1] == PADRAO.raiz
+
+
+class TestTitularPessoaFisica:
+    """e-CPF (DOC-ICP-04, `sources/oficiais/iti-doc-icp-04-2026-12-15/`): só o CPF sai do campo 2.16.76.1.3.1."""
+
+    def _e_cpf(self, chave, **campos) -> x509.Certificate:
+        padrao = {"cnpj": None, "san_valor": campo_pf(), "san_oid": OID_DADOS_PF}
+        padrao.update(campos)
+        return PADRAO.titular(chave, **padrao)
+
+    def test_e_cpf_e_aceito_com_o_titular_por_cpf(self) -> None:
+        chave = chave_rsa()
+        certificado = self._e_cpf(chave)
+        assert _conferir(certificado, chave)[-1] == PADRAO.raiz
+        a1 = _a1(certificado, chave)
+        assert (a1.cpf, a1.cnpj, a1.titular) == (CPF, None, Titular("CPF", CPF))
+
+    def test_nascimento_nis_e_rg_nao_ficam_no_objeto(self) -> None:
+        chave = chave_rsa()
+        a1 = _a1(self._e_cpf(chave), chave)
+        visivel = repr(a1) + repr(a1.saude()) + repr(a1.titular)
+        for dado in (NASCIMENTO, NIS, RG):
+            assert dado not in visivel
+
+    def test_cpf_com_dv_errado_nao_identifica(self) -> None:
+        chave = chave_rsa()
+        certificado = self._e_cpf(chave, san_valor=campo_pf("52998224724"))
+        assert titular_do_certificado(certificado) is None
+        with pytest.raises(ErroCadeia, match="nem por CPF"):
+            _conferir(certificado, chave)
+
+    def test_campo_pf_malformado_e_ignorado(self) -> None:
+        certificado = self._e_cpf(chave_rsa(), san_valor=b"\x30\x03abc")
+        assert titular_do_certificado(certificado) is None
+
+    @pytest.mark.parametrize(
+        ("numero", "esperado"),
+        [
+            (CPF, Titular("CPF", CPF)),
+            ("11222333000181", Titular("CNPJ", "11222333000181")),
+            ("123", None),
+        ],
+    )
+    def test_depois_de_2028_o_titular_vem_do_serial_number(self, numero: str, esperado) -> None:
+        """Os `otherName` ficam opcionais após 31/12/2028; o DN do titular traz `serialNumber = <CPF|CNPJ>`."""
+        certificado = PADRAO.titular(chave_rsa(), cnpj=None, serial_dn=numero)
+        assert titular_do_certificado(certificado) == esperado
 
 
 class TestAcs:
@@ -767,6 +820,34 @@ class TestEnvio:
         assert await _eventos(sessao_db, "certificado.conferencia_envio") == [
             ("BOA", {"motivo": "fora_da_lcr"})
         ]
+
+
+class TestEnvioECpf:
+    async def test_e_cpf_entra_e_so_o_cpf_e_guardado_ou_mostrado(
+        self, cliente, sessao_db, transporte, caplog
+    ) -> None:
+        tenant = await _tenant(cliente, "icp-ecpf")
+        chave = chave_rsa()
+        ac = _lcrs_boas(transporte)
+        certificado = PADRAO.titular(
+            chave, cnpj=None, san_valor=campo_pf(), san_oid=OID_DADOS_PF, lcr=(URL_LCR,)
+        )
+        with caplog.at_level(logging.DEBUG):
+            resposta = await _enviar(cliente, tenant, _pfx(certificado, chave, cas=(ac,)))
+        assert resposta.status_code == 201, resposta.text
+        assert resposta.json()["cnpj"] is None
+        linha = (await sessao_db.execute(select(TenantCertificate))).scalar_one()
+        eventos = (await sessao_db.execute(select(AuditoriaEvento.detalhe))).scalars().all()
+        guardado = repr(
+            [
+                getattr(linha, c.key)
+                for c in TenantCertificate.__table__.columns
+                if c.key != "pfx_selado"
+            ]
+        )
+        textos = resposta.text + guardado + repr(eventos) + caplog.text
+        for dado in (NASCIMENTO, NIS, RG):
+            assert dado not in textos
 
 
 class TestUso:
