@@ -23724,6 +23724,30 @@
       },
       "DetNFAgIn": {
         "properties": {
+          "chNFAgAnt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chnfagant"
+          },
+          "nItemAnt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nitemant"
+          },
           "gTarif": {
             "anyOf": [
               {
@@ -29951,6 +29975,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/app__nfag__pedido__CofinsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retTrib": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetTribIn"
               },
               {
                 "type": "null"
@@ -37037,6 +37071,18 @@
               }
             ],
             "title": "Vprodliq Cents"
+          },
+          "indDevolucao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "1"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inddevolucao"
           }
         },
         "additionalProperties": false,
@@ -41317,6 +41363,15 @@
             "maximum": 1000000000000000.0,
             "minimum": 0.0,
             "title": "Vnf Cents"
+          },
+          "vRetTribTot": {
+            "$ref": "#/components/schemas/RetTribTotIn",
+            "default": {
+              "vRetPIS_cents": 0,
+              "vRetCofins_cents": 0,
+              "vRetCSLL_cents": 0,
+              "vIRRF_cents": 0
+            }
           },
           "IBSCBSTot": {
             "$ref": "#/components/schemas/app__dfe_servicos__ibscbs__IbsCbsTotIn"

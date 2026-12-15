@@ -83,6 +83,10 @@ def _item(det) -> tuple[tuple[str, str], Decimal]:
     prod = primeiro(det, "prod")
     ibscbs = navegar(det, "imposto/IBSCBS/gIBSCBS")
     sinal = -1 if _valor(prod, "cClass").startswith("5") else 1
+    # Item de devolução sai negativo (os totais o multiplicam por -1), com "Devolução" entre parênteses na descrição (Anexo II v1.02, seção dos itens).
+    devolucao = _valor(prod, "indDevolucao") == "1"
+    if devolucao:
+        sinal = -sinal
     colunas = [
         UNIDADES.get(_valor(prod, "uMed"), _valor(prod, "uMed")),
         _valor(prod, "qFaturada"),
@@ -97,7 +101,8 @@ def _item(det) -> tuple[tuple[str, str], Decimal]:
         ):
             no = primeiro(ibscbs, grupo)
             colunas.append(f"{_aliquota(no, aliquota)} {moeda(_valor(no, valor), sinal=sinal)}")
-    return (_valor(prod, "xProd"), " / ".join(colunas)), Decimal(_valor(prod, "vProd")) * sinal
+    descricao = _valor(prod, "xProd") + (" (Devolução)" if devolucao else "")
+    return (descricao, " / ".join(colunas)), Decimal(_valor(prod, "vProd")) * sinal
 
 
 def extrair_danfag(xml: bytes) -> DadosDanfag:

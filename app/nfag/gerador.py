@@ -46,6 +46,10 @@ from app.nfag.perfil import PERFIL
 def _det(inf: etree._Element, n: int, det_in: DetNFAgIn) -> None:
     det = sub(inf, "det")
     det.set("nItem", str(n))
+    if det_in.chNFAgAnt is not None:
+        det.set("chNFAgAnt", det_in.chNFAgAnt)
+    if det_in.nItemAnt is not None:
+        det.set("nItemAnt", det_in.nItemAnt)
     for tarifa in det_in.gTarif or ():
         g = sub(det, "gTarif")
         sub(g, "dIniTarif", tarifa.dIniTarif)
@@ -89,12 +93,18 @@ def _det(inf: etree._Element, n: int, det_in: DetNFAgIn) -> None:
     if p.vItemLiq_dec is not None and p.vProdLiq_cents is not None:
         sub(prod, "vItemLiq", decimal_leiaute(p.vItemLiq_dec))
         sub(prod, "vProdLiq", moeda(p.vProdLiq_cents))
+    opcional(prod, "indDevolucao", p.indDevolucao)
     imposto_in = det_in.imposto
     imposto = sub(det, "imposto")
     escrever_item(imposto, imposto_in.IBSCBS)
     for tag, grupo, campos in (
         ("PIS", imposto_in.PIS, ("CST", "vBC_cents", "pPIS_ppm", "vPIS_cents")),
         ("COFINS", imposto_in.COFINS, ("CST", "vBC_cents", "pCOFINS_ppm", "vCOFINS_cents")),
+        (
+            "retTrib",
+            imposto_in.retTrib,
+            ("vRetPIS_cents", "vRetCofins_cents", "vRetCSLL_cents", "vIRRF_cents"),
+        ),
         ("TFS", imposto_in.TFS, ("vBCTFS_cents", "pTFS_ppm", "vTFS_cents")),
         ("TFU", imposto_in.TFU, ("vBCTFU_cents", "pTFU_ppm", "vTFU_cents")),
     ):
@@ -117,10 +127,14 @@ def _total(inf: etree._Element, totais: Totais) -> None:
     sub(total, "vProd", moeda(totais.vProd))
     if totais.vProdLiq is not None:
         sub(total, "vProdLiq", moeda(totais.vProdLiq))
-    # `retTrib` não é montado: as retenções do total são zero (G164 a G166).
     retencoes = sub(total, "vRetTribTot")
-    for tag in ("vRetPIS", "vRetCofins", "vRetCSLL", "vIRRF"):
-        sub(retencoes, tag, moeda(0))
+    for tag, valor in (
+        ("vRetPIS", totais.vRetPIS),
+        ("vRetCofins", totais.vRetCofins),
+        ("vRetCSLL", totais.vRetCSLL),
+        ("vIRRF", totais.vIRRF),
+    ):
+        sub(retencoes, tag, moeda(valor))
     for tag, valor in (
         ("vCOFINS", totais.vCOFINS),
         ("vPIS", totais.vPIS),

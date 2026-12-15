@@ -1135,7 +1135,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_nfag_rotas_v1.py",
           "fonte": "",
-          "nota": "POST /v1/nfag e /v2/nfag/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + sufixo de unidade), chave do MOC §2.1.3 (Id 'NFAG' + chave, cNF de 7, site 0), ligacao, gMed, gTarif, gMedicao, IBSCBS obrigatório (NT 2026.002), PIS, COFINS, TFS, TFU, gFat, gAgencia com gHistCons, gQualiAgua, autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G18-G26, G67, G70, G102, G167-G171 e NT 2026.004 (1050, 1054, 1068) antes de montar; vTotDFe = vNF em 2026. Fora: finNFAg 3, tpFat 2 a 5, gCompraGov, pgtoVinc, retTrib, indDevolucao, gProcRef e os grupos opcionais do IBS/CBS (409 CAPACIDADE_INDISPONIVEL); SVRS para as 27 UFs (ADR 0035)"
+          "nota": "POST /v1/nfag e /v2/nfag/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + sufixo de unidade), chave do MOC §2.1.3 (Id 'NFAG' + chave, cNF de 7, site 0), ligacao, gMed, gTarif, gMedicao, IBSCBS obrigatório (NT 2026.002), PIS, COFINS, retTrib (G172-G175, vNF = vProd - retenções pela G177), indDevolucao (G47, G48, G53), TFS, TFU, gFat, gAgencia com gHistCons, gQualiAgua, autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G18-G26, G67, G70, G102, G167-G171 e NT 2026.004 (1050, 1054, 1068) antes de montar; vTotDFe = vNF em 2026. Fora: finNFAg 3, tpFat 2 a 5, gCompraGov, pgtoVinc, gProcRef e os grupos opcionais do IBS/CBS (409 CAPACIDADE_INDISPONIVEL); SVRS para as 27 UFs (ADR 0035)"
         },
         {
           "capacidade": "validação XSD",

@@ -36,7 +36,7 @@ CAPACIDADES = {
         "det com gTarif, prod (gMedicao com gMedida ou tpMotNaoLeitura, vItemLiq/vProdLiq) e sinal de dedução "
         "(cClass 5xxxxxx)",
         "IBSCBS (CST, cClassTrib, indDoacao, gIBSCBS com gIBSUF, gIBSMun e gCBS), PIS, COFINS, TFS, TFU",
-        "total com IBSCBSTot e vTotDFe (NT 2026.004), gFat com débito automático e gPIX",
+        "retTrib e indDevolucao (com chNFAgAnt, G47, G48 e G53), total com vRetTribTot, IBSCBSTot e vTotDFe (NT 2026.004), gFat com débito automático e gPIX",
         "gAgencia com gHistCons, gQualiAgua, autXML, infAdic",
         "eventos 110111 (cancelamento), 110300 e 110301 (vinculação de pagamento, NT 2026.001)",
     ],
@@ -59,12 +59,8 @@ CAPACIDADES = {
             "motivo": "vinculação na emissão ainda não; use o evento 110300",
         },
         {
-            "capacidade": "retTrib",
-            "motivo": "retenções federais ainda não (vRetTribTot sai zerado)",
-        },
-        {
-            "capacidade": "indDevolucao/gProcRef",
-            "motivo": "devolução e processo referenciado ainda não",
+            "capacidade": "gProcRef",
+            "motivo": "processo referenciado ainda não",
         },
         {
             "capacidade": "gDif/gDevTrib/gRed/gTribRegular/gTribCompraGov/gTribSN/gEstornoCred",
