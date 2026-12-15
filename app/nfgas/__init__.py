@@ -39,7 +39,7 @@ CAPACIDADES = {
         "dedução (cClass 5xxxxxx)",
         "ICMS00, ICMS10, ICMS20, ICMS40, ICMS51, ICMS60, ICMS70, ICMS90, gICMSPrevistoPagtoAntecip ou indSemCST; IBSCBS (gIBSCBS com gIBSUF, gIBSMun e gCBS), PIS, COFINS, TxReg",
         "retTrib, indDevolucao (com chNFGasAnt, G48 e G56), total com ICMSTot, vRetTribTot, IBSCBSTot e vTotDFe (NT 2026.004), gFat com débito automático e gPIX",
-        "gAgencia com gHistCons, autXML, infAdic",
+        "gVolContrat (com nContrat nos itens), gProcRef (informativo, fora dos totais), gAgencia com gHistCons, autXML, infAdic",
         "eventos 110111 (cancelamento), 110300 e 110301 (vinculação de pagamento, NT 2026.001)",
     ],
     "indisponiveis": [
@@ -49,10 +49,10 @@ CAPACIDADES = {
         },
         {"capacidade": "finNFGas=3", "motivo": "NFGás de substituição (gSub) ainda não"},
         {"capacidade": "tpFat=2/3", "motivo": "faturamento agregado e agregador ainda não"},
-        {"capacidade": "gVolContrat", "motivo": "volumes contratados ainda não"},
         {
             "capacidade": "gCompraGov",
-            "motivo": "compra governamental ainda não",
+            "motivo": "compra governamental pede pRedutor e gTribCompraGov no IBS/CBS (G76 a G79, p. 14 do Anexo I), "
+            "que dependem dos grupos gRed, gDif e gDevTrib ainda não montados",
         },
         {
             "capacidade": "tpPagAnt=3",
@@ -61,10 +61,6 @@ CAPACIDADES = {
         {
             "capacidade": "pgtoVinc",
             "motivo": "vinculação na emissão ainda não; use o evento 110300",
-        },
-        {
-            "capacidade": "gProcRef",
-            "motivo": "processo referenciado ainda não",
         },
         {
             "capacidade": "gDif/gDevTrib/gRed/gTribRegular/gTribCompraGov/gTribSN/gEstornoCred",

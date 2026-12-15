@@ -23868,6 +23868,16 @@
           "imposto": {
             "$ref": "#/components/schemas/ImpostoNFGasIn"
           },
+          "gProcRef": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProcRefIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "infAdProd": {
             "anyOf": [
               {
@@ -24761,6 +24771,21 @@
                 "type": "null"
               }
             ]
+          },
+          "gVolContrat": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/VolumeContratadoIn"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gvolcontrat"
           },
           "gMed": {
             "anyOf": [
@@ -36880,6 +36905,105 @@
         ],
         "title": "PreviaSimplesOut"
       },
+      "ProcRefIbsCbsIn": {
+        "properties": {
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "vIBSUF_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibsuf Cents"
+          },
+          "vIBSMun_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibsmun Cents"
+          },
+          "vCBS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcbs Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vBC_cents",
+          "vIBSUF_cents",
+          "vIBSMun_cents",
+          "vCBS_cents"
+        ],
+        "title": "ProcRefIbsCbsIn",
+        "description": "`gProcRef/gIBSCBS`: IBS e CBS a considerar sem a decisão do processo."
+      },
+      "ProcRefIn": {
+        "properties": {
+          "vItem_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,10})?$",
+            "title": "Vitem Dec"
+          },
+          "qFaturada_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$",
+            "title": "Qfaturada Dec"
+          },
+          "vProd_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vprod Cents"
+          },
+          "indDevolucao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "1"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inddevolucao"
+          },
+          "gIBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProcRefIbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gProc": {
+            "items": {
+              "$ref": "#/components/schemas/ProcessoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Gproc"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vItem_dec",
+          "qFaturada_dec",
+          "vProd_cents",
+          "gProc"
+        ],
+        "title": "ProcRefIn",
+        "description": "`gProcRef`: valores do item sem a influência de decisão judicial ou administrativa (campos 332 a 339).\n\nSó informativo: não entra nos totais, e o Anexo I não tem regra G de cálculo para ele."
+      },
       "Procedencia": {
         "properties": {
           "fonte": {
@@ -36915,6 +37039,35 @@
         ],
         "title": "Procedencia",
         "description": "De onde o dado veio — sem isso, a resposta é alegação."
+      },
+      "ProcessoIn": {
+        "properties": {
+          "tpProc": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1",
+              "2",
+              "3",
+              "4",
+              "5"
+            ],
+            "title": "Tpproc"
+          },
+          "nProcesso": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nprocesso"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tpProc",
+          "nProcesso"
+        ],
+        "title": "ProcessoIn"
       },
       "ProdNFAgIn": {
         "properties": {
@@ -43521,6 +43674,39 @@
         "type": "object",
         "title": "VolIn"
       },
+      "VolumeContratadoIn": {
+        "properties": {
+          "nContrat": {
+            "type": "string",
+            "pattern": "^(0[1-9]|1[0-9]|20)$",
+            "title": "Ncontrat"
+          },
+          "tpVolContrat": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "title": "Tpvolcontrat"
+          },
+          "qUnidContrat_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,6})?$",
+            "title": "Qunidcontrat Dec"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nContrat",
+          "tpVolContrat",
+          "qUnidContrat_dec"
+        ],
+        "title": "VolumeContratadoIn",
+        "description": "`gVolContrat`: volume contratado (Anexo I, campos 84 a 87); `nContrat` é a referência dos itens."
+      },
       "WebhookConfigIn": {
         "properties": {
           "url": {
@@ -48427,6 +48613,18 @@
             "type": "string",
             "pattern": "^(0[1-9]|[1-9][0-9])$",
             "title": "Nmed"
+          },
+          "nContrat": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0[1-9]|1[0-9]|20)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ncontrat"
           },
           "gMedida": {
             "anyOf": [

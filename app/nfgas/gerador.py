@@ -104,6 +104,24 @@ def _imposto(det: etree._Element, det_in: DetNFGasIn) -> None:
                 sub(g, campo, valor)
 
 
+def _proc_ref(normal: etree._Element, ref) -> None:
+    g = sub(normal, "gProcRef")
+    sub(g, "vItem", decimal_leiaute(ref.vItem_dec))
+    sub(g, "qFaturada", decimal_leiaute(ref.qFaturada_dec))
+    sub(g, "vProd", moeda(ref.vProd_cents))
+    opcional(g, "indDevolucao", ref.indDevolucao)
+    if ref.gIBSCBS is not None:
+        ibs = sub(g, "gIBSCBS")
+        sub(ibs, "vBC", moeda(ref.gIBSCBS.vBC_cents))
+        sub(ibs, "vIBSUF", moeda(ref.gIBSCBS.vIBSUF_cents))
+        sub(ibs, "vIBSMun", moeda(ref.gIBSCBS.vIBSMun_cents))
+        sub(ibs, "vCBS", moeda(ref.gIBSCBS.vCBS_cents))
+    for processo in ref.gProc:
+        p = sub(g, "gProc")
+        sub(p, "tpProc", processo.tpProc)
+        sub(p, "nProcesso", processo.nProcesso)
+
+
 def _det(inf: etree._Element, n: int, det_in: DetNFGasIn) -> None:
     det = sub(inf, "det")
     det.set("nItem", str(n))
@@ -126,6 +144,7 @@ def _det(inf: etree._Element, n: int, det_in: DetNFGasIn) -> None:
     if p.gMedicao is not None:
         medicao = sub(prod, "gMedicao")
         sub(medicao, "nMed", p.gMedicao.nMed)
+        opcional(medicao, "nContrat", p.gMedicao.nContrat)
         if p.gMedicao.gMedida is None:
             sub(medicao, "tpMotNaoLeitura", p.gMedicao.tpMotNaoLeitura)
             opcional(medicao, "xMotNaoLeitura", p.gMedicao.xMotNaoLeitura)
@@ -154,6 +173,8 @@ def _det(inf: etree._Element, n: int, det_in: DetNFGasIn) -> None:
         sub(prod, "vProdLiq", moeda(p.vProdLiq_cents))
     opcional(prod, "indDevolucao", p.indDevolucao)
     _imposto(normal, det_in)
+    if det_in.gProcRef is not None:
+        _proc_ref(normal, det_in.gProcRef)
     opcional(normal, "infAdProd", det_in.infAdProd)
 
 
@@ -315,6 +336,11 @@ def gerar(
     escrever_dest(inf, documento.dest)
     if documento.instalacao is not None:
         _instalacao(inf, documento.instalacao)
+    for volume in documento.gVolContrat or ():
+        g = sub(inf, "gVolContrat")
+        g.set("nContrat", volume.nContrat)
+        sub(g, "tpVolContrat", volume.tpVolContrat)
+        sub(g, "qUnidContrat", decimal_leiaute(volume.qUnidContrat_dec))
     for medidor in documento.gMed or ():
         _medidor(inf, medidor)
     for n, det_in in enumerate(documento.det, start=1):

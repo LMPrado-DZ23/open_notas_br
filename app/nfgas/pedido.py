@@ -115,8 +115,17 @@ class MedidaIn(Estrito):
     vMed_dec: str = Field(pattern=MEDIDA)
 
 
+class VolumeContratadoIn(Estrito):
+    """`gVolContrat`: volume contratado (Anexo I, campos 84 a 87); `nContrat` é a referência dos itens."""
+
+    nContrat: str = Field(pattern=r"^(0[1-9]|1[0-9]|20)$")
+    tpVolContrat: Literal["1", "2", "3", "4"]
+    qUnidContrat_dec: str = Field(pattern=r"^[0-9]{1,13}(\.[0-9]{1,6})?$")
+
+
 class MedicaoIn(Estrito):
     nMed: str = Field(pattern=r"^(0[1-9]|[1-9][0-9])$")
+    nContrat: str | None = Field(default=None, pattern=r"^(0[1-9]|1[0-9]|20)$")
     gMedida: MedidaIn | None = None
     tpMotNaoLeitura: Literal["1", "2", "3"] | None = None
     xMotNaoLeitura: str | None = Field(default=None, min_length=1, max_length=200)
@@ -458,6 +467,34 @@ class ImpostoNFGasIn(Estrito):
         return next(((nome, g) for nome, g in self._grupos_de_icms() if g is not None), None)
 
 
+class ProcessoIn(Estrito):
+    tpProc: Literal["0", "1", "2", "3", "4", "5"]
+    nProcesso: str = Field(min_length=1, max_length=60)
+
+
+class ProcRefIbsCbsIn(Estrito):
+    """`gProcRef/gIBSCBS`: IBS e CBS a considerar sem a decisão do processo."""
+
+    vBC_cents: Centavos
+    vIBSUF_cents: Centavos
+    vIBSMun_cents: Centavos
+    vCBS_cents: Centavos
+
+
+class ProcRefIn(Estrito):
+    """`gProcRef`: valores do item sem a influência de decisão judicial ou administrativa (campos 332 a 339).
+
+    Só informativo: não entra nos totais, e o Anexo I não tem regra G de cálculo para ele.
+    """
+
+    vItem_dec: str = Field(pattern=VALOR_UNITARIO)
+    qFaturada_dec: str = Field(pattern=QUANTIDADE)
+    vProd_cents: Centavos
+    indDevolucao: Literal["1"] | None = None
+    gIBSCBS: ProcRefIbsCbsIn | None = None
+    gProc: list[ProcessoIn] = Field(min_length=1, max_length=10)
+
+
 class DetNFGasIn(Estrito):
     """Item do faturamento normal (`det/gNormal`)."""
 
@@ -467,6 +504,7 @@ class DetNFGasIn(Estrito):
     gTarif: list[TarifaIn] | None = Field(default=None, max_length=20)
     prod: ProdNFGasIn
     imposto: ImpostoNFGasIn
+    gProcRef: ProcRefIn | None = None
     infAdProd: str | None = Field(default=None, min_length=1, max_length=500)
 
 
@@ -552,6 +590,7 @@ class DocumentoNFGasIn(Estrito):
     ide: IdeNFGasIn
     dest: DestIn
     instalacao: InstalacaoIn | None = None
+    gVolContrat: list[VolumeContratadoIn] | None = Field(default=None, max_length=20)
     gMed: list[MedidorIn] | None = Field(default=None, max_length=99)
     det: list[DetNFGasIn] = Field(min_length=1, max_length=990)
     total: TotalNFGasIn
@@ -643,6 +682,13 @@ def _conferir_cabecalho(
         erros.add(CodigoErro.REGRA_LEIAUTE, campo="gFat", regra="G167 (rejeição 270)")
     if documento.gAgencia is None:
         erros.add(CodigoErro.REGRA_LEIAUTE, campo="gAgencia", regra="G169 (rejeição 271)")
+    contratos = {volume.nContrat for volume in documento.gVolContrat or ()}
+    if len(contratos) != len(documento.gVolContrat or ()):
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            campo="gVolContrat.nContrat",
+            regra="nContrat repetido (chave única do XSD)",
+        )
     medicoes = {medidor.nMed for medidor in documento.gMed or ()}
     if len(medicoes) != len(documento.gMed or ()):
         erros.add(CodigoErro.REGRA_LEIAUTE, campo="gMed.nMed", regra="nMed repetido (chave do XSD)")
@@ -662,6 +708,17 @@ def _conferir_cabecalho(
                 regra="G56 (rejeição 255, Anexo I p. 9): o CNPJ do emitente da NFGás anterior é o do emitente",
             )
         medicao = det.prod.gMedicao
+        if (
+            medicao is not None
+            and medicao.nContrat is not None
+            and medicao.nContrat not in contratos
+        ):
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.gMedicao.nContrat",
+                regra="a referência do item tem de existir em gVolContrat (Anexo I, campo 113)",
+            )
         if medicao is not None and medicao.nMed not in medicoes:
             erros.add(
                 CodigoErro.REGRA_LEIAUTE,
