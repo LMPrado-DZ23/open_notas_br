@@ -33,6 +33,7 @@ o que resta aqui são credenciais e habilitações externas.
 | D29 | **Contrato/credencial da NFS-e de Goiânia** (ABRASF 2.04) | emissão e consulta municipais reais | `HOMOLOGATED` de NFS-e de Goiânia | F9 |
 | D30 | **Contrato da API Integra Contador (SERPRO)** | consulta de procurações por serviço | representação por procuração automatizada; hoje só implementável o que a NFS-e nacional já expõe | F10 |
 | D31 | **Swagger oficial da API de contribuintes do ADN** (`https://adn.producaorestrita.nfse.gov.br/contribuintes/docs/index.html`, com o JSON da especificação). O `/docs` só abre com certificado de cliente ICP-Brasil; baixar a documentação **não** transmite documento. Alternativa: documento oficial com o corpo da resposta de `GET /contribuintes/DFe/{NSU}` | corpo JSON da distribuição (lote, item, XML compactado, último e maior NSU) e o parâmetro de lote, sem os quais a regra de espera não tem dado | NFS-e tomada em `/v2/recebidos` (célula "NFS-e tomada via ADN"); o que já tem fonte está em `sources/oficiais/adn-distribuicao-2026-12-13/` e no `nao_encontrado` REQ-19 do manifesto | E12 |
+| D32 | **Autorização para rodar teste diferencial com biblioteca de terceiro** (aceite E11 (e) da V7: `tributos-br/MotorTributarioNet`, .NET). Seria baixado do repositório público do projeto, rodado só nesta máquina, sem rede nem dado real, contra os mesmos casos do motor (≥ 200 por regime: ICMS, ICMS-ST, FCP, DIFAL, IPI, PIS, COFINS, ISS, IBS e CBS), para comparar valor e base e explicar cada divergência. Pedido em 2026-12-14 (ADR-019); nada foi baixado nem executado | o aceite E11 (e) e uma contraprova de cálculo independente do autor | aceite E11 (e) fica pendente (`AUTORIZACAO_DO_DONO`); as células do motor seguem com a prova atual (conta à mão no docstring e emissão pelo `/v2` no XSD) | E11 |
 
 
 ## D2 — Roteiro de Goiás (informado pelo dono em 2026-12-03)
@@ -156,6 +157,14 @@ Onde isso aparece no produto:
   requisito conhecido **não** é o mesmo que credenciamento confirmado;
 - a matriz mantém `CREDENCIAMENTO` como dependência dessas células, e a página de cobertura (F25) não anuncia
   PR, SC ou PA como prontos.
+
+Onde o dono entrega, quando tiver (ADR 0016, sem mudar código):
+- **D23**: `PUT /v1/me/responsavel-tecnico` com CNPJ, contato, e-mail e telefone — o grupo passa a sair em toda
+  NF-e/NFC-e do tenant (a NFC-e offline do `/v1/nfce/gerar`, o CT-e e o MDF-e ainda não);
+- **D24**: `PUT /v1/me/responsavel-tecnico/csrt` com `uf: "PR"`, o `idCSRT` e o CSRT — vai selado para o cofre e
+  nunca volta; até 5 por UF;
+- **D25/D26**: continuam ação externa; o `GET /v2/preflight` mostra a NFC-e de SC (D25) como `falta` e o PA como
+  `pendente_confirmacao_oficial` até a fonte confirmar.
 
 ## 1.1 Autorização de uso dos certificados (2026-12-04)
 

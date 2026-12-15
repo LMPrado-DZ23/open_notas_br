@@ -339,7 +339,9 @@ deliberado — renumerar ADR aceita reescreveria histórico — mas é preciso s
 | [`0005-titularidade-e-representacao`](adr/0005-titularidade-e-representacao.md) | Representação por procuração bloqueada até fonte oficial; titular ≠ contribuinte | 2026-11-27 | aceita |
 | [`0003-traces`](adr/0003-traces.md) | OpenTelemetry não agora, com gatilho | 2026-11-27 | aceita (nada instalado) |
 | [`0006-sast-sbom`](adr/0006-sast-sbom.md) | SAST (bandit) no gate; pip-audit e SBOM no CI | 2026-12-02 | aceita e implementada |
-| [`0015-multiconsumidor`](adr/0015-multiconsumidor.md) | Consumidor acima do tenant, vínculo autorizado e expand-contract | 2026-12-13 | aceita (primeira fatia do E10) |
+| [`0015-multiconsumidor`](adr/0015-multiconsumidor.md) | Consumidor acima do tenant, vínculo autorizado e expand-contract; cota, webhook e isolamento por consumidor | 2026-12-13 | aceita (primeira e segunda fatias do E10) |
+| [`0016-venda-preflight-responsavel-tecnico`](adr/0016-venda-preflight-responsavel-tecnico.md) | Venda → documento por regra da empresa, preflight por UF/município e infRespTec com CSRT no cofre | 2026-12-13 | aceita (V7 §10.2, §10.3 e §10.10) |
+| [`0017-nfse-leiaute-102-transicao`](adr/0017-nfse-leiaute-102-transicao.md) | NFS-e nacional: leiaute 1.02 por envio (endpoints v2 em produção), 1.01 só como escolha explícita na transição; Release 4 pendente de XSD | 2026-12-14 | aceita |
 
 Regra prática: decisão que muda **como o projeto é construído** (dependência, auth, observabilidade,
 ferramenta) vai para `docs/adr/`. Decisão que muda **o que o núcleo afirma sobre um XML** fica aqui,
@@ -558,3 +560,208 @@ entrada explícita ou pendência, nunca escolha silenciosa do motor.
 - **escolher base única ou dupla por UF** — exigiria tabela de lei estadual que não está nas fontes;
 - **excluir o ICMS da base do cumulativo por padrão** — seria regra sem fonte versionada;
 - **deduzir o desconto do IPI** — contradiz o texto do RIPI que está nas fontes.
+
+## ADR-018 — Simples e MEI fora do DAS, FECOP, IBS/CBS/IS por item (2026-12-13)
+
+Status: aceita. Código: `app/tributario/regimes.py`, `app/tributario/reforma.py`, rota
+`POST /v1/tributario/regime/calcular` (E11, lote 2). Estende o ADR-017.
+
+### Contexto
+
+Das 48 células regime x tributo, 22 seguiam sem classificação: FECOP nos quatro regimes, ICMS-ST/DIFAL/FCP do
+Simples e do MEI, e CBS/IBS/IS nos quatro regimes. A regra continua: sem número de lei, `pendente` com a fonte que
+falta; sem incidência por lei, `nao_aplicavel` com o dispositivo.
+
+### Decisão
+
+1. **Simples, ICMS-ST**: fórmula da Resolução CGSN 140/2018, art. 28, §3º — [base x (1 + MVA) x alíquota interna] -
+   dedução pela alíquota interna ou interestadual sobre a operação própria (§2º, II). Sem linha de ICMS próprio (vai
+   no DAS). Redução de base não está na fórmula: `pendente`. CSOSN 201 ou 202 pelo fato `simples.permite_credito`
+   (LC 123/2006, art. 23); o crédito (pCredSN) sai como linha `CREDITO_ICMS_SN`.
+2. **Simples, FCP**: só o FCP-ST e o FCP do destino na entrada. O FCP próprio segue o ICMS no DAS e o grupo ICMSSN
+   não o tem: pedir FCP sem ST, ou com `fcp.aliquota`, é `PEDIDO_INVALIDO` (`FCP_PROPRIO_DO_SIMPLES_NO_DAS`).
+3. **DIFAL do Simples e do MEI**: a norma mantém fora do DAS só o da aquisição de outra UF (art. 5º, XII, h; o MEI
+   pelo art. 103, §2º). Nova hipótese `difal.hipotese = entrada_de_outra_uf` (vale para todo regime; no regular, LC
+   87/1996, art. 12, XV). A venda do optante a não contribuinte não está no art. 5º, XII: `pendente`. Na entrada, FCP
+   do destino com base dupla fica `pendente` (o Convênio 236/2021, cl. 2ª, §4º, é da venda a não contribuinte).
+4. **MEI**: ICMS-ST `NOT_APPLICABLE` (art. 103, V: o MEI não é substituto); FCP pedido sozinho é recusa estável (o
+   do destino sai com o DIFAL); IBS e CBS `nao_aplicavel` (2026: LC 214/2025, art. 348, III, c; 2027 em diante:
+   valor fixo do art. 18-A, §3º, V, d, da LC 123 na redação do art. 517 da LC 214).
+5. **FECOP**: é o fundo estadual do ADCT, art. 82 (EC 31/2000), com esse nome no Ceará (LC CE 37/2003 na redação da
+   LC CE 76/2009); o leiaute tem um grupo só de fundo de combate à pobreza (NT 2016.002). Fecha pela mesma rota do
+   FCP, com teste próprio e as fontes na memória.
+6. **IBS e CBS**: alíquotas só onde a LC 214 dá número (2026: IBS 0,1% estadual, art. 343, CBS 0,9%, art. 346;
+   2027-2028: IBS 0,05% + 0,05%, art. 344). CBS de 2027-2028 só com a alíquota informada (art. 347); 2029 em diante
+   `pendente` (art. 18, §8º). Base do art. 12 menos os tributos da UB16-10 da NT 2025.002 calculados no pedido; o
+   não pedido segue o item 9. CST 000 / cClassTrib 000001 pela tabela da IT 2025.002
+   v1.71. IBS sem CBS (ou o contrário) é recusa: o grupo gIBSCBS leva os dois. Simples em 2027: regime regular se
+   `ibs_cbs.simples_regime_regular` (art. 41, §3º); no DAS, `pendente` até a partilha dos Anexos XVIII a XXII.
+7. **IS**: sempre `pendente` (alíquotas de lei ordinária, arts. 419, 421 e 422).
+8. **Correção**: `app/tributario/reforma.py` citava o art. 294, III (que é do TEF, futebol) para o IBS de 2029-2032 e
+   dizia que 2026 não tinha IBS. Passa a seguir os arts. 343 e 344; de 2029 em diante, recusa declarada.
+9. **Dedutível não pedido não é zero** (contraprova do Codex): a LC 214/2025, art. 12, §2º, V, tira da base "o
+   montante incidente na operação" do ICMS, do ISS, do PIS e da COFINS, e a UB16-10 subtrai vICMS, vFCP,
+   vICMSUFDest, vFCPUFDest, vPIS, vCOFINS e vISSQN. A primeira versão calculava com a base cheia quando um deles
+   não era pedido, e só a memória avisava. Agora cada dedutível sem linha no pedido precisa de um destes
+   fundamentos, nesta ordem, e a memória registra qual foi usado:
+   - **regime**: no Simples, ICMS, FCP próprio, PIS, COFINS e ISS vão no DAS, que incide sobre a receita bruta do
+     mês (LC 123/2006, art. 13 e art. 18, §3º): não há montante incidente na operação;
+   - **operação**: o item da NF-e tem ICMS ou ISSQN, não os dois (MOC 7.0, Anexo I, grupo U01): com tributo de
+     mercadoria pedido o ISS não incide, e com ISS pedido o ICMS, o FCP e o DIFAL não incidem; com ICMS-ST o
+     DIFAL não incide (NA01, regra 695); com DIFAL de venda o FCP próprio vai ao destino (N17c, regra 876). São as
+     mesmas regras que já recusam essas combinações no pedido;
+   - **declaração**: campo opcional `ibs_cbs.nao_incidentes` (ICMS, FCP, DIFAL, PIS, COFINS, ISS; DIFAL cobre o
+     FCP do destino). Declarar e pedir o mesmo tributo é `PEDIDO_INVALIDO` (`NAO_INCIDENTE_PEDIDO`).
+   Sem fundamento, IBS e CBS ficam `pendente` (`IBS_CBS_DEDUCAO_NAO_INFORMADA`), com a lista do que falta em
+   `fonte_faltante`. `versao_regra` passa a `regimes-2026.12-v3`. Alternativa descartada: presumir não incidência
+   pela ausência no pedido (é a falha apontada). Ponto aberto: a leitura do Simples (DAS sem montante por
+   operação) é do motor sobre o art. 18, §3º; as orientações do CRT 1 virão em NT futura (NT 2025.002,
+   cronograma) e podem mudá-la.
+
+### Consequências
+
+- 13 células passam a `IMPLEMENTED` + `TESTED_INTEGRATION`, 3 a `NOT_APPLICABLE` com fonte e 6 a
+  `IMPLEMENTATION_PENDING` (Simples x CBS/IBS no DAS; IS nos quatro regimes);
+- nova situação `nao_aplicavel` na memória; ela não anula `grupos_nfe` (só `pendente` anula);
+- `versao_regra` passa a `regimes-2026.12-v2`.
+
+## ADR-019 — Simples de 2027 (Anexos XVIII a XXII), Convênio 153/2015, grupo ISSQN e IS com a MP 1.399/2026 (2026-12-14)
+
+Status: aceita. Código: `app/tributario/simples_previa.py`, `app/tributario/regimes.py`,
+`scripts/extrair_simples_lc214.py`, rotas `POST /v1/tributario/simples/previa` e
+`POST /v1/tributario/regime/calcular` (E11, lote 3). Estende o ADR-017 e o ADR-018 e fecha o ponto aberto do Simples
+até onde há fonte.
+
+### Contexto
+
+Ficaram do lote 2: Simples x CBS/IBS pendente até a partilha dos Anexos XVIII a XXII; IS pendente nos quatro
+regimes; redução de base no DIFAL pendente por falta do Convênio ICMS 153/2015; o grupo ISSQN não saía em
+`grupos_nfe` (o item de serviço voltava sem ele, e o `/v2` não emitiria a nota). Pesquisa em fonte oficial em
+2026-12-14; tudo o que foi baixado está em `sources/oficiais/motor-tributario-3-2026-12-14/` com sha256 no
+manifesto.
+
+### Decisão
+
+1. **Simples de 2027 em diante**: a LC 214/2025 (art. 519 c/c art. 544, III) dá aos Anexos I a V da LC 123 a
+   redação dos Anexos XVIII a XXII. O extrator lê o texto compilado versionado, descarta o riscado (a 3ª faixa do
+   Anexo XX de 2027-2028 tinha CBS 16,42% na redação original, que somava 100,01; vale 16,41% da LC 227/2026) e
+   grava uma tabela de alíquota por vigência (2027-2028; 2029 em diante) e uma partilha por vigência (2027-2028,
+   2029, 2030, 2031, 2032 e 2033 em diante). A prévia escolhe a tabela pela competência; conta, arredondamento e
+   maior resto não mudam. Célula vazia na 6ª faixa é recusa; ISS acima do teto do ano (5%; 4,5%, 4%, 3,5% e 3% de
+   2029 a 2032, lidos da nota (*)) é recusa, como antes. A última tabela não tem data de fim:
+   `vigencia_fim_exclusivo` passa a aceitar `null` (só nas competências de 2033 em diante, que antes eram recusa).
+2. **Simples por item**: a "NT futura" do CRT 1 saiu (NT 2026.005 v1.01, portal da NF-e, 02/12/2026): grupo
+   `gTribSN` do item com `pIBSSN`/`vIBSSN` e `pCBSSN`/`vCBSSN`. O valor parte da receita bruta atribuída ao item
+   (`vRBSNitem`), calculada pelo CGIBS e pela RFB por algoritmo não publicado ("usarão os mesmos algoritmos").
+   O motor não inventa esse rateio: por item, IBS e CBS do optante no DAS ficam `pendente` com essa fonte
+   faltante; o valor do mês sai da prévia. Na matriz, a célula fica `IMPLEMENTED` (parcela no DAS, como ICMS e ISS
+   do Simples) com dependência `FONTE_OFICIAL_INDISPONIVEL` e a pesquisa na nota.
+3. **Imposto Seletivo**: não há lei ordinária (LC 214, arts. 419, 421 e 422). A Medida Provisória 1.399/2026
+   (versionada) fixa as alíquotas de 2027 por fator sobre a TIPI, com efeitos a partir de 2/2/2027 (art. 19). Por
+   majorar imposto do art. 153, VIII, só produz efeitos em 2027 se convertida em lei até 31/12/2026 (Constituição,
+   art. 62, §2º); em 2026-12-14 estava na comissão mista. E o grupo IS da NF-e segue "Implementação Futura" na NT
+   2025.002 v1.53. As quatro células ficam `IMPLEMENTATION_PENDING` com `FONTE_OFICIAL_INDISPONIVEL`; a memória
+   cita a MP e o que falta. Reabrir quando houver lei de conversão e NT que ative o grupo IS.
+4. **DIFAL com redução (Convênio ICMS 153/2015, CONFAZ, versionado)**: `difal.reducao_base_destino` (percentual da
+   lei da UF de destino, informado) reduz a base do destino depois da base única ou dupla (cl. 1ª, §1º), com
+   passo e fonte na memória; o grupo ICMSUFDest leva a base reduzida. Ficam pendentes, com a lei da UF como fonte
+   faltante: redução na origem (cl. 1ª, §2º não fixa a base da diferença), redução com FCP do destino maior que
+   zero (se a redução alcança o adicional do ADCT, art. 82, é lei da UF) e redução no DIFAL da entrada (o convênio
+   é da venda a não contribuinte).
+5. **Grupo ISSQN**: ISS calculado só vira grupo com `iss.municipio_fato_gerador` (cMunFG),
+   `iss.item_lista_servico` (cListServ), `iss.exigibilidade` (indISS) e `iss.incentivo_fiscal` (indIncentivo),
+   campos obrigatórios do grupo U01; sem eles, linha `GRUPO_ISSQN` pendente com a lista e `grupos_nfe` nulo. Antes o
+   item de serviço voltava com `grupos_nfe` sem ISSQN, que o `/v2` não aceitaria como nota de serviço.
+6. **Dívida do lote 2**: `regimes.NAO_INCIDENTES_DECLARAVEIS` é derivado de `_DEDUZIDOS_DA_BASE_IBS_CBS`; o
+   `Literal` do modelo HTTP é conferido contra ele por teste (o OpenAPI mantém o enum).
+7. **Teste diferencial (aceite E11 e)**: rodar `tributos-br/MotorTributarioNet` ou outra biblioteca de terceiro
+   depende de autorização do dono; não foi baixado nem rodado. Pedido em `docs/DEPENDENCIAS-DO-DONO.md` (D32).
+
+`versao_regra` passa a `regimes-2026.12-v4`.
+
+### Consequências
+
+- Simples x CBS e Simples x IBS passam a `IMPLEMENTED` + `TESTED_INTEGRATION` (com a dependência do item); IS
+  continua pendente nos quatro regimes, agora com dependência nomeada;
+- contrato aditivo: campos opcionais novos em `difal` e `iss`; `vigencia_fim_exclusivo` anulável só onde antes
+  havia recusa; item de serviço sem os fatos do grupo deixa de devolver `grupos_nfe` incompleto;
+- a imagem Docker leva a tabela extraída (lida em runtime).
+
+### Alternativas descartadas
+
+- **ratear o IBS/CBS do DAS pelo valor do item** para preencher o gTribSN: seria o algoritmo do fisco adivinhado;
+- **aplicar a MP 1.399/2026 já**: a eficácia em 2027 depende da conversão, e o leiaute do IS não está ativo;
+- **aplicar a redução do destino também ao FCP**: o convênio fala do ICMS; o adicional é da lei da UF.
+
+## ADR-020 — PL 010i v1.02 e NT 2025.002-RTC v1.61: o que muda no contrato v2 (2026-12-14)
+
+Status: aceita. Código: `app/contrato_v2/grupos.py`, `pedido.py`, `regras_rtc.py`, `app/nfe/totais.py`,
+`app/nfe/eventos_rtc.py`, `app/danfe/a4.py`. Fontes: `docs/REFERENCIAS.md` §36.
+
+### Contexto
+
+A etapa 1 da NT 2025.002 v1.60 (produção em 14/12/2026) troca o schema da NF-e/NFC-e pelo PL 010i v1.02; as etapas
+2 (22/03/2027) e 3 (26/04/2027) só ligam regras de validação. A v1.61 altera regras com aplicação imediata.
+
+### Decisão
+
+1. **Schema**: os XSD de NF-e e de eventos RTC passam a ser os bytes do PL 010i v1.02. Tudo o que o 010h aceitava o
+   010i aceita, **exceto** `gTransfCred` sem `competApur`, que o 010i torna obrigatório. A mudança não aditiva é da NT:
+   o pedido v2 ganha `gTransfCred.competApur` (opcional no modelo) e a falta volta `422 REGRA_LEIAUTE` com o caminho
+   da tag, conferida pelo XSD.
+2. **Campos aditivos** no pedido v2: `itens[].nDPI`, `itens[].indBemMovelUsado` (1 a 3), `itens[].vItem_cents`,
+   `gIBSCBS.gRedBC`, `gCBS.indTransicao408`, `gEstornoCred.dPerda`, `gCredPresOper.xDecPag` e `total.vNFTot_cents`.
+   O marcador `itens[].vItem` (que só devolvia 409) sai: quem o mandava recebe `422 PEDIDO_INVALIDO` (campo
+   desconhecido) e passa a usar `vItem_cents`.
+3. **Regras com vigência** ficam em `app/contrato_v2/regras_rtc.py` e valem pela **data de emissão** (`dhEmi` no fuso
+   do documento, ou hoje em Brasília): homologação e simulação (que responde como homologação) usam a data de teste da NT; produção, a de produção.
+4. `vItem` informado é conferido pela VB01-10 e `vNFTot` pela soma dos `vItem` (W60-10), como os demais totais
+   (`TOTAL_DIVERGENTE`); a SEFAZ marca a VB01-10 como "implementação futura", o motor confere desde já porque nunca
+   aceita total que não fecha.
+5. Eventos 211122 e 211134 (NT 2026.011) e as datas do cronograma no próprio montador: antes da data do serviço o
+   evento é recusado localmente. A data comparada é a do **relógio do servidor em Brasília**, nunca o `dhEvento` do
+   chamador (contraprova Codex): `dhEvento` sem fuso, inválido ou mais de 5 minutos à frente do servidor é recusado.
+   A rota envia o 211122 ao AN e os demais eventos da NT 2026.011 à SVRS (seção 2.1), pela tabela de serviços.
+   `cOrgaoAutor` é a UF do autor (P20): com `tpAutor` 2 (destinatário), `uf_autor` é obrigatória e, com o emitente
+   como autor, recusada (o emitente é da UF da chave); o 211122 exige
+   `tipo_autor` (o autor depende do `tpNF`, 2P21-30/40). O `procEventoNFe` é de um evento só (a NT 2026.011, 2.2,
+   orienta não compor lote), com o `retEvento` pareado por `chNFe`, `nSeqEvento` e `tpEvento`.
+6. A data de vigência das regras do pedido v2 é a do `dhEmi` **convertido para Brasília**
+   (`2027-04-26T02:00:00+00:00` ainda é 25/04).
+
+### Consequências
+
+- XML gerado nos testes passa a ser validado no PL 010i (mesmos arquivos instalados em `src/notasbr/schemas`);
+- a partir de 26/04/2027, pedido com `gIBSCBS` sem `vItem_cents`/`vNFTot_cents` é recusado (VB01-05/W60-05);
+- `finNFe` 5 e 6 continuam indisponíveis; com eles, as regras da nota de débito (tpNFDebito 09, B25.1-30) ficam como
+  pendência nomeada.
+
+
+## ADR-021 — Contingência do CT-e e do CT-e OS pela NT CT-e 2026.004 v1.02 e o DACTE do off-line (2026-12-15)
+
+Status: aceita. Código: `app/contingencia/regras.py`, `app/contingencia/cte.py`, `app/api/v1/transportes_transmissao.py`,
+`app/cte/gerador.py`, `app/danfe/comum.py`, `app/danfe/cte.py`, `app/danfe/cteos.py`, migration `0047`. Fonte:
+`sources/oficiais/cte-nt-2026-004-2026-12-14/CTe-NT-2026.004-v1.02.pdf` (sha256 no `sources/manifest.yaml`).
+
+### Contexto
+
+A NT CT-e 2026.004 v1.02 §6 (produção em 14/12/2026) muda as formas de emissão do CT-e e do CT-e OS: o `tpEmis` deixa
+de aceitar 5 (FS-DA), o evento EPEC deixa de ser aceito e entra o 2 (Contingência OffLine), com `dhCont`/`xJust`
+obrigatórios (G008/G009, H004/H005; rejeições 586 e 587) e prazo de 168 h. O Anexo II do MOC (DACTE) ainda não foi
+republicado com a expressão do off-line.
+
+### Decisão
+
+1. CT-e (57) e CT-e OS (67) aceitam off-line (`tpEmis` 2) e SVC (7/8); EPEC (4) e FS-DA (5) ficam `NOT_APPLICABLE`
+   com a citação da NT. Este motor nunca registrou EPEC de CT-e, então não há documento a conciliar.
+2. O DACTE do off-line, enquanto não tem protocolo, leva a expressão da FS-DA do MOC CT-e 4.00 §11.3.2
+   ("DACTE em Contingência - impresso em decorrência de problemas técnicos") e **não** leva "SEM VALOR FISCAL": a
+   NT troca "5 (FS-DA)" por "2 (Contingência OffLine)" nas mesmas regras, então o off-line é o sucessor normativo da
+   FS-DA, e o documento acompanha a prestação antes da autorização. Homologação continua com a marca de sem valor.
+3. A migration `0047` estende o `CHECK` de modelo de `documentos_contingencia` a 57 e 67 (encadeada depois da `0046`).
+
+### Consequências
+
+- Célula do DACTE do off-line com a pendência nomeada: confirmar a expressão quando o Anexo II for republicado.
+- `tipo_emissao` do pedido de CT-e só aceita 1, 2, 7 e 8: 4 ou 5 voltam 422 de validação antes de qualquer envio, e
+  a descrição do campo no OpenAPI cita a NT.

@@ -21,6 +21,7 @@ from typing import Final
 
 from lxml import etree
 
+from app.core import xml_seguro
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
 
@@ -260,10 +261,10 @@ def _raiz_retorno(dados: bytes | etree._Element) -> etree._Element:
     duplicar a leitura evita o defeito sutil de comparar `tag` de um envelope SOAP com `retEnvEvento`.
     """
     if isinstance(dados, bytes):
-        if b"<!DOCTYPE" in dados.upper():
-            raise ErroValidacaoNFe("resposta com DOCTYPE: recusada (ADR-005)")
         try:
-            raiz = etree.fromstring(dados)
+            raiz = xml_seguro.ler_xml_externo(dados)
+        except xml_seguro.XmlComDtd as exc:
+            raise ErroValidacaoNFe("resposta com DOCTYPE: recusada (ADR 0013)") from exc
         except etree.XMLSyntaxError as exc:
             raise ErroValidacaoNFe(f"resposta mal formada: {exc}") from exc
     else:

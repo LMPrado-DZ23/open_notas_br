@@ -17,11 +17,12 @@ from sqlalchemy.orm.attributes import set_committed_value
 
 from app.api.admin_auth import exigir_admin_bootstrap
 from app.consumidores import contexto as contexto_consumidor
+from app.consumidores import cota as cota_consumidor
 from app.consumidores import service as consumidor_service
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.security import hash_api_key
-from app.db.models.consumidor import VinculoConsumidor
+from app.db.models.consumidor import Consumidor, StatusConsumidor, VinculoConsumidor
 from app.db.models.enums import StatusTenant
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
@@ -101,30 +102,48 @@ ROTAS_SO_DO_DONO: tuple[re.Pattern[str], ...] = (
 )
 
 
+async def consumidor_ativo(db: AsyncSession, consumidor_id: uuid.UUID) -> Consumidor:
+    """O consumidor que vai agir, se ativo. Suspenso (ou inexistente) recusa como conta suspensa (ADR 0015).
+
+    Vale para toda credencial que age por um consumidor: a chave do tenant age pelo dono, a de vínculo pelo
+    vinculado, o token de pessoa pelo dono. Suspender o consumidor desliga **todas** as chaves dos tenants dele —
+    antes elas continuavam valendo, e a suspensão só alcançava a credencial `nbc_`.
+    """
+    consumidor = await db.get(Consumidor, consumidor_id)
+    # `consumidores.status` é texto e `StatusConsumidor` é `StrEnum`: o membro é igual ao valor gravado.
+    if consumidor is None or consumidor.status != StatusConsumidor.ATIVO:
+        raise TenantSuspenso("consumidor suspenso")
+    return consumidor
+
+
 async def _autenticar_chave_de_tenant(
     db: AsyncSession, chave: str
-) -> tuple[Tenant, VinculoConsumidor | None]:
+) -> tuple[Tenant, VinculoConsumidor | None, Consumidor]:
     """Chave do próprio tenant ou credencial de vínculo de outro consumidor (ADR 0015).
 
     A chave do tenant é procurada primeiro, pelo caminho de sempre: quem já usa `X-API-Key` não passa por
-    nada novo. Só a chave que não casa com nenhum tenant é procurada entre os vínculos **ativos**.
+    nada novo. Só a chave que não casa com nenhum tenant é procurada entre os vínculos **ativos**. Devolve também o
+    consumidor que age (dono ou vinculado), já conferido como ativo.
     """
     try:
-        return await tenant_service.autenticar(db, chave), None
+        tenant = await tenant_service.autenticar(db, chave)
     except CredencialInvalida:
         vinculo = await consumidor_service.vinculo_por_hash(db, hash_api_key(chave))
         if vinculo is None:
             raise
-    tenant = await tenant_repo.por_id(db, vinculo.tenant_id)
-    if tenant is None or tenant.status is not StatusTenant.ATIVO:
+    else:
+        return tenant, None, await consumidor_ativo(db, tenant.consumidor_id)
+    tenant_vinculado = await tenant_repo.por_id(db, vinculo.tenant_id)
+    if tenant_vinculado is None or tenant_vinculado.status is not StatusTenant.ATIVO:
         raise TenantSuspenso("conta suspensa")
+    consumidor = await consumidor_ativo(db, vinculo.consumidor_id)
     # Escopo e identificação da credencial passam a ser os do vínculo **nesta requisição**: toda checagem que
     # lê `tenant.api_key_escopos` (método, transmissão, produção) e toda trilha que grava
     # `tenant.api_key_prefix` como ator enxergam a credencial do vinculado. `set_committed_value` muda o objeto
     # em memória sem marcá-lo como alterado — nada disso é gravado na linha do tenant.
-    set_committed_value(tenant, "api_key_escopos", list(vinculo.escopos))
-    set_committed_value(tenant, "api_key_prefix", vinculo.chave_prefixo)
-    return tenant, vinculo
+    set_committed_value(tenant_vinculado, "api_key_escopos", list(vinculo.escopos))
+    set_committed_value(tenant_vinculado, "api_key_prefix", vinculo.chave_prefixo)
+    return tenant_vinculado, vinculo, consumidor
 
 
 def _recusar_rota_do_dono(caminho: str) -> None:
@@ -139,16 +158,26 @@ def _recusar_rota_do_dono(caminho: str) -> None:
 
 
 async def marcar_consumidor(
-    request: Request, db: AsyncSession, consumidor_id: uuid.UUID, tenant_id: uuid.UUID | None
+    request: Request,
+    db: AsyncSession,
+    consumidor: Consumidor,
+    tenant_id: uuid.UUID | None,
+    settings: Settings,
 ) -> None:
-    """Grava o consumidor que agiu (estado da requisição e trilha) e soma a requisição ao relatório de uso.
+    """Grava o consumidor que agiu (estado da requisição, trilha e log), aplica a cota dele e soma a requisição
+    ao relatório de uso.
 
-    O commit aqui fecha só o contador: a autenticação é a primeira coisa da requisição, não há escrita de rota
-    pendente na sessão. Contar antes da rota é deliberado — uso é requisição autenticada, com ou sem sucesso.
+    Ordem: contexto primeiro (a recusa por cota também sai no log com o consumidor), cota depois (requisição
+    recusada não executa e não entra no uso), contador por último. O commit fecha só o contador: a autenticação é a
+    primeira coisa da requisição, não há escrita de rota pendente na sessão. Contar antes da rota é deliberado —
+    uso é requisição autenticada, com ou sem sucesso.
     """
-    request.state.consumidor_id = consumidor_id
-    contexto_consumidor.definir(consumidor_id)
-    await consumidor_service.registrar_uso(db, consumidor_id, tenant_id, request.method)
+    request.state.consumidor_id = consumidor.id
+    # Ids, não objetos: a linha de log da requisição é escrita depois que a sessão fechou.
+    request.state.tenant_id = tenant_id
+    contexto_consumidor.definir(consumidor.id, tenant_id)
+    await cota_consumidor.verificar(request, consumidor, settings)
+    await consumidor_service.registrar_uso(db, consumidor.id, tenant_id, request.method)
     await db.commit()
 
 
@@ -180,8 +209,9 @@ async def tenant_atual(
         default=None, alias="X-API-Key", description="API key do tenant"
     ),
     db: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> Tenant:
-    """Resolve o tenant dono da API key ou interrompe com 401/403/403 de escopo."""
+    """Resolve o tenant dono da API key ou interrompe com 401/403/403 de escopo (e 429 da cota do consumidor)."""
     if not x_api_key:
         raise HTTPException(
             status_code=HTTP_401,
@@ -189,19 +219,15 @@ async def tenant_atual(
             headers={"WWW-Authenticate": "ApiKey"},
         )
     try:
-        tenant, vinculo = await _autenticar_chave_de_tenant(db, x_api_key)
+        tenant, vinculo, consumidor = await _autenticar_chave_de_tenant(db, x_api_key)
         if vinculo is not None:
             _recusar_rota_do_dono(request.url.path)
         _exigir_escopo(tenant, request.method, request.url.path)
         registrar_tenant_autenticado(request, tenant)
-        await marcar_consumidor(
-            request,
-            db,
-            vinculo.consumidor_id if vinculo is not None else tenant.consumidor_id,
-            tenant.id,
-        )
+        await marcar_consumidor(request, db, consumidor, tenant.id, settings)
         return tenant
     except CredencialInvalida as exc:
+        cota_consumidor.recusar_se_ip_esgotado(request)
         raise HTTPException(
             status_code=HTTP_401,
             detail="credencial inválida — ver docs/integrations/README.md",
@@ -210,6 +236,7 @@ async def tenant_atual(
     except TenantSuspenso as exc:
         raise HTTPException(status_code=HTTP_403, detail="conta suspensa") from exc
     except CredencialRevogada as exc:
+        cota_consumidor.recusar_se_ip_esgotado(request)
         # O portador da chave precisa saber que ela foi revogada: sem isso ele insiste em retry
         # eterno com credencial morta. Não é pista para quem sonda — quem tem a chave já a tem.
         raise HTTPException(
@@ -218,6 +245,7 @@ async def tenant_atual(
             headers={"WWW-Authenticate": "ApiKey"},
         ) from exc
     except CredencialExpirada as exc:
+        cota_consumidor.recusar_se_ip_esgotado(request)
         raise HTTPException(
             status_code=HTTP_401,
             detail="credencial expirada; rotacione para obter outra",

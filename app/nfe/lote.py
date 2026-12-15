@@ -20,6 +20,7 @@ import re
 
 from lxml import etree
 
+from app.core import xml_seguro
 from app.nfe.base import NS_NFE, VERSAO, ErroDeNFe, _codigo_uf
 
 NS = f"{{{NS_NFE}}}"
@@ -98,7 +99,9 @@ def interpretar_retorno_status(xml: bytes) -> dict[str, str | None]:
     109, "paralisado sem previsão". O retorno é **dado do serviço**, não nosso.
     """
     try:
-        raiz = etree.fromstring(xml)
+        raiz = xml_seguro.ler_xml_externo(xml)
+    except xml_seguro.XmlComDtd as exc:
+        raise ErroDeNFe("resposta da SEFAZ com DOCTYPE: recusada (ADR 0013)") from exc
     except etree.XMLSyntaxError as exc:
         raise ErroDeNFe(f"resposta da SEFAZ não é XML: {exc}") from exc
 

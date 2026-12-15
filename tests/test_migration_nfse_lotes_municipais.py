@@ -16,7 +16,7 @@ from tests.test_migration_roundtrip import RAIZ, _alembic, _rodar, _url_banco_de
 
 TENANT = uuid.UUID("00000000-0000-0000-0000-000000004801")
 LOTE = uuid.UUID("00000000-0000-0000-0000-000000004802")
-ANTERIOR = "0043"
+ANTERIOR = "0047"
 
 
 async def _conectar() -> asyncpg.Connection:

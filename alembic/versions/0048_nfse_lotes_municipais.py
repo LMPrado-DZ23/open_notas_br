@@ -1,7 +1,7 @@
 """lote de RPS enviado ao webservice municipal ABRASF 2.04 (recepção assíncrona)
 
 Revision ID: 0048
-Revises: 0043
+Revises: 0047
 Create Date: 2026-12-13
 
 Tabela nova e vazia: guarda o protocolo de `RecepcionarLoteRps` e os itens do lote para a consulta
@@ -19,7 +19,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0048"
-down_revision: str | None = "0043"
+down_revision: str | None = "0047"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

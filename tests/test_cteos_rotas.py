@@ -306,7 +306,9 @@ class TestEmissao:
     async def test_producao_vai_com_tpamb_1(
         self, cliente, tenant_pronto, transporte_falso, endpoint_falso
     ) -> None:
-        enviados = _capturar(transporte_falso, ret_cteos())
+        # O protocolo de produção vem com tpAmb 1: o de outro ambiente não prova o documento (A5).
+        producao = ret_cteos().replace(b"<tpAmb>2</tpAmb>", b"<tpAmb>1</tpAmb>")
+        enviados = _capturar(transporte_falso, producao)
         resposta = await cliente.post(
             "/v1/transportes/cte-os/emitir",
             json={**pedido(), "ambiente": "producao"},

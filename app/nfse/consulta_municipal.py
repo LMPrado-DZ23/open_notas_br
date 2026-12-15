@@ -21,7 +21,7 @@ from app.db.models.tenant import Tenant
 from app.nfse.abrasf204.driver import DriverAbrasf204, TransporteSoapAbrasf
 from app.nfse.abrasf204.modelo import IdentificacaoPessoa
 from app.nfse.abrasf204.roteamento import emissor_do_registro
-from app.nfse.emissao_municipal import _ambiente, _cpf_cnpj
+from app.nfse.emissao_municipal import CREDENCIAL_SUPORTADA, _ambiente, _cpf_cnpj
 from app.nfse.servico import (
     CertificadoAusente,
     RepresentacaoNaoAutorizada,
@@ -52,7 +52,7 @@ async def preparar(
         ambiente=_ambiente(config.ambiente.value),
         tenant_id=tenant.id,
         cofre=obter_cofre(settings),
-        credencial_suportada=False,
+        credencial_suportada=CREDENCIAL_SUPORTADA,
     )
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:

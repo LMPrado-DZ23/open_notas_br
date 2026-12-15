@@ -7,6 +7,7 @@ teste, porque são justamente os que ninguém exercita no caminho feliz.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from app.core.config import Settings, get_settings
@@ -193,11 +194,17 @@ async def test_varredor_nao_quebra_quando_reconciliacao_falha(sessao_db, monkeyp
         valor_servico="10.00",
         descricao_servico="Servico",
         competencia="2026-11",
+        # Instante fixo no passado: com `now()` do banco, um relógio do container adiantado em relação
+        # ao do processo deixava a fatura fora do corte e o teste passava sem varrer nada.
+        updated_at=datetime(2000, 1, 1, tzinfo=UTC),
     )
     sessao_db.add(fatura)
     await sessao_db.commit()
+    fatura_id = fatura.id
+    tentadas: list[uuid.UUID] = []
 
-    async def explode(*_a, **_k):
+    async def explode(*_a, invoice_id, **_k):
+        tentadas.append(invoice_id)
         raise RuntimeError("falha simulada")
 
     monkeypatch.setattr(servico_local, "reconciliar_emissao", explode)
@@ -208,3 +215,4 @@ async def test_varredor_nao_quebra_quando_reconciliacao_falha(sessao_db, monkeyp
         idade_min=0,
     )
     assert concluidas == []
+    assert fatura_id in tentadas

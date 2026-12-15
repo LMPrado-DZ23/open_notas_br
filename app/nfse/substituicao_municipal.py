@@ -138,7 +138,7 @@ async def substituir(
         ambiente=_ambiente(documento.ambiente.value),
         tenant_id=tenant.id,
         cofre=obter_cofre(settings),
-        credencial_suportada=False,
+        credencial_suportada=emissao_municipal.CREDENCIAL_SUPORTADA,
     )
 
     registro_cert = await certificados.ativo(sessao, tenant.id)

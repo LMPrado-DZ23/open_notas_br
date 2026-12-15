@@ -11,6 +11,7 @@ import logging
 
 import pytest
 from app.core.logging import (
+    BIBLIOTECAS_QUE_VAZAM_DADO,
     CAMPOS_SENSIVEIS,
     FormatadorJSON,
     FormatadorTexto,
@@ -111,8 +112,7 @@ class TestConfiguracao:
         raiz = logging.getLogger()
         nivel, handlers = raiz.level, list(raiz.handlers)
         niveis = {
-            nome: logging.getLogger(nome).level
-            for nome in ("uvicorn.access", "sqlalchemy.engine.Engine", "asyncpg")
+            nome: logging.getLogger(nome).level for nome in (*BIBLIOTECAS_QUE_VAZAM_DADO, "asyncpg")
         }
         yield
         raiz.setLevel(nivel)
@@ -143,8 +143,25 @@ class TestConfiguracao:
 
         assert len(logging.getLogger().handlers) == 1
 
-    def test_bibliotecas_ruidosas_ficam_em_info(self) -> None:
+    @pytest.mark.parametrize("nivel", ["DEBUG", "INFO", "WARNING", "ERROR"])
+    def test_bibliotecas_que_vazam_dado_ficam_em_warning_no_minimo(self, nivel: str) -> None:
+        """INFO do SQLAlchemy grava SQL com parâmetros e DEBUG do signxml grava o XML: nenhum nível libera."""
+        configurar_logging(nivel)
+
+        piso = max(logging.WARNING, logging.getLevelName(nivel))
+        for nome in BIBLIOTECAS_QUE_VAZAM_DADO:
+            assert logging.getLogger(nome).level == piso, nome
+
+    def test_asyncpg_fica_em_info_no_minimo(self) -> None:
         configurar_logging("DEBUG")
 
-        assert logging.getLogger("sqlalchemy.engine.Engine").level == logging.INFO
         assert logging.getLogger("asyncpg").level == logging.INFO
+
+    @pytest.mark.parametrize(
+        "nome", ["sqlalchemy.engine.Engine", "httpx", "httpcore", "uvicorn.access"]
+    )
+    def test_bibliotecas_que_escrevem_dado_da_requisicao_ficam_em_warning(self, nome: str) -> None:
+        """Em INFO o SQLAlchemy loga SQL com parâmetros e o httpx a URL de saída: dado de tenant no log (ADR 0015)."""
+        configurar_logging("INFO")
+
+        assert logging.getLogger(nome).level == logging.WARNING

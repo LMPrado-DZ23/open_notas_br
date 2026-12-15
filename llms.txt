@@ -1,0 +1,343 @@
+# open_notas_br
+
+> Motor e microserviço de **documentos fiscais brasileiros**.
+
+API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POST /mcp`) usa a mesma credencial e os mesmos escopos; ferramenta de escrita exige o token de confirmação de duas etapas.
+
+## Documentação
+
+- [Referência da API em Markdown](/api.md): rotas, parâmetros e respostas, gerada do OpenAPI
+- [OpenAPI](/openapi.json): esquema completo
+
+## admin
+
+- `POST /v1/admin/dlq/{item_id}/replay`: Reprocessar Dlq
+- `POST /v1/admin/tenants/{tenant_id}/revogar-chave`: Revoga a API key de um tenant (operação de plataforma)
+- `PUT /v1/admin/tenants/{tenant_id}/producao`: Habilita (ou desliga) a produção por modelo para um tenant (operador): contrato v2 e NFS-e
+
+## apuracao
+
+- `POST /v1/apuracoes`: Consolida a competência (só documentos autorizados)
+- `GET /v1/apuracoes`: Lista as apurações do tenant
+- `GET /v1/apuracoes/{apuracao_id}`: Detalhe da apuração, com avisos e alíquota usada
+- `POST /v1/apuracoes/{apuracao_id}/guia`: Gera a guia da apuração com o provedor configurado
+
+## auditoria
+
+- `GET /v1/tax/audit/{registro_id}`: Obter Laudo
+- `GET /v1/tax/audit`: Listar Por Trace
+- `GET /v1/tax/audit/{registro_id}/integridade`: Verificar Laudo
+
+## cadastro
+
+- `GET /v1/cadastro/credenciamento`: Lista as UFs com roteiro próprio e o estado de cada uma
+- `GET /v1/cadastro/credenciamento/{uf}`: Passo a passo de credenciamento da UF para um documento
+- `GET /v1/cadastro/nfse/cobertura`: Cobertura da NFS-e nacional: quantos municípios o padrão atende
+- `GET /v1/cadastro/nfse/municipios`: Municípios de uma UF, priorizados por adesão ao padrão nacional e população
+
+## capacidades
+
+- `GET /v1/capacidades`: Operações que o motor oferece por documento, UF e ambiente, com o estado de cada uma
+
+## certificados
+
+- `POST /v1/me/certificados`: Envia o certificado A1 (.pfx/.p12) e sela no cofre
+- `GET /v1/me/certificados`: Lista os certificados do tenant
+- `GET /v1/me/certificados/saude`: Diagnóstico do certificado ativo
+- `POST /v1/me/certificados/{certificado_id}/ativar`: Ativa um certificado (desativa os demais)
+- `DELETE /v1/me/certificados/{certificado_id}`: Remove o certificado do cofre
+- `GET /v1/me/certificados/{certificado_id}/usos`: Histórico de uso do certificado (auditoria)
+
+## cnpj
+
+- `GET /v1/cnpj/{cnpj}`: Consulta e enriquece um CNPJ (cache + fontes públicas)
+
+## consulta
+
+- `GET /v1/cep/{cep}`: Autopreenche endereço a partir do CEP
+
+## consumidores
+
+- `GET /v1/consumidor`: Consumidor da credencial
+- `GET /v1/consumidor/credenciais`: Credenciais do consumidor
+- `POST /v1/consumidor/credenciais`: Emite outra credencial do consumidor (rotação sem janela), com escopos que a atual já tem
+- `DELETE /v1/consumidor/credenciais/{credencial_id}`: Revoga uma credencial do consumidor
+- `POST /v1/consumidor/webhook`: Configura o webhook do consumidor e devolve o segredo uma única vez
+- `GET /v1/consumidor/webhook`: Mostra o webhook do consumidor (sem expor o segredo)
+- `POST /v1/consumidor/webhook/confirmar-rotacao`: Confirma que o receptor já usa o segredo novo: o anterior deixa de valer
+- `GET /v1/consumidor/webhook/entregas`: Entregas de webhook destinadas a este consumidor
+- `POST /v1/consumidor/tenants`: Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)
+- `GET /v1/consumidor/tenants`: Tenants que o consumidor alcança (dono ou vinculado)
+- `GET /v1/consumidor/tenants/{tenant_id}`: Um tenant alcançável
+- `POST /v1/consumidor/tenants/{tenant_id}/empresas`: Cria empresa (CNPJ raiz) no tenant — só o consumidor dono
+- `GET /v1/consumidor/tenants/{tenant_id}/empresas`: Empresas do tenant
+- `GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}`: Uma empresa
+- `POST /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos`: Cria estabelecimento (CNPJ completo da raiz da empresa) — só o consumidor dono
+- `GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos`: Estabelecimentos da empresa
+- `GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos/{estabelecimento_id}`: Um estabelecimento
+- `GET /v1/consumidor/vinculos`: Vínculos que tenants autorizaram para este consumidor
+- `POST /v1/consumidor/vinculos/{vinculo_id}/credencial`: Emite a credencial deste consumidor para o tenant do vínculo (uma única vez)
+- `GET /v1/consumidor/uso`: Requisições autenticadas por dia, tenant e operação (leitura/escrita)
+- `GET /v1/consumidor/auditoria`: Trilha de auditoria das ações deste consumidor (mais novas primeiro)
+- `POST /v1/admin/consumidores`: Cria um consumidor e a primeira credencial (operação de plataforma)
+- `POST /v1/admin/consumidores/{consumidor_id}/credenciais`: Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)
+- `PATCH /v1/admin/consumidores/{consumidor_id}`: Suspende/reativa o consumidor e define a cota dele (operação de plataforma)
+- `POST /v1/me/vinculos`: Autoriza outro consumidor a operar este tenant (sem duplicar certificado nem numeração)
+- `GET /v1/me/vinculos`: Vínculos deste tenant
+- `DELETE /v1/me/vinculos/{vinculo_id}`: Revoga o vínculo; a credencial do consumidor vinculado deixa de valer na hora
+
+## contingencia
+
+- `GET /v1/contingencia`: Documentos emitidos em contingência, com prazo de transmissão e situação
+- `GET /v1/contingencia/{chave}`: Situação da contingência de um documento
+- `POST /v1/contingencia/{chave}/transmitir`: Transmite ao autorizador normal o documento emitido em contingência (mesma chave)
+- `POST /v1/contingencia/{chave}/epec`: (Re)envia o EPEC da NF-e ao Ambiente Nacional
+- `GET /v1/contingencia/{chave}/representacao`: DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência
+
+## contrato-v2
+
+- `GET /v2/version`: Versão da API e do contrato
+- `GET /v2/capacidades`: O que cada modelo faz no contrato v2
+- `POST /v2/{modelo}/documentos`: Emite o documento: valida, monta, assina, valida no XSD e transmite
+- `GET /v2/{modelo}/documentos/{referencia}`: Estado do documento com prova, sem ir à autoridade
+- `POST /v2/{modelo}/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
+- `GET /v2/{modelo}/documentos/{referencia}/xml`: XML autorizado com o protocolo (nfeProc)
+- `POST /v2/{modelo}/documentos/{referencia}/eventos`: Pede um evento (cancelamento, carta de correção) com prova
+- `GET /v2/{modelo}/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
+- `POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+- `GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNFe)
+- `POST /v2/{modelo}/inutilizacoes`: Inutiliza uma faixa de numeração, idempotente por referência, com prova
+- `GET /v2/{modelo}/series/{serie}`: Próximo número, último autorizado e lacunas conhecidas da série
+- `GET /v2/{modelo}/status-servico`: Status do autorizador da UF (consStatServ); nunca emite
+- `GET /v2/{modelo}/contingencia`: Modalidades de contingência do modelo e o que o motor faz em cada uma
+- `GET /v2/{modelo}/documentos/{referencia}/pdf`: Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal
+- `POST /v2/webhooks/entregas/{entrega_id}/reprocessar`: Recoloca na fila uma entrega de webhook que falhou (mesma entrega, sem duplicar aviso)
+- `PUT /v2/nfce/credenciais/csc`: Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta
+- `GET /v2/nfce/credenciais/csc`: CSC configurados da NFC-e: só metadados (existe, idToken, datas)
+- `POST /v2/recebidos/sincronizar`: Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio
+- `GET /v2/recebidos`: Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas
+- `GET /v2/recebidos/controle`: Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente
+- `GET /v2/recebidos/{chave}`: Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave
+- `GET /v2/recebidos/{chave}/xml`: XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409
+- `GET /v2/recebidos/{chave}/pdf`: DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco)
+- `POST /v2/recebidos/{chave}/manifestacao`: Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada)
+
+## credenciais
+
+- `GET /v1/credenciais-municipais`: Listar
+- `POST /v1/credenciais-municipais`: Salvar
+- `DELETE /v1/credenciais-municipais/{codigo_ibge}`: Desativar
+
+## emissao
+
+- `POST /v1/emissoes`: Emite a NFS-e de um serviço (idempotente por idempotency_key)
+- `GET /v1/emissoes`: Lista as emissões do tenant
+- `GET /v1/emissoes/{invoice_id}`: Consulta uma emissão, com o XML autorizado
+- `POST /v1/emissoes/{invoice_id}/reconciliar`: Consulta a DPS persistida e conclui a emissão travada em PROCESSANDO
+- `GET /v1/emissoes/{invoice_id}/danfse`: Gera o DANFSe (PDF) localmente a partir do XML autorizado
+- `GET /v1/emissoes/{invoice_id}/representacao`: Representação impressa do documento (DANFE simplificado, DANFSe)
+- `GET /v1/emissoes/cancelamento/motivos`: Motivos de cancelamento aceitos pelo leiaute
+- `POST /v1/emissoes/{invoice_id}/cancelamento`: Cancela a NFS-e autorizada
+- `GET /v1/emissoes/eventos/tipos`: Catálogo dos 16 tipos de evento da NFS-e (do XSD oficial)
+- `GET /v1/emissoes/eventos/disponiveis`: Tipos de evento que o contribuinte pode registrar
+- `POST /v1/emissoes/{invoice_id}/eventos`: Registra um evento do catálogo na NFS-e
+
+## erros
+
+- `GET /v1/erros`: Lista o catálogo de erros com causa e ação
+- `GET /v1/erros/{codigo}`: Detalha um código de erro do catálogo
+
+## frete
+
+- `GET /v1/fretes/oauth/iniciar`: URL para o lojista autorizar o Melhor Envio
+- `GET /v1/fretes/oauth/callback`: Callback do OAuth: troca o código e guarda o token cifrado
+- `GET /v1/fretes/status`: Situação da autorização
+- `DELETE /v1/fretes/credencial`: Revoga a autorização do Melhor Envio neste tenant
+- `POST /v1/fretes/cotacao`: Calcula o frete do carrinho pelo CEP do cliente
+
+## health
+
+- `GET /v1/health/circuitos`: Circuitos
+
+## identidade
+
+- `GET /v1/eu`: Quem sou eu, com papéis e permissões
+- `GET /v1/admin/permissoes`: Catálogo de permissões e papéis (para os painéis master)
+- `GET /v1/admin/tenants-alvo`: Confere se a identidade pode agir sobre outro tenant (só SUPER_ADMIN)
+
+## integracoes
+
+- `POST /v1/integracoes/dz23/vendas`: DZ23: venda/fatura paga vira NFS-e
+- `POST /v1/integracoes/brizu/atendimentos`: Brizu: atendimento pago vira NFS-e
+
+## lotes
+
+- `POST /v1/lotes`: Importa CSV de emissões e cria o lote
+- `GET /v1/lotes`: Lista os lotes do tenant
+- `GET /v1/lotes/{lote_id}`: Detalhe do lote com relatório linha a linha
+- `POST /v1/me/webhook`: Configura a URL de webhook e devolve o segredo uma única vez
+- `GET /v1/me/webhook`: Mostra a URL configurada (sem expor o segredo)
+- `POST /v1/me/webhook/confirmar-rotacao`: Confirma que o receptor já usa o segredo novo: o anterior deixa de valer (ONB-060)
+- `GET /v1/me/webhook/entregas`: Lista as entregas de webhook do tenant
+
+## mcp
+
+- `POST /mcp`: Servidor MCP: ferramentas de consulta e, com confirmação explícita, de escrita
+
+## meta
+
+- `GET /health/live`: Liveness: o processo está de pé
+- `GET /health`: Readiness: banco e Redis respondem
+- `GET /version`: Versão do serviço e do contrato
+- `GET /v1/health/live`: Liveness: o processo está de pé
+- `GET /v1/health`: Readiness: banco e Redis respondem
+- `GET /v1/version`: Versão do serviço e do contrato
+- `GET /llms.txt`: Índice da API para agentes (llms.txt), gerado do OpenAPI
+- `GET /api.md`: Referência completa da API em Markdown, gerada do OpenAPI
+
+## municipios
+
+- `GET /v1/municipios`: Listar
+- `GET /v1/municipios/{codigo_ibge}`: Obter
+
+## nfce
+
+- `POST /v1/nfce/emitir`: Emite NFC-e modelo 65 usando transporte injetável
+- `POST /v1/nfce/gerar`: Gera e assina NFC-e (não transmite)
+- `POST /v1/nfce/{chave}/regularizacao`: Enfileira NFC-e offline para regularização local, sem transmissão
+- `GET /v1/nfce/{chave}/regularizacao`: Consulta o estado local da regularização NFC-e
+- `POST /v1/nfce/{chave}/regularizacao/simular`: Registra retorno sintético da regularização, sem autorização fiscal
+- `POST /v1/nfce/{chave}/cancelamento`: Enfileira intenção local de cancelamento NFC-e, sem transmissão
+- `GET /v1/nfce/{chave}/cancelamento`: Consulta a intenção local de cancelamento NFC-e
+- `POST /v1/nfce/{chave}/cancelamento/preparar`: Prepara e assina localmente o evento de cancelamento NFC-e, sem transmissão
+- `POST /v1/nfce/{chave}/cancelamento/simular`: Registra retorno sintético do cancelamento NFC-e, sem autorização fiscal
+- `POST /v1/nfce/{chave}/recibo`: Enfileira consulta local do recibo NFC-e, sem transmissão
+- `GET /v1/nfce/{chave}/recibo`: Consulta o estado local do recibo NFC-e
+- `POST /v1/nfce/{chave}/recibo/simular`: Registra retorno sintético do recibo NFC-e, sem autorização fiscal
+- `GET /v1/nfce/{chave}/situacao`: Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada)
+- `POST /v1/nfce/{chave}/reconciliar`: Reconcilia NFC-e sem confirmação: consulta a chave e grava o veredito
+
+## nfe
+
+- `POST /v1/nfe/gerar`: Gera e assina a NF-e (não transmite)
+- `GET /v1/nfe/{chave}/situacao`: Consulta a situação da NF-e na SEFAZ (não altera nada)
+- `POST /v1/nfe/{chave}/reconciliar`: Reconcilia documento sem confirmação: consulta a chave e grava o veredito
+- `GET /v1/nfe/{chave}/danfe`: Gera o DANFE (PDF) de uma NF-e autorizada
+- `POST /v1/nfe/dfe/consultar`: Consulta a distribuição DF-e no Ambiente Nacional e grava o que voltou
+- `GET /v1/nfe/dfe/recebidos`: Documentos fiscais recebidos por distribuição DF-e, do NSU mais recente
+- `GET /v1/nfe/dfe/controle`: Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa
+- `POST /v1/nfe/{chave}/manifestar`: Manifesta ao autorizador uma NF-e recebida (ciência, confirmação, desconhecimento, não realizada)
+- `GET /v1/nfe/{chave}/manifestacoes`: Histórico de manifestações registradas do tenant para a chave
+- `POST /v1/nfe/{chave}/eventos-rtc`: Registra um evento da reforma (IBS/CBS) na NF-e já emitida
+- `GET /v1/nfe/{chave}/eventos-rtc`: Histórico de eventos da reforma registrados do tenant para a chave
+- `GET /v1/nfe/documentos`: Lista as NF-e emitidas por este tenant (mais recentes primeiro)
+- `POST /v1/nfe/{chave}/cancelar`: Cancela a NF-e (evento 110111) — transmite ao autorizador
+- `POST /v1/nfe/{chave}/carta-correcao`: Registra carta de correção (evento 110110) — transmite ao autorizador
+- `POST /v1/nfe/inutilizacao`: Inutiliza faixa de numeração de NF-e ou NFC-e (transmite ao autorizador)
+- `POST /v1/nfe/recibos/{recibo}`: Consulta o recibo do lote assíncrono e aplica o desfecho nos documentos
+- `POST /v1/nfe/emitir`: Emite a NF-e: reserva número, assina, valida e transmite
+- `GET /v1/nfe/status`: Consulta o status do serviço de autorização de NF-e (não emite)
+
+## nfse-municipal
+
+- `POST /v1/nfse/lotes-rps`: Envia um lote de RPS ao município (RecepcionarLoteRps, assíncrono)
+- `GET /v1/nfse/lotes-rps/{lote_id}`: Situação do lote de RPS e de cada item, sem consultar o município
+- `POST /v1/nfse/lotes-rps/{lote_id}/consultar`: Consulta o município (ConsultarLoteRps) e conclui as notas do lote já processado
+- `POST /v1/emissoes/{invoice_id}/substituicao`: Substitui a NFS-e municipal por outra (SubstituirNfse), idempotente por Idempotency-Key
+- `GET /v1/nfse/municipal/prestadas`: NFS-e prestadas pelo tenant no município (ConsultarNfseServicoPrestado)
+- `GET /v1/nfse/municipal/tomadas`: NFS-e em que o tenant é tomador ou intermediário (ConsultarNfseServicoTomado)
+- `GET /v1/nfse/municipal/faixa`: NFS-e do tenant entre dois números (ConsultarNfsePorFaixa)
+
+## preflight
+
+- `GET /v2/preflight`: O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente
+
+## rejeicoes
+
+- `GET /v1/rejeicoes`: Lista as rejeições do autorizador com causa, ação e se repetir adianta
+- `GET /v1/rejeicoes/{modelo}/{codigo}`: Detalha um código de rejeição do modelo
+
+## representacao
+
+- `GET /v1/representacoes`: Lista as representações impressas disponíveis
+- `POST /v1/representacoes`: Gera DANFE ou etiquetas a partir do XML autorizado
+
+## responsavel-tecnico
+
+- `PUT /v1/me/responsavel-tecnico`: Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e/NFC-e do tenant
+- `GET /v1/me/responsavel-tecnico`: Responsável técnico do tenant e os CSRT gravados (só metadados)
+- `PUT /v1/me/responsavel-tecnico/csrt`: Grava (ou troca) um CSRT da UF; o CSRT nunca volta
+- `DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}`: Apaga um CSRT (revogado na SEFAZ); idempotente
+
+## tabelas
+
+- `GET /v1/tabelas/ncm`: Busca NCM por código ou descrição
+- `GET /v1/tabelas/ncm/{codigo}`: Consulta um NCM por código (com vigência)
+- `GET /v1/tabelas/nbs`: Busca NBS por código ou descrição
+- `GET /v1/tabelas/nbs/{codigo}`: Consulta uma NBS por código
+- `GET /v1/tabelas/cest`: Busca CEST por código, NCM ou descrição (só vigente)
+- `GET /v1/tabelas/cest/{codigo}`: Consulta um CEST por código (inclui revogado, com a flag)
+
+## tenants
+
+- `POST /v1/tenants`: Cria um tenant e devolve a API key (uma única vez)
+- `GET /v1/tenants`: Lista tenants (administrativo)
+- `GET /v1/me`: Dados do tenant autenticado
+- `POST /v1/me/rotacionar-chave`: Gera nova API key e invalida a anterior
+- `PUT /v1/me/config-fiscal`: Cria ou atualiza a configuração fiscal de um município
+- `GET /v1/me/config-fiscal`: Lista as configurações fiscais do tenant
+- `GET /v1/me/exportacao`: Exporta os dados do tenant (portabilidade)
+
+## transporte
+
+- `POST /v1/transportes/cte`: Gera e assina um CT-e (não transmite)
+- `POST /v1/transportes/mdfe`: Gera e assina um MDF-e (não transmite)
+- `POST /v1/transportes/cte/{chave}/cancelar`: Cancela um CT-e autorizado (evento 110111)
+- `POST /v1/transportes/cte/{chave}/carta-correcao`: Registra carta de correção de um CT-e autorizado (evento 110110)
+- `POST /v1/transportes/mdfe/{chave}/cancelar`: Cancela um MDF-e autorizado (evento 110111)
+- `POST /v1/transportes/mdfe/{chave}/encerrar`: Encerra um MDF-e autorizado (evento 110112)
+- `POST /v1/transportes/mdfe/{chave}/condutores`: Inclui condutor em um MDF-e autorizado (evento 110114)
+- `POST /v1/transportes/mdfe/{chave}/dfe`: Inclui DF-e em um MDF-e com carregamento posterior (evento 110115)
+- `POST /v1/transportes/cte/emitir`: Emite CT-e: gera, assina, valida, transmite e persiste o protocolo
+- `POST /v1/transportes/mdfe/emitir`: Emite MDF-e: gera, assina, valida, transmite e persiste o protocolo
+- `POST /v1/transportes/cte-os`: Gera e assina um CT-e OS (modelo 67; não transmite)
+- `POST /v1/transportes/cte-os/emitir`: Emite CT-e OS: gera, assina, valida, transmite (CTeRecepcaoOSV4) e persiste o protocolo
+- `POST /v1/transportes/cte-os/{chave}/cancelar`: Cancela um CT-e OS autorizado (evento 110111)
+- `POST /v1/transportes/cte-os/{chave}/carta-correcao`: Registra carta de correção de um CT-e OS autorizado (evento 110110)
+- `GET /v1/transportes/cte-os/{chave}`: Situação do CT-e OS gravado neste tenant, com os eventos
+- `GET /v1/transportes/cte-os/{chave}/xml`: XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)
+- `GET /v1/transportes/status`: Consulta o status do serviço de CT-e ou MDF-e (não emite)
+- `GET /v1/transportes/consulta`: Consulta por chave de CT-e, CT-e OS ou MDF-e e reconcilia o documento
+- `GET /v1/transportes/mdfe/nao-encerrados`: Consulta os MDF-e não encerrados do emitente no autorizador (MDFeConsNaoEnc)
+- `POST /v1/transportes/mdfe/distribuicao/consultar`: Consulta a distribuição DF-e do MDF-e (MDFeDistribuicaoDFe) e grava o que voltou
+- `GET /v1/transportes/mdfe/distribuicao/recebidos`: MDF-e e eventos recebidos por distribuição DF-e, do NSU mais recente
+- `GET /v1/transportes/mdfe/distribuicao/controle`: Último NSU, lacunas e espera da distribuição DF-e do MDF-e, por interessado e ambiente
+
+## tributacao
+
+- `GET /v1/tax/aliquotas`: Alíquotas de referência de IBS/CBS por ano
+- `POST /v1/tax/simular`: Simula CBS e IBS de uma NFS-e com parâmetros explícitos
+- `GET /v1/tax/aliquotas/{ano}`: Alíquota de referência de um ano específico
+- `GET /v1/tax/classificacoes`: Catálogo de classificação tributária do IBS/CBS (cClassTrib)
+- `GET /v1/tax/classificacoes/catalogo`: Procedência e tamanho do catálogo de classificações
+- `GET /v1/tax/classificacoes/{codigo}`: Consulta uma classificação pelo código
+- `PUT /v1/me/aliquotas-ibscbs/{ano}`: Grava as alíquotas de IBS/CBS de um ano sem referência oficial (idempotente)
+- `GET /v1/me/aliquotas-ibscbs/{ano}`: Alíquotas de IBS/CBS informadas pelo tenant para o ano
+- `DELETE /v1/me/aliquotas-ibscbs/{ano}`: Apaga as alíquotas de IBS/CBS informadas para o ano
+
+## tributario
+
+- `POST /v1/tributario/regime/calcular`: Tributos do item por regime (Presumido, Real, Simples e MEI), com memória, fundamento e fontes
+- `POST /v1/tributario/simples/previa`: Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes
+- `POST /v1/tributario/calcular`: Calcula um tributo a partir de base e alíquota informadas
+- `POST /v1/tributario/simular`: Pré-visualiza o documento: valores e tributos por item, com memória, antes de emitir
+- `GET /v1/tributario/codigos/{grupo}`: Lista os códigos fiscais oficiais de um grupo (ex.: ICMS40, PISNT, ICMSSN101)
+- `GET /v1/tributario/grupos`: Lista os grupos de código disponíveis para uma tag
+
+## vendas
+
+- `PUT /v1/me/regras-documento`: Grava a lista de regras gatilho → condição → ação (substitui a anterior)
+- `GET /v1/me/regras-documento`: Regras de documento do tenant, em ordem
+- `POST /v2/vendas`: Registra a venda/pedido; a regra da empresa decide NF-e, NFC-e ou NFS-e e quando emitir
+- `POST /v2/vendas/{referencia}/pagamento-confirmado`: Gatilho: pagamento confirmado → emitir pela regra da empresa (idempotente)
+- `GET /v2/vendas/{referencia}`: A venda, a regra que decidiu e o estado do documento

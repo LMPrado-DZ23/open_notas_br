@@ -29,8 +29,10 @@ from app.danfe.comum import (
     chave_em_blocos,
     data_hora_completa,
     desenhar_avisos,
+    linhas_contingencia,
     protocolo_com_data,
     qr_para_imagem,
+    titulo_contingencia_cte,
 )
 from app.danfe.cte import MODAIS, _campo_icms, _data, _documento, _moeda, _procurar
 from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
@@ -100,6 +102,9 @@ class DadosDacteOS:
     reducao_bc_icms: str = ""
 
     observacoes: str = ""
+    tipo_emissao: str = ""
+    dh_cont: str = ""
+    justificativa_contingencia: str = ""
     seguro_responsavel: str = ""
     seguradora: str = ""
     apolice: str = ""
@@ -221,6 +226,9 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
         valor_icms=_moeda(_campo_icms(icms, "vICMS", "vICMSSTRet", "vICMSOutraUF")),
         reducao_bc_icms=_campo_icms(icms, "pRedBC", "pRedBCOutraUF"),
         observacoes=campo("infCte/compl/xObs"),
+        tipo_emissao=campo(f"{ide}/tpEmis"),
+        dh_cont=campo(f"{ide}/dhCont"),
+        justificativa_contingencia=campo(f"{ide}/xJust"),
         seguro_responsavel=RESPONSAVEIS_SEGURO.get(
             campo("infCte/infCTeNorm/seg/respSeg"), campo("infCte/infCTeNorm/seg/respSeg")
         ),
@@ -281,7 +289,13 @@ def _cabecalho(f: Folhas, dados: DadosDacteOS) -> float:
     pdf.drawRightString(f.largura - margem, y - 8 * mm, f"FOLHA {f.folha:02d}/{f.total:02d}")
     desenhar_avisos(
         pdf,
-        avisos_sem_valor_fiscal("cte", dados.ambiente, dados.protocolo, status=dados.status),
+        avisos_sem_valor_fiscal(
+            "cte",
+            dados.ambiente,
+            dados.protocolo,
+            tipo_emissao=dados.tipo_emissao,
+            status=dados.status,
+        ),
         x_inicio=ZONA_AVISO_PAISAGEM[0],
         x_fim=ZONA_AVISO_PAISAGEM[1],
         y=y,
@@ -362,6 +376,11 @@ def _quadros(f: Folhas, dados: DadosDacteOS) -> None:
             ("TÉRMINO DA PRESTAÇÃO", dados.termino),
         ],
     )
+    if dados.dh_cont or dados.justificativa_contingencia:
+        f.bloco(
+            titulo_contingencia_cte(dados.tipo_emissao),
+            linhas_contingencia(dados.dh_cont, dados.justificativa_contingencia),
+        )
     f.bloco(
         "TOMADOR/USUÁRIO DO SERVIÇO",
         [

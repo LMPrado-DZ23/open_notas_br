@@ -83,6 +83,10 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
     _sub(ide, "indPres", "1")
     _sub(ide, "procEmi", "0")
     _sub(ide, "verProc", "notasbr-1.0")
+    if nota.dh_contingencia is not None:
+        # Ordem do XSD: `dhCont` e `xJust` logo depois de `verProc` (e antes de `NFref`).
+        _sub(ide, "dhCont", dh_emi(nota.dh_contingencia))
+        _sub(ide, "xJust", (nota.justificativa_contingencia or "").strip())
 
     emit = _sub(inf, "emit", None)
     _sub(emit, "CNPJ", nota.emitente.cnpj)
@@ -201,6 +205,11 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
         # texto, e o XSD (maxOccurs=1) recusava toda NF-e com informação adicional.
         inf_adic = _sub(inf, "infAdic", None)
         _sub(inf_adic, "infCpl", nota.informacoes_adicionais)
+    if nota.responsavel_tecnico is not None:
+        # Depois de `infAdic` no XSD (`exporta`, `compra` e `cana` ficam no meio e este caminho não os monta).
+        leiaute.montar(
+            inf, leiaute.elemento("infRespTec"), nota.responsavel_tecnico.grupo(chave), ns=NS
+        )
 
     _suplemento(raiz, nota, chave=chave, total_nf=total_nf, dia=emissao_fiscal.day)
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
@@ -319,6 +328,9 @@ def _infnfe_pronto(
         "idDest": _id_dest(nota),
         **conteudo.ide,
     }
+    if nota.dh_contingencia is not None:
+        ide["dhCont"] = dh_emi(nota.dh_contingencia)
+        ide["xJust"] = (nota.justificativa_contingencia or "").strip()
     emitente = nota.emitente
     dados: dict[str, object] = {
         "@versao": VERSAO,
@@ -354,6 +366,8 @@ def _infnfe_pronto(
         dados["infIntermed"] = conteudo.infIntermed
     if nota.informacoes_adicionais:
         dados["infAdic"] = {"infCpl": nota.informacoes_adicionais}
+    if nota.responsavel_tecnico is not None:
+        dados["infRespTec"] = nota.responsavel_tecnico.grupo(chave)
     alvo = leiaute.elemento("")
     divergencias = leiaute.conferir(alvo, dados)
     if divergencias:

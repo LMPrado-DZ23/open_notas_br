@@ -326,7 +326,9 @@ def test_capacidades_anunciadas_geram_xml_valido(certificado):
     """Cada grupo de `/v2/capacidades` que os goldens não cobrem: converte, gera, assina e valida no XSD."""
     variantes = {
         "PISQtde/COFINSOutr quantidade/PISST/COFINSST/IS": _com_pis_qtde_e_st_e_is,
-        "gTransfCred": lambda corpo: _ibscbs(corpo, gTransfCred={"vIBS_cents": 0, "vCBS_cents": 0}),
+        "gTransfCred": lambda corpo: _ibscbs(
+            corpo, gTransfCred={"competApur": "2026-11", "vIBS_cents": 0, "vCBS_cents": 0}
+        ),
         "gAjusteCompet": lambda corpo: _ibscbs(
             corpo, gAjusteCompet={"competApur": "2026-11", "vIBS_cents": 0, "vCBS_cents": 0}
         ),

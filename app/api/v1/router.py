@@ -14,6 +14,7 @@ from app.api.v1 import (
     cnpj,
     consulta,
     consumidores,
+    contingencia,
     credenciais,
     emissoes,
     erros,
@@ -38,7 +39,9 @@ from app.api.v1 import (
     nfse_lotes_rps,
     nfse_municipal,
     observabilidade,
+    regras_documento,
     representacoes,
+    responsavel_tecnico,
     tabelas,
     tax,
     tenants,
@@ -76,9 +79,12 @@ router.include_router(nfse_municipal.router)
 router.include_router(cnpj.router)
 router.include_router(tax.router)
 router.include_router(aliquotas_ibscbs.router)
+router.include_router(responsavel_tecnico.router)
+router.include_router(regras_documento.router)
 router.include_router(tabelas.router)
 router.include_router(nfe.router)
 router.include_router(nfce.router)
+router.include_router(contingencia.router)
 router.include_router(nfe_consulta.router)
 router.include_router(nfe_danfe.router)
 router.include_router(nfe_dfe.router)

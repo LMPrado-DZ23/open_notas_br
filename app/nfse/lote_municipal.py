@@ -485,7 +485,7 @@ async def consultar(
         ambiente=lote.ambiente.value,
         tenant_id=tenant.id,
         cofre=obter_cofre(settings),
-        credencial_suportada=False,
+        credencial_suportada=emissao_municipal.CREDENCIAL_SUPORTADA,
     )
     driver = emissor.montar_driver(transporte=transporte)
 

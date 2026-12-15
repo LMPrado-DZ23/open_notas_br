@@ -4,8 +4,8 @@ O teste que dá valor a este módulo é o **cruzamento com a lei salva**: cada a
 `sources/oficiais/insumos-2026-12-03/lc-214-2025.htm` junto do artigo que a fundamenta. Se alguém transcrever
 errado (0,9 por 0,09) ou trocar o ano, quebra aqui — não na nota fiscal.
 
-E o outro lado: as competências em que a lei **delega** a fixação não podem devolver número. Um "0,1% por
-analogia" em 2026 seria exatamente o erro que o projeto proíbe.
+E o outro lado: as competências em que a lei **delega** a fixação não podem devolver número. Uma alíquota
+"por analogia" em 2029 seria exatamente o erro que o projeto proíbe.
 """
 
 from __future__ import annotations
@@ -81,83 +81,71 @@ class TestFormato:
         assert aliquota_cbs(2026).percentual == "0.9%"
 
     def test_aliquota_carrega_fonte_e_hash(self) -> None:
-        aliquota = aliquota_ibs(2030)
+        aliquota = aliquota_ibs(2027)
         assert aliquota.fonte == ARQUIVO_DA_LEI
         assert aliquota.fonte_sha256 == SHA256_DA_LEI
 
 
 class TestIbs:
-    @pytest.mark.parametrize(
-        ("ano", "valor"),
-        [
-            (2027, "0.10"),
-            (2028, "0.10"),
-            (2029, "0.30"),
-            (2030, "0.60"),
-            (2031, "0.90"),
-            (2032, "1.20"),
-        ],
-    )
-    def test_escalonamento_do_art_294(self, ano: int, valor: str) -> None:
-        assert aliquota_ibs(ano).valor == Decimal(valor)
+    """IBS: art. 343 (2026) e art. 344 (2027-2028); depois, resolução do Senado (art. 18, §8º, II).
+
+    Correção do lote E11 (2026-12-13): a versão anterior dizia que 2026 não tinha IBS e escalonava 2029-2032
+    pelo art. 294, III, que é do TEF (futebol). Os testes abaixo leem os dois artigos no texto salvo.
+    """
 
     @pytest.mark.parametrize(
-        ("ano", "literal"),
-        [
-            (2027, "0,1%"),
-            (2029, "0,3%"),
-            (2030, "0,6%"),
-            (2031, "0,9%"),
-            (2032, "1,2%"),
-        ],
+        ("ano", "estadual", "municipal"),
+        [(2026, "0.1", "0"), (2027, "0.05", "0.05"), (2028, "0.05", "0.05")],
     )
-    def test_numeros_estao_no_art_294(self, ano: int, literal: str) -> None:
-        assert literal in trecho("Art. 294")
+    def test_aliquota_por_ente(self, ano: int, estadual: str, municipal: str) -> None:
+        assert ibs_por_ente(ano) == {"estadual": Decimal(estadual), "municipal": Decimal(municipal)}
+        assert aliquota_ibs(ano).valor == Decimal(estadual) + Decimal(municipal)
 
-    def test_2027_2028_tem_reparticao_do_art_344(self) -> None:
-        assert "0,05%" in trecho("Art. 344")
+    def test_2026_esta_no_art_343(self) -> None:
+        texto = trecho("Art. 343")
+        assert "o IBS será cobrado mediante aplicação da alíquota estadual de 0,1%" in texto
+        assert "343" in aliquota_ibs(2026).fundamento
 
-    def test_2026_nao_tem_aliquota_de_ibs(self) -> None:
-        """2026 é ano de teste da CBS; a lei não fixa IBS para lá."""
-        with pytest.raises(AliquotaNaoFixadaEmLei, match="2026"):
-            aliquota_ibs(2026)
+    def test_2027_2028_estao_no_art_344(self) -> None:
+        texto = trecho("Art. 344")
+        assert "alíquota estadual de 0,05%" in texto and "alíquota municipal de 0,05%" in texto
+        assert "344" in aliquota_ibs(2027).fundamento
 
-    def test_2033_em_diante_delega(self) -> None:
-        with pytest.raises(AliquotaNaoFixadaEmLei, match="lei específica"):
-            aliquota_ibs(2033)
+    def test_art_294_e_do_tef_e_nao_do_ibs_geral(self) -> None:
+        """O escalonamento 0,3% a 1,2% do art. 294, III, é do Regime de Tributação Específica do Futebol."""
+        assert "as alíquotas dos tributos que compõem o TEF" in trecho("Art. 294")
+        assert "Regime de Tributação Específica do Futebol" in trecho("Art. 293")
 
-    def test_ano_fora_da_faixa(self) -> None:
-        with pytest.raises(AliquotaNaoFixadaEmLei, match="2027 a 2032"):
-            aliquota_ibs(2024)
-
-
-class TestReparticao:
-    @pytest.mark.parametrize("ano", [2027, 2028])
-    def test_divide_meio_a_meio(self, ano: int) -> None:
-        assert ibs_por_ente(ano) == {"estadual": Decimal("0.05"), "municipal": Decimal("0.05")}
-
-    @pytest.mark.parametrize("ano", [2026, 2029, 2030])
-    def test_fora_do_bienio_recusa(self, ano: int) -> None:
-        with pytest.raises(AliquotaNaoFixadaEmLei, match="344"):
+    @pytest.mark.parametrize("ano", [2029, 2030, 2032, 2033])
+    def test_de_2029_em_diante_delega_ao_senado(self, ano: int) -> None:
+        with pytest.raises(AliquotaNaoFixadaEmLei, match="Senado"):
+            aliquota_ibs(ano)
+        with pytest.raises(AliquotaNaoFixadaEmLei, match="361"):
             ibs_por_ente(ano)
 
-    def test_soma_bate_com_o_total_do_ano(self) -> None:
-        partes = ibs_por_ente(2027)
-        assert partes["estadual"] + partes["municipal"] == aliquota_ibs(2027).valor
+    def test_referencia_do_ibs_e_do_senado_no_art_18(self) -> None:
+        assert "para o IBS, de 2029 a 2035, nos termos dos arts. 361 a 366 e 369" in TEXTO
+
+    def test_antes_de_2026_nao_existe(self) -> None:
+        with pytest.raises(AliquotaNaoFixadaEmLei, match="não há IBS"):
+            aliquota_ibs(2025)
 
 
 class TestVigente:
-    def test_2026_tem_cbs_e_nao_tem_ibs(self) -> None:
+    def test_2026_tem_cbs_e_ibs(self) -> None:
         cbs, ibs = vigente_em(2026)
-        assert cbs.valor == Decimal("0.9")
-        assert ibs is None
+        assert cbs is not None and cbs.valor == Decimal("0.9")
+        assert ibs is not None and ibs.valor == Decimal("0.1")
 
-    def test_2030_tem_ibs_sem_cbs(self) -> None:
-        """Cada lado é independente: em 2030 o IBS tem número e a CBS ainda depende de referência."""
-        cbs, ibs = vigente_em(2030)
+    def test_2027_tem_ibs_sem_cbs(self) -> None:
+        """Cada lado é independente: em 2027 o IBS tem número (art. 344) e a CBS depende de referência."""
+        cbs, ibs = vigente_em(2027)
         assert cbs is None
         assert ibs is not None
-        assert ibs.valor == Decimal("0.60")
+        assert ibs.valor == Decimal("0.10")
+
+    def test_2030_nao_tem_nenhum(self) -> None:
+        assert vigente_em(2030) == (None, None)
 
     def test_aceita_date(self) -> None:
         from datetime import date

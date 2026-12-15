@@ -739,6 +739,7 @@ class TestManifestacao:
             "MANIFESTACAO_RECUSADA",
             "596",
         )
+        assert recusada.json()["orientacao"]["classe"] == "CORRIGIR_PEDIDO"
 
         an.eventos.append(TimeoutError("sem resposta"))
         caida = await self._manifestar(cliente, tenant_pronto, chave_nfe, tipo="ciencia")

@@ -196,6 +196,23 @@ REQUISITOS: tuple[Requisito, ...] = (
         evidencia="sources/oficiais/insumos-2026-12-06/cte/esquemas/PL_CTe_400_NT2026.001_v1.01_corrigido.zip",
         observacao="NT registra desativação; MOC 4.00 e pacote oficial 4.00 corroboram; escopo não inclui NF-e/NFC-e",
     ),
+    Requisito(
+        "R-018",
+        "infRespTec na NF-e/NFC-e e hashCSRT = base64(SHA-1(CSRT + chave)), até 5 CSRT por UF",
+        "F-INS-nfe-nt-2018-005-v-1-52",
+        "app/nfe/responsavel_tecnico.py",
+        "tests/test_responsavel_tecnico.py",
+        observacao="o teste confere o sha256 da NT e o exemplo do §2.4; NFC-e offline, CT-e e MDF-e pendentes",
+    ),
+    Requisito(
+        "R-019",
+        "Preflight por UF: credenciamento da NF-e por tipo e UFs sem confirmação oficial bloqueando",
+        "F-INS-raiz-credenciamento-uf-e-municipios",
+        "app/api/v2/preflight.py",
+        "tests/test_preflight.py",
+        obrigatorio=False,
+        observacao="levantamento sobre fontes oficiais; RJ, SE, RR, AL, AP, PA e PB pendentes de confirmação",
+    ),
 )
 
 
