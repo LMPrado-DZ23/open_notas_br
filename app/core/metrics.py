@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 FAIXAS_SEGUNDOS: tuple[float, ...] = (0.05, 0.1, 0.2, 0.3, 0.5, 1.0, 2.0, 5.0)
 
 #: Rota usada quando não há template (404, erro antes do roteamento).
-ROTA_DESCONHECIDA = "desconhecida"
+ROTA_DESCONHECIDA = "<sem rota>"
 
 
 def renderizar_estado(*, dlq: dict[str, int], pendentes: int) -> str:
@@ -58,9 +58,12 @@ class _Serie:
     def observar(self, segundos: float) -> None:
         self.total += 1
         self.soma_segundos += segundos
+        # Só a primeira faixa que comporta a amostra: `renderizar` acumula. Contar em todas as faixas
+        # aqui e acumular lá somava duas vezes e o bucket passava do total (`le=5` > `count`).
         for indice, limite in enumerate(FAIXAS_SEGUNDOS):
             if segundos <= limite:
                 self.por_faixa[indice] += 1
+                break
 
 
 class Registro:
