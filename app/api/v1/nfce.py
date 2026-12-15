@@ -43,7 +43,11 @@ from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorI
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
+from app.core.transmissao import (
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+)
 from app.db.models.enums import (
     AmbienteFiscal,
     StatusCancelamentoNfce,
@@ -300,6 +304,11 @@ async def emitir_nfce(
                 )
             return await _resposta_nfce_existente(db, existente)
 
+    # Produção é flag por tenant e modelo (E9). Depois da repetição (devolver o gravado não transmite nada) e
+    # antes da cota, do número, do certificado e da rede.
+    exigir_producao_habilitada(
+        tenant, modelo=SLUG_NFCE, ambiente=_ambiente_do_pedido(pedido.ambiente)
+    )
     try:
         await cota.verificar(str(tenant.id))
     except CotaDeEmissaoExcedida as exc:
@@ -587,6 +596,8 @@ async def gerar_nfce_assinada(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe="NFC-e em EPEC (tipo_emissao 4) exige o registro do evento: use POST /v1/nfce/emitir",
         )
+    # Gera documento de produção (número reservado; off-line já tem efeito fiscal): mesma trava da emissão.
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFCE, ambiente=ambiente)
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(

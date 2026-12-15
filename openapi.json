@@ -993,6 +993,22 @@
             "description": "Consumidor em nome de quem o replay é feito (ADR 0015). Informado, o item precisa ser dele: num tenant com vínculo, o item de um consumidor não é reprocessado em nome de outro"
           },
           {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
             "name": "X-Admin-Key",
             "in": "header",
             "required": false,
@@ -1055,6 +1071,22 @@
             }
           },
           {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
             "name": "X-Admin-Key",
             "in": "header",
             "required": false,
@@ -1105,6 +1137,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           },
           {
@@ -1478,6 +1526,22 @@
         "operationId": "criar_tenant_v1_tenants_post",
         "parameters": [
           {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
             "name": "X-Admin-Token",
             "in": "header",
             "required": false,
@@ -1557,6 +1621,22 @@
               "minimum": 0,
               "default": 0,
               "title": "Deslocamento"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           },
           {
@@ -3268,6 +3348,22 @@
         "operationId": "criar_consumidor_v1_admin_consumidores_post",
         "parameters": [
           {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
             "name": "X-Admin-Key",
             "in": "header",
             "required": false,
@@ -3338,6 +3434,22 @@
             }
           },
           {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
             "name": "X-Admin-Key",
             "in": "header",
             "required": false,
@@ -3405,6 +3517,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Consumidor Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           },
           {
@@ -12173,8 +12301,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "producao",
-                    "homologacao"
+                    "homologacao",
+                    "producao"
                   ],
                   "type": "string"
                 },
@@ -13906,8 +14034,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "producao",
-                    "homologacao"
+                    "homologacao",
+                    "producao"
                   ],
                   "type": "string"
                 },
@@ -14129,8 +14257,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "producao",
-                    "homologacao"
+                    "homologacao",
+                    "producao"
                   ],
                   "type": "string"
                 },
@@ -14229,8 +14357,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "producao",
-                    "homologacao"
+                    "homologacao",
+                    "producao"
                   ],
                   "type": "string"
                 },
@@ -14333,8 +14461,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "producao",
-                    "homologacao"
+                    "homologacao",
+                    "producao"
                   ],
                   "type": "string"
                 },
@@ -14455,8 +14583,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "producao",
-                    "homologacao"
+                    "homologacao",
+                    "producao"
                   ],
                   "type": "string"
                 },
@@ -14593,8 +14721,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "producao",
-                    "homologacao"
+                    "homologacao",
+                    "producao"
                   ],
                   "type": "string"
                 },
@@ -29644,7 +29772,9 @@
                 "type": "null"
               }
             ],
-            "title": "Assinatura Qrcode"
+            "title": "Assinatura Qrcode",
+            "description": "Obsoleto e ignorado: o motor assina o QR Code off-line com o certificado do emitente.",
+            "deprecated": true
           }
         },
         "type": "object",
@@ -30690,12 +30820,15 @@
               "enum": [
                 "nfe",
                 "nfce",
+                "cte",
+                "cteos",
+                "mdfe",
                 "nfse-nacional",
                 "nfse-municipal"
               ]
             },
             "type": "array",
-            "maxItems": 4,
+            "maxItems": 7,
             "title": "Modelos"
           }
         },
@@ -30704,7 +30837,7 @@
           "modelos"
         ],
         "title": "ProducaoIn",
-        "description": "Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.\n\n`nfe`/`nfce` valem para o contrato v2; `nfse-nacional`/`nfse-municipal` para toda transmissão de NFS-e em\nprodução (`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele\né recusada com `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de qualquer envio."
+        "description": "Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.\n\nVale para toda transmissão com efeito fiscal em produção, no `/v1` e no `/v2`: emissão, eventos,\ncancelamento, inutilização, contingência (EPEC, transmissão posterior) e manifestação. `nfe`, `nfce`,\n`cte`, `cteos` e `mdfe` para os documentos da SEFAZ; `nfse-nacional`/`nfse-municipal` para a NFS-e\n(`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele é recusada\ncom `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de reservar número, abrir o certificado ou conectar."
       },
       "ProdutoPredominanteIn": {
         "properties": {

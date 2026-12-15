@@ -264,11 +264,16 @@ def test_biblioteca_notasbr_recusa_dtd_em_qualquer_codificacao(codificacao) -> N
 
 
 def test_biblioteca_notasbr_nao_le_multibyte_nem_com_dtd() -> None:
-    """Shift_JIS a stdlib não lê (`ValueError`, comportamento anterior): o DTD não passa por esse buraco."""
+    """Shift_JIS a stdlib não lê: o DTD não passa por esse buraco, e a recusa é o `XmlInvalido` do contrato.
+
+    Antes saía o `ValueError` cru do `ElementTree`, que a rota de representações não traduzia (500); o fuzz de
+    `test_propriedade_xml_hostil.py` achou o mesmo buraco com `utf-16-le` sem BOM.
+    """
+    from notasbr.erros import XmlInvalido
     from notasbr.xml_util import parse_seguro
 
     dados = _HOSTIL.format(cod="Shift_JIS").encode("shift_jis")
-    with pytest.raises(ValueError, match="multi-byte"):
+    with pytest.raises(XmlInvalido, match="multi-byte"):
         parse_seguro(dados)
 
 

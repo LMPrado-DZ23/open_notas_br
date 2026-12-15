@@ -195,6 +195,37 @@ def test_vnftot_e_a_soma_dos_vitem_w60_10():
     } in erro.extras["detalhes"]
 
 
+def _internacao_com_ii(pago: int, **pag: object) -> dict:
+    """II de 5,00 na internação: fica fora do `vNF` (100,00) e dentro do `vNFTot` (105,00)."""
+    corpo = _com_v_item(_internacao())
+    corpo["itens"][0]["vItem_cents"] = corpo["total"]["vNFTot_cents"] = 10500
+    corpo["pag"] = {"detPag": [{"tPag": "01", "vPag_cents": pago}], **pag}
+    return corpo
+
+
+def test_pagamento_e_conferido_contra_o_vnftot_quando_informado():
+    """YA03-10, YA03-20 e YA09-10 da v1.60, em produção desde 14/12/2026."""
+    _converter(_internacao_com_ii(10500))
+    _converter(_internacao_com_ii(11000, vTroco_cents=500))
+    for pago, pag, regra in (
+        (10000, {}, "YA03-10"),
+        (10600, {}, "YA03-20"),
+        (11000, {"vTroco_cents": 1000}, "YA09-10"),
+    ):
+        assert regra in _regras(_recusa(_internacao_com_ii(pago, **pag)))
+
+
+def test_pagamento_posterior_dispensa_o_total_mas_nao_o_troco():
+    """YA03-10, exceção 2: tPag 91 (pagamento posterior) pode somar menos que o total."""
+    corpo = _com_v_item(_ibs())
+    corpo["pag"] = {"detPag": [{"tPag": "91", "vPag_cents": 0}]}
+    _converter(corpo)
+    corpo["pag"] = {"detPag": [{"tPag": "01", "vPag_cents": 100}, {"tPag": "91", "vPag_cents": 0}]}
+    _converter(corpo)
+    corpo["pag"] = {"detPag": [{"tPag": "91", "vPag_cents": 10001}]}
+    assert "YA03-20" in _regras(_recusa(corpo))
+
+
 def test_valor_item_soma_os_componentes_da_formula():
     det = {
         "prod": {

@@ -17,7 +17,10 @@ import pytest
 from app.api.v1 import nfe_emissao
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
-from tests import suporte
+from tests import (
+    propriedades,  # noqa: F401 - registra e carrega o perfil do hypothesis
+    suporte,
+)
 from tests.construir import cte, nfe
 from tests.nfe_comum import retorno_nfe, tenant_com_escopo
 from tests.test_fase2_certificado import SENHA, gerar_pfx

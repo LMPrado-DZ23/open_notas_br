@@ -36,9 +36,8 @@ from app.db.documento_travado import reler_com_trava
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.nfe import numeracao, responsavel_tecnico_servico
-from app.nfe.assinatura import assinar_nfe
+from app.nfe.assinatura import gerar_e_assinar_nfe
 from app.nfe.base import NS_NFE, VERSAO, NotaFiscal
-from app.nfe.gerador import gerar_nfe
 from app.nfe.lote import montar_enviNFe
 from app.nfe.pedido import PedidoNfceIn, PedidoNfeIn, _extrair_chave, montar_nota
 from app.nfe.reconciliacao import cstat_da_prova, foi_cancelada, tem_autorizacao
@@ -186,7 +185,7 @@ async def emitir(
     )
     if ajustar_nota is not None:
         ajustar_nota(nota)
-    assinada = assinar_nfe(gerar_nfe(nota), certificado)
+    assinada = gerar_e_assinar_nfe(nota, certificado)
     validar_xsd(assinada)
 
     # A chave nasce dentro do gerador (com `cnf` aleatório); ler do XML é a fonte única.
