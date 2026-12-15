@@ -13,7 +13,7 @@ from app.db.models.invoice import NfeEvento
 from sqlalchemy import select
 
 from tests import dce_comum as c
-from tests.test_dce_v2 import TestEventos, _autorizador
+from tests import test_dce_v2 as v2
 
 JUSTIFICATIVA = {"justificativa": "desistencia do envio pelo remetente"}
 OUTRA_CHAVE = "41261211222333000181990010000000991101234569"
@@ -44,8 +44,8 @@ async def tenant(cliente, sessao_db, transporte_falso):
 
 
 async def _autorizada(cliente, tenant, transporte_falso) -> tuple[str, str]:
-    _autorizador(transporte_falso, lambda corpo: c.ret_dce(c.chave_do_envio(corpo)))
-    corpo = await TestEventos()._autorizada(cliente, tenant, ambiente="homologacao")
+    v2._autorizador(transporte_falso, lambda corpo: c.ret_dce(c.chave_do_envio(corpo)))
+    corpo = await v2.TestEventos()._autorizada(cliente, tenant, ambiente="homologacao")
     chave = (
         await cliente.get(f"/v2/dce/documentos/{corpo['referencia']}", headers=tenant["cabecalho"])
     ).json()["chave"]
@@ -56,7 +56,9 @@ async def _consulta_completa(cliente, tenant, transporte_falso, sessao_db, chave
     sessao_db.expire_all()
     xml_evento = (await sessao_db.scalars(select(NfeEvento))).one().xml_evento
     proc = c.proc_evento(xml_evento, chave)
-    _autorizador(transporte_falso, lambda _corpo: c.ret_cons_sit(chave, cstat="101", eventos=proc))
+    v2._autorizador(
+        transporte_falso, lambda _corpo: c.ret_cons_sit(chave, cstat="101", eventos=proc)
+    )
     consulta = await cliente.post(f"/v1/dce/{chave}/consultar", headers=tenant["cabecalho"])
     assert consulta.json()["cancelado"] is True, consulta.text
 
@@ -66,7 +68,7 @@ async def test_v1_retorno_sem_prova_do_evento_fica_pendente_e_a_consulta_fecha(
     cliente, tenant, transporte_falso, sessao_db, retorno: dict
 ) -> None:
     _, chave = await _autorizada(cliente, tenant, transporte_falso)
-    _autorizador(transporte_falso, lambda _corpo: c.ret_evento(chave, **retorno))
+    v2._autorizador(transporte_falso, lambda _corpo: c.ret_evento(chave, **retorno))
 
     resposta = await cliente.post(
         f"/v1/dce/{chave}/cancelar", json=JUSTIFICATIVA, headers=tenant["cabecalho"]
@@ -94,9 +96,9 @@ async def test_v2_retorno_sem_prova_do_evento_fica_incerto_e_a_consulta_fecha(
     cliente, tenant, transporte_falso, sessao_db, retorno: dict
 ) -> None:
     referencia, chave = await _autorizada(cliente, tenant, transporte_falso)
-    _autorizador(transporte_falso, lambda _corpo: c.ret_evento(chave, **retorno))
+    v2._autorizador(transporte_falso, lambda _corpo: c.ret_evento(chave, **retorno))
 
-    resposta = await TestEventos()._evento(cliente, tenant, referencia)
+    resposta = await v2.TestEventos()._evento(cliente, tenant, referencia)
 
     assert resposta.status_code == 504, resposta.text
     assert (await sessao_db.scalars(select(EventoV2))).one().estado == "situacao_incerta"
@@ -104,7 +106,7 @@ async def test_v2_retorno_sem_prova_do_evento_fica_incerto_e_a_consulta_fecha(
     assert estado.json()["estado"] == "autorizado"
 
     await _consulta_completa(cliente, tenant, transporte_falso, sessao_db, chave)
-    repetido = await TestEventos()._evento(cliente, tenant, referencia)
+    repetido = await v2.TestEventos()._evento(cliente, tenant, referencia)
     assert repetido.json()["estado"] == "registrado", repetido.text
     assert repetido.json()["prova_evento"]["nProt"] == c.PROTOCOLO_EVENTO
     estado = await cliente.get(f"/v2/dce/documentos/{referencia}", headers=tenant["cabecalho"])
