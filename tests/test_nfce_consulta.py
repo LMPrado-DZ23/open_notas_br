@@ -179,9 +179,13 @@ async def test_reconciliar_nfce_autoriza_com_protocolo(sessao_db, tenant_id, mon
     assert atualizado.tipo_documento is TipoDocumento.NFCE
 
 
-@pytest.mark.parametrize("cstat", ["217", "105"])
+@pytest.mark.parametrize(
+    ("cstat", "gravado"),
+    # 105 (lote em processamento) não decide nada: o `SEM_CONF` fica, e a nota ainda pode estar autorizada.
+    [("217", "NAO_CONSTA"), ("105", "SEM_CONF")],
+)
 async def test_reconciliar_nfce_preserva_desfecho_sem_autorizar(
-    sessao_db, tenant_id, cstat: str
+    sessao_db, tenant_id, cstat: str, gravado: str
 ) -> None:
     documento = await documento_nfce(sessao_db, tenant_id)
     resultado = await reconciliacao.reconciliar(
@@ -197,7 +201,8 @@ async def test_reconciliar_nfce_preserva_desfecho_sem_autorizar(
     assert resultado.autorizada is False
     atualizado = await sessao_db.get(FiscalDocument, documento.id)
     await sessao_db.refresh(atualizado)
-    assert atualizado.codigo_status == ("NAO_CONSTA" if cstat == "217" else "105")
+    assert resultado.cstat == cstat
+    assert atualizado.codigo_status == gravado
 
 
 async def test_reconciliar_nfce_chave_de_outro_tenant_e_tipo_isolada(sessao_db, tenant_id) -> None:
