@@ -472,3 +472,21 @@ def test_sequencias_opcionais_do_10_do_20_e_do_70_vao_inteiras(modelo: str, camp
 
     with pytest.raises(ValidationError, match=r"vão juntos|só vai com"):
         getattr(pedido, modelo).model_validate(campos)
+
+
+async def test_orig_fica_no_imposto_antes_do_grupo_de_icms_e_nao_dentro_dele(
+    cliente, tenant
+) -> None:
+    """`TImp` do XSD 1.02: `orig` é irmão do grupo de ICMS (sequência `orig` + escolha de grupo), nunca filho dele."""
+    resposta = await cliente.post("/v1/nfgas", json=_pedido(), headers=tenant["cabecalho"])
+    assert resposta.status_code == 200, resposta.text
+    raiz = etree.fromstring(resposta.content)
+    imposto = raiz.find(f"{NS}infNFGas/{NS}det/{NS}gNormal/{NS}imposto")
+    assert [etree.QName(f).localname for f in imposto][:2] == ["orig", "ICMS00"]
+    assert imposto.find(f"{NS}ICMS00/{NS}orig") is None
+
+    # Contraprova no XSD: com `orig` dentro do ICMS00 o documento deixa de ser válido.
+    orig = imposto.find(f"{NS}orig")
+    imposto.remove(orig)
+    imposto.find(f"{NS}ICMS00").insert(0, orig)
+    assert erros_xsd(etree.tostring(raiz), "nfgas-1.00/nfgas_v1.00.xsd") != []
