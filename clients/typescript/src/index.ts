@@ -365,7 +365,12 @@ export type CodigoErro =
   | "TRIBUTO_INCONSISTENTE"
   | "TRIBUTO_NAO_SUPORTADO"
   | "VENDA_NAO_ENCONTRADA"
-  | "CSRT_LIMITE_DA_UF";
+  | "CSRT_LIMITE_DA_UF"
+  | "EXPORTACAO_NAO_ENCONTRADA"
+  | "EXPORTACAO_LIMITE"
+  | "EXPORTACAO_NAO_CONCLUIDA"
+  | "EXPORTACAO_EXPIRADA"
+  | "EXPORTACAO_FORA_DA_DELEGACAO";
 
 /** `VendaOut` — a venda, a regra que decidiu e o documento pedido (`/v2/vendas`). */
 export interface Venda {
@@ -506,6 +511,40 @@ export interface Problema {
 }
 
 /** Erro de cliente com status e código preservados. `retryable=false` significa: não insista. */
+/** Exportação de XML em lote (ADR 0025): o que pedir. Período pela data de emissão, com fuso. */
+export interface PedidoExportacao {
+  inicio: string;
+  fim: string;
+  documentos?: Array<"nfe" | "nfce" | "nfse" | "cte" | "cteos" | "mdfe">;
+  direcoes?: Array<"emitidos" | "recebidos">;
+  situacoes?: Array<"autorizado" | "cancelado" | "denegado" | "rejeitado" | "pendente">;
+  incluir_eventos?: boolean;
+}
+
+/** `ExportacaoOut` — estado, progresso, contagem do manifesto e, pronto, o arquivo (tamanho e SHA-256). */
+export interface Exportacao {
+  id: string;
+  estado: "pendente" | "processando" | "concluida" | "falhou" | "cancelada" | "expirada";
+  etapa: "coleta" | "montagem" | "fim";
+  solicitante: string;
+  acesso_delegado: boolean;
+  inicio: string;
+  fim: string;
+  documentos: string[];
+  direcoes: string[];
+  situacoes: string[];
+  incluir_eventos: boolean;
+  corte_em: string;
+  criada_em: string;
+  progresso: { total_itens: number; itens_processados: number };
+  tentativas: number;
+  erro?: string | null;
+  contagem?: Record<string, unknown> | null;
+  arquivo?: { bytes: number; sha256: string; partes: number; download: string } | null;
+  concluida_em?: string | null;
+  expira_em?: string | null;
+}
+
 export class ErroApi extends Error {
   readonly status: number;
   readonly codigo: CodigoErro | undefined;
@@ -2161,6 +2200,46 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+  }
+
+  /**
+   * `POST /v1/exportacoes` — pede o ZIP de XML do período (processado pelo worker). Pedido igual já vigente devolve o
+   * mesmo pedido. Com a credencial do acesso delegado (contador), só o que a delegação cobre.
+   */
+  solicitarExportacao(pedido: PedidoExportacao): Promise<Exportacao> {
+    return this.pedir<Exportacao>("/v1/exportacoes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v1/exportacoes` — pedidos que esta credencial alcança. */
+  exportacoes(limite = 50): Promise<Exportacao[]> {
+    return this.pedir<Exportacao[]>(`/v1/exportacoes?limite=${limite}`);
+  }
+
+  /** `GET /v1/exportacoes/{id}` — estado, progresso, contagem e arquivo. */
+  exportacao(exportacaoId: string): Promise<Exportacao> {
+    return this.pedir<Exportacao>(`/v1/exportacoes/${encodeURIComponent(exportacaoId)}`);
+  }
+
+  /** `DELETE /v1/exportacoes/{id}` — cancela e apaga a cópia gerada; o XML fiscal não é tocado. */
+  cancelarExportacao(exportacaoId: string): Promise<Exportacao> {
+    return this.pedir<Exportacao>(`/v1/exportacoes/${encodeURIComponent(exportacaoId)}`, {
+      method: "DELETE",
+    });
+  }
+
+  /**
+   * `GET /v1/exportacoes/{id}/arquivo` — o ZIP (XML byte a byte e `manifesto.json` com SHA-256 de cada um). Confira
+   * o cabeçalho `X-Arquivo-SHA256`; vencido é 410 `EXPORTACAO_EXPIRADA`.
+   */
+  async baixarExportacao(exportacaoId: string): Promise<ArrayBuffer> {
+    const resposta = await this.obterBruto(
+      `/v1/exportacoes/${encodeURIComponent(exportacaoId)}/arquivo`,
+    );
+    return resposta.arrayBuffer();
   }
 
   private escopoRecebido(escopo: EscopoRecebido & { formato?: string }): string {

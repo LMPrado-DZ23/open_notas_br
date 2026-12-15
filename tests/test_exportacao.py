@@ -70,8 +70,10 @@ async def cenario(cliente, app_teste, sessao_db):
     sem_xml = documento(a, TipoDocumento.MDFE, chave("58", 8), xml_assinado=None)
     de_b = documento(b, TipoDocumento.NFE, chave("55", 9), xml_autorizado=proc(chave("55", 9)))
     sessao_db.add_all(
-        [nfe, nfe_cancelada, nfce_rejeitada, nfce_denegada, nfe_pendente, cte, nfse]
-        + [fora_do_periodo, sem_xml, de_b]
+        [
+            *(nfe, nfe_cancelada, nfce_rejeitada, nfce_denegada, nfe_pendente, cte, nfse),
+            *(fora_do_periodo, sem_xml, de_b),
+        ]
     )
     fatura = Invoice(
         tenant_id=a,
@@ -384,6 +386,20 @@ class TestExpiracao:
         assert await sessao_db.scalar(select(func.count()).select_from(ExportacaoParte)) == 0
         # O mesmo pedido pode ser feito de novo depois de expirar.
         assert (await pedir(cliente, cab)).status_code == 201
+
+    async def test_detalhe_vencido_expira_na_hora_e_o_download_depois_da_410(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        cab = cenario["a"]["cab"]
+        detalhe = await _concluir(cliente, cab)
+        await sessao_db.execute(
+            update(Exportacao).values(expira_em=datetime.now(UTC) - timedelta(seconds=1))
+        )
+        await sessao_db.commit()
+        visto = (await cliente.get(f"/v1/exportacoes/{detalhe['id']}", headers=cab)).json()
+        assert visto["estado"] == "expirada" and visto["arquivo"] is None
+        download = await cliente.get(f"/v1/exportacoes/{detalhe['id']}/arquivo", headers=cab)
+        assert download.status_code == 410
 
     async def test_detalhe_e_pedido_igual_expiram_na_hora(
         self, cliente, sessao_db, cenario

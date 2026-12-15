@@ -3633,6 +3633,324 @@
         }
       }
     },
+    "/v1/exportacoes": {
+      "post": {
+        "tags": [
+          "exportacoes"
+        ],
+        "summary": "Pede a exportação de XML em lote (processada pelo worker)",
+        "operationId": "solicitar_exportacao_v1_exportacoes_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportacaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportacaoOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Pedido igual deste solicitante já vigente: o mesmo pedido, sem criar outro"
+          },
+          "403": {
+            "description": "Pedido fora do acesso delegado (EXPORTACAO_FORA_DA_DELEGACAO)"
+          },
+          "429": {
+            "description": "O tenant já tem o máximo de exportações em andamento"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "exportacoes"
+        ],
+        "summary": "Exportações que esta credencial alcança",
+        "operationId": "listar_exportacoes_v1_exportacoes_get",
+        "parameters": [
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExportacaoOut"
+                  },
+                  "title": "Response Listar Exportacoes V1 Exportacoes Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/exportacoes/{exportacao_id}": {
+      "get": {
+        "tags": [
+          "exportacoes"
+        ],
+        "summary": "Estado, progresso, contagem e arquivo da exportação",
+        "operationId": "detalhar_exportacao_v1_exportacoes__exportacao_id__get",
+        "parameters": [
+          {
+            "name": "exportacao_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Exportacao Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportacaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "exportacoes"
+        ],
+        "summary": "Cancela a exportação e apaga a cópia gerada (o XML fiscal não é tocado)",
+        "operationId": "cancelar_exportacao_v1_exportacoes__exportacao_id__delete",
+        "parameters": [
+          {
+            "name": "exportacao_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Exportacao Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportacaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/exportacoes/{exportacao_id}/arquivo": {
+      "get": {
+        "tags": [
+          "exportacoes"
+        ],
+        "summary": "Baixa o ZIP da exportação (XML byte a byte e manifesto.json com SHA-256 de cada um)",
+        "operationId": "baixar_exportacao_v1_exportacoes__exportacao_id__arquivo_get",
+        "parameters": [
+          {
+            "name": "exportacao_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Exportacao Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ZIP com os XML e o manifesto",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "409": {
+            "description": "Exportação ainda não concluída (ou falhou, ou foi cancelada)"
+          },
+          "410": {
+            "description": "Exportação expirada: o ZIP foi apagado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/certificados": {
       "post": {
         "tags": [
@@ -15539,6 +15857,34 @@
         "title": "ApuracaoOut",
         "description": "Apuração consolidada."
       },
+      "ArquivoOut": {
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "partes": {
+            "type": "integer",
+            "title": "Partes"
+          },
+          "download": {
+            "type": "string",
+            "title": "Download"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bytes",
+          "sha256",
+          "partes",
+          "download"
+        ],
+        "title": "ArquivoOut"
+      },
       "AutorizacaoOut": {
         "properties": {
           "url": {
@@ -19472,6 +19818,69 @@
         ],
         "title": "CsrtOut"
       },
+      "DelegacaoIn": {
+        "properties": {
+          "documentos": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "nfe",
+                "nfce",
+                "nfse",
+                "cte",
+                "cteos",
+                "mdfe"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Documentos"
+          },
+          "direcoes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "emitidos",
+                "recebidos"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Direcoes"
+          },
+          "inicio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inicio"
+          },
+          "fim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fim"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documentos",
+          "direcoes"
+        ],
+        "title": "DelegacaoIn",
+        "description": "Acesso delegado (o \"módulo do contador\", ADR 0025): o que o terceiro pode ler e exportar.\n\nSem `inicio`/`fim`, qualquer período; com eles, a exportação pedida precisa caber na janela."
+      },
       "DescargaIn": {
         "properties": {
           "codigo_ibge": {
@@ -22580,6 +22989,252 @@
           "prova_evento"
         ],
         "title": "EventoV2Out"
+      },
+      "ExportacaoIn": {
+        "properties": {
+          "inicio": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Inicio",
+            "description": "Início do período (data de emissão), com fuso"
+          },
+          "fim": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fim",
+            "description": "Fim do período (inclusive), com fuso"
+          },
+          "documentos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "nfe",
+                    "nfce",
+                    "nfse",
+                    "cte",
+                    "cteos",
+                    "mdfe"
+                  ]
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documentos"
+          },
+          "direcoes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "emitidos",
+                    "recebidos"
+                  ]
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direcoes"
+          },
+          "situacoes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "autorizado",
+                    "cancelado",
+                    "denegado",
+                    "rejeitado",
+                    "pendente"
+                  ]
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Situacoes"
+          },
+          "incluir_eventos": {
+            "type": "boolean",
+            "title": "Incluir Eventos",
+            "description": "Inclui cancelamento, carta de correção e demais eventos",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "inicio",
+          "fim"
+        ],
+        "title": "ExportacaoIn",
+        "description": "Pedido de exportação. Sem `documentos`/`direcoes`, vale tudo o que a credencial alcança."
+      },
+      "ExportacaoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado"
+          },
+          "etapa": {
+            "type": "string",
+            "title": "Etapa"
+          },
+          "solicitante": {
+            "type": "string",
+            "title": "Solicitante"
+          },
+          "acesso_delegado": {
+            "type": "boolean",
+            "title": "Acesso Delegado"
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Inicio"
+          },
+          "fim": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fim"
+          },
+          "documentos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Documentos"
+          },
+          "direcoes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Direcoes"
+          },
+          "situacoes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Situacoes"
+          },
+          "incluir_eventos": {
+            "type": "boolean",
+            "title": "Incluir Eventos"
+          },
+          "corte_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Corte Em"
+          },
+          "criada_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Criada Em"
+          },
+          "progresso": {
+            "$ref": "#/components/schemas/ProgressoOut"
+          },
+          "tentativas": {
+            "type": "integer",
+            "title": "Tentativas"
+          },
+          "erro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erro"
+          },
+          "contagem": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contagem"
+          },
+          "arquivo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArquivoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "concluida_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concluida Em"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "estado",
+          "etapa",
+          "solicitante",
+          "acesso_delegado",
+          "inicio",
+          "fim",
+          "documentos",
+          "direcoes",
+          "situacoes",
+          "incluir_eventos",
+          "corte_em",
+          "criada_em",
+          "progresso",
+          "tentativas"
+        ],
+        "title": "ExportacaoOut"
       },
       "FaixaOut": {
         "properties": {
@@ -30554,6 +31209,24 @@
         "title": "ProdutoPredominanteIn",
         "description": "`prodPred`: obrigatório para `tipo_emitente` 1 e 3 (F54); com NCM e lotação na carga lotação (F55, F55a)."
       },
+      "ProgressoOut": {
+        "properties": {
+          "total_itens": {
+            "type": "integer",
+            "title": "Total Itens"
+          },
+          "itens_processados": {
+            "type": "integer",
+            "title": "Itens Processados"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_itens",
+          "itens_processados"
+        ],
+        "title": "ProgressoOut"
+      },
       "ProprietarioIn": {
         "properties": {
           "cpf": {
@@ -35647,6 +36320,30 @@
             ],
             "title": "Chave Emitida Em"
           },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "delegacao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delegacao"
+          },
           "api_key": {
             "type": "string",
             "title": "Api Key",
@@ -35683,12 +36380,36 @@
                 "leitura",
                 "emissao",
                 "eventos",
-                "recebidos"
+                "recebidos",
+                "exportacao"
               ]
             },
             "type": "array",
             "minItems": 1,
             "title": "Escopos"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em",
+            "description": "Prazo do vínculo; vencido, a credencial deixa de valer"
+          },
+          "delegacao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DelegacaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -35697,7 +36418,7 @@
           "escopos"
         ],
         "title": "VinculoIn",
-        "description": "O tenant autoriza outro consumidor. `escopos` precisa de pelo menos um: vínculo sem escopo não serve."
+        "description": "O tenant autoriza outro consumidor. `escopos` precisa de pelo menos um: vínculo sem escopo não serve.\n\nCom `delegacao`, é **acesso delegado** (ADR 0025): só `leitura` e `exportacao`, só as rotas de exportação, só os\ndocumentos, direções e período da delegação. `exportacao` exige `delegacao`. `expira_em` vale para qualquer\nvínculo: vencido, a credencial deixa de autenticar."
       },
       "VinculoOut": {
         "properties": {
@@ -35766,6 +36487,30 @@
               }
             ],
             "title": "Chave Emitida Em"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "delegacao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delegacao"
           }
         },
         "type": "object",

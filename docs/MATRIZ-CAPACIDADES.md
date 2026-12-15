@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **225 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 155/196 células concluídas** (79.08%); 29 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 225/225 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 156/196 células concluídas** (79.59%); 29 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 225/225 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,13 +16,13 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 4 |
-| implementacao | `IMPLEMENTED` | 165 |
+| implementacao | `IMPLEMENTED` | 166 |
 | implementacao | `IN_PROGRESS` | 7 |
 | implementacao | `NOT_APPLICABLE` | 29 |
-| implementacao | `NOT_STARTED` | 20 |
+| implementacao | `NOT_STARTED` | 19 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 53 |
-| validacao | `TESTED_INTEGRATION` | 154 |
+| validacao | `NONE` | 52 |
+| validacao | `TESTED_INTEGRATION` | 155 |
 | validacao | `TESTED_LOCAL` | 12 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
 | dependencia | `CERTIFICADO_A1` | 8 |
@@ -308,7 +308,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | prévia de cálculo com memória, versão e fonte (V7 §10.6) | requisito=V7 §10.6 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_previa_com_memoria.py`](../tests/test_previa_com_memoria.py) | POST /v1/tributario/simples/previa e POST /v1/tributario/regime/calcular devolvem, em toda resposta, os passos da conta e o fundamento (no tributo pendente, motivo e fonte_faltante no lugar de zero), a versão da regra e as fontes com arquivo e SHA-256 conferidos contra o arquivo e o manifesto; o Simples traz também a vigência da tabela. POST /v1/tributario/calcular, POST /v1/tributario/simular e POST /v1/tax/simular também: passos ou memória, versão da regra e fonte com hash (MOC 7.0 para as 2 casas; LC 214/2025 no IBS/CBS) e, em fonte_faltante, o que não tem fonte oficial versionada (modo de arredondamento do ADR-009; alíquota de referência da calculadora RTC, sem hash). O inventário do teste exige a prova de toda rota de cálculo nova |
 | llms.txt, documentação e MCP escopado (V7 §10.7) | requisito=V7 §10.7 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_mcp.py`](../tests/test_mcp.py) | llms.txt e docs/API.md gerados do OpenAPI (gerar_llms --check no gate) e servidos em GET /llms.txt e GET /api.md (tests/test_documentacao.py). POST /mcp (JSON-RPC 2.0 sobre HTTP, protocolo 2025-06-18 e 2025-03-26): cada ferramenta é uma requisição interna à API com a credencial do chamador, então escopo, isolamento entre consumidores, cota e limite de taxa são os da rota; as duas de escrita (sincronizar_recebidos, manifestar_recebido) têm duas etapas: a primeira devolve um token de uso único, com validade de 5 minutos e amarrado à credencial e aos argumentos (Redis), e só a segunda, com o token, executa. Sem SSE, sessão nem lote; ferramentas de emissão ficam de fora por desenho |
 | detector de Nota Técnica para backlog sem ativação (V7 §10.8) | requisito=V7 §10.8 | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_detectar_nt.py`](../tests/test_detectar_nt.py) | scripts/detectar_nt.py lê a página salva do portal (SVRS CT-e, em sources/oficiais), separa as NTs cujo identificador nenhuma fonte do manifesto cita para o mesmo documento e registra em docs/BACKLOG-NT.yaml o arquivo publicado, a página e o SHA-256 dela, ABERTO e regra_ativada falso; nunca altera manifesto, data/ nem app/ (teste de impressão digital da árvore). Limites: só há página salva do CT-e (o parser vale para os grupos do portal SVRS); NT conhecida em versão nova não é apontada; sem agendamento nem rede, a execução é por comando |
-| exportação XML em lote e permissões delegadas (V7 §10.9) | requisito=V7 §10.9 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| exportação XML em lote e permissões delegadas (V7 §10.9) | requisito=V7 §10.9 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_exportacao_delegacao.py`](../tests/test_exportacao_delegacao.py) | Acesso delegado do contador = vínculo de consumidor com delegacao (documentos, direções, janela) e expira_em (ADR 0025): só leitura e exportacao (API e CHECK no banco), só as rotas /v1/exportacoes (varredura de todas as rotas com chave de tenant dá 403), revogação e prazo cortam na hora, inclusive a exportação em curso; concessão, uso e revogação na trilha. POST /v1/exportacoes por período, documento, direção (emitidos e recebidos) e situação, processado pela fila do worker com trava com dono, progresso, repetição idempotente (também concorrente), coleta retomável e limite por tenant; ZIP em fluxo (pico de memória medido abaixo de 1/3 do lote) guardado em partes no PostgreSQL, nomes seguros, manifesto.json com SHA-256 de cada XML, contagem conferível e situação (autorizado, cancelado, denegado, rejeitado, pendente) com eventos; XML byte a byte; download em fluxo, sem endereço adivinhável, expiração com 410. Isolamento entre tenants e delegados em leitura, download, fila, armazenamento e log. Limite: a montagem do ZIP recomeça do zero se o worker cair no meio |
 | infRespTec e CSRT por UF em cofre (V7 §10.10) | requisito=V7 §10.10 | `PENDENTE` | `IN_PROGRESS` | `TESTED_INTEGRATION` | `CSRT` | [`tests/test_responsavel_tecnico.py`](../tests/test_responsavel_tecnico.py) | infRespTec (PUT /v1/me/responsavel-tecnico, só o dono) em toda NF-e/NFC-e emitida (v1 e v2) e no /v1/nfe/gerar; CSRT por UF no cofre (AES-256-GCM, AAD tenant+UF+idCSRT), até 5 por UF também sob concorrência, nunca devolvido nem logado; hashCSRT = base64(SHA-1(CSRT+chave)) conferido no exemplo do §2.4 da NT 2018.005 v1.52. Falta: NFC-e do /v1/nfce/gerar (offline), CT-e, CT-e OS e MDF-e. Dados reais do dono: D23 (contato), D24 (CSRT do PR), D25/D26 (SC/PA) |
 
 ### Operação e escala (V7 E15)

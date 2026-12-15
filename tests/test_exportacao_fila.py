@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import tracemalloc
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from app.api.v1.exportacoes import DownloadInterrompido, _partes
@@ -19,7 +20,6 @@ from app.exportacao.zip_fluxo import FluxoZip, segmento_seguro
 from sqlalchemy import delete, func, select, update
 
 from tests.exportacao_comum import (
-    EMITIDO_EM,
     baixar,
     chave,
     configuracao,
@@ -284,11 +284,13 @@ class TestMemoriaLimitada:
     async def test_lote_grande_nao_carrega_o_lote_na_memoria(
         self, cliente, sessao_db, cenario, monkeypatch
     ) -> None:
-        """240 XML de ~100 KB (24 MB, pouco compressíveis): o pico de memória do processamento fica uma ordem de
-        grandeza abaixo do lote, e o ZIP sai em várias partes e volta inteiro."""
+        """XML de ~100 KB, pouco compressíveis: 60 em junho e 180 em julho. O pico de memória do processamento de
+        240 XML (24 MB) é praticamente o mesmo de 60 (6 MB) — não cresce com o lote — e fica bem abaixo do lote. O ZIP
+        sai em várias partes e volta inteiro."""
         a = cenario["tenant_a"]
         await sessao_db.execute(delete(FiscalDocument))
         for lote in range(4):
+            emitido = datetime(2026, 6 if lote == 0 else 7, 15, tzinfo=UTC)
             sessao_db.add_all(
                 documento(
                     a,
@@ -297,26 +299,38 @@ class TestMemoriaLimitada:
                     xml_autorizado=proc(
                         chave("55", 1000 + lote * 60 + n), corpo=os.urandom(50_000).hex()
                     ),
-                    emitido_em=EMITIDO_EM,
+                    emitido_em=emitido,
                 )
                 for n in range(60)
             )
             await sessao_db.commit()
         monkeypatch.setattr(processamento, "PAGINA", 10)
-        pedido = (await pedir(cliente, cenario["a"]["cab"], incluir_eventos=False)).json()
+        so_junho = await pedir(
+            cliente, cenario["a"]["cab"], incluir_eventos=False, fim="2026-06-30T23:59:59Z"
+        )
+        o_ano = (await pedir(cliente, cenario["a"]["cab"], incluir_eventos=False)).json()
+        assert so_junho.status_code == 201
 
-        tracemalloc.start()
-        try:
-            assert [d for _, d in await processar()] == ["concluida"]
-            _, pico = tracemalloc.get_traced_memory()
-        finally:
-            tracemalloc.stop()
-        total = 240 * 100_000
-        assert pico < total / 3, f"pico {pico} bytes para um lote de {total} bytes"
+        picos = []
+        for _ in range(2):
+            tracemalloc.start()
+            try:
+                # Um pedido por execução: o laço para no máximo, sem pegar o seguinte.
+                feitos = await processamento.processar_fila(
+                    obter_sessionmaker(), configuracao(), maximo=1
+                )
+                _, pico = tracemalloc.get_traced_memory()
+            finally:
+                tracemalloc.stop()
+            assert [d for _, d in feitos] == ["concluida"]
+            picos.append(pico)
+        pico_60, pico_240 = picos
+        assert pico_240 < pico_60 * 1.5, f"pico {pico_240} com 240 XML contra {pico_60} com 60"
+        assert pico_240 < 24_000_000 / 2
 
-        exportacao = await _exportacao(sessao_db)
-        assert exportacao.partes > 5
-        arquivo, corpo, _ = await baixar(cliente, cenario["a"]["cab"], pedido["id"])
+        exportacao = await sessao_db.get(Exportacao, uuid.UUID(o_ano["id"]))
+        assert exportacao is not None and exportacao.partes > 5
+        arquivo, corpo, _ = await baixar(cliente, cenario["a"]["cab"], o_ano["id"])
         assert sha256(corpo) == exportacao.arquivo_sha256
         dados = manifesto(arquivo)
         assert dados["contagem"]["documentos"] == 240
@@ -350,8 +364,6 @@ class TestZipFluxo:
         assert len(segmento_seguro("9" * 100, vazio="v")) == 60
 
     def test_parte_de_tamanho_invalido(self) -> None:
-        from datetime import UTC, datetime
-
         with pytest.raises(ValueError):
             FluxoZip(0, datetime(2026, 1, 1, tzinfo=UTC))
         fluxo = FluxoZip(1, datetime(1970, 1, 1, tzinfo=UTC))

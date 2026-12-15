@@ -31,6 +31,22 @@
     ],
     "resposta": "object"
   },
+  "DELETE /v1/exportacoes/{exportacao_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "exportacao_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ExportacaoOut"
+  },
   "DELETE /v1/fretes/credencial": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -726,6 +742,54 @@
       ]
     ],
     "resposta": "#/components/schemas/IdentidadeOut"
+  },
+  "GET /v1/exportacoes": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/exportacoes/{exportacao_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "exportacao_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ExportacaoOut"
+  },
+  "GET /v1/exportacoes/{exportacao_id}/arquivo": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "exportacao_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
   },
   "GET /v1/fretes/oauth/callback": {
     "corpo_obrigatorio": [],
@@ -2130,6 +2194,20 @@
       ]
     ],
     "resposta": "#/components/schemas/EmissaoDetalheOut"
+  },
+  "POST /v1/exportacoes": {
+    "corpo_obrigatorio": [
+      "fim",
+      "inicio"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
   },
   "POST /v1/fretes/cotacao": {
     "corpo_obrigatorio": [

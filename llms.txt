@@ -147,6 +147,14 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/erros`: Lista o catálogo de erros com causa e ação
 - `GET /v1/erros/{codigo}`: Detalha um código de erro do catálogo
 
+## exportacoes
+
+- `POST /v1/exportacoes`: Pede a exportação de XML em lote (processada pelo worker)
+- `GET /v1/exportacoes`: Exportações que esta credencial alcança
+- `GET /v1/exportacoes/{exportacao_id}`: Estado, progresso, contagem e arquivo da exportação
+- `DELETE /v1/exportacoes/{exportacao_id}`: Cancela a exportação e apaga a cópia gerada (o XML fiscal não é tocado)
+- `GET /v1/exportacoes/{exportacao_id}/arquivo`: Baixa o ZIP da exportação (XML byte a byte e manifesto.json com SHA-256 de cada um)
+
 ## frete
 
 - `GET /v1/fretes/oauth/iniciar`: URL para o lojista autorizar o Melhor Envio
