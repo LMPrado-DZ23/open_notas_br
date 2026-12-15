@@ -1035,6 +1035,77 @@
         }
       }
     },
+    "/v1/admin/auditoria/integridade": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Confere a trilha de auditoria encadeada e aponta o primeiro elo quebrado (ADR 0041)",
+        "description": "Recalcula o HMAC de cada elo e confere sequência, encadeamento, cabeça e o marco das linhas antigas.\n\nOperação de plataforma: atravessa tenants e por isso exige a chave de admin. Só lê. O `ultimo_hash` de cada\ncadeia no corpo é o valor a guardar fora do banco para detectar, depois, cauda apagada com cabeça acertada.",
+        "operationId": "integridade_da_auditoria_v1_admin_auditoria_integridade_get",
+        "parameters": [
+          {
+            "name": "cadeia_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Só esta cadeia (o `tenant_id`; eventos sem tenant estão na cadeia de UUID nulo)",
+              "title": "Cadeia Id"
+            },
+            "description": "Só esta cadeia (o `tenant_id`; eventos sem tenant estão na cadeia de UUID nulo)"
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Integridade Da Auditoria V1 Admin Auditoria Integridade Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/tenants/{tenant_id}/revogar-chave": {
       "post": {
         "tags": [

@@ -111,6 +111,22 @@
     ],
     "resposta": "#/components/schemas/VinculoOut"
   },
+  "GET /v1/admin/auditoria/integridade": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-Admin-Key",
+        "header",
+        false
+      ],
+      [
+        "cadeia_id",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "object"
+  },
   "GET /v1/admin/permissoes": {
     "corpo_obrigatorio": [],
     "parametros": [
