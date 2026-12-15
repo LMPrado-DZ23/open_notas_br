@@ -183,8 +183,11 @@ async def registrar(
         if foi_cancelada(documento):
             raise DocumentoJaCancelado(chave)
 
-    proxima = (
-        (
+    if tipo == TP_CANCELAMENTO_SUBSTITUICAO:
+        # NT 2018.004, regra P15-10 (594): o 110112 só existe com nSeqEvento 1, mesmo depois de um 573 gravado.
+        proxima = 1
+    else:
+        ultima = (
             await sessao.execute(
                 select(func.coalesce(func.max(NfeEvento.sequencia), 0)).where(
                     NfeEvento.fiscal_document_id == documento.id,
@@ -192,8 +195,7 @@ async def registrar(
                 )
             )
         ).scalar_one()
-        or 0
-    ) + 1
+        proxima = (ultima or 0) + 1
     # O `UNIQUE` do banco é a garantia final; este `flush` só antecipa o conflito dentro da transação.
     await sessao.flush()
 
@@ -241,18 +243,31 @@ async def registrar(
     if cstat not in CSTAT_SUCESSO | CSTAT_JA_REGISTRADO:
         raise EventoRecusado(cstat, motivo)
 
-    registro = NfeEvento(
-        tenant_id=tenant_id,
-        fiscal_document_id=documento.id,
-        tipo_evento=tipo,
-        sequencia=proxima,
-        cstat=cstat,
-        motivo=motivo,
-        protocolo_evento=protocolo,
-        xml_evento=assinado.decode("utf-8"),
-        proc_evento=(desfecho.evento_xml.decode("utf-8") if desfecho.evento_xml else None),
+    # 110112 com sequência fixa: um 573 já gravado (sem prova) dá lugar ao novo desfecho na mesma linha.
+    registro = (
+        await sessao.scalar(
+            select(NfeEvento).where(
+                NfeEvento.fiscal_document_id == documento.id,
+                NfeEvento.tipo_evento == tipo,
+                NfeEvento.sequencia == proxima,
+            )
+        )
+        if tipo == TP_CANCELAMENTO_SUBSTITUICAO
+        else None
     )
-    sessao.add(registro)
+    if registro is None:
+        registro = NfeEvento(
+            tenant_id=tenant_id,
+            fiscal_document_id=documento.id,
+            tipo_evento=tipo,
+            sequencia=proxima,
+        )
+        sessao.add(registro)
+    registro.cstat = cstat
+    registro.motivo = motivo
+    registro.protocolo_evento = protocolo
+    registro.xml_evento = assinado.decode("utf-8")
+    registro.proc_evento = desfecho.evento_xml.decode("utf-8") if desfecho.evento_xml else None
 
     if cstat in CSTAT_SUCESSO and tipo in TIPOS_CANCELAMENTO:
         # Cancelamento aceito muda o estado do documento: a nota deixa de ser "autorizada viva". A linha é relida

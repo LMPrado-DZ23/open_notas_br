@@ -12,6 +12,7 @@ import pytest
 from app.core.catalogo_erros import CodigoErro
 from app.db.models.invoice import FiscalDocument
 from app.nfe import cancelamento_substituicao as subst
+from app.nfe.base import digito_verificador
 from app.nfe.evento import (
     TP_CANCELAMENTO_SUBSTITUICAO,
     cancelamento_substituicao,
@@ -135,8 +136,9 @@ def test_nota_a_cancelar_fora_da_regra(cancelada: FiscalDocument, regra: str) ->
 
 
 def test_prazo_de_168_horas_da_autorizacao_nos_dois_lados() -> None:
-    subst.conferir(_par(), agora=AUTORIZADA_EM + subst.PRAZO)
-    regra = _recusa(_par(), agora=AUTORIZADA_EM + subst.PRAZO + timedelta(seconds=1))
+    # 168 horas da autorização: NT 2018.004 §2 e regra 2P12-18 (escrito aqui, não lido da constante).
+    subst.conferir(_par(), agora=AUTORIZADA_EM + timedelta(hours=168))
+    regra = _recusa(_par(), agora=AUTORIZADA_EM + timedelta(hours=168, seconds=1))
     assert regra == "NT 2018.004 2P12-18 (501)"
 
 
@@ -184,11 +186,10 @@ def test_autorizada_fora_de_prazo_150_vale_como_autorizacao() -> None:
 
 
 def test_emissao_da_substituta_ate_2_horas_nos_dois_lados() -> None:
-    no_limite = _doc(SUBSTITUTA, dh_emi=(EMITIDA_EM + subst.JANELA_EMISSAO).isoformat())
+    # 2 horas: NT 2018.004 regra 5P31-20 (escrito aqui, não lido da constante).
+    no_limite = _doc(SUBSTITUTA, dh_emi=(EMITIDA_EM + timedelta(hours=2)).isoformat())
     subst.conferir(_par(substituta=no_limite), agora=AGORA)
-    passou = _doc(
-        SUBSTITUTA, dh_emi=(EMITIDA_EM + subst.JANELA_EMISSAO + timedelta(seconds=1)).isoformat()
-    )
+    passou = _doc(SUBSTITUTA, dh_emi=(EMITIDA_EM + timedelta(hours=2, seconds=1)).isoformat())
     assert _recusa(_par(substituta=passou)) == "NT 2018.004 5P31-20 (914)"
     sem_data = _doc(SUBSTITUTA, dh_emi="sem-data")
     assert _recusa(_par(substituta=sem_data)) == "NT 2018.004 5P31-20 (914)"
@@ -221,7 +222,27 @@ def test_cancelada_sem_destinatario_nao_compara_o_destinatario() -> None:
     subst.conferir(par, agora=AGORA)
 
 
-@pytest.mark.parametrize("campo", subst.CAMPOS_ITEM)
+#: NT 2018.004 regra 5P31-40: "Verificar divergência para os campos cProd, cEAN, xProd, NCM, CFOP, uCom, qCom,
+#: vUnCom, vProd, indTot" — copiado da NT, não da constante.
+CAMPOS_DA_NT = (
+    "cProd",
+    "cEAN",
+    "xProd",
+    "NCM",
+    "CFOP",
+    "uCom",
+    "qCom",
+    "vUnCom",
+    "vProd",
+    "indTot",
+)
+
+
+def test_lista_de_campos_e_a_da_nt() -> None:
+    assert subst.CAMPOS_ITEM == CAMPOS_DA_NT
+
+
+@pytest.mark.parametrize("campo", CAMPOS_DA_NT)
 def test_cada_campo_do_item_e_comparado(campo: str) -> None:
     diferente = {**ITEM, campo: ITEM[campo] + "9"}
     regra = _recusa(_par(substituta=_doc(SUBSTITUTA, itens=[diferente])))
@@ -261,3 +282,23 @@ def test_evento_110112_segue_o_leiaute_e_recusa_chave_substituta_invalida() -> N
             chave_substituta="123",
             tp_amb="2",
         )
+
+
+def test_substituta_emitida_antes_da_cancelada_passa() -> None:
+    """A 5P31-20 só limita por cima ("maior que 2 horas da data de emissão da NF-e a ser cancelada")."""
+    antes = _doc(SUBSTITUTA, dh_emi=(EMITIDA_EM - timedelta(hours=3)).isoformat())
+    subst.conferir(_par(substituta=antes), agora=AGORA)
+
+
+def test_cancelada_com_cpf_e_substituta_sem_destinatario_e_917() -> None:
+    sem_dest = _doc(SUBSTITUTA, dest={})
+    assert _recusa(_par(substituta=sem_dest)) == "NT 2018.004 5P31-32 (917)"
+
+
+async def test_digito_verificador_da_substituta_antes_de_ir_ao_banco() -> None:
+    """`sessao=None`: se a conferência fosse ao banco, o teste quebraria com AttributeError."""
+    valida = CANCELADA[:43] + digito_verificador(CANCELADA[:43])
+    errada = valida[:43] + str((int(valida[43]) + 1) % 10)
+    with pytest.raises(subst.SubstituicaoRecusada) as exc:
+        await subst.localizar(None, tenant_id=None, chave=valida, chave_substituta=errada)  # type: ignore[arg-type]
+    assert exc.value.regra == "NT 2018.004 P31-14 (910)"

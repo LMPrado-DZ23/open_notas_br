@@ -151,7 +151,11 @@ CASOS: dict[str, Caso] = {
     "POST /v1/nfce/{chave}/cancelamento": Caso("nfce", json={"justificativa": _JUSTIFICATIVA}),
     "GET /v1/nfce/{chave}/cancelamento": Caso("nfce"),
     "POST /v1/nfce/{chave}/cancelamento-substituicao": Caso(
-        "nfce", json={"justificativa": _JUSTIFICATIVA, "chave_substituta": "5" * 44}
+        "nfce",
+        json={
+            "justificativa": _JUSTIFICATIVA,
+            "chave_substituta": "52261211222333000181650010000000991000000009",
+        },
     ),
     "POST /v1/nfce/{chave}/cancelamento/preparar": Caso("nfce"),
     "POST /v1/nfce/{chave}/cancelamento/simular": Caso("nfce", json=_SIMULADO),

@@ -292,7 +292,31 @@ async def test_queda_de_rede_e_504_e_a_repeticao_com_573_nao_inventa_prova(
     repetida = await _cancelar(cliente, tenant_pronto, chave, substituta)
     assert repetida.status_code == 201, repetida.text
     assert repetida.json()["cstat"] == "573" and repetida.json()["ja_estava_registrado"] is True
+    # Ponto de junção com claude/respostas-repeticao: hoje o 573 não traz prova e a nota não muda.
     assert (await _documento(sessao_db, chave)).codigo_status != "CANCELADA"
+    assert (
+        await sessao_db.scalar(
+            select(WebhookDelivery).where(WebhookDelivery.tipo_evento == "nfce.cancelada")
+        )
+        is None
+    )
+
+    # Depois do 573 gravado, o novo pedido sai com nSeqEvento 1 (a NT não admite outro) e a prova ocupa a linha.
+    sefaz.cstat = "135"
+    com_prova = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert com_prova.status_code == 201, com_prova.text
+    assert com_prova.json()["sequencia"] == 1 and com_prova.json()["cstat"] == "135"
+    assert [
+        etree.fromstring(corpo).findtext(f".//{{{NS}}}nSeqEvento") for _, corpo in sefaz.eventos
+    ] == ["1", "1", "1"]
+    cancelada = await _documento(sessao_db, chave)
+    assert cancelada.codigo_status == "CANCELADA"
+    gravados = (
+        await sessao_db.scalars(
+            select(NfeEvento).where(NfeEvento.fiscal_document_id == cancelada.id)
+        )
+    ).all()
+    assert [(g.sequencia, g.cstat) for g in gravados] == [(1, "135")]
 
 
 async def test_dois_pedidos_ao_mesmo_tempo_enviam_um_so_evento(
@@ -462,4 +486,15 @@ async def test_envelope_fora_do_schema_proprio_do_110112_nao_sai(
     assert resposta.status_code == 422, resposta.text
     assert resposta.json()["codigo"] == "REGRA_LEIAUTE"
     assert "envEventoCancSubst_v1.00.xsd" in resposta.json()["detail"]
+    assert sefaz.eventos == []
+
+
+async def test_chave_substituta_com_digito_errado_e_recusada_sem_envio(
+    cliente, tenant_pronto, endpoints, sefaz
+) -> None:
+    chave, substituta = await _par(cliente, tenant_pronto)
+    errada = substituta[:43] + str((int(substituta[43]) + 1) % 10)
+    resposta = await _cancelar(cliente, tenant_pronto, chave, errada)
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["detalhes"][0]["regra"] == "NT 2018.004 P31-14 (910)"
     assert sefaz.eventos == []

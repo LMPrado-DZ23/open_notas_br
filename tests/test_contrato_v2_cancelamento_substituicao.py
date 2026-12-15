@@ -19,6 +19,7 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.ops import WebhookDelivery
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.nfe import evento_servico
+from app.nfe.base import digito_verificador
 from app.nfe.validacao import validar_xml
 from lxml import etree
 from sqlalchemy import select, update
@@ -93,7 +94,8 @@ def sefaz(transporte_falso) -> Sefaz:
 
 
 def _chave_substituta(chave: str, *, tp_emis: str = "9", numero: int = 500) -> str:
-    return chave[:25] + f"{numero:09d}" + tp_emis + chave[35:]
+    base = chave[:25] + f"{numero:09d}" + tp_emis + chave[35:43]
+    return base + digito_verificador(base)
 
 
 async def _emitida(cliente, tenant) -> tuple[str, str]:
@@ -216,6 +218,12 @@ async def test_recusas_locais_nao_gravam_pedido_nem_enviam(
     ref, chave = await _emitida(cliente, tenant_pronto)
     sem_chave = await _pedir(cliente, tenant_pronto, ref, _pedido(None))
     assert sem_chave.status_code == 422 and sem_chave.json()["codigo"] == "PEDIDO_INVALIDO"
+
+    valida = await _gravar_substituta(sessao_db, chave, numero=700)
+    dv_errado = valida[:43] + str((int(valida[43]) + 1) % 10)
+    errada = await _pedir(cliente, tenant_pronto, ref, _pedido(dv_errado))
+    assert errada.status_code == 422, errada.text
+    assert errada.json()["detalhes"][0]["regra"] == "NT 2018.004 P31-14 (910)"
 
     normal = await _gravar_substituta(sessao_db, chave, tp_emis="1")
     errada = await _pedir(cliente, tenant_pronto, ref, _pedido(normal))

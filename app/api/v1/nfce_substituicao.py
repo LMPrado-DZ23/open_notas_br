@@ -36,13 +36,15 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
-from app.db.models.invoice import NfeEvento
+from app.db.documento_travado import reler_com_trava
+from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
 from app.nfe import cancelamento_substituicao as substituicao
 from app.nfe import evento_servico
 from app.nfe.evento import NS, TP_CANCELAMENTO_SUBSTITUICAO
+from app.nfe.reconciliacao import foi_cancelada
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 from app.webhooks import service as webhooks
@@ -272,7 +274,12 @@ async def cancelar_por_substituicao(
             "chave_substituta": pedido.chave_substituta,
         },
     )
-    if resultado.registrado:
+    # O aviso segue o estado gravado da nota, não o cStat desta resposta: é a nota cancelada com prova que conta
+    # (135 agora ou, depois de um 573, a prova que o registro comum vier a gravar).
+    gravada = await reler_com_trava(db, tenant.id, FiscalDocument.id == documento_id)
+    # Inalcançável sem documento: o `NfeEvento` gravado acima tem chave estrangeira com CASCADE para ele.
+    assert gravada is not None
+    if foi_cancelada(gravada):
         await webhooks.enfileirar(
             db,
             tenant,

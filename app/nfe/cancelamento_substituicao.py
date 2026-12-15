@@ -18,6 +18,7 @@ campo `cstat`: quem recusou foi o motor, não a autoridade):
 | 501 / 2P12-18 | autorização da cancelada há no máximo 168 horas (a UF pode reduzir: o autorizador decide) |
 | 912 / 5P31-10 | a substituta existe — para este tenant — e tem prova de autorização |
 | 913 / 5P31-14 | a substituta não está cancelada |
+| 910 / P31-14 | dígito verificador da chave substituta, antes de ir ao banco |
 | 911 / P31-38 a P31-52 | chaves diferentes, mesma UF, mesmo CNPJ e mesmo modelo (65) |
 | 914 / 5P31-20 | emissão da substituta no máximo 2 horas depois da emissão da cancelada |
 | 915, 916 / 5P31-24, 5P31-28 | mesmo `vNF` e mesmo `vICMS` |
@@ -43,6 +44,7 @@ from app.contrato_v2 import prova as provas
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument
+from app.nfe.base import digito_verificador
 from app.nfe.reconciliacao import cstat_da_prova, foi_cancelada
 from app.nfe.validacao import _parse_xml
 
@@ -180,6 +182,8 @@ def conferir(par: Par, *, agora: datetime) -> None:
     raiz_c, raiz_s = _raiz(cancelada), _raiz(substituta)
     emissao_c = provas.instante(_texto(raiz_c, ".//n:ide/n:dhEmi"))
     emissao_s = provas.instante(_texto(raiz_s, ".//n:ide/n:dhEmi"))
+    # A regra é só de limite superior: "Data de emissão da NF-e substituta (chNFeRef) maior que 2 horas da data de
+    # emissão da NF-e a ser cancelada (chNFe)" (5P31-20). Substituta emitida antes da cancelada não é recusada aqui.
     if emissao_c is None or emissao_s is None or emissao_s - emissao_c > JANELA_EMISSAO:
         raise _recusar(
             "5P31-20 (914)",
@@ -231,7 +235,14 @@ def erro_de_cliente(recusa: SubstituicaoRecusada) -> ErroDeCliente:
 async def localizar(
     sessao: AsyncSession, *, tenant_id: uuid.UUID, chave: str, chave_substituta: str
 ) -> Par:
-    """As duas NFC-e do tenant. A substituta de outro tenant é tratada como inexistente (não confirma a chave)."""
+    """As duas NFC-e do tenant. A substituta de outro tenant é tratada como inexistente (não confirma a chave).
+
+    O dígito verificador da substituta é conferido antes de qualquer consulta (regra P31-14, rejeição 910).
+    """
+    if digito_verificador(chave_substituta[:43]) != chave_substituta[43:]:
+        raise _recusar(
+            "P31-14 (910)", "a chave de acesso da NFC-e substituta tem dígito verificador inválido"
+        )
 
     async def nfce(alvo: str) -> FiscalDocument | None:
         return await sessao.scalar(
