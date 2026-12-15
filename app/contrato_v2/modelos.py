@@ -110,7 +110,15 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo("inclusao_condutor", "110114", False),
         ),
     ),
-    ModeloV2.DCE: Modelo(ModeloV2.DCE, "99", False, False),
+    # Manual DC-e, Visão Geral §3.1: "A DCe somente possui o evento de Cancelamento"; o prazo de 24 h (rejeição 501) é
+    # do autorizador, que pode aceitar fora dele (155, §5.5.4).
+    ModeloV2.DCE: Modelo(
+        ModeloV2.DCE,
+        "99",
+        True,
+        True,
+        (EventoModelo("cancelamento", "110111", True),),
+    ),
     ModeloV2.NFCOM: Modelo(ModeloV2.NFCOM, "62", False, False),
     ModeloV2.NFGAS: Modelo(ModeloV2.NFGAS, "76", False, False),
     ModeloV2.NF3E: Modelo(ModeloV2.NF3E, None, False, False),

@@ -6,6 +6,7 @@ from fastapi import APIRouter
 
 from app.api.v2 import (
     credenciais,
+    dce,
     documentos,
     operacoes,
     preflight,
@@ -16,6 +17,8 @@ from app.api.v2 import (
 )
 
 router = APIRouter()
+# Antes do genérico: `/{modelo}/documentos` capturaria `dce`, que tem router próprio.
+router.include_router(dce.router)
 router.include_router(documentos.router)
 router.include_router(operacoes.router)
 router.include_router(representacao.router)

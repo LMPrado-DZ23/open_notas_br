@@ -16,6 +16,7 @@ from app.api.v1 import (
     consumidores,
     contingencia,
     credenciais,
+    dce,
     emissoes,
     erros,
     fretes,
@@ -109,3 +110,4 @@ router.include_router(transportes_status.router)
 router.include_router(transportes_consulta.router)
 router.include_router(transportes_mdfe_nao_encerrados.router)
 router.include_router(transportes_mdfe_dfe.router)
+router.include_router(dce.router)

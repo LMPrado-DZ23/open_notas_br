@@ -30,6 +30,7 @@ import hashlib
 import os
 import re
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -39,6 +40,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import dce
 from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.certificates import service as certificados
@@ -169,11 +171,43 @@ class EventoV2Out(BaseModel):
     rejeicao: dict[str, Any] | None = None
 
 
+# ---------------------------------------------------------------------------- modelos com motor próprio
+
+
+@dataclass(frozen=True, slots=True)
+class MotorProprio:
+    """Modelo cujo motor v2 responde no router próprio (`/v2/<modelo>/documentos`), não nas rotas genéricas.
+
+    As rotas genéricas deste módulo são da NF-e e da NFC-e; o modelo aqui registrado recebe 409 nelas e aparece em
+    `/version` e `/capacidades` com o leiaute e o conteúdo fiscal do próprio pacote. O router próprio usa a
+    interface pública deste módulo para o que é comum a todo modelo do v2: `buscar_registro`/`registro_obrigatorio`
+    (referência do tenant), `exigir_ambiente` (ONB-070/074), `verificar_cota`, `avisar` (ONB-060),
+    `emissao_pode_estar_ativa` (o 217 logo depois da emissão não é inexistência), `fechado_por_outra_requisicao`
+    (releitura com trava depois da rede) e `estado_com_prova` (cancelada com prova é `cancelado`).
+    """
+
+    leiaute: dict[str, str]
+    conteudo_fiscal: dict[str, Any]
+
+
+#: Registro único dos modelos com motor próprio; um modelo novo entra aqui e no seu router.
+MOTORES_PROPRIOS: dict[ModeloV2, MotorProprio] = {
+    ModeloV2.DCE: MotorProprio(leiaute=dce.LEIAUTE, conteudo_fiscal=dce.CAPACIDADES),
+}
+
+
 # ---------------------------------------------------------------------------- apoio
 
 
 def _modelo_com_motor(modelo: ModeloV2) -> Modelo:
     cfg = MODELOS[modelo]
+    if modelo in MOTORES_PROPRIOS:
+        # O motor do modelo responde no router próprio (`/v2/<modelo>/documentos/...`).
+        raise ErroDeCliente(
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            detalhe=f"a operação não existe para o modelo {modelo} no contrato v2",
+            capacidade=str(modelo),
+        )
     if not cfg.motor_v2:
         raise ErroDeCliente(
             CodigoErro.MODELO_SEM_MOTOR,
@@ -185,7 +219,7 @@ def _modelo_com_motor(modelo: ModeloV2) -> Modelo:
     return cfg
 
 
-def _exigir_ambiente(ambiente: str, settings: Settings, tenant: Tenant, modelo: ModeloV2) -> None:
+def exigir_ambiente(ambiente: str, settings: Settings, tenant: Tenant, modelo: ModeloV2) -> None:
     if ambiente == "producao":
         _exigir_producao(tenant, modelo)
     if ambiente == "simulacao" and (
@@ -245,7 +279,7 @@ def _circuito(ambiente: str, uf: str, operacao: str) -> str:
     return f"simulador:{operacao}" if ambiente == "simulacao" else chave_sefaz(uf, operacao)
 
 
-async def _registro(
+async def buscar_registro(
     db: AsyncSession, tenant: Tenant, modelo: ModeloV2, referencia: str
 ) -> DocumentoV2 | None:
     return await db.scalar(
@@ -257,10 +291,10 @@ async def _registro(
     )
 
 
-async def _registro_obrigatorio(
+async def registro_obrigatorio(
     db: AsyncSession, tenant: Tenant, modelo: ModeloV2, referencia: str
 ) -> DocumentoV2:
-    registro = await _registro(db, tenant, modelo, referencia)
+    registro = await buscar_registro(db, tenant, modelo, referencia)
     if registro is None:
         raise ErroDeCliente(
             CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
@@ -275,7 +309,7 @@ async def _documento(db: AsyncSession, registro: DocumentoV2) -> FiscalDocument 
     return await db.get(FiscalDocument, registro.fiscal_document_id)
 
 
-async def _fechado_por_outra_requisicao(db: AsyncSession, registro: DocumentoV2) -> bool:
+async def fechado_por_outra_requisicao(db: AsyncSession, registro: DocumentoV2) -> bool:
     """Outra requisição autorizou (ou já cancelou) o documento enquanto esta esperava a rede?
 
     O commit da emissão antes do envio solta a trava da referência, e o cancelamento nem a usa. Relê o registro com
@@ -287,7 +321,7 @@ async def _fechado_por_outra_requisicao(db: AsyncSession, registro: DocumentoV2)
     return registro.estado in COM_XML
 
 
-def _estado_com_prova(*, cancelada: bool, prova_ok: bool) -> str:
+def estado_com_prova(*, cancelada: bool, prova_ok: bool) -> str:
     """Estado do documento que tem protocolo gravado. Sem prova completa, nem autorizado nem cancelado (ONB-031)."""
     if not prova_ok:
         return "situacao_incerta"
@@ -301,7 +335,7 @@ def _documento_fiscal_removido(referencia: str) -> ErroDeCliente:
     )
 
 
-async def _avisar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2, **extra: object) -> None:
+async def avisar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2, **extra: object) -> None:
     """Aviso de webhook com corpo mínimo (ONB-060); o cliente reconsulta a rota, nunca confia no corpo."""
     registro.sequencia_aviso += 1
     tipo = str(extra.pop("tipo_evento", "documento.estado_alterado"))
@@ -365,7 +399,7 @@ async def _certificado_do_emitente(db: AsyncSession, tenant: Tenant, cnpj_emiten
     return certificado
 
 
-async def _verificar_cota(cota: EmissaoCota, tenant: Tenant) -> None:
+async def verificar_cota(cota: EmissaoCota, tenant: Tenant) -> None:
     try:
         await cota.verificar(str(tenant.id))
     except CotaDeEmissaoExcedida as exc:
@@ -389,8 +423,26 @@ async def versao_v2() -> dict[str, Any]:
         "api": APP_VERSION,
         "contrato": 2,
         "commit": os.environ.get("GIT_COMMIT") or None,
-        "leiautes": [{"modelo": "nfe", **LEIAUTE_NFE}, {"modelo": "nfce", **LEIAUTE_NFE}],
+        "leiautes": [
+            {"modelo": "nfe", **LEIAUTE_NFE},
+            {"modelo": "nfce", **LEIAUTE_NFE},
+            *(
+                {"modelo": str(modelo), **motor.leiaute}
+                for modelo, motor in MOTORES_PROPRIOS.items()
+            ),
+        ],
     }
+
+
+def _motor_nfe(cfg: Modelo) -> bool:
+    """Motor das rotas genéricas (NF-e e NFC-e); o modelo com router próprio não passa por elas."""
+    return cfg.motor_v2 and cfg.slug not in MOTORES_PROPRIOS
+
+
+def _leiaute(cfg: Modelo) -> dict[str, str] | None:
+    if cfg.slug in MOTORES_PROPRIOS:
+        return MOTORES_PROPRIOS[cfg.slug].leiaute
+    return LEIAUTE_NFE if cfg.motor_v2 else None
 
 
 @router.get("/capacidades", summary="O que cada modelo faz no contrato v2")
@@ -405,16 +457,22 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                 "motor_v1": cfg.motor_v1,
                 "ambientes": ["simulacao", "homologacao"] if cfg.motor_v2 else [],
                 "producao_habilitada": str(cfg.slug) in (tenant.producao_modelos or []),
-                "leiaute": LEIAUTE_NFE if cfg.motor_v2 else None,
+                "leiaute": _leiaute(cfg),
                 # ONB-042/043: serviços do modelo no v2. Contingência: as modalidades e o que o motor faz
                 # em cada uma estão em GET /v2/{modelo}/contingencia; nenhuma é transmitida ainda.
                 "servicos": {
-                    "inutilizacao": cfg.motor_v2,
-                    "series": cfg.motor_v2,
-                    "status_servico": cfg.motor_v2,
+                    "inutilizacao": _motor_nfe(cfg),
+                    "series": _motor_nfe(cfg),
+                    "status_servico": _motor_nfe(cfg),
                     "contingencia_transmitida": False,
                 },
-                "conteudo_fiscal": CAPACIDADES if cfg.motor_v2 else None,
+                "conteudo_fiscal": (
+                    MOTORES_PROPRIOS[cfg.slug].conteudo_fiscal
+                    if cfg.slug in MOTORES_PROPRIOS
+                    else CAPACIDADES
+                    if cfg.motor_v2
+                    else None
+                ),
                 "eventos": [
                     {
                         "tipo": evento.tipo,
@@ -463,14 +521,14 @@ async def emitir_documento(
     cfg = _modelo_com_motor(modelo)
     if idempotency_key != pedido.referencia:
         raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
-    _exigir_ambiente(pedido.ambiente, settings, tenant, modelo)
+    exigir_ambiente(pedido.ambiente, settings, tenant, modelo)
     exigir_escopo_de_transmissao(tenant)
 
     dados = pedido.model_dump(mode="json")
     hash_pedido = hash_canonico(numeracao_v2.representacao_canonica(dados))
     await travar(db, tenant.id, f"v2:{modelo}:{pedido.referencia}")
 
-    existente = await _registro(db, tenant, modelo, pedido.referencia)
+    existente = await buscar_registro(db, tenant, modelo, pedido.referencia)
     if existente is not None:
         if existente.hash_pedido != hash_pedido:
             raise ErroDeCliente(
@@ -489,7 +547,7 @@ async def emitir_documento(
     if pedido.substitui_referencia is not None:
         # Trava também a referência anterior: uma reconsulta dela não muda o estado no meio da checagem.
         await travar(db, tenant.id, f"v2:{modelo}:{pedido.substitui_referencia}")
-        anterior = await _registro(db, tenant, modelo, pedido.substitui_referencia)
+        anterior = await buscar_registro(db, tenant, modelo, pedido.substitui_referencia)
         if anterior is None:
             raise ErroDeCliente(
                 CodigoErro.PEDIDO_INVALIDO,
@@ -509,7 +567,7 @@ async def emitir_documento(
             # A cadeia inteira de tentativas descartadas: o número que passa de rejeitada em rejeitada.
             descartados = await numeracao_v2.documentos_descartados_da_cadeia(db, anterior)
 
-    await _verificar_cota(cota, tenant)
+    await verificar_cota(cota, tenant)
     certificado = await _certificado_do_emitente(db, tenant, pedido.emitente.cnpj)
     uf = pedido.emitente.uf.upper()
     url = await _url(
@@ -609,7 +667,7 @@ async def emitir_documento(
         )
     except CircuitoAberto as exc:
         registro.estado = "erro_envio"
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -626,9 +684,9 @@ async def emitir_documento(
             detalhes=[{"regra": "XSD oficial do leiaute 4.00", "recebido": str(exc)[:500]}],
         ) from exc
     except ErroTransporte as exc:
-        if not await _fechado_por_outra_requisicao(db, registro):
+        if not await fechado_por_outra_requisicao(db, registro):
             registro.estado = "situacao_incerta"
-            await _avisar(db, tenant, registro)
+            await avisar(db, tenant, registro)
         await avisar_circuito()
         await db.commit()
         raise ErroDeCliente(
@@ -641,12 +699,12 @@ async def emitir_documento(
     prova = provas.extrair_prova(
         resultado.xml_autorizado.decode("utf-8") if resultado.xml_autorizado else None
     )
-    fechado = await _fechado_por_outra_requisicao(db, registro)
+    fechado = await fechado_por_outra_requisicao(db, registro)
     prova_ok = provas.prova_completa(
         prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
     )
     if resultado.cancelada and not fechado:
-        registro.estado = _estado_com_prova(cancelada=True, prova_ok=prova_ok)
+        registro.estado = estado_com_prova(cancelada=True, prova_ok=prova_ok)
     elif not fechado:
         registro.estado = provas.estado_do_desfecho(
             cstat=resultado.cstat, autorizada=resultado.autorizada, prova_ok=prova_ok
@@ -669,7 +727,7 @@ async def emitir_documento(
         },
     )
     if not fechado:
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
     await avisar_circuito()
     await db.commit()
     return _saida(registro, await _documento(db, registro))
@@ -690,11 +748,11 @@ async def consultar_documento(
     db: AsyncSession = Depends(get_session),
 ) -> DocumentoV2Out:
     _modelo_com_motor(modelo)
-    registro = await _registro_obrigatorio(db, tenant, modelo, referencia)
+    registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     return _saida(registro, await _documento(db, registro))
 
 
-def _emissao_pode_estar_ativa(registro: DocumentoV2) -> bool:
+def emissao_pode_estar_ativa(registro: DocumentoV2) -> bool:
     """`processando` recente: a emissão original pode ainda estar enviando o lote.
 
     `situacao_incerta` só é gravado pela própria emissão depois que o envio falhou, então ali ela já
@@ -721,7 +779,7 @@ async def reconsultar_documento(
     # Mesma trava da emissão e da substituição: a troca para `erro_envio` e a checagem de
     # `substitui_referencia` não se cruzam.
     await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
-    registro = await _registro_obrigatorio(db, tenant, modelo, referencia)
+    registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     documento = await _documento(db, registro)
     if registro.estado not in A_RECONSULTAR or documento is None or not documento.chave:
         # Estado final, ou nada saiu do serviço: não há o que perguntar à autoridade.
@@ -734,7 +792,7 @@ async def reconsultar_documento(
     url = await _url_consulta(db, cfg, registro, documento)
     transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
     # Vale o estado de quando a pergunta sai: a emissão pode terminar antes de a resposta chegar.
-    emissao_ativa = _emissao_pode_estar_ativa(registro)
+    emissao_ativa = emissao_pode_estar_ativa(registro)
     try:
         resultado = await reconciliar(
             db,
@@ -755,11 +813,11 @@ async def reconsultar_documento(
     except DocumentoFiscalRemovido as exc:
         raise _documento_fiscal_removido(referencia) from exc
 
-    fechado = await _fechado_por_outra_requisicao(db, registro)
+    fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
     if (resultado.autorizada or resultado.cancelada) and not fechado:
         prova = provas.extrair_prova(documento.xml_autorizado)
-        registro.estado = _estado_com_prova(
+        registro.estado = estado_com_prova(
             cancelada=foi_cancelada(documento),
             prova_ok=provas.prova_completa(
                 prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
@@ -773,7 +831,7 @@ async def reconsultar_documento(
         registro.estado = "erro_envio"
         registro.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
     if registro.estado != anterior:
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
     await auditoria.registrar(
         db,
         acao=f"v2.{modelo}.reconsultar",
@@ -876,16 +934,16 @@ async def _completar_prova(
     if atual is None:
         raise _documento_fiscal_removido(referencia)
     documento = atual
-    fechado = await _fechado_por_outra_requisicao(db, registro)
+    fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
     if not completa(documento.xml_autorizado) and completa(nfeproc):
         documento.xml_autorizado = nfeproc
         documento.protocolo = protocolo
     if not fechado and completa(documento.xml_autorizado):
-        registro.estado = _estado_com_prova(cancelada=foi_cancelada(documento), prova_ok=True)
+        registro.estado = estado_com_prova(cancelada=foi_cancelada(documento), prova_ok=True)
         registro.rejeicao = None
     if registro.estado != anterior:
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
     await auditoria.registrar(
         db,
         acao=f"v2.{registro.modelo}.reconsultar.prova",
@@ -912,7 +970,7 @@ async def xml_documento(
     db: AsyncSession = Depends(get_session),
 ) -> Response:
     _modelo_com_motor(modelo)
-    registro = await _registro_obrigatorio(db, tenant, modelo, referencia)
+    registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     documento = await _documento(db, registro)
     if registro.estado not in COM_XML or documento is None or not documento.xml_autorizado:
         raise ErroDeCliente(
@@ -1027,7 +1085,7 @@ async def pedir_evento(
             CodigoErro.CAPACIDADE_INDISPONIVEL,
             detalhe=f"o evento {pedido.tipo} ({definicao.codigo}) ainda não é transmitido pelo v2",
         )
-    registro = await _registro_obrigatorio(db, tenant, modelo, referencia)
+    registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
     await travar(db, tenant.id, f"v2ev:{registro.id}:{pedido.idempotencia}")
     existente = await db.scalar(
@@ -1121,7 +1179,7 @@ async def pedir_evento(
     except evento_servico.EventoRecusado as exc:
         evento.estado = "rejeitado"
         evento.rejeicao = {"cStat": exc.cstat, "xMotivo": exc.motivo}
-        await _avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
+        await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
         await db.commit()
         return await _saida_evento(db, evento, ja_existia=False)
     except ErroValidacaoNFe as exc:
@@ -1166,10 +1224,10 @@ async def pedir_evento(
     else:
         evento.nfe_evento_id = gravado.id
         evento.estado = "registrado"
-        await _avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
+        await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
         if pedido.tipo == "cancelamento":
             registro.estado = "cancelado"
-            await _avisar(db, tenant, registro)
+            await avisar(db, tenant, registro)
     await auditoria.registrar(
         db,
         acao=f"v2.{modelo}.evento",
@@ -1265,7 +1323,7 @@ async def reconsultar_evento(
       `situacao_incerta`. Nunca `registrado` sem prova.
     """
     cfg = _modelo_com_motor(modelo)
-    registro = await _registro_obrigatorio(db, tenant, modelo, referencia)
+    registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     await travar(db, tenant.id, f"v2ev:{registro.id}:{idempotencia}")
     evento = await db.scalar(
         select(EventoV2).where(
@@ -1292,10 +1350,10 @@ async def reconsultar_evento(
             await db.flush()
         evento.nfe_evento_id = gravado.id
         evento.estado = "registrado"
-        await _avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
+        await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
         if evento.tipo == "cancelamento":
             registro.estado = "cancelado"
-            await _avisar(db, tenant, registro)
+            await avisar(db, tenant, registro)
 
     # Queda entre o commit do `NfeEvento` (feito por `evento_servico.registrar`) e o do vínculo: o registro
     # local existe, com o mesmo tipo e o mesmo texto deste pedido, mas sem `EventoV2` apontando para ele.
@@ -1381,7 +1439,7 @@ async def listar_eventos(
     db: AsyncSession = Depends(get_session),
 ) -> list[EventoV2Out]:
     _modelo_com_motor(modelo)
-    registro = await _registro_obrigatorio(db, tenant, modelo, referencia)
+    registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     eventos = (
         await db.scalars(
             select(EventoV2)
@@ -1406,7 +1464,7 @@ async def xml_evento(
     db: AsyncSession = Depends(get_session),
 ) -> Response:
     cfg = _modelo_com_motor(modelo)
-    registro = await _registro_obrigatorio(db, tenant, modelo, referencia)
+    registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     definicao = cfg.evento(tipo)
     gravado = None
     if definicao is not None and registro.fiscal_document_id is not None:
@@ -1434,4 +1492,16 @@ async def xml_evento(
     )
 
 
-__all__ = ["router"]
+__all__ = [
+    "MOTORES_PROPRIOS",
+    "MotorProprio",
+    "avisar",
+    "buscar_registro",
+    "emissao_pode_estar_ativa",
+    "estado_com_prova",
+    "exigir_ambiente",
+    "fechado_por_outra_requisicao",
+    "registro_obrigatorio",
+    "router",
+    "verificar_cota",
+]
