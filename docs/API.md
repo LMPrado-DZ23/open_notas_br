@@ -1880,7 +1880,7 @@ Corpo: `multipart/form-data`: Body_gerar_representacao_v1_representacoes_post
 
 ### `PUT /v1/me/responsavel-tecnico`
 
-Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e/NFC-e do tenant
+Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e, NFC-e, CT-e, CT-e OS e MDF-e do tenant
 
 Corpo: `application/json`: ResponsavelTecnicoIn
 

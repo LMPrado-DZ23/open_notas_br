@@ -50,7 +50,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
-from app.api.v1.transportes import exigir_certificado_do_emitente, recusa_de_leiaute
+from app.api.v1.transportes import (
+    com_responsavel_tecnico,
+    exigir_certificado_do_emitente,
+    recusa_de_leiaute,
+)
 from app.certificates import service as certificados
 from app.contingencia import cte as contingencia_cte
 from app.contingencia import regras
@@ -327,6 +331,8 @@ async def _fluxo(
     # número. Mesma guarda das rotas de geração (57, 58 e 67).
     exigir_certificado_do_emitente(certificado, cnpj_emitente)
 
+    # Normal, SVC e off-line passam aqui: o documento da contingência também leva o `infRespTec`.
+    para_dominio = await com_responsavel_tecnico(para_dominio, sessao=db, tenant=tenant)
     try:
         assinado = assinar(para_dominio, certificado)
     except perfil.erros_de_leiaute as exc:

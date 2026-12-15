@@ -61,6 +61,7 @@ from app.nfe import (
     numeracao,
     reconciliacao,
     regularizacao_offline,
+    responsavel_tecnico_servico,
 )
 from app.nfe import servico as emissao
 from app.nfe.consulta import montar_consSitNFe, validar_pedido
@@ -584,7 +585,10 @@ async def gerar_nfce_assinada(
             contingencia=contingencia.para_saida(emitido.linha),
         )
     numero = await numeracao.reservar(db, tenant.id, serie=pedido.serie, modelo=65)
-    chave, xml = gerar_nfce_assinado(pedido, certificado, numero=numero, serie=pedido.serie)
+    responsavel = await responsavel_tecnico_servico.do_tenant(db, tenant.id, uf=pedido.emitente.uf)
+    chave, xml = gerar_nfce_assinado(
+        pedido, certificado, numero=numero, serie=pedido.serie, responsavel_tecnico=responsavel
+    )
     documento = FiscalDocument(
         tenant_id=tenant.id,
         tipo_documento=TipoDocumento.NFCE,

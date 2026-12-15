@@ -5306,7 +5306,7 @@
         "tags": [
           "responsavel-tecnico"
         ],
-        "summary": "Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e/NFC-e do tenant",
+        "summary": "Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e, NFC-e, CT-e, CT-e OS e MDF-e do tenant",
         "operationId": "gravar_responsavel_v1_me_responsavel_tecnico_put",
         "parameters": [
           {

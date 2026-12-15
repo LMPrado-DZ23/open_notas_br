@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **225 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 161/192 células concluídas** (83.85%); 33 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 225/225 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 162/192 células concluídas** (84.38%); 33 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 225/225 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,8 +16,8 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 4 |
-| implementacao | `IMPLEMENTED` | 164 |
-| implementacao | `IN_PROGRESS` | 8 |
+| implementacao | `IMPLEMENTED` | 165 |
+| implementacao | `IN_PROGRESS` | 7 |
 | implementacao | `NOT_APPLICABLE` | 33 |
 | implementacao | `NOT_STARTED` | 16 |
 | validacao | `HOMOLOGATED` | 6 |
@@ -308,7 +308,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | llms.txt, documentação e MCP escopado (V7 §10.7) | requisito=V7 §10.7 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_mcp.py`](../tests/test_mcp.py) | llms.txt e docs/API.md gerados do OpenAPI (gerar_llms --check no gate) e servidos em GET /llms.txt e GET /api.md (tests/test_documentacao.py). POST /mcp (JSON-RPC 2.0 sobre HTTP, protocolo 2025-06-18 e 2025-03-26): cada ferramenta é uma requisição interna à API com a credencial do chamador, então escopo, isolamento entre consumidores, cota e limite de taxa são os da rota; as duas de escrita (sincronizar_recebidos, manifestar_recebido) têm duas etapas: a primeira devolve um token de uso único, com validade de 5 minutos e amarrado à credencial e aos argumentos (Redis), e só a segunda, com o token, executa. Sem SSE, sessão nem lote; ferramentas de emissão ficam de fora por desenho |
 | detector de Nota Técnica para backlog sem ativação (V7 §10.8) | requisito=V7 §10.8 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_detectar_nt.py`](../tests/test_detectar_nt.py) | scripts/detectar_nt.py lê as páginas "Documentos" salvas do portal SVRS dos dez documentos (NF-e, NFC-e, CT-e, MDF-e, BP-e, NF3e, NFCom, NFAg, NFGás e DC-e, registradas no manifesto com SHA-256) e separa NT, Informe Técnico e pacote de schemas que o manifesto não tem: identificador nunca citado (NOVA) ou versão maior que a conhecida para o mesmo documento e categoria (VERSAO_NOVA, com as versões do repositório). Registra em docs/BACKLOG-NT.yaml arquivo, versão, página, URL e SHA-256 dela, ABERTO e regra_ativada falso; nunca altera manifesto, data/ nem app/ (impressão digital da árvore). Fluxo inteiro sobre as dez páginas reais: idempotente, página malformada recusada com saída 1 sem apagar o resto, backlog versionado em dia. Limites: manuais, tabelas e apresentações em PDF ficam de fora; sem agendamento nem rede, a execução é por comando sobre página baixada |
 | exportação XML em lote e permissões delegadas (V7 §10.9) | requisito=V7 §10.9 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
-| infRespTec e CSRT por UF em cofre (V7 §10.10) | requisito=V7 §10.10 | `PENDENTE` | `IN_PROGRESS` | `TESTED_INTEGRATION` | `CSRT` | [`tests/test_responsavel_tecnico.py`](../tests/test_responsavel_tecnico.py) | infRespTec (PUT /v1/me/responsavel-tecnico, só o dono) em toda NF-e/NFC-e emitida (v1 e v2) e no /v1/nfe/gerar; CSRT por UF no cofre (AES-256-GCM, AAD tenant+UF+idCSRT), até 5 por UF também sob concorrência, nunca devolvido nem logado; hashCSRT = base64(SHA-1(CSRT+chave)) conferido no exemplo do §2.4 da NT 2018.005 v1.52. Falta: NFC-e do /v1/nfce/gerar (offline), CT-e, CT-e OS e MDF-e. Dados reais do dono: D23 (contato), D24 (CSRT do PR), D25/D26 (SC/PA) |
+| infRespTec e CSRT por UF em cofre (V7 §10.10) | requisito=V7 §10.10 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CSRT` | [`tests/test_responsavel_tecnico.py`](../tests/test_responsavel_tecnico.py) | infRespTec (PUT /v1/me/responsavel-tecnico, só o dono) em todo documento do tenant que configurou: NF-e/NFC-e (v1, v2, /v1/nfe/gerar, /v1/nfce/gerar e contingência off-line e EPEC), CT-e, CT-e OS e MDF-e (geração, transmissão, SVC e off-line), validado no XSD com e sem o grupo. CSRT por UF no cofre (AES-256-GCM, AAD tenant+UF+idCSRT), até 5 por UF também sob concorrência, nunca devolvido nem logado; hashCSRT = base64(SHA-1(CSRT+chave)) na NF-e/NFC-e, conferido no exemplo do §2.4 da NT 2018.005 v1.52. CT-e e MDF-e levam só CNPJ, contato, e-mail e telefone e não abrem o cofre: o XSD deles diz do hashCSRT "(Implementação em futura NT)" (tests/test_responsavel_tecnico_transportes.py trava o trecho). Contrato v2 de CT-e e MDF-e sem motor (501). Dados reais do dono: D23 (contato), D24 (CSRT do PR), D25/D26 (SC/PA) |
 
 ### Operação e escala (V7 E15)
 
