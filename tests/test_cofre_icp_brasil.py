@@ -48,6 +48,7 @@ from tests.icp_sintetica import (
     chave_rsa,
     der_texto,
     nome,
+    pontos_de_lcr,
     uso_de_ac,
     uso_de_titular,
 )
@@ -780,6 +781,26 @@ class TestEscopoDaLcr:
             [(_idp(only_contains_user_certs=True), True)],
             chave_lcr=PADRAO.chave_raiz,
             nome_lcr=PADRAO.nome_raiz,
+        )
+        assert resultado.motivo == "lcr_fora_do_escopo"
+
+    async def test_certificado_sem_restricoes_basicas_conta_como_usuario_final(
+        self, transporte
+    ) -> None:
+        chave = chave_rsa()
+        sem_basicas = (
+            x509.CertificateBuilder()
+            .subject_name(nome("Empresa Teste LTDA"))
+            .issuer_name(PADRAO.nome_ac)
+            .public_key(chave.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(datetime.now(UTC) - timedelta(days=1))
+            .not_valid_after(datetime.now(UTC) + timedelta(days=30))
+            .add_extension(pontos_de_lcr((URL_LCR,)), critical=False)
+            .sign(PADRAO.chave_ac, PADRAO.raiz.signature_hash_algorithm)  # type: ignore[arg-type]
+        )
+        resultado = await self._consultar(
+            transporte, sem_basicas, PADRAO.ac, [(_idp(only_contains_ca_certs=True), True)]
         )
         assert resultado.motivo == "lcr_fora_do_escopo"
 
