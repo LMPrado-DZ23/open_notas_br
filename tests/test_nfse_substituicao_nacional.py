@@ -1039,3 +1039,215 @@ def _tem_queda(erro: BaseException | None, vistos: set[int] | None = None) -> bo
         or _tem_queda(erro.__cause__, vistos)
         or _tem_queda(erro.__context__, vistos)
     )
+
+
+async def _a_confirmar(cliente, sessao_db, tenant, sefin, monkeypatch) -> tuple[str, str, str]:
+    """Substituta autorizada cuja NFS-e volta sem `subst/chSubstda`: a antiga fica `substituicao_a_confirmar`."""
+    original = await _original(cliente, tenant)
+    emitir_real = sefin.emitir
+
+    def sem_subst(dps: bytes) -> RespostaEmissao:
+        resposta = emitir_real(dps)
+        texto = resposta.nfse_xml.decode()
+        inicio, fim = texto.index("<subst>"), texto.index("</subst>") + len("</subst>")
+        resposta.nfse_xml = (texto[:inicio] + texto[fim:]).encode()
+        return resposta
+
+    monkeypatch.setattr(sefin, "emitir", sem_subst)
+    resposta = await _substituir(cliente, tenant, original)
+    assert resposta.status_code == 201, resposta.text
+    monkeypatch.setattr(sefin, "emitir", emitir_real)
+    assert (await _eventos(sessao_db, original))[-1].tipo == "substituicao_a_confirmar"
+    chave_antiga = (await _documentos(sessao_db, original))[0].chave
+    return original, resposta.json()["invoice_id"], chave_antiga
+
+
+class TestTrocaAConfirmar:
+    async def test_troca_a_confirmar_bloqueia_outra_substituicao(
+        self, cliente, sessao_db, tenant, sefin, monkeypatch
+    ) -> None:
+        original, _, _ = await _a_confirmar(cliente, sessao_db, tenant, sefin, monkeypatch)
+        enviadas = len(_dps_enviadas(sefin))
+
+        resposta = await _substituir(cliente, tenant, original, chave="subst-0002-bbbb")
+
+        assert resposta.status_code == 409, resposta.text
+        assert "reconcilie a substituta" in resposta.text
+        assert len(_dps_enviadas(sefin)) == enviadas
+
+    async def test_dois_pedidos_simultaneos_com_a_troca_a_confirmar(
+        self, cliente, sessao_db, tenant, sefin, monkeypatch
+    ) -> None:
+        original, _, _ = await _a_confirmar(cliente, sessao_db, tenant, sefin, monkeypatch)
+        enviadas = len(_dps_enviadas(sefin))
+
+        respostas = await asyncio.gather(
+            _substituir(cliente, tenant, original, chave="subst-0002-bbbb"),
+            _substituir(cliente, tenant, original, chave="subst-0003-cccc"),
+        )
+
+        assert [r.status_code for r in respostas] == [409, 409]
+        assert len(_dps_enviadas(sefin)) == enviadas
+
+    async def test_reconciliacao_que_confirma_cancela_a_antiga(
+        self, cliente, sessao_db, tenant, sefin, monkeypatch
+    ) -> None:
+        original, substituta, _ = await _a_confirmar(cliente, sessao_db, tenant, sefin, monkeypatch)
+
+        reconciliada = await cliente.post(
+            f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant)
+        )
+
+        assert reconciliada.status_code == 200, reconciliada.text
+        assert reconciliada.json()["substituicao"]["situacao"] == "substituida"
+        assert (await _fatura(sessao_db, original)).status is StatusFatura.CANCELADA
+        evento = (await _eventos(sessao_db, original))[-1]
+        assert evento.tipo == "substituicao"
+        assert evento.resposta == {"confirmado_por": "evento 105102"}
+        de_novo = await _substituir(cliente, tenant, original, chave="subst-0002-bbbb")
+        assert de_novo.status_code == 409
+        assert "E0046" in de_novo.text
+
+    async def test_reconciliacao_que_nega_libera_a_antiga(
+        self, cliente, sessao_db, tenant, sefin, monkeypatch
+    ) -> None:
+        original, substituta, chave_antiga = await _a_confirmar(
+            cliente, sessao_db, tenant, sefin, monkeypatch
+        )
+        # A SEFIN não fez a troca: a NFS-e substituta não traz a chave e a antiga não tem o 105102.
+        sefin._substituidas.discard(chave_antiga)
+        sefin._eventos.pop((chave_antiga, "105102", 1))
+
+        reconciliada = await cliente.post(
+            f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant)
+        )
+
+        assert reconciliada.status_code == 200, reconciliada.text
+        assert (await _fatura(sessao_db, original)).status is StatusFatura.AUTORIZADA
+        assert (await _eventos(sessao_db, original))[-1].tipo == "substituicao_nao_ocorreu"
+        consulta = await cliente.get(f"/v1/emissoes/{original}", headers=cabecalho(tenant))
+        assert consulta.json()["substituicao"]["situacao"] == "nao_substituida"
+        liberada = await _substituir(cliente, tenant, original, chave="subst-0002-bbbb")
+        assert liberada.status_code == 201, liberada.text
+        assert (await _fatura(sessao_db, original)).status is StatusFatura.CANCELADA
+
+    async def test_reconciliacao_inconclusiva_mantem_o_bloqueio(
+        self, cliente, sessao_db, tenant, sefin, monkeypatch
+    ) -> None:
+        original, substituta, _ = await _a_confirmar(cliente, sessao_db, tenant, sefin, monkeypatch)
+
+        def fora(*_a, **_k):
+            raise ErroSefin(TipoErroFiscal.INDISPONIVEL, "ADN fora")
+
+        monkeypatch.setattr(sefin, "consultar_evento", fora)
+
+        reconciliada = await cliente.post(
+            f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant)
+        )
+
+        assert reconciliada.status_code == 200
+        assert reconciliada.json()["substituicao"]["situacao"] == "a_confirmar"
+        assert (await _fatura(sessao_db, original)).status is StatusFatura.AUTORIZADA
+        bloqueada = await _substituir(cliente, tenant, original, chave="subst-0002-bbbb")
+        assert bloqueada.status_code == 409
+
+    async def test_resposta_atrasada_da_confirmacao_nao_grava_de_novo(
+        self, cliente, sessao_db, tenant, sefin, monkeypatch
+    ) -> None:
+        original, substituta, _ = await _a_confirmar(cliente, sessao_db, tenant, sefin, monkeypatch)
+        consultar_real = sefin.consultar_evento
+        dentro, liberar = threading.Event(), threading.Event()
+
+        def lenta(*args, **kwargs):
+            dentro.set()
+            assert liberar.wait(timeout=30)
+            return consultar_real(*args, **kwargs)
+
+        monkeypatch.setattr(sefin, "consultar_evento", lenta)
+        primeira = asyncio.create_task(
+            cliente.post(f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant))
+        )
+        while not dentro.is_set():
+            await asyncio.sleep(0.01)
+        monkeypatch.setattr(sefin, "consultar_evento", consultar_real)
+        segunda = await cliente.post(
+            f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant)
+        )
+        liberar.set()
+
+        assert segunda.status_code == 200
+        assert (await primeira).status_code == 200
+        tipos = [e.tipo for e in await _eventos(sessao_db, original)]
+        assert tipos.count("substituicao") == 1
+
+    async def test_substituta_ja_resolvida_nao_reconcilia(
+        self, cliente, sessao_db, tenant, sefin
+    ) -> None:
+        original = await _original(cliente, tenant)
+        substituta = (await _substituir(cliente, tenant, original)).json()["invoice_id"]
+
+        resposta = await cliente.post(
+            f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant)
+        )
+
+        assert resposta.status_code == 409
+
+    async def test_negacao_atrasada_nao_grava_de_novo(
+        self, cliente, sessao_db, tenant, sefin, monkeypatch
+    ) -> None:
+        original, substituta, chave_antiga = await _a_confirmar(
+            cliente, sessao_db, tenant, sefin, monkeypatch
+        )
+        sefin._substituidas.discard(chave_antiga)
+        sefin._eventos.pop((chave_antiga, "105102", 1))
+        dentro, liberar = threading.Event(), threading.Event()
+
+        def lenta(*_a, **_k):
+            dentro.set()
+            assert liberar.wait(timeout=30)
+
+        monkeypatch.setattr(sefin, "consultar_evento", lenta)
+        primeira = asyncio.create_task(
+            cliente.post(f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant))
+        )
+        while not dentro.is_set():
+            await asyncio.sleep(0.01)
+        monkeypatch.setattr(sefin, "consultar_evento", lambda *_a, **_k: None)
+        segunda = await cliente.post(
+            f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant)
+        )
+        liberar.set()
+
+        assert segunda.status_code == 200
+        assert (await primeira).status_code == 200
+        tipos = [e.tipo for e in await _eventos(sessao_db, original)]
+        assert tipos.count("substituicao_nao_ocorreu") == 1
+
+    async def test_confirmacao_com_o_cliente_real_fecha_a_conexao(
+        self, cliente, app_teste, sessao_db, tenant, sefin, monkeypatch
+    ) -> None:
+        original, substituta, _ = await _a_confirmar(cliente, sessao_db, tenant, sefin, monkeypatch)
+        abertos: list[str] = []
+
+        class ClienteSefin:
+            def __init__(self, ambiente, certificado, **_opcoes) -> None:
+                abertos.append("aberto")
+
+            def __getattr__(self, nome: str):
+                return getattr(sefin, nome)
+
+            def fechar(self) -> None:
+                abertos.append("fechado")
+
+        monkeypatch.setattr("app.nfse.servico.SefinNacionalClient", ClienteSefin)
+        app_teste.dependency_overrides[get_settings] = lambda: Settings(
+            environment="test", nfse_adapter="sefin"
+        )
+
+        reconciliada = await cliente.post(
+            f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant)
+        )
+
+        assert reconciliada.status_code == 200, reconciliada.text
+        assert abertos == ["aberto", "fechado"]
+        assert (await _fatura(sessao_db, original)).status is StatusFatura.CANCELADA

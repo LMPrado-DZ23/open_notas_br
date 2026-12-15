@@ -27,6 +27,7 @@ registrar versão, representação (`emitRepres`) e a conferência da série da 
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -65,7 +66,7 @@ from app.nfse.dps import (
 )
 from app.nfse.errors import ErroSefin, TipoErroFiscal
 from app.nfse.executor import em_thread
-from app.nfse.leiaute import versao_para_emissao
+from app.nfse.leiaute import versao_do_xml, versao_para_emissao
 from app.nfse.leitura import conferir_serie_na_chave, ler_nfse
 from app.nfse.procuracao import ResultadoProcuracao, avaliar
 from app.nfse.roteamento import decidir_rota
@@ -907,6 +908,32 @@ async def reconciliar_emissao(
     )
     if invoice is None:
         raise ReconciliacaoInvalida("fatura não encontrada para este tenant")
+    substituida_id = (invoice.payload or {}).get("substitui_invoice_id")
+    vinculo_aberto = (
+        await substituicao.confirmacao_aberta(sessao, uuid.UUID(str(substituida_id)))
+        if invoice.status is StatusFatura.AUTORIZADA and substituida_id is not None
+        else None
+    )
+    if vinculo_aberto is not None and vinculo_aberto.get("substituta_invoice_id") == str(
+        invoice.id
+    ):
+        # Substituta autorizada sem a prova da troca: a reconciliação dela confirma ou nega a troca.
+        documento = await sessao.scalar(
+            select(FiscalDocument).where(
+                FiscalDocument.tenant_id == tenant.id, FiscalDocument.invoice_id == invoice.id
+            )
+        )
+        assert documento is not None and documento.chave is not None  # autorizada
+        cliente, proprio = await _cliente_da_reconciliacao(
+            sessao, tenant, invoice.ambiente, adapter, conf, versao_do_xml(documento.xml_autorizado)
+        )
+        try:
+            return await substituicao.reconciliar_confirmacao(
+                sessao, tenant, invoice, vinculo_aberto, cliente
+            )
+        finally:
+            if proprio:
+                cliente.fechar()
     if invoice.status is not StatusFatura.PROCESSANDO:
         raise ReconciliacaoInvalida(
             f"fatura não está em PROCESSANDO (status {invoice.status.value}); não há o que reconciliar"
@@ -972,25 +999,9 @@ async def reconciliar_emissao(
         return invoice
 
     config = await _config_do_tenant(sessao, tenant.id, invoice.ambiente)
-    cliente = adapter
-    proprio = cliente is None
-    if cliente is None:
-        registro_cert = await certificados.ativo(sessao, tenant.id)
-        if registro_cert is None:
-            raise CertificadoAusente(
-                "nenhum certificado A1 ativo. Envie o .pfx em POST /v1/me/certificados."
-            )
-        certificado = await certificados.abrir_para_uso(
-            sessao, registro_cert, operacao="emissao", settings=conf
-        )
-        cliente = SefinNacionalClient(
-            config.ambiente,
-            certificado,
-            base_url=conf.sefin_base_url or None,
-            adn_base_url=None,
-            permitir_host_nao_oficial=bool(conf.sefin_permitir_host_nao_oficial),
-            versao_leiaute=versao,
-        )
+    cliente, proprio = await _cliente_da_reconciliacao(
+        sessao, tenant, config.ambiente, adapter, conf, versao
+    )
 
     substitui: dict[str, Any] | None = requisicao.get("substitui")
     evento_xml: bytes | None = None
@@ -1047,6 +1058,36 @@ async def reconciliar_emissao(
         extra={"invoice_id": str(invoice.id), "chave": resposta.chave_acesso},
     )
     return invoice
+
+
+async def _cliente_da_reconciliacao(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    ambiente: AmbienteFiscal,
+    adapter: SefinAdapter | None,
+    conf: Settings,
+    versao: VersaoLeiaute,
+) -> tuple[SefinAdapter, bool]:
+    """O cliente da SEFIN para consultar (o dublê, se veio) e se quem chama tem de fechá-lo."""
+    if adapter is not None:
+        return adapter, False
+    registro_cert = await certificados.ativo(sessao, tenant.id)
+    if registro_cert is None:
+        raise CertificadoAusente(
+            "nenhum certificado A1 ativo. Envie o .pfx em POST /v1/me/certificados."
+        )
+    certificado = await certificados.abrir_para_uso(
+        sessao, registro_cert, operacao="emissao", settings=conf
+    )
+    cliente = SefinNacionalClient(
+        ambiente,
+        certificado,
+        base_url=conf.sefin_base_url or None,
+        adn_base_url=None,
+        permitir_host_nao_oficial=bool(conf.sefin_permitir_host_nao_oficial),
+        versao_leiaute=versao,
+    )
+    return cliente, True
 
 
 async def _reler(sessao: AsyncSession, tenant: Tenant, invoice_id: Any) -> Invoice:
