@@ -56,4 +56,10 @@ Todos com teste que falhou antes da correção (saída no relatório do lote):
 - **Dado pessoal fora da mensagem de erro** (`ddbde4c`): MDF-e, NFS-e, NF-e, EPEC e a regra CHAVE-EMIT-001 do auditor deixam de
   repetir CPF ou documento de pessoa; o 422 do Pydantic não devolve `input` de campo de pessoa. Inventário
   `tests/test_pii_em_mensagem_inventario.py` e testes pela rota em `tests/test_cpf_nao_volta_pela_rota.py`.
-- **Log do webhook sem a mensagem da exceção**: `logger.error` com o tipo e a pilha sem texto (`pilha_sem_mensagem`).
+- **Log de exceção sem o texto de biblioteca** (`2ab09c6`): uma regra só no formatador (`app/core/logging.py`,
+  `formatar_excecao`): tipo e pilha, inclusive das exceções encadeadas; a mensagem fica só para exceção do próprio `app`.
+  Cobre `logger.exception`, `exc_info=True` e o log de uvicorn e arq, que passam a subir ao destino único. A DLQ do worker
+  também deixou de gravar `str(exc)` de biblioteca. `tests/test_log_sem_texto_de_excecao.py`.
+- **CPF digitado em campo de CNPJ** (`a32bf0e`): `cnpj_recebido` mostra CNPJ bem formado e, no resto, "recebido com N posições";
+  o 422 do Pydantic tira `input` de campo `cnpj`/`interessado` malformado. `tests/test_cnpj_recebido.py` e o inventário de
+  `tests/test_pii_em_mensagem_inventario.py`, agora com `cnpj`, `interessado` e `autor`.
