@@ -1,7 +1,8 @@
 # ADR 0018 — Conector comum do Integra Contador (Serpro)
 
-- **Estado:** aceita; conector comum e PGDAS-D implementados em 2026-12-15 (ver "Implementação"); demais serviços
-  pendentes
+- **Estado:** aceita; conector comum e PGDAS-D implementados em 2026-12-15 (ver "Implementação"); no segundo lote,
+  teto e orçamento (D37), procurações, Autentica Procurador, regime de apuração e DEFIS (ver "Segundo lote");
+  demais serviços pendentes
 - **Escopo:** módulo `app/integra_contador/`, rota de configuração do dono, catálogo de erros
   (`app/core/catalogo_erros.py`), cofre do tenant (`app/core/vault.py`)
 - **Data:** 2026-12-13
@@ -176,10 +177,80 @@ Onde a implementação difere do plano, e por quê:
   (`auditoria_eventos`: `SET NULL` e gatilho append-only). Apagar o tenant exige antes eliminar a prova por ato
   próprio, depois do prazo. A credencial (só segredo, sem valor de prova) segue `CASCADE`.
 
-O que **não** entrou (pendente, com a dependência):
+O que **não** entrou no primeiro lote ficou para o segundo (abaixo): teto e orçamento (D37), preflight de procuração,
+Autentica Procurador, `X-Request-Tag` e os demais serviços.
 
-- teto de requisições e orçamento por tenant (item 5; D37) e contagem do uso bilhetado por consumidor;
-- preflight de procuração (`OBTERPROCURACAO41`) e Autentica Procurador (`ENVIOXMLASSINADO81`): o cliente já manda o
-  `autenticar_procurador_token`, mas as rotas não; ficam para o lote das procurações (D36);
-- cabeçalho `X-Request-Tag`;
-- os demais serviços do catálogo (DEFIS, regime, MEI, DCTFWeb, caixa postal e outros): `NOT_STARTED` na matriz.
+## Segundo lote (2026-12-15)
+
+### Inventário do catálogo
+
+O catálogo baixado (`F-IC-CATALOGO`, 119 linhas) cruzado com o arquivo de páginas (`F-IC-DOC-PAGINAS-20261213`). Um
+serviço só é implementável sem inventar quando a página dele traz a tabela "Dados de Entrada" (campo, tipo e
+obrigatoriedade), a "Dados de Saída" (objetos) e o sistema tem página de mensagens; o exemplo de retorno confere a
+leitura. O que não tem página fica pendente na matriz com o documento que falta, nunca com `CONTRATO_SERPRO`.
+
+| Sistema | Serviços | Entrada, saída, mensagens e exemplo | Situação |
+|---|---|---|---|
+| PGDASD | 11 a 19 | sim | implementado (primeiro lote) |
+| REGIMEAPURACAO | 101 a 104 | sim (domínio de tipos de regime) | implementado |
+| DEFIS | 141 a 144 | sim (objeto de entrega completo; a saída do 144 no exemplo é `declaracaoPdf`/`reciboPdf`, a tabela diz `declaracao`/`recibo`: o motor repassa o que vier) | implementado |
+| PROCURACOES | 41 | sim | implementado (preflight e consulta) |
+| AUTENTICAPROCURADOR | 81 | sim (mensagens com o HTTP de cada uma, página de cache do 304) | implementado; 82 descontinuado em 01/04/2024 |
+| PGMEI, CCMEI, DASNSIMEI | 21 a 24, 121 a 123, 151 a 153 | sim (`versaoSistema` não aparece na página do PGMEI) | pendente de código |
+| SICALC | 51 a 53 | sim (versão 2.9) | pendente de código; 54 sem página |
+| PAGTOWEB | 71 a 73 | sim | pendente de código |
+| SITFIS | 91 e 92 | sim (páginas de tempo de espera e cache) | pendente de código |
+| CAIXAPOSTAL, DTE | 61 a 66, 111 | sim (64 a 66 fora do catálogo) | pendente de código |
+| DCTFWEB, MIT | 31 a 33, 38, 310, 313, 314 a 317 | sim | pendente de código; 34 a 37, 39, 311 e 312 sem página |
+| PARCSN, PARCSN-ESP, PERTSN, RELPSN, PARCMEI, PARCMEI-ESP, PERTMEI, RELPMEI | 161 a 235 | sim | pendente de código |
+| PARC-PAEX, PARC-SIPADE | 171 a 173, 181 a 183 | não há página | pendente: `FONTE_OFICIAL_INDISPONIVEL` |
+| EVENTOSATUALIZACAO | 131 a 134 | não há página de serviço | pendente: `FONTE_OFICIAL_INDISPONIVEL` |
+| PNRCONTADOR | 261 a 265 | não há página de serviço | pendente: `FONTE_OFICIAL_INDISPONIVEL` |
+| EPROCESSO | 271 a 274 | não há página | pendente: `FONTE_OFICIAL_INDISPONIVEL` |
+
+### O que entrou
+
+- **Um núcleo para toda escrita** (`app/integra_contador/servico.py`): a escrita recebe a `Reconciliacao` do serviço
+  (índice que a Receita tem, prova do número novo e onde o número fica) e o grupo de serviços que travam juntos no
+  mesmo contribuinte e período. PGDAS-D, regime e DEFIS usam o mesmo `escrever`/`reconciliar`; serviço sem consulta
+  que prove (DAS de processo) só sai de `indeterminada` pela decisão de quem opera.
+- **Rotas genéricas**: `POST /v1/integra-contador/consultas` e `POST /v1/integra-contador/transmissoes`, com um modelo
+  por `idServico` (`app/integra_contador/contratos.py`, campos e tipos da página oficial, discriminador `servico`).
+  Transmissão exige `confirmacao` (CNPJ e ano ou período do pedido), `Idempotency-Key` e, em produção, a chave de
+  transmissão (D38). Serviço sem parâmetro manda `dados` vazio, como o exemplo (o DEFIS recusa `{}`, `MSG_0043`).
+- **Procuração antes de gastar**: em toda chamada a serviço com código de procuração, se o autor não é o contribuinte,
+  o motor lê `OBTERPROCURACAO41` (outorgante = contribuinte, outorgado = autor) e confere o nome do sistema da tabela
+  Serviços x Procuração e a `dtexpiracao`. Sem procuração vigente, o serviço não é chamado. A confirmação fica em
+  memória por 1 hora (política do motor, a fonte não fixa prazo); a negativa nunca fica.
+- **Autentica Procurador**: `POST /v1/integra-contador/procuradores/termo` confere que o termo é base64 de XML com raiz
+  `termoDeAutorizacao` (parser endurecido), envia como veio e guarda o token selado (AAD tenant + procurador) até a
+  validade informada — `data_hora_expiracao` no 200, `etag`/`expires` no 304. Chamada com `autor` sem termo válido é
+  recusada antes de sair (`INTEGRA_CONTADOR_PROCURADOR_SEM_TERMO`); a operação guarda o `autor`.
+- **Teto e orçamento (D37)**: `PUT /v1/me/integra-contador/limites` (só o dono) e `GET /v1/integra-contador/consumo`.
+  Em produção, sem limite nada sai; cada pedido ao gateway é reservado antes do envio, numa transação própria e com a
+  condição no `UPDATE` (réplicas concorrentes não passam juntas); o custo usa o preço da faixa 1 da Loja por tipo de
+  caminho (Apoiar e Monitorar 0) e é devolvido quando a resposta não é bilhetada. A resposta traz
+  `X-Integra-Contador-Consumo` e, a partir do percentual do dono, `X-Integra-Contador-Aviso`. O simulador não conta.
+- **`X-Request-Tag`** em todo pedido, no formato da página (o exemplo oficial é reproduzido em teste).
+- **Operação presa em `enviando`**: se o processo cai depois de commitar `enviando`, nada mais muda a linha. Passado
+  `PRAZO_ENVIANDO` (quatro vezes o pior caso de uma escrita: pedidos × 4 fases do timeout × 30 s), medido pelo relógio
+  do banco contra o `updated_at` que o banco gravou, a reconciliação a declara `indeterminada` (trilha
+  `integra_contador.enviando_expirada`) e segue a regra de sempre: consulta obrigatória, número novo conclui, e só a
+  decisão de quem opera libera o reenvio da mesma chave. Antes do prazo nada a libera.
+- **Leitura das mensagens**: classe pelo prefixo do código, com ou sem colchetes; "EntrataIncorreta" (grafia da página
+  do PROCURACOES) e "NãoAutorizado" (DEFIS) são recusa; `AcessoNegado` com 200 também. 202, 204 e 304 só são
+  sucesso no serviço que os descreve (`Servico.sucessos`).
+
+### Mudança de comportamento para quem já usava
+
+- Produção passa a exigir teto e orçamento do dono: sem eles, `INTEGRA_CONTADOR_LIMITE_NAO_CONFIGURADO` (403) antes de
+  qualquer chamada, também no PGDAS-D.
+- Toda chamada em nome de contribuinte com código de procuração passa pelo preflight (uma consulta cobrada a mais por
+  par, a cada hora); a recusa por falta de procuração passa a vir antes de gastar a chamada do serviço.
+- `reconciliar` com `liberar_reenvio=true` libera a operação sem consulta possível (DAS de processo), com trilha.
+
+### O que não entrou
+
+- MEI (PGMEI, CCMEI, DASN-SIMEI), pagamentos e Sicalc, SITFIS, caixa postal e DTE, DCTFWeb e MIT, parcelamentos: têm
+  página e ficam `NOT_STARTED` com `CONTRATO_SERPRO` até o próximo lote.
+- Contagem do uso por consumidor (ADR 0015): o uso é por tenant.

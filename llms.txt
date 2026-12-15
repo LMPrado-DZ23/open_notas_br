@@ -179,6 +179,12 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/integra-contador/pgdasd/das`: Gera o DAS (mensal, cobrança, processo ou avulso) com idempotência e prova
 - `GET /v1/integra-contador/operacoes/{operacao_id}`: Situação e prova de uma declaração ou guia
 - `POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar`: Decide a operação sem desfecho consultando a Receita; nunca reenvia
+- `PUT /v1/me/integra-contador/limites`: Define o teto de requisições e o orçamento do Integra Contador em produção (D37, só o dono)
+- `GET /v1/me/integra-contador/limites`: Teto e orçamento do Integra Contador definidos pelo dono
+- `GET /v1/integra-contador/consumo`: Consumo da janela atual contra o teto e o orçamento (consulte antes de gastar)
+- `POST /v1/integra-contador/procuradores/termo`: Envia o termo de autorização do procurador (ENVIOXMLASSINADO81) e guarda o token selado
+- `POST /v1/integra-contador/consultas`: Consulta um serviço do Integra Contador (procurações, regime de apuração, DEFIS...)
+- `POST /v1/integra-contador/transmissoes`: Transmite declaração ou opção (DEFIS, regime de apuração) com confirmação e idempotência
 
 ## integracoes
 

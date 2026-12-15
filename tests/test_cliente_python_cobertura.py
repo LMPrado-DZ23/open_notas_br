@@ -174,6 +174,20 @@ ROTAS_COM_METODO = {
         "reconciliar_operacao_integra",
         "/v1/integra-contador/operacoes/{operacao_id}/reconciliar",
     ),
+    "/v1/me/integra-contador/limites": (
+        "gravar_limites_integra",
+        "/v1/me/integra-contador/limites",
+    ),
+    "/v1/integra-contador/consumo": ("consumo_integra", "/v1/integra-contador/consumo"),
+    "/v1/integra-contador/procuradores/termo": (
+        "enviar_termo_procurador_integra",
+        "/v1/integra-contador/procuradores/termo",
+    ),
+    "/v1/integra-contador/consultas": ("consultar_integra", "/v1/integra-contador/consultas"),
+    "/v1/integra-contador/transmissoes": (
+        "transmitir_integra",
+        "/v1/integra-contador/transmissoes",
+    ),
 }
 
 

@@ -3424,6 +3424,73 @@
       "name": "integra-contador",
       "item": [
         {
+          "name": "Consulta um serviço do Integra Contador (procurações, regime de apuração, DEFIS...)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/consultas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "consultas"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"\",\n  \"contribuinte\": \"\",\n  \"autor\": \"\",\n  \"pedido\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Consumo da janela atual contra o teto e o orçamento (consulte antes de gastar)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/consumo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "consumo"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Situação e prova de uma declaração ou guia",
           "request": {
             "method": "GET",
@@ -3736,6 +3803,83 @@
           }
         },
         {
+          "name": "Envia o termo de autorização do procurador (ENVIOXMLASSINADO81) e guarda o token selado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/procuradores/termo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "procuradores",
+                "termo"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"\",\n  \"procurador\": \"\",\n  \"contribuinte\": \"\",\n  \"xml_base64\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Transmite declaração ou opção (DEFIS, regime de apuração) com confirmação e idempotência",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/transmissoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "transmissoes"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"\",\n  \"contribuinte\": \"\",\n  \"autor\": \"\",\n  \"pedido\": {},\n  \"confirmacao\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Grava (ou troca) a credencial do contrato do Integra Contador; consumer key e secret nunca voltam",
           "request": {
             "method": "PUT",
@@ -3829,6 +3973,75 @@
                 "me",
                 "integra-contador",
                 "credencial"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Define o teto de requisições e o orçamento do Integra Contador em produção (D37, só o dono)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/integra-contador/limites",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "integra-contador",
+                "limites"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"janela\": \"\",\n  \"teto_requisicoes\": 0,\n  \"orcamento_centavos\": 0,\n  \"aviso_percentual\": 80\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Teto e orçamento do Integra Contador definidos pelo dono",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/integra-contador/limites",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "integra-contador",
+                "limites"
               ]
             },
             "description": ""

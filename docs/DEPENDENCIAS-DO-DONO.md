@@ -189,14 +189,21 @@ bloqueio de **teste**, não o de **envio**. Relatório e notas seguem dizendo ho
 Nada foi contratado nem chamado. Fontes oficiais em `sources/oficiais/integra-contador-2026-12-13/`, registradas no
 manifesto (`F-IC-*`). Desde 2026-12-15 o conector e o PGDAS-D existem e passam contra o simulador em processo
 (`ambiente=simulacao`): as células do PGDAS-D e do conector da matriz estão `IMPLEMENTED · TESTED_INTEGRATION`, ainda
-com `CONTRATO_SERPRO`, porque nenhuma chamada real foi feita. Os demais serviços seguem `NOT_STARTED` com
-`CONTRATO_SERPRO` (ou `FONTE_OFICIAL_INDISPONIVEL` onde não há especificação).
+com `CONTRATO_SERPRO`, porque nenhuma chamada real foi feita. No segundo lote entraram, do mesmo jeito, o regime de
+apuração, a DEFIS, o preflight de procuração (`OBTERPROCURACAO41`), o Autentica Procurador, o `X-Request-Tag` e o teto
+e orçamento por tenant (D37). Os demais serviços com página seguem `NOT_STARTED` com `CONTRATO_SERPRO`; os sem
+página, `FONTE_OFICIAL_INDISPONIVEL` com o documento que falta na nota da célula.
 
 Onde o dono entrega, quando tiver (sem mudar código):
 - **D33-D35**: `PUT /v1/me/integra-contador/credencial` com o CNPJ do contratante, consumer key e consumer secret
   (seladas no cofre, nunca devolvidas) e o e-CNPJ do contratante ativo em `POST /v1/me/certificados`;
 - o operador habilita o modelo `integra-contador` em `PUT /v1/admin/tenants/{id}/producao` e a chave do dono
   ganha o escopo `producao`;
+- **D37**: `PUT /v1/me/integra-contador/limites` com a janela (dia ou mês), o teto de requisições, o orçamento em
+  centavos e o percentual do aviso; sem isso, produção não faz nenhuma chamada. O consumo da janela está em
+  `GET /v1/integra-contador/consumo`;
+- **D36**: procuração no e-CAC por contribuinte (o motor confere antes de cada serviço) ou, para procurador, o termo
+  de autorização assinado em `POST /v1/integra-contador/procuradores/termo`;
 - **D38**: só com a autorização escrita, o operador liga `INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA=true`.
 
 | # | Dependência | Fonte oficial | O que destrava | O que fica bloqueado |

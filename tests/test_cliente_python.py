@@ -793,3 +793,41 @@ class TestIntegraContador:
         assert json.loads(transporte.ultima["corpo"]) == {"liberar_reenvio": False}
         cliente.reconciliar_operacao_integra("abc", liberar_reenvio=True)
         assert json.loads(transporte.ultima["corpo"]) == {"liberar_reenvio": True}
+
+
+class TestIntegraContadorServicos:
+    def test_limites_e_consumo(self) -> None:
+        transporte = TransporteFalso(corpo={"configurado": True})
+        cliente = _cliente(transporte)
+        cliente.gravar_limites_integra(janela="mes", teto_requisicoes=10, orcamento_centavos=500)
+        assert transporte.ultima["metodo"] == "PUT"
+        assert transporte.ultima["url"].endswith("/v1/me/integra-contador/limites")
+        assert json.loads(transporte.ultima["corpo"]) == {
+            "janela": "mes",
+            "teto_requisicoes": 10,
+            "orcamento_centavos": 500,
+            "aviso_percentual": 80,
+        }
+        assert cliente.limites_integra()["configurado"] is True
+        assert transporte.ultima["url"].endswith("/v1/me/integra-contador/limites")
+        cliente.consumo_integra()
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/consumo")
+
+    def test_termo_consulta_e_transmissao(self) -> None:
+        transporte = TransporteFalso(corpo={"situacao": "concluida"})
+        cliente = _cliente(transporte)
+        cliente.enviar_termo_procurador_integra(
+            ambiente="simulacao",
+            procurador="52998224725",
+            contribuinte="11444777000161",
+            xml_base64="eA==",
+        )
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/procuradores/termo")
+        assert json.loads(transporte.ultima["corpo"])["xml_base64"] == "eA=="
+        cliente.consultar_integra({"pedido": {"servico": "CONSDECLARACAO142"}})
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/consultas")
+        with pytest.raises(ValueError, match="idempotency_key"):
+            cliente.transmitir_integra({}, "")
+        cliente.transmitir_integra({"pedido": {"servico": "TRANSDECLARACAO141"}}, "t-1")
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/transmissoes")
+        assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "t-1"

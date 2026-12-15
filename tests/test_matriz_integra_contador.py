@@ -239,8 +239,21 @@ def test_servicos_sem_pagina_de_especificacao_ficam_fonte_oficial_indisponivel()
         ("PARC-PAEX e PARC-SIPADE", "leitura"),
         ("PARC-PAEX e PARC-SIPADE", "geração de guia"),
         ("SICALC", "leitura"),
+        ("EVENTOSATUALIZACAO", "apoio"),
+        ("PNRCONTADOR", "leitura"),
+        ("PNRCONTADOR", "geração de guia"),
+        ("PNRCONTADOR", "transmissão"),
+        ("EPROCESSO", "leitura"),
     }
     assert all("pesquisa 2026-12-13" in c.nota for c in indisponiveis)
+    # A célula pendente diz qual documento falta, e cada idServico dela está nesse documento.
+    for celula in indisponiveis:
+        faltante = celula.nota.split("documento que falta: ", 1)[1]
+        assert "API Center" in faltante or "pt/solucoes/" in faltante, celula.escopo
+    # Serviço com página publicada que ainda não tem código não fica pendente de fonte.
+    for celula in _celulas_de_servico():
+        if celula.dependencia is not matriz.Dependencia.FONTE_OFICIAL_INDISPONIVEL:
+            assert "documento que falta" not in celula.nota
 
 
 def test_ids_da_matriz_existem_no_catalogo_oficial_baixado() -> None:
@@ -562,7 +575,7 @@ def test_adr_so_repete_sozinha_a_leitura_e_trata_falha_de_transmissao_como_indet
     assert "mesma que o motor aplica à SEFAZ" in adr
 
 
-def test_servico_sem_codigo_continua_not_started_e_so_o_pgdasd_foi_implementado() -> None:
+def test_servico_sem_codigo_continua_not_started_e_so_o_implementado_aparece() -> None:
     implementadas = {
         (c.escopo.identidade, c.capacidade)
         for c in _celulas_de_servico()
@@ -572,6 +585,12 @@ def test_servico_sem_codigo_continua_not_started_e_so_o_pgdasd_foi_implementado(
         ("PGDASD", "leitura"),
         ("PGDASD", "geração de guia"),
         ("PGDASD", "transmissão"),
+        ("REGIMEAPURACAO", "leitura"),
+        ("REGIMEAPURACAO", "transmissão"),
+        ("DEFIS", "leitura"),
+        ("DEFIS", "transmissão"),
+        ("PROCURACOES", "leitura"),
+        ("AUTENTICAPROCURADOR", "apoio"),
     }
     for celula in _celulas_de_servico():
         if (celula.escopo.identidade, celula.capacidade) not in implementadas:
@@ -580,7 +599,8 @@ def test_servico_sem_codigo_continua_not_started_e_so_o_pgdasd_foi_implementado(
     conector = matriz._CELULA_CONECTOR_INTEGRA
     assert conector.implementacao is matriz.Implementacao.IMPLEMENTED
     assert (RAIZ / conector.evidencia).is_file()
-    assert "OBTERPROCURACAO41" in conector.nota  # o que ficou para o lote das procurações
+    assert "OBTERPROCURACAO41" in conector.nota and "X-Request-Tag" in conector.nota
+    assert "D37" in conector.nota and "enviando" in conector.nota
 
 
 def test_ids_do_conector_sao_os_das_celulas_implementadas() -> None:

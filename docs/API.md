@@ -1364,6 +1364,63 @@ Corpo: `application/json`: ReconciliarIn
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `PUT /v1/me/integra-contador/limites`
+
+Define o teto de requisições e o orçamento do Integra Contador em produção (D37, só o dono)
+
+Corpo: `application/json`: IntegraLimitesIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/me/integra-contador/limites`
+
+Teto e orçamento do Integra Contador definidos pelo dono
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/integra-contador/consumo`
+
+Consumo da janela atual contra o teto e o orçamento (consulte antes de gastar)
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/integra-contador/procuradores/termo`
+
+Envia o termo de autorização do procurador (ENVIOXMLASSINADO81) e guarda o token selado
+
+Corpo: `application/json`: TermoProcuradorIn
+
+- `200`: Successful Response
+- `422`: Termo que não é XML base64 com raiz termoDeAutorizacao
+
+### `POST /v1/integra-contador/consultas`
+
+Consulta um serviço do Integra Contador (procurações, regime de apuração, DEFIS...)
+
+Corpo: `application/json`: app__api__v1__integra_contador__ConsultaIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/integra-contador/transmissoes`
+
+Transmite declaração ou opção (DEFIS, regime de apuração) com confirmação e idempotência
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: TransmissaoIn
+
+- `200`: Successful Response
+- `403`: Transmissão em produção desligada ou sem habilitação
+- `409`: Chave com outro corpo ou operação em aberto na referência
+- `422`: Sem confirmação, ou recusa da Receita
+- `504`: Resultado indeterminado: reconciliar, nunca reenviar
+
 ## integracoes
 
 ### `POST /v1/integracoes/dz23/vendas`
@@ -1782,7 +1839,7 @@ Gera o DANFE (PDF) de uma NF-e autorizada
 
 Consulta a distribuição DF-e no Ambiente Nacional e grava o que voltou
 
-Corpo: `application/json`: ConsultaIn
+Corpo: `application/json`: app__api__v1__nfe_dfe__ConsultaIn
 
 - `200`: Successful Response
 - `422`: Validation Error

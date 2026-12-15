@@ -37,7 +37,13 @@ from app.db.models.enums import (
     TipoDocumento,
 )
 from app.db.models.frete import FreteCredencial
-from app.db.models.integra_contador import CredencialIntegraContador, OperacaoIntegraContador
+from app.db.models.integra_contador import (
+    CredencialIntegraContador,
+    LimiteIntegraContador,
+    OperacaoIntegraContador,
+    ProcuradorIntegraContador,
+    UsoIntegraContador,
+)
 from app.db.models.invoice import (
     FiscalDocument,
     Invoice,
@@ -90,6 +96,7 @@ __all__ = [
     "Invoice",
     "InvoiceEvent",
     "ItemDLQ",
+    "LimiteIntegraContador",
     "MunicipioNFSe",
     "NfceCancelamento",
     "NfceConsultaRecibo",
@@ -102,6 +109,7 @@ __all__ = [
     "Papel",
     "PapelPermissao",
     "Procuracao",
+    "ProcuradorIntegraContador",
     "ProvedorFiscal",
     "ProvedorGuia",
     "RegrasDocumento",
@@ -121,6 +129,7 @@ __all__ = [
     "TenantFiscalConfig",
     "TipoDocumento",
     "UsoConsumidor",
+    "UsoIntegraContador",
     "Usuario",
     "UsuarioPapel",
     "Venda",

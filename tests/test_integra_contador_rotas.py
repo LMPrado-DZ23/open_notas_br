@@ -314,8 +314,21 @@ async def test_producao_habilitada_usa_a_fabrica_e_transmissao_fica_desligada(
     assert real.chamadas == []
 
     configuracao["transmissao"] = True
+    sem_limite = await _declarar(cliente, tenant, "p-1", corpo)
+    assert (
+        sem_limite.status_code == 403
+    )  # D37: produção sem teto e orçamento do dono não chama nada
+    assert sem_limite.json()["codigo"] == "INTEGRA_CONTADOR_LIMITE_NAO_CONFIGURADO"
+    assert real.chamadas == []
+    limites = await cliente.put(
+        "/v1/me/integra-contador/limites",
+        json={"janela": "mes", "teto_requisicoes": 100, "orcamento_centavos": 10000},
+        headers=_cab(tenant),
+    )
+    assert limites.status_code == 200, limites.text
     ligada = await _declarar(cliente, tenant, "p-1", corpo)
     assert ligada.status_code == 200, ligada.text
+    assert ligada.headers["X-Integra-Contador-Consumo"].startswith("requisicoes=")
     assert ligada.json()["ambiente"] == "producao"
     assert _envios(real, "TRANSDECLARACAO11") == 1
 

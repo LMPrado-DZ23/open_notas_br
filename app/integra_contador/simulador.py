@@ -42,12 +42,20 @@ from typing import Any, Final
 
 import httpx
 
-from app.integra_contador.catalogo import SERVICOS, URL_AUTENTICACAO, Servico, TipoCaminho
+from app.integra_contador.catalogo import (
+    ENVIAR_TERMO_PROCURADOR,
+    SERVICOS,
+    URL_AUTENTICACAO,
+    Servico,
+    TipoCaminho,
+)
+from app.integra_contador.simulador_base import PDF_SIMULADO, Recusa
+from app.integra_contador.simulador_servicos import EstadoServicos, ServicosSimulados
 
 VALIDADE_TOKEN_S: Final = 2008  # o valor do exemplo do guia rápido
-PDF_SIMULADO: Final = base64.b64encode(
-    b"%PDF-1.4\n% documento SIMULADO pelo open_notas_br\n"
-).decode()
+#: Sistemas que aceitam contribuinte CPF: Procurações (outorgante PF, exemplo da página) e Autentica Procurador
+#: ("O sistema aceita contribuintes do tipo 1 e 2"). Os do Simples Nacional são por CNPJ.
+ACEITAM_CPF: Final = frozenset({"PROCURACOES", "AUTENTICAPROCURADOR"})
 SUCESSO: Final = {"codigo": "Sucesso-PGDASD", "texto": "Requisição efetuada com sucesso."}
 #: Domínio de atividades do PGDAS-D (`dados_de_dominio`): ids 1 a 43.
 ATIVIDADES: Final = range(1, 44)
@@ -82,28 +90,21 @@ class _Das:
     composicao: list[dict[str, Any]] = field(default_factory=list)
 
 
-class _Recusa(Exception):
-    def __init__(self, status: int, codigo: str, texto: str) -> None:
-        super().__init__(texto)
-        self.status = status
-        self.codigo = codigo
-        self.texto = texto
-
-
 def _ecoar_comparacao(dados: dict[str, Any]) -> list[dict[str, Any]]:
     return list(dados.get("valoresParaComparacao") or [])
 
 
-def _pgdasd(numero: int, texto: str) -> _Recusa:
-    return _Recusa(400, f"EntradaIncorreta-PGDASD-MSG_ISN_{numero:03d}", texto)
+def _pgdasd(numero: int, texto: str) -> Recusa:
+    return Recusa(400, f"EntradaIncorreta-PGDASD-MSG_ISN_{numero:03d}", texto)
 
 
-def _gerenciador(status: int, tipo: str, numero: int, texto: str) -> _Recusa:
-    return _Recusa(status, f"{tipo}-ICGERENCIADOR-{numero:03d}", texto)
+def _gerenciador(status: int, tipo: str, numero: int, texto: str) -> Recusa:
+    return Recusa(status, f"{tipo}-ICGERENCIADOR-{numero:03d}", texto)
 
 
-class SimuladorIntegraContador:
-    """Estado em memória de um contratante: tokens, procurações, declarações e DAS."""
+class SimuladorIntegraContador(ServicosSimulados):
+    """Estado em memória de um contratante: tokens, procurações, declarações e DAS (e o dos demais serviços em
+    `servicos`)."""
 
     def __init__(
         self,
@@ -131,6 +132,11 @@ class SimuladorIntegraContador:
         #: `(caminho, idServico)` de cada pedido que passou da autenticação: conta o que seria bilhetado.
         self.chamadas: list[tuple[str, str]] = []
         self.autenticacoes = 0
+        self.servicos = EstadoServicos()
+        #: Data do simulador (AAAAMMDD) para a validade da procuração no e-CAC; fixa, sem relógio.
+        self.hoje = "20270101"
+        #: Cabeçalhos de cada pedido que passou da autenticação (o teste confere o `X-Request-Tag`).
+        self.cabecalhos: list[dict[str, str]] = []
         self._token: tuple[str, str] | None = None
         self._sequencia = itertools.count(1)
 
@@ -165,15 +171,24 @@ class SimuladorIntegraContador:
         try:
             servico = self._conferir_gerenciador(pedido, corpo, caminho, self._token[1])
             self.chamadas.append((caminho, servico.id_servico))
+            self.cabecalhos.append(dict(pedido.headers))
             falha = self._falha(servico_id)
             if falha is not None and not falha.depois:
                 return self._falhar(falha)
             try:
-                dados = json.loads(corpo["pedidoDados"]["dados"], parse_float=Decimal)
+                bruto = corpo["pedidoDados"]["dados"]
+                dados = json.loads(bruto, parse_float=Decimal) if bruto else {}
             except (TypeError, ValueError):
                 raise _pgdasd(46, "O json não está em um formato válido.") from None
-            mensagens, saida = self._servico(servico, corpo["contribuinte"]["numero"], dados)
-        except _Recusa as recusa:
+            if servico is ENVIAR_TERMO_PROCURADOR:
+                status, mensagens, saida, extras = self.enviar_termo(
+                    corpo["autorPedidoDados"]["numero"], dados
+                )
+                if status == 304:
+                    return httpx.Response(304, headers=extras)
+            else:
+                mensagens, saida = self._servico(servico, corpo["contribuinte"]["numero"], dados)
+        except Recusa as recusa:
             return self._responder(
                 corpo, recusa.status, [{"codigo": recusa.codigo, "texto": recusa.texto}]
             )
@@ -231,7 +246,7 @@ class SimuladorIntegraContador:
                 17,
                 f"Esse serviço acionado não é uma funcionalidade do tipo {caminho}.",
             )
-        if corpo["contribuinte"]["tipo"] != 2:
+        if corpo["contribuinte"]["tipo"] != 2 and servico.id_sistema not in ACEITAM_CPF:
             raise _gerenciador(
                 400,
                 "EntradaIncorreta",
@@ -240,7 +255,7 @@ class SimuladorIntegraContador:
             )
         autor = corpo["autorPedidoDados"]["numero"]
         contribuinte = corpo["contribuinte"]["numero"]
-        if autor != self.contratante:
+        if autor != self.contratante and servico is not ENVIAR_TERMO_PROCURADOR:
             token = pedido.headers.get("autenticar_procurador_token")
             if token is None:
                 raise _gerenciador(
@@ -258,9 +273,11 @@ class SimuladorIntegraContador:
                     "encontrado ou expirado.",
                 )
         if (
-            autor != contribuinte
+            servico.procuracao
+            and autor != contribuinte
             and not self.procuracao_universal
             and (autor, contribuinte) not in self.procuracoes
+            and not self._procuracao_ecac(contribuinte, autor, servico)
         ):
             raise _gerenciador(
                 403,
@@ -270,6 +287,10 @@ class SimuladorIntegraContador:
                 f"no Portal eCAC para o Contribuinte de número {contribuinte}.",
             )
         return servico
+
+    def _procuracao_ecac(self, outorgante: str, outorgado: str, servico: Servico) -> bool:
+        expira, sistemas = self.servicos.procuracoes_ecac.get((outorgante, outorgado), ("", ()))
+        return expira >= self.hoje and bool(set(sistemas) & set(servico.procuracao))
 
     def _falha(self, id_servico: str) -> Falha | None:
         if self.falhas and self.falhas[0].id_servico == id_servico:
@@ -311,6 +332,7 @@ class SimuladorIntegraContador:
             "GERARDASCOBRANCA17": self._gerar_das_cobranca,
             "GERARDASPROCESSO18": self._gerar_das_processo,
             "GERARDASAVULSO19": self._gerar_das_avulso,
+            **self.tratadores_servicos(),
         }
         return tratadores[servico.id_servico](contribuinte, dados)
 

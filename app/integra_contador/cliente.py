@@ -39,7 +39,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any, Final
+from typing import Any, Final, Protocol
 
 import httpx
 
@@ -53,6 +53,11 @@ TENTATIVAS_LEITURA: Final = 3
 ESPERA_BASE_S: Final = 0.5
 #: HTTP que, numa leitura, é falha transitória (`doc-codigos-de-retorno.html`: 429, 500, 503 e 504, não bilhetados).
 TRANSITORIOS: Final = frozenset({429, 500, 503, 504})
+#: Bilhetados (`doc-codigos-de-retorno.html`: 204, 304, 400, 401, 404, 429, 500, 503 e 504 não são).
+BILHETADOS: Final = frozenset({200, 202, 403})
+#: Classe da mensagem (o prefixo antes do primeiro hífen). A página de mensagens do PROCURACOES grafa
+#: "EntrataIncorreta" e a do DEFIS usa "NãoAutorizado": as duas são recusa de entrada como "EntradaIncorreta".
+CLASSES_DE_RECUSA: Final = frozenset({"EntradaIncorreta", "EntrataIncorreta", "NãoAutorizado"})
 #: Mensagens do gerenciador que dizem "falta procuração ou termo de autorização" (`doc-mensagens-do-gerenciador`).
 CODIGOS_PROCURACAO: Final = (
     "ICGERENCIADOR-019",
@@ -96,6 +101,12 @@ class Mensagem:
     codigo: str
     texto: str
 
+    @property
+    def classe(self) -> str:
+        """`Sucesso`, `Aviso`, `EntradaIncorreta`, `AcessoNegado`, `Erro`...; alguns serviços põem o código entre
+        colchetes (`[Sucesso-PROCURACOES]`), outros não (`Sucesso-PGDASD`)."""
+        return self.codigo.strip().strip("[]").split("-", 1)[0]
+
 
 @dataclass(frozen=True, slots=True)
 class Resposta:
@@ -107,6 +118,8 @@ class Resposta:
     #: Corpo como chegou (prova) e o sha256 dos bytes.
     corpo: str
     corpo_sha256: str
+    #: Cabeçalhos da resposta em minúsculas (o 304 do termo de autorização traz o token só no `etag`).
+    cabecalhos: dict[str, str] = field(default_factory=dict)
 
 
 class ErroIntegra(Exception):
@@ -137,6 +150,22 @@ class Inacessivel(ErroIntegra):
 
 class ResultadoIndeterminado(ErroIntegra):
     """`/Declarar` ou `/Emitir` falhou depois do envio: a Receita pode ter concluído. Consultar antes de repetir."""
+
+
+class LimiteExcedido(ErroIntegra):
+    """O teto de requisições ou o orçamento do tenant (D37) não comporta esta chamada: nada foi enviado."""
+
+
+class Medidor(Protocol):
+    """Conta cada pedido ao gateway contra o teto e o orçamento do tenant (`app.integra_contador.consumo`).
+
+    `reservar` vem **antes** do envio e levanta `LimiteExcedido` se não couber; `devolver` desfaz o custo de um
+    pedido que o Serpro não bilhetou (resposta fora de `BILHETADOS` ou que nem chegou).
+    """
+
+    async def reservar(self, servico: Servico) -> None: ...
+
+    async def devolver(self, servico: Servico) -> None: ...
 
 
 @dataclass
@@ -224,8 +253,10 @@ class ClienteIntegraContador:
         timeout_s: float = TIMEOUT_S,
         url_autenticacao: str = URL_AUTENTICACAO,
         url_gateway: str = URL_GATEWAY,
+        medidor: Medidor | None = None,
     ) -> None:
         self._credencial = credencial
+        self._medidor = medidor
         self._transporte = transporte
         self._cache = cache
         self._relogio = relogio
@@ -289,6 +320,10 @@ class ClienteIntegraContador:
 
     # -- chamada --------------------------------------------------------------------------------------------
 
+    @property
+    def contratante(self) -> str:
+        return self._credencial.contratante
+
     def envelope(
         self,
         servico: Servico,
@@ -304,7 +339,9 @@ class ClienteIntegraContador:
                 "idSistema": servico.id_sistema,
                 "idServico": servico.id_servico,
                 "versaoSistema": servico.versao,
-                "dados": serializar_dados(dados),
+                # Serviço sem parâmetro (CONSDECLARACAO142, CONSULTARANOSCALENDARIOS102) recebe o campo vazio,
+                # como no exemplo da página: o DEFIS recusa qualquer valor (`MSG_0043`).
+                "dados": serializar_dados(dados) if dados else "",
             },
         }
 
@@ -320,15 +357,21 @@ class ClienteIntegraContador:
         """Envia o pedido e devolve a resposta aceita, ou levanta `ErroIntegra` com o código do catálogo."""
         autor = autor or Identificacao(self._credencial.contratante, TIPO_CNPJ)
         corpo = self.envelope(servico, contribuinte, autor, dados)
+        tag = etiqueta(servico, autor, contribuinte)
         async with httpx.AsyncClient(transport=self._transporte, timeout=self._timeout) as http:
             token = await self._token(http)
             renovado = False
             tentativa = 0
             while True:
                 tentativa += 1
+                if self._medidor is not None:
+                    await self._medidor.reservar(servico)
                 try:
-                    resposta = await self._enviar(http, servico, corpo, token, token_procurador)
+                    resposta = await self._enviar(
+                        http, servico, corpo, token, token_procurador, tag
+                    )
                 except httpx.TransportError as exc:
+                    await self._devolver(servico)
                     if isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout):
                         motivo = f"conexão com o Integra Contador não abriu ({type(exc).__name__})"
                         if servico.tipo.muda_estado:
@@ -346,6 +389,8 @@ class ClienteIntegraContador:
                         raise Inacessivel(CodigoErro.INTEGRA_CONTADOR_INACESSIVEL, motivo) from exc
                     await self._esperar(ESPERA_BASE_S * 2 ** (tentativa - 1))
                     continue
+                if resposta.status_code not in BILHETADOS:
+                    await self._devolver(servico)
                 if resposta.status_code == 401 and not renovado:
                     renovado = True
                     token = await self._token(http, vencido=token)
@@ -359,6 +404,10 @@ class ClienteIntegraContador:
                     continue
                 return self._interpretar(servico, resposta)
 
+    async def _devolver(self, servico: Servico) -> None:
+        if self._medidor is not None:
+            await self._medidor.devolver(servico)
+
     async def _enviar(
         self,
         http: httpx.AsyncClient,
@@ -366,11 +415,13 @@ class ClienteIntegraContador:
         corpo: dict[str, Any],
         token: _Token,
         token_procurador: str | None,
+        tag: str,
     ) -> httpx.Response:
         cabecalhos = {
             "Authorization": f"Bearer {token.access_token}",
             "jwt_token": token.jwt_token,
             "Content-Type": "application/json",
+            "X-Request-Tag": tag,
         }
         if token_procurador is not None:
             cabecalhos["autenticar_procurador_token"] = token_procurador
@@ -408,7 +459,17 @@ class ClienteIntegraContador:
                 http_status=status,
                 mensagens=mensagens,
             )
-        if status != 200 or not isinstance(corpo, dict):
+        if status in (204, 304) and status in servico.sucessos:
+            # Sem corpo por definição: o que importa vem nos cabeçalhos (`etag`, `expires`).
+            return Resposta(
+                http_status=status,
+                mensagens=(),
+                dados=None,
+                corpo=texto,
+                corpo_sha256=hashlib.sha256(resposta.content).hexdigest(),
+                cabecalhos={k.lower(): v for k, v in resposta.headers.items()},
+            )
+        if status not in servico.sucessos or not isinstance(corpo, dict):
             detalhe = f"{rotulo}: HTTP {status} fora do contrato ({_resumo(mensagens)})"
             if servico.tipo.muda_estado:
                 raise ResultadoIndeterminado(
@@ -423,14 +484,24 @@ class ClienteIntegraContador:
                 http_status=status,
                 mensagens=mensagens,
             )
-        if any(m.codigo.startswith("EntradaIncorreta") for m in mensagens):
+        if any(m.classe == "AcessoNegado" for m in mensagens):
+            procuracao = any(c in m.codigo for m in mensagens for c in CODIGOS_PROCURACAO)
+            raise RecusaDefinitiva(
+                CodigoErro.INTEGRA_CONTADOR_PROCURACAO_AUSENTE
+                if procuracao
+                else CodigoErro.INTEGRA_CONTADOR_ACESSO_NEGADO,
+                f"{rotulo}: acesso negado ({_resumo(mensagens)})",
+                http_status=status,
+                mensagens=mensagens,
+            )
+        if any(m.classe in CLASSES_DE_RECUSA for m in mensagens):
             raise RecusaDefinitiva(
                 CodigoErro.INTEGRA_CONTADOR_RECUSA_SERPRO,
                 f"{rotulo}: recusa do serviço ({_resumo(mensagens)})",
                 http_status=status,
                 mensagens=mensagens,
             )
-        if any(m.codigo.startswith("Erro") for m in mensagens):
+        if any(m.classe == "Erro" for m in mensagens):
             detalhe = f"{rotulo}: erro interno do serviço ({_resumo(mensagens)})"
             if servico.tipo.muda_estado:
                 # A regra b da entrega ("nenhum dado será salvo") fala de erro de validação; `MSG_ISN_031` ("Houve
@@ -454,7 +525,18 @@ class ClienteIntegraContador:
             dados=_json_ou_none(dados) if isinstance(dados, str) else dados,
             corpo=texto,
             corpo_sha256=hashlib.sha256(resposta.content).hexdigest(),
+            cabecalhos={k.lower(): v for k, v in resposta.headers.items()},
         )
+
+
+def etiqueta(servico: Servico, autor: Identificacao, contribuinte: Identificacao) -> str:
+    """`X-Request-Tag` no formato sugerido (`pt/identificador_requisicoes/`): tipo e NI do autor, tipo e NI do
+    contribuinte (14 posições, zeros à esquerda) e o sequencial do serviço no catálogo em 2 posições. O campo tem
+    até 32 caracteres: sequencial acima de 99 não cabe e fica de fora (a página diz "caso necessário")."""
+    tag = f"{autor.tipo}{autor.numero.zfill(14)}{contribuinte.tipo}{contribuinte.numero.zfill(14)}"
+    if 0 < servico.sequencial <= 99:
+        tag += f"{servico.sequencial:02d}"
+    return tag
 
 
 __all__ = [
@@ -465,9 +547,12 @@ __all__ = [
     "ErroIntegra",
     "Identificacao",
     "Inacessivel",
+    "LimiteExcedido",
+    "Medidor",
     "Mensagem",
     "RecusaDefinitiva",
     "Resposta",
     "ResultadoIndeterminado",
+    "etiqueta",
     "serializar_dados",
 ]

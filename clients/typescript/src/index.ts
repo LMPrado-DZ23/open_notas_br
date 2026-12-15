@@ -381,7 +381,11 @@ export type CodigoErro =
   | "INTEGRA_CONTADOR_OPERACAO_NAO_ENCONTRADA"
   | "INTEGRA_CONTADOR_TIPO_DECLARACAO_DIVERGENTE"
   | "INTEGRA_CONTADOR_CONTRATANTE_DIVERGENTE"
-  | "INTEGRA_CONTADOR_CONFERENCIA_NAO_SUPORTADA";
+  | "INTEGRA_CONTADOR_CONFERENCIA_NAO_SUPORTADA"
+  | "INTEGRA_CONTADOR_LIMITE_NAO_CONFIGURADO"
+  | "INTEGRA_CONTADOR_LIMITE_EXCEDIDO"
+  | "INTEGRA_CONTADOR_PROCURADOR_SEM_TERMO"
+  | "INTEGRA_CONTADOR_TERMO_INVALIDO";
 
 /** Integra Contador (ADR 0018): ambiente do simulador em processo ou do gateway do Serpro. */
 export type AmbienteIntegra = "simulacao" | "producao";
@@ -449,6 +453,45 @@ export interface DasPgdasd {
   numero_processo?: number;
   tributos?: { codigo: number; valor: string; codMunicipio?: number; uf?: string }[];
   prorrogacao_especial?: number;
+}
+
+/** `LimitesIn`/`LimitesOut` — teto de requisições e orçamento por janela em produção (D37, só o dono). */
+export interface LimitesIntegra {
+  janela: "dia" | "mes";
+  teto_requisicoes: number;
+  orcamento_centavos: number;
+  aviso_percentual?: number;
+}
+
+/** `ConsumoOut` — uso da janela atual; `preco_centavos` é o preço estimado por tipo de caminho. */
+export interface ConsumoIntegra {
+  configurado: boolean;
+  inicio_janela: string | null;
+  requisicoes: number;
+  custo_centavos: number;
+  teto_requisicoes: number | null;
+  orcamento_centavos: number | null;
+  aviso: string | null;
+  preco_centavos: Record<string, number>;
+}
+
+/**
+ * Pedido de serviço pelas rotas genéricas: `servico` é o idServico do catálogo e os demais campos são os do
+ * `dados` da página oficial (por exemplo `{ servico: "CONSULTAROPCAOREGIME103", anoCalendario: 2027 }`).
+ */
+export type PedidoServicoIntegra = { servico: string } & Record<string, unknown>;
+
+/** `ConsultaIn` — `autor` é o procurador (exige termo enviado antes). */
+export interface ConsultaServicoIntegra {
+  ambiente: AmbienteIntegra;
+  contribuinte: string;
+  autor?: string;
+  pedido: PedidoServicoIntegra;
+}
+
+/** `TransmissaoIn` — declaração ou opção; `confirmacao.referencia` repete o ano ou o período do pedido. */
+export interface TransmissaoIntegra extends ConsultaServicoIntegra {
+  confirmacao?: { contribuinte: string; referencia: string };
 }
 
 /** `VendaOut` — a venda, a regra que decidiu e o documento pedido (`/v2/vendas`). */
@@ -1118,6 +1161,68 @@ export class ClienteNotas {
         body: JSON.stringify({ liberar_reenvio: liberarReenvio }),
       },
     );
+  }
+
+  /** `PUT /v1/me/integra-contador/limites` — teto e orçamento por janela; sem eles, produção não chama nada. */
+  gravarLimitesIntegra(limites: LimitesIntegra): Promise<LimitesIntegra & { configurado: boolean }> {
+    return this.pedir<LimitesIntegra & { configurado: boolean }>("/v1/me/integra-contador/limites", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(limites),
+    });
+  }
+
+  /** `GET /v1/me/integra-contador/limites` */
+  limitesIntegra(): Promise<Partial<LimitesIntegra> & { configurado: boolean }> {
+    return this.pedir<Partial<LimitesIntegra> & { configurado: boolean }>(
+      "/v1/me/integra-contador/limites",
+    );
+  }
+
+  /** `GET /v1/integra-contador/consumo` — consulte antes de gastar. */
+  consumoIntegra(): Promise<ConsumoIntegra> {
+    return this.pedir<ConsumoIntegra>("/v1/integra-contador/consumo");
+  }
+
+  /**
+   * `POST /v1/integra-contador/procuradores/termo` — envia o termo de autorização assinado pelo procurador
+   * (XML em base64, sem alteração); o token fica selado no tenant até a meia-noite do dia seguinte.
+   */
+  enviarTermoProcuradorIntegra(termo: {
+    ambiente: AmbienteIntegra;
+    procurador: string;
+    contribuinte: string;
+    xml_base64: string;
+  }): Promise<{ procurador: string; expira_em: string }> {
+    return this.pedir<{ procurador: string; expira_em: string }>(
+      "/v1/integra-contador/procuradores/termo",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(termo),
+      },
+    );
+  }
+
+  /** `POST /v1/integra-contador/consultas` — procurações, regime de apuração, DEFIS e demais leituras. */
+  consultarIntegra(pedido: ConsultaServicoIntegra): Promise<ConsultaIntegra> {
+    return this.pedir<ConsultaIntegra>("/v1/integra-contador/consultas", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
+   * `POST /v1/integra-contador/transmissoes` — ato oficial (DEFIS, opção de regime). Repetir a mesma
+   * `idempotencyKey` nunca transmite de novo; 504 pede `reconciliarOperacaoIntegra`.
+   */
+  transmitirIntegra(pedido: TransmissaoIntegra, idempotencyKey: string): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>("/v1/integra-contador/transmissoes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
   }
 
   /** `GET /v1/me/certificados` */

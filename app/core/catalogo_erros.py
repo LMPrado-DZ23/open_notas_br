@@ -172,6 +172,14 @@ class CodigoErro(StrEnum):
     INTEGRA_CONTADOR_CONTRATANTE_DIVERGENTE = "INTEGRA_CONTADOR_CONTRATANTE_DIVERGENTE"
     #: Conferência pela prévia do Simples pedida para caso que o motor não cobre com fonte.
     INTEGRA_CONTADOR_CONFERENCIA_NAO_SUPORTADA = "INTEGRA_CONTADOR_CONFERENCIA_NAO_SUPORTADA"
+    #: Produção sem teto e orçamento definidos pelo dono (D37): nenhuma chamada cobrada sai.
+    INTEGRA_CONTADOR_LIMITE_NAO_CONFIGURADO = "INTEGRA_CONTADOR_LIMITE_NAO_CONFIGURADO"
+    #: O pedido estouraria o teto de requisições ou o orçamento da janela; nada foi enviado.
+    INTEGRA_CONTADOR_LIMITE_EXCEDIDO = "INTEGRA_CONTADOR_LIMITE_EXCEDIDO"
+    #: Pedido em nome de procurador sem termo de autorização válido (Autentica Procurador).
+    INTEGRA_CONTADOR_PROCURADOR_SEM_TERMO = "INTEGRA_CONTADOR_PROCURADOR_SEM_TERMO"
+    #: Termo de autorização que não é XML base64 com raiz `termoDeAutorizacao`; nada foi enviado.
+    INTEGRA_CONTADOR_TERMO_INVALIDO = "INTEGRA_CONTADOR_TERMO_INVALIDO"
 
 
 @dataclass(frozen=True, slots=True)
@@ -767,6 +775,55 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "informe `conferencia.valores` com os valores devidos por código de tributo, ou ajuste a declaração; "
             "o campo `motivo` diz o que falta"
         ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_LIMITE_NAO_CONFIGURADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=403,
+        titulo="Teto e orçamento do Integra Contador não definidos",
+        mensagem=(
+            "em produção cada requisição é cobrada pelo Serpro e o dono ainda não definiu teto e orçamento (D37); "
+            "nada foi enviado"
+        ),
+        proxima_acao=(
+            "o dono do tenant define teto de requisições, orçamento e janela em "
+            "PUT /v1/me/integra-contador/limites"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_LIMITE_EXCEDIDO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=429,
+        titulo="Teto ou orçamento do Integra Contador atingido",
+        mensagem=(
+            "o pedido passaria do teto de requisições ou do orçamento da janela definidos pelo dono; nada foi "
+            "enviado"
+        ),
+        proxima_acao=(
+            "espere a próxima janela (GET /v1/integra-contador/consumo) ou o dono amplia o limite em "
+            "PUT /v1/me/integra-contador/limites"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_PROCURADOR_SEM_TERMO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Procurador sem termo de autorização",
+        mensagem=(
+            "o pedido é em nome de um procurador que não tem termo de autorização válido neste tenant; o Serpro "
+            "recusaria com 403 cobrado, então nada foi enviado"
+        ),
+        proxima_acao=(
+            "o procurador assina o termo de autorização (XMLDSig, A1 ou A3) e ele é enviado em "
+            "POST /v1/integra-contador/procuradores/termo; o token vale até a meia-noite do dia seguinte"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_TERMO_INVALIDO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Termo de autorização inválido",
+        mensagem=(
+            "o termo precisa ser o XML assinado em base64, com raiz termoDeAutorizacao "
+            "(Autentica Procurador, mensagens 019 e 020); nada foi enviado"
+        ),
+        proxima_acao="envie o XML assinado pelo procurador, sem alteração, codificado em base64",
     ),
     CodigoErro.DISTRIBUICAO_EM_ESPERA: Definicao(
         origem=OrigemErro.SEFAZ,

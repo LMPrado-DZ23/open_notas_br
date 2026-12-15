@@ -2509,6 +2509,8 @@ class _ServicoIntegra:
     #: `False` = o catálogo lista os serviços, mas não há página de especificação publicada.
     publicado: bool = True
     obs: str = ""
+    #: Só para `publicado=False`: o documento oficial que falta para escrever o código sem inventar.
+    documento_faltante: str = ""
 
 
 _SERVICOS_INTEGRA: tuple[_ServicoIntegra, ...] = (
@@ -2629,6 +2631,11 @@ _SERVICOS_INTEGRA: tuple[_ServicoIntegra, ...] = (
             "consta do catálogo desde 15/10/2026 e da lista de funcionalidades da Loja (consolidação do débito sem "
             "emitir o DARF), mas sem página de especificação"
         ),
+        documento_faltante=(
+            "página de serviço do SICALC CONSOLIDAR54 no API Center do Integra Contador "
+            "(pt/solucoes/integra-sicalc/sicalc/servicos/), com Dados de Entrada, Dados de Saída e exemplo de "
+            "retorno"
+        ),
     ),
     _ServicoIntegra(
         "2.4",
@@ -2687,6 +2694,11 @@ _SERVICOS_INTEGRA: tuple[_ServicoIntegra, ...] = (
         ),
         publicado=False,
         obs="listados no catálogo sem data de implantação e sem página de especificação",
+        documento_faltante=(
+            "páginas de serviço da DCTFWEB CONSRELCREDITO34, CONSRELDEBITO35, GERARGUIAMAED36, CONSNOTIFMAED37, "
+            "APLVINCULACAO39, GERARGUIACOMABATIMENTO311 e EDITARVALORSUSPENSO312 no API Center do Integra "
+            "Contador (pt/solucoes/integra-dctfweb/dctfweb/servicos/), com Dados de Entrada e Dados de Saída"
+        ),
     ),
     _ServicoIntegra(
         "2.6",
@@ -2776,6 +2788,55 @@ _SERVICOS_INTEGRA: tuple[_ServicoIntegra, ...] = (
         guia=("EMITIRDOCARRECADACAO173", "EMITIRDOCARRECADACAO183"),
         publicado=False,
         obs="listados no catálogo sem data de implantação e sem página de especificação",
+        documento_faltante=(
+            "páginas de solução PARC-PAEX e PARC-SIPADE (pt/solucoes/integra-parcelamento/) com os serviços "
+            "OBTEREXTRATOPDF/JSON e EMITIRDOCARRECADACAO, Dados de Entrada, Dados de Saída e mensagens"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.3",
+        "Integra-Contador-Gerenciador",
+        "EVENTOSATUALIZACAO",
+        "sim (nota 1 da tabela Serviços x Procuração, sem código)",
+        apoio=("SOLICEVENTOSPF131", "SOLICEVENTOSPJ132", "OBTEREVENTOSPF133", "OBTEREVENTOSPJ134"),
+        publicado=False,
+        obs=(
+            "Monitorar no catálogo desde 01/04/2024; o arquivo de páginas só tem o cabeçalho do sistema na página "
+            "do gerenciador e os cenários da demonstração"
+        ),
+        documento_faltante=(
+            "páginas de serviço do EVENTOSATUALIZACAO (pt/solucoes/integra-contador-gerenciador/"
+            "eventosatualizacao/servicos/) e o catálogo de eventos citado na descrição, com Dados de Entrada e "
+            "Dados de Saída"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Redesim",
+        "PNRCONTADOR",
+        "n/a",
+        leitura=("CONSVINCULOS261", "CONSRENUNCIA263", "SITSOLICRENUNCIA265"),
+        guia=("COMPRENUNCIA264",),
+        transmissao=("SOLICRENUNCIA262",),
+        publicado=False,
+        obs="a página da solução Integra-RedeSim só cita o sistema (Meus Clientes - Profissional Contábil)",
+        documento_faltante=(
+            "páginas de serviço do PNRCONTADOR (pt/solucoes/integra-redesim/pnrcontador/servicos/), com Dados "
+            "de Entrada, Dados de Saída e mensagens"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-e-Processo",
+        "EPROCESSO",
+        "00051 (Processos Digitais (e-Processo))",
+        leitura=("CONSPROCPORINTER271", "OBTLISTDOCSPROC272", "OBTDOCPROC273", "CONSCOMUNINTIM274"),
+        publicado=False,
+        obs="no catálogo e na tabela de procurações, sem página de solução no arquivo de páginas",
+        documento_faltante=(
+            "páginas de solução e de serviço do EPROCESSO (pt/solucoes/integra-eprocesso/), com Dados de "
+            "Entrada, Dados de Saída e mensagens"
+        ),
     ),
 )
 
@@ -2788,6 +2849,7 @@ _SEM_CHAMADA_REAL = (
     "(app/integra_contador/simulador.py), fiel às páginas oficiais baixadas (F-IC-DOC-PAGINAS-20261213); a "
     "chamada real exige contrato, credencial, e-CNPJ do contratante e procuração (D33 a D36)"
 )
+_EVIDENCIA_INTEGRA_SERVICOS = "tests/test_integra_contador_servicos.py"
 _IMPLEMENTADOS_INTEGRA: dict[tuple[str, str], str] = {
     ("PGDASD", "leitura"): (
         "GET /v1/integra-contador/pgdasd/declaracoes (índice por ano ou período), /declaracoes/ultima, "
@@ -2809,7 +2871,41 @@ _IMPLEMENTADOS_INTEGRA: dict[tuple[str, str], str] = {
         "por padrão (INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA) e só com a autorização escrita do dono (D38); "
         "POST /declaracoes/calculo devolve os valores da Receita sem transmitir"
     ),
+    ("REGIMEAPURACAO", "leitura"): (
+        "POST /v1/integra-contador/consultas (CONSULTARANOSCALENDARIOS102 sem dados, CONSULTAROPCAOREGIME103 e "
+        "CONSULTARRESOLUCAO104 por anoCalendario), com preflight de procuração (00060) e o `dados` oficial"
+    ),
+    ("REGIMEAPURACAO", "transmissão"): (
+        "POST /v1/integra-contador/transmissoes com EFETUAROPCAOREGIME101 (anoOpcao, tipoRegime, "
+        "descritivoRegime coerente — MSG_ISN_053 recusada antes de gastar — e deAcordoResolucao=true), "
+        "confirmação do CNPJ e do ano, Idempotency-Key e prova; resposta perdida reconciliada pela opção do ano "
+        "(CONSULTAROPCAOREGIME103, dataHoraOpcao novo = concluída); em produção desligada por padrão (D38)"
+    ),
+    ("DEFIS", "leitura"): (
+        "POST /v1/integra-contador/consultas (CONSDECLARACAO142 com dados vazio — MSG_0043 —, "
+        "CONSULTIMADECREC143 por ano e CONSDECREC144 por idDefis em texto de 15 dígitos)"
+    ),
+    ("DEFIS", "transmissão"): (
+        "POST /v1/integra-contador/transmissoes com TRANSDECLARACAO141 (objeto completo da página: empresa, "
+        "sócios, estabelecimentos, informação opcional, situação especial e não optante, valores com 2 casas, "
+        "inatividade obrigatória antes de 2025), confirmação, Idempotency-Key e prova; resposta perdida "
+        "reconciliada pelo idDefis novo do ano em CONSDECLARACAO142, com o recibo lido em CONSDECREC144"
+    ),
+    ("PROCURACOES", "leitura"): (
+        "preflight automático antes de cada serviço com procuração (outorgante = contribuinte, outorgado = autor): "
+        "sistema do e-CAC da tabela Serviços x Procuração e dtexpiracao vigente; sem procuração, nada é enviado "
+        "ao serviço (o 403 é cobrado); procuração confirmada guardada em memória por 1 hora; consulta direta "
+        "em POST /v1/integra-contador/consultas"
+    ),
+    ("AUTENTICAPROCURADOR", "apoio"): (
+        "POST /v1/integra-contador/procuradores/termo: o termo XML assinado vai como veio, depois de conferido "
+        "como base64 de XML com raiz termoDeAutorizacao (parser endurecido, sem DTD); o token (200 em `dados`, "
+        "304 no `etag`/`expires`) fica selado por tenant e procurador até a validade informada e vai no "
+        "cabeçalho autenticar_procurador_token das chamadas com `autor`; sem termo válido, nada é enviado"
+    ),
 }
+#: Evidência por célula implementada (o PGDAS-D tem a dele; os serviços das rotas genéricas, a sua).
+_EVIDENCIA_POR_SISTEMA: dict[str, str] = {"PGDASD": _EVIDENCIA_INTEGRA_ROTAS}
 
 
 def _ids_integra(servico: _ServicoIntegra, capacidade: str) -> tuple[str, ...]:
@@ -2842,7 +2938,8 @@ def _celula_integra_servico(servico: _ServicoIntegra, capacidade: str) -> Celula
         partes.append(
             "pesquisa 2026-12-13: o catálogo oficial lista o serviço, mas o índice das 315 páginas baixadas e a "
             "busca em apicenter.estaleiro.serpro.gov.br não trazem página de especificação; sem contrato de "
-            "entrada e saída não há código a escrever (REQ EMENDA-02 em `nao_encontrado` do manifesto)"
+            "entrada e saída não há código a escrever (REQ EMENDA-02 em `nao_encontrado` do manifesto); "
+            f"documento que falta: {servico.documento_faltante}"
         )
         dependencia = Dependencia.FONTE_OFICIAL_INDISPONIVEL
     if capacidade == "transmissão":
@@ -2862,7 +2959,7 @@ def _celula_integra_servico(servico: _ServicoIntegra, capacidade: str) -> Celula
             Implementacao.IMPLEMENTED,
             Validacao.TESTED_INTEGRATION,
             dependencia,
-            evidencia=_EVIDENCIA_INTEGRA_ROTAS,
+            evidencia=_EVIDENCIA_POR_SISTEMA.get(servico.sistema, _EVIDENCIA_INTEGRA_SERVICOS),
             nota="; ".join(partes),
             fonte=_FONTE_INTEGRA,
             escopo=escopo,
@@ -2896,8 +2993,14 @@ _CELULA_CONECTOR_INTEGRA = _c(
         "em /Declarar e /Emitir depois do envio, 400/403/404 e EntradaIncorreta como recusa com código e texto "
         "oficiais; credencial selada no cofre do tenant (PUT /v1/me/integra-contador/credencial, só do dono, "
         "nunca devolvida) e transporte real com o e-CNPJ do contratante conferido antes de conectar; "
-        "Autentica Procurador (termo XML) e o preflight de procuração (OBTERPROCURACAO41) ficam para o lote das "
-        "procurações; " + _SEM_CHAMADA_REAL
+        "X-Request-Tag no formato da página (autor, contribuinte e sequencial do catálogo); teto de requisições e "
+        "orçamento por tenant (D37, PUT /v1/me/integra-contador/limites, só o dono): em produção, sem limite "
+        "nada sai, cada pedido é reservado antes do envio numa transação própria, aviso no cabeçalho a partir do "
+        "percentual do dono, custo devolvido quando o Serpro não bilheta (GET /v1/integra-contador/consumo); "
+        "preflight de procuração (OBTERPROCURACAO41) e Autentica Procurador (ENVIOXMLASSINADO81) antes de "
+        "gastar; operação presa em `enviando` além do prazo (4 vezes a escrita mais longa possível, relógio do "
+        "banco) vira indeterminada com trilha e só sai pela consulta e pela decisão de quem opera; "
+        + _SEM_CHAMADA_REAL
     ),
     fonte=_FONTE_INTEGRA,
     escopo=Escopo(

@@ -6381,6 +6381,356 @@
         }
       }
     },
+    "/v1/me/integra-contador/limites": {
+      "put": {
+        "tags": [
+          "integra-contador"
+        ],
+        "summary": "Define o teto de requisições e o orçamento do Integra Contador em produção (D37, só o dono)",
+        "operationId": "gravar_limites_v1_me_integra_contador_limites_put",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegraLimitesIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegraLimitesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "integra-contador"
+        ],
+        "summary": "Teto e orçamento do Integra Contador definidos pelo dono",
+        "operationId": "ler_limites_v1_me_integra_contador_limites_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegraLimitesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integra-contador/consumo": {
+      "get": {
+        "tags": [
+          "integra-contador"
+        ],
+        "summary": "Consumo da janela atual contra o teto e o orçamento (consulte antes de gastar)",
+        "operationId": "ler_consumo_v1_integra_contador_consumo_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegraConsumoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integra-contador/procuradores/termo": {
+      "post": {
+        "tags": [
+          "integra-contador"
+        ],
+        "summary": "Envia o termo de autorização do procurador (ENVIOXMLASSINADO81) e guarda o token selado",
+        "operationId": "enviar_termo_procurador_v1_integra_contador_procuradores_termo_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TermoProcuradorIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TermoProcuradorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Termo que não é XML base64 com raiz termoDeAutorizacao"
+          }
+        }
+      }
+    },
+    "/v1/integra-contador/consultas": {
+      "post": {
+        "tags": [
+          "integra-contador"
+        ],
+        "summary": "Consulta um serviço do Integra Contador (procurações, regime de apuração, DEFIS...)",
+        "operationId": "consultar_servico_v1_integra_contador_consultas_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v1__integra_contador__ConsultaIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegraConsultaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integra-contador/transmissoes": {
+      "post": {
+        "tags": [
+          "integra-contador"
+        ],
+        "summary": "Transmite declaração ou opção (DEFIS, regime de apuração) com confirmação e idempotência",
+        "operationId": "transmitir_v1_integra_contador_transmissoes_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransmissaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegraOperacaoOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Transmissão em produção desligada ou sem habilitação"
+          },
+          "409": {
+            "description": "Chave com outro corpo ou operação em aberto na referência"
+          },
+          "422": {
+            "description": "Sem confirmação, ou recusa da Receita"
+          },
+          "504": {
+            "description": "Resultado indeterminado: reconciliar, nunca reenviar"
+          }
+        }
+      }
+    },
     "/v1/me/regras-documento": {
       "put": {
         "tags": [
@@ -8580,7 +8930,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ConsultaIn"
+                "$ref": "#/components/schemas/app__api__v1__nfe_dfe__ConsultaIn"
               }
             }
           }
@@ -18621,6 +18971,33 @@
         ],
         "title": "CofinsStIn"
       },
+      "ComercialExportadora": {
+        "properties": {
+          "cnpjCompleto": {
+            "type": "string",
+            "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+            "title": "Cnpjcompleto"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cnpjCompleto",
+          "valor"
+        ],
+        "title": "ComercialExportadora"
+      },
       "ComponenteIn": {
         "properties": {
           "nome": {
@@ -18880,6 +19257,27 @@
         ],
         "title": "Confirmacao"
       },
+      "ConfirmacaoAto": {
+        "properties": {
+          "contribuinte": {
+            "type": "string",
+            "title": "Contribuinte"
+          },
+          "referencia": {
+            "type": "string",
+            "title": "Referencia",
+            "description": "ano (AAAA) ou período (AAAAMM) do pedido"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "contribuinte",
+          "referencia"
+        ],
+        "title": "ConfirmacaoAto",
+        "description": "Repete o que o ato faz: o contribuinte e a referência (ano-calendário ou período) do próprio pedido."
+      },
       "ConsultaDistribuicaoIn": {
         "properties": {
           "uf": {
@@ -19033,55 +19431,6 @@
           "deve_continuar"
         ],
         "title": "ConsultaDistribuicaoOut"
-      },
-      "ConsultaIn": {
-        "properties": {
-          "ult_nsu": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ult Nsu",
-            "description": "distNSU: a partir do último NSU recebido"
-          },
-          "nsu": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Nsu",
-            "description": "consNSU: um NSU específico, para fechar lacuna"
-          },
-          "chave": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Chave",
-            "description": "consChNFe: uma NF-e pela chave"
-          },
-          "ambiente": {
-            "type": "string",
-            "pattern": "^[12]$",
-            "title": "Ambiente",
-            "description": "1 produção, 2 homologação",
-            "default": "2"
-          }
-        },
-        "type": "object",
-        "title": "ConsultaIn"
       },
       "ConsultaOut": {
         "properties": {
@@ -19270,6 +19619,124 @@
           "cstat"
         ],
         "title": "ConsultaReciboNfceSimuladaIn"
+      },
+      "ConsultarAnosRegime": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "CONSULTARANOSCALENDARIOS102",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "ConsultarAnosRegime"
+      },
+      "ConsultarDeclaracoesDefis": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "CONSDECLARACAO142",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "ConsultarDeclaracoesDefis"
+      },
+      "ConsultarDefis": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "CONSDECREC144",
+            "title": "Servico"
+          },
+          "idDefis": {
+            "type": "string",
+            "pattern": "^[0-9]{15}$",
+            "title": "Iddefis"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "idDefis"
+        ],
+        "title": "ConsultarDefis",
+        "description": "O exemplo oficial manda `idDefis` como texto (`\"000000002021002\"`): como número, os zeros se perderiam."
+      },
+      "ConsultarOpcaoRegime": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "CONSULTAROPCAOREGIME103",
+            "title": "Servico"
+          },
+          "anoCalendario": {
+            "type": "integer",
+            "maximum": 2099.0,
+            "minimum": 2000.0,
+            "title": "Anocalendario"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "anoCalendario"
+        ],
+        "title": "ConsultarOpcaoRegime"
+      },
+      "ConsultarResolucaoRegime": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "CONSULTARRESOLUCAO104",
+            "title": "Servico"
+          },
+          "anoCalendario": {
+            "type": "integer",
+            "maximum": 2099.0,
+            "minimum": 2000.0,
+            "title": "Anocalendario"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "anoCalendario"
+        ],
+        "title": "ConsultarResolucaoRegime"
+      },
+      "ConsultarUltimaDefis": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "CONSULTIMADECREC143",
+            "title": "Servico"
+          },
+          "ano": {
+            "type": "integer",
+            "maximum": 2099.0,
+            "minimum": 2000.0,
+            "title": "Ano"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "ano"
+        ],
+        "title": "ConsultarUltimaDefis"
       },
       "ConsumidorAjusteIn": {
         "properties": {
@@ -21506,6 +21973,57 @@
         ],
         "title": "DispositivoValePedagioIn"
       },
+      "Doacao": {
+        "properties": {
+          "cnpjBeneficiario": {
+            "type": "string",
+            "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+            "title": "Cnpjbeneficiario"
+          },
+          "tipoBeneficiario": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "title": "Tipobeneficiario"
+          },
+          "formaDoacao": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ],
+            "title": "Formadoacao"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cnpjBeneficiario",
+          "tipoBeneficiario",
+          "formaDoacao",
+          "valor"
+        ],
+        "title": "Doacao"
+      },
       "DocumentoCapacidadesOut": {
         "properties": {
           "modelo": {
@@ -22018,6 +22536,55 @@
         ],
         "title": "DocumentoV2Out"
       },
+      "EfetuarOpcaoRegime": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "EFETUAROPCAOREGIME101",
+            "title": "Servico"
+          },
+          "anoOpcao": {
+            "type": "integer",
+            "maximum": 2099.0,
+            "minimum": 2000.0,
+            "title": "Anoopcao"
+          },
+          "tipoRegime": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Tiporegime",
+            "description": "0 = competência, 1 = caixa (dados_de_dominio)"
+          },
+          "descritivoRegime": {
+            "type": "string",
+            "enum": [
+              "COMPETENCIA",
+              "CAIXA"
+            ],
+            "title": "Descritivoregime"
+          },
+          "deAcordoResolucao": {
+            "type": "boolean",
+            "const": true,
+            "title": "Deacordoresolucao",
+            "description": "tem de ser true para a opção valer (MSG_ISN_051)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "anoOpcao",
+          "tipoRegime",
+          "descritivoRegime",
+          "deAcordoResolucao"
+        ],
+        "title": "EfetuarOpcaoRegime",
+        "description": "`EFETUAROPCAOREGIME101`: adesão anual ao regime de competência ou de caixa (ato com efeito fiscal)."
+      },
       "EmissaoDetalheOut": {
         "properties": {
           "invoice_id": {
@@ -22392,6 +22959,145 @@
           "nome"
         ],
         "title": "EmitenteRecebidoOut"
+      },
+      "EmpresaDefis": {
+        "properties": {
+          "ganhoCapital": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Ganhocapital"
+          },
+          "qtdEmpregadoInicial": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Qtdempregadoinicial"
+          },
+          "qtdEmpregadoFinal": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Qtdempregadofinal"
+          },
+          "lucroContabil": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Lucrocontabil"
+          },
+          "receitaExportacaoDireta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Receitaexportacaodireta"
+          },
+          "comerciaisExportadoras": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ComercialExportadora"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comerciaisexportadoras"
+          },
+          "socios": {
+            "items": {
+              "$ref": "#/components/schemas/Socio"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Socios"
+          },
+          "participacaoCotasTesouraria": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Participacaocotastesouraria"
+          },
+          "ganhoRendaVariavel": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Ganhorendavariavel"
+          },
+          "doacoesCampanhaEleitoral": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Doacao"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doacoescampanhaeleitoral"
+          },
+          "estabelecimentos": {
+            "items": {
+              "$ref": "#/components/schemas/EstabelecimentoDefis"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Estabelecimentos"
+          },
+          "naoOptante": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NaoOptanteDefis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ganhoCapital",
+          "qtdEmpregadoInicial",
+          "qtdEmpregadoFinal",
+          "lucroContabil",
+          "receitaExportacaoDireta",
+          "socios",
+          "ganhoRendaVariavel",
+          "estabelecimentos"
+        ],
+        "title": "EmpresaDefis"
       },
       "EmpresaIn": {
         "properties": {
@@ -22834,6 +23540,245 @@
           "cnpjCompleto"
         ],
         "title": "Estabelecimento"
+      },
+      "EstabelecimentoDefis": {
+        "properties": {
+          "cnpjCompleto": {
+            "type": "string",
+            "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+            "title": "Cnpjcompleto"
+          },
+          "estoqueInicial": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Estoqueinicial"
+          },
+          "estoqueFinal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Estoquefinal"
+          },
+          "saldoCaixaInicial": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Saldocaixainicial"
+          },
+          "saldoCaixaFinal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Saldocaixafinal"
+          },
+          "aquisicoesMercadoInterno": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aquisicoesmercadointerno"
+          },
+          "importacoes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Importacoes"
+          },
+          "totalEntradasPorTransferencia": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Totalentradasportransferencia"
+          },
+          "totalSaidasPorTransferencia": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Totalsaidasportransferencia"
+          },
+          "totalDevolucoesVendas": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Totaldevolucoesvendas"
+          },
+          "totalEntradas": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Totalentradas"
+          },
+          "totalDevolucoesCompras": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Totaldevolucoescompras"
+          },
+          "totalDespesas": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Totaldespesas"
+          },
+          "operacoesInterestaduais": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ValorPorUf"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operacoesinterestaduais"
+          },
+          "issRetidosFonte": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ValorPorMunicipio"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issretidosfonte"
+          },
+          "prestacoesServicoComunicacao": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ValorPorMunicipio"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prestacoesservicocomunicacao"
+          },
+          "mudancaOutroMunicipio": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MudancaOutroMunicipio"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mudancaoutromunicipio"
+          },
+          "prestacoesServicoTransporte": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ValorPorMunicipio"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prestacoesservicotransporte"
+          },
+          "informacaoOpcional": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InformacaoOpcional"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cnpjCompleto",
+          "estoqueInicial",
+          "estoqueFinal",
+          "saldoCaixaInicial",
+          "saldoCaixaFinal",
+          "aquisicoesMercadoInterno",
+          "importacoes",
+          "totalEntradasPorTransferencia",
+          "totalSaidasPorTransferencia",
+          "totalDevolucoesVendas",
+          "totalEntradas",
+          "totalDevolucoesCompras",
+          "totalDespesas"
+        ],
+        "title": "EstabelecimentoDefis"
       },
       "EstabelecimentoIn": {
         "properties": {
@@ -26118,6 +27063,153 @@
         ],
         "title": "InfIntermedIn"
       },
+      "InformacaoOpcional": {
+        "properties": {
+          "saidaTransferenciaMercadoria": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saidatransferenciamercadoria"
+          },
+          "vendasRevendedorAmbulante": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ValorPorMunicipio"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendasrevendedorambulante"
+          },
+          "preparosComercializacaoRefeicoes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ValorPorMunicipio"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preparoscomercializacaorefeicoes"
+          },
+          "producoesRurais": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ValorPorMunicipio"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Producoesrurais"
+          },
+          "aquisicoesProdutoresRurais": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ValorPorMunicipio"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aquisicoesprodutoresrurais"
+          },
+          "aquisicoesDispensadosInscricao": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ValorPorMunicipio"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aquisicoesdispensadosinscricao"
+          },
+          "autoInfracaoPago": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autoinfracaopago"
+          },
+          "rateiosReceitaRegimeEspecial": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RateioRegimeEspecial"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rateiosreceitaregimeespecial"
+          },
+          "rateiosDecisaoJudicial": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RateioDecisaoJudicial"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rateiosdecisaojudicial"
+          },
+          "rateiosReceitaOutrosRateios": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RateioOutros"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rateiosreceitaoutrosrateios"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "InformacaoOpcional"
+      },
       "IntegraCalculoOut": {
         "properties": {
           "ambiente": {
@@ -26198,6 +27290,82 @@
         ],
         "title": "IntegraConsultaOut"
       },
+      "IntegraConsumoOut": {
+        "properties": {
+          "configurado": {
+            "type": "boolean",
+            "title": "Configurado"
+          },
+          "inicio_janela": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inicio Janela"
+          },
+          "requisicoes": {
+            "type": "integer",
+            "title": "Requisicoes",
+            "default": 0
+          },
+          "custo_centavos": {
+            "type": "integer",
+            "title": "Custo Centavos",
+            "default": 0
+          },
+          "teto_requisicoes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teto Requisicoes"
+          },
+          "orcamento_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orcamento Centavos"
+          },
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso"
+          },
+          "preco_centavos": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Preco Centavos",
+            "description": "preço estimado por tipo de caminho"
+          }
+        },
+        "type": "object",
+        "required": [
+          "configurado",
+          "preco_centavos"
+        ],
+        "title": "IntegraConsumoOut"
+      },
       "IntegraCredencialIn": {
         "properties": {
           "contratante_cnpj": {
@@ -26268,6 +27436,106 @@
           "configurada"
         ],
         "title": "IntegraCredencialOut"
+      },
+      "IntegraLimitesIn": {
+        "properties": {
+          "janela": {
+            "type": "string",
+            "enum": [
+              "dia",
+              "mes"
+            ],
+            "title": "Janela",
+            "description": "janela do teto e do orçamento (calendário de Brasília)"
+          },
+          "teto_requisicoes": {
+            "type": "integer",
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Teto Requisicoes",
+            "description": "pedidos ao gateway por janela, bilhetados ou não (cada tentativa conta)"
+          },
+          "orcamento_centavos": {
+            "type": "integer",
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Orcamento Centavos",
+            "description": "gasto máximo estimado por janela, pelo preço da faixa mais cara da Loja (Consulta 24, Emissão 32, Declaração 40 centavos; /Apoiar e /Monitorar 0)"
+          },
+          "aviso_percentual": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Aviso Percentual",
+            "description": "a partir deste percentual a resposta traz X-Integra-Contador-Aviso",
+            "default": 80
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "janela",
+          "teto_requisicoes",
+          "orcamento_centavos"
+        ],
+        "title": "IntegraLimitesIn"
+      },
+      "IntegraLimitesOut": {
+        "properties": {
+          "configurado": {
+            "type": "boolean",
+            "title": "Configurado"
+          },
+          "janela": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Janela"
+          },
+          "teto_requisicoes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teto Requisicoes"
+          },
+          "orcamento_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orcamento Centavos"
+          },
+          "aviso_percentual": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso Percentual"
+          }
+        },
+        "type": "object",
+        "required": [
+          "configurado"
+        ],
+        "title": "IntegraLimitesOut"
       },
       "IntegraMensagemOut": {
         "properties": {
@@ -29964,6 +31232,56 @@
         ],
         "title": "ModeloV2"
       },
+      "MudancaOutroMunicipio": {
+        "properties": {
+          "ufOrigem": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Uforigem"
+          },
+          "codigoMunicipioOrigem": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "title": "Codigomunicipioorigem"
+          },
+          "ufDestino": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Ufdestino"
+          },
+          "codigoMunicipioDestino": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "title": "Codigomunicipiodestino"
+          },
+          "dataMudanca": {
+            "type": "integer",
+            "maximum": 20991231.0,
+            "minimum": 19000101.0,
+            "title": "Datamudanca"
+          },
+          "informacaoOpcional": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InformacaoOpcional"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ufOrigem",
+          "codigoMunicipioOrigem",
+          "ufDestino",
+          "codigoMunicipioDestino",
+          "dataMudanca"
+        ],
+        "title": "MudancaOutroMunicipio"
+      },
       "MunicipioCarregamentoIn": {
         "properties": {
           "codigo_ibge": {
@@ -30138,6 +31456,44 @@
           "processo"
         ],
         "title": "NaoOptante"
+      },
+      "NaoOptanteDefis": {
+        "properties": {
+          "administracaoTributaria": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "title": "Administracaotributaria"
+          },
+          "uf": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Uf"
+          },
+          "codigoMunicipio": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "title": "Codigomunicipio"
+          },
+          "numeroProcesso": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Numeroprocesso"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "administracaoTributaria",
+          "uf",
+          "codigoMunicipio",
+          "numeroProcesso"
+        ],
+        "title": "NaoOptanteDefis"
       },
       "NfRefIn": {
         "properties": {
@@ -30434,6 +31790,29 @@
         ],
         "title": "NfeStatusOut",
         "description": "Status do serviço de autorização. `cStat 107` NÃO é autorização (A5)."
+      },
+      "ObterProcuracao": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "OBTERPROCURACAO41",
+            "title": "Servico"
+          },
+          "outorgado": {
+            "type": "string",
+            "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$",
+            "title": "Outorgado",
+            "description": "CPF ou CNPJ do procurador (o autor do pedido)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "outorgado"
+        ],
+        "title": "ObterProcuracao",
+        "description": "`OBTERPROCURACAO41`: o outorgante é sempre o contribuinte do envelope (`AcessoNegado-PROCURACOES-40300`)."
       },
       "OpcaoOut": {
         "properties": {
@@ -32794,6 +34173,120 @@
         ],
         "title": "QualificacaoTributaria"
       },
+      "RateioDecisaoJudicial": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Uf"
+          },
+          "codMunicipio": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "title": "Codmunicipio"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "identificacaoDecisao": {
+            "type": "string",
+            "title": "Identificacaodecisao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "uf",
+          "codMunicipio",
+          "valor",
+          "identificacaoDecisao"
+        ],
+        "title": "RateioDecisaoJudicial"
+      },
+      "RateioOutros": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Uf"
+          },
+          "codMunicipio": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "title": "Codmunicipio"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "origemExigencia": {
+            "type": "string",
+            "title": "Origemexigencia"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "uf",
+          "codMunicipio",
+          "valor",
+          "origemExigencia"
+        ],
+        "title": "RateioOutros"
+      },
+      "RateioRegimeEspecial": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Uf"
+          },
+          "codMunicipio": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "title": "Codmunicipio"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "numeroRegime": {
+            "type": "string",
+            "title": "Numeroregime"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "uf",
+          "codMunicipio",
+          "valor",
+          "numeroRegime"
+        ],
+        "title": "RateioRegimeEspecial"
+      },
       "ReboqueIn": {
         "properties": {
           "codigo_interno": {
@@ -35038,6 +36531,34 @@
         "type": "object",
         "title": "SincronizarRecebidosIn"
       },
+      "SituacaoEspecial": {
+        "properties": {
+          "tipoEvento": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "title": "Tipoevento"
+          },
+          "dataEvento": {
+            "type": "integer",
+            "maximum": 20991231.0,
+            "minimum": 19000101.0,
+            "title": "Dataevento"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipoEvento",
+          "dataEvento"
+        ],
+        "title": "SituacaoEspecial"
+      },
       "SituacaoOut": {
         "properties": {
           "chave": {
@@ -35084,6 +36605,69 @@
           "cstat"
         ],
         "title": "SituacaoOut"
+      },
+      "Socio": {
+        "properties": {
+          "cpf": {
+            "type": "string",
+            "pattern": "^[0-9]{11}$",
+            "title": "Cpf"
+          },
+          "rendimentosIsentos": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Rendimentosisentos"
+          },
+          "rendimentosTributaveis": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Rendimentostributaveis"
+          },
+          "participacaoCapitalSocial": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Participacaocapitalsocial"
+          },
+          "irRetidoFonte": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Irretidofonte"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cpf",
+          "rendimentosIsentos",
+          "rendimentosTributaveis",
+          "participacaoCapitalSocial",
+          "irRetidoFonte"
+        ],
+        "title": "Socio"
       },
       "StatusApuracao": {
         "type": "string",
@@ -35947,6 +37531,66 @@
         "title": "TenantOut",
         "description": "Visão pública do tenant. Nunca inclui hash nem segredo."
       },
+      "TermoProcuradorIn": {
+        "properties": {
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "procurador": {
+            "type": "string",
+            "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$",
+            "title": "Procurador",
+            "description": "CPF ou CNPJ do procurador que assinou o termo (autor do pedido)"
+          },
+          "contribuinte": {
+            "type": "string",
+            "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$",
+            "title": "Contribuinte",
+            "description": "CPF ou CNPJ do contribuinte do envelope"
+          },
+          "xml_base64": {
+            "type": "string",
+            "maxLength": 2000000,
+            "minLength": 1,
+            "title": "Xml Base64",
+            "description": "termo de autorização assinado pelo procurador (XMLDSig, e-CPF ou e-CNPJ A1/A3), em base64, sem alteração; o motor não guarda o XML nem o certificado"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ambiente",
+          "procurador",
+          "contribuinte",
+          "xml_base64"
+        ],
+        "title": "TermoProcuradorIn"
+      },
+      "TermoProcuradorOut": {
+        "properties": {
+          "procurador": {
+            "type": "string",
+            "title": "Procurador"
+          },
+          "expira_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expira Em",
+            "description": "validade do token (meia-noite do dia seguinte, Brasília)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "procurador",
+          "expira_em"
+        ],
+        "title": "TermoProcuradorOut"
+      },
       "TipoServicoOS": {
         "type": "string",
         "enum": [
@@ -36501,6 +38145,128 @@
         ],
         "title": "TransmissaoContingenciaOut",
         "description": "Desfecho da transmissão posterior. `autorizado` só com protocolo gravado no documento (A5)."
+      },
+      "TransmissaoIn": {
+        "properties": {
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "contribuinte": {
+            "type": "string",
+            "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+            "title": "Contribuinte",
+            "description": "CNPJ do contribuinte"
+          },
+          "autor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autor",
+            "description": "procurador (exige termo enviado antes)"
+          },
+          "pedido": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EfetuarOpcaoRegime"
+              },
+              {
+                "$ref": "#/components/schemas/TransmitirDefis"
+              }
+            ],
+            "title": "Pedido",
+            "discriminator": {
+              "propertyName": "servico",
+              "mapping": {
+                "EFETUAROPCAOREGIME101": "#/components/schemas/EfetuarOpcaoRegime",
+                "TRANSDECLARACAO141": "#/components/schemas/TransmitirDefis"
+              }
+            }
+          },
+          "confirmacao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfirmacaoAto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "obrigatória: repete o CNPJ e a referência (ano ou período) do pedido (ato oficial)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ambiente",
+          "contribuinte",
+          "pedido"
+        ],
+        "title": "TransmissaoIn"
+      },
+      "TransmitirDefis": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "TRANSDECLARACAO141",
+            "title": "Servico"
+          },
+          "ano": {
+            "type": "integer",
+            "maximum": 2099.0,
+            "minimum": 2000.0,
+            "title": "Ano"
+          },
+          "situacaoEspecial": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SituacaoEspecial"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inatividade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  0,
+                  1,
+                  2
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inatividade",
+            "description": "obrigatório só para ano-calendário anterior a 2025 (Regra)"
+          },
+          "empresa": {
+            "$ref": "#/components/schemas/EmpresaDefis"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "ano",
+          "empresa"
+        ],
+        "title": "TransmitirDefis",
+        "description": "`TRANSDECLARACAO141`: a DEFIS do ano-calendário (regra a: declaração pendente do ano é apagada)."
       },
       "TranspIn": {
         "properties": {
@@ -37338,6 +39104,75 @@
         ],
         "title": "ValorDevido"
       },
+      "ValorPorMunicipio": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Uf"
+          },
+          "codMunicipio": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "title": "Codmunicipio"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "uf",
+          "codMunicipio",
+          "valor"
+        ],
+        "title": "ValorPorMunicipio"
+      },
+      "ValorPorUf": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Uf"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "tipoOperacao": {
+            "type": "integer",
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Tipooperacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "uf",
+          "valor",
+          "tipoOperacao"
+        ],
+        "title": "ValorPorUf"
+      },
       "ValoresIbsCbsIn": {
         "properties": {
           "competApur": {
@@ -38162,6 +39997,133 @@
           "papeis"
         ],
         "title": "CatalogoOut"
+      },
+      "app__api__v1__integra_contador__ConsultaIn": {
+        "properties": {
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "contribuinte": {
+            "type": "string",
+            "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$",
+            "title": "Contribuinte",
+            "description": "CPF ou CNPJ do contribuinte"
+          },
+          "autor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autor",
+            "description": "procurador em nome de quem o contratante pede (exige termo enviado antes)"
+          },
+          "pedido": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ObterProcuracao"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarAnosRegime"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarOpcaoRegime"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarResolucaoRegime"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarDeclaracoesDefis"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarUltimaDefis"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarDefis"
+              }
+            ],
+            "title": "Pedido",
+            "description": "`servico` (idServico) e os campos de `dados` da página oficial do serviço",
+            "discriminator": {
+              "propertyName": "servico",
+              "mapping": {
+                "CONSDECLARACAO142": "#/components/schemas/ConsultarDeclaracoesDefis",
+                "CONSDECREC144": "#/components/schemas/ConsultarDefis",
+                "CONSULTARANOSCALENDARIOS102": "#/components/schemas/ConsultarAnosRegime",
+                "CONSULTAROPCAOREGIME103": "#/components/schemas/ConsultarOpcaoRegime",
+                "CONSULTARRESOLUCAO104": "#/components/schemas/ConsultarResolucaoRegime",
+                "CONSULTIMADECREC143": "#/components/schemas/ConsultarUltimaDefis",
+                "OBTERPROCURACAO41": "#/components/schemas/ObterProcuracao"
+              }
+            }
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ambiente",
+          "contribuinte",
+          "pedido"
+        ],
+        "title": "ConsultaIn"
+      },
+      "app__api__v1__nfe_dfe__ConsultaIn": {
+        "properties": {
+          "ult_nsu": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ult Nsu",
+            "description": "distNSU: a partir do último NSU recebido"
+          },
+          "nsu": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nsu",
+            "description": "consNSU: um NSU específico, para fechar lacuna"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave",
+            "description": "consChNFe: uma NF-e pela chave"
+          },
+          "ambiente": {
+            "type": "string",
+            "pattern": "^[12]$",
+            "title": "Ambiente",
+            "description": "1 produção, 2 homologação",
+            "default": "2"
+          }
+        },
+        "type": "object",
+        "title": "ConsultaIn"
       },
       "app__api__v1__nfe_documentos__DocumentoOut": {
         "properties": {

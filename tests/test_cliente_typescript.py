@@ -268,6 +268,17 @@ ROTAS_COM_METODO = {
         "reconciliarOperacaoIntegra",
         "/v1/integra-contador/operacoes/${encodeURIComponent(operacao_id)}/reconciliar",
     ),
+    "/v1/me/integra-contador/limites": ("gravarLimitesIntegra", "/v1/me/integra-contador/limites"),
+    "/v1/integra-contador/consumo": ("consumoIntegra", "/v1/integra-contador/consumo"),
+    "/v1/integra-contador/procuradores/termo": (
+        "enviarTermoProcuradorIntegra",
+        "/v1/integra-contador/procuradores/termo",
+    ),
+    "/v1/integra-contador/consultas": ("consultarIntegra", "/v1/integra-contador/consultas"),
+    "/v1/integra-contador/transmissoes": (
+        "transmitirIntegra",
+        "/v1/integra-contador/transmissoes",
+    ),
 }
 
 #: Famílias cujas rotas o cliente tipado precisa cobrir. NF-e era a única verificada.
@@ -311,7 +322,7 @@ class TestRotas:
 
     def test_metodo_de_emissao_exige_idempotency_key(self, fonte: str) -> None:
         """Repetir a mesma chave é o único retry seguro de emissão: o contrato tem de deixar isso óbvio."""
-        for metodo in ("emitirNfe", "declararPgdasd", "gerarDasPgdasd"):
+        for metodo in ("emitirNfe", "declararPgdasd", "gerarDasPgdasd", "transmitirIntegra"):
             bloco = re.search(rf"{metodo}\(([^)]*)\)", fonte)
             assert bloco is not None, metodo
             assert "idempotencyKey" in bloco.group(1), metodo

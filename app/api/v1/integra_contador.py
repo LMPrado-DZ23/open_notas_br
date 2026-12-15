@@ -38,12 +38,16 @@ from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
-from app.db.models.integra_contador import CredencialIntegraContador, OperacaoIntegraContador
+from app.db.models.integra_contador import (
+    CredencialIntegraContador,
+    LimiteIntegraContador,
+    OperacaoIntegraContador,
+)
 from app.db.models.tenant import Tenant
-from app.db.session import get_session
-from app.integra_contador import catalogo, pgdasd
+from app.db.session import get_session, obter_sessionmaker
+from app.integra_contador import catalogo, consumo, contratos, pgdasd
 from app.integra_contador import servico as integra
-from app.integra_contador.cliente import ClienteIntegraContador, Resposta
+from app.integra_contador.cliente import Identificacao, Resposta
 from app.tributario.simples import ErroSimples
 from notasbr.cadastros import cnpj_valido, normalizar_cnpj
 
@@ -133,6 +137,15 @@ class Confirmacao(BaseModel):
 
     contribuinte: str
     periodo_apuracao: str
+
+
+class ConfirmacaoAto(BaseModel):
+    """Repete o que o ato faz: o contribuinte e a referência (ano-calendário ou período) do próprio pedido."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    contribuinte: str
+    referencia: str = Field(description="ano (AAAA) ou período (AAAAMM) do pedido")
 
 
 class DeclaracaoIn(BaseModel):
@@ -411,24 +424,64 @@ async def apagar_credencial(
 # -- consultas do PGDAS-D ---------------------------------------------------------------------------------------
 
 
+CABECALHO_CONSUMO = "X-Integra-Contador-Consumo"
+CABECALHO_AVISO = "X-Integra-Contador-Aviso"
+
+
+def _identificacao(numero: str) -> Identificacao:
+    return Identificacao(numero, contratos.tipo_ni(numero))
+
+
 class _Contexto:
-    """Tenant, sessão, configuração e fábrica do transporte de uma rota do Integra Contador."""
+    """Tenant, sessão, configuração e fábrica do transporte de uma rota do Integra Contador.
+
+    Em produção o medidor do tenant (D37) conta cada pedido e devolve o consumo da janela nos cabeçalhos
+    `X-Integra-Contador-Consumo` e, a partir do percentual do dono, `X-Integra-Contador-Aviso`.
+    """
 
     def __init__(
         self,
+        response: Response,
         tenant: Tenant = Depends(tenant_atual),
         db: AsyncSession = Depends(get_session),
         settings: Settings = Depends(get_settings),
         fabrica: integra.FabricaTransporte = Depends(obter_fabrica_transporte),
     ) -> None:
+        self.response = response
         self.tenant = tenant
         self.db = db
         self.settings = settings
         self.fabrica = fabrica
 
-    async def cliente(self, ambiente: str) -> ClienteIntegraContador:
-        return await integra.cliente_para(
-            self.db, self.tenant, cast(Ambiente, ambiente), self.settings, self.fabrica
+    def _medido(self, atual: consumo.Consumo) -> None:
+        self.response.headers[CABECALHO_CONSUMO] = (
+            f"requisicoes={atual.requisicoes}/{atual.limite.teto_requisicoes}; "
+            f"custo_centavos={atual.custo_centavos}/{atual.limite.orcamento_centavos}; "
+            f"janela={atual.inicio.isoformat()}"
+        )
+        if atual.aviso is not None:
+            self.response.headers[CABECALHO_AVISO] = atual.aviso
+
+    async def chamada(
+        self, ambiente: str, contribuinte: str, autor: str | None = None
+    ) -> integra.Chamada:
+        cliente = await integra.cliente_para(
+            self.db,
+            self.tenant,
+            cast(Ambiente, ambiente),
+            self.settings,
+            self.fabrica,
+            medidor=consumo.MedidorDoTenant(
+                self.tenant.id, obter_sessionmaker(), ao_medir=self._medido
+            ),
+        )
+        return await integra.chamada_para(
+            self.db,
+            self.tenant,
+            self.settings,
+            cliente,
+            _identificacao(contribuinte),
+            _identificacao(autor) if autor is not None else None,
         )
 
     async def ler(
@@ -437,11 +490,10 @@ class _Contexto:
         servico: catalogo.Servico,
         contribuinte: str,
         dados: dict[str, Any],
+        autor: str | None = None,
     ) -> IntegraConsultaOut:
-        cliente = await self.cliente(ambiente)
-        return _consulta(
-            ambiente, servico, await integra.ler(cliente, servico, contribuinte, dados)
-        )
+        chamada = await self.chamada(ambiente, contribuinte, autor)
+        return _consulta(ambiente, servico, await integra.ler(chamada, servico, dados))
 
 
 _AMBIENTE = Query(description="simulacao (simulador em processo) ou producao (gateway do Serpro)")
@@ -574,12 +626,11 @@ async def calcular_declaracao(
     pedido: DeclaracaoIn, contexto: _Contexto = Depends()
 ) -> IntegraCalculoOut:
     valores = _valores(pedido)
-    cliente = await contexto.cliente(pedido.ambiente)
+    chamada = await contexto.chamada(pedido.ambiente, pedido.contribuinte)
     try:
         resposta = await integra.ler(
-            cliente,
+            chamada,
             catalogo.TRANSMITIR_DECLARACAO,
-            pedido.contribuinte,
             _dados_da_entrega(pedido, valores, transmitir=False),
         )
     except ErroDeCliente as erro:
@@ -628,11 +679,11 @@ async def declarar(
     ):
         raise ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA)
     valores = _valores(pedido)
-    cliente = await contexto.cliente(pedido.ambiente)
+    chamada = await contexto.chamada(pedido.ambiente, pedido.contribuinte)
     operacao = await integra.escrever(
         contexto.db,
         contexto.tenant,
-        cliente,
+        chamada,
         integra.PedidoDeEscrita(
             ambiente=pedido.ambiente,
             chave=idempotency_key,
@@ -641,6 +692,8 @@ async def declarar(
             contribuinte=pedido.contribuinte,
             periodo=pedido.periodo_apuracao,
             dados=_dados_da_entrega(pedido, valores, transmitir=True),
+            reconciliacao=integra.DECLARACAO_PGDASD,
+            grupo=integra.GRUPO_PGDASD,
             tipo_declaracao=pedido.tipo,
             confirmado=True,
         ),
@@ -691,19 +744,22 @@ async def gerar_das(
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=120),
     contexto: _Contexto = Depends(),
 ) -> IntegraOperacaoOut:
-    cliente = await contexto.cliente(pedido.ambiente)
+    servico = _SERVICO_DO_DAS[pedido.tipo]
+    chamada = await contexto.chamada(pedido.ambiente, pedido.contribuinte)
     operacao = await integra.escrever(
         contexto.db,
         contexto.tenant,
-        cliente,
+        chamada,
         integra.PedidoDeEscrita(
             ambiente=pedido.ambiente,
             chave=idempotency_key,
             hash_pedido=hash_canonico(pedido.model_dump(mode="json")),
-            servico=_SERVICO_DO_DAS[pedido.tipo],
+            servico=servico,
             contribuinte=pedido.contribuinte,
             periodo=pedido.periodo_apuracao,
             dados=_dados_do_das(pedido),
+            reconciliacao=contratos.RECONCILIACOES.get(servico.id_servico),
+            grupo=integra.GRUPO_PGDASD,
         ),
     )
     return _desfecho(operacao)
@@ -756,18 +812,303 @@ async def reconciliar_operacao(
     contexto: _Contexto = Depends(),
 ) -> IntegraOperacaoOut:
     operacao = await integra.operacao_do_tenant(contexto.db, contexto.tenant, operacao_id)
-    cliente = await contexto.cliente(operacao.ambiente)
+    chamada = await contexto.chamada(operacao.ambiente, operacao.contribuinte, operacao.autor)
     resultado = await integra.reconciliar(
         contexto.db,
         contexto.tenant,
-        cliente,
+        chamada,
         operacao,
+        contratos.RECONCILIACOES.get(operacao.id_servico),
         liberar_reenvio=corpo is not None and corpo.liberar_reenvio,
+        sem_consulta=contratos.SEM_CONSULTA.get(operacao.id_servico, ""),
     )
     saida = _operacao(resultado)
     if resultado.situacao in integra.ABERTAS:
         saida.aviso = AVISO_SEM_DESFECHO
     return saida
+
+
+# -- teto, orçamento e consumo (D37) --------------------------------------------------------------------------------
+
+ROTA_LIMITES = "/me/integra-contador/limites"
+
+
+class IntegraLimitesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    janela: Literal["dia", "mes"] = Field(
+        description="janela do teto e do orçamento (calendário de Brasília)"
+    )
+    teto_requisicoes: Annotated[int, Field(ge=0, le=10_000_000)] = Field(
+        description="pedidos ao gateway por janela, bilhetados ou não (cada tentativa conta)"
+    )
+    orcamento_centavos: Annotated[int, Field(ge=0, le=1_000_000_000)] = Field(
+        description=(
+            "gasto máximo estimado por janela, pelo preço da faixa mais cara da Loja (Consulta 24, Emissão 32, "
+            "Declaração 40 centavos; /Apoiar e /Monitorar 0)"
+        )
+    )
+    aviso_percentual: Annotated[int, Field(ge=1, le=100)] = Field(
+        default=80, description="a partir deste percentual a resposta traz X-Integra-Contador-Aviso"
+    )
+
+
+class IntegraLimitesOut(BaseModel):
+    configurado: bool
+    janela: str | None = None
+    teto_requisicoes: int | None = None
+    orcamento_centavos: int | None = None
+    aviso_percentual: int | None = None
+
+
+class IntegraConsumoOut(BaseModel):
+    configurado: bool
+    inicio_janela: str | None = None
+    requisicoes: int = 0
+    custo_centavos: int = 0
+    teto_requisicoes: int | None = None
+    orcamento_centavos: int | None = None
+    aviso: str | None = None
+    preco_centavos: dict[str, int] = Field(description="preço estimado por tipo de caminho")
+
+
+def _limites_out(limite: LimiteIntegraContador | None) -> IntegraLimitesOut:
+    if limite is None:
+        return IntegraLimitesOut(configurado=False)
+    return IntegraLimitesOut(
+        configurado=True,
+        janela=limite.janela,
+        teto_requisicoes=limite.teto_requisicoes,
+        orcamento_centavos=limite.orcamento_centavos,
+        aviso_percentual=limite.aviso_percentual,
+    )
+
+
+@router.put(
+    ROTA_LIMITES,
+    response_model=IntegraLimitesOut,
+    summary="Define o teto de requisições e o orçamento do Integra Contador em produção (D37, só o dono)",
+)
+async def gravar_limites(
+    dados: IntegraLimitesIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> IntegraLimitesOut:
+    await travar(db, tenant.id, "integra-contador:limites")
+    limite = await consumo.limite_do_tenant(db, tenant.id)
+    if limite is None:
+        limite = LimiteIntegraContador(tenant_id=tenant.id)
+        db.add(limite)
+    limite.janela = dados.janela
+    limite.teto_requisicoes = dados.teto_requisicoes
+    limite.orcamento_centavos = dados.orcamento_centavos
+    limite.aviso_percentual = dados.aviso_percentual
+    await auditoria.registrar(
+        db,
+        acao="integra_contador.limites.gravar",
+        recurso_tipo="integra_contador_limites",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        recurso_id=str(tenant.id),
+        resultado="gravado",
+        detalhe={
+            "motivo": (
+                f"janela={dados.janela}; teto={dados.teto_requisicoes}; "
+                f"orcamento_centavos={dados.orcamento_centavos}; aviso={dados.aviso_percentual}%"
+            )
+        },
+    )
+    await db.commit()
+    return _limites_out(limite)
+
+
+@router.get(
+    ROTA_LIMITES,
+    response_model=IntegraLimitesOut,
+    summary="Teto e orçamento do Integra Contador definidos pelo dono",
+)
+async def ler_limites(
+    tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
+) -> IntegraLimitesOut:
+    return _limites_out(await consumo.limite_do_tenant(db, tenant.id))
+
+
+@router.get(
+    f"{PREFIXO}/consumo",
+    response_model=IntegraConsumoOut,
+    summary="Consumo da janela atual contra o teto e o orçamento (consulte antes de gastar)",
+)
+async def ler_consumo(
+    tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
+) -> IntegraConsumoOut:
+    precos = {tipo.value: preco for tipo, preco in consumo.PRECO_CENTAVOS.items()}
+    limite = await consumo.limite_do_tenant(db, tenant.id)
+    if limite is None:
+        return IntegraConsumoOut(configurado=False, preco_centavos=precos)
+    atual = await consumo.consumo_atual(db, tenant.id, limite, consumo.hoje_em_brasilia())
+    return IntegraConsumoOut(
+        configurado=True,
+        inicio_janela=atual.inicio.isoformat(),
+        requisicoes=atual.requisicoes,
+        custo_centavos=atual.custo_centavos,
+        teto_requisicoes=limite.teto_requisicoes,
+        orcamento_centavos=limite.orcamento_centavos,
+        aviso=atual.aviso,
+        preco_centavos=precos,
+    )
+
+
+# -- Autentica Procurador -----------------------------------------------------------------------------------------
+
+NiPessoa = Annotated[str, StringConstraints(pattern=r"^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$")]
+
+
+class TermoProcuradorIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ambiente: Ambiente
+    procurador: NiPessoa = Field(
+        description="CPF ou CNPJ do procurador que assinou o termo (autor do pedido)"
+    )
+    contribuinte: NiPessoa = Field(description="CPF ou CNPJ do contribuinte do envelope")
+    xml_base64: Annotated[str, StringConstraints(min_length=1, max_length=2_000_000)] = Field(
+        description=(
+            "termo de autorização assinado pelo procurador (XMLDSig, e-CPF ou e-CNPJ A1/A3), em base64, sem "
+            "alteração; o motor não guarda o XML nem o certificado"
+        )
+    )
+
+
+class TermoProcuradorOut(BaseModel):
+    procurador: str
+    expira_em: datetime = Field(
+        description="validade do token (meia-noite do dia seguinte, Brasília)"
+    )
+
+
+@router.post(
+    f"{PREFIXO}/procuradores/termo",
+    response_model=TermoProcuradorOut,
+    summary="Envia o termo de autorização do procurador (ENVIOXMLASSINADO81) e guarda o token selado",
+    responses={422: {"description": "Termo que não é XML base64 com raiz termoDeAutorizacao"}},
+)
+async def enviar_termo_procurador(
+    pedido: TermoProcuradorIn, contexto: _Contexto = Depends()
+) -> TermoProcuradorOut:
+    integra.validar_termo(pedido.xml_base64)
+    cliente = (await contexto.chamada(pedido.ambiente, pedido.contribuinte)).cliente
+    registro = await integra.autenticar_procurador(
+        contexto.db,
+        contexto.tenant,
+        contexto.settings,
+        cliente,
+        procurador=_identificacao(pedido.procurador),
+        contribuinte=_identificacao(pedido.contribuinte),
+        xml_base64=pedido.xml_base64,
+    )
+    return TermoProcuradorOut(procurador=registro.procurador, expira_em=registro.expira_em)
+
+
+# -- serviços pelas rotas genéricas -------------------------------------------------------------------------------
+
+
+class ConsultaIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ambiente: Ambiente
+    contribuinte: NiPessoa = Field(description="CPF ou CNPJ do contribuinte")
+    autor: NiPessoa | None = Field(
+        default=None,
+        description="procurador em nome de quem o contratante pede (exige termo enviado antes)",
+    )
+    pedido: contratos.Consulta = Field(
+        description="`servico` (idServico) e os campos de `dados` da página oficial do serviço"
+    )
+
+
+class TransmissaoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ambiente: Ambiente
+    contribuinte: Cnpj = Field(description="CNPJ do contribuinte")
+    autor: NiPessoa | None = Field(
+        default=None, description="procurador (exige termo enviado antes)"
+    )
+    pedido: contratos.Transmissao
+    confirmacao: ConfirmacaoAto | None = Field(
+        default=None,
+        description="obrigatória: repete o CNPJ e a referência (ano ou período) do pedido (ato oficial)",
+    )
+
+
+@router.post(
+    f"{PREFIXO}/consultas",
+    response_model=IntegraConsultaOut,
+    summary="Consulta um serviço do Integra Contador (procurações, regime de apuração, DEFIS...)",
+)
+async def consultar_servico(
+    corpo: ConsultaIn, contexto: _Contexto = Depends()
+) -> IntegraConsultaOut:
+    pedido = corpo.pedido
+    dados = (
+        pedido.dados_para(corpo.contribuinte)
+        if isinstance(pedido, contratos.ObterProcuracao)
+        else pedido.dados()
+    )
+    return await contexto.ler(
+        corpo.ambiente, pedido.SERVICO, corpo.contribuinte, dados, corpo.autor
+    )
+
+
+@router.post(
+    f"{PREFIXO}/transmissoes",
+    response_model=IntegraOperacaoOut,
+    summary="Transmite declaração ou opção (DEFIS, regime de apuração) com confirmação e idempotência",
+    responses={
+        403: {"description": "Transmissão em produção desligada ou sem habilitação"},
+        409: {"description": "Chave com outro corpo ou operação em aberto na referência"},
+        422: {"description": "Sem confirmação, ou recusa da Receita"},
+        504: {"description": "Resultado indeterminado: reconciliar, nunca reenviar"},
+    },
+)
+async def transmitir(
+    corpo: TransmissaoIn,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=120),
+    contexto: _Contexto = Depends(),
+) -> IntegraOperacaoOut:
+    pedido = corpo.pedido
+    referencia = pedido.periodo()
+    confirmacao = corpo.confirmacao
+    if (
+        confirmacao is None
+        or normalizar_cnpj(confirmacao.contribuinte) != corpo.contribuinte
+        or confirmacao.referencia != referencia
+    ):
+        raise ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_CONFIRMACAO_AUSENTE)
+    if (
+        corpo.ambiente == "producao"
+        and not contexto.settings.integra_contador_transmissao_habilitada
+    ):
+        raise ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA)
+    chamada = await contexto.chamada(corpo.ambiente, corpo.contribuinte, corpo.autor)
+    operacao = await integra.escrever(
+        contexto.db,
+        contexto.tenant,
+        chamada,
+        integra.PedidoDeEscrita(
+            ambiente=corpo.ambiente,
+            chave=idempotency_key,
+            hash_pedido=hash_canonico(corpo.model_dump(mode="json")),
+            servico=pedido.SERVICO,
+            contribuinte=corpo.contribuinte,
+            periodo=referencia,
+            dados=pedido.dados(),
+            reconciliacao=contratos.RECONCILIACOES.get(pedido.SERVICO.id_servico),
+            grupo=pedido.GRUPO,
+            confirmado=True,
+        ),
+    )
+    return _desfecho(operacao)
 
 
 __all__ = ["obter_fabrica_transporte", "router"]

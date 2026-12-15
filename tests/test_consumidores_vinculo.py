@@ -738,6 +738,13 @@ _ADMINISTRACAO = [
     "POST /v1/integra-contador/pgdasd/das",
     "GET /v1/integra-contador/operacoes/{operacao_id}",
     "POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar",
+    # Teto e orçamento (D37), termo do procurador e os serviços pelas rotas genéricas: mesmos atos do dono.
+    "PUT /v1/me/integra-contador/limites",
+    "GET /v1/me/integra-contador/limites",
+    "GET /v1/integra-contador/consumo",
+    "POST /v1/integra-contador/procuradores/termo",
+    "POST /v1/integra-contador/consultas",
+    "POST /v1/integra-contador/transmissoes",
 ]
 
 CLASSIFICACAO_DO_VINCULADO: dict[str, str] = {

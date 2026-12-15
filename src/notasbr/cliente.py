@@ -916,6 +916,53 @@ class Cliente:
         """`GET /v1/integra-contador/operacoes/{operacao_id}` — situação e prova."""
         return self._json(self._pedir("GET", f"/v1/integra-contador/operacoes/{operacao_id}"))
 
+    def gravar_limites_integra(
+        self,
+        *,
+        janela: str,
+        teto_requisicoes: int,
+        orcamento_centavos: int,
+        aviso_percentual: int = 80,
+    ) -> dict[str, Any]:
+        """`PUT /v1/me/integra-contador/limites` — teto e orçamento por janela (D37); sem eles, produção não chama."""
+        corpo = {
+            "janela": janela,
+            "teto_requisicoes": teto_requisicoes,
+            "orcamento_centavos": orcamento_centavos,
+            "aviso_percentual": aviso_percentual,
+        }
+        return self._json(self._pedir("PUT", "/v1/me/integra-contador/limites", corpo=corpo))
+
+    def limites_integra(self) -> dict[str, Any]:
+        """`GET /v1/me/integra-contador/limites`"""
+        return self._json(self._pedir("GET", "/v1/me/integra-contador/limites"))
+
+    def consumo_integra(self) -> dict[str, Any]:
+        """`GET /v1/integra-contador/consumo` — uso da janela contra o teto e o orçamento."""
+        return self._json(self._pedir("GET", "/v1/integra-contador/consumo"))
+
+    def enviar_termo_procurador_integra(
+        self, *, ambiente: str, procurador: str, contribuinte: str, xml_base64: str
+    ) -> dict[str, Any]:
+        """`POST /v1/integra-contador/procuradores/termo` — o termo assinado vai como veio; o token fica selado."""
+        corpo = {
+            "ambiente": ambiente,
+            "procurador": procurador,
+            "contribuinte": contribuinte,
+            "xml_base64": xml_base64,
+        }
+        return self._json(
+            self._pedir("POST", "/v1/integra-contador/procuradores/termo", corpo=corpo)
+        )
+
+    def consultar_integra(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/integra-contador/consultas` — `pedido.pedido.servico` é o idServico do catálogo."""
+        return self._json(self._pedir("POST", "/v1/integra-contador/consultas", corpo=pedido))
+
+    def transmitir_integra(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/transmissoes` — ato oficial (DEFIS, opção de regime) com confirmação."""
+        return self._escrita_integra("/v1/integra-contador/transmissoes", pedido, idempotency_key)
+
     def reconciliar_operacao_integra(
         self, operacao_id: str, *, liberar_reenvio: bool = False
     ) -> dict[str, Any]:
