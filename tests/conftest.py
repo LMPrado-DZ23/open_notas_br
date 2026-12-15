@@ -19,6 +19,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
 from tests import suporte
 from tests.construir import cte, nfe
+from tests.icp_sintetica import PADRAO as ICP_SINTETICA
 from tests.nfe_comum import retorno_nfe, tenant_com_escopo
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
@@ -45,6 +46,9 @@ os.environ.setdefault("ADMIN_API_TOKEN", "")
 #: Os testes precisam criar empresa, então ligam a flag **explicitamente** aqui — não há porta aberta
 #: silenciosa em ambiente de teste: há uma decisão escrita, com aviso no log a cada uso.
 os.environ.setdefault("ADMIN_BOOTSTRAP_ABERTO", "true")
+#: Âncora sintética do cofre (ADR 0040): todo A1 de teste (`gerar_pfx`) é emitido pela AC desta raiz. Escrita aqui,
+#: explicitamente — a aplicação só aceita raiz sintética por configuração, e nunca com ENVIRONMENT=production.
+os.environ["CERTIFICADO_RAIZES_SINTETICAS_PEM"] = ICP_SINTETICA.raiz_pem
 
 
 # ---------------------------------------------------------------------------
@@ -78,6 +82,27 @@ def dns_sem_rede(monkeypatch):
         return []
 
     monkeypatch.setattr(service, "resolver_nome", _nao_resolve)
+
+
+@pytest.fixture(autouse=True)
+def lcr_sem_rede(monkeypatch):
+    """Nenhum teste baixa LCR de verdade, e nenhum herda conferência em cache de outro.
+
+    O dublê padrão responde como rede fora do ar (a política trata como revogação indeterminada); o teste de
+    revogação troca por um que devolve a LCR que ele precisa.
+    """
+    import httpx
+    from app.certificates import conferencia, revogacao
+
+    async def _sem_rede(pedido):
+        raise httpx.ConnectError(f"teste sem rede: {pedido.url}")
+
+    monkeypatch.setattr(revogacao, "transporte", _sem_rede)
+    revogacao.limpar_cache()
+    conferencia.limpar_cache()
+    yield
+    revogacao.limpar_cache()
+    conferencia.limpar_cache()
 
 
 @pytest.fixture(scope="session")

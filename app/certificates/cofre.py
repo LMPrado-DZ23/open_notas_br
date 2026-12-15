@@ -33,7 +33,13 @@ from pathlib import Path
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+from cryptography.hazmat.primitives.serialization import (
+    Encoding,
+    NoEncryption,
+    PrivateFormat,
+    PublicFormat,
+    load_pem_private_key,
+)
 from cryptography.hazmat.primitives.serialization.pkcs12 import load_key_and_certificates
 from cryptography.x509.oid import NameOID
 
@@ -198,6 +204,18 @@ class CertificadoA1:
             self._key_pem.decode("ascii"),
             [self._cert_pem.decode("ascii"), *(p.decode("ascii") for p in self._cadeia_pem)],
         )
+
+    def para_conferencia(self) -> tuple[x509.Certificate, tuple[x509.Certificate, ...], bytes]:
+        """Certificado, cadeia que veio no PFX e a chave pública **derivada da chave privada** (SPKI, DER).
+
+        A chave pública derivada existe para conferir o par: um PKCS#12 pode trazer chave de um certificado e
+        certificado de outro, e quem assina com a chave errada só descobre na rejeição do autorizador.
+        """
+        folha = x509.load_pem_x509_certificate(self._cert_pem)
+        extras = tuple(x509.load_pem_x509_certificate(pem) for pem in self._cadeia_pem)
+        chave = load_pem_private_key(self._key_pem, password=None)
+        spki = chave.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
+        return folha, extras, spki
 
     def impressao_arquivo(self) -> str:
         """SHA-256 do **DER** do certificado, para deduplicar uploads.
