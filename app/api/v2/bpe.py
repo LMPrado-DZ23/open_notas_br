@@ -365,10 +365,13 @@ async def emitir(
         ) from exc
     except ErroSefazDefinitivo as exc:
         await _retomar(db, tenant, registro)
-        if not tem_autorizacao(documento):
+        # Prova gravada por outra transação durante a rede vence o Fault: o estado sai do documento.
+        if tem_autorizacao(documento):
+            registro.estado = _estado(documento, registro)
+        else:
             registro.estado = "erro_envio"
             registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
-            await avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,

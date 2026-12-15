@@ -195,7 +195,9 @@ class TestServicosOficiais:
         # Nenhum endereço anômalo virou endpoint.
         linhas = json.loads(bpe_svrs.DESTINO_ENDPOINTS.read_text(encoding="utf-8"))
         catalogadas = {(linha["autorizador"], linha["ambiente"], linha["url"]) for linha in linhas}
-        assert not catalogadas & {(a["autorizador"], a["ambiente"], a["url"]) for a in dado["anomalias"]}
+        assert not catalogadas & {
+            (a["autorizador"], a["ambiente"], a["url"]) for a in dado["anomalias"]
+        }
         assert len(linhas) == 44 and {linha["modelo"] for linha in linhas} == {"63"}
         assert {
             "uf": "RS",

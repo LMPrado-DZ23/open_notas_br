@@ -611,3 +611,67 @@ async def test_reconsulta_de_bpe_ja_cancelado_nao_o_da_como_autorizado(
 
     assert reconsultada.json()["estado"] == "cancelado"
     assert reconsultada.json()["prova"]["nProt"] == c.PROTOCOLO
+
+
+async def _autorizar_no_banco(sessao_db, chave: str) -> None:
+    """Outra transação grava a autorização do documento (a consulta, por exemplo)."""
+    from app.bpe import autorizacao
+    from app.core import servicos_soap
+    from app.nfe.soap import desenvelopar
+
+    documento = (await sessao_db.scalars(select(FiscalDocument))).one()
+    retorno = autorizacao.interpretar_retorno(
+        desenvelopar(c.ret_bpe(chave), servicos_soap.BPE_RECEPCAO)
+    )
+    proc = autorizacao.montar_proc(documento.xml_assinado.encode(), retorno.protocolo_xml)
+    await sessao_db.execute(
+        update(FiscalDocument).values(
+            xml_autorizado=proc.decode(), protocolo=c.PROTOCOLO, codigo_status="100"
+        )
+    )
+    await sessao_db.commit()
+
+
+async def test_fault_depois_que_outra_transacao_autorizou_nao_vira_erro_envio(
+    cliente, tenant, transporte_falso, sessao_db
+) -> None:
+    async def autoriza_e_recusa(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        await _autorizar_no_banco(sessao_db, c.chave_do_envio(corpo))
+        return (
+            b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><soap:Fault>'
+            b"<soap:Reason><soap:Text>recusado</soap:Text></soap:Reason></soap:Fault></soap:Body>"
+            b"</soap:Envelope>"
+        )
+
+    transporte_falso["impl"] = autoriza_e_recusa
+    corpo = pedido(ambiente="homologacao")
+    assert (await _emitir(cliente, tenant, corpo)).status_code == 502
+
+    estado = await cliente.get(
+        f"/v2/bpe/documentos/{corpo['referencia']}", headers=tenant["cabecalho"]
+    )
+    assert estado.json()["estado"] == "autorizado"
+
+
+async def test_reconsulta_nao_troca_o_veredito_gravado_durante_a_rede(
+    cliente, tenant, transporte_falso, sessao_db
+) -> None:
+    async def cai(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        raise TimeoutError("sem resposta")
+
+    transporte_falso["impl"] = cai
+    corpo = pedido(ambiente="homologacao")
+    assert (await _emitir(cliente, tenant, corpo)).status_code == 504
+    rota = f"/v2/bpe/documentos/{corpo['referencia']}"
+    chave = (await cliente.get(rota, headers=tenant["cabecalho"])).json()["chave"]
+
+    async def outra_reconsulta_conclui(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        await _autorizar_no_banco(sessao_db, chave)
+        await sessao_db.execute(update(DocumentoV2).values(estado="autorizado"))
+        await sessao_db.commit()
+        return c.ret_cons_sit(chave, cstat="217", com_protocolo=False)
+
+    transporte_falso["impl"] = outra_reconsulta_conclui
+    reconsultada = await cliente.post(f"{rota}/reconsultar", headers=tenant["cabecalho"])
+
+    assert reconsultada.json()["estado"] == "autorizado"

@@ -358,7 +358,10 @@ class TestTransmissao:
 
         assert resposta.status_code == 200, resposta.text
         assert resposta.json()["autorizado"] is True and resposta.json()["cstat"] == "100"
-        assert (await _documento(sessao_db, resposta.json()["chave"])).protocolo == c.PROTOCOLO
+        gravado = await _documento(sessao_db, resposta.json()["chave"])
+        assert gravado.protocolo == c.PROTOCOLO
+        # Nada da resposta atrasada entra na linha: nem o cStat, nem o motivo.
+        assert gravado.codigo_status == "100" and gravado.mensagem_status is None
 
     async def test_queda_depois_que_outra_transacao_autorizou_nao_rebaixa(
         self, cliente, tenant, transporte_falso, sessao_db
@@ -1019,3 +1022,15 @@ async def test_numeracao_concorrente_em_contextos_independentes_sem_repetir_nem_
     sessao_db.expire_all()
     gravados = (await sessao_db.scalars(select(FiscalDocument.numero))).all()
     assert sorted(int(n) for n in gravados) == [1, 2, 3, 4, 5]
+
+
+def test_protocolo_de_16_digitos_nao_e_prova_nem_antes_do_xsd() -> None:
+    """MOC BP-e 1.00b §8.5: o protocolo tem 15 dígitos; o de 16 (NFCom, NF3e) não autoriza este bilhete."""
+    from app.bpe.autorizacao import interpretar_retorno
+
+    chave = "4" * 44
+    for protocolo, autorizada in ((c.PROTOCOLO, True), (c.PROTOCOLO + "1", False)):
+        resultado = interpretar_retorno(
+            desenvelopar(c.ret_bpe(chave, protocolo=protocolo), servicos_soap.BPE_RECEPCAO)
+        )
+        assert resultado.autorizada is autorizada

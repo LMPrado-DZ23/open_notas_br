@@ -7,7 +7,7 @@ dígitos começando com `9` (o protocolo do BP-e tem 15, MOC BP-e 1.00b §8.5).
 
 Cenários: `autorizar` (100), `rejeitar` (999, sem protocolo) e `sem_resposta` (o envio estoura). O BP-e não tem
 denegação: o "Final do Processamento" do §4.1 só prevê rejeição ou autorização. Evento é sempre registrado (135); a
-consulta de situação responde 217 (o simulador não guarda estado) e o status, 107.
+consulta de situação responde 217 (o simulador não guarda estado). O `/v2` do BP-e não tem status do serviço.
 """
 
 from __future__ import annotations
@@ -65,8 +65,6 @@ class SefazSimuladaBPe:
             pedido = dados[0]
             if pedido.tag == f"{{{NS}}}eventoBPe":
                 return self._evento(pedido)
-            if pedido.tag == f"{{{NS}}}consStatServBPe":
-                return self._status()
             return self._consulta(pedido)
         bpe = etree.fromstring(gzip.decompress(base64.b64decode(dados.text or "")))
         return self._autorizar(bpe)
@@ -110,14 +108,6 @@ class SefazSimuladaBPe:
             f"<verAplic>{VER_APLIC}</verAplic><cStat>217</cStat>"
             "<xMotivo>SIMULACAO: Rejeição: BP-e não consta na base de dados da SEFAZ</xMotivo>"
             f"<cUF>{chave[:2]}</cUF></retConsSitBPe>"
-        )
-
-    def _status(self) -> bytes:
-        return _envelope(
-            f'<retConsStatServBPe xmlns="{NS}" versao="1.00"><tpAmb>{TP_AMB}</tpAmb>'
-            f"<verAplic>{VER_APLIC}</verAplic><cStat>107</cStat>"
-            f"<xMotivo>SIMULACAO: Serviço em Operação</xMotivo><cUF>43</cUF><dhRecbto>{_agora()}</dhRecbto>"
-            "</retConsStatServBPe>"
         )
 
 
