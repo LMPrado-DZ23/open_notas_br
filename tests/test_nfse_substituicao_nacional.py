@@ -11,6 +11,7 @@ dublê, e o teste não pode depender da data em que roda.
 from __future__ import annotations
 
 import asyncio
+import re
 import threading
 import uuid
 from datetime import UTC, datetime
@@ -1107,6 +1108,31 @@ class TestTrocaAConfirmar:
         de_novo = await _substituir(cliente, tenant, original, chave="subst-0002-bbbb")
         assert de_novo.status_code == 409
         assert "E0046" in de_novo.text
+
+    async def test_evento_que_nao_e_o_da_troca_nao_vira_prova(
+        self, cliente, sessao_db, tenant, sefin, monkeypatch
+    ) -> None:
+        """A NFS-e substituta prova a troca; o evento ilegível da consulta não é gravado nem citado."""
+        original, substituta, antiga = await _a_confirmar(
+            cliente, sessao_db, tenant, sefin, monkeypatch
+        )
+        nova = (await _documentos(sessao_db, substituta))[0].chave
+        xml = sefin.consultar_nfse(nova).nfse_xml.decode()
+        xml = re.sub(r"(<infDPS[^>]*>)", rf"\1<subst><chSubstda>{antiga}</chSubstda></subst>", xml)
+        resposta = RespostaEmissao(chave_acesso=nova, nfse_xml=xml.encode())
+        monkeypatch.setattr(sefin, "consultar_nfse", lambda _c: resposta)
+        monkeypatch.setattr(sefin, "consultar_evento", lambda *_a, **_k: b"<evento")
+
+        reconciliada = await cliente.post(
+            f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant)
+        )
+
+        assert reconciliada.json()["substituicao"]["situacao"] == "substituida"
+        evento = (await _eventos(sessao_db, original))[-1]
+        assert evento.resposta == {
+            "confirmado_por": "subst/chSubstda da substituta (reconciliação)"
+        }
+        assert evento.xml_evento is None
 
     async def test_reconciliacao_que_nega_libera_a_antiga(
         self, cliente, sessao_db, tenant, sefin, monkeypatch
