@@ -237,6 +237,33 @@ class TestConsultasPorFiltro:
             "Pagina",
         ]
 
+    async def test_prestadas_com_todos_os_filtros_na_ordem_do_xsd(self) -> None:
+        """XSD 2.04 (errata, `ConsultarNfseServicoPrestadoEnvio`): Prestador, escolha do filtro, Tomador,
+        Intermediario, Pagina — com todos os opcionais preenchidos ao mesmo tempo."""
+        transporte = TransporteFalso(
+            envelope_soap(
+                Operacao.CONSULTAR_NFSE_SERVICO_PRESTADO,
+                lista_servicos("ConsultarNfseServicoPrestadoResposta", 1),
+            )
+        )
+        resultado = await _driver(transporte).consultar_nfse_prestada(
+            prestador(),
+            FiltroNfse(competencia=(date(2026, 11, 1), date(2026, 11, 30))),
+            pagina=2,
+            tomador=_tomador(),
+            intermediario=IdentificacaoPessoa(CpfCnpj(cnpj="11222333000181")),
+        )
+        assert resultado.sucesso is True
+        _, dados = dados_enviados(transporte.envios[0], Operacao.CONSULTAR_NFSE_SERVICO_PRESTADO)
+        validar(dados, elemento="ConsultarNfseServicoPrestadoEnvio")
+        assert [etree.QName(e).localname for e in dados] == [
+            "Prestador",
+            "PeriodoCompetencia",
+            "Tomador",
+            "Intermediario",
+            "Pagina",
+        ]
+
     async def test_tomada_so_vale_com_o_consulente_como_tomador_ou_intermediario(self) -> None:
         intermediario = (
             "<Intermediario><IdentificacaoIntermediario><CpfCnpj><Cnpj>11222333000181</Cnpj></CpfCnpj>"
