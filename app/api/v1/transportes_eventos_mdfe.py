@@ -24,7 +24,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
+from app.api.v1.nfe_emissao import obter_transporte
+from app.core.transmissao import exigir_escopo_de_transmissao
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.mdfe import evento as construtor
@@ -132,7 +133,7 @@ async def _registrar(
     db: AsyncSession,
     transporte: TransporteSOAP,
 ) -> EventoMDFeOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     resultado = await registrar(
         db, tenant=tenant, transporte=transporte, chave=chave, pedido=pedido
     )

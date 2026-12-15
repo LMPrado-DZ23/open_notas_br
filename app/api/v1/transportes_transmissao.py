@@ -40,7 +40,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
+from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.transportes import exigir_certificado_do_emitente, recusa_de_leiaute
 from app.certificates import service as certificados
 from app.contingencia import servico as contingencia
@@ -51,6 +51,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import REGRA_XSD as REGRA_XSD_CTE
 from app.cte import ErroCTe
 from app.cte import autorizacao as cte_autorizacao
@@ -197,7 +198,7 @@ async def _fluxo(
     tp_emis: str = "1",
     transmitir_agora: bool = True,
 ) -> DocumentoEmitidoOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     tenant_id = tenant.id
     ator = tenant.api_key_prefix
 

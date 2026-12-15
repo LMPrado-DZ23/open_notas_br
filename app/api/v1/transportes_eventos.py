@@ -23,8 +23,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
+from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.transportes import recusa_de_leiaute
+from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as construtor
 from app.cte.evento_registro import EventoRegistrado
 from app.cte.evento_servico import registrar
@@ -117,7 +118,7 @@ async def cancelar_cte(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     return await _registrar(
         db=db,
         tenant=tenant,
@@ -141,7 +142,7 @@ async def carta_correcao_cte(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     return await _registrar(
         db=db,
         tenant=tenant,

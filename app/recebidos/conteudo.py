@@ -19,6 +19,7 @@ from functools import lru_cache
 
 from lxml import etree
 
+from app.core import xml_seguro
 from app.core.schemas import raiz_schemas
 
 PARSER = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False)
@@ -70,11 +71,11 @@ def schema(pasta: str, arquivo: str) -> etree.XMLSchema:
 
 
 def raiz(xml: bytes) -> etree._Element:
-    """Raiz do conteúdo, sem DTD nem entidade (ADR-005)."""
-    if b"<!DOCTYPE" in xml.upper():
-        raise DocumentoRecebidoInvalido("documento com DOCTYPE: recusado (ADR-005)")
+    """Raiz do conteúdo, sem DTD nem entidade (ADR 0013)."""
     try:
-        return etree.fromstring(xml, PARSER)
+        return xml_seguro.ler_xml_externo(xml)
+    except xml_seguro.XmlComDtd as exc:
+        raise DocumentoRecebidoInvalido("documento com DOCTYPE: recusado (ADR 0013)") from exc
     except etree.XMLSyntaxError as exc:
         raise DocumentoRecebidoInvalido(f"documento mal formado: {exc}") from exc
 

@@ -23,9 +23,11 @@ from app.db.models.credencial_municipal import CredencialMunicipalTenant
 from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
 from app.db.models.tenant import TenantCertificate, TenantFiscalConfig
 from app.nfe import numeracao
+from app.nfse import emissao_municipal
 from sqlalchemy import select, update
 
-from tests.consumidor_comum import preparar_emissao_nfse
+from tests.apoio_abrasf204 import URL_FICTICIA
+from tests.consumidor_comum import CORPO_NFSE, preparar_emissao_nfse
 from tests.nfe_comum import tenant_com_escopo
 
 CNPJ = "11222333000181"
@@ -367,9 +369,10 @@ class TestMunicipio:
         item = _itens(sem_par)["credenciamento"]
         assert item["situacao"] == "pendente_confirmacao_oficial" and sem_par["pronto"] is False
 
-    async def test_rota_municipal_exige_registro_homologado_e_credencial(
-        self, cliente, sessao_db
+    async def test_rota_municipal_exige_registro_homologado_e_mecanismo_de_credencial(
+        self, cliente, sessao_db, monkeypatch
     ) -> None:
+        """Credencial cadastrada não basta: sem mecanismo de envio a emissão recusa, e o preflight diz o mesmo."""
         dados = await tenant_com_escopo(cliente)
         cab = dados["cabecalho"]
         tenant_id = uuid.UUID(dados["tenant"]["id"])
@@ -402,13 +405,38 @@ class TestMunicipio:
                 provedor=ProvedorNFSe.ABRASF_2_04,
                 homologado=True,
                 exige_credencial_municipal=True,
+                url_homologacao=URL_FICTICIA,
                 fonte_url="https://exemplo.invalid/fonte",
             )
         )
         await sessao_db.commit()
-        sem_credencial = await cadastro()
-        assert sem_credencial["dependencia"] == "CREDENCIAL_MUNICIPAL"
         sessao_db.add(CredencialMunicipalTenant(tenant_id=tenant_id, codigo_ibge=FORTALEZA))
+        await sessao_db.commit()
+
+        sem_mecanismo = await cadastro()
+        assert sem_mecanismo["situacao"] == "falta" and sem_mecanismo["bloqueia"] is True
+        assert sem_mecanismo["dependencia"] == "CREDENCIAL_MUNICIPAL"
+        assert "NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO" in sem_mecanismo["detalhe"]
+        # A emissão, com a mesma configuração, recusa pelo mesmo código (antes do certificado e do número).
+        emissao = await cliente.post(
+            "/v1/emissoes",
+            json={**CORPO_NFSE, "municipio_ibge": FORTALEZA},
+            headers={**cab, "Idempotency-Key": f"preflight-{uuid.uuid4().hex[:8]}"},
+        )
+        assert emissao.json()["codigo"] == "NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO", emissao.text
+
+        # Quando o transporte souber enviar a credencial, vale a credencial ativa do tenant.
+        monkeypatch.setattr(emissao_municipal, "CREDENCIAL_SUPORTADA", True)
+        assert (await cadastro())["situacao"] == "ok"
+        await sessao_db.execute(update(CredencialMunicipalTenant).values(ativa=False))
+        await sessao_db.commit()
+        sem_credencial = await cadastro()
+        assert sem_credencial["situacao"] == "falta"
+        assert sem_credencial["dependencia"] == "CREDENCIAL_MUNICIPAL"
+
+        # Município que não exige credencial fica pronto sem ela.
+        monkeypatch.setattr(emissao_municipal, "CREDENCIAL_SUPORTADA", False)
+        await sessao_db.execute(update(MunicipioNFSe).values(exige_credencial_municipal=False))
         await sessao_db.commit()
         assert (await cadastro())["situacao"] == "ok"
 

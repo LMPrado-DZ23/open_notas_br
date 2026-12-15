@@ -15,6 +15,7 @@ from pathlib import Path
 
 from lxml import etree
 
+from app.core import xml_seguro
 from app.core.config import get_settings
 from app.core.schemas import raiz_schemas
 
@@ -44,24 +45,17 @@ def _caminho_schema(versao: str, schemas_dir: Path | None = None) -> Path:
 
 
 def _parser_seguro() -> etree.XMLParser:
-    """Cria parser sem DTD/entidades/rede para qualquer XML fiscal externo."""
-    return etree.XMLParser(
-        resolve_entities=False,
-        no_network=True,
-        load_dtd=False,
-        dtd_validation=False,
-        huge_tree=False,
-        remove_comments=False,
-    )
+    """Parser endurecido do motor (ADR 0013), para os XSD locais e o verificador de `nfeProc`."""
+    return xml_seguro.parser_endurecido()
 
 
 def _parse_xml(xml: bytes, *, contexto: str) -> etree._Element:
     if len(xml) > MAX_XML_BYTES:
         raise ErroValidacaoNFe(f"XML de {contexto} excede o limite de {MAX_XML_BYTES} bytes")
-    if b"<!DOCTYPE" in xml.upper():
-        raise ErroValidacaoNFe(f"DOCTYPE não permitido no XML de {contexto}")
     try:
-        return etree.fromstring(xml, parser=_parser_seguro())
+        return xml_seguro.ler_xml_externo(xml)
+    except xml_seguro.XmlComDtd as exc:
+        raise ErroValidacaoNFe(f"DOCTYPE não permitido no XML de {contexto}") from exc
     except etree.XMLSyntaxError as exc:
         raise ErroValidacaoNFe(f"XML de {contexto} mal formado: {exc}") from exc
 

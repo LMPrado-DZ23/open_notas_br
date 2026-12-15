@@ -189,6 +189,12 @@ async def _documento_da_fatura(db: AsyncSession, invoice: Invoice) -> FiscalDocu
     summary="Emite a NFS-e de um serviço (idempotente por idempotency_key)",
     responses={
         200: {"description": "A idempotency_key já havia sido processada"},
+        403: {
+            "description": (
+                "AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o "
+                "tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio"
+            )
+        },
         422: {
             "description": (
                 "Configuração fiscal ou certificado ausente, ou NFSE_CINDOP_INVALIDO (`c_ind_op` fora "
@@ -228,6 +234,43 @@ async def emitir(
                 "(recomendado) ou no campo `idempotency_key` do body"
             ),
         )
+    return await emitir_nfse(
+        dados,
+        chave,
+        tenant=tenant,
+        db=db,
+        settings=settings,
+        transporte_municipal=transporte_municipal,
+        confirmar_falha_local=True,
+    )
+
+
+async def _encerrar_falha_local(db: AsyncSession, *, confirmar: bool) -> None:
+    """Recusa local (nada foi transmitido): confirma a fatura e o evento de erro, ou desfaz tudo."""
+    if confirmar:
+        await db.commit()
+    else:
+        await db.rollback()
+
+
+async def emitir_nfse(
+    dados: EmissaoIn,
+    chave: str,
+    *,
+    tenant: Tenant,
+    db: AsyncSession,
+    settings: Settings,
+    transporte_municipal: TransporteSoapAbrasf,
+    confirmar_falha_local: bool,
+) -> EmissaoOut:
+    """A emissão de `POST /v1/emissoes`, com a chave já resolvida.
+
+    `confirmar_falha_local` decide o que acontece na recusa local (configuração, certificado, rota, cIndOp,
+    representação, leiaute — tudo antes de transmitir): a rota direta confirma a fatura `PENDENTE` com o evento
+    de erro; quem chama dentro de uma transação maior (a venda, `app/api/v2/vendas.py`) passa `False` e a
+    transação inteira volta, para o mesmo pedido poder ser repetido. Recusa ou falha do autorizador
+    (`ErroSefin`) é sempre confirmada: o documento pode ter saído.
+    """
     if len(chave) < 8 or len(chave) > 128:
         raise HTTPException(
             status_code=HTTP_422,
@@ -347,7 +390,7 @@ async def emitir(
     # Mesma razão da linha acima: `RotaNaoPermitida` herda de `ErroDeEmissao`, e o genérico
     # descartaria a `pendencia` — que é justamente o que o operador precisa ler (§77).
     except emissao_service.RotaNaoPermitida as exc:
-        await db.commit()  # preserva o evento de erro registrado
+        await _encerrar_falha_local(db, confirmar=confirmar_falha_local)
         detalhe = str(exc)
         if exc.pendencia:
             detalhe = f"{detalhe}. Pendência: {exc.pendencia}"
@@ -360,7 +403,7 @@ async def emitir(
     except RepresentacaoNaoAutorizada as exc:
         # 409, e não 422: o pedido está correto, falta AUTORIZAÇÃO — e o motivo diz qual
         # (ausente, vencida, revogada). Sem isso o operador não sabe se concede, renova ou investiga revogação.
-        await db.commit()
+        await _encerrar_falha_local(db, confirmar=confirmar_falha_local)
         registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
         # Texto, não dicionário: o handler de erro da aplicação achata `detail` e um dict perderia a situação.
         raise HTTPException(
@@ -371,7 +414,7 @@ async def emitir(
     # Também herda de `ErroDeEmissao`: vem antes do genérico para sair com o código do catálogo e a
     # `situacao` (inexistente ou fora de vigência), não com 422 sem código.
     except IndicadorOperacaoRecusado as exc:
-        await db.commit()  # a fatura fica registrada como PENDENTE, como nas outras recusas locais
+        await _encerrar_falha_local(db, confirmar=confirmar_falha_local)
         registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
         raise ErroDeCliente(
             CodigoErro.NFSE_CINDOP_INVALIDO,
@@ -381,7 +424,7 @@ async def emitir(
             data_referencia=exc.data.isoformat(),
         ) from exc
     except (ConfiguracaoFiscalAusente, CertificadoAusente, ErroDeEmissao) as exc:
-        await db.commit()  # preserva o evento de erro registrado
+        await _encerrar_falha_local(db, confirmar=confirmar_falha_local)
         registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
     except ErroSefin as exc:
@@ -639,6 +682,12 @@ async def motivos_de_cancelamento() -> dict[str, str]:
     response_model=CancelamentoOut,
     summary="Cancela a NFS-e autorizada",
     responses={
+        403: {
+            "description": (
+                "AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o "
+                "tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio"
+            )
+        },
         404: {"description": "Emissão não encontrada"},
         409: {"description": "Emissão não está autorizada ou já está cancelada"},
         422: {"description": "Motivo inválido"},
@@ -779,6 +828,12 @@ async def eventos_disponiveis(
     response_model=EventoRegistradoOut,
     summary="Registra um evento do catálogo na NFS-e",
     responses={
+        403: {
+            "description": (
+                "AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o "
+                "tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio"
+            )
+        },
         404: {"description": "Emissão não encontrada"},
         409: {"description": "Emissão sem documento autorizado"},
         422: {"description": "Tipo reservado, de ofício ou campo inválido"},

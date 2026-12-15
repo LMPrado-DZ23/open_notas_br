@@ -34,7 +34,7 @@ Revoga a API key de um tenant (operação de plataforma)
 
 ### `PUT /v1/admin/tenants/{tenant_id}/producao`
 
-Habilita (ou desliga) a produção do contrato v2 por modelo para um tenant (operador)
+Habilita (ou desliga) a produção por modelo para um tenant (operador): contrato v2 e NFS-e
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -986,6 +986,7 @@ Corpo: `application/json`: EmissaoIn
 
 - `201`: Successful Response
 - `200`: A idempotency_key já havia sido processada
+- `403`: AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio
 - `422`: Configuração fiscal ou certificado ausente, ou NFSE_CINDOP_INVALIDO (`c_ind_op` fora do catálogo do Anexo VII ou fora de vigência na data da DPS)
 - `502`: A SEFIN recusou ou está indisponível
 
@@ -1066,6 +1067,7 @@ Cancela a NFS-e autorizada
 Corpo: `application/json`: app__api__v1__emissoes__CancelamentoIn
 
 - `200`: Successful Response
+- `403`: AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio
 - `404`: Emissão não encontrada
 - `409`: Emissão não está autorizada ou já está cancelada
 - `422`: Motivo inválido
@@ -1098,6 +1100,7 @@ Registra um evento do catálogo na NFS-e
 Corpo: `application/json`: EventoIn
 
 - `200`: Successful Response
+- `403`: AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio
 - `404`: Emissão não encontrada
 - `409`: Emissão sem documento autorizado
 - `422`: Tipo reservado, de ofício ou campo inválido

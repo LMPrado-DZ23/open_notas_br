@@ -13,7 +13,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 
 - `POST /v1/admin/dlq/{item_id}/replay`: Reprocessar Dlq
 - `POST /v1/admin/tenants/{tenant_id}/revogar-chave`: Revoga a API key de um tenant (operação de plataforma)
-- `PUT /v1/admin/tenants/{tenant_id}/producao`: Habilita (ou desliga) a produção do contrato v2 por modelo para um tenant (operador)
+- `PUT /v1/admin/tenants/{tenant_id}/producao`: Habilita (ou desliga) a produção por modelo para um tenant (operador): contrato v2 e NFS-e
 
 ## apuracao
 

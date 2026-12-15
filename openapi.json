@@ -1093,8 +1093,8 @@
         "tags": [
           "admin"
         ],
-        "summary": "Habilita (ou desliga) a produção do contrato v2 por modelo para um tenant (operador)",
-        "description": "Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo\n`producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106).",
+        "summary": "Habilita (ou desliga) a produção por modelo para um tenant (operador): contrato v2 e NFS-e",
+        "description": "Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo\n`producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106). Para a NFS-e\n(`nfse-nacional`, `nfse-municipal`) as duas chaves bastam.",
         "operationId": "habilitar_producao_v1_admin_tenants__tenant_id__producao_put",
         "parameters": [
           {
@@ -4061,6 +4061,9 @@
           "200": {
             "description": "A idempotency_key já havia sido processada"
           },
+          "403": {
+            "description": "AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio"
+          },
           "422": {
             "description": "Configuração fiscal ou certificado ausente, ou NFSE_CINDOP_INVALIDO (`c_ind_op` fora do catálogo do Anexo VII ou fora de vigência na data da DPS)"
           },
@@ -4468,6 +4471,9 @@
               }
             }
           },
+          "403": {
+            "description": "AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio"
+          },
           "404": {
             "description": "Emissão não encontrada"
           },
@@ -4609,6 +4615,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio"
           },
           "404": {
             "description": "Emissão não encontrada"
@@ -19182,7 +19191,9 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 200
+                "maxLength": 200,
+                "format": "password",
+                "writeOnly": true
               },
               {
                 "type": "null"
@@ -19194,7 +19205,9 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 500
+                "maxLength": 500,
+                "format": "password",
+                "writeOnly": true
               },
               {
                 "type": "null"
@@ -30405,11 +30418,13 @@
               "type": "string",
               "enum": [
                 "nfe",
-                "nfce"
+                "nfce",
+                "nfse-nacional",
+                "nfse-municipal"
               ]
             },
             "type": "array",
-            "maxItems": 2,
+            "maxItems": 4,
             "title": "Modelos"
           }
         },
@@ -30418,7 +30433,7 @@
           "modelos"
         ],
         "title": "ProducaoIn",
-        "description": "Modelos do contrato v2 com produção habilitada (ONB-070). Lista vazia desliga a produção."
+        "description": "Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.\n\n`nfe`/`nfce` valem para o contrato v2; `nfse-nacional`/`nfse-municipal` para toda transmissão de NFS-e em\nprodução (`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele\né recusada com `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de qualquer envio."
       },
       "ProdutoPredominanteIn": {
         "properties": {

@@ -36,6 +36,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from lxml import etree
 
+from app.core import xml_seguro
 from app.core.ambiente import ambiente_fiscal
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.core.schemas import raiz_schemas
@@ -447,13 +448,15 @@ def montar_proc_evento(env_assinado: bytes, retorno: bytes) -> bytes:
 
     Só com o evento registrado (`cStat` 135/136, ou duplicidade 573): sem isso não há prova a guardar.
     """
-    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    lidos = []
     for rotulo, xml in (("envEvento", env_assinado), ("resposta", retorno)):
-        if b"<!DOCTYPE" in xml.upper():
-            raise ErroEventoRTC(f"{rotulo} com DOCTYPE: recusado (ADR-005)")
+        try:
+            lidos.append(xml_seguro.ler_xml_externo(xml))
+        except xml_seguro.XmlComDtd as exc:
+            raise ErroEventoRTC(f"{rotulo} com DOCTYPE: recusado (ADR 0013)") from exc
     # `registrar` envia **um** evento por lote (NT 2026.011, 2.2: "não compor Lote"); a prova é de um evento só.
-    eventos = etree.fromstring(env_assinado, parser).findall(f"{{{NS}}}evento")
-    rets = etree.fromstring(retorno, parser).findall(f".//{{{NS}}}retEvento")
+    eventos = lidos[0].findall(f"{{{NS}}}evento")
+    rets = lidos[1].findall(f".//{{{NS}}}retEvento")
     if len(eventos) != 1 or len(rets) != 1:
         raise ErroEventoRTC(
             f"procEventoNFe é de um evento só: o lote tem {len(eventos)} evento(s) e {len(rets)} retEvento(s)"
@@ -476,7 +479,7 @@ def montar_proc_evento(env_assinado: bytes, retorno: bytes) -> bytes:
     raiz.append(evento)
     raiz.append(ret)
     alvo = raiz_schemas() / "nfe-evento-1.00" / "procEventoNFe_v1.00.xsd"
-    schema = etree.XMLSchema(etree.parse(str(alvo), parser))
+    schema = etree.XMLSchema(etree.parse(str(alvo), xml_seguro.parser_endurecido()))
     if not schema.validate(raiz):
         raise ErroEventoRTC(f"procEventoNFe recusado: {schema.error_log.last_error}")
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
@@ -484,10 +487,10 @@ def montar_proc_evento(env_assinado: bytes, retorno: bytes) -> bytes:
 
 def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoEventoRTC:
     if isinstance(dados, bytes):
-        if b"<!DOCTYPE" in dados.upper():
-            raise ErroEventoRTC("resposta com DOCTYPE: recusada (ADR-005)")
         try:
-            raiz = etree.fromstring(dados)
+            raiz = xml_seguro.ler_xml_externo(dados)
+        except xml_seguro.XmlComDtd as exc:
+            raise ErroEventoRTC("resposta com DOCTYPE: recusada (ADR 0013)") from exc
         except etree.XMLSyntaxError as exc:
             raise ErroEventoRTC(f"resposta mal formada: {exc}") from exc
     else:

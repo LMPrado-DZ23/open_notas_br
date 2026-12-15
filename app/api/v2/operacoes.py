@@ -50,6 +50,7 @@ from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import executar, registro_padrao
+from app.core.transmissao import exigir_escopo_de_transmissao
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.db.models.contrato_v2 import InutilizacaoV2
 from app.db.models.enums import TipoDocumento
@@ -198,7 +199,7 @@ async def inutilizar_faixa(
 ) -> InutilizacaoV2Out:
     cfg = _modelo_com_motor(modelo)
     _exigir_ambiente(pedido.ambiente, settings, tenant, modelo)
-    nfe_emissao._exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     if pedido.numero_final < pedido.numero_inicial:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
