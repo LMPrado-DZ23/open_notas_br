@@ -28,23 +28,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import servicos_soap
 from app.core.ambiente import tp_amb
 from app.core.idempotencia import travar
-from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.documento_travado import reler_com_trava
+from app.db.models.enums import StatusFatura
+from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.nfe.evento import (
     TP_CANCELAMENTO,
+    TP_CANCELAMENTO_SUBSTITUICAO,
     TP_CARTA_CORRECAO,
     Evento,
     assinar_evento,
     cancelamento,
+    cancelamento_substituicao,
     carta_correcao,
     interpretar_retorno,
     montar_env_evento,
     montar_evento,
     validar_env_evento,
+    validar_env_evento_substituicao,
 )
+from app.nfe.reconciliacao import foi_cancelada
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 
 CSTAT_SUCESSO = frozenset({"135"})
 CSTAT_JA_REGISTRADO = frozenset({"573"})
+#: Eventos que, registrados, tiram a nota de circulação.
+TIPOS_CANCELAMENTO = frozenset({TP_CANCELAMENTO, TP_CANCELAMENTO_SUBSTITUICAO})
 
 
 class DocumentoNaoEncontrado(Exception):
@@ -53,6 +61,10 @@ class DocumentoNaoEncontrado(Exception):
 
 class DocumentoNaoAutorizado(Exception):
     """Só documento com protocolo pode receber evento — não há o que cancelar sem autorização."""
+
+
+class DocumentoJaCancelado(Exception):
+    """Outra requisição cancelou a nota enquanto esta esperava a vez: nada é enviado de novo."""
 
 
 class EventoRecusado(Exception):
@@ -89,7 +101,19 @@ def _evento(
     sequencia: int,
     texto: str,
     quando: datetime,
+    chave_substituta: str | None = None,
 ) -> Evento:
+    if tipo == TP_CANCELAMENTO_SUBSTITUICAO:
+        return cancelamento_substituicao(
+            chave=documento.chave or "",
+            cnpj=cnpj,
+            protocolo=documento.protocolo or "",
+            justificativa=texto,
+            chave_substituta=chave_substituta or "",
+            tp_amb=tp_amb,
+            sequencia=sequencia,
+            quando=quando,
+        )
     if tipo == TP_CANCELAMENTO:
         return cancelamento(
             chave=documento.chave or "",
@@ -124,12 +148,15 @@ async def registrar(
     transporte: TransporteSOAP,
     quando: datetime | None = None,
     tipo_documento: str = "nfe",
+    chave_substituta: str | None = None,
 ) -> ResultadoRegistro:
     """Registra o evento no autorizador e persiste a prova.
 
-    O envelope sai do registro (`servicos_soap.NFE_RECEPCAO_EVENTO`).
+    O envelope sai do registro (`servicos_soap.NFE_RECEPCAO_EVENTO`). No cancelamento por substituição (110112) as
+    regras da NT 2018.004 já foram conferidas por quem chama (`app.nfe.cancelamento_substituicao`); aqui o envelope
+    passa também no schema próprio do evento.
     """
-    if tipo not in {TP_CANCELAMENTO, TP_CARTA_CORRECAO}:
+    if tipo not in {TP_CANCELAMENTO, TP_CARTA_CORRECAO, TP_CANCELAMENTO_SUBSTITUICAO}:
         raise ValueError(f"tipo de evento não suportado: {tipo}")
 
     documento = (
@@ -149,6 +176,12 @@ async def registrar(
     # Duas chamadas simultâneas leem o mesmo `max(sequencia)` e calculam a mesma sequência; o UNIQUE
     # evita duplicata, mas o segundo chamador leva 500. Serializa por (chave, tipo) antes de ler.
     await travar(sessao, tenant_id, f"evento:{chave}:{tipo}")
+    if tipo == TP_CANCELAMENTO_SUBSTITUICAO:
+        # Dois pedidos ao mesmo tempo: o segundo espera a trava e relê a nota. Cancelada pelo primeiro, nada sai
+        # (a NT 2018.004 só admite nSeqEvento 1: um segundo envio seria a rejeição 594 ou 573).
+        await sessao.refresh(documento)
+        if foi_cancelada(documento):
+            raise DocumentoJaCancelado(chave)
 
     proxima = (
         (
@@ -173,10 +206,13 @@ async def registrar(
         sequencia=proxima,
         texto=texto,
         quando=momento,
+        chave_substituta=chave_substituta,
     )
     assinado = assinar_evento(montar_evento(evento), certificado)
     envelope = montar_env_evento([assinado], id_lote=id_lote)
     validar_env_evento(envelope)
+    if tipo == TP_CANCELAMENTO_SUBSTITUICAO:
+        validar_env_evento_substituicao(envelope)
 
     cliente = ClienteSefaz(transporte)
     resposta: RespostaSefaz = await cliente.chamar(
@@ -218,10 +254,17 @@ async def registrar(
     )
     sessao.add(registro)
 
-    if cstat in CSTAT_SUCESSO and tipo == TP_CANCELAMENTO:
-        # Cancelamento aceito muda o estado do documento: a nota deixa de ser "autorizada viva".
-        documento.codigo_status = "CANCELADA"
-        documento.mensagem_status = motivo
+    if cstat in CSTAT_SUCESSO and tipo in TIPOS_CANCELAMENTO:
+        # Cancelamento aceito muda o estado do documento: a nota deixa de ser "autorizada viva". A linha é relida
+        # com trava depois da resposta: outra transação pode tê-la mudado enquanto esta esperava a rede.
+        await sessao.flush()
+        travado = await reler_com_trava(sessao, tenant_id, FiscalDocument.id == documento.id)
+        # Inalcançável sem documento: o `NfeEvento` acima tem chave estrangeira com CASCADE para ele.
+        assert travado is not None
+        travado.codigo_status = "CANCELADA"
+        travado.mensagem_status = motivo
+        if tipo == TP_CANCELAMENTO_SUBSTITUICAO:
+            await encerrar_fatura_substituida(sessao, travado, chave_substituta or "")
     await sessao.commit()
 
     return ResultadoRegistro(
@@ -236,12 +279,38 @@ async def registrar(
     )
 
 
+async def encerrar_fatura_substituida(
+    sessao: AsyncSession, documento: FiscalDocument, chave_substituta: str
+) -> None:
+    """A fatura da nota cancelada por substituição fecha como cancelada; a da substituta não muda.
+
+    Se as duas notas são da mesma fatura, ela continua acobertada pela substituta e fica como está.
+    """
+    if documento.invoice_id is None:
+        return
+    da_substituta = await sessao.scalar(
+        select(FiscalDocument.invoice_id).where(
+            FiscalDocument.tenant_id == documento.tenant_id,
+            FiscalDocument.chave == chave_substituta,
+        )
+    )
+    if da_substituta == documento.invoice_id:
+        return
+    fatura = await sessao.get(Invoice, documento.invoice_id)
+    # Inalcançável sem fatura: `fiscal_documents.invoice_id` tem FK com CASCADE para `invoices`.
+    assert fatura is not None
+    fatura.status = StatusFatura.CANCELADA
+
+
 __all__ = [
     "CSTAT_JA_REGISTRADO",
     "CSTAT_SUCESSO",
+    "TIPOS_CANCELAMENTO",
+    "DocumentoJaCancelado",
     "DocumentoNaoAutorizado",
     "DocumentoNaoEncontrado",
     "EventoRecusado",
     "ResultadoRegistro",
+    "encerrar_fatura_substituida",
     "registrar",
 ]

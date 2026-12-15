@@ -59,6 +59,9 @@ CHAVES_PERMITIDAS = frozenset(
         "tp_emis",
         "autorizador",
         "fora_do_prazo",
+        # Cancelamento por substituição da NFC-e (110112): chave de acesso da substituta (`chNFeRef`), identificador
+        # público do documento como a própria `chave`.
+        "chave_substituta",
     }
 )
 
