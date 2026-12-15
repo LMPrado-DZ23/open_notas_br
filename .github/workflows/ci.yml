@@ -12,7 +12,9 @@ permissions:
 jobs:
   testes:
     name: Testes e lint
-    runs-on: ubuntu-latest
+    # Fixo no 24.04 (noble): o PostgreSQL 16 do servidor está no repositório oficial dele; o 26.04, que
+    # virou `ubuntu-latest`, não tem `postgresql-client-16`.
+    runs-on: ubuntu-24.04
 
     services:
       postgres:
@@ -68,6 +70,7 @@ jobs:
       # recusa no restore. O runner traz o cliente mais novo no PATH; `OPS_PG_BIN` aponta o da versão certa.
       - name: Cliente PostgreSQL 16 (pg_dump e pg_restore)
         run: |
+          sudo apt-get update
           sudo apt-get install -y --no-install-recommends postgresql-client-16
           echo "OPS_PG_BIN=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
 
