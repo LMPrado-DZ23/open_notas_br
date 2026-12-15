@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**242 células cadastradas** — 8 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 165/207 células concluídas** (79.71%); 35 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 242/242 células: esse recorte é prova de homologação e não multiplica o denominador.
+**243 células cadastradas** — 8 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 166/208 células concluídas** (79.81%); 35 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 243/243 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,18 +16,18 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 4 |
-| implementacao | `IMPLEMENTED` | 175 |
+| implementacao | `IMPLEMENTED` | 176 |
 | implementacao | `IN_PROGRESS` | 7 |
 | implementacao | `NOT_APPLICABLE` | 35 |
 | implementacao | `NOT_STARTED` | 21 |
 | validacao | `HOMOLOGATED` | 6 |
 | validacao | `NONE` | 60 |
-| validacao | `TESTED_INTEGRATION` | 164 |
+| validacao | `TESTED_INTEGRATION` | 165 |
 | validacao | `TESTED_LOCAL` | 12 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
-| dependencia | `CREDENCIAMENTO` | 37 |
+| dependencia | `CREDENCIAMENTO` | 38 |
 | dependencia | `CSC` | 1 |
 | dependencia | `CSRT` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 9 |
@@ -217,14 +217,15 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfcom_fontes.py`](../tests/test_nfcom_fontes.py) | MOC NFCom 1.00a, Visão Geral, §3.1: o autorizador oferece só recepção síncrona de uma nota, consulta da situação, status do serviço e registro de eventos; sem lote não há recibo |
 | consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfcom_rotas_v1.py`](../tests/test_nfcom_rotas_v1.py) | POST /v1/nfcom/{chave}/consultar e /v2 reconsultar: consSitNFCom no XSD, retConsSitNFCom completa a prova de NFCom sem confirmação e marca o cancelamento (101, `cancelado` no /v2, nunca `autorizado`); 217 depois da emissão vira erro_envio no /v2, salvo autorização gravada durante a consulta; eventos do fisco lidos do procEventoNFCom (tests/test_nfcom_soap.py, tests/test_nfcom_corrida.py); rejeição com a orientação do catálogo do Anexo I da NFCom; retorno incompleto (protNFCom sem infProt) não autoriza nem derruba; consulta v1 exige escopo de transmissão e grava trilha; status do serviço em GET /v1/nfcom/status (NFComStatusServico, §4.4; tests/test_nfcom_contraprova.py); retorno sintético |
 | cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfcom_rotas_v1.py`](../tests/test_nfcom_rotas_v1.py) | evento 110111 sequência 1 (§6.1, L02) no eventoNFCom/evCancNFCom; 135 grava procEventoNFCom válido e cancela, 134/136 registram sem cancelar (§5.1.7), 631 não é aceite: a consulta traz o procEventoNFCom vinculado desta chave e ambiente ou o estado fica incerto (a repetição consulta, não reenvia), rejeição permite nova tentativa, pedido concorrente (ou a consulta) não troca a prova, retorno de outra chave/tipo/sequência/ambiente não é gravado; intenção gravada antes do envio e reenviada igual; outra justificativa é 409; /v2 ONB-040/041/052 (tests/test_nfcom_v2.py, tests/test_nfcom_cancelamento_repeticao.py) |
-| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfcom_fontes.py`](../tests/test_nfcom_fontes.py) | MOC NFCom 1.00a, Visão Geral, §3.6.1: o único evento do emitente é o cancelamento (110111); os demais são do fisco |
+| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfcom_fontes.py`](../tests/test_nfcom_fontes.py) | MOC NFCom 1.00a, Visão Geral, §3.6.1: do emitente só o cancelamento (110111; a NT 2026.001 v1.01 acrescenta 110300/110301, linha própria); os demais são do fisco |
 | inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfcom_fontes.py`](../tests/test_nfcom_fontes.py) | MOC NFCom 1.00a, Visão Geral, §3.1: o autorizador oferece só recepção síncrona de uma nota, consulta da situação, status do serviço e registro de eventos; não há serviço de inutilização |
-| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfcom_fontes.py`](../tests/test_nfcom_fontes.py) | MOC NFCom 1.00a, Visão Geral, §3.6.1: o único evento do emitente é o cancelamento (110111); os demais são do fisco; não há evento do destinatário |
+| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfcom_fontes.py`](../tests/test_nfcom_fontes.py) | MOC NFCom 1.00a, Visão Geral, §3.6.1: do emitente só o cancelamento (110111; a NT 2026.001 v1.01 acrescenta 110300/110301, linha própria); os demais são do fisco; não há evento do destinatário |
 | distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfcom_fontes.py`](../tests/test_nfcom_fontes.py) | MOC NFCom 1.00a, Visão Geral, §3.1: o autorizador oferece só recepção síncrona de uma nota, consulta da situação, status do serviço e registro de eventos; não há serviço de distribuição de DF-e |
 | contingência | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | plano: contingência off-line do MOC §11 (tpEmis 2, dhCont/xJust, chave nova com o mesmo cNF, QR Code com sign RSA-SHA1 da chave, DANFE-COM 'EMITIDO EM CONTINGÊNCIA', transmissão até o fim do primeiro dia útil); hoje tpEmis 2 é 409 CAPACIDADE_INDISPONIVEL |
 | representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_danfecom.py`](../tests/test_danfecom.py) | DANFE-COM pelo MOC NFCom Anexo II v1.00, divisões I a VII (posições não reguladas), golden do texto e conteúdo conferido divisão a divisão: sinal negativo de cClass de dedução, '(Devolução)', protocolo com data, chave em 11 blocos, QR Code do XML, marca de homologação e de sem protocolo; GET /v1/nfcom/{chave}/danfecom e /v2 pdf (ONB-051) |
 | armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfcom_rotas_v1.py`](../tests/test_nfcom_rotas_v1.py) | XML assinado e nfcomProc gravados, relidos depois de descartar o pool byte a byte iguais à resposta, com ETag/X-Sha256; outro tenant recebe 404 |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfcom_rotas_v1.py`](../tests/test_nfcom_rotas_v1.py) | reserva atômica por tenant + CNPJ emitente + modelo + série + ambiente (tabela numeracao_identidade, migration 0049); cinco requisições simultâneas, cada uma com app e sessão próprios, recebem 1 a 5; erro de leiaute devolve o número; /v2 reaproveita o número da rejeitada (ONB-022) |
+| vinculação de pagamento | operacao=110300 e 110301; vigencia=hom. 2026-04-06; prod. 2026-05-04 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfcom_vinculacao.py`](../tests/test_nfcom_vinculacao.py) | eventos do emitente (o emissor do DFe, com o certificado do CNPJ-base) 110300 Vinculação do Pagamento e 110301 Cancelamento da vinculação (NT NFCom 2026.001 v1.01 §3 e §4), pelo /v2/nfcom/documentos/{ref}/eventos: evVincPgto/evCancVincPgto no XSD oficial (os do pacote corrigido da NT são os bytes do versionado), sequência 1 a 999 por tipo (L02/Q02), CNPJ do recebedor conferido (L11, 1001), prova só do retorno deste evento, idempotência, queda reenvia o mesmo evento, 631 só vira registro com o evento assinado aqui listado pela consulta, cancelamento pelo protocolo da vinculação (Q05). Vale a partir de 06/04/2026 em homologação e 04/05/2026 em produção (cronograma da NT, p. 3), conferido pela data do dhEvento; o split payment que dá uso aos campos está previsto para 2027 (NT p. 3). Códigos de tpMeioPgto: conferidos pela autoridade (L12, 1003), a tabela é do IT DFe ainda não publicado. O grupo pgtoVinc da própria NFCom (NT §2) não é montado |
 
 ### NFS-e municipal por padrão
 

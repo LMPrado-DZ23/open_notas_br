@@ -81,6 +81,7 @@ from app.nfcom.consulta import CSTAT_NAO_CONSTA
 from app.nfcom.pedido import DocumentoNFComIn, EmitenteNFComIn, conferir
 from app.nfcom.simulador import URL_SIMULADOR, SefazSimuladaNFCom
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from notasbr.cadastros import cnpj_valido
 
 router = APIRouter(prefix="/nfcom", tags=["contrato-v2"])
 
@@ -608,11 +609,104 @@ def _justificativa(dados: dict[str, str]) -> str:
     return texto
 
 
+#: `dados` de cada evento do emitente: chaves aceitas (as demais são recusadas, nada é ignorado em silêncio). Os
+#: nomes são as tags da NT 2026.001 v1.01 §3 (`pgto`) e o elo do 110301 com a vinculação pela idempotência dela.
+_DADOS_EVENTO = {
+    "cancelamento": frozenset({"justificativa"}),
+    "vinculacao_pagamento": frozenset(
+        {"nPag", "idTransacao", "tpMeioPgto", "CNPJReceb", "CNPJBasePSP"}
+    ),
+    "cancelamento_vinculacao": frozenset({"idempotencia_vinculacao"}),
+}
+
+
+def _conferir_dados(tipo: str, dados: dict[str, str]) -> None:
+    sobra = sorted(set(dados) - _DADOS_EVENTO[tipo])
+    if sobra:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe=f"`dados` do evento {tipo} não aceita {sobra}"
+        )
+    if tipo == "cancelamento":
+        _justificativa(dados)
+        return
+    faltam = sorted(_DADOS_EVENTO[tipo] - {"nPag"} - set(dados))
+    if faltam:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe=f"`dados` do evento {tipo} sem {faltam}"
+        )
+    if tipo == "vinculacao_pagamento" and not cnpj_valido(dados["CNPJReceb"]):
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                f"CNPJ do recebedor do pagamento inválido [nPag: {dados.get('nPag', '1')}] "
+                "(NT NFCom 2026.001 v1.01 §3, L11, 1001)"
+            ),
+        )
+
+
+async def _protocolo_da_vinculacao(
+    db: AsyncSession, registro: DocumentoV2, idempotencia: str
+) -> str:
+    """`nProtVincPgto` do 110301: o protocolo do 110300 registrado com esta `idempotencia` (Q05)."""
+    vinculacao = await db.scalar(
+        select(EventoV2).where(
+            EventoV2.documento_id == registro.id,
+            EventoV2.tipo == "vinculacao_pagamento",
+            EventoV2.idempotencia == idempotencia,
+            EventoV2.estado == "registrado",
+        )
+    )
+    gravado = await db.get(NfeEvento, vinculacao.nfe_evento_id) if vinculacao else None
+    if gravado is None or not gravado.protocolo_evento:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=(
+                f"não há vinculação de pagamento registrada com a idempotência {idempotencia} nesta NFCom "
+                "(NT NFCom 2026.001 v1.01 §4, Q05)"
+            ),
+        )
+    return gravado.protocolo_evento
+
+
+def _montador(pedido: EventoV2In, documento: FiscalDocument, tp_amb: str, vinculo: str | None):
+    """Monta o 110300 ou o 110301 do pedido com o CNPJ, o protocolo, a sequência e o `dhEvento` do serviço."""
+    chave = documento.chave or ""
+    if pedido.tipo == "vinculacao_pagamento":
+        pagamento = evento.Pagamento(
+            n_pag=pedido.dados.get("nPag", "1"),
+            id_transacao=pedido.dados["idTransacao"],
+            tp_meio_pgto=pedido.dados["tpMeioPgto"],
+            cnpj_receb=pedido.dados["CNPJReceb"],
+            cnpj_base_psp=pedido.dados["CNPJBasePSP"],
+        )
+        return lambda cnpj, protocolo, sequencia, momento: evento.montar_vinculacao(
+            chave=chave,
+            cnpj=cnpj,
+            protocolo=protocolo,
+            pagamento=pagamento,
+            sequencia=sequencia,
+            tp_amb=tp_amb,
+            momento=momento,
+        )
+    return lambda cnpj, protocolo, sequencia, momento: evento.montar_cancelamento_vinculacao(
+        chave=chave,
+        cnpj=cnpj,
+        protocolo=protocolo,
+        protocolo_vinculacao=vinculo or "",
+        sequencia=sequencia,
+        tp_amb=tp_amb,
+        momento=momento,
+    )
+
+
 @router.post(
     "/documentos/{referencia}/eventos",
     response_model=EventoV2Out,
     status_code=HTTP_201,
-    summary="Cancela a NFCom (110111) com prova; idempotente por `idempotencia` (ONB-040/041)",
+    summary=(
+        "Eventos do emitente da NFCom com prova: cancelamento (110111), vinculação do pagamento (110300) e "
+        "cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)"
+    ),
 )
 async def pedir_evento(
     referencia: str,
@@ -627,8 +721,12 @@ async def pedir_evento(
     if definicao is None:
         raise ErroDeCliente(
             CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
-            detalhe=f"a NFCom não tem o evento {pedido.tipo!r} do emitente (MOC NFCom 1.00a §3.6.1)",
+            detalhe=(
+                f"a NFCom não tem o evento {pedido.tipo!r} do emitente (MOC NFCom 1.00a §3.6.1 e "
+                "NT 2026.001 v1.01)"
+            ),
         )
+    _conferir_dados(pedido.tipo, pedido.dados)
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
     await travar(db, tenant.id, f"v2ev:{registro.id}:{pedido.idempotencia}")
@@ -653,9 +751,13 @@ async def pedir_evento(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"{pedido.tipo} pede NFCom autorizada; estado atual: {registro.estado}",
         )
-    justificativa = _justificativa(pedido.dados)
     documento = await _documento(db, registro)
     assert documento is not None  # `autorizado` (ou evento já pedido) só existe com documento
+    vinculo = (
+        await _protocolo_da_vinculacao(db, registro, pedido.dados["idempotencia_vinculacao"])
+        if pedido.tipo == "cancelamento_vinculacao"
+        else None
+    )
     uf = servico.uf_do_documento(documento)
     url = await _url(db, registro, uf, ServicoSefaz.NFCOM_RECEPCAO_EVENTO)
     url_consulta = await _url(db, registro, uf, ServicoSefaz.NFCOM_CONSULTA)
@@ -673,16 +775,43 @@ async def pedir_evento(
         db.add(item)
         await db.commit()
     transporte = SefazSimuladaNFCom() if _simulacao(registro) else transporte_real
+    anterior = await db.get(NfeEvento, item.nfe_evento_id) if item.nfe_evento_id else None
+
+    def ligar(intencao: NfeEvento) -> None:
+        item.nfe_evento_id = intencao.id
+
     try:
-        resultado = await servico.cancelar(
-            db,
-            tenant=tenant,
-            documento=documento,
-            justificativa=justificativa,
-            transporte=transporte,
-            url=url,
-            url_consulta=url_consulta,
-        )
+        if pedido.tipo == "cancelamento":
+            cancelamento = await servico.cancelar(
+                db,
+                tenant=tenant,
+                documento=documento,
+                justificativa=_justificativa(pedido.dados),
+                transporte=transporte,
+                url=url,
+                url_consulta=url_consulta,
+            )
+            gravado, aceito, cancelou = (
+                cancelamento.registro,
+                cancelamento.aceito,
+                cancelamento.cancelou,
+            )
+            incerto = cancelamento.duplicado and not aceito
+        else:
+            vinculacao = await servico.registrar_de_pagamento(
+                db,
+                tenant=tenant,
+                documento=documento,
+                tipo=str(definicao.codigo),
+                montar=_montador(pedido, documento, _tp(registro), vinculo),
+                transporte=transporte,
+                url=url,
+                url_consulta=url_consulta,
+                anterior=anterior,
+                ao_registrar_intencao=ligar,
+            )
+            gravado, aceito, cancelou = vinculacao.registro, vinculacao.aceito, False
+            incerto = vinculacao.incerto
     except CircuitoAberto as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -711,20 +840,20 @@ async def pedir_evento(
             pode_ter_sido_processada=True,
             referencia=referencia,
         ) from exc
-    # `servico.cancelar` gravou e confirmou o evento; o registro do v2 é relido com trava antes do aviso.
+    # O serviço gravou e confirmou o evento; o registro do v2 é relido com trava antes do aviso.
     await _fechado(db, registro, documento)
-    if resultado.aceito:
+    if aceito:
         item.estado = "registrado"
-        item.nfe_evento_id = resultado.registro.id
-        if resultado.cancelou:
-            registro.estado = "cancelado"
+        item.nfe_evento_id = gravado.id
         await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
-        await avisar(db, tenant, registro)
-    elif not resultado.duplicado:
+        if cancelou:
+            registro.estado = "cancelado"
+            await avisar(db, tenant, registro)
+    elif not incerto:
         # O 631 sem a prova que a consulta traria deixa o evento sem desfecho (`situacao_incerta`): o mesmo pedido
         # volta a consultar, nunca reenvia.
         item.estado = "rejeitado"
-        item.rejeicao = {"cStat": resultado.registro.cstat, "xMotivo": resultado.registro.motivo}
+        item.rejeicao = {"cStat": gravado.cstat, "xMotivo": gravado.motivo}
         await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
     await db.commit()
     return await _saida_evento(db, item, ja_existia=False)

@@ -109,6 +109,9 @@ CAPACIDADES: tuple[str, ...] = (
     "numeração",
 )
 
+#: Eventos próprios de um documento, fora da grade comum a todos (uma linha só onde a fonte os define).
+CAPACIDADES_EVENTOS: tuple[str, ...] = ("vinculação de pagamento",)
+
 CAPACIDADES_UNIVERSAIS: tuple[str, ...] = (
     "emissão municipal por padrão",
     "consulta municipal por padrão",
@@ -1594,8 +1597,8 @@ _FONTE_SERVICOS_NFCOM = (
     "situação, status do serviço e registro de eventos"
 )
 _FONTE_EVENTOS_NFCOM = (
-    "MOC NFCom 1.00a, Visão Geral, §3.6.1: o único evento do emitente é o cancelamento (110111); os demais são "
-    "do fisco"
+    "MOC NFCom 1.00a, Visão Geral, §3.6.1: do emitente só o cancelamento (110111; a NT 2026.001 v1.01 acrescenta "
+    "110300/110301, linha própria); os demais são do fisco"
 )
 
 
@@ -1767,6 +1770,25 @@ _CELULAS_NFCOM = (
             "migration 0049); cinco requisições simultâneas, cada uma com app e sessão próprios, recebem 1 a 5; "
             "erro de leiaute devolve o número; /v2 reaproveita o número da rejeitada (ONB-022)"
         ),
+    ),
+    _c(
+        "NFCom (62)",
+        "vinculação de pagamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_nfcom_vinculacao.py",
+        "eventos do emitente (o emissor do DFe, com o certificado do CNPJ-base) 110300 Vinculação do Pagamento e "
+        "110301 Cancelamento da vinculação (NT NFCom 2026.001 v1.01 §3 e §4), pelo /v2/nfcom/documentos/{ref}/"
+        "eventos: evVincPgto/evCancVincPgto no XSD oficial (os do pacote corrigido da NT são os bytes do "
+        "versionado), sequência 1 a 999 por tipo (L02/Q02), CNPJ do recebedor conferido (L11, 1001), prova só do "
+        "retorno deste evento, idempotência, queda reenvia o mesmo evento, 631 só vira registro com o evento "
+        "assinado aqui listado pela consulta, cancelamento pelo protocolo da vinculação (Q05). Vale a partir de "
+        "06/04/2026 em homologação e 04/05/2026 em produção (cronograma da NT, p. 3), conferido pela data do "
+        "dhEvento; o split payment que dá uso aos campos está previsto para 2027 (NT p. 3). Códigos de "
+        "tpMeioPgto: conferidos pela autoridade (L12, 1003), a tabela é do IT DFe ainda não publicado. O grupo "
+        "pgtoVinc da própria NFCom (NT §2) não é montado",
+        escopo=Escopo(operacao="110300 e 110301", vigencia="hom. 2026-04-06; prod. 2026-05-04"),
     ),
 )
 
@@ -2789,7 +2811,12 @@ def validar() -> list[str]:
     erros: list[str] = []
     vistas: set[tuple[str, str, Escopo]] = set()
     categorias = (*DOCUMENTOS, *DOMINIOS_UNIVERSAIS)
-    capacidades_validas = (*CAPACIDADES, *CAPACIDADES_UNIVERSAIS, *CAPACIDADES_OPERACAO)
+    capacidades_validas = (
+        *CAPACIDADES,
+        *CAPACIDADES_EVENTOS,
+        *CAPACIDADES_UNIVERSAIS,
+        *CAPACIDADES_OPERACAO,
+    )
 
     for celula in CELULAS:
         chave = (celula.documento, celula.capacidade, celula.escopo)

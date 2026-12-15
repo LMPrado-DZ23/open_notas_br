@@ -101,7 +101,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v2/nfcom/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
 - `GET /v2/nfcom/documentos/{referencia}/xml`: XML autorizado com o protocolo (nfcomProc)
 - `GET /v2/nfcom/documentos/{referencia}/pdf`: DANFE-COM gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
-- `POST /v2/nfcom/documentos/{referencia}/eventos`: Cancela a NFCom (110111) com prova; idempotente por `idempotencia` (ONB-040/041)
+- `POST /v2/nfcom/documentos/{referencia}/eventos`: Eventos do emitente da NFCom com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)
 - `GET /v2/nfcom/documentos/{referencia}/eventos`: Linha do tempo de eventos da NFCom com prova
 - `GET /v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNFCom, ONB-052)
 - `GET /v2/version`: Versão da API e do contrato

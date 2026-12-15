@@ -21,11 +21,12 @@ Produção fica **desligada por padrão**, por tenant: exige o modelo `nfcom` ha
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from lxml import etree
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
@@ -342,13 +343,20 @@ def _cnpj_emitente(documento: FiscalDocument) -> str:
     return raiz.findtext(f".//{{{NS}}}emit/{{{NS}}}CNPJ") or ""
 
 
-def _confere(resultado: evento.ResultadoEvento, *, chave: str, ambiente: str) -> bool:
+def _confere(
+    resultado: evento.ResultadoEvento,
+    *,
+    chave: str,
+    ambiente: str,
+    tipo: str = evento.TIPO_CANCELAMENTO,
+    sequencia: int = evento.SEQUENCIA_CANCELAMENTO,
+) -> bool:
     """O retorno fala deste evento? Campo opcional ausente não reprova (o `TRetEvento` os deixa 0-1)."""
     return (
         resultado.ambiente == ambiente
         and resultado.chave in (None, chave)
-        and resultado.tipo in (None, evento.TIPO_CANCELAMENTO)
-        and resultado.sequencia in (None, str(evento.SEQUENCIA_CANCELAMENTO))
+        and resultado.tipo in (None, tipo)
+        and resultado.sequencia in (None, str(sequencia))
     )
 
 
@@ -544,10 +552,231 @@ async def _provar_duplicidade(
     return Cancelamento(registro, aceito=comprovado, duplicado=True, cancelou=comprovado)
 
 
+# ------------------------------------------------------------------------------- vinculação de pagamento
+
+
+@dataclass(frozen=True, slots=True)
+class RegistroEvento:
+    registro: NfeEvento
+    #: O evento já estava registrado com prova: nada foi transmitido agora.
+    ja_registrado: bool
+
+    @property
+    def aceito(self) -> bool:
+        return self.registro.proc_evento is not None
+
+    @property
+    def incerto(self) -> bool:
+        """631 sem a prova que a consulta traria, ou intenção sem resposta: nem aceito nem rejeitado."""
+        return not self.aceito and self.registro.cstat in (None, evento.CSTAT_DUPLICADO)
+
+
+#: Monta o evento sem assinatura: `(cnpj, protocolo da NFCom, nSeqEvento, dhEvento)`.
+Montador = Callable[[str, str, int, datetime], bytes]
+
+
+async def _nova_intencao(db: AsyncSession, documento: FiscalDocument, tipo: str) -> NfeEvento:
+    """Evento na sequência seguinte do tipo (L02/Q02: 1 a 999). Rejeição também ocupa a linha: a próxima
+    tentativa sai na seguinte, e o autorizador nunca vê a mesma sequência com outro conteúdo."""
+    ultima = await db.scalar(
+        select(func.max(NfeEvento.sequencia)).where(
+            NfeEvento.fiscal_document_id == documento.id, NfeEvento.tipo_evento == tipo
+        )
+    )
+    sequencia = (ultima or 0) + 1
+    if sequencia > evento.SEQUENCIA_MAXIMA:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=f"o tipo {tipo} já tem {evento.SEQUENCIA_MAXIMA} eventos nesta NFCom (NT 2026.001, 636)",
+        )
+    return NfeEvento(
+        tenant_id=documento.tenant_id,
+        fiscal_document_id=documento.id,
+        tipo_evento=tipo,
+        sequencia=sequencia,
+    )
+
+
+def _assinatura(xml: bytes) -> str | None:
+    raiz = etree.fromstring(xml, parser_endurecido())
+    return raiz.findtext(".//{http://www.w3.org/2000/09/xmldsig#}SignatureValue")
+
+
+def _prova_por_assinatura(
+    situacao: consulta.Situacao, registro: NfeEvento, *, chave: str, ambiente: str
+) -> tuple[evento.ResultadoEvento, bytes] | None:
+    """O `procEventoNFCom` listado pela consulta que contém **o** evento que este sistema assinou (mesma
+    `SignatureValue`), registrado e com o retorno desta chave, tipo, sequência e ambiente."""
+    nossa = _assinatura((registro.xml_evento or "").encode("utf-8"))
+    for item in situacao.eventos:
+        if item.tipo != registro.tipo_evento or item.sequencia != registro.sequencia:
+            continue
+        proc = etree.fromstring(item.xml, parser_endurecido())
+        try:
+            xsd.validar(proc, "procEventoNFCom_v1.00.xsd")
+        except ErroNFCom:
+            continue
+        resultado = evento.interpretar_retorno(proc.find(f"{{{NS}}}retEventoNFCom"))
+        if (
+            _assinatura(item.xml) == nossa
+            and resultado.registrado
+            and _confere(
+                resultado,
+                chave=chave,
+                ambiente=ambiente,
+                tipo=registro.tipo_evento,
+                sequencia=registro.sequencia,
+            )
+        ):
+            return resultado, item.xml
+    return None
+
+
+async def _provar_pela_consulta(
+    db: AsyncSession,
+    documento: FiscalDocument,
+    registro: NfeEvento,
+    *,
+    transporte: TransporteSOAP,
+    url: str,
+) -> None:
+    """631 numa vinculação: só a consulta, com o evento assinado aqui, prova o registro (sem trocar prova)."""
+    situacao = await consultar(db, documento, transporte=transporte, url=url)
+    await db.refresh(registro, with_for_update=True)
+    achado = _prova_por_assinatura(
+        situacao,
+        registro,
+        chave=documento.chave or "",
+        ambiente=tp_amb(AmbienteFiscal(documento.ambiente)),
+    )
+    if achado is not None and registro.proc_evento is None:
+        resultado, proc = achado
+        registro.cstat = resultado.cstat
+        registro.motivo = resultado.motivo
+        registro.protocolo_evento = resultado.protocolo
+        registro.proc_evento = proc.decode("utf-8")
+    await db.commit()
+
+
+async def registrar_de_pagamento(
+    db: AsyncSession,
+    *,
+    tenant: Tenant,
+    documento: FiscalDocument,
+    tipo: str,
+    montar: Montador,
+    transporte: TransporteSOAP,
+    url: str,
+    url_consulta: str,
+    anterior: NfeEvento | None,
+    ao_registrar_intencao: Callable[[NfeEvento], None],
+) -> RegistroEvento:
+    """110300 ou 110301 (NT 2026.001 v1.01 §3 e §4). Commit próprio.
+
+    `anterior` é a tentativa do mesmo pedido (idempotência do /v2): com prova, volta sem rede; sem resposta, o
+    mesmo evento assinado é reenviado (mesma sequência e `dhEvento`); com 631, a consulta procura o evento
+    assinado aqui. Sem `anterior`, a NFCom precisa estar autorizada e não cancelada (L04, 218) e o evento sai na
+    sequência seguinte do tipo.
+    """
+    chave = documento.chave or ""
+    trava = f"evento:nfcom:{chave}:{tipo}"
+    await travar(db, tenant.id, trava)
+    ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
+    if anterior is not None:
+        await db.refresh(anterior)
+        if anterior.proc_evento is not None:
+            return RegistroEvento(anterior, ja_registrado=True)
+        if anterior.cstat == evento.CSTAT_DUPLICADO:
+            await _provar_pela_consulta(
+                db, documento, anterior, transporte=transporte, url=url_consulta
+            )
+            return RegistroEvento(anterior, ja_registrado=False)
+    if anterior is not None and anterior.cstat is None and anterior.xml_evento:
+        registro = anterior
+        assinado = anterior.xml_evento.encode("utf-8")
+    else:
+        if not documento.protocolo or documento.cancelado_em is not None:
+            raise ErroDeCliente(
+                CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+                detalhe=f"o evento {tipo} pede NFCom autorizada e não cancelada (NT 2026.001, L04/218)",
+            )
+        registro = await _nova_intencao(db, documento, tipo)
+        cnpj = _cnpj_emitente(documento)
+        certificado = await certificado_do_emitente(db, tenant, cnpj)
+        try:
+            assinado = evento.assinar(
+                montar(cnpj, documento.protocolo, registro.sequencia, datetime.now(UTC)),
+                certificado,
+            )
+        except ErroNFCom as exc:
+            raise recusa_de_leiaute(exc) from exc
+    registro.cstat = None
+    registro.motivo = None
+    registro.xml_evento = assinado.decode("utf-8")
+    db.add(registro)
+    await db.flush()
+    ao_registrar_intencao(registro)
+    await db.commit()
+
+    uf = uf_do_documento(documento)
+
+    async def chamada():
+        return await evento.enviar(transporte, url=url, evento_assinado=assinado)
+
+    resposta = await executar(
+        registro_padrao,
+        chave_sefaz(uf, "nfcom-evento"),
+        chamada,
+        erros_transitorios=(ErroTransporte,),
+    )
+    resultado = evento.interpretar_retorno(resposta.elemento)
+    duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
+    proc = None
+    try:
+        if (resultado.registrado or duplicado) and not _confere(
+            resultado, chave=chave, ambiente=ambiente, tipo=tipo, sequencia=registro.sequencia
+        ):
+            raise ErroNFCom(
+                "o retorno não corresponde ao evento enviado (ambiente, chave, tipo ou sequência)"
+            )
+        if resultado.registrado:
+            proc = evento.montar_proc(assinado, resposta.elemento).decode("utf-8")
+    except ErroNFCom as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"{exc}; o desfecho não foi gravado. Repita o mesmo pedido",
+        ) from exc
+    # Documento antes do evento, os dois com trava: a consulta pode ter gravado a prova durante a espera.
+    await travar(db, tenant.id, trava)
+    await reler(db, documento)
+    await db.refresh(registro, with_for_update=True)
+    if registro.proc_evento is not None:
+        await db.commit()
+        return RegistroEvento(registro, ja_registrado=True)
+    registro.cstat = resultado.cstat
+    registro.motivo = resultado.motivo
+    registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
+    registro.proc_evento = proc
+    await auditoria.registrar(
+        db,
+        acao="nfcom.evento",
+        recurso_tipo=SLUG,
+        recurso_id=chave,
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        resultado=resultado.cstat,
+        detalhe={"chave": chave, "tipo_evento": tipo, "aceito": proc is not None},
+    )
+    await db.commit()
+    return RegistroEvento(registro, ja_registrado=False)
+
+
 __all__ = [
     "SEM_CONFIRMACAO",
     "SLUG",
     "Cancelamento",
+    "Montador",
+    "RegistroEvento",
     "anotar_falha",
     "cancelar",
     "certificado_do_emitente",
@@ -556,6 +785,7 @@ __all__ = [
     "fechado",
     "gerar_documento",
     "recusa_de_leiaute",
+    "registrar_de_pagamento",
     "reler",
     "sem_fonte",
     "transmitir",

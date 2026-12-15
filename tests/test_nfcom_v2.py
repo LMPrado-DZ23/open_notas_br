@@ -459,7 +459,11 @@ class TestRotasGenericas:
         nfcom = next(m for m in capacidades["modelos"] if m["modelo"] == "nfcom")
         assert nfcom["motor_v2"] is True and nfcom["leiaute"]["versao"] == "1.00"
         assert nfcom["servicos"]["inutilizacao"] is False
-        assert [e["tipo"] for e in nfcom["eventos"]] == ["cancelamento"]
+        assert [e["tipo"] for e in nfcom["eventos"]] == [
+            "cancelamento",
+            "vinculacao_pagamento",
+            "cancelamento_vinculacao",
+        ]
         assert {
             "capacidade": "tpEmis=2",
             "motivo": "contingência off-line (MOC §11) ainda não emitida",
