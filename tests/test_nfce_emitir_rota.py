@@ -306,7 +306,9 @@ async def test_nfce_timeout_vincula_documento_ambiguo_e_retry_nao_reenvia(
 
     assert segunda.status_code == 201
     assert segunda.json()["ja_existia"] is True
-    assert segunda.json()["cstat"] == "SEM_CONF"
+    # O rótulo interno não é cStat; quem diz que faltou a confirmação é o motivo.
+    assert segunda.json()["cstat"] == ""
+    assert segunda.json()["motivo"] == "envio sem confirmação: ErroTransporte"
     assert chamadas["quantidade"] == 1
 
 

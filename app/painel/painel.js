@@ -221,7 +221,7 @@ function linhaNota(nota) {
   situacao.dataset.rotulo = "Situação";
   const selo = document.createElement("span");
   selo.className = `selo ${nota.autorizado ? "ok" : "pendente"}`;
-  selo.textContent = nota.autorizado ? "Autorizada" : nota.cstat || "Sem confirmação";
+  selo.textContent = nota.autorizado ? "Autorizada" : nota.protocolo ? "Cancelada" : nota.cstat || "Sem confirmação";
   situacao.append(selo);
   linha.append(situacao);
 

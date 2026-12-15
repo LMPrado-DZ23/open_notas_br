@@ -52,6 +52,12 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe import servico as emissao
 from app.nfe.pedido import PedidoNfeIn, erro_de_leiaute
+from app.nfe.reconciliacao import (
+    autorizacao_vigente,
+    cstat_da_prova,
+    motivo_gravado,
+    tem_autorizacao,
+)
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
@@ -216,15 +222,17 @@ async def emitir_nfe(
     if existente is not None:
         linha = await contingencia.obter(db, tenant_id=tenant.id, chave=existente.chave or "")
         saida = contingencia.para_saida(linha) if linha is not None else None
-        if existente.protocolo:
+        if tem_autorizacao(existente):
+            vigente = autorizacao_vigente(existente)
             return NfeEmitidaOut(
                 chave=existente.chave or "",
                 numero=int(existente.numero or 0),
                 serie=int(existente.serie or 1),
-                cstat=existente.codigo_status or "",
-                autorizada=True,
+                cstat=cstat_da_prova(existente),
+                autorizada=vigente,
                 protocolo=existente.protocolo,
-                xml_autorizado=existente.xml_autorizado,
+                motivo=None if vigente else motivo_gravado(existente),
+                xml_autorizado=existente.xml_autorizado if vigente else None,
                 ja_existia=True,
                 contingencia=saida,
             )
@@ -257,7 +265,7 @@ async def emitir_nfe(
                 chave=existente.chave or "",
                 numero=int(existente.numero or 0),
                 serie=int(existente.serie or 1),
-                cstat=existente.codigo_status or linha.ultimo_cstat or "",
+                cstat=cstat_da_prova(existente) or linha.ultimo_cstat or "",
                 autorizada=False,
                 motivo=existente.mensagem_status or linha.ultimo_motivo,
                 ja_existia=True,
