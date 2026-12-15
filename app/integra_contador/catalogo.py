@@ -180,6 +180,147 @@ ENVIAR_TERMO_PROCURADOR = _servico(
     sucessos=frozenset({200, 304}),
 )
 
+# -- MEI (Integra-MEI): PGMEI, CCMEI e DASN-SIMEI ------------------------------------------------------------------
+
+#: As páginas de GERARDASPDF21, GERARDASCODBARRA22 e EMITIRCCMEI121 não mostram `versaoSistema` (nem no exemplo):
+#: vale o "1.0" que os outros serviços do mesmo sistema mostram no exemplo de entrada.
+PROCURACAO_DASNSIMEI: Final = ("Consulta Declaração do Microempreendedor Individual",)
+
+
+def _mei(
+    sistema: str,
+    id_servico: str,
+    tipo: TipoCaminho,
+    pagina: str,
+    sequencial: int,
+    procuracao: tuple[str, ...] = (),
+) -> Servico:
+    return _servico(
+        sistema,
+        id_servico,
+        tipo,
+        f"integra-mei__{sistema.lower()}__servicos__{pagina}",
+        sequencial,
+        procuracao,
+    )
+
+
+GERAR_DAS_MEI = _mei("PGMEI", "GERARDASPDF21", TipoCaminho.EMITIR, "gerar_das", 18)
+GERAR_DAS_MEI_CODIGO_BARRAS = _mei(
+    "PGMEI", "GERARDASCODBARRA22", TipoCaminho.EMITIR, "gerar_das_cod_barras", 19
+)
+ATUALIZAR_BENEFICIO_MEI = _mei(
+    "PGMEI", "ATUBENEFICIO23", TipoCaminho.EMITIR, "atualizar_beneficio", 20
+)
+CONSULTAR_DIVIDA_ATIVA_MEI = _mei(
+    "PGMEI", "DIVIDAATIVA24", TipoCaminho.CONSULTAR, "consultar_divida_ativa", 21
+)
+EMITIR_CCMEI = _mei("CCMEI", "EMITIRCCMEI121", TipoCaminho.EMITIR, "emitir_ccmei", 22)
+CONSULTAR_DADOS_CCMEI = _mei(
+    "CCMEI", "DADOSCCMEI122", TipoCaminho.CONSULTAR, "consultar_dados_ccmei", 23
+)
+CONSULTAR_SITUACAO_CCMEI = _mei(
+    "CCMEI",
+    "CCMEISITCADASTRAL123",
+    TipoCaminho.CONSULTAR,
+    "consultar_situacao_cadastral_ccmei",
+    24,
+)
+TRANSMITIR_DASNSIMEI = _mei(
+    "DASNSIMEI", "TRANSDECLARACAO151", TipoCaminho.DECLARAR, "entregar_declaracao", 25
+)
+CONSULTAR_DASNSIMEI = _mei(
+    "DASNSIMEI",
+    "CONSULTIMADECREC152",
+    TipoCaminho.CONSULTAR,
+    "consultar_declaracao",
+    26,
+    PROCURACAO_DASNSIMEI,
+)
+GERAR_DAS_EXCESSO = _mei(
+    "DASNSIMEI",
+    "GERARDASEXCESSO153",
+    TipoCaminho.EMITIR,
+    "emitir_das_excesso",
+    27,
+    PROCURACAO_DASNSIMEI,
+)
+# -- Pagamentos, Sicalc e situação fiscal -----------------------------------------------------------------------------
+
+PROCURACAO_PAGAMENTOS: Final = ("Pagamentos - Comprovante de Arrecadação",)
+PROCURACAO_SITFIS: Final = ("Situação Fiscal do Contribuinte",)
+
+
+def _pagtoweb(id_servico: str, tipo: TipoCaminho, pagina: str, sequencial: int) -> Servico:
+    return _servico(
+        "PAGTOWEB",
+        id_servico,
+        tipo,
+        f"integra-pagamento__pagtoweb__servicos__{pagina}",
+        sequencial,
+        PROCURACAO_PAGAMENTOS,
+    )
+
+
+CONSULTAR_PAGAMENTOS = _pagtoweb("PAGAMENTOS71", TipoCaminho.CONSULTAR, "consulta_pagamento", 54)
+EMITIR_COMPROVANTE = _pagtoweb(
+    "COMPARRECADACAO72", TipoCaminho.EMITIR, "emite_comprovante_pagamento", 55
+)
+CONTAR_PAGAMENTOS = _pagtoweb(
+    "CONTACONSDOCARRPG73", TipoCaminho.CONSULTAR, "conta_consulta_pagamento", 56
+)
+
+
+def _sicalc(id_servico: str, tipo: TipoCaminho, pagina: str, sequencial: int) -> Servico:
+    return _servico(
+        "SICALC",
+        id_servico,
+        tipo,
+        f"integra-sicalc__sicalc__servicos__{pagina}",
+        sequencial,
+        versao="2.9",
+    )
+
+
+GERAR_DARF = _sicalc("CONSOLIDARGERARDARF51", TipoCaminho.EMITIR, "consolidar_emitir_um_darf", 46)
+CONSULTAR_RECEITA_SICALC = _sicalc(
+    "CONSULTAAPOIORECEITAS52", TipoCaminho.APOIAR, "apoio_consulta_receitas_do_sicalc", 47
+)
+GERAR_DARF_CODIGO_BARRAS = _sicalc(
+    "GERARDARFCODBARRA53", TipoCaminho.EMITIR, "consolidar_emitir_codbarras", 48
+)
+#: SITFIS (`pt/solucoes/integra-sitfis/`): o protocolo vem pelo `/Apoiar` (304 com o protocolo em cache no `etag`);
+#: o relatório pelo `/Emitir`, com 202 (em processamento, `tempoEspera`) e 204 (nova espera no `etag`).
+SOLICITAR_PROTOCOLO_SITFIS = _servico(
+    "SITFIS",
+    "SOLICITARPROTOCOLO91",
+    TipoCaminho.APOIAR,
+    "integra-sitfis__sitfis__servicos__apoiar_relatorio",
+    63,
+    PROCURACAO_SITFIS,
+    versao="2.0",
+    sucessos=frozenset({200, 304}),
+)
+EMITIR_RELATORIO_SITFIS = _servico(
+    "SITFIS",
+    "RELATORIOSITFIS92",
+    TipoCaminho.EMITIR,
+    "integra-sitfis__sitfis__servicos__emitir_relatorio",
+    64,
+    PROCURACAO_SITFIS,
+    versao="2.0",
+    sucessos=frozenset({200, 202, 204}),
+)
+
+#: Serviços cuja página não mostra `versaoSistema`.
+SEM_VERSAO_NA_PAGINA: Final = frozenset(
+    {
+        "GERARDASPDF21",
+        "GERARDASCODBARRA22",
+        "EMITIRCCMEI121",
+    }
+)
+
 SERVICOS: Final[tuple[Servico, ...]] = (
     TRANSMITIR_DECLARACAO,
     GERAR_DAS,
@@ -200,6 +341,24 @@ SERVICOS: Final[tuple[Servico, ...]] = (
     CONSULTAR_DEFIS,
     OBTER_PROCURACAO,
     ENVIAR_TERMO_PROCURADOR,
+    GERAR_DAS_MEI,
+    GERAR_DAS_MEI_CODIGO_BARRAS,
+    ATUALIZAR_BENEFICIO_MEI,
+    CONSULTAR_DIVIDA_ATIVA_MEI,
+    EMITIR_CCMEI,
+    CONSULTAR_DADOS_CCMEI,
+    CONSULTAR_SITUACAO_CCMEI,
+    TRANSMITIR_DASNSIMEI,
+    CONSULTAR_DASNSIMEI,
+    GERAR_DAS_EXCESSO,
+    CONSULTAR_PAGAMENTOS,
+    EMITIR_COMPROVANTE,
+    CONTAR_PAGAMENTOS,
+    GERAR_DARF,
+    CONSULTAR_RECEITA_SICALC,
+    GERAR_DARF_CODIGO_BARRAS,
+    SOLICITAR_PROTOCOLO_SITFIS,
+    EMITIR_RELATORIO_SITFIS,
 )
 POR_ID: Final[dict[str, Servico]] = {s.id_servico: s for s in SERVICOS}
 

@@ -1225,6 +1225,18 @@ export class ClienteNotas {
     });
   }
 
+  /**
+   * `POST /v1/integra-contador/emissoes` — DAS do MEI, CCMEI e DAS de excesso. A mesma `idempotencyKey`
+   * nunca gera outro documento; 504 pede `reconciliarOperacaoIntegra`.
+   */
+  emitirIntegra(pedido: ConsultaServicoIntegra, idempotencyKey: string): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>("/v1/integra-contador/emissoes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
   /** `GET /v1/me/certificados` */
   listarCertificados(): Promise<Certificado[]> {
     return this.pedir<Certificado[]>("/v1/me/certificados");

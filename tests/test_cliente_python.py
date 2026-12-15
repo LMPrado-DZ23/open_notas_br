@@ -831,3 +831,7 @@ class TestIntegraContadorServicos:
         cliente.transmitir_integra({"pedido": {"servico": "TRANSDECLARACAO141"}}, "t-1")
         assert transporte.ultima["url"].endswith("/v1/integra-contador/transmissoes")
         assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "t-1"
+        with pytest.raises(ValueError, match="idempotency_key"):
+            cliente.emitir_integra({}, "")
+        cliente.emitir_integra({"pedido": {"servico": "GERARDASPDF21"}}, "e-1")
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/emissoes")

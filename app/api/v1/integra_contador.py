@@ -100,6 +100,14 @@ class IntegraConsultaOut(BaseModel):
     mensagens: list[IntegraMensagemOut]
     dados: Any = Field(description="objeto `dados` oficial, decodificado da string JSON")
     resposta_sha256: str = Field(description="sha256 do corpo como chegou")
+    http_status: int = Field(
+        default=200,
+        description="200; 202 ou 204 = em processamento (esperar `tempoEspera`); 304 = em cache (ver `etag`)",
+    )
+    cabecalhos: dict[str, str] = Field(
+        default_factory=dict,
+        description="`etag`, `expires` e `cache-control` do Serpro (304 e 204 trazem o conteúdo só aqui)",
+    )
 
 
 class ConferenciaPrevia(BaseModel):
@@ -270,6 +278,12 @@ def _consulta(
         mensagens=_mensagens(resposta),
         dados=resposta.dados,
         resposta_sha256=resposta.corpo_sha256,
+        http_status=resposta.http_status,
+        cabecalhos={
+            nome: valor
+            for nome, valor in resposta.cabecalhos.items()
+            if nome in CABECALHOS_REPASSADOS
+        },
     )
 
 
@@ -425,6 +439,8 @@ async def apagar_credencial(
 
 
 CABECALHO_CONSUMO = "X-Integra-Contador-Consumo"
+#: Cabeçalhos do Serpro que carregam conteúdo (protocolo do SITFIS, token do termo, nova espera).
+CABECALHOS_REPASSADOS = frozenset({"etag", "expires", "cache-control"})
 CABECALHO_AVISO = "X-Integra-Contador-Aviso"
 
 
@@ -627,19 +643,12 @@ async def calcular_declaracao(
 ) -> IntegraCalculoOut:
     valores = _valores(pedido)
     chamada = await contexto.chamada(pedido.ambiente, pedido.contribuinte)
-    try:
-        resposta = await integra.ler(
-            chamada,
-            catalogo.TRANSMITIR_DECLARACAO,
-            _dados_da_entrega(pedido, valores, transmitir=False),
-        )
-    except ErroDeCliente as erro:
-        if erro.codigo is not CodigoErro.INTEGRA_CONTADOR_RESULTADO_INDETERMINADO:
-            raise
-        # Sem transmissão não há efeito na Receita: a resposta perdida é só falha de rede.
-        raise ErroDeCliente(
-            CodigoErro.INTEGRA_CONTADOR_INACESSIVEL, detalhe=erro.detalhe, **erro.extras
-        ) from erro
+    # Sem transmissão não há efeito na Receita: resposta perdida é falha de rede (`integra.ler`).
+    resposta = await integra.ler(
+        chamada,
+        catalogo.TRANSMITIR_DECLARACAO,
+        _dados_da_entrega(pedido, valores, transmitir=False),
+    )
     return IntegraCalculoOut(
         ambiente=pedido.ambiente,
         valores_conferidos=valores,
@@ -1044,17 +1053,13 @@ class TransmissaoIn(BaseModel):
 @router.post(
     f"{PREFIXO}/consultas",
     response_model=IntegraConsultaOut,
-    summary="Consulta um serviço do Integra Contador (procurações, regime de apuração, DEFIS...)",
+    summary="Consulta um serviço do Integra Contador (procurações, regime, DEFIS, MEI...)",
 )
 async def consultar_servico(
     corpo: ConsultaIn, contexto: _Contexto = Depends()
 ) -> IntegraConsultaOut:
     pedido = corpo.pedido
-    dados = (
-        pedido.dados_para(corpo.contribuinte)
-        if isinstance(pedido, contratos.ObterProcuracao)
-        else pedido.dados()
-    )
+    dados = pedido.dados_para(corpo.contribuinte)
     return await contexto.ler(
         corpo.ambiente, pedido.SERVICO, corpo.contribuinte, dados, corpo.autor
     )
@@ -1063,7 +1068,7 @@ async def consultar_servico(
 @router.post(
     f"{PREFIXO}/transmissoes",
     response_model=IntegraOperacaoOut,
-    summary="Transmite declaração ou opção (DEFIS, regime de apuração) com confirmação e idempotência",
+    summary="Transmite declaração ou opção (DEFIS, regime, DASN-SIMEI, benefício do MEI) com confirmação",
     responses={
         403: {"description": "Transmissão em produção desligada ou sem habilitação"},
         409: {"description": "Chave com outro corpo ou operação em aberto na referência"},
@@ -1102,10 +1107,57 @@ async def transmitir(
             servico=pedido.SERVICO,
             contribuinte=corpo.contribuinte,
             periodo=referencia,
-            dados=pedido.dados(),
+            dados=pedido.dados_para(corpo.contribuinte),
             reconciliacao=contratos.RECONCILIACOES.get(pedido.SERVICO.id_servico),
             grupo=pedido.GRUPO,
             confirmado=True,
+        ),
+    )
+    return _desfecho(operacao)
+
+
+class EmissaoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ambiente: Ambiente
+    contribuinte: NiPessoa = Field(description="CPF ou CNPJ do contribuinte")
+    autor: NiPessoa | None = Field(
+        default=None, description="procurador (exige termo enviado antes)"
+    )
+    pedido: contratos.Emissao
+
+
+@router.post(
+    f"{PREFIXO}/emissoes",
+    response_model=IntegraOperacaoOut,
+    summary="Gera guia ou documento (DAS do MEI, CCMEI, DAS de excesso) com idempotência e prova",
+    responses={
+        409: {"description": "Chave com outro corpo ou operação em aberto no período"},
+        422: {"description": "Recusa da Receita"},
+        504: {"description": "Resultado indeterminado: reconciliar, nunca gerar outro às cegas"},
+    },
+)
+async def emitir(
+    corpo: EmissaoIn,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=120),
+    contexto: _Contexto = Depends(),
+) -> IntegraOperacaoOut:
+    pedido = corpo.pedido
+    chamada = await contexto.chamada(corpo.ambiente, corpo.contribuinte, corpo.autor)
+    operacao = await integra.escrever(
+        contexto.db,
+        contexto.tenant,
+        chamada,
+        integra.PedidoDeEscrita(
+            ambiente=corpo.ambiente,
+            chave=idempotency_key,
+            hash_pedido=hash_canonico(corpo.model_dump(mode="json")),
+            servico=pedido.SERVICO,
+            contribuinte=corpo.contribuinte,
+            periodo=pedido.periodo(),
+            dados=pedido.dados_para(corpo.contribuinte),
+            reconciliacao=contratos.RECONCILIACOES.get(pedido.SERVICO.id_servico),
+            grupo=pedido.GRUPO,
         ),
     )
     return _desfecho(operacao)

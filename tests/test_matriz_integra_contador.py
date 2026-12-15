@@ -591,6 +591,19 @@ def test_servico_sem_codigo_continua_not_started_e_so_o_implementado_aparece() -
         ("DEFIS", "transmissão"),
         ("PROCURACOES", "leitura"),
         ("AUTENTICAPROCURADOR", "apoio"),
+        ("PGMEI", "leitura"),
+        ("PGMEI", "geração de guia"),
+        ("CCMEI", "leitura"),
+        ("CCMEI", "geração de guia"),
+        ("DASNSIMEI", "leitura"),
+        ("DASNSIMEI", "geração de guia"),
+        ("DASNSIMEI", "transmissão"),
+        ("PAGTOWEB", "leitura"),
+        ("PAGTOWEB", "geração de guia"),
+        ("SICALC", "geração de guia"),
+        ("SICALC", "apoio"),
+        ("SITFIS", "apoio"),
+        ("SITFIS", "geração de guia"),
     }
     for celula in _celulas_de_servico():
         if (celula.escopo.identidade, celula.capacidade) not in implementadas:

@@ -44,6 +44,10 @@ class _Pedido(BaseModel):
     def dados(self) -> dict[str, Any]:
         return self.model_dump(mode="python", exclude={"servico"}, exclude_none=True)
 
+    def dados_para(self, contribuinte: str) -> dict[str, Any]:
+        """O `dados` que vai à Receita; o serviço que repete o CNPJ do contribuinte no `dados` o põe aqui."""
+        return self.dados()
+
 
 class _Escrita(_Pedido):
     #: `idServico` que travam juntos (mesmo contribuinte e período).
@@ -338,6 +342,313 @@ REGIME: Final = integra.Reconciliacao(
     "opcoes", "numero_declaracao", _indice_regime, _prova_opcao, _data_hora_opcao
 )
 
+# -- MEI: PGMEI, CCMEI e DASN-SIMEI ---------------------------------------------------------------------------------
+
+Periodo = Annotated[str, StringConstraints(pattern=r"^20[0-9]{2}(0[1-9]|1[0-2])$")]
+DataTexto = Annotated[str, StringConstraints(pattern=r"^20[0-9]{6}$")]
+#: DASN-SIMEI: "Number (0 a 99999999.99)".
+ValorDasn = Annotated[Decimal, Field(ge=0, le=Decimal("99999999.99"), decimal_places=2)]
+GRUPO_DAS_MEI: Final = ("GERARDASPDF21", "GERARDASCODBARRA22")
+
+
+class GerarDasMei(_Escrita):
+    """`GERARDASPDF21`: DAS do MEI do período, em PDF (os dois tipos de DAS travam juntos no período)."""
+
+    SERVICO = catalogo.GERAR_DAS_MEI
+    GRUPO = GRUPO_DAS_MEI
+    servico: Literal["GERARDASPDF21"]
+    periodoApuracao: Periodo
+    dataConsolidacao: DataTexto | None = None
+
+    def periodo(self) -> str:
+        return self.periodoApuracao
+
+
+class GerarDasMeiCodigoBarras(_Escrita):
+    """`GERARDASCODBARRA22`: o mesmo DAS, só com o código de barras."""
+
+    SERVICO = catalogo.GERAR_DAS_MEI_CODIGO_BARRAS
+    GRUPO = GRUPO_DAS_MEI
+    servico: Literal["GERARDASCODBARRA22"]
+    periodoApuracao: Periodo
+    dataConsolidacao: DataTexto | None = None
+
+    def periodo(self) -> str:
+        return self.periodoApuracao
+
+
+class Beneficio(_Oficial):
+    periodoApuracao: Periodo
+    indicadorBeneficio: bool
+
+
+class AtualizarBeneficioMei(_Escrita):
+    """`ATUBENEFICIO23`: registra benefício na apuração do PGMEI. O caminho é `/Emitir`, mas muda a apuração: é
+    ato com efeito fiscal e vai pela transmissão, com confirmação."""
+
+    SERVICO = catalogo.ATUALIZAR_BENEFICIO_MEI
+    GRUPO = ("ATUBENEFICIO23",)
+    servico: Literal["ATUBENEFICIO23"]
+    anoCalendario: Ano
+    infoBeneficio: Annotated[list[Beneficio], Field(min_length=1)]
+
+    def periodo(self) -> str:
+        return str(self.anoCalendario)
+
+
+class ConsultarDividaAtivaMei(_Pedido):
+    """`DIVIDAATIVA24`: a tabela e o exemplo mandam `anoCalendario` como texto."""
+
+    SERVICO = catalogo.CONSULTAR_DIVIDA_ATIVA_MEI
+    servico: Literal["DIVIDAATIVA24"]
+    anoCalendario: Annotated[str, StringConstraints(pattern=r"^20[0-9]{2}$")]
+
+
+class EmitirCcmei(_Escrita):
+    """`EMITIRCCMEI121`: o PDF do Certificado da Condição de MEI; sem parâmetro."""
+
+    SERVICO = catalogo.EMITIR_CCMEI
+    GRUPO = ("EMITIRCCMEI121",)
+    servico: Literal["EMITIRCCMEI121"]
+
+    def periodo(self) -> None:
+        return None
+
+
+class ConsultarDadosCcmei(_Pedido):
+    SERVICO = catalogo.CONSULTAR_DADOS_CCMEI
+    servico: Literal["DADOSCCMEI122"]
+
+
+class ConsultarSituacaoCcmei(_Pedido):
+    """`CCMEISITCADASTRAL123`: o contribuinte é o **CPF** (`EntradaIncorreta-CCMEI-CRT-5010`)."""
+
+    SERVICO = catalogo.CONSULTAR_SITUACAO_CCMEI
+    servico: Literal["CCMEISITCADASTRAL123"]
+
+
+class DeclaracaoDasn(_Oficial):
+    valorReceitaComercio: ValorDasn
+    valorReceitaServico: ValorDasn
+    indicadorEmpregado: bool
+
+
+class _ComCnpj(_Pedido):
+    def dados_para(self, contribuinte: str) -> dict[str, Any]:
+        return {"cnpjCompleto": contribuinte, **self.dados()}
+
+
+class TransmitirDasnSimei(_ComCnpj, _Escrita):
+    """`TRANSDECLARACAO151`: a DASN-SIMEI do ano; `cnpjCompleto` é o contribuinte do envelope.
+
+    A página avisa que a funcionalidade "ainda não está disponível para contratação e pode sofrer alterações".
+    """
+
+    SERVICO = catalogo.TRANSMITIR_DASNSIMEI
+    GRUPO = ("TRANSDECLARACAO151",)
+    servico: Literal["TRANSDECLARACAO151"]
+    anoCalendario: Ano
+    declaracao: DeclaracaoDasn
+
+    def periodo(self) -> str:
+        return str(self.anoCalendario)
+
+
+class ConsultarDasnSimei(_ComCnpj):
+    SERVICO = catalogo.CONSULTAR_DASNSIMEI
+    servico: Literal["CONSULTIMADECREC152"]
+    anoCalendario: Ano
+
+
+class GerarDasExcesso(_ComCnpj, _Escrita):
+    """`GERARDASEXCESSO153`: DAS de excesso de receita da última DASN-SIMEI do ano (estouro de até 20%)."""
+
+    SERVICO = catalogo.GERAR_DAS_EXCESSO
+    GRUPO = ("GERARDASEXCESSO153",)
+    servico: Literal["GERARDASEXCESSO153"]
+    anoCalendario: Ano
+
+    def periodo(self) -> str:
+        return str(self.anoCalendario)
+
+
+async def _indice_dasn(chamada: integra.Chamada, ano: str) -> integra.Indice:
+    resposta = await chamada(
+        catalogo.CONSULTAR_DASNSIMEI,
+        {"cnpjCompleto": chamada.contribuinte.numero, "anoCalendario": int(ano)},
+    )
+    lista = resposta.dados if isinstance(resposta.dados, list) else [resposta.dados]
+    return {
+        "declaracoes": sorted(
+            str(d["idDeclaracao"]) for d in lista if isinstance(d, dict) and d.get("idDeclaracao")
+        )
+    }
+
+
+async def _prova_dasn(chamada: integra.Chamada, numero: str) -> Resposta:
+    # `idDeclaracao` é AAAAAAAAYYYYSSS: o ano está nas posições 9 a 12.
+    return await chamada(
+        catalogo.CONSULTAR_DASNSIMEI,
+        {"cnpjCompleto": chamada.contribuinte.numero, "anoCalendario": int(numero[8:12])},
+    )
+
+
+def _id_declaracao_dasn(dados: Any) -> str | None:
+    return (
+        str(dados["idDeclaracao"])
+        if isinstance(dados, dict) and dados.get("idDeclaracao")
+        else None
+    )
+
+
+DASNSIMEI: Final = integra.Reconciliacao(
+    "declaracoes", "numero_declaracao", _indice_dasn, _prova_dasn, _id_declaracao_dasn
+)
+
+# -- Pagamentos (PAGTOWEB) -------------------------------------------------------------------------------------------
+
+DataIso = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
+NumeroDocumento = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,17}$")]
+
+
+class IntervaloData(_Oficial):
+    dataInicial: DataIso | None = None
+    dataFinal: DataIso | None = None
+
+
+class IntervaloValor(_Oficial):
+    valorInicial: Decimal | None = None
+    valorFinal: Decimal | None = None
+
+
+class _FiltroPagamentos(_Pedido):
+    """`ParametroContaConsultaDocumentoIC`: os filtros podem ser combinados; o contribuinte é o do envelope."""
+
+    numeroDocumentoLista: list[NumeroDocumento] | None = None
+    codigoReceitaLista: list[Annotated[str, StringConstraints(pattern=r"^[0-9]{1,4}$")]] | None = (
+        None
+    )
+    intervaloDataArrecadacao: IntervaloData | None = None
+    intervaloValorTotalDocumento: IntervaloValor | None = None
+    codigoTipoDocumentoLista: list[Annotated[int, Field(ge=0, le=99)]] | None = None
+
+
+class ConsultarPagamentos(_FiltroPagamentos):
+    """`PAGAMENTOS71`: documentos de arrecadação pagos, paginados (`tamanhoDaPagina` até 100)."""
+
+    SERVICO = catalogo.CONSULTAR_PAGAMENTOS
+    servico: Literal["PAGAMENTOS71"]
+    tamanhoDaPagina: Annotated[int, Field(ge=1, le=100)]
+    primeiroDaPagina: Annotated[int, Field(ge=0)]
+
+
+class ContarPagamentos(_FiltroPagamentos):
+    SERVICO = catalogo.CONTAR_PAGAMENTOS
+    servico: Literal["CONTACONSDOCARRPG73"]
+
+
+class EmitirComprovante(_Escrita):
+    """`COMPARRECADACAO72`: o comprovante de arrecadação em PDF de um documento pago."""
+
+    SERVICO = catalogo.EMITIR_COMPROVANTE
+    GRUPO = ("COMPARRECADACAO72",)
+    servico: Literal["COMPARRECADACAO72"]
+    numeroDocumento: NumeroDocumento
+
+    def periodo(self) -> None:
+        return None
+
+
+# -- Sicalc ---------------------------------------------------------------------------------------------------------
+
+DataHoraIso = Annotated[
+    str, StringConstraints(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$")
+]
+Digitos = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,20}$")]
+
+
+class ConsultarReceitaSicalc(_Pedido):
+    """`CONSULTAAPOIORECEITAS52` (`/Apoiar`, não bilhetado): o que a receita exige no DARF."""
+
+    SERVICO = catalogo.CONSULTAR_RECEITA_SICALC
+    servico: Literal["CONSULTAAPOIORECEITAS52"]
+    codigoReceita: Annotated[str, StringConstraints(pattern=r"^[0-9]{1,4}$")]
+
+
+class _Darf(_Escrita):
+    """Campos de entrada de `CONSOLIDARGERARDARF51` e `GERARDARFCODBARRA53` (tabela "Dados de entrada").
+
+    Os códigos vão como texto, como nos exemplos oficiais (`"codigoReceita": "0190"`): como número, o zero à
+    esquerda se perderia. `cota` e `vencimento` são mutuamente excludentes (regra da página).
+    """
+
+    GRUPO: ClassVar[tuple[str, ...]] = ("CONSOLIDARGERARDARF51", "GERARDARFCODBARRA53")
+    uf: Uf | None = None
+    municipio: Tom | None = None
+    codigoReceita: Annotated[str, StringConstraints(pattern=r"^[0-9]{4}$")]
+    codigoReceitaExtensao: Annotated[str, StringConstraints(pattern=r"^[0-9]{2}$")]
+    numeroReferencia: Digitos | None = None
+    tipoPA: Literal["AN", "TR", "ME", "QZ", "DC", "SM", "DI"] | None = None
+    dataPA: Annotated[str, StringConstraints(min_length=4, max_length=10)]
+    vencimento: DataHoraIso | None = None
+    cota: Digitos | None = None
+    valorImposto: Valor
+    valorMulta: Valor | None = None
+    valorJuros: Valor | None = None
+    ganhoCapital: bool | None = None
+    dataAlienacao: DataHoraIso | None = None
+    dataConsolidacao: DataHoraIso
+    observacao: Annotated[str, StringConstraints(max_length=200)] | None = None
+    cno: Digitos | None = None
+    cnpjPrestador: Cnpj | None = None
+
+    @model_validator(mode="after")
+    def _cota_ou_vencimento(self) -> _Darf:
+        if self.cota is not None and self.vencimento is not None:
+            raise ValueError(
+                "cota e vencimento são mutuamente excludentes (regra da página do Sicalc)"
+            )
+        return self
+
+    def periodo(self) -> None:
+        # O `dataPA` tem formato por tipo de PA (até dd/mm/aaaa) e não identifica o débito sozinho: sem período, um
+        # DARF sem desfecho trava os outros DARFs do contribuinte até a decisão de quem opera.
+        return None
+
+
+class GerarDarf(_Darf):
+    """`CONSOLIDARGERARDARF51`: consolida (multa e juros) e devolve o DARF em PDF."""
+
+    SERVICO = catalogo.GERAR_DARF
+    servico: Literal["CONSOLIDARGERARDARF51"]
+
+
+class GerarDarfCodigoBarras(_Darf):
+    """`GERARDARFCODBARRA53`: o mesmo cálculo, só com o código de barras (e Pix, se a receita permitir)."""
+
+    SERVICO = catalogo.GERAR_DARF_CODIGO_BARRAS
+    servico: Literal["GERARDARFCODBARRA53"]
+
+
+# -- Situação fiscal (SITFIS) -------------------------------------------------------------------------------------
+
+
+class SolicitarProtocoloSitfis(_Pedido):
+    """`SOLICITARPROTOCOLO91` (`/Apoiar`): o `dados` vai vazio; o protocolo vale só no dia."""
+
+    SERVICO = catalogo.SOLICITAR_PROTOCOLO_SITFIS
+    servico: Literal["SOLICITARPROTOCOLO91"]
+
+
+class EmitirRelatorioSitfis(_Pedido):
+    """`RELATORIOSITFIS92`: o relatório do protocolo. Sem efeito na Receita (o mesmo protocolo devolve o mesmo
+    relatório): vai pela consulta; 202 e 204 dizem para esperar `tempoEspera`."""
+
+    SERVICO = catalogo.EMITIR_RELATORIO_SITFIS
+    servico: Literal["RELATORIOSITFIS92"]
+    protocoloRelatorio: Annotated[str, StringConstraints(min_length=1, max_length=4000)]
+
+
 # -- registro ------------------------------------------------------------------------------------------------------
 
 Consulta = Annotated[
@@ -347,11 +658,31 @@ Consulta = Annotated[
     | ConsultarResolucaoRegime
     | ConsultarDeclaracoesDefis
     | ConsultarUltimaDefis
-    | ConsultarDefis,
+    | ConsultarDefis
+    | ConsultarDividaAtivaMei
+    | ConsultarDadosCcmei
+    | ConsultarSituacaoCcmei
+    | ConsultarDasnSimei
+    | ConsultarPagamentos
+    | ContarPagamentos
+    | ConsultarReceitaSicalc
+    | SolicitarProtocoloSitfis
+    | EmitirRelatorioSitfis,
     Field(discriminator="servico"),
 ]
 Transmissao = Annotated[
-    EfetuarOpcaoRegime | TransmitirDefis,
+    EfetuarOpcaoRegime | TransmitirDefis | AtualizarBeneficioMei | TransmitirDasnSimei,
+    Field(discriminator="servico"),
+]
+#: Geração de guia ou documento (`/Emitir`) sem efeito na apuração: repetição segura pela idempotência.
+Emissao = Annotated[
+    GerarDasMei
+    | GerarDasMeiCodigoBarras
+    | EmitirCcmei
+    | GerarDasExcesso
+    | EmitirComprovante
+    | GerarDarf
+    | GerarDarfCodigoBarras,
     Field(discriminator="servico"),
 ]
 
@@ -364,6 +695,7 @@ RECONCILIACOES: Final[dict[str, integra.Reconciliacao]] = {
     "GERARDASAVULSO19": integra.DAS_PGDASD,
     "EFETUAROPCAOREGIME101": REGIME,
     "TRANSDECLARACAO141": DEFIS,
+    "TRANSDECLARACAO151": DASNSIMEI,
 }
 #: Por que a operação não tem consulta que prove (o que a resposta da reconciliação explica a quem opera).
 SEM_CONSULTA: Final[dict[str, str]] = {
@@ -371,12 +703,38 @@ SEM_CONSULTA: Final[dict[str, str]] = {
         "DAS de processo não tem consulta por período no Integra Contador: confira no Portal do Simples "
         "Nacional antes de pedir outro"
     ),
+    **dict.fromkeys(
+        GRUPO_DAS_MEI,
+        "o PGMEI não tem consulta do DAS emitido no Integra Contador: confira no PGMEI (pagamento ou DAS "
+        "do período) antes de pedir outro",
+    ),
+    "ATUBENEFICIO23": (
+        "o PGMEI não tem consulta do benefício registrado no Integra Contador: confira a apuração no PGMEI "
+        "antes de repetir"
+    ),
+    "EMITIRCCMEI121": (
+        "o CCMEI emitido não fica registrado em consulta: emitir de novo só gera outro PDF do mesmo certificado"
+    ),
+    "COMPARRECADACAO72": (
+        "o comprovante de arrecadação não fica registrado em consulta: emitir de novo só gera outro PDF do "
+        "mesmo pagamento"
+    ),
+    **dict.fromkeys(
+        ("CONSOLIDARGERARDARF51", "GERARDARFCODBARRA53"),
+        "o Sicalc não tem consulta do DARF emitido (os pagamentos só listam o que foi pago): confira antes de "
+        "pedir outro",
+    ),
+    "GERARDASEXCESSO153": (
+        "a consulta da DASN-SIMEI não lista o DAS de excesso emitido depois da entrega: confira no PGMEI antes "
+        "de pedir outro"
+    ),
 }
 
 __all__ = [
     "RECONCILIACOES",
     "SEM_CONSULTA",
     "Consulta",
+    "Emissao",
     "Transmissao",
     "tipo_ni",
 ]

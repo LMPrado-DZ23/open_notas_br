@@ -54,6 +54,25 @@ class EstadoServicos:
     termos: dict[str, _Termo] = field(default_factory=dict)
     regimes: dict[tuple[str, int], dict[str, Any]] = field(default_factory=dict)
     defis: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    #: DAS do MEI emitidos: número → (CNPJ, período).
+    das_mei: dict[str, tuple[str, str]] = field(default_factory=dict)
+    beneficios: dict[tuple[str, str], bool] = field(default_factory=dict)
+    #: Períodos já pagos (`Aviso-PGMEI-MSG_23018`) e em dívida ativa, por CNPJ.
+    pagos_mei: set[tuple[str, str]] = field(default_factory=set)
+    divida_ativa: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    dasn: dict[tuple[str, int], list[dict[str, Any]]] = field(default_factory=dict)
+    #: (CNPJ, ano) com estouro de até 20%: a regra do limite não é do simulador, o teste a declara.
+    excessos: set[tuple[str, int]] = field(default_factory=set)
+    #: Documentos de arrecadação pagos, por contribuinte (o que o PAGTOWEB lista).
+    pagamentos: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    #: Receitas que o Sicalc conhece: código → descrição.
+    receitas: dict[str, str] = field(default_factory=lambda: {"0190": "IRPF - CARNE-LEAO"})
+    darfs: dict[str, str] = field(default_factory=dict)
+    #: SITFIS: protocolo do dia por contribuinte e quantas emissões ainda respondem "em processamento".
+    protocolos: dict[str, str] = field(default_factory=dict)
+    sitfis_em_processamento: int = 0
+    #: Em processamento depois do tempo de espera responde 204 (nova espera no `ETag`) em vez de 202.
+    sitfis_204: bool = False
 
 
 class ServicosSimulados:
@@ -78,7 +97,36 @@ class ServicosSimulados:
             "CONSDECLARACAO142": self._defis_declaracoes,
             "CONSULTIMADECREC143": self._defis_ultima,
             "CONSDECREC144": self._defis_por_id,
+            "GERARDASPDF21": self._das_mei,
+            "GERARDASCODBARRA22": self._das_mei_codigo_barras,
+            "ATUBENEFICIO23": self._beneficio_mei,
+            "DIVIDAATIVA24": self._divida_ativa_mei,
+            "EMITIRCCMEI121": self._emitir_ccmei,
+            "DADOSCCMEI122": self._dados_ccmei,
+            "CCMEISITCADASTRAL123": self._situacao_ccmei,
+            "TRANSDECLARACAO151": self._dasn_transmitir,
+            "CONSULTIMADECREC152": self._dasn_consultar,
+            "GERARDASEXCESSO153": self._dasn_excesso,
+            "PAGAMENTOS71": self._pagamentos,
+            "CONTACONSDOCARRPG73": self._contar_pagamentos,
+            "COMPARRECADACAO72": self._comprovante,
+            "CONSULTAAPOIORECEITAS52": self._receita_sicalc,
+            "CONSOLIDARGERARDARF51": self._darf,
+            "GERARDARFCODBARRA53": self._darf_codigo_barras,
         }
+
+    # -- respostas com cabeçalho (304, 202, 204) -------------------------------------------------------------
+
+    def resposta_especial(
+        self, servico: catalogo.Servico, contribuinte: str, autor: str, dados: dict[str, Any]
+    ) -> tuple[int, Mensagens, Any, dict[str, str]] | None:
+        if servico is catalogo.ENVIAR_TERMO_PROCURADOR:
+            return self.enviar_termo(autor, dados)
+        if servico is catalogo.SOLICITAR_PROTOCOLO_SITFIS:
+            return self._protocolo_sitfis(contribuinte)
+        if servico is catalogo.EMITIR_RELATORIO_SITFIS:
+            return self._relatorio_sitfis(contribuinte, dados)
+        return None
 
     # -- Autentica Procurador (tratado à parte: devolve 304 com cabeçalhos) -----------------------------------
 
@@ -364,6 +412,306 @@ class ServicosSimulados:
                 )
             ], None
         return self._sucesso_defis(), {"declaracaoPdf": PDF_SIMULADO, "reciboPdf": PDF_SIMULADO}
+
+    # -- PGMEI -----------------------------------------------------------------------------------------------
+
+    def _detalhe_das_mei(self, contribuinte: str, periodo: str) -> dict[str, Any]:
+        numero = f"07{self._proximo():015d}"
+        self.servicos.das_mei[numero] = (contribuinte, periodo)
+        return {
+            "periodoApuracao": periodo,
+            "numeroDocumento": numero,
+            "dataVencimento": None,
+            "dataLimiteAcolhimento": None,
+            "valores": {"principal": 70.6, "multa": 0.0, "juros": 0.0, "total": 70.6},
+            "observacao1": "DAS SIMULADO",
+            "observacao2": "",
+            "observacao3": "",
+            "composicao": [],
+        }
+
+    def _pedido_das_mei(self, contribuinte: str, dados: dict[str, Any]) -> str | Saida:
+        periodo = str(dados.get("periodoApuracao") or "")
+        if len(periodo) != 6 or not periodo.isdigit():
+            raise _recusa("PGMEI", "MSG_23030", "Parâmetro de entrada inválido.")
+        if (contribuinte, periodo) in self.servicos.pagos_mei:
+            return [
+                mensagem(
+                    "[Aviso-PGMEI-MSG_23018]",
+                    "Já foi efetuado pagamento para este PA. Não será gerado DAS.",
+                )
+            ], None
+        return periodo
+
+    def _das_mei(self, contribuinte: str, dados: dict[str, Any]) -> Saida:
+        periodo = self._pedido_das_mei(contribuinte, dados)
+        if not isinstance(periodo, str):
+            return periodo
+        detalhe = self._detalhe_das_mei(contribuinte, periodo)
+        return [mensagem("Sucesso-PGMEI", "Requisição efetuada com sucesso.")], [
+            {"pdf": PDF_SIMULADO, "cnpjCompleto": contribuinte, "detalhamento": detalhe}
+        ]
+
+    def _das_mei_codigo_barras(self, contribuinte: str, dados: dict[str, Any]) -> Saida:
+        periodo = self._pedido_das_mei(contribuinte, dados)
+        if not isinstance(periodo, str):
+            return periodo
+        detalhe = self._detalhe_das_mei(contribuinte, periodo)
+        detalhe["codigoDeBarras"] = ["85800000000", "70600000000", "00000000000", "00000000000"]
+        return [mensagem("Sucesso-PGMEI", "Requisição efetuada com sucesso.")], [
+            {"cnpjCompleto": contribuinte, "detalhamento": detalhe}
+        ]
+
+    def _beneficio_mei(self, contribuinte: str, dados: dict[str, Any]) -> Saida:
+        info = dados.get("infoBeneficio") or []
+        if not dados.get("anoCalendario") or not info:
+            raise _recusa("PGMEI", "MSG_23030", "Parâmetro de entrada inválido.")
+        saida = []
+        for item in info:
+            periodo = str(item["periodoApuracao"])
+            self.servicos.beneficios[(contribuinte, periodo)] = bool(item["indicadorBeneficio"])
+            saida.append(
+                {
+                    "paOriginal": periodo,
+                    "indicadorBeneficio": bool(item["indicadorBeneficio"]),
+                    "paAgrupado": periodo,
+                }
+            )
+        return [mensagem("Sucesso-PGMEI", "Requisição efetuada com sucesso.")], saida
+
+    def _divida_ativa_mei(self, contribuinte: str, dados: dict[str, Any]) -> Saida:
+        ano = str(dados.get("anoCalendario"))
+        debitos = [
+            d
+            for d in self.servicos.divida_ativa.get(contribuinte, [])
+            if str(d["periodoApuracao"]).startswith(ano)
+        ]
+        if not debitos:
+            return [mensagem("[Aviso-PGMEI-25001]", "Não há débitos em dívida ativa.")], None
+        return [mensagem("Sucesso-PGMEI", "Requisição efetuada com sucesso.")], debitos
+
+    # -- CCMEI -----------------------------------------------------------------------------------------------
+
+    def _emitir_ccmei(self, contribuinte: str, dados: dict[str, Any]) -> Saida:
+        return [mensagem("[SUCESSO-CCMEI-SUC-00030]", "Requisição efetuada com sucesso.")], {
+            "cnpj": contribuinte,
+            "pdf": PDF_SIMULADO,
+        }
+
+    def _dados_ccmei(self, contribuinte: str, dados: dict[str, Any]) -> Saida:
+        return [mensagem("[SUCESSO-CCMEI-SUC-00020]", "Requisição efetuada com sucesso.")], {
+            "cnpj": contribuinte,
+            "nomeEmpresarial": "EMPRESA SIMULADA",
+            "situacaoCadastralVigente": "ATIVA",
+            "enquadramento": {"situacao": "Enquadrado", "optanteMei": True, "PeriodosMei": []},
+        }
+
+    def _situacao_ccmei(self, contribuinte: str, dados: dict[str, Any]) -> Saida:
+        if len(contribuinte) != 11:
+            raise _recusa(
+                "CCMEI",
+                "CRT-5010",
+                "Informado tipo 2(CNPJ) para a consulta CCMEISITCADASTRAL123. O correto é tipo 1(CPF).",
+            )
+        return [
+            mensagem("[Aviso-CCMEI-BSN-0100]", "O CPF pesquisado não possui nenhuma empresa MEI")
+        ], None
+
+    # -- DASN-SIMEI ------------------------------------------------------------------------------------------
+
+    @staticmethod
+    def _cnpj_e_ano(contribuinte: str, dados: dict[str, Any]) -> int:
+        if dados.get("cnpjCompleto") != contribuinte or not isinstance(
+            dados.get("anoCalendario"), int
+        ):
+            raise Recusa(400, "EntradaIncorreta-DASNSIMEI-10000", "Dados de entrada inválidos.")
+        return int(dados["anoCalendario"])
+
+    def _dasn_transmitir(self, contribuinte: str, dados: dict[str, Any]) -> Saida:
+        ano = self._cnpj_e_ano(contribuinte, dados)
+        if not isinstance(dados.get("declaracao"), dict):
+            raise Recusa(400, "EntradaIncorreta-DASNSIMEI-10000", "Dados de entrada inválidos.")
+        anteriores = self.servicos.dasn.setdefault((contribuinte, ano), [])
+        declaracao = {
+            "cnpjCompleto": contribuinte,
+            "anoCalendario": ano,
+            "nomeEmpresarial": "EMPRESA SIMULADA",
+            "idDeclaracao": f"{contribuinte[:8]}{ano}{len(anteriores) + 1:03d}",
+            "dataTransmissao": self._data_hora(),
+            "codigoTipoDeclaracao": 2 if anteriores else 1,
+            "reciboEntrega": {
+                "numeroRecibo": f"{self._proximo():017d}",
+                "recibo": {"nomeArquivo": "DASNSIMEI-Recibo-SIMULADO.pdf", "pdf": PDF_SIMULADO},
+            },
+        }
+        anteriores.append(declaracao)
+        return [
+            mensagem("[Aviso-DASNSIMEI-00000]", "Declaração transmitida com sucesso.")
+        ], declaracao
+
+    def _dasn_consultar(self, contribuinte: str, dados: dict[str, Any]) -> Saida:
+        ano = self._cnpj_e_ano(contribuinte, dados)
+        return [mensagem("[Sucesso-DASNSIMEI]", "Requisição efetuada com sucesso.")], list(
+            self.servicos.dasn.get((contribuinte, ano), [])
+        )
+
+    def _dasn_excesso(self, contribuinte: str, dados: dict[str, Any]) -> Saida:
+        ano = self._cnpj_e_ano(contribuinte, dados)
+        if (contribuinte, ano) not in self.servicos.excessos:
+            return [
+                mensagem(
+                    "Aviso-DASNSIMEI-33101",
+                    "Declaração não possui estouro de receita bruta anual em até 20% para emissão de DAS "
+                    "de excesso de receita.",
+                )
+            ], None
+        return [mensagem("[Sucesso-DASNSIMEI]", "Requisição efetuada com sucesso.")], {
+            "periodoApuracao": f"{ano}12",
+            "numeroDocumento": f"07{self._proximo():015d}",
+            "valores": {
+                "valorPrincipal": 10.0,
+                "valorMulta": 0.0,
+                "valorJuros": 0.0,
+                "valorTotal": 10.0,
+            },
+            "documento": {"nomeArquivo": "DAS-EXCESSO-SIMULADO.pdf", "pdf": PDF_SIMULADO},
+        }
+
+    # -- PAGTOWEB --------------------------------------------------------------------------------------------
+
+    def _filtrar_pagamentos(self, contribuinte: str, dados: dict[str, Any]) -> list[dict[str, Any]]:
+        numeros = set(dados.get("numeroDocumentoLista") or [])
+        receitas = set(dados.get("codigoReceitaLista") or [])
+        return [
+            p
+            for p in self.servicos.pagamentos.get(contribuinte, [])
+            if (not numeros or p["numeroDocumento"] in numeros)
+            and (not receitas or p["receitaPrincipal"]["codigo"] in receitas)
+        ]
+
+    def _pagamentos(self, contribuinte: str, dados: dict[str, Any]) -> Saida:
+        tamanho, primeiro = dados.get("tamanhoDaPagina"), dados.get("primeiroDaPagina")
+        if not isinstance(tamanho, int) or not 1 <= tamanho <= 100 or not isinstance(primeiro, int):
+            raise Recusa(
+                400,
+                "EntradaIncorreta-PAGTOWEB-00001",
+                "Parâmetro de entrada tamanhoDaPagina inválido",
+            )
+        achados = self._filtrar_pagamentos(contribuinte, dados)
+        return [mensagem("Sucesso-PAGTOWEB-00000", "Requisição efetuada com sucesso.")], achados[
+            primeiro : primeiro + tamanho
+        ]
+
+    def _contar_pagamentos(self, contribuinte: str, dados: dict[str, Any]) -> Saida:
+        return [mensagem("Sucesso-PAGTOWEB-00000", "Requisição efetuada com sucesso.")], len(
+            self._filtrar_pagamentos(contribuinte, dados)
+        )
+
+    def _comprovante(self, contribuinte: str, dados: dict[str, Any]) -> Saida:
+        numero = dados.get("numeroDocumento")
+        if not self._filtrar_pagamentos(contribuinte, {"numeroDocumentoLista": [numero]}):
+            raise Recusa(
+                400, "EntradaIncorreta-PAGTOWEB-00002", "Usuário não pode consultar o documento"
+            )
+        return [
+            mensagem("Sucesso-PAGTOWEB-00000", "Requisição efetuada com sucesso.")
+        ], PDF_SIMULADO
+
+    # -- Sicalc ----------------------------------------------------------------------------------------------
+
+    def _receita_sicalc(self, contribuinte: str, dados: dict[str, Any]) -> Saida:
+        codigo = str(dados.get("codigoReceita"))
+        if codigo not in self.servicos.receitas:
+            raise Recusa(404, "[EntradaIncorreta-SICALC]", "Código de receita não foi encontrado.")
+        return [mensagem("[Sucesso-SICALC]", "Requisição efetuada com sucesso.")], {
+            "codigoReceita": codigo,
+            "descricaoReceita": self.servicos.receitas[codigo],
+            "extensoes": [],
+        }
+
+    def _consolidar(self, dados: dict[str, Any]) -> dict[str, Any]:
+        if str(dados.get("codigoReceita")) not in self.servicos.receitas:
+            raise Recusa(400, "[EntradaIncorreta-SICALC]", "Código de receita não foi encontrado.")
+        valor = Decimal(str(dados.get("valorImposto") or 0))
+        if valor < 10:
+            raise Recusa(
+                400, "[EntradaIncorreta-SICALC]", "O valor total não pode ser inferior a R$10,00."
+            )
+        numero = f"{self._proximo():016d}"
+        self.servicos.darfs[numero] = str(dados.get("codigoReceita"))
+        return {
+            "consolidado": {
+                "valorPrincipalMoedaCorrente": float(valor),
+                "valorTotalConsolidado": float(valor),
+                "valorMultaMora": 0.0,
+                "valorJuros": 0.0,
+            },
+            "numeroDocumento": numero,
+        }
+
+    def _darf(self, contribuinte: str, dados: dict[str, Any]) -> Saida:
+        saida = self._consolidar(dados)
+        saida["darf"] = PDF_SIMULADO
+        return [mensagem("[Sucesso-SICALC]", "Requisição efetuada com sucesso.")], saida
+
+    def _darf_codigo_barras(self, contribuinte: str, dados: dict[str, Any]) -> Saida:
+        saida = self._consolidar(dados)
+        saida["codigoDeBarras"] = ["85890000010", "00000000000", "00000000000", "00000000000"]
+        return [mensagem("[Sucesso-SICALC]", "Requisição efetuada com sucesso.")], saida
+
+    # -- SITFIS ----------------------------------------------------------------------------------------------
+
+    def _protocolo_sitfis(self, contribuinte: str) -> tuple[int, Mensagens, Any, dict[str, str]]:
+        if contribuinte in self.servicos.protocolos:
+            return (
+                304,
+                [],
+                None,
+                {
+                    "cache-control": "integra_sitfis_solicitar_relatorio",
+                    "etag": f'"protocoloRelatorio:{self.servicos.protocolos[contribuinte]}"',
+                    "expires": EXPIRES_TERMO,
+                },
+            )
+        protocolo = f"PROTOCOLO-SIMULADO-{self._proximo():06d}"
+        self.servicos.protocolos[contribuinte] = protocolo
+        return (
+            200,
+            [
+                mensagem("[Sucesso-Sitfis-SC01]", "A requisição foi efetuada com sucesso."),
+                mensagem("[Aviso-Sitfis-AV01]", "Obtenha o relatório no serviço /emitir."),
+            ],
+            {"protocoloRelatorio": protocolo, "tempoEspera": 1000},
+            {},
+        )
+
+    def _relatorio_sitfis(
+        self, contribuinte: str, dados: dict[str, Any]
+    ) -> tuple[int, Mensagens, Any, dict[str, str]]:
+        if self.servicos.protocolos.get(contribuinte) != dados.get("protocoloRelatorio"):
+            raise Recusa(400, "[EntradaIncorreta-Sitfis-EI01]", "Requisição inválida.")
+        if self.servicos.sitfis_em_processamento:
+            self.servicos.sitfis_em_processamento -= 1
+            if self.servicos.sitfis_204:
+                return 204, [], None, {"etag": '"tempoEspera:4000"'}
+            return (
+                202,
+                [
+                    mensagem(
+                        "[Sucesso-Sitfis-SC02]",
+                        "A emissão relatório de situação fiscal está em processamento.",
+                    )
+                ],
+                {"tempoEspera": 4000},
+                {},
+            )
+        del self.servicos.protocolos[contribuinte]
+        return (
+            200,
+            [mensagem("[Sucesso-Sitfis-SC01]", "A requisição foi efetuada com sucesso.")],
+            {"pdf": PDF_SIMULADO},
+            {},
+        )
 
 
 __all__ = ["EXPIRACAO_TERMO", "SISTEMAS_ECAC", "EstadoServicos", "ServicosSimulados"]

@@ -170,3 +170,35 @@ async def test_contribuinte_cpf_so_nos_sistemas_que_o_aceitam() -> None:
             catalogo.CONSULTAR_OPCAO_REGIME, contribuinte=pessoa, dados={"anoCalendario": 2027}
         )
     assert cnpj_apenas.value.mensagens[0].codigo.endswith("ICGERENCIADOR-043")
+
+
+def test_mei_pagamentos_e_sicalc_recusas_da_pagina() -> None:
+    sim = _sim()
+    assert _codigo(lambda: sim._das_mei(CONTRIBUINTE, {"periodoApuracao": "2026"})) == (
+        "[EntradaIncorreta-PGMEI-MSG_23030]"
+    )
+    assert _codigo(lambda: sim._beneficio_mei(CONTRIBUINTE, {"anoCalendario": 2026})) == (
+        "[EntradaIncorreta-PGMEI-MSG_23030]"
+    )
+    sim.servicos.pagos_mei.add((CONTRIBUINTE, "202601"))
+    mensagens, dados = sim._das_mei_codigo_barras(CONTRIBUINTE, {"periodoApuracao": "202601"})
+    assert (mensagens[0]["codigo"], dados) == ("[Aviso-PGMEI-MSG_23018]", None)
+    for dados_dasn in (
+        {"cnpjCompleto": "1", "anoCalendario": 2026},
+        {"cnpjCompleto": CONTRIBUINTE},
+    ):
+        assert _codigo(lambda d=dados_dasn: sim._dasn_consultar(CONTRIBUINTE, d)) == (
+            "EntradaIncorreta-DASNSIMEI-10000"
+        )
+    sem_declaracao = {"cnpjCompleto": CONTRIBUINTE, "anoCalendario": 2026}
+    assert _codigo(lambda: sim._dasn_transmitir(CONTRIBUINTE, sem_declaracao)) == (
+        "EntradaIncorreta-DASNSIMEI-10000"
+    )
+    assert _codigo(lambda: sim._pagamentos(CONTRIBUINTE, {"tamanhoDaPagina": 0})) == (
+        "EntradaIncorreta-PAGTOWEB-00001"
+    )
+    assert _codigo(lambda: sim._darf(CONTRIBUINTE, {"codigoReceita": "9999"})) == (
+        "[EntradaIncorreta-SICALC]"
+    )
+    assert sim.servicos.darfs == {}
+    assert sim.servicos.dasn == {}

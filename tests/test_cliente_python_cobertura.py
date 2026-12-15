@@ -184,6 +184,7 @@ ROTAS_COM_METODO = {
         "/v1/integra-contador/procuradores/termo",
     ),
     "/v1/integra-contador/consultas": ("consultar_integra", "/v1/integra-contador/consultas"),
+    "/v1/integra-contador/emissoes": ("emitir_integra", "/v1/integra-contador/emissoes"),
     "/v1/integra-contador/transmissoes": (
         "transmitir_integra",
         "/v1/integra-contador/transmissoes",

@@ -54,8 +54,12 @@ from app.integra_contador.simulador_servicos import EstadoServicos, ServicosSimu
 
 VALIDADE_TOKEN_S: Final = 2008  # o valor do exemplo do guia rápido
 #: Sistemas que aceitam contribuinte CPF: Procurações (outorgante PF, exemplo da página) e Autentica Procurador
-#: ("O sistema aceita contribuintes do tipo 1 e 2"). Os do Simples Nacional são por CNPJ.
-ACEITAM_CPF: Final = frozenset({"PROCURACOES", "AUTENTICAPROCURADOR"})
+#: ("O sistema aceita contribuintes do tipo 1 e 2"), CCMEI (a situação cadastral é por CPF, `CRT-5010`) e os
+#: exemplos de PAGTOWEB, SICALC (DARF de PF) e SITFIS, que trazem contribuinte tipo 1. Os do Simples Nacional são
+#: por CNPJ.
+ACEITAM_CPF: Final = frozenset(
+    {"PROCURACOES", "AUTENTICAPROCURADOR", "CCMEI", "PAGTOWEB", "SICALC", "SITFIS"}
+)
 SUCESSO: Final = {"codigo": "Sucesso-PGDASD", "texto": "Requisição efetuada com sucesso."}
 #: Domínio de atividades do PGDAS-D (`dados_de_dominio`): ids 1 a 43.
 ATIVIDADES: Final = range(1, 44)
@@ -180,21 +184,23 @@ class SimuladorIntegraContador(ServicosSimulados):
                 dados = json.loads(bruto, parse_float=Decimal) if bruto else {}
             except (TypeError, ValueError):
                 raise _pgdasd(46, "O json não está em um formato válido.") from None
-            if servico is ENVIAR_TERMO_PROCURADOR:
-                status, mensagens, saida, extras = self.enviar_termo(
-                    corpo["autorPedidoDados"]["numero"], dados
-                )
-                if status == 304:
-                    return httpx.Response(304, headers=extras)
-            else:
+            especial = self.resposta_especial(
+                servico, corpo["contribuinte"]["numero"], corpo["autorPedidoDados"]["numero"], dados
+            )
+            if especial is None:
+                status = 200
                 mensagens, saida = self._servico(servico, corpo["contribuinte"]["numero"], dados)
+            else:
+                status, mensagens, saida, extras = especial
+                if status in (204, 304):
+                    return httpx.Response(status, headers=extras)
         except Recusa as recusa:
             return self._responder(
                 corpo, recusa.status, [{"codigo": recusa.codigo, "texto": recusa.texto}]
             )
         if falha is not None:
             return self._falhar(falha)
-        return self._responder(corpo, 200, mensagens, saida)
+        return self._responder(corpo, status, mensagens, saida)
 
     def _autenticar(self, pedido: httpx.Request) -> httpx.Response:
         if (

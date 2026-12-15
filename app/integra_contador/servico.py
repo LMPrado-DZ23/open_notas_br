@@ -453,9 +453,17 @@ async def chamada_para(
 
 
 async def ler(chamada: Chamada, servico: catalogo.Servico, dados: dict[str, Any]) -> Resposta:
-    """Leitura simples: o erro do conector vira o erro do catálogo."""
+    """Pedido sem efeito na Receita (consulta, cálculo sem transmissão, relatório por protocolo): o erro do conector
+    vira o do catálogo, e a resposta perdida é só falha de rede — não há o que reconciliar."""
     try:
         return await chamada(servico, dados)
+    except ResultadoIndeterminado as erro:
+        raise ErroDeCliente(
+            CodigoErro.INTEGRA_CONTADOR_INACESSIVEL,
+            detalhe=erro.detalhe,
+            http_status_serpro=erro.http_status,
+            mensagens=_mensagens(erro),
+        ) from erro
     except ErroIntegra as erro:
         raise erro_de_cliente(erro) from erro
 

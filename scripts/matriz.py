@@ -2897,6 +2897,61 @@ _IMPLEMENTADOS_INTEGRA: dict[tuple[str, str], str] = {
         "ao serviço (o 403 é cobrado); procuração confirmada guardada em memória por 1 hora; consulta direta "
         "em POST /v1/integra-contador/consultas"
     ),
+    ("PGMEI", "leitura"): (
+        "POST /v1/integra-contador/consultas com DIVIDAATIVA24 (anoCalendario em texto, como a página)"
+    ),
+    ("PGMEI", "geração de guia"): (
+        "POST /v1/integra-contador/emissoes com GERARDASPDF21 e GERARDASCODBARRA22 (periodoApuracao e "
+        "dataConsolidacao), Idempotency-Key, os dois travando juntos no período; o PGMEI não tem consulta do DAS "
+        "emitido, então resposta perdida só sai pela decisão de quem opera; ATUBENEFICIO23 muda a apuração e vai "
+        "por POST /v1/integra-contador/transmissoes, com confirmação do ano"
+    ),
+    ("CCMEI", "leitura"): (
+        "POST /v1/integra-contador/consultas com DADOSCCMEI122 (CNPJ) e CCMEISITCADASTRAL123 (contribuinte CPF, "
+        "CRT-5010)"
+    ),
+    ("CCMEI", "geração de guia"): (
+        "POST /v1/integra-contador/emissoes com EMITIRCCMEI121 (sem parâmetro), Idempotency-Key e prova"
+    ),
+    ("DASNSIMEI", "leitura"): (
+        "POST /v1/integra-contador/consultas com CONSULTIMADECREC152 (cnpjCompleto do envelope e ano); a página "
+        "avisa que a funcionalidade ainda não está disponível para contratação"
+    ),
+    ("DASNSIMEI", "geração de guia"): (
+        "POST /v1/integra-contador/emissoes com GERARDASEXCESSO153 (Aviso 33101 sem estouro); sem consulta do DAS "
+        "emitido, resposta perdida só sai pela decisão de quem opera"
+    ),
+    ("DASNSIMEI", "transmissão"): (
+        "POST /v1/integra-contador/transmissoes com TRANSDECLARACAO151 (receitas com 2 casas até 99999999.99 e "
+        "indicadorEmpregado), confirmação, Idempotency-Key e prova; resposta perdida reconciliada pelo "
+        "idDeclaracao novo do ano em CONSULTIMADECREC152; em produção desligada por padrão (D38)"
+    ),
+    ("PAGTOWEB", "leitura"): (
+        "POST /v1/integra-contador/consultas com PAGAMENTOS71 (filtros combináveis da página, tamanhoDaPagina até "
+        "100) e CONTACONSDOCARRPG73 (quantidade)"
+    ),
+    ("PAGTOWEB", "geração de guia"): (
+        "POST /v1/integra-contador/emissoes com COMPARRECADACAO72 (numeroDocumento até 17), Idempotency-Key e "
+        "prova"
+    ),
+    ("SICALC", "geração de guia"): (
+        "POST /v1/integra-contador/emissoes com CONSOLIDARGERARDARF51 e GERARDARFCODBARRA53 (campos da página, "
+        "códigos em texto como nos exemplos, cota e vencimento exclusivos); sem consulta do DARF emitido, um DARF "
+        "sem desfecho trava os outros do contribuinte até a decisão de quem opera"
+    ),
+    ("SICALC", "apoio"): (
+        "POST /v1/integra-contador/consultas com CONSULTAAPOIORECEITAS52 (o que a receita exige; 404 = receita "
+        "inexistente), não bilhetado"
+    ),
+    ("SITFIS", "apoio"): (
+        "POST /v1/integra-contador/consultas com SOLICITARPROTOCOLO91 (dados vazio; 304 com o protocolo em cache "
+        "no etag, devolvido em `cabecalhos`)"
+    ),
+    ("SITFIS", "geração de guia"): (
+        "POST /v1/integra-contador/consultas com RELATORIOSITFIS92 (protocoloRelatorio): 202 e 204 devolvem "
+        "`http_status` e a espera; o relatório não muda a Receita, então a resposta perdida é falha de rede "
+        "(INTEGRA_CONTADOR_INACESSIVEL), sem operação a reconciliar"
+    ),
     ("AUTENTICAPROCURADOR", "apoio"): (
         "POST /v1/integra-contador/procuradores/termo: o termo XML assinado vai como veio, depois de conferido "
         "como base64 de XML com raiz termoDeAutorizacao (parser endurecido, sem DTD); o token (200 em `dados`, "
@@ -2905,7 +2960,11 @@ _IMPLEMENTADOS_INTEGRA: dict[tuple[str, str], str] = {
     ),
 }
 #: Evidência por célula implementada (o PGDAS-D tem a dele; os serviços das rotas genéricas, a sua).
-_EVIDENCIA_POR_SISTEMA: dict[str, str] = {"PGDASD": _EVIDENCIA_INTEGRA_ROTAS}
+_EVIDENCIA_POR_SISTEMA: dict[str, str] = {
+    "PGDASD": _EVIDENCIA_INTEGRA_ROTAS,
+    **dict.fromkeys(("PGMEI", "CCMEI", "DASNSIMEI"), "tests/test_integra_contador_mei.py"),
+    **dict.fromkeys(("PAGTOWEB", "SICALC", "SITFIS"), "tests/test_integra_contador_pagamentos.py"),
+}
 
 
 def _ids_integra(servico: _ServicoIntegra, capacidade: str) -> tuple[str, ...]:

@@ -963,6 +963,10 @@ class Cliente:
         """`POST /v1/integra-contador/transmissoes` — ato oficial (DEFIS, opção de regime) com confirmação."""
         return self._escrita_integra("/v1/integra-contador/transmissoes", pedido, idempotency_key)
 
+    def emitir_integra(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/emissoes` — DAS do MEI, CCMEI e DAS de excesso, com idempotência."""
+        return self._escrita_integra("/v1/integra-contador/emissoes", pedido, idempotency_key)
+
     def reconciliar_operacao_integra(
         self, operacao_id: str, *, liberar_reenvio: bool = False
     ) -> dict[str, Any]:

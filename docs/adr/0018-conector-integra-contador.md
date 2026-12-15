@@ -196,10 +196,10 @@ leitura. O que não tem página fica pendente na matriz com o documento que falt
 | DEFIS | 141 a 144 | sim (objeto de entrega completo; a saída do 144 no exemplo é `declaracaoPdf`/`reciboPdf`, a tabela diz `declaracao`/`recibo`: o motor repassa o que vier) | implementado |
 | PROCURACOES | 41 | sim | implementado (preflight e consulta) |
 | AUTENTICAPROCURADOR | 81 | sim (mensagens com o HTTP de cada uma, página de cache do 304) | implementado; 82 descontinuado em 01/04/2024 |
-| PGMEI, CCMEI, DASNSIMEI | 21 a 24, 121 a 123, 151 a 153 | sim (`versaoSistema` não aparece na página do PGMEI) | pendente de código |
-| SICALC | 51 a 53 | sim (versão 2.9) | pendente de código; 54 sem página |
-| PAGTOWEB | 71 a 73 | sim | pendente de código |
-| SITFIS | 91 e 92 | sim (páginas de tempo de espera e cache) | pendente de código |
+| PGMEI, CCMEI, DASNSIMEI | 21 a 24, 121 a 123, 151 a 153 | sim (`versaoSistema` não aparece nas páginas de 21, 22 e 121; a DASN-SIMEI avisa que ainda não está disponível para contratação) | implementado |
+| SICALC | 51 a 53 | sim (versão 2.9; os exemplos mandam códigos e valores como texto) | implementado; 54 sem página |
+| PAGTOWEB | 71 a 73 | sim | implementado |
+| SITFIS | 91 e 92 | sim (páginas de tempo de espera e cache) | implementado |
 | CAIXAPOSTAL, DTE | 61 a 66, 111 | sim (64 a 66 fora do catálogo) | pendente de código |
 | DCTFWEB, MIT | 31 a 33, 38, 310, 313, 314 a 317 | sim | pendente de código; 34 a 37, 39, 311 e 312 sem página |
 | PARCSN, PARCSN-ESP, PERTSN, RELPSN, PARCMEI, PARCMEI-ESP, PERTMEI, RELPMEI | 161 a 235 | sim | pendente de código |
@@ -214,10 +214,18 @@ leitura. O que não tem página fica pendente na matriz com o documento que falt
   (índice que a Receita tem, prova do número novo e onde o número fica) e o grupo de serviços que travam juntos no
   mesmo contribuinte e período. PGDAS-D, regime e DEFIS usam o mesmo `escrever`/`reconciliar`; serviço sem consulta
   que prove (DAS de processo) só sai de `indeterminada` pela decisão de quem opera.
-- **Rotas genéricas**: `POST /v1/integra-contador/consultas` e `POST /v1/integra-contador/transmissoes`, com um modelo
+- **Rotas genéricas**: `POST /v1/integra-contador/consultas`, `POST /v1/integra-contador/emissoes` (guia ou documento,
+  sem confirmação) e `POST /v1/integra-contador/transmissoes` (ato com efeito fiscal), com um modelo
   por `idServico` (`app/integra_contador/contratos.py`, campos e tipos da página oficial, discriminador `servico`).
   Transmissão exige `confirmacao` (CNPJ e ano ou período do pedido), `Idempotency-Key` e, em produção, a chave de
   transmissão (D38). Serviço sem parâmetro manda `dados` vazio, como o exemplo (o DEFIS recusa `{}`, `MSG_0043`).
+  O `ATUBENEFICIO23` do PGMEI tem caminho `/Emitir`, mas muda a apuração: vai pela transmissão, com confirmação. O
+  PGMEI não tem consulta do DAS emitido: o DAS do MEI perdido (como o DAS de processo do PGDAS-D) só sai de
+  `indeterminada` pela decisão de quem opera; a DASN-SIMEI perdida conclui pelo `idDeclaracao` novo do ano.
+  DARF do Sicalc e comprovante do PAGTOWEB saem pela emissão (sem consulta que prove o DARF emitido: a decisão de
+  quem opera). O relatório do SITFIS vai pela consulta: protocolo no `/Apoiar` (304 em cache, protocolo no `etag`)
+  e relatório com 202/204 enquanto processa; não muda a Receita, então resposta perdida é falha de rede. A consulta
+  devolve `http_status` e os cabeçalhos `etag`, `expires` e `cache-control`.
 - **Procuração antes de gastar**: em toda chamada a serviço com código de procuração, se o autor não é o contribuinte,
   o motor lê `OBTERPROCURACAO41` (outorgante = contribuinte, outorgado = autor) e confere o nome do sistema da tabela
   Serviços x Procuração e a `dtexpiracao`. Sem procuração vigente, o serviço não é chamado. A confirmação fica em
@@ -251,6 +259,6 @@ leitura. O que não tem página fica pendente na matriz com o documento que falt
 
 ### O que não entrou
 
-- MEI (PGMEI, CCMEI, DASN-SIMEI), pagamentos e Sicalc, SITFIS, caixa postal e DTE, DCTFWeb e MIT, parcelamentos: têm
+- Caixa postal e DTE, DCTFWeb e MIT, parcelamentos: têm
   página e ficam `NOT_STARTED` com `CONTRATO_SERPRO` até o próximo lote.
 - Contagem do uso por consumidor (ADR 0015): o uso é por tenant.

@@ -982,7 +982,7 @@ Emite a NFS-e de um serviço (idempotente por idempotency_key)
 |---|---|---|---|---|
 | `Idempotency-Key` | header | não | string | Chave idempotente por tenant. Precede o campo do body. |
 
-Corpo: `application/json`: EmissaoIn
+Corpo: `application/json`: app__nfse__schemas__EmissaoIn
 
 - `201`: Successful Response
 - `200`: A idempotency_key já havia sido processada
@@ -1398,7 +1398,7 @@ Corpo: `application/json`: TermoProcuradorIn
 
 ### `POST /v1/integra-contador/consultas`
 
-Consulta um serviço do Integra Contador (procurações, regime de apuração, DEFIS...)
+Consulta um serviço do Integra Contador (procurações, regime, DEFIS, MEI...)
 
 Corpo: `application/json`: app__api__v1__integra_contador__ConsultaIn
 
@@ -1407,7 +1407,7 @@ Corpo: `application/json`: app__api__v1__integra_contador__ConsultaIn
 
 ### `POST /v1/integra-contador/transmissoes`
 
-Transmite declaração ou opção (DEFIS, regime de apuração) com confirmação e idempotência
+Transmite declaração ou opção (DEFIS, regime, DASN-SIMEI, benefício do MEI) com confirmação
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -1420,6 +1420,21 @@ Corpo: `application/json`: TransmissaoIn
 - `409`: Chave com outro corpo ou operação em aberto na referência
 - `422`: Sem confirmação, ou recusa da Receita
 - `504`: Resultado indeterminado: reconciliar, nunca reenviar
+
+### `POST /v1/integra-contador/emissoes`
+
+Gera guia ou documento (DAS do MEI, CCMEI, DAS de excesso) com idempotência e prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: app__api__v1__integra_contador__EmissaoIn
+
+- `200`: Successful Response
+- `409`: Chave com outro corpo ou operação em aberto no período
+- `422`: Recusa da Receita
+- `504`: Resultado indeterminado: reconciliar, nunca gerar outro às cegas
 
 ## integracoes
 

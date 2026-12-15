@@ -183,8 +183,9 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/me/integra-contador/limites`: Teto e orçamento do Integra Contador definidos pelo dono
 - `GET /v1/integra-contador/consumo`: Consumo da janela atual contra o teto e o orçamento (consulte antes de gastar)
 - `POST /v1/integra-contador/procuradores/termo`: Envia o termo de autorização do procurador (ENVIOXMLASSINADO81) e guarda o token selado
-- `POST /v1/integra-contador/consultas`: Consulta um serviço do Integra Contador (procurações, regime de apuração, DEFIS...)
-- `POST /v1/integra-contador/transmissoes`: Transmite declaração ou opção (DEFIS, regime de apuração) com confirmação e idempotência
+- `POST /v1/integra-contador/consultas`: Consulta um serviço do Integra Contador (procurações, regime, DEFIS, MEI...)
+- `POST /v1/integra-contador/transmissoes`: Transmite declaração ou opção (DEFIS, regime, DASN-SIMEI, benefício do MEI) com confirmação
+- `POST /v1/integra-contador/emissoes`: Gera guia ou documento (DAS do MEI, CCMEI, DAS de excesso) com idempotência e prova
 
 ## integracoes
 

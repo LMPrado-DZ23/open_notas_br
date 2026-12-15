@@ -4042,7 +4042,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EmissaoIn"
+                "$ref": "#/components/schemas/app__nfse__schemas__EmissaoIn"
               }
             }
           }
@@ -6601,7 +6601,7 @@
         "tags": [
           "integra-contador"
         ],
-        "summary": "Consulta um serviço do Integra Contador (procurações, regime de apuração, DEFIS...)",
+        "summary": "Consulta um serviço do Integra Contador (procurações, regime, DEFIS, MEI...)",
         "operationId": "consultar_servico_v1_integra_contador_consultas_post",
         "parameters": [
           {
@@ -6662,7 +6662,7 @@
         "tags": [
           "integra-contador"
         ],
-        "summary": "Transmite declaração ou opção (DEFIS, regime de apuração) com confirmação e idempotência",
+        "summary": "Transmite declaração ou opção (DEFIS, regime, DASN-SIMEI, benefício do MEI) com confirmação",
         "operationId": "transmitir_v1_integra_contador_transmissoes_post",
         "parameters": [
           {
@@ -6727,6 +6727,77 @@
           },
           "504": {
             "description": "Resultado indeterminado: reconciliar, nunca reenviar"
+          }
+        }
+      }
+    },
+    "/v1/integra-contador/emissoes": {
+      "post": {
+        "tags": [
+          "integra-contador"
+        ],
+        "summary": "Gera guia ou documento (DAS do MEI, CCMEI, DAS de excesso) com idempotência e prova",
+        "operationId": "emitir_v1_integra_contador_emissoes_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v1__integra_contador__EmissaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegraOperacaoOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Chave com outro corpo ou operação em aberto no período"
+          },
+          "422": {
+            "description": "Recusa da Receita"
+          },
+          "504": {
+            "description": "Resultado indeterminado: reconciliar, nunca gerar outro às cegas"
           }
         }
       }
@@ -16784,6 +16855,38 @@
         ],
         "title": "Atividade"
       },
+      "AtualizarBeneficioMei": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "ATUBENEFICIO23",
+            "title": "Servico"
+          },
+          "anoCalendario": {
+            "type": "integer",
+            "maximum": 2099.0,
+            "minimum": 2000.0,
+            "title": "Anocalendario"
+          },
+          "infoBeneficio": {
+            "items": {
+              "$ref": "#/components/schemas/Beneficio"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Infobeneficio"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "anoCalendario",
+          "infoBeneficio"
+        ],
+        "title": "AtualizarBeneficioMei",
+        "description": "`ATUBENEFICIO23`: registra benefício na apuração do PGMEI. O caminho é `/Emitir`, mas muda a apuração: é\nato com efeito fiscal e vai pela transmissão, com confirmação."
+      },
       "AutorizacaoOut": {
         "properties": {
           "url": {
@@ -16833,6 +16936,26 @@
           "codigo_agencia"
         ],
         "title": "BancoIn"
+      },
+      "Beneficio": {
+        "properties": {
+          "periodoApuracao": {
+            "type": "string",
+            "pattern": "^20[0-9]{2}(0[1-9]|1[0-2])$",
+            "title": "Periodoapuracao"
+          },
+          "indicadorBeneficio": {
+            "type": "boolean",
+            "title": "Indicadorbeneficio"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "periodoApuracao",
+          "indicadorBeneficio"
+        ],
+        "title": "Beneficio"
       },
       "Body_criar_lote_v1_lotes_post": {
         "properties": {
@@ -19635,6 +19758,43 @@
         ],
         "title": "ConsultarAnosRegime"
       },
+      "ConsultarDadosCcmei": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "DADOSCCMEI122",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "ConsultarDadosCcmei"
+      },
+      "ConsultarDasnSimei": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "CONSULTIMADECREC152",
+            "title": "Servico"
+          },
+          "anoCalendario": {
+            "type": "integer",
+            "maximum": 2099.0,
+            "minimum": 2000.0,
+            "title": "Anocalendario"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "anoCalendario"
+        ],
+        "title": "ConsultarDasnSimei"
+      },
       "ConsultarDeclaracoesDefis": {
         "properties": {
           "servico": {
@@ -19672,6 +19832,28 @@
         "title": "ConsultarDefis",
         "description": "O exemplo oficial manda `idDefis` como texto (`\"000000002021002\"`): como número, os zeros se perderiam."
       },
+      "ConsultarDividaAtivaMei": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "DIVIDAATIVA24",
+            "title": "Servico"
+          },
+          "anoCalendario": {
+            "type": "string",
+            "pattern": "^20[0-9]{2}$",
+            "title": "Anocalendario"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "anoCalendario"
+        ],
+        "title": "ConsultarDividaAtivaMei",
+        "description": "`DIVIDAATIVA24`: a tabela e o exemplo mandam `anoCalendario` como texto."
+      },
       "ConsultarOpcaoRegime": {
         "properties": {
           "servico": {
@@ -19694,6 +19876,123 @@
         ],
         "title": "ConsultarOpcaoRegime"
       },
+      "ConsultarPagamentos": {
+        "properties": {
+          "numeroDocumentoLista": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,17}$"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numerodocumentolista"
+          },
+          "codigoReceitaLista": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,4}$"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigoreceitalista"
+          },
+          "intervaloDataArrecadacao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntervaloData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intervaloValorTotalDocumento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntervaloValor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "codigoTipoDocumentoLista": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer",
+                  "maximum": 99.0,
+                  "minimum": 0.0
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigotipodocumentolista"
+          },
+          "servico": {
+            "type": "string",
+            "const": "PAGAMENTOS71",
+            "title": "Servico"
+          },
+          "tamanhoDaPagina": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Tamanhodapagina"
+          },
+          "primeiroDaPagina": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Primeirodapagina"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "tamanhoDaPagina",
+          "primeiroDaPagina"
+        ],
+        "title": "ConsultarPagamentos",
+        "description": "`PAGAMENTOS71`: documentos de arrecadação pagos, paginados (`tamanhoDaPagina` até 100)."
+      },
+      "ConsultarReceitaSicalc": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "CONSULTAAPOIORECEITAS52",
+            "title": "Servico"
+          },
+          "codigoReceita": {
+            "type": "string",
+            "pattern": "^[0-9]{1,4}$",
+            "title": "Codigoreceita"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "codigoReceita"
+        ],
+        "title": "ConsultarReceitaSicalc",
+        "description": "`CONSULTAAPOIORECEITAS52` (`/Apoiar`, não bilhetado): o que a receita exige no DARF."
+      },
       "ConsultarResolucaoRegime": {
         "properties": {
           "servico": {
@@ -19715,6 +20014,22 @@
           "anoCalendario"
         ],
         "title": "ConsultarResolucaoRegime"
+      },
+      "ConsultarSituacaoCcmei": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "CCMEISITCADASTRAL123",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "ConsultarSituacaoCcmei",
+        "description": "`CCMEISITCADASTRAL123`: o contribuinte é o **CPF** (`EntradaIncorreta-CCMEI-CRT-5010`)."
       },
       "ConsultarUltimaDefis": {
         "properties": {
@@ -19911,6 +20226,87 @@
           "created_at"
         ],
         "title": "ConsumidorOut"
+      },
+      "ContarPagamentos": {
+        "properties": {
+          "numeroDocumentoLista": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,17}$"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numerodocumentolista"
+          },
+          "codigoReceitaLista": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,4}$"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigoreceitalista"
+          },
+          "intervaloDataArrecadacao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntervaloData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intervaloValorTotalDocumento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntervaloValor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "codigoTipoDocumentoLista": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer",
+                  "maximum": 99.0,
+                  "minimum": 0.0
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigotipodocumentolista"
+          },
+          "servico": {
+            "type": "string",
+            "const": "CONTACONSDOCARRPG73",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "ContarPagamentos"
       },
       "ContingenciaIn": {
         "properties": {
@@ -21179,6 +21575,48 @@
         ],
         "title": "Declaracao",
         "description": "Objeto `declaracao` sem `tipoDeclaracao`, que o motor preenche a partir do `tipo` pedido."
+      },
+      "DeclaracaoDasn": {
+        "properties": {
+          "valorReceitaComercio": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 99999999.99,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valorreceitacomercio"
+          },
+          "valorReceitaServico": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 99999999.99,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valorreceitaservico"
+          },
+          "indicadorEmpregado": {
+            "type": "boolean",
+            "title": "Indicadorempregado"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valorReceitaComercio",
+          "valorReceitaServico",
+          "indicadorEmpregado"
+        ],
+        "title": "DeclaracaoDasn"
       },
       "DeclaracaoIn": {
         "properties": {
@@ -22663,136 +23101,6 @@
         "title": "EmissaoDetalheOut",
         "description": "Emissão com o XML autorizado, para conferência e download."
       },
-      "EmissaoIn": {
-        "properties": {
-          "idempotency_key": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 128,
-                "minLength": 8
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Idempotency Key",
-            "description": "Chave única por tenant. Pode vir no body (compatibilidade) ou no header `Idempotency-Key`; o header tem precedência. Reenvio com a mesma chave devolve a emissão existente.",
-            "examples": [
-              "dz23-venda-8842"
-            ]
-          },
-          "valor": {
-            "anyOf": [
-              {
-                "type": "number",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Valor"
-          },
-          "descricao": {
-            "type": "string",
-            "maxLength": 2000,
-            "minLength": 1,
-            "title": "Descricao"
-          },
-          "competencia": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Competencia",
-            "description": "AAAA-MM; vazio usa a data atual"
-          },
-          "tomador_documento": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 20
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tomador Documento"
-          },
-          "tomador_nome": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 200
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tomador Nome"
-          },
-          "tomador_email": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "email"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tomador Email"
-          },
-          "referencia_externa": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 255
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Referencia Externa",
-            "description": "Id no sistema de origem (venda no DZ23, atendimento no Brizu)."
-          },
-          "origem": {
-            "$ref": "#/components/schemas/OrigemFatura",
-            "default": "api"
-          },
-          "ambiente": {
-            "$ref": "#/components/schemas/AmbienteFiscal",
-            "default": "homologacao"
-          },
-          "municipio_ibge": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{7}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Municipio Ibge",
-            "description": "Município de incidência (7 dígitos). Obrigatório quando o tenant tem configuração fiscal para mais de um município no mesmo ambiente: a nota não escolhe município por conta própria."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "valor",
-          "descricao"
-        ],
-        "title": "EmissaoIn",
-        "description": "Pedido de emissão de NFS-e.\n\nCampo desconhecido é **recusado**, não ignorado: sem `extra=\"forbid\"` um\nchamador que envia `{\"tomador\": {...}}` (objeto aninhado, em vez dos campos\nplanos) recebe 201 e a nota sai **sem tomador** — perda silenciosa de dado\nfiscal. Descoberto na primeira emissão real em Produção Restrita; ver\ndocs/REFERENCIAS.md §14."
-      },
       "EmissaoOut": {
         "properties": {
           "invoice_id": {
@@ -22959,6 +23267,67 @@
           "nome"
         ],
         "title": "EmitenteRecebidoOut"
+      },
+      "EmitirCcmei": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "EMITIRCCMEI121",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "EmitirCcmei",
+        "description": "`EMITIRCCMEI121`: o PDF do Certificado da Condição de MEI; sem parâmetro."
+      },
+      "EmitirComprovante": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "COMPARRECADACAO72",
+            "title": "Servico"
+          },
+          "numeroDocumento": {
+            "type": "string",
+            "pattern": "^[0-9]{1,17}$",
+            "title": "Numerodocumento"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "numeroDocumento"
+        ],
+        "title": "EmitirComprovante",
+        "description": "`COMPARRECADACAO72`: o comprovante de arrecadação em PDF de um documento pago."
+      },
+      "EmitirRelatorioSitfis": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "RELATORIOSITFIS92",
+            "title": "Servico"
+          },
+          "protocoloRelatorio": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Protocolorelatorio"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "protocoloRelatorio"
+        ],
+        "title": "EmitirRelatorioSitfis",
+        "description": "`RELATORIOSITFIS92`: o relatório do protocolo. Sem efeito na Receita (o mesmo protocolo devolve o mesmo\nrelatório): vai pela consulta; 202 e 204 dizem para esperar `tempoEspera`."
       },
       "EmpresaDefis": {
         "properties": {
@@ -25297,6 +25666,537 @@
         ],
         "title": "GIbsCbsIn"
       },
+      "GerarDarf": {
+        "properties": {
+          "uf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uf"
+          },
+          "municipio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Municipio"
+          },
+          "codigoReceita": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "title": "Codigoreceita"
+          },
+          "codigoReceitaExtensao": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Codigoreceitaextensao"
+          },
+          "numeroReferencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numeroreferencia"
+          },
+          "tipoPA": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AN",
+                  "TR",
+                  "ME",
+                  "QZ",
+                  "DC",
+                  "SM",
+                  "DI"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipopa"
+          },
+          "dataPA": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 4,
+            "title": "Datapa"
+          },
+          "vencimento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vencimento"
+          },
+          "cota": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cota"
+          },
+          "valorImposto": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valorimposto"
+          },
+          "valorMulta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valormulta"
+          },
+          "valorJuros": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valorjuros"
+          },
+          "ganhoCapital": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ganhocapital"
+          },
+          "dataAlienacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataalienacao"
+          },
+          "dataConsolidacao": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$",
+            "title": "Dataconsolidacao"
+          },
+          "observacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacao"
+          },
+          "cno": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cno"
+          },
+          "cnpjPrestador": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpjprestador"
+          },
+          "servico": {
+            "type": "string",
+            "const": "CONSOLIDARGERARDARF51",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "codigoReceita",
+          "codigoReceitaExtensao",
+          "dataPA",
+          "valorImposto",
+          "dataConsolidacao",
+          "servico"
+        ],
+        "title": "GerarDarf",
+        "description": "`CONSOLIDARGERARDARF51`: consolida (multa e juros) e devolve o DARF em PDF."
+      },
+      "GerarDarfCodigoBarras": {
+        "properties": {
+          "uf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uf"
+          },
+          "municipio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Municipio"
+          },
+          "codigoReceita": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "title": "Codigoreceita"
+          },
+          "codigoReceitaExtensao": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Codigoreceitaextensao"
+          },
+          "numeroReferencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numeroreferencia"
+          },
+          "tipoPA": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AN",
+                  "TR",
+                  "ME",
+                  "QZ",
+                  "DC",
+                  "SM",
+                  "DI"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipopa"
+          },
+          "dataPA": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 4,
+            "title": "Datapa"
+          },
+          "vencimento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vencimento"
+          },
+          "cota": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cota"
+          },
+          "valorImposto": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valorimposto"
+          },
+          "valorMulta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valormulta"
+          },
+          "valorJuros": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valorjuros"
+          },
+          "ganhoCapital": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ganhocapital"
+          },
+          "dataAlienacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataalienacao"
+          },
+          "dataConsolidacao": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$",
+            "title": "Dataconsolidacao"
+          },
+          "observacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacao"
+          },
+          "cno": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cno"
+          },
+          "cnpjPrestador": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpjprestador"
+          },
+          "servico": {
+            "type": "string",
+            "const": "GERARDARFCODBARRA53",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "codigoReceita",
+          "codigoReceitaExtensao",
+          "dataPA",
+          "valorImposto",
+          "dataConsolidacao",
+          "servico"
+        ],
+        "title": "GerarDarfCodigoBarras",
+        "description": "`GERARDARFCODBARRA53`: o mesmo cálculo, só com o código de barras (e Pix, se a receita permitir)."
+      },
+      "GerarDasExcesso": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "GERARDASEXCESSO153",
+            "title": "Servico"
+          },
+          "anoCalendario": {
+            "type": "integer",
+            "maximum": 2099.0,
+            "minimum": 2000.0,
+            "title": "Anocalendario"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "anoCalendario"
+        ],
+        "title": "GerarDasExcesso",
+        "description": "`GERARDASEXCESSO153`: DAS de excesso de receita da última DASN-SIMEI do ano (estouro de até 20%)."
+      },
+      "GerarDasMei": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "GERARDASPDF21",
+            "title": "Servico"
+          },
+          "periodoApuracao": {
+            "type": "string",
+            "pattern": "^20[0-9]{2}(0[1-9]|1[0-2])$",
+            "title": "Periodoapuracao"
+          },
+          "dataConsolidacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^20[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataconsolidacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "periodoApuracao"
+        ],
+        "title": "GerarDasMei",
+        "description": "`GERARDASPDF21`: DAS do MEI do período, em PDF (os dois tipos de DAS travam juntos no período)."
+      },
+      "GerarDasMeiCodigoBarras": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "GERARDASCODBARRA22",
+            "title": "Servico"
+          },
+          "periodoApuracao": {
+            "type": "string",
+            "pattern": "^20[0-9]{2}(0[1-9]|1[0-2])$",
+            "title": "Periodoapuracao"
+          },
+          "dataConsolidacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^20[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataconsolidacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "periodoApuracao"
+        ],
+        "title": "GerarDasMeiCodigoBarras",
+        "description": "`GERARDASCODBARRA22`: o mesmo DAS, só com o código de barras."
+      },
       "GuiaOut": {
         "properties": {
           "provedor": {
@@ -27278,6 +28178,20 @@
             "type": "string",
             "title": "Resposta Sha256",
             "description": "sha256 do corpo como chegou"
+          },
+          "http_status": {
+            "type": "integer",
+            "title": "Http Status",
+            "description": "200; 202 ou 204 = em processamento (esperar `tempoEspera`); 304 = em cache (ver `etag`)",
+            "default": 200
+          },
+          "cabecalhos": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Cabecalhos",
+            "description": "`etag`, `expires` e `cache-control` do Serpro (304 e 204 trazem o conteúdo só aqui)"
           }
         },
         "type": "object",
@@ -27731,6 +28645,72 @@
           "corpo"
         ],
         "title": "IntegraProvaOut"
+      },
+      "IntervaloData": {
+        "properties": {
+          "dataInicial": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datainicial"
+          },
+          "dataFinal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datafinal"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IntervaloData"
+      },
+      "IntervaloValor": {
+        "properties": {
+          "valorInicial": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valorinicial"
+          },
+          "valorFinal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valorfinal"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IntervaloValor"
       },
       "InutilizacaoIn": {
         "properties": {
@@ -36669,6 +37649,22 @@
         ],
         "title": "Socio"
       },
+      "SolicitarProtocoloSitfis": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "SOLICITARPROTOCOLO91",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "SolicitarProtocoloSitfis",
+        "description": "`SOLICITARPROTOCOLO91` (`/Apoiar`): o `dados` vai vazio; o protocolo vale só no dia."
+      },
       "StatusApuracao": {
         "type": "string",
         "enum": [
@@ -38182,14 +39178,22 @@
               },
               {
                 "$ref": "#/components/schemas/TransmitirDefis"
+              },
+              {
+                "$ref": "#/components/schemas/AtualizarBeneficioMei"
+              },
+              {
+                "$ref": "#/components/schemas/TransmitirDasnSimei"
               }
             ],
             "title": "Pedido",
             "discriminator": {
               "propertyName": "servico",
               "mapping": {
+                "ATUBENEFICIO23": "#/components/schemas/AtualizarBeneficioMei",
                 "EFETUAROPCAOREGIME101": "#/components/schemas/EfetuarOpcaoRegime",
-                "TRANSDECLARACAO141": "#/components/schemas/TransmitirDefis"
+                "TRANSDECLARACAO141": "#/components/schemas/TransmitirDefis",
+                "TRANSDECLARACAO151": "#/components/schemas/TransmitirDasnSimei"
               }
             }
           },
@@ -38213,6 +39217,33 @@
           "pedido"
         ],
         "title": "TransmissaoIn"
+      },
+      "TransmitirDasnSimei": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "TRANSDECLARACAO151",
+            "title": "Servico"
+          },
+          "anoCalendario": {
+            "type": "integer",
+            "maximum": 2099.0,
+            "minimum": 2000.0,
+            "title": "Anocalendario"
+          },
+          "declaracao": {
+            "$ref": "#/components/schemas/DeclaracaoDasn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "anoCalendario",
+          "declaracao"
+        ],
+        "title": "TransmitirDasnSimei",
+        "description": "`TRANSDECLARACAO151`: a DASN-SIMEI do ano; `cnpjCompleto` é o contribuinte do envelope.\n\nA página avisa que a funcionalidade \"ainda não está disponível para contratação e pode sofrer alterações\"."
       },
       "TransmitirDefis": {
         "properties": {
@@ -40049,6 +41080,33 @@
               },
               {
                 "$ref": "#/components/schemas/ConsultarDefis"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarDividaAtivaMei"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarDadosCcmei"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarSituacaoCcmei"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarDasnSimei"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarPagamentos"
+              },
+              {
+                "$ref": "#/components/schemas/ContarPagamentos"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarReceitaSicalc"
+              },
+              {
+                "$ref": "#/components/schemas/SolicitarProtocoloSitfis"
+              },
+              {
+                "$ref": "#/components/schemas/EmitirRelatorioSitfis"
               }
             ],
             "title": "Pedido",
@@ -40056,13 +41114,22 @@
             "discriminator": {
               "propertyName": "servico",
               "mapping": {
+                "CCMEISITCADASTRAL123": "#/components/schemas/ConsultarSituacaoCcmei",
                 "CONSDECLARACAO142": "#/components/schemas/ConsultarDeclaracoesDefis",
                 "CONSDECREC144": "#/components/schemas/ConsultarDefis",
+                "CONSULTAAPOIORECEITAS52": "#/components/schemas/ConsultarReceitaSicalc",
                 "CONSULTARANOSCALENDARIOS102": "#/components/schemas/ConsultarAnosRegime",
                 "CONSULTAROPCAOREGIME103": "#/components/schemas/ConsultarOpcaoRegime",
                 "CONSULTARRESOLUCAO104": "#/components/schemas/ConsultarResolucaoRegime",
                 "CONSULTIMADECREC143": "#/components/schemas/ConsultarUltimaDefis",
-                "OBTERPROCURACAO41": "#/components/schemas/ObterProcuracao"
+                "CONSULTIMADECREC152": "#/components/schemas/ConsultarDasnSimei",
+                "CONTACONSDOCARRPG73": "#/components/schemas/ContarPagamentos",
+                "DADOSCCMEI122": "#/components/schemas/ConsultarDadosCcmei",
+                "DIVIDAATIVA24": "#/components/schemas/ConsultarDividaAtivaMei",
+                "OBTERPROCURACAO41": "#/components/schemas/ObterProcuracao",
+                "PAGAMENTOS71": "#/components/schemas/ConsultarPagamentos",
+                "RELATORIOSITFIS92": "#/components/schemas/EmitirRelatorioSitfis",
+                "SOLICITARPROTOCOLO91": "#/components/schemas/SolicitarProtocoloSitfis"
               }
             }
           }
@@ -40075,6 +41142,83 @@
           "pedido"
         ],
         "title": "ConsultaIn"
+      },
+      "app__api__v1__integra_contador__EmissaoIn": {
+        "properties": {
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "contribuinte": {
+            "type": "string",
+            "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$",
+            "title": "Contribuinte",
+            "description": "CPF ou CNPJ do contribuinte"
+          },
+          "autor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autor",
+            "description": "procurador (exige termo enviado antes)"
+          },
+          "pedido": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GerarDasMei"
+              },
+              {
+                "$ref": "#/components/schemas/GerarDasMeiCodigoBarras"
+              },
+              {
+                "$ref": "#/components/schemas/EmitirCcmei"
+              },
+              {
+                "$ref": "#/components/schemas/GerarDasExcesso"
+              },
+              {
+                "$ref": "#/components/schemas/EmitirComprovante"
+              },
+              {
+                "$ref": "#/components/schemas/GerarDarf"
+              },
+              {
+                "$ref": "#/components/schemas/GerarDarfCodigoBarras"
+              }
+            ],
+            "title": "Pedido",
+            "discriminator": {
+              "propertyName": "servico",
+              "mapping": {
+                "COMPARRECADACAO72": "#/components/schemas/EmitirComprovante",
+                "CONSOLIDARGERARDARF51": "#/components/schemas/GerarDarf",
+                "EMITIRCCMEI121": "#/components/schemas/EmitirCcmei",
+                "GERARDARFCODBARRA53": "#/components/schemas/GerarDarfCodigoBarras",
+                "GERARDASCODBARRA22": "#/components/schemas/GerarDasMeiCodigoBarras",
+                "GERARDASEXCESSO153": "#/components/schemas/GerarDasExcesso",
+                "GERARDASPDF21": "#/components/schemas/GerarDasMei"
+              }
+            }
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ambiente",
+          "contribuinte",
+          "pedido"
+        ],
+        "title": "EmissaoIn"
       },
       "app__api__v1__nfe_dfe__ConsultaIn": {
         "properties": {
@@ -41417,6 +42561,136 @@
         ],
         "title": "DocumentoOut",
         "description": "Documento fiscal gerado."
+      },
+      "app__nfse__schemas__EmissaoIn": {
+        "properties": {
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key",
+            "description": "Chave única por tenant. Pode vir no body (compatibilidade) ou no header `Idempotency-Key`; o header tem precedência. Reenvio com a mesma chave devolve a emissão existente.",
+            "examples": [
+              "dz23-venda-8842"
+            ]
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "descricao": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Descricao"
+          },
+          "competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Competencia",
+            "description": "AAAA-MM; vazio usa a data atual"
+          },
+          "tomador_documento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Documento"
+          },
+          "tomador_nome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Nome"
+          },
+          "tomador_email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Email"
+          },
+          "referencia_externa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencia Externa",
+            "description": "Id no sistema de origem (venda no DZ23, atendimento no Brizu)."
+          },
+          "origem": {
+            "$ref": "#/components/schemas/OrigemFatura",
+            "default": "api"
+          },
+          "ambiente": {
+            "$ref": "#/components/schemas/AmbienteFiscal",
+            "default": "homologacao"
+          },
+          "municipio_ibge": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Municipio Ibge",
+            "description": "Município de incidência (7 dígitos). Obrigatório quando o tenant tem configuração fiscal para mais de um município no mesmo ambiente: a nota não escolhe município por conta própria."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valor",
+          "descricao"
+        ],
+        "title": "EmissaoIn",
+        "description": "Pedido de emissão de NFS-e.\n\nCampo desconhecido é **recusado**, não ignorado: sem `extra=\"forbid\"` um\nchamador que envia `{\"tomador\": {...}}` (objeto aninhado, em vez dos campos\nplanos) recebe 201 e a nota sai **sem tomador** — perda silenciosa de dado\nfiscal. Descoberto na primeira emissão real em Produção Restrita; ver\ndocs/REFERENCIAS.md §14."
       },
       "app__tax__schemas__CatalogoOut": {
         "properties": {

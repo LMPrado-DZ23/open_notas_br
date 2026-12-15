@@ -275,6 +275,7 @@ ROTAS_COM_METODO = {
         "/v1/integra-contador/procuradores/termo",
     ),
     "/v1/integra-contador/consultas": ("consultarIntegra", "/v1/integra-contador/consultas"),
+    "/v1/integra-contador/emissoes": ("emitirIntegra", "/v1/integra-contador/emissoes"),
     "/v1/integra-contador/transmissoes": (
         "transmitirIntegra",
         "/v1/integra-contador/transmissoes",
@@ -322,7 +323,13 @@ class TestRotas:
 
     def test_metodo_de_emissao_exige_idempotency_key(self, fonte: str) -> None:
         """Repetir a mesma chave é o único retry seguro de emissão: o contrato tem de deixar isso óbvio."""
-        for metodo in ("emitirNfe", "declararPgdasd", "gerarDasPgdasd", "transmitirIntegra"):
+        for metodo in (
+            "emitirNfe",
+            "declararPgdasd",
+            "gerarDasPgdasd",
+            "transmitirIntegra",
+            "emitirIntegra",
+        ):
             bloco = re.search(rf"{metodo}\(([^)]*)\)", fonte)
             assert bloco is not None, metodo
             assert "idempotencyKey" in bloco.group(1), metodo

@@ -43,7 +43,7 @@ from app.integra_contador.cliente import (
 )
 from app.integra_contador.simulador import SimuladorIntegraContador
 
-from tests.test_matriz_integra_contador import DIR, _linhas_do_catalogo, _paginas
+from tests.test_matriz_integra_contador import DIR, _estrutura, _linhas_do_catalogo, _paginas
 
 CONTRATANTE = "11222333000181"
 CONTRIBUINTE = "11444777000161"
@@ -141,7 +141,17 @@ def test_cada_servico_aponta_a_pagina_oficial_com_id_e_versao() -> None:
     for servico in catalogo.SERVICOS:
         texto = paginas[servico.pagina].decode("utf-8")
         assert servico.id_servico in texto, servico
-        assert f'versaoSistema: "{servico.versao}"' in " ".join(texto.split()), servico
+        # Nós de texto colados e sem espaço: o exemplo em bloco de código vem partido em `<span>`.
+        corrido = "".join(_estrutura(texto).textos).replace(" ", "")
+        if servico.id_servico in catalogo.SEM_VERSAO_NA_PAGINA:
+            # Página sem `versaoSistema` (nem no exemplo): vale o "1.0" dos outros serviços do sistema.
+            assert "versaoSistema" not in corrido, servico
+            assert servico.versao == "1.0"
+        else:
+            assert (
+                f'versaoSistema:"{servico.versao}"' in corrido
+                or f'"versaoSistema":"{servico.versao}"' in corrido
+            ), servico
 
 
 def test_enderecos_e_caminhos_sao_os_do_openapi_e_do_guia_rapido() -> None:

@@ -745,6 +745,7 @@ _ADMINISTRACAO = [
     "POST /v1/integra-contador/procuradores/termo",
     "POST /v1/integra-contador/consultas",
     "POST /v1/integra-contador/transmissoes",
+    "POST /v1/integra-contador/emissoes",
 ]
 
 CLASSIFICACAO_DO_VINCULADO: dict[str, str] = {
