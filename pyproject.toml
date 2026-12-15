@@ -63,6 +63,9 @@ app = [
   "reportlab>=4.2",
   # QR Code do cupom NFC-e. `segno` é Python puro e gera PNG sem Pillow.
   "segno>=1.6",
+  # Token de identidade (RBAC). 2.15: `PyJWKClient` com cache do JWKS e `cooldown_duration` na renovação por
+  # `kid` desconhecido (`app/rbac/token.py`).
+  "pyjwt[crypto]>=2.15",
 ]
 # Geração local de DANFSe/DANFE (Fase 4).
 pdf = [

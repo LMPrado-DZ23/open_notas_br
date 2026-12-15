@@ -19,6 +19,7 @@ Nada aqui inventa endpoint de provedor: o JWKS é configurado por ambiente.
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -71,14 +72,46 @@ class ConfiguracaoProvedor:
     claim_tenant: str = "tenant"
 
 
+#: Validade do JWKS em cache, em segundos: passado isso, a próxima validação busca de novo no provedor.
+JWKS_VIDA_S = 300
+#: Intervalo mínimo entre buscas forçadas por `kid` desconhecido. Sem ele, cada token com `kid` inventado custaria
+#: uma requisição ao provedor (o motor viraria amplificador contra o IdP e a validação, alvo de negação de serviço).
+JWKS_INTERVALO_MINIMO_S = 30
+
+_clientes_jwks: dict[str, jwt.PyJWKClient] = {}
+_trava_jwks = threading.Lock()
+
+
+def cliente_jwks(url: str) -> jwt.PyJWKClient:
+    """Um cliente por URL de JWKS, vivo enquanto o processo viver: é ele que guarda o cache entre requisições.
+
+    Criar um `PyJWKClient` por chamada (o que havia antes) jogava o cache fora a cada token: toda validação ia ao
+    provedor. O cliente do PyJWT já serializa as buscas, guarda o JWKS por `JWKS_VIDA_S` e, com `kid`
+    desconhecido, renova **uma** vez e só depois de `JWKS_INTERVALO_MINIMO_S` desde a última busca — a rotação de
+    chave do provedor é absorvida sem abrir a porta para repetição.
+    """
+    with _trava_jwks:
+        cliente = _clientes_jwks.get(url)
+        if cliente is None:
+            cliente = jwt.PyJWKClient(
+                url,
+                cache_jwk_set=True,
+                lifespan=JWKS_VIDA_S,
+                cooldown_duration=JWKS_INTERVALO_MINIMO_S,
+            )
+            _clientes_jwks[url] = cliente
+        return cliente
+
+
 def _chave_de_validacao(config: ConfiguracaoProvedor, token: str) -> object:
     if config.chave_publica:
         return config.chave_publica
     if config.jwks_url:
-        # `PyJWKClient` busca e cacheia o JWKS do provedor configurado.
-        from jwt import PyJWKClient
-
-        return PyJWKClient(config.jwks_url).get_signing_key_from_jwt(token).key
+        try:
+            return cliente_jwks(config.jwks_url).get_signing_key_from_jwt(token).key
+        except jwt.PyJWKClientError as exc:
+            # `kid` desconhecido (depois da renovação permitida) ou provedor inacessível: o token não é conferível.
+            raise TokenInvalido(f"chave do token não encontrada no JWKS: {exc}") from exc
     raise TokenInvalido("provedor sem chave pública nem JWKS configurado")
 
 
