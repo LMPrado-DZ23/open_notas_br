@@ -15377,6 +15377,115 @@
         ],
         "title": "AdiIn"
       },
+      "AereoIn": {
+        "properties": {
+          "data_prevista": {
+            "type": "string",
+            "format": "date",
+            "title": "Data Prevista",
+            "description": "dPrevAereo: data prevista da entrega"
+          },
+          "dimensao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 14,
+                "minLength": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dimensao",
+            "description": "xDime, 1234X1234X1234 (cm)"
+          },
+          "manuseio": {
+            "items": {
+              "type": "string",
+              "pattern": "^(0[1-9]|1[0-5]|99)$"
+            },
+            "type": "array",
+            "title": "Manuseio",
+            "description": "cInfManu: códigos de manuseio (D44)"
+          },
+          "classe_tarifa": {
+            "type": "string",
+            "enum": [
+              "M",
+              "G",
+              "E"
+            ],
+            "title": "Classe Tarifa",
+            "description": "M mínima, G geral, E específica"
+          },
+          "valor_tarifa": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Tarifa"
+          },
+          "codigo_tarifa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo Tarifa"
+          },
+          "minuta": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{9}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minuta"
+          },
+          "oca": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oca",
+            "description": "número operacional do conhecimento aéreo"
+          },
+          "perigosos": {
+            "items": {
+              "$ref": "#/components/schemas/ArtigoPerigosoIn"
+            },
+            "type": "array",
+            "title": "Perigosos"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data_prevista",
+          "classe_tarifa",
+          "valor_tarifa"
+        ],
+        "title": "AereoIn",
+        "description": "`infModal/aereo` (Anexo I, item 3.2)."
+      },
       "AjusteCompetIn": {
         "properties": {
           "competApur": {
@@ -15977,6 +16086,166 @@
         "title": "ApuracaoOut",
         "description": "Apuração consolidada."
       },
+      "AquaviarioIn": {
+        "properties": {
+          "valor_prestacao": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Prestacao",
+            "description": "vPrest: base de cálculo do AFRMM"
+          },
+          "afrmm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Afrmm",
+            "description": "vAFRMM"
+          },
+          "navio": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Navio"
+          },
+          "direcao": {
+            "type": "string",
+            "enum": [
+              "N",
+              "S",
+              "L",
+              "O"
+            ],
+            "title": "Direcao"
+          },
+          "irin": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 1,
+            "title": "Irin",
+            "description": "Irin do navio"
+          },
+          "balsas": {
+            "items": {
+              "type": "string",
+              "maxLength": 60,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Balsas"
+          },
+          "viagem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,9}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Viagem"
+          },
+          "containers": {
+            "items": {
+              "$ref": "#/components/schemas/ContainerIn"
+            },
+            "type": "array",
+            "title": "Containers",
+            "description": "só para redespacho intermediário e serviço vinculado a multimodal (526)"
+          },
+          "tipo_navegacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "0",
+                  "1"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Navegacao",
+            "description": "0 interior, 1 cabotagem"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valor_prestacao",
+          "afrmm",
+          "navio",
+          "direcao",
+          "irin"
+        ],
+        "title": "AquaviarioIn",
+        "description": "`infModal/aquav` (Anexo I, item 3.4)."
+      },
+      "ArtigoPerigosoIn": {
+        "properties": {
+          "numero_onu": {
+            "type": "string",
+            "pattern": "^([0-9]{4}|ND)$",
+            "title": "Numero Onu",
+            "description": "número ONU/UN (4 dígitos) ou ND"
+          },
+          "volumes": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Volumes",
+            "description": "quantidade total de volumes com artigos perigosos"
+          },
+          "quantidade": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantidade"
+          },
+          "unidade": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5"
+            ],
+            "title": "Unidade",
+            "description": "1 KG, 2 KG G, 3 litros, 4 TI (radioativos), 5 unidades"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numero_onu",
+          "volumes",
+          "quantidade",
+          "unidade"
+        ],
+        "title": "ArtigoPerigosoIn"
+      },
       "AutorizacaoOut": {
         "properties": {
           "url": {
@@ -16159,7 +16428,14 @@
           },
           "modal": {
             "type": "string",
-            "const": "01",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "06"
+            ],
             "title": "Modal"
           },
           "tipo_servico": {
@@ -16436,6 +16712,56 @@
               }
             ],
             "title": "Rntrc"
+          },
+          "aereo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AereoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aquaviario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AquaviarioIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ferroviario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FerroviarioIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dutoviario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DutoviarioIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "multimodal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MultimodalIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "chaves_documentos": {
             "items": {
@@ -17451,7 +17777,14 @@
           },
           "modal": {
             "type": "string",
-            "const": "01",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "06"
+            ],
             "title": "Modal"
           },
           "tipo_servico": {
@@ -17728,6 +18061,56 @@
               }
             ],
             "title": "Rntrc"
+          },
+          "aereo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AereoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aquaviario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AquaviarioIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ferroviario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FerroviarioIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dutoviario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DutoviarioIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "multimodal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MultimodalIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "chaves_documentos": {
             "items": {
@@ -19953,6 +20336,46 @@
           "created_at"
         ],
         "title": "ConsumidorOut"
+      },
+      "ContainerIn": {
+        "properties": {
+          "numero": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "lacres": {
+            "items": {
+              "type": "string",
+              "maxLength": 20,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Lacres"
+          },
+          "notas": {
+            "items": {
+              "$ref": "#/components/schemas/NotaDoContainerIn"
+            },
+            "type": "array",
+            "title": "Notas"
+          },
+          "nfes": {
+            "items": {
+              "$ref": "#/components/schemas/NFeDoContainerIn"
+            },
+            "type": "array",
+            "title": "Nfes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numero"
+        ],
+        "title": "ContainerIn"
       },
       "ContingenciaIn": {
         "properties": {
@@ -22335,6 +22758,126 @@
         ],
         "title": "DocumentoV2Out"
       },
+      "DutoviarioIn": {
+        "properties": {
+          "data_inicio": {
+            "type": "string",
+            "format": "date",
+            "title": "Data Inicio"
+          },
+          "data_fim": {
+            "type": "string",
+            "format": "date",
+            "title": "Data Fim"
+          },
+          "valor_tarifa": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Tarifa"
+          },
+          "data_referencia_pagamento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Referencia Pagamento"
+          },
+          "classificacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classificacao"
+          },
+          "tipo_contratacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "0",
+                  "1",
+                  "2"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Contratacao"
+          },
+          "ponto_entrada": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ponto Entrada"
+          },
+          "ponto_saida": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ponto Saida"
+          },
+          "contrato": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contrato"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data_inicio",
+          "data_fim"
+        ],
+        "title": "DutoviarioIn",
+        "description": "`infModal/duto` (Anexo I, item 3.5)."
+      },
       "EmissaoDetalheOut": {
         "properties": {
           "invoice_id": {
@@ -22902,6 +23445,86 @@
           "municipio_ibge"
         ],
         "title": "EncerramentoMDFeIn"
+      },
+      "EnderecoFerroviaIn": {
+        "properties": {
+          "logradouro": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 2,
+            "title": "Logradouro"
+          },
+          "municipio_ibge": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Municipio Ibge"
+          },
+          "municipio": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Municipio"
+          },
+          "cep": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$",
+            "title": "Cep"
+          },
+          "uf": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Uf"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "complemento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complemento"
+          },
+          "bairro": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bairro"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "logradouro",
+          "municipio_ibge",
+          "municipio",
+          "cep",
+          "uf"
+        ],
+        "title": "EnderecoFerroviaIn"
       },
       "EnderecoIn": {
         "properties": {
@@ -24607,6 +25230,97 @@
         "additionalProperties": false,
         "type": "object",
         "title": "FcpIn"
+      },
+      "FerroviaEnvolvidaIn": {
+        "properties": {
+          "cnpj": {
+            "type": "string",
+            "pattern": "^[0-9]{14}$",
+            "title": "Cnpj"
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Nome"
+          },
+          "endereco": {
+            "$ref": "#/components/schemas/EnderecoFerroviaIn"
+          },
+          "codigo_interno": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo Interno"
+          },
+          "ie": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 14,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ie"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cnpj",
+          "nome",
+          "endereco"
+        ],
+        "title": "FerroviaEnvolvidaIn"
+      },
+      "FerroviarioIn": {
+        "properties": {
+          "tipo_trafego": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Tipo Trafego",
+            "description": "0 próprio, 1 mútuo (exige trafego_mutuo, 582), 2 rodoferroviário, 3 rodoviário"
+          },
+          "fluxo": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 1,
+            "title": "Fluxo"
+          },
+          "trafego_mutuo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrafegoMutuoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo_trafego",
+          "fluxo"
+        ],
+        "title": "FerroviarioIn",
+        "description": "`infModal/ferrov` (Anexo I, item 3.3)."
       },
       "FonteAliquotaIbsCbsOut": {
         "properties": {
@@ -30591,6 +31305,39 @@
         ],
         "title": "ModeloV2"
       },
+      "MultimodalIn": {
+        "properties": {
+          "cotm": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Cotm",
+            "description": "número do Certificado do Operador de Transporte Multimodal"
+          },
+          "negociavel": {
+            "type": "boolean",
+            "title": "Negociavel"
+          },
+          "seguro": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeguroMultimodalIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cotm",
+          "negociavel"
+        ],
+        "title": "MultimodalIn",
+        "description": "`infModal/multimodal` (Anexo I, item 3.6)."
+      },
       "MunicipioCarregamentoIn": {
         "properties": {
           "codigo_ibge": {
@@ -30662,6 +31409,36 @@
           "inicio_vigencia"
         ],
         "title": "MunicipioOut"
+      },
+      "NFeDoContainerIn": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "pattern": "^[0-9]{44}$",
+            "title": "Chave"
+          },
+          "unidade_rateada": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidade Rateada"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chave"
+        ],
+        "title": "NFeDoContainerIn"
       },
       "NaoEncerradosOut": {
         "properties": {
@@ -31023,6 +31800,44 @@
         ],
         "title": "NfeStatusOut",
         "description": "Status do serviço de autorização. `cStat 107` NÃO é autorização (A5)."
+      },
+      "NotaDoContainerIn": {
+        "properties": {
+          "serie": {
+            "type": "string",
+            "maxLength": 3,
+            "minLength": 1,
+            "title": "Serie"
+          },
+          "numero": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "unidade_rateada": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidade Rateada"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "serie",
+          "numero"
+        ],
+        "title": "NotaDoContainerIn"
       },
       "ObservacaoIn": {
         "properties": {
@@ -35341,6 +36156,48 @@
         "title": "SeguroIn",
         "description": "`seg`: seguro da carga. Para `tipo_emitente` 1 e 3 o MOC o exige completo (F91 a F93)."
       },
+      "SeguroMultimodalIn": {
+        "properties": {
+          "seguradora": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Seguradora"
+          },
+          "cnpj_seguradora": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj Seguradora"
+          },
+          "apolice": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Apolice"
+          },
+          "averbacao": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Averbacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "seguradora",
+          "apolice",
+          "averbacao"
+        ],
+        "title": "SeguroMultimodalIn"
+      },
       "SerieOut": {
         "properties": {
           "modelo": {
@@ -37157,6 +38014,67 @@
         ],
         "title": "TotalV2In",
         "description": "Totais **informados** pelo cliente; o motor soma os itens e confere cada um (nunca corrige)."
+      },
+      "TrafegoMutuoIn": {
+        "properties": {
+          "responsavel_faturamento": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Responsavel Faturamento",
+            "description": "1 ferrovia de origem, 2 de destino"
+          },
+          "ferrovia_emitente": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Ferrovia Emitente",
+            "description": "1 ferrovia de origem, 2 de destino"
+          },
+          "valor_frete": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Frete"
+          },
+          "chave_cte_origem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{44}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Cte Origem"
+          },
+          "ferrovias": {
+            "items": {
+              "$ref": "#/components/schemas/FerroviaEnvolvidaIn"
+            },
+            "type": "array",
+            "title": "Ferrovias"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "responsavel_faturamento",
+          "ferrovia_emitente",
+          "valor_frete"
+        ],
+        "title": "TrafegoMutuoIn"
       },
       "TransmissaoContingenciaOut": {
         "properties": {

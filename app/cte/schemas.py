@@ -21,7 +21,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.cte import PapelTomador
+from app.cte import PapelTomador, modais
 from app.cte import ibscbs as reforma
 from app.cte.comum import IcmsUFFim
 from app.cte.gerador import (
@@ -97,20 +97,282 @@ TIPOS_SIMPLIFICADO = {
     )
     for tipo in ("5", "6")
 }
-#: Modais que o leiaute 4.00 tem e este motor não monta (XSD do modal presente, regras do Anexo I itens 3.2 a 3.6).
-MODAIS_NAO_GERADOS = {
-    codigo: (
-        f"modal {codigo} ({nome}) ainda não é gerado por esta rota: só 01 (rodoviário). "
-        f"O XSD do modal ({xsd}) está no repositório; célula pendente na matriz"
+
+
+class ArtigoPerigosoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    numero_onu: str = Field(
+        pattern=r"^([0-9]{4}|ND)$", description="número ONU/UN (4 dígitos) ou ND"
     )
-    for codigo, nome, xsd in (
-        ("02", "aéreo", "cteModalAereo_v4.00.xsd"),
-        ("03", "aquaviário", "cteModalAquaviario_v4.00.xsd"),
-        ("04", "ferroviário", "cteModalFerroviario_v4.00.xsd"),
-        ("05", "dutoviário", "cteModalDutoviario_v4.00.xsd"),
-        ("06", "multimodal", "cteMultiModal_v4.00.xsd"),
+    volumes: str = Field(
+        min_length=1, max_length=20, description="quantidade total de volumes com artigos perigosos"
     )
-}
+    quantidade: Decimal = Field(ge=0, max_digits=15, decimal_places=4)
+    unidade: Literal["1", "2", "3", "4", "5"] = Field(
+        description="1 KG, 2 KG G, 3 litros, 4 TI (radioativos), 5 unidades"
+    )
+
+    def para_dominio(self) -> modais.ArtigoPerigoso:
+        return modais.ArtigoPerigoso(self.numero_onu, self.volumes, self.quantidade, self.unidade)
+
+
+class AereoIn(BaseModel):
+    """`infModal/aereo` (Anexo I, item 3.2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    data_prevista: date = Field(description="dPrevAereo: data prevista da entrega")
+    dimensao: str | None = Field(
+        default=None, min_length=5, max_length=14, description="xDime, 1234X1234X1234 (cm)"
+    )
+    manuseio: list[Annotated[str, Field(pattern=r"^(0[1-9]|1[0-5]|99)$")]] = Field(
+        default_factory=list, description="cInfManu: códigos de manuseio (D44)"
+    )
+    classe_tarifa: Literal["M", "G", "E"] = Field(description="M mínima, G geral, E específica")
+    valor_tarifa: Dinheiro
+    codigo_tarifa: str | None = Field(default=None, min_length=1, max_length=4)
+    minuta: str | None = Field(default=None, pattern=r"^[0-9]{9}$")
+    oca: str | None = Field(
+        default=None, pattern=r"^[0-9]{11}$", description="número operacional do conhecimento aéreo"
+    )
+    perigosos: list[ArtigoPerigosoIn] = Field(default_factory=list)
+
+    def para_dominio(self) -> modais.Aereo:
+        return modais.Aereo(
+            data_prevista=self.data_prevista,
+            dimensao=self.dimensao,
+            manuseio=tuple(self.manuseio),
+            classe_tarifa=self.classe_tarifa,
+            valor_tarifa=self.valor_tarifa,
+            codigo_tarifa=self.codigo_tarifa,
+            minuta=self.minuta,
+            oca=self.oca,
+            perigosos=tuple(item.para_dominio() for item in self.perigosos),
+        )
+
+
+Rateada = Annotated[Decimal, Field(ge=0, max_digits=6, decimal_places=3)]
+
+
+class NotaDoContainerIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    serie: str = Field(min_length=1, max_length=3)
+    numero: str = Field(min_length=1, max_length=20)
+    unidade_rateada: Rateada | None = None
+
+
+class NFeDoContainerIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    chave: Chave
+    unidade_rateada: Rateada | None = None
+
+
+class ContainerIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    numero: str = Field(min_length=1, max_length=20)
+    lacres: list[Annotated[str, Field(min_length=1, max_length=20)]] = Field(
+        default_factory=list, max_length=3
+    )
+    notas: list[NotaDoContainerIn] = Field(default_factory=list)
+    nfes: list[NFeDoContainerIn] = Field(default_factory=list)
+
+    def para_dominio(self) -> modais.Container:
+        return modais.Container(
+            numero=self.numero,
+            lacres=tuple(self.lacres),
+            notas=tuple(
+                modais.NotaDoContainer(n.serie, n.numero, n.unidade_rateada) for n in self.notas
+            ),
+            nfes=tuple(modais.NFeDoContainer(n.chave, n.unidade_rateada) for n in self.nfes),
+        )
+
+
+class AquaviarioIn(BaseModel):
+    """`infModal/aquav` (Anexo I, item 3.4)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    valor_prestacao: Dinheiro = Field(description="vPrest: base de cálculo do AFRMM")
+    afrmm: Dinheiro = Field(description="vAFRMM")
+    navio: str = Field(min_length=1, max_length=60)
+    direcao: Literal["N", "S", "L", "O"]
+    irin: str = Field(min_length=1, max_length=10, description="Irin do navio")
+    balsas: list[Annotated[str, Field(min_length=1, max_length=60)]] = Field(
+        default_factory=list, max_length=3
+    )
+    viagem: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,9}$")
+    containers: list[ContainerIn] = Field(
+        default_factory=list,
+        description="só para redespacho intermediário e serviço vinculado a multimodal (526)",
+    )
+    tipo_navegacao: Literal["0", "1"] | None = Field(
+        default=None, description="0 interior, 1 cabotagem"
+    )
+
+    def para_dominio(self) -> modais.Aquaviario:
+        return modais.Aquaviario(
+            valor_prestacao=self.valor_prestacao,
+            afrmm=self.afrmm,
+            navio=self.navio,
+            direcao=self.direcao,
+            irin=self.irin,
+            balsas=tuple(self.balsas),
+            viagem=self.viagem,
+            containers=tuple(item.para_dominio() for item in self.containers),
+            tipo_navegacao=self.tipo_navegacao,
+        )
+
+
+class EnderecoFerroviaIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    logradouro: str = Field(min_length=2, max_length=255)
+    municipio_ibge: str = Field(pattern=r"^[0-9]{7}$")
+    municipio: str = Field(min_length=2, max_length=60)
+    cep: str = Field(pattern=r"^[0-9]{8}$")
+    uf: str = Field(pattern=r"^[A-Z]{2}$")
+    numero: str | None = Field(default=None, min_length=1, max_length=60)
+    complemento: str | None = Field(default=None, min_length=1, max_length=60)
+    bairro: str | None = Field(default=None, min_length=2, max_length=60)
+
+
+class FerroviaEnvolvidaIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cnpj: str = Field(pattern=r"^[0-9]{14}$")
+    nome: str = Field(min_length=2, max_length=60)
+    endereco: EnderecoFerroviaIn
+    codigo_interno: str | None = Field(default=None, min_length=1, max_length=10)
+    ie: str | None = Field(default=None, min_length=2, max_length=14)
+
+
+class TrafegoMutuoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    responsavel_faturamento: Literal["1", "2"] = Field(
+        description="1 ferrovia de origem, 2 de destino"
+    )
+    ferrovia_emitente: Literal["1", "2"] = Field(description="1 ferrovia de origem, 2 de destino")
+    valor_frete: Dinheiro
+    chave_cte_origem: Chave | None = None
+    ferrovias: list[FerroviaEnvolvidaIn] = Field(default_factory=list)
+
+
+class FerroviarioIn(BaseModel):
+    """`infModal/ferrov` (Anexo I, item 3.3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tipo_trafego: Literal["0", "1", "2", "3"] = Field(
+        description="0 próprio, 1 mútuo (exige trafego_mutuo, 582), 2 rodoferroviário, 3 rodoviário"
+    )
+    fluxo: str = Field(min_length=1, max_length=10)
+    trafego_mutuo: TrafegoMutuoIn | None = None
+
+    def para_dominio(self) -> modais.Ferroviario:
+        mutuo = self.trafego_mutuo
+        return modais.Ferroviario(
+            tipo_trafego=self.tipo_trafego,
+            fluxo=self.fluxo,
+            trafego_mutuo=None
+            if mutuo is None
+            else modais.TrafegoMutuo(
+                responsavel_faturamento=mutuo.responsavel_faturamento,
+                ferrovia_emitente=mutuo.ferrovia_emitente,
+                valor_frete=mutuo.valor_frete,
+                chave_cte_origem=mutuo.chave_cte_origem,
+                ferrovias=tuple(
+                    modais.FerroviaEnvolvida(
+                        cnpj=f.cnpj,
+                        nome=f.nome,
+                        codigo_interno=f.codigo_interno,
+                        ie=f.ie,
+                        endereco=modais.EnderecoFerrovia(
+                            logradouro=f.endereco.logradouro,
+                            municipio_ibge=f.endereco.municipio_ibge,
+                            municipio=f.endereco.municipio,
+                            cep=f.endereco.cep,
+                            uf=f.endereco.uf,
+                            numero=f.endereco.numero,
+                            complemento=f.endereco.complemento,
+                            bairro=f.endereco.bairro,
+                        ),
+                    )
+                    for f in mutuo.ferrovias
+                ),
+            ),
+        )
+
+
+class DutoviarioIn(BaseModel):
+    """`infModal/duto` (Anexo I, item 3.5)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    data_inicio: date
+    data_fim: date
+    valor_tarifa: Decimal | None = Field(default=None, ge=0, max_digits=15, decimal_places=6)
+    data_referencia_pagamento: date | None = None
+    classificacao: Literal["1", "2", "3"] | None = None
+    tipo_contratacao: Literal["0", "1", "2"] | None = None
+    ponto_entrada: str | None = Field(default=None, min_length=2, max_length=20)
+    ponto_saida: str | None = Field(default=None, min_length=2, max_length=20)
+    contrato: str | None = Field(default=None, min_length=2, max_length=20)
+
+    def para_dominio(self) -> modais.Dutoviario:
+        return modais.Dutoviario(
+            data_inicio=self.data_inicio,
+            data_fim=self.data_fim,
+            valor_tarifa=self.valor_tarifa,
+            data_referencia_pagamento=self.data_referencia_pagamento,
+            classificacao=self.classificacao,
+            tipo_contratacao=self.tipo_contratacao,
+            ponto_entrada=self.ponto_entrada,
+            ponto_saida=self.ponto_saida,
+            contrato=self.contrato,
+        )
+
+
+class SeguroMultimodalIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    seguradora: str = Field(min_length=1, max_length=30)
+    cnpj_seguradora: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    apolice: str = Field(min_length=1, max_length=20)
+    averbacao: str = Field(min_length=1, max_length=20)
+
+
+class MultimodalIn(BaseModel):
+    """`infModal/multimodal` (Anexo I, item 3.6)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cotm: str = Field(
+        min_length=1,
+        max_length=20,
+        description="número do Certificado do Operador de Transporte Multimodal",
+    )
+    negociavel: bool
+    seguro: SeguroMultimodalIn | None = None
+
+    def para_dominio(self) -> modais.Multimodal:
+        seguro = self.seguro
+        return modais.Multimodal(
+            cotm=self.cotm,
+            negociavel=self.negociavel,
+            seguro=None
+            if seguro is None
+            else modais.Seguro(
+                seguradora=seguro.seguradora,
+                cnpj_seguradora=seguro.cnpj_seguradora,
+                apolice=seguro.apolice,
+                averbacao=seguro.averbacao,
+            ),
+        )
 
 
 class SubstituicaoIn(BaseModel):
@@ -530,8 +792,9 @@ class CTeIn(BaseModel):
     natureza_operacao: str = Field(min_length=1, max_length=60)
     data_emissao: datetime
     formato_impressao: Literal["1", "2"] = "1"
-    #: 01 rodoviário (único modal gerado; os demais recebem 422 com `MODAIS_NAO_GERADOS`).
-    modal: Literal["01"]
+    #: 01 rodoviário (`rntrc`), 02 aéreo (`aereo`), 03 aquaviário (`aquaviario`), 04 ferroviário
+    #: (`ferroviario`), 05 dutoviário (`dutoviario`) e 06 multimodal (`multimodal`): cada um com o seu grupo.
+    modal: Literal["01", "02", "03", "04", "05", "06"]
     #: 0 normal, 1 subcontratação, 2 redespacho, 3 redespacho intermediário, 4 vinculado a multimodal.
     tipo_servico: Literal["0", "1", "2", "3", "4"]
     inicio: LocalIn
@@ -561,6 +824,11 @@ class CTeIn(BaseModel):
     #: Obrigatória no normal e na substituição; o complementar não leva carga.
     carga: CargaIn | None = None
     rntrc: str | None = Field(default=None, min_length=8, max_length=8, pattern=r"^\d{8}$")
+    aereo: AereoIn | None = None
+    aquaviario: AquaviarioIn | None = None
+    ferroviario: FerroviarioIn | None = None
+    dutoviario: DutoviarioIn | None = None
+    multimodal: MultimodalIn | None = None
     #: Chaves das NF-e transportadas (forma curta de `documentos_nfe`).
     chaves_documentos: list[Chave] = Field(default_factory=list)
     documentos_nfe: list[DocumentoNFeIn] = Field(default_factory=list)
@@ -588,11 +856,9 @@ class CTeIn(BaseModel):
             return dados
         # Só texto serve de chave: lista ou objeto no JSON não é hasheável e o `in` do dicionário daria
         # TypeError (500). Valor de outro tipo segue para o Pydantic, que o recusa com 422.
-        tipo, modal = dados.get("tipo_cte"), dados.get("modal")
+        tipo = dados.get("tipo_cte")
         if isinstance(tipo, str) and tipo in TIPOS_SIMPLIFICADO:
             raise ValueError(TIPOS_SIMPLIFICADO[tipo])
-        if isinstance(modal, str) and modal in MODAIS_NAO_GERADOS:
-            raise ValueError(MODAIS_NAO_GERADOS[modal])
         antigos = [
             f"{campo} (use {novo})" for campo, novo in CAMPOS_ANTIGOS.items() if campo in dados
         ]
@@ -626,6 +892,29 @@ class CTeIn(BaseModel):
             if not valor.isdigit() or len(valor) not in (TAMANHO_CNPJ, TAMANHO_CPF):
                 raise ValueError("autorizado ao XML é CNPJ (14 dígitos) ou CPF (11 dígitos)")
         return valores
+
+    @model_validator(mode="after")
+    def _um_grupo_de_modal(self) -> CTeIn:
+        self._modal_dados()
+        return self
+
+    def _modal_dados(self) -> modais.Modal | None:
+        """Grupo do modal do pedido; mais de um, ou um que não é o do `modal`, é erro do pedido."""
+        grupos = {
+            "02": self.aereo,
+            "03": self.aquaviario,
+            "04": self.ferroviario,
+            "05": self.dutoviario,
+            "06": self.multimodal,
+        }
+        informados = [codigo for codigo, grupo in grupos.items() if grupo is not None]
+        if informados and informados != [self.modal]:
+            raise ValueError(
+                f"modal {self.modal}: informe só o grupo do próprio modal (recebido o do modal "
+                f"{', '.join(informados)})"
+            )
+        grupo = grupos.get(self.modal)
+        return None if grupo is None else grupo.para_dominio()
 
     def para_dominio(self, *, ambiente: str) -> DadosCTe:
         """Converte para o domínio. `ambiente` é o `tpAmb` ("1"/"2") escolhido pela rota, nunca o corpo."""
@@ -671,6 +960,7 @@ class CTeIn(BaseModel):
             valor_total_dfe=self.valor_total_dfe,
             carga=self.carga.para_dominio() if self.carga else None,
             rntrc=self.rntrc,
+            modal_dados=self._modal_dados(),
             chaves_documentos=tuple(self.chaves_documentos),
             documentos_nfe=tuple(d.para_dominio() for d in self.documentos_nfe),
             outros_documentos=tuple(d.para_dominio() for d in self.outros_documentos),

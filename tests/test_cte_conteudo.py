@@ -509,9 +509,9 @@ def _rejeita(padrao: str, **extra: Any) -> None:
 
 
 class TestIdentificacao:
-    def test_tipo_e_modal_nao_gerados(self) -> None:
+    def test_tipo_de_servico_e_modal_invalidos(self) -> None:
         _rejeita("tpServ", tipo_servico="9")
-        _rejeita("modal '02'", modal="02")
+        _rejeita("modal '07' inválido", modal="07")
 
     def test_uf_do_emitente_diverge_da_chave(self) -> None:
         emitente = replace(dados().emitente, endereco=Endereco(**endereco(**ENDERECO_DF)))
@@ -1378,17 +1378,3 @@ class TestTiposDeCTe:
     def test_simplificado_recusa_com_motivo(self, tipo: str) -> None:
         with pytest.raises(ValidationError, match="CT-e Simplificado"):
             CTeIn(**pedido(tipo_cte=tipo))
-
-    @pytest.mark.parametrize(
-        ("modal", "nome"),
-        [
-            ("02", "aéreo"),
-            ("03", "aquaviário"),
-            ("04", "ferroviário"),
-            ("05", "dutoviário"),
-            ("06", "multimodal"),
-        ],
-    )
-    def test_outros_modais_recusam_com_motivo(self, modal: str, nome: str) -> None:
-        with pytest.raises(ValidationError, match=f"modal {modal} \\({nome}\\) ainda não é gerado"):
-            CTeIn(**pedido(modal=modal))

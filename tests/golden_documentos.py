@@ -294,6 +294,7 @@ def cte_dacte(
     chaves_nfe: int = 1,
     icms: str | None = "ICMS00",
     com_exped_receb: bool = True,
+    pedido_extra: dict[str, object] | None = None,
 ) -> bytes:
     """`cteProc` montado pelo **gerador de produção** (`app.cte.gerador.gerar`), sem assinatura.
 
@@ -364,6 +365,7 @@ def cte_dacte(
         ],
         "observacoes": "Entrega no horario comercial",
         **extra,
+        **(pedido_extra or {}),
     }
     documento = gerar(CTeIn(**pedido).para_dominio(ambiente=tp_amb))
 

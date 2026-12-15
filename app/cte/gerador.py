@@ -39,7 +39,15 @@ from lxml import etree
 
 from app.contingencia.assinatura import assinar_chave
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
-from app.cte import EMISSAO_OFFLINE, NS, PapelTomador, conferir_dhcont_xjust, qrcode, validar
+from app.cte import (
+    EMISSAO_OFFLINE,
+    NS,
+    PapelTomador,
+    conferir_dhcont_xjust,
+    modais,
+    qrcode,
+    validar,
+)
 from app.cte import ibscbs as reforma
 from app.cte.comum import (
     LIMITE_VALOR_PRESTACAO,
@@ -76,7 +84,7 @@ TIPOS_CTE = ("0", "1", "3")
 TIPO_NORMAL, TIPO_COMPLEMENTAR, TIPO_SUBSTITUICAO = TIPOS_CTE
 #: `modal` gerados: 01 rodoviário. Os demais (02 aéreo, 03 aquaviário, 04 ferroviário, 05 dutoviário, 06
 #: multimodal) têm XSD de modal no pacote, mas não são montados por este motor: recusa com célula pendente.
-MODAIS = ("01",)
+MODAIS = ("01", "02", "03", "04", "05", "06")
 #: `infCteComp` tem de 1 a 10 ocorrências (XSD).
 LIMITE_COMPLEMENTADOS = 10
 #: `tpServ`: 0 normal, 1 subcontratação, 2 redespacho, 3 redespacho intermediário, 4 serviço vinculado a multimodal.
@@ -279,6 +287,9 @@ class DadosCTe:
     chaves_dce: tuple[str, ...] = ()
     documentos_anteriores: tuple[EmissorDocumentoAnterior, ...] = ()
     chaves_multimodal: tuple[str, ...] = ()
+    #: Grupo do modal não rodoviário (`infModal/aereo|aquav|ferrov|duto|multimodal`): `app.cte.modais`. Obrigatório
+    #: nos modais 02 a 06 e proibido no 01, que leva só o `rntrc`.
+    modal_dados: modais.Modal | None = None
     #: `infCteComp/chCTe`: CT-e complementados (só no `tpCTe` 1).
     chaves_complementadas: tuple[str, ...] = ()
     #: `infCteSub`: CT-e substituído (só no `tpCTe` 3).
@@ -679,6 +690,7 @@ def _validar_autorizados(dados: DadosCTe) -> None:
 GRUPOS_DO_NORMAL = (
     ("carga", "carga"),
     ("rntrc", "rntrc"),
+    ("modal_dados", "modal_dados"),
     ("chaves_documentos", "chaves_documentos"),
     ("documentos_nfe", "documentos_nfe"),
     ("outros_documentos", "outros_documentos"),
@@ -747,13 +759,30 @@ def _validar_tipo(dados: DadosCTe, chave: ChaveAcesso) -> bool:
         _validar_substituto(dados)
     if dados.carga is None:
         raise ValueError("CT-e normal e de substituição exigem a carga (infCarga): informe `carga`")
-    if dados.carga.valor is None:
+    if dados.carga.valor is None and dados.modal != modais.MODAL_DUTOVIARIO:
         raise ValueError(
             "rejeição 581: valor total da carga (vCarga) deve ser informado para modal diferente de dutoviário"
         )
-    if not dados.rntrc:
-        raise ValueError("CT-e rodoviário exige RNTRC do emitente")
+    _validar_modal(dados)
     return False
+
+
+def _validar_modal(dados: DadosCTe) -> None:
+    """Dados do modal: RNTRC no rodoviário, o grupo próprio nos demais, e as recusas do Anexo I (`app.cte.modais`)."""
+    if dados.modal == modais.MODAL_RODOVIARIO:
+        if dados.modal_dados is not None:
+            raise ValueError("modal 01 (rodoviário) leva só o rntrc: retire modal_dados")
+        if not dados.rntrc:
+            raise ValueError("CT-e rodoviário exige RNTRC do emitente")
+        return
+    if dados.rntrc:
+        raise ValueError(f"rntrc é do modal rodoviário (01): retire do modal {dados.modal}")
+    grupo = modais.TAGS[dados.modal]
+    if dados.modal_dados is None:
+        raise ValueError(f"modal {dados.modal} exige o grupo {grupo} (infModal/{grupo}) do pedido")
+    if modais.MODAL_DO_DADO[type(dados.modal_dados)] != dados.modal:
+        raise ValueError(f"dados do modal não são do modal {dados.modal} ({grupo})")
+    modais.validar(dados.modal_dados, tipo_servico=dados.tipo_servico)
 
 
 def validar_regras(dados: DadosCTe) -> ChaveAcesso:
@@ -768,7 +797,9 @@ def validar_regras(dados: DadosCTe) -> ChaveAcesso:
     if dados.serie in SERIES_RESERVADAS:
         raise ValueError("rejeição 670: série 890-899 é reservada")
     if dados.modal not in MODAIS:
-        raise ValueError(f"modal {dados.modal!r} não gerado: só 01 (rodoviário)")
+        raise ValueError(
+            f"modal {dados.modal!r} inválido: 01 a 06 (rodoviário, aéreo, aquaviário, ferroviário, dutoviário, multimodal)"
+        )
     complementar = _validar_tipo(dados, chave)
     _conferir_municipio(
         dados.emitente.endereco.municipio_ibge,
@@ -1008,7 +1039,10 @@ def _normal(inf: etree._Element, dados: DadosCTe) -> None:
     _anteriores(norm, dados)
     inf_modal = sub(norm, "infModal")
     inf_modal.set("versaoModal", VERSAO)
-    sub(sub(inf_modal, "rodo"), "RNTRC", cast(str, dados.rntrc))
+    if dados.modal == modais.MODAL_RODOVIARIO:
+        sub(sub(inf_modal, "rodo"), "RNTRC", cast(str, dados.rntrc))
+    else:
+        modais.montar(inf_modal, cast(modais.Modal, dados.modal_dados))
     if dados.substituicao is not None:
         sub_el = sub(norm, "infCteSub")
         sub(sub_el, "chCte", dados.substituicao.chave)

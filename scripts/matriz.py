@@ -1136,13 +1136,6 @@ _FONTE_SINCRONO_CTE = (
 _EVIDENCIA_NAO_APLICAVEL_CTE = "tests/test_cte_nao_aplicavel.py"
 
 _EVIDENCIA_CONTEUDO_CTE = "tests/test_cte_conteudo.py"
-_MODAIS_CTE_PENDENTES = (
-    ("aéreo (02)", "cteModalAereo_v4.00.xsd", "3.2"),
-    ("aquaviário (03)", "cteModalAquaviario_v4.00.xsd", "3.4"),
-    ("ferroviário (04)", "cteModalFerroviario_v4.00.xsd", "3.3"),
-    ("dutoviário (05)", "cteModalDutoviario_v4.00.xsd", "3.5"),
-    ("multimodal (06)", "cteMultiModal_v4.00.xsd", "3.6"),
-)
 #: Uma célula por tipo de CT-e e por modal: a falta aparece na matriz em vez de sumir no agregado.
 _CELULAS_CTE_TIPOS_E_MODAIS = (
     _c(
@@ -1203,15 +1196,55 @@ _CELULAS_CTE_TIPOS_E_MODAIS = (
         _c(
             "CT-e (57)",
             "geração",
-            Implementacao.NOT_STARTED,
-            evidencia=_EVIDENCIA_CONTEUDO_CTE,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_LOCAL,
+            evidencia="tests/test_cte_modais.py",
             nota=(
-                f"XSD do modal ({xsd}) e leiaute (Anexo I, item {item}) no repositório, sem montagem nem regras "
-                "neste lote; o pedido recebe 422 com o motivo"
+                f"infModal/{tag} montado por app/cte/modais.py na ordem do XSD ({xsd}), validado nele e no do "
+                f"documento (580); Anexo I item {item}; recusas locais: {regras}; DACTE com os dados do modal e "
+                "golden (tests/test_cte_modais_golden.py)"
             ),
             escopo=Escopo(operacao=f"modal {modal}"),
         )
-        for modal, xsd, item in _MODAIS_CTE_PENDENTES
+        for modal, tag, xsd, item, regras in (
+            (
+                "aéreo (02)",
+                "aereo",
+                "cteModalAereo_v4.00.xsd",
+                "3.2",
+                "581 (vCarga); sem regra de negócio local além do XSD",
+            ),
+            (
+                "aquaviário (03)",
+                "aquav",
+                "cteModalAquaviario_v4.00.xsd",
+                "3.4",
+                "581, 526 (containers só no redespacho intermediário e no vinculado, e obrigatórios neles)",
+            ),
+            (
+                "ferroviário (04)",
+                "ferrov",
+                "cteModalFerroviario_v4.00.xsd",
+                "3.3",
+                "581, 582, 583, 584, 842; 709/710/711 (CT-e da ferrovia de origem) dependem do autorizador",
+            ),
+            (
+                "dutoviário (05)",
+                "duto",
+                "cteModalDutoviario_v4.00.xsd",
+                "3.5",
+                "vCarga dispensado (581 só para os outros modais)",
+            ),
+            (
+                "multimodal (06)",
+                "multimodal",
+                "cteMultiModal_v4.00.xsd",
+                "3.6",
+                "581; CNPJ da seguradora é obrigatório só no seguro do responsável pela contratação do "
+                "transporte (Anexo I 3.6), o que o pedido não distingue: o XSD aceita o elemento vazio e a "
+                "regra fica sem conferência local",
+            ),
+        )
     ),
 )
 

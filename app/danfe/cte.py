@@ -129,6 +129,9 @@ class DadosDacte:
     componentes: list[tuple[str, str]] = field(default_factory=list)
     observacoes_contribuinte: list[str] = field(default_factory=list)
     partilha_icms: list[tuple[str, str]] = field(default_factory=list)
+    #: Dados do modal não rodoviário (`infModal/aereo|aquav|ferrov|duto|multimodal`), rótulo e valor.
+    modal_detalhes: list[tuple[str, str]] = field(default_factory=list)
+    modal_titulo: str = ""
     ibs_cbs: list[tuple[str, str]] = field(default_factory=list)
     ausentes: list[str] = field(default_factory=list)
 
@@ -295,6 +298,122 @@ def _rotulados(grupo, campos: tuple[tuple[str, str, bool], ...]) -> list[tuple[s
     return linhas
 
 
+TITULOS_DO_MODAL = {
+    "aereo": "DADOS DO MODAL AÉREO",
+    "aquav": "DADOS DO MODAL AQUAVIÁRIO",
+    "ferrov": "DADOS DO MODAL FERROVIÁRIO",
+    "duto": "DADOS DO MODAL DUTOVIÁRIO",
+    "multimodal": "DADOS DO MULTIMODAL",
+}
+CLASSES_TARIFA = {"M": "M-Tarifa Mínima", "G": "G-Tarifa Geral", "E": "E-Tarifa Específica"}
+TIPOS_TRAFEGO = {"0": "0-Próprio", "1": "1-Mútuo", "2": "2-Rodoferroviário", "3": "3-Rodoviário"}
+DIRECOES = {"N": "N-Norte", "S": "S-Sul", "L": "L-Leste", "O": "O-Oeste"}
+RESPONSAVEL_FATURAMENTO = {"1": "1-Ferrovia de origem", "2": "2-Ferrovia de destino"}
+
+
+def _data_curta(valor: str) -> str:
+    achado = re.match(r"(\d{4})-(\d{2})-(\d{2})", valor)
+    return f"{achado.group(3)}/{achado.group(2)}/{achado.group(1)}" if achado else valor
+
+
+def _extrair_modal(raiz, dados: DadosDacte) -> None:
+    """Campos do grupo do modal não rodoviário, na ordem do leiaute (Anexo I, itens 3.2 a 3.6)."""
+    inf_modal = next(iter(_filhos(raiz, "CTe/infCte/infCTeNorm/infModal")), None)
+    if inf_modal is None:
+        return
+    grupo = next((filho for filho in inf_modal if local(filho.tag) in TITULOS_DO_MODAL), None)
+    if grupo is None:
+        return
+    nome = local(grupo.tag)
+    dados.modal_titulo = TITULOS_DO_MODAL[nome]
+
+    def campo(rotulo: str, valor: str) -> None:
+        if valor:
+            dados.modal_detalhes.append((rotulo, valor))
+
+    if nome == "aereo":
+        campo("MINUTA", _procurar(grupo, "nMinu"))
+        campo("Nº OPERACIONAL DO CONHECIMENTO AÉREO", _procurar(grupo, "nOCA"))
+        campo("DATA PREVISTA DA ENTREGA", _data_curta(_procurar(grupo, "dPrevAereo")))
+        campo("DIMENSÃO", _procurar(grupo, "natCarga/xDime"))
+        campo(
+            "INFORMAÇÕES DE MANUSEIO",
+            ", ".join((e.text or "").strip() for e in _filhos(grupo, "natCarga/cInfManu")),
+        )
+        classe = _procurar(grupo, "tarifa/CL")
+        campo("CLASSE DA TARIFA", CLASSES_TARIFA.get(classe, classe))
+        campo("CÓDIGO DA TARIFA", _procurar(grupo, "tarifa/cTar"))
+        campo("VALOR DA TARIFA", _moeda(_procurar(grupo, "tarifa/vTar")))
+        campo(
+            "ARTIGOS PERIGOSOS",
+            "; ".join(
+                f"ONU {_procurar(p, 'nONU')} volumes {_procurar(p, 'qTotEmb')} "
+                f"qtd {_procurar(p, 'infTotAP/qTotProd')} un {_procurar(p, 'infTotAP/uniAP')}"
+                for p in _filhos(grupo, "peri")
+            ),
+        )
+    elif nome == "aquav":
+        campo("NAVIO", _procurar(grupo, "xNavio"))
+        campo("IRIN", _procurar(grupo, "irin"))
+        direcao = _procurar(grupo, "direc")
+        campo("DIREÇÃO", DIRECOES.get(direcao, direcao))
+        campo("VIAGEM", _procurar(grupo, "nViag"))
+        campo("BALSAS", ", ".join(_procurar(e, "xBalsa") for e in _filhos(grupo, "balsa")))
+        campo("VALOR DA PRESTAÇÃO (BC DO AFRMM)", _moeda(_procurar(grupo, "vPrest")))
+        campo("AFRMM", _moeda(_procurar(grupo, "vAFRMM")))
+        tipo = _procurar(grupo, "tpNav")
+        campo("TIPO DE NAVEGAÇÃO", {"0": "0-Interior", "1": "1-Cabotagem"}.get(tipo, tipo))
+        campo(
+            "CONTAINERS",
+            "; ".join(
+                _procurar(c, "nCont")
+                + (
+                    " lacres " + ", ".join(_procurar(e, "nLacre") for e in _filhos(c, "lacre"))
+                    if _filhos(c, "lacre")
+                    else ""
+                )
+                for c in _filhos(grupo, "detCont")
+            ),
+        )
+    elif nome == "ferrov":
+        trafego = _procurar(grupo, "tpTraf")
+        campo("TIPO DE TRÁFEGO", TIPOS_TRAFEGO.get(trafego, trafego))
+        campo("FLUXO FERROVIÁRIO", _procurar(grupo, "fluxo"))
+        resp = _procurar(grupo, "trafMut/respFat")
+        campo("RESPONSÁVEL PELO FATURAMENTO", RESPONSAVEL_FATURAMENTO.get(resp, resp))
+        emi = _procurar(grupo, "trafMut/ferrEmi")
+        campo("FERROVIA EMITENTE", RESPONSAVEL_FATURAMENTO.get(emi, emi))
+        campo("VALOR DO FRETE (TRÁFEGO MÚTUO)", _moeda(_procurar(grupo, "trafMut/vFrete")))
+        campo("CT-e DA FERROVIA DE ORIGEM", _procurar(grupo, "trafMut/chCTeFerroOrigem"))
+        campo(
+            "FERROVIAS ENVOLVIDAS",
+            "; ".join(
+                f"{_procurar(e, 'xNome')} CNPJ {_procurar(e, 'CNPJ')}"
+                for e in _filhos(grupo, "trafMut/ferroEnv")
+            ),
+        )
+    elif nome == "duto":
+        campo("VALOR DA TARIFA", _moeda(_procurar(grupo, "vTar")))
+        campo("INÍCIO DA PRESTAÇÃO", _data_curta(_procurar(grupo, "dIni")))
+        campo("FIM DA PRESTAÇÃO", _data_curta(_procurar(grupo, "dFim")))
+        campo("REFERÊNCIA DO PAGAMENTO", _data_curta(_procurar(grupo, "dRefPgto")))
+        campo("CLASSIFICAÇÃO DO DUTO", _procurar(grupo, "classDuto"))
+        campo("TIPO DE CONTRATAÇÃO", _procurar(grupo, "tpContratacao"))
+        campo("PONTO DE ENTRADA", _procurar(grupo, "codPontoEntrada"))
+        campo("PONTO DE SAÍDA", _procurar(grupo, "codPontoSaida"))
+        campo("CONTRATO", _procurar(grupo, "nContrato"))
+    else:
+        campo("CERTIFICADO DO OPERADOR DE TRANSPORTE MULTIMODAL (COTM)", _procurar(grupo, "COTM"))
+        negociavel = _procurar(grupo, "indNegociavel")
+        campo(
+            "NEGOCIÁVEL", {"0": "0-Não negociável", "1": "1-Negociável"}.get(negociavel, negociavel)
+        )
+        campo("SEGURADORA", _procurar(grupo, "seg/infSeg/xSeg"))
+        campo("CNPJ DA SEGURADORA", _procurar(grupo, "seg/infSeg/CNPJ"))
+        campo("APÓLICE", _procurar(grupo, "seg/nApol"))
+        campo("AVERBAÇÃO", _procurar(grupo, "seg/nAver"))
+
+
 def _extrair_complementos(raiz, dados: DadosDacte, tomador: str) -> None:
     """Campos do leiaute 4.00 e da reforma além do quadro básico: tomador, carga, documentos, partilha, IBS/CBS."""
     if tomador:
@@ -310,6 +429,7 @@ def _extrair_complementos(raiz, dados: DadosDacte, tomador: str) -> None:
     )
     dados.outras_caracteristicas = _procurar(raiz, "CTe/infCte/infCTeNorm/infCarga/xOutCat")
     dados.rntrc = _procurar(raiz, "CTe/infCte/infCTeNorm/infModal/rodo/RNTRC")
+    _extrair_modal(raiz, dados)
     for quantidade in _filhos(raiz, "CTe/infCte/infCTeNorm/infCarga/infQ"):
         unidade = _procurar(quantidade, "cUnid")
         dados.quantidades.append(
@@ -687,6 +807,8 @@ def _quadros(f: Folhas, dados: DadosDacte) -> None:
             *documentos,
         ],
     )
+    if dados.modal_detalhes:
+        f.bloco(dados.modal_titulo, dados.modal_detalhes)
     f.bloco(
         "PRESTAÇÃO DO SERVIÇO",
         [

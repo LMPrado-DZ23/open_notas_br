@@ -590,60 +590,60 @@
           "escopo": {
             "operacao": "modal aéreo (02)"
           },
-          "implementacao": "NOT_STARTED",
-          "validacao": "NONE",
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_LOCAL",
           "dependencia": "NONE",
-          "evidencia": "tests/test_cte_conteudo.py",
+          "evidencia": "tests/test_cte_modais.py",
           "fonte": "",
-          "nota": "XSD do modal (cteModalAereo_v4.00.xsd) e leiaute (Anexo I, item 3.2) no repositório, sem montagem nem regras neste lote; o pedido recebe 422 com o motivo"
+          "nota": "infModal/aereo montado por app/cte/modais.py na ordem do XSD (cteModalAereo_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.2; recusas locais: 581 (vCarga); sem regra de negócio local além do XSD; DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py)"
         },
         {
           "capacidade": "geração",
           "escopo": {
             "operacao": "modal aquaviário (03)"
           },
-          "implementacao": "NOT_STARTED",
-          "validacao": "NONE",
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_LOCAL",
           "dependencia": "NONE",
-          "evidencia": "tests/test_cte_conteudo.py",
+          "evidencia": "tests/test_cte_modais.py",
           "fonte": "",
-          "nota": "XSD do modal (cteModalAquaviario_v4.00.xsd) e leiaute (Anexo I, item 3.4) no repositório, sem montagem nem regras neste lote; o pedido recebe 422 com o motivo"
+          "nota": "infModal/aquav montado por app/cte/modais.py na ordem do XSD (cteModalAquaviario_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.4; recusas locais: 581, 526 (containers só no redespacho intermediário e no vinculado, e obrigatórios neles); DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py)"
         },
         {
           "capacidade": "geração",
           "escopo": {
             "operacao": "modal ferroviário (04)"
           },
-          "implementacao": "NOT_STARTED",
-          "validacao": "NONE",
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_LOCAL",
           "dependencia": "NONE",
-          "evidencia": "tests/test_cte_conteudo.py",
+          "evidencia": "tests/test_cte_modais.py",
           "fonte": "",
-          "nota": "XSD do modal (cteModalFerroviario_v4.00.xsd) e leiaute (Anexo I, item 3.3) no repositório, sem montagem nem regras neste lote; o pedido recebe 422 com o motivo"
+          "nota": "infModal/ferrov montado por app/cte/modais.py na ordem do XSD (cteModalFerroviario_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.3; recusas locais: 581, 582, 583, 584, 842; 709/710/711 (CT-e da ferrovia de origem) dependem do autorizador; DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py)"
         },
         {
           "capacidade": "geração",
           "escopo": {
             "operacao": "modal dutoviário (05)"
           },
-          "implementacao": "NOT_STARTED",
-          "validacao": "NONE",
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_LOCAL",
           "dependencia": "NONE",
-          "evidencia": "tests/test_cte_conteudo.py",
+          "evidencia": "tests/test_cte_modais.py",
           "fonte": "",
-          "nota": "XSD do modal (cteModalDutoviario_v4.00.xsd) e leiaute (Anexo I, item 3.5) no repositório, sem montagem nem regras neste lote; o pedido recebe 422 com o motivo"
+          "nota": "infModal/duto montado por app/cte/modais.py na ordem do XSD (cteModalDutoviario_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.5; recusas locais: vCarga dispensado (581 só para os outros modais); DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py)"
         },
         {
           "capacidade": "geração",
           "escopo": {
             "operacao": "modal multimodal (06)"
           },
-          "implementacao": "NOT_STARTED",
-          "validacao": "NONE",
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_LOCAL",
           "dependencia": "NONE",
-          "evidencia": "tests/test_cte_conteudo.py",
+          "evidencia": "tests/test_cte_modais.py",
           "fonte": "",
-          "nota": "XSD do modal (cteMultiModal_v4.00.xsd) e leiaute (Anexo I, item 3.6) no repositório, sem montagem nem regras neste lote; o pedido recebe 422 com o motivo"
+          "nota": "infModal/multimodal montado por app/cte/modais.py na ordem do XSD (cteMultiModal_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.6; recusas locais: 581; CNPJ da seguradora é obrigatório só no seguro do responsável pela contratação do transporte (Anexo I 3.6), o que o pedido não distingue: o XSD aceita o elemento vazio e a regra fica sem conferência local; DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py)"
         },
         {
           "capacidade": "transmissão",
