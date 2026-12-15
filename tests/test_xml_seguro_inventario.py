@@ -74,7 +74,6 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/nfe/lote.py", "montar_enviNFe"): _GERADO,
     ("app/nfe/manifestacao.py", "assinar_env_evento"): _GERADO,
     ("app/nfe/servico.py", "_montar_procnfe"): _GERADO,
-    ("app/nfe/soap.py", "envelopar"): _GERADO,
     ("app/nfse/abrasf204/assinatura.py", "assinar"): _COPIA,
     ("app/nfse/assinatura_rps.py", "assinar_rps"): _GERADO,
     ("app/nfse/dps.py", "extrair_id"): _GERADO,
