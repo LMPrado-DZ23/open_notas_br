@@ -16,12 +16,12 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
+from app.rbac.autorizacao import ContextoAcesso, exige_mfa_recente
 from app.rbac.token import (
     ALGORITMOS,
     ConfiguracaoProvedor,
     Identidade,
     TokenInvalido,
-    mfa_recente,
     validar_token,
 )
 from cryptography.hazmat.primitives import serialization
@@ -267,25 +267,18 @@ class TestMFA:
         identidade = validar_token(token(claims={"token_use": "service"}), config(), agora=agora())
         assert identidade.mfa_em is None
 
-    def test_mfa_recente(self) -> None:
-        """Referência única por teste: `AGORA` é do import e envelhece na suíte longa (aqui, 5 min de janela)."""
+    @pytest.mark.parametrize(
+        ("minutos", "janela", "recente"),
+        # A última linha é hora no futuro: não prova que o MFA aconteceu.
+        [(5, 15, True), (5, 1, False), (-10, 15, False)],
+    )
+    def test_hora_do_token_contra_a_janela(self, minutos: int, janela: int, recente: bool) -> None:
         instante = agora()
-        identidade = Identidade(
-            provedor=ISSUER,
-            sujeito="u",
-            tenant=TENANT,
-            mfa_em=instante - timedelta(minutes=5),
-        )
-        assert mfa_recente(identidade, janela_minutos=15, agora=instante) is True
-        assert mfa_recente(identidade, janela_minutos=1, agora=instante) is False
-
-    def test_mfa_ausente_nao_e_recente(self) -> None:
-        identidade = Identidade(provedor=ISSUER, sujeito="u", tenant=TENANT)
-        assert mfa_recente(identidade, janela_minutos=15, agora=agora()) is False
-
-    def test_servico_e_sempre_recente(self) -> None:
-        identidade = Identidade(provedor=ISSUER, sujeito="s", tenant=TENANT, servico=True)
-        assert mfa_recente(identidade, janela_minutos=1, agora=agora()) is True
+        autenticado = int((instante - timedelta(minutes=minutos)).timestamp())
+        claims = {"amr": ["mfa"], "auth_time": autenticado}
+        identidade = validar_token(token(claims=claims), config())
+        contexto = ContextoAcesso(usuario_id="u", tenant_id=TENANT, mfa_em=identidade.mfa_em)
+        assert exige_mfa_recente(contexto, janela_minutos=janela, agora=instante) is recente
 
 
 class TestOutrosCampos:

@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import threading
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import jwt
 
@@ -240,24 +240,11 @@ def validar_token(
     return identidade
 
 
-def mfa_recente(
-    identidade: Identidade, *, janela_minutos: int, agora: datetime | None = None
-) -> bool:
-    """Evidência de MFA dentro da janela. Serviço não tem MFA interativo (ADR-015)."""
-    if identidade.servico:
-        return True
-    if identidade.mfa_em is None:
-        return False
-    momento = agora or datetime.now(UTC)
-    return momento - identidade.mfa_em <= timedelta(minutes=janela_minutos)
-
-
 __all__ = [
     "ALGORITMOS",
     "CLAIMS_MFA",
     "ConfiguracaoProvedor",
     "Identidade",
     "TokenInvalido",
-    "mfa_recente",
     "validar_token",
 ]
