@@ -48,3 +48,5 @@ sources/oficiais/motor-tributario-3-2026-12-14/* -text
 sources/oficiais/bpe-servicos-2026-12-15/* -text
 data/bpe_servicos_svrs.json -text
 data/endpoints_bpe_oficial.json -text
+
+sources/oficiais/bpe-nts-2026-12-15/* -text

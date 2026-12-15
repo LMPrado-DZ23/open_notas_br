@@ -25,6 +25,7 @@ from scripts.extrair_servicos_svrs import ErroExtracao
 RAIZ = Path(__file__).resolve().parent.parent
 INSUMOS = RAIZ / "sources" / "oficiais" / "insumos-2026-12-03" / "bpe"
 BAIXADOS = RAIZ / "sources" / "oficiais" / "bpe-servicos-2026-12-15"
+NTS = RAIZ / "sources" / "oficiais" / "bpe-nts-2026-12-15"
 SCHEMAS = RAIZ / "src" / "notasbr" / "schemas" / "bpe-1.00"
 
 
@@ -39,7 +40,7 @@ def _texto_pdf(caminho: Path) -> str:
     return " ".join(" ".join((pagina.extract_text() or "").split()) for pagina in leitor.pages)
 
 
-@pytest.mark.parametrize("pasta", [INSUMOS, BAIXADOS])
+@pytest.mark.parametrize("pasta", [INSUMOS, BAIXADOS, NTS])
 def test_cada_arquivo_tem_entrada_com_o_sha256_dos_bytes(pasta: Path) -> None:
     relativo = pasta.relative_to(RAIZ).as_posix()
     entradas = {f["arquivo"]: f for f in _manifesto()["fontes"] if relativo in f.get("arquivo", "")}
@@ -97,7 +98,8 @@ def test_pesquisa_registrada_do_que_nao_ha_fonte_oficial() -> None:
     procurados = " ".join(item["procurado"] for item in _manifesto()["nao_encontrado"])
 
     assert "UF -> autorizador do BP-e" in procurados
-    assert "excesso de bagagem" in procurados
+    # O código do excesso de bagagem (110117) veio com a NT 2020.001 v1.01 (pasta bpe-nts-2026-12-15).
+    assert "excesso de bagagem" not in procurados
     assert "WSDL dos serviços do BP-e" in procurados
 
 
