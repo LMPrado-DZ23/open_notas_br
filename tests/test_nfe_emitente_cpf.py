@@ -32,7 +32,12 @@ from app.db.models.invoice import FiscalDocument, Invoice
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.base import ErroDeNFe
 from app.nfe.gerador import gerar_nfe
-from app.nfe.identidade import Identidade, do_xml, exigir_certificado_do_cpf
+from app.nfe.identidade import (
+    Identidade,
+    do_xml,
+    exigir_certificado_do_cpf,
+    tag_do_documento,
+)
 from app.nfe.pedido import EmitenteIn, PedidoNfeIn, montar_nota
 from app.nfe.validacao import validar_xsd
 from lxml import etree
@@ -362,3 +367,12 @@ def test_evento_com_cpf_de_autor_invalido_nao_repete_o_cpf() -> None:
         chave=chave, cnpj=CPF, protocolo="1", justificativa="x" * 20, tp_amb="2"
     )
     assert f"<CPF>{CPF}</CPF>".encode() in evento.montar_evento(valido)
+
+
+@pytest.mark.parametrize("documento", ["472.514.205-03", "4725142050", "4725142050A"])
+def test_documento_invalido_nao_volta_na_mensagem(documento: str) -> None:
+    """CPF com pontuação tem 14 posições e caía na mensagem do CNPJ, que repetia o valor."""
+    with pytest.raises(ValueError) as erro:
+        tag_do_documento(documento, ValueError, "autor")
+    assert documento not in str(erro.value)
+    assert "autor" in str(erro.value)

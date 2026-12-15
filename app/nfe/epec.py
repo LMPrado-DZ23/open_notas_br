@@ -133,7 +133,7 @@ def montar_evento(
     if len(chave) != 44 or not chave.isdigit():
         raise ErroEPEC(f"chave da NF-e precisa ter 44 dígitos: {chave!r}")
     if len(cnpj) != 14 or not cnpj.isdigit():
-        raise ErroEPEC(f"CNPJ do autor precisa ter 14 dígitos: {cnpj!r}")
+        raise ErroEPEC(f"CNPJ do autor precisa ter 14 dígitos (recebido com {len(cnpj)} posições)")
     if not ie.strip():
         raise ErroEPEC("EPEC exige a IE do autor (campo obrigatório no leiaute)")
     if tp_nf not in {"0", "1"}:
@@ -145,9 +145,13 @@ def montar_evento(
     if bool(dest_cnpj) == bool(dest_cpf):
         raise ErroEPEC("informe exatamente um identificador do destinatário: CNPJ ou CPF")
     if dest_cnpj and (len(dest_cnpj) != 14 or not dest_cnpj.isdigit()):
-        raise ErroEPEC(f"CNPJ do destinatário precisa ter 14 dígitos: {dest_cnpj!r}")
+        raise ErroEPEC(
+            f"CNPJ do destinatário precisa ter 14 dígitos (recebido com {len(dest_cnpj)} posições)"
+        )
     if dest_cpf and (len(dest_cpf) != 11 or not dest_cpf.isdigit()):
-        raise ErroEPEC(f"CPF do destinatário precisa ter 11 dígitos: {dest_cpf!r}")
+        raise ErroEPEC(
+            f"CPF do destinatário precisa ter 11 dígitos (recebido com {len(dest_cpf)} posições)"
+        )
 
     momento = dh_evento or formatar_dh_fiscal(datetime.now(UTC))
     emissao = dh_emi or formatar_dh_fiscal(datetime.now(UTC))

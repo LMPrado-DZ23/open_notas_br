@@ -50,14 +50,16 @@ def tag_do_documento(documento: str, erro: type[Exception], papel: str) -> str:
     """`CNPJ` (14 dígitos) ou `CPF` (11, DV conferido) para a tag do autor ou interessado; recusa o resto com `erro`.
 
     Os leiautes de evento (`leiauteEvento_v1.00.xsd`, P10/P11), de manifestação (`leiauteConfRecebto_v1.00.xsd`) e de
-    distribuição (`distDFeInt_v1.01.xsd`, A05/A06) são escolha entre CNPJ e CPF. A mensagem do CPF não leva o valor.
+    distribuição (`distDFeInt_v1.01.xsd`, A05/A06) são escolha entre CNPJ e CPF. A mensagem não leva o valor: CPF com pontuação também tem 14 posições.
     """
     if len(documento) == 11:
         if not (documento.isdigit() and cpf_valido(documento)):
             raise erro(f"CPF do {papel} inválido (dígito verificador ou formato)")
         return "CPF"
     if len(documento) != 14 or not documento.isdigit():
-        raise erro(f"CNPJ do {papel} precisa ter 14 dígitos: {documento!r}")
+        raise erro(
+            f"CNPJ do {papel} precisa ter 14 dígitos (recebido com {len(documento)} posições)"
+        )
     return "CNPJ"
 
 
