@@ -44,15 +44,15 @@ router = APIRouter(tags=["nfse-municipal"])
 
 
 async def _lote_do_tenant(
-    db: AsyncSession, tenant: Tenant, lote_id: uuid.UUID, *, travar_linha: bool = False
+    db: AsyncSession, tenant: Tenant, lote_id: uuid.UUID
 ) -> NfseLoteMunicipal:
-    consulta = select(NfseLoteMunicipal).where(
-        NfseLoteMunicipal.tenant_id == tenant.id, NfseLoteMunicipal.id == lote_id
+    # Sem trava: a consulta ao município vem depois, e a trava só é tomada depois da rede
+    # (`lote_municipal.consultar`).
+    lote = await db.scalar(
+        select(NfseLoteMunicipal)
+        .where(NfseLoteMunicipal.tenant_id == tenant.id, NfseLoteMunicipal.id == lote_id)
+        .execution_options(populate_existing=True)
     )
-    if travar_linha:
-        # Duas consultas ao mesmo lote em fila: a segunda vê o resultado da primeira em vez de gravar de novo.
-        consulta = consulta.with_for_update().execution_options(populate_existing=True)
-    lote = await db.scalar(consulta)
     if lote is None:
         raise HTTPException(status_code=HTTP_404, detail="lote municipal não encontrado")
     return lote
@@ -233,7 +233,7 @@ async def consultar_lote(
     Lote `ambiguo` (a recepção não teve desfecho legível) é perguntado por RPS. Lote já concluído devolve o
     estado gravado, sem falar com o município.
     """
-    lote = await _lote_do_tenant(db, tenant, lote_id, travar_linha=True)
+    lote = await _lote_do_tenant(db, tenant, lote_id)
     antes = {item.invoice_id: item.status for item in (await _saida(db, lote)).itens}
     lote = await lote_municipal.consultar(
         db, tenant, lote, transporte=transporte, settings=settings

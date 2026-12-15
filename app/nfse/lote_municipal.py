@@ -55,6 +55,7 @@ from app.nfse.abrasf204.modelo import IdentificacaoPessoa, IdentificacaoRps, Lot
 from app.nfse.abrasf204.retorno import Mensagem, NfseRetornada, RetornoAbrasf, SituacaoLote
 from app.nfse.abrasf204.roteamento import emissor_do_registro
 from app.nfse.constants import FUSO_BR
+from app.nfse.drivers import ResultadoDriver
 from app.nfse.emissao_municipal import (
     _nota_do_rps,
     _persistir,
@@ -130,19 +131,17 @@ async def _reler(sessao: AsyncSession, lote: NfseLoteMunicipal) -> NfseLoteMunic
     return relido
 
 
-async def _faturas(sessao: AsyncSession, lote: NfseLoteMunicipal) -> list[Invoice]:
-    """As faturas do lote, na ordem dos itens, travadas até o fim da transação."""
+async def _faturas(
+    sessao: AsyncSession, lote: NfseLoteMunicipal, *, travar: bool = True
+) -> list[Invoice]:
+    """As faturas do lote, na ordem dos itens, lidas agora; com `travar`, travadas até o fim da transação."""
     ids = [uuid.UUID(item["invoice_id"]) for item in lote.itens]
+    consulta = select(Invoice).where(Invoice.tenant_id == lote.tenant_id, Invoice.id.in_(ids))
+    if travar:
+        consulta = consulta.with_for_update()
     encontradas = {
         fatura.id: fatura
-        for fatura in (
-            await sessao.scalars(
-                select(Invoice)
-                .where(Invoice.tenant_id == lote.tenant_id, Invoice.id.in_(ids))
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
-        )
+        for fatura in await sessao.scalars(consulta.execution_options(populate_existing=True))
     }
     return [encontradas[invoice_id] for invoice_id in ids]
 
@@ -276,24 +275,36 @@ async def _eventos_ambiguos(
         )
 
 
+async def _consultar_por_rps(
+    lote: NfseLoteMunicipal, faturas: Sequence[Invoice], driver: DriverAbrasf204
+) -> dict[uuid.UUID, ResultadoDriver]:
+    """`ConsultarNfsePorRps` de cada RPS ainda `PROCESSANDO`. Só rede: nada é gravado nem travado aqui."""
+    return {
+        fatura.id: await chamar_sem_excecao(
+            driver.consultar_nfse_por_rps(_identificacao(item), _prestador(lote))
+        )
+        for item, fatura in zip(lote.itens, faturas, strict=True)
+        if fatura.status is StatusFatura.PROCESSANDO
+    }
+
+
 async def _concluir_por_rps(
     sessao: AsyncSession,
     tenant: Tenant,
     lote: NfseLoteMunicipal,
     faturas: Sequence[Invoice],
-    driver: DriverAbrasf204,
+    consultas: dict[uuid.UUID, ResultadoDriver],
 ) -> list[tuple[Invoice, dict[str, Any]]]:
-    """`ConsultarNfsePorRps` de cada RPS ainda `PROCESSANDO`; persiste o que o município já mostra.
+    """Persiste, com lote e faturas já relidos e travados, o que as consultas por RPS mostraram.
 
-    Devolve os itens sem nota. O lote vira `PROCESSADO` quando nenhum sobra, senão `AMBIGUO`.
+    Só mexe em fatura consultada e ainda `PROCESSANDO`. Devolve os itens sem nota. O lote vira `PROCESSADO`
+    quando nenhum sobra, senão `AMBIGUO`.
     """
     pendentes: list[tuple[Invoice, dict[str, Any]]] = []
     for item, fatura in zip(lote.itens, faturas, strict=True):
-        if fatura.status is not StatusFatura.PROCESSANDO:
+        if fatura.id not in consultas or fatura.status is not StatusFatura.PROCESSANDO:
             continue
-        consulta = await chamar_sem_excecao(
-            driver.consultar_nfse_por_rps(_identificacao(item), _prestador(lote))
-        )
+        consulta = consultas[fatura.id]
         nota = _nota_do_rps(consulta)
         if nota is None:
             pendentes.append((fatura, item))
@@ -445,6 +456,10 @@ async def enviar(
     await sessao.commit()
 
     resultado = await chamar_sem_excecao(driver.transmitir(preparado))
+    # Desfecho ambíguo: sem protocolo legível o município pode ter recebido o lote. Perguntar por RPS ainda sem
+    # trava nenhuma: trava não atravessa a rede.
+    ambiguo = not resultado.sucesso and not _rejeitado(resultado)
+    consultas = await _consultar_por_rps(lote, faturas, driver) if ambiguo else {}
 
     # Releitura com trava DEPOIS da rede (lote, depois as faturas: a mesma ordem da consulta): enquanto a
     # resposta não chegava, a consulta do lote ou a reconciliação de uma fatura pode ter concluído o que esta
@@ -483,9 +498,8 @@ async def enviar(
         lote.mensagem = resultado.mensagem
         await _rejeitar(sessao, lote, faturas, _retorno(resultado).erros)
     else:
-        # Desfecho ambíguo: sem protocolo legível o município pode ter recebido o lote. Perguntar por RPS.
         lote.mensagem = resultado.mensagem
-        pendentes = await _concluir_por_rps(sessao, tenant, lote, faturas, driver)
+        pendentes = await _concluir_por_rps(sessao, tenant, lote, faturas, consultas)
         await _eventos_ambiguos(
             sessao, lote, pendentes, codigo=resultado.codigo, mensagem=resultado.mensagem
         )
@@ -515,7 +529,8 @@ async def consultar(
     """
     if lote.status in (StatusLoteMunicipal.PROCESSADO, StatusLoteMunicipal.REJEITADO):
         return lote
-    faturas = await _faturas(sessao, lote)
+    lido = lote.status
+    faturas = await _faturas(sessao, lote, travar=False)
     emissor = await emissor_do_registro(
         sessao,
         codigo_ibge=lote.codigo_ibge,
@@ -526,22 +541,33 @@ async def consultar(
     )
     driver = emissor.montar_driver(transporte=transporte)
 
-    if lote.status in (StatusLoteMunicipal.ENVIANDO, StatusLoteMunicipal.AMBIGUO):
+    # A rede primeiro, sem trava; depois lote e faturas relidos com trava. Quem mudou o lote enquanto o
+    # município respondia (outra consulta, a reconciliação de um item) ganha: o estado gravado volta como está.
+    sem_protocolo = lido in (StatusLoteMunicipal.ENVIANDO, StatusLoteMunicipal.AMBIGUO)
+    if sem_protocolo:
         # Sem protocolo: o envio foi interrompido antes da resposta (ou a resposta foi ilegível).
-        era_enviando = lote.status is StatusLoteMunicipal.ENVIANDO
+        consultas = await _consultar_por_rps(lote, faturas, driver)
+    else:
+        resultado = await chamar_sem_excecao(
+            driver.consultar_lote(
+                lote.protocolo or "", _prestador(lote), rps=[_identificacao(i) for i in lote.itens]
+            )
+        )
+    lote = await _reler(sessao, lote)
+    faturas = await _faturas(sessao, lote)
+    if lote.status is not lido:
+        return lote
+
+    if sem_protocolo:
+        era_enviando = lido is StatusLoteMunicipal.ENVIANDO
         lote.mensagem = MENSAGEM_ENVIO_INTERROMPIDO if era_enviando else lote.mensagem
-        pendentes = await _concluir_por_rps(sessao, tenant, lote, faturas, driver)
+        pendentes = await _concluir_por_rps(sessao, tenant, lote, faturas, consultas)
         if era_enviando:
             await _eventos_ambiguos(
                 sessao, lote, pendentes, codigo=None, mensagem=MENSAGEM_ENVIO_INTERROMPIDO
             )
         return lote
 
-    resultado = await chamar_sem_excecao(
-        driver.consultar_lote(
-            lote.protocolo or "", _prestador(lote), rps=[_identificacao(i) for i in lote.itens]
-        )
-    )
     # Sem `retorno` o município não respondeu no leiaute (transporte ou XML inválido): nada a concluir.
     situacao = resultado.extras["retorno"].situacao_lote if "retorno" in resultado.extras else None
     if situacao is not None:

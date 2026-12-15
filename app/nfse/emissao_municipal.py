@@ -638,8 +638,11 @@ async def reconciliar(
         ambiente=invoice.ambiente,
     )
     if "substitui" in requisicao:
-        await confirmar_substituicao(
-            sessao, tenant, invoice, requisicao["substitui"], driver=driver
+        cancelada = await substituida_cancelada(
+            sessao, tenant, requisicao["substitui"], driver=driver
+        )
+        await registrar_confirmacao(
+            sessao, tenant, invoice, requisicao["substitui"], cancelada=cancelada
         )
     logger.warning(
         "emissao_municipal_reconciliada",
@@ -716,29 +719,47 @@ async def cancelar_substituida(
     await sessao.flush()
 
 
-async def confirmar_substituicao(
+async def substituida_cancelada(
+    sessao: AsyncSession, tenant: Tenant, substitui: dict[str, Any], *, driver: DriverAbrasf204
+) -> bool:
+    """A NFS-e antiga consta cancelada no município (`NfseCancelamento` no `CompNfse`)?
+
+    Só lê, sem trava: a pergunta vai à rede, e trava nenhuma atravessa a rede (`app/db/documento_travado.py`).
+    """
+    documento = (
+        await sessao.execute(
+            select(FiscalDocument).where(
+                FiscalDocument.tenant_id == tenant.id,
+                FiscalDocument.invoice_id == uuid.UUID(substitui["invoice_id"]),
+            )
+        )
+    ).scalar_one()
+    antiga = _Referencia.de_dict(documento.resposta_bruta or {})
+    consulta = await chamar_sem_excecao(driver.consultar_nfse_por_rps(antiga.rps, antiga.prestador))
+    nota = _nota_do_rps(consulta)
+    return nota is not None and nota.cancelada
+
+
+async def registrar_confirmacao(
     sessao: AsyncSession,
     tenant: Tenant,
     nova: Invoice,
     substitui: dict[str, Any],
     *,
-    driver: DriverAbrasf204,
+    cancelada: bool,
 ) -> None:
-    """A substituta apareceu na consulta: confirma **na NFS-e antiga** que o município a cancelou.
+    """Grava, depois da rede e com a substituída travada, o que a consulta da NFS-e antiga mostrou.
 
-    Achar a nota nova não prova o cancelamento da antiga. Só a consulta dela (`NfseCancelamento` no
-    `CompNfse`) autoriza cancelar a fatura local; sem essa confirmação a antiga fica `AUTORIZADA`, com o
-    evento `substituicao_a_confirmar` e a próxima ação, e nenhum estado é inventado.
+    Achar a nota nova não prova o cancelamento da antiga. Só a consulta dela autoriza cancelar a fatura
+    local; sem essa confirmação a antiga fica `AUTORIZADA`, com o evento `substituicao_a_confirmar` e a
+    próxima ação, e nenhum estado é inventado.
     """
-    original, documento = await _original(sessao, tenant, substitui)
-    antiga = _Referencia.de_dict(documento.resposta_bruta or {})
-    consulta = await chamar_sem_excecao(driver.consultar_nfse_por_rps(antiga.rps, antiga.prestador))
-    nota = _nota_do_rps(consulta)
-    if nota is not None and nota.cancelada:
+    if cancelada:
         await cancelar_substituida(
             sessao, tenant, nova, substitui, confirmado_por="ConsultarNfsePorRps"
         )
         return
+    original, _ = await _original(sessao, tenant, substitui)
     await _registrar_evento(
         sessao,
         original,

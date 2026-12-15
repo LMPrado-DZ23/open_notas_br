@@ -41,6 +41,7 @@ from app.nfse.abrasf204.esquema import ErroLeiauteAbrasf
 from app.nfse.abrasf204.modelo import CodigoCancelamento, CpfCnpj, PedidoCancelamento
 from app.nfse.abrasf204.roteamento import emissor_do_registro
 from app.nfse.constants import FUSO_BR
+from app.nfse.drivers import ResultadoDriver
 from app.nfse.emissao_municipal import (
     _ambiente,
     _ambiguo,
@@ -230,6 +231,22 @@ async def substituir(
     await sessao.commit()
     resultado = await chamar_sem_excecao(driver.transmitir(preparado))
 
+    # Toda a rede primeiro, sem trava nenhuma (`app/db/documento_travado.py`): no desfecho ambíguo, o RPS da
+    # substituta e, achada a nota, a NFS-e antiga (achar a nova não prova o cancelamento da antiga).
+    nota = _nota_do_rps(resultado)
+    confirmada_pelo_municipio = nota is not None
+    consulta: ResultadoDriver | None = None
+    antiga_cancelada = False
+    if nota is None and not _rejeitado(resultado):
+        consulta = await chamar_sem_excecao(
+            driver.consultar_nfse_por_rps(rps.identificacao, rps.prestador)
+        )
+        nota = _nota_do_rps(consulta)
+        if nota is not None:
+            antiga_cancelada = await emissao_municipal.substituida_cancelada(
+                sessao, tenant, substitui, driver=driver
+            )
+
     # Releitura com trava DEPOIS da rede (a substituta, depois a substituída: a ordem da reconciliação). Enquanto
     # a resposta não chegava, `POST /v1/emissoes/{id}/reconciliar` pode ter fechado a troca; a resposta atrasada
     # não a desfaz nem grava segundo documento.
@@ -240,6 +257,59 @@ async def substituir(
             extra={"invoice_id": str(nova.id), "status": nova.status.value},
         )
         return nova
+
+    if consulta is None and nota is None:
+        erro = _rejeicao(resultado, "o município recusou a substituição", config.ambiente.value)
+        await _registrar_falha(sessao, nova, erro)
+        raise erro
+    if nota is None:
+        erro = _ambiguo(
+            resultado, "o município não confirmou a substituição e a consulta não achou a nota"
+        )
+        await _registrar_evento(
+            sessao,
+            nova,
+            "timeout_ambiguo",
+            status=erro.tipo.value,
+            mensagem=str(erro),
+            resposta=erro.as_dict(),
+            requisicao={
+                **referencia.como_dict(),
+                "ambiente": config.ambiente.value,
+                "substitui": substitui,
+            },
+        )
+        raise erro
+    if consulta is not None:
+        logger.warning(
+            "substituicao_municipal_recuperada",
+            extra={"invoice_id": str(nova.id), "numero_nfse": nota.numero},
+        )
+
+    await _persistir(
+        sessao,
+        tenant,
+        nova,
+        referencia=referencia,
+        nfse=nota,
+        retorno=_retorno(consulta or resultado),
+        xml_enviado=preparado.xml,
+        ambiente=config.ambiente,
+    )
+    if confirmada_pelo_municipio:
+        await emissao_municipal.cancelar_substituida(
+            sessao,
+            tenant,
+            nova,
+            substitui,
+            confirmado_por="SubstituirNfse",
+            xml=resultado.xml_retorno,
+        )
+    else:
+        await emissao_municipal.registrar_confirmacao(
+            sessao, tenant, nova, substitui, cancelada=antiga_cancelada
+        )
+    return nova
 
     nota = _nota_do_rps(resultado)
     confirmada_pelo_municipio = nota is not None

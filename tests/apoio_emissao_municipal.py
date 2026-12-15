@@ -18,6 +18,7 @@ from app.nfse.abrasf204.esquema import NS_NFSE
 from app.nfse.abrasf204.soap import Operacao
 from lxml import etree
 from sqlalchemy import delete, select
+from sqlalchemy.exc import DBAPIError
 
 from tests.apoio_abrasf204 import (
     CNPJ_PRESTADOR,
@@ -366,3 +367,36 @@ async def derrubada(chamada) -> None:
         assert _tem_queda(erro), f"interrompida por outra causa: {erro!r}"
         return
     raise AssertionError("a requisição terminou sem a queda esperada")
+
+
+# ---------------------------------------------------------------------------------------------
+# Trava e rede
+# ---------------------------------------------------------------------------------------------
+async def travada(sessao, modelo: Any, linha_id: uuid.UUID) -> bool:
+    """A linha está travada por outra transação agora? (`FOR UPDATE NOWAIT` de uma sessão à parte)."""
+    try:
+        await sessao.execute(
+            select(modelo.id).where(modelo.id == linha_id).with_for_update(nowait=True)
+        )
+    except DBAPIError:
+        return True
+    finally:
+        await sessao.rollback()
+    return False
+
+
+def sondar_travas(transporte: TransporteMunicipal, operacao: str, sonda) -> list[Any]:
+    """A cada chamada `operacao` ao município, roda `sonda()` (que diz o que está travado) antes da resposta.
+
+    Prova a regra "trava não atravessa a rede": o que a sonda achar travado durante a chamada é defeito.
+    """
+    achados: list[Any] = []
+    original = transporte.enviar
+
+    async def enviar(**kwargs):
+        if kwargs["acao_soap"].rsplit("/", 1)[1] == operacao:
+            achados.append(await sonda())
+        return await original(**kwargs)
+
+    transporte.enviar = enviar
+    return achados

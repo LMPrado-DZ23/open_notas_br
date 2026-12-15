@@ -40,6 +40,8 @@ from tests.apoio_emissao_municipal import (
     gerar_ok,
     gerar_recusado,
     numero_nfse,
+    sondar_travas,
+    travada,
 )
 
 pytest_plugins = ["tests.apoio_fixtures_municipal"]
@@ -719,3 +721,64 @@ class TestSubstitutaCancelada:
         assert resposta_http.status_code == 201, resposta_http.text
         assert resposta_http.json()["status"] == StatusFatura.CANCELADA.value
         assert (await _fatura(sessao_db, original)).status is StatusFatura.CANCELADA
+
+
+class TestTravaNaoAtravessaARede:
+    """Nem a substituta nem a substituída ficam travadas enquanto o município responde."""
+
+    async def test_desfecho_ambiguo_consulta_as_duas_notas_sem_trava(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        original = uuid.UUID(await _original(cliente, prestador))
+        transporte.respostas["SubstituirNfse"] = [ErroTransporteAbrasf("conexão caiu")]
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(2), rps=2),
+            consulta_ok(numero_nfse(1), rps=1, cancelada=True),
+        ]
+
+        async def sonda() -> list[bool]:
+            sessao_db.expire_all()
+            nova = (
+                await sessao_db.execute(
+                    select(Invoice.id).where(Invoice.idempotency_key == "subst-0001-aaaa")
+                )
+            ).scalar_one()
+            return [
+                await travada(sessao_db, Invoice, nova),
+                await travada(sessao_db, Invoice, original),
+            ]
+
+        achados = sondar_travas(transporte, "ConsultarNfsePorRps", sonda)
+
+        resposta_http = await _substituir(cliente, prestador, original)
+
+        assert resposta_http.status_code == 201, resposta_http.text
+        assert (await _fatura(sessao_db, original)).status is StatusFatura.CANCELADA
+        assert achados == [[False, False], [False, False]]
+
+    async def test_reconciliacao_confirma_a_substituida_sem_trava_nela(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        original = uuid.UUID(await _original(cliente, prestador))
+        transporte.respostas["SubstituirNfse"] = [ErroTransporteAbrasf("conexão caiu")]
+        await _substituir(cliente, prestador, original)
+        nova = (
+            await sessao_db.execute(
+                select(Invoice.id).where(Invoice.idempotency_key == "subst-0001-aaaa")
+            )
+        ).scalar_one()
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(2), rps=2),
+            consulta_ok(numero_nfse(1), rps=1, cancelada=True),
+        ]
+
+        async def sonda() -> bool:
+            return await travada(sessao_db, Invoice, original)
+
+        achados = sondar_travas(transporte, "ConsultarNfsePorRps", sonda)
+
+        feita = await cliente.post(f"/v1/emissoes/{nova}/reconciliar", headers=cabecalho(prestador))
+
+        assert feita.status_code == 200, feita.text
+        assert (await _fatura(sessao_db, original)).status is StatusFatura.CANCELADA
+        assert achados == [False, False]

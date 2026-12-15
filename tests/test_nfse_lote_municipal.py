@@ -47,6 +47,8 @@ from tests.apoio_emissao_municipal import (
     recepcao_ok,
     recepcao_recusada,
     registrar_municipio,
+    sondar_travas,
+    travada,
 )
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
@@ -794,7 +796,10 @@ class TestEscopoDoLote:
         )
 
         assert (primeira.status_code, segunda.status_code) == (200, 200)
-        assert transporte.operacoes().count("ConsultarLoteRps") == 1
+        # Trava não atravessa a rede: as duas perguntam ao município, mas só a primeira a travar o lote depois
+        # da resposta grava; a segunda acha o lote já `processado` e devolve o que está gravado.
+        assert transporte.operacoes().count("ConsultarLoteRps") == 2
+        assert primeira.json()["status"] == segunda.json()["status"] == "processado"
         assert len(await _documentos(sessao_db)) == 2
         for fatura in await _faturas(sessao_db, lote_id):
             tipos = [e.tipo for e in await _eventos(sessao_db, fatura.id)]
@@ -955,3 +960,95 @@ class TestNotaCancelada:
 
         assert feita.status_code == 200, feita.text
         assert feita.json()["status"] == "cancelled"
+
+
+class TestTravaNaoAtravessaARede:
+    """Nenhuma trava do lote fica aberta enquanto o município responde (`app/db/documento_travado.py`)."""
+
+    def _sonda(self, sessao, chave: str):
+        async def sonda() -> list[bool]:
+            lote = await _lote_da_chave(sessao, chave)
+            lote_id, faturas = lote.id, [uuid.UUID(item["invoice_id"]) for item in lote.itens]
+            return [await travada(sessao, NfseLoteMunicipal, lote_id)] + [
+                await travada(sessao, Invoice, fatura) for fatura in faturas
+            ]
+
+        return sonda
+
+    async def test_envio_ambiguo_consulta_cada_rps_sem_trava(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        transporte.respostas["RecepcionarLoteRps"] = [ErroTransporteAbrasf("caiu")]
+        achados = sondar_travas(
+            transporte, "ConsultarNfsePorRps", self._sonda(sessao_db, "lote-trava-aaaa")
+        )
+
+        corpo = (await enviar_lote(cliente, prestador, "lote-trava-aaaa")).json()
+
+        assert corpo["status"] == "ambiguo"
+        assert achados == [[False, False, False]] * 2
+
+    async def test_consulta_do_lote_sem_trava(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        lote_id = (await enviar_lote(cliente, prestador, "lote-trava-bbbb")).json()["id"]
+        transporte.respostas["ConsultarLoteRps"] = [lote_processado(1, 2)]
+        achados = sondar_travas(
+            transporte, "ConsultarLoteRps", self._sonda(sessao_db, "lote-trava-bbbb")
+        )
+
+        final = await cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador))
+
+        assert final.json()["status"] == "processado"
+        assert achados == [[False, False, False]]
+
+    async def test_consulta_por_rps_do_lote_ambiguo_sem_trava(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        transporte.respostas["RecepcionarLoteRps"] = [ErroTransporteAbrasf("caiu")]
+        lote_id = (await enviar_lote(cliente, prestador, "lote-trava-cccc")).json()["id"]
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(1), rps=1),
+            consulta_ok(numero_nfse(2), rps=2),
+        ]
+        achados = sondar_travas(
+            transporte, "ConsultarNfsePorRps", self._sonda(sessao_db, "lote-trava-cccc")
+        )
+
+        final = await cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador))
+
+        assert final.json()["status"] == "processado"
+        assert achados == [[False, False, False]] * 2
+
+
+class TestConsultaQueChegaDepois:
+    async def test_o_que_outra_consulta_gravou_enquanto_o_municipio_respondia_prevalece(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        """A consulta relê o lote com trava depois da rede: se outra já o concluiu, não o reabre."""
+        lote_id = (await enviar_lote(cliente, prestador, "lote-depois-aaaa")).json()["id"]
+        transporte.respostas["ConsultarLoteRps"] = [lote_processado(1, 2)]
+        original = transporte.enviar
+        primeira_vez = [True]
+
+        async def enviar(**kwargs):
+            if kwargs["acao_soap"].endswith("/ConsultarLoteRps") and primeira_vez.pop():
+                # Outra consulta, inteira, enquanto esta espera: o município diz "processado com erro".
+                transporte.respostas["ConsultarLoteRps"] = [
+                    lote_com_erro((1, "E50")),
+                    lote_processado(1, 2),
+                ]
+                primeira_vez.append(False)
+                outra = await cliente.post(
+                    f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador)
+                )
+                assert outra.json()["status"] == "rejeitado", outra.text
+            return await original(**kwargs)
+
+        transporte.enviar = enviar
+
+        atrasada = await cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador))
+
+        assert atrasada.json()["status"] == "rejeitado"
+        assert [i["status"] for i in atrasada.json()["itens"]] == ["rejected", "rejected"]
+        assert await _documentos(sessao_db) == []
