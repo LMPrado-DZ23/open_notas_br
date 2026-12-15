@@ -1003,6 +1003,99 @@ class TestEventos:
         assert registro.cstat == "135" and registro.protocolo_evento == c.PROTOCOLO_EVENTO
 
 
+class TestEventoSerializadoPorBilhete:
+    """Contraprova: a trava do evento é do bilhete (não do código do evento) e o estado é conferido depois dela."""
+
+    async def test_cancelamento_durante_outro_evento_espera_a_trava_do_bilhete(
+        self, cliente, tenant, transporte_falso, monkeypatch
+    ) -> None:
+        from app.core import idempotencia
+
+        monkeypatch.setattr(idempotencia, "ESPERA_MAXIMA_S", 0.3)
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        enviados: list[str] = []
+        concorrente: dict = {}
+
+        async def responde(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            tipo = c.pedido_do_envio(corpo).findtext(f"{NS}infEvento/{NS}tpEvento")
+            enviados.append(tipo)
+            if tipo == "110115" and not concorrente:
+                # Durante a rede do não embarque, o cancelamento do mesmo bilhete chega.
+                concorrente["resposta"] = await _evento(cliente, tenant, chave)
+            return c.ret_evento(chave, tpEvento=tipo)
+
+        transporte_falso["impl"] = responde
+        embarque = await _evento(
+            cliente, tenant, chave, "nao_embarque", justificativa=JUSTIFICATIVA
+        )
+
+        assert embarque.status_code == 200 and embarque.json()["aceito"] is True
+        cancelamento = concorrente["resposta"]
+        assert cancelamento.status_code == 409, cancelamento.text
+        assert cancelamento.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert enviados == ["110115"]
+
+    async def test_cancelamento_gravado_antes_da_trava_recusa_o_evento(
+        self, cliente, tenant, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        from app.bpe import servico
+
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        enviados: list[dict] = []
+        _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave), enviados=enviados)
+        original = servico.travar
+        chamadas = {"n": 0}
+
+        async def cancela_antes(db, tenant_id, chave_trava):
+            chamadas["n"] += 1
+            if chamadas["n"] == 1:
+                # Outra transação cancelou depois que a rota leu o documento e antes desta trava.
+                await sessao_db.execute(
+                    update(FiscalDocument).values(cancelado_em=datetime.now(UTC))
+                )
+                await sessao_db.commit()
+            await original(db, tenant_id, chave_trava)
+
+        monkeypatch.setattr(servico, "travar", cancela_antes)
+        resposta = await _evento(
+            cliente, tenant, chave, "nao_embarque", justificativa=JUSTIFICATIVA
+        )
+
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+        assert enviados == []
+        assert (await sessao_db.scalars(select(NfeEvento))).all() == []
+
+    async def test_cancelamento_concluido_antes_de_retomar_a_trava_nao_transmite(
+        self, cliente, tenant, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        from app.bpe import servico
+
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        enviados: list[dict] = []
+        _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave), enviados=enviados)
+        original = servico.travar
+        chamadas = {"n": 0}
+
+        async def cancela_no_intervalo(db, tenant_id, chave_trava):
+            chamadas["n"] += 1
+            if chamadas["n"] == 2:
+                await sessao_db.execute(
+                    update(FiscalDocument).values(cancelado_em=datetime.now(UTC))
+                )
+                await sessao_db.commit()
+            await original(db, tenant_id, chave_trava)
+
+        monkeypatch.setattr(servico, "travar", cancela_no_intervalo)
+        resposta = await _evento(
+            cliente, tenant, chave, "nao_embarque", justificativa=JUSTIFICATIVA
+        )
+
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+        assert enviados == []
+
+
 async def test_numeracao_concorrente_em_contextos_independentes_sem_repetir_nem_pular(
     tenant, sessao_db
 ) -> None:

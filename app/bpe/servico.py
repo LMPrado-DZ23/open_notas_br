@@ -17,9 +17,9 @@ Ordem da emissão, e por que ela importa:
 nasce com a linha de `documentos_contingencia` (prazo até o fim do primeiro dia útil seguinte); a transmissão é a
 posterior, com a mesma chave, por `/v1/contingencia/{chave}/transmitir`.
 
-**Eventos** (`registrar_evento`): os tipos são dado (`app.bpe.evento.TIPOS`). Uma trava por (tenant, chave, tipo)
-serializa pedidos; a intenção (evento assinado, `cstat` nulo) é gravada antes do envio e a trava é retomada para a
-janela da rede. Pedido repetido de evento de sequência única já registrado devolve o gravado; evento sem desfecho é
+**Eventos** (`registrar_evento`): os tipos são dado (`app.bpe.evento.TIPOS`). Uma trava por (tenant, chave do
+BP-e) serializa os pedidos de **todos** os eventos do bilhete, e o estado é conferido no documento relido depois dela;
+a intenção (evento assinado, `cstat` nulo) é gravada antes do envio e a trava é retomada para a janela da rede. Pedido repetido de evento de sequência única já registrado devolve o gravado; evento sem desfecho é
 reenviado igual, e pedido diferente com um sem desfecho é recusado (409) em vez de abrir outra sequência.
 
 Produção fica **desligada por padrão**, por tenant: exige o modelo `bpe` habilitado pelo operador
@@ -415,6 +415,14 @@ def tipo_disponivel(nome: str) -> evento.TipoEvento:
     return definicao
 
 
+def _exigir_vivo(documento: FiscalDocument, definicao: evento.TipoEvento) -> None:
+    if not documento.protocolo or documento.cancelado_em is not None:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=f"{definicao.tipo} pede BP-e autorizado e não cancelado",
+        )
+
+
 def _cnpj_emitente(documento: FiscalDocument) -> str:
     raiz = etree.fromstring((documento.xml_assinado or "").encode("utf-8"), xsd.PARSER)
     return raiz.findtext(f".//{{{NS}}}emit/{{{NS}}}CNPJ") or ""
@@ -461,19 +469,18 @@ async def registrar_evento(
     """Registra o evento e grava a prova. Commit próprio (ver o topo do módulo)."""
     assert definicao.codigo is not None and definicao.campos is not None
     chave = documento.chave or ""
-    trava = f"evento:bpe:{chave}:{definicao.codigo}"
+    # Uma trava por bilhete, não por tipo: o cancelamento e outro evento do mesmo BP-e não correm juntos.
+    trava = f"evento:bpe:{chave}"
     await travar(db, tenant.id, trava)
+    # O estado é o de agora, relido com trava: o objeto da rota foi lido antes dela.
+    documento = await _reler(db, documento)
     linhas = await _linhas(db, documento, definicao.codigo)
     registrados = [linha for linha in linhas if _registrado(linha)]
     if definicao.sequencia_maxima == 1 and registrados:
         return RegistroEvento(
             registrados[0], aceito=True, duplicado=True, cancelou=documento.cancelado_em is not None
         )
-    if not documento.protocolo or documento.cancelado_em is not None:
-        raise ErroDeCliente(
-            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
-            detalhe=f"{definicao.tipo} pede BP-e autorizado e não cancelado",
-        )
+    _exigir_vivo(documento, definicao)
     try:
         pedidos = definicao.campos(dados)
     except ErroBPe as exc:
@@ -535,6 +542,9 @@ async def registrar_evento(
             CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
             detalhe=f"outro pedido de {definicao.tipo} deste BP-e está em curso ou terminou; consulte os eventos",
         )
+    # Um cancelamento pode ter terminado no intervalo: sem trava de linha durante a rede, só a leitura.
+    await db.refresh(documento)
+    _exigir_vivo(documento, definicao)
 
     async def chamada():
         return await evento.enviar(transporte, url=url, evento_assinado=assinado)
