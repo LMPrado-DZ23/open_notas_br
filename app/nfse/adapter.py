@@ -31,6 +31,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Protocol, runtime_checkable
+from xml.sax.saxutils import escape
 
 import httpx
 
@@ -691,7 +692,7 @@ def _evento_105102(
     antiga: str, substituta: str, c_motivo: str, x_motivo: str | None, versao: VersaoLeiaute
 ) -> bytes:
     """Evento de cancelamento por substituição como o dublê o devolve na consulta de eventos da nota antiga."""
-    descricao = f"<xMotivo>{x_motivo}</xMotivo>" if x_motivo else ""
+    descricao = f"<xMotivo>{escape(x_motivo)}</xMotivo>" if x_motivo else ""
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
         f'<evento xmlns="{NS_NFSE_MOCK}" versao="{versao.value}"><infEvento>'
@@ -777,7 +778,9 @@ def _nfse_de_dps(
 
     subst = ""
     if substituida is not None:
-        subst = f"<subst><chSubstda>{esc(substituida[0])}</chSubstda><cMotivo>{esc(substituida[1])}</cMotivo></subst>"
+        antiga, c_motivo, x_motivo = substituida
+        descricao = f"<xMotivo>{esc(x_motivo)}</xMotivo>" if x_motivo else ""
+        subst = f"<subst><chSubstda>{esc(antiga)}</chSubstda><cMotivo>{esc(c_motivo)}</cMotivo>{descricao}</subst>"
     prest = f"<prest><CNPJ>{esc(prestador_doc)}</CNPJ>"
     if op_simp_nac:
         prest += f"<regTrib><opSimpNac>{esc(op_simp_nac)}</opSimpNac></regTrib>"
