@@ -14,6 +14,7 @@ e repete o pedido. O que se prova:
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -25,17 +26,18 @@ from app.core import rejeicoes
 from app.core.resiliencia import registro_padrao
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.enums import StatusFatura
-from app.db.models.invoice import FiscalDocument, Invoice
+from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import obter_sessionmaker
 from app.nfe import reconciliacao
 from app.nfe.reconciliacao import cstat_da_prova
 from app.transportes import reconciliacao as transportes
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from tests import cteos_comum
-from tests.contrato_v2_comum import prot_nfe, ret_evento, situacao
+from tests.contrato_v2_comum import evento_enviado, prot_nfe, ret_evento, situacao
 from tests.disputa import gravar, situacao_gravada
-from tests.nfe_comum import autorizar_enviado, retorno_evento, retorno_nfe
+from tests.nfe_comum import autorizar_enviado, retorno_evento, retorno_nfe, tenant_com_escopo
 from tests.test_contingencia_cte import (
     CHAVE_SVC,
     EMISSAO,
@@ -48,7 +50,7 @@ from tests.test_contingencia_cte import ret_cte as ret_cte_svc
 from tests.test_contingencia_nfce import _cabecalho as _cabecalho_nfce
 from tests.test_contingencia_nfce import _emitir_offline, _offline, endpoints_nfce
 from tests.test_contingencia_nfce import _pedido as _pedido_nfce
-from tests.test_contingencia_nfe import Roteador, roteador
+from tests.test_contingencia_nfe import FAULT, Roteador, roteador
 from tests.test_contingencia_nfe import _pedido as _pedido_nfe
 from tests.test_contrato_v2_reconsulta import (
     _consulta_cadastrada,
@@ -787,3 +789,211 @@ async def test_nfe_rejeitada_repete_a_rejeicao_e_sem_veredito_manda_consultar(
         None,
         primeira.json()["chave"],
     )
+
+
+# ------------------------------------------------------------------ 573 no cancelamento v1: prova pela consulta
+
+NPROT_CANCELAMENTO = "135260000000077"
+JUSTIFICATIVA_V1 = {"justificativa": "Cancelamento por erro de digitacao"}
+
+
+class Autorizador:
+    """Evento e consulta de situação no mesmo dublê: o que cada um responde, e o evento que saiu."""
+
+    def __init__(self, chave: str, digest: str) -> None:
+        self.chave = chave
+        self.digest = digest
+        self.evento: object = None
+        self.consulta: object = None
+        self.enviados: list[str] = []
+        self.consultas = 0
+
+    def prova(self) -> bytes:
+        """`retConsSitNFe` listando o cancelamento que saiu, com protocolo: a prova do evento."""
+        return situacao(
+            self.chave,
+            cstat="101",
+            protocolo=prot_nfe(self.chave, self.digest),
+            eventos=(self.enviados[0] + ret_evento(self.chave, nprot=NPROT_CANCELAMENTO),),
+        )
+
+    def sem_prova(self) -> bytes:
+        return situacao(self.chave, cstat="100", protocolo=prot_nfe(self.chave, self.digest))
+
+    def sem_protocolo(self) -> bytes:
+        """O cancelamento listado, mas sem `nProt`: não é prova (ONB-031)."""
+        return situacao(
+            self.chave,
+            cstat="101",
+            protocolo=prot_nfe(self.chave, self.digest),
+            eventos=(self.enviados[0] + ret_evento(self.chave, nprot=None),),
+        )
+
+    async def __call__(self, *, url, corpo, timeout_s):
+        if b"consSitNFe" in corpo:
+            self.consultas += 1
+            resposta = self.consulta() if callable(self.consulta) else self.consulta
+        else:
+            self.enviados.append(evento_enviado(corpo))
+            resposta = self.evento
+        if isinstance(resposta, Exception):
+            raise resposta
+        return resposta
+
+
+@pytest.fixture
+async def nfe_autorizada(cliente, tenant_pronto, transporte_falso, sessao_db) -> Autorizador:
+    await _consulta_cadastrada(sessao_db)
+    transporte_falso["impl"] = autorizar_enviado
+    emitida = await cliente.post("/v1/nfe/emitir", json=_pedido_nfe(), headers=_cab(tenant_pronto))
+    chave = emitida.json()["chave"]
+    autorizador = Autorizador(chave, await _digest(sessao_db, chave))
+    transporte_falso["impl"] = autorizador
+    return autorizador
+
+
+async def _cancelar(cliente, tenant_pronto, chave: str, rota: str = "cancelar"):
+    corpo = (
+        JUSTIFICATIVA_V1
+        if rota == "cancelar"
+        else {"correcao": "Correcao do endereco de entrega do destinatario"}
+    )
+    return await cliente.post(
+        f"/v1/nfe/{chave}/{rota}", json=corpo, headers=tenant_pronto["cabecalho"]
+    )
+
+
+async def _eventos_gravados() -> list[tuple[int, str | None, str | None, bool]]:
+    async with obter_sessionmaker()() as outra:
+        eventos = (await outra.scalars(select(NfeEvento).order_by(NfeEvento.sequencia))).all()
+        return [
+            (e.sequencia, e.cstat, e.protocolo_evento, e.proc_evento is not None) for e in eventos
+        ]
+
+
+async def test_cancelamento_que_caiu_e_volta_573_cancela_com_a_prova_da_consulta(
+    cliente, tenant_pronto, nfe_autorizada: Autorizador
+) -> None:
+    nfe_autorizada.evento = TimeoutError("sem resposta")
+    queda = await _cancelar(cliente, tenant_pronto, nfe_autorizada.chave)
+    assert queda.status_code == 504, queda.text
+
+    nfe_autorizada.evento = retorno_evento(chave=nfe_autorizada.chave, cstat="573")
+    nfe_autorizada.consulta = nfe_autorizada.prova
+    repetido = await _cancelar(cliente, tenant_pronto, nfe_autorizada.chave)
+
+    assert repetido.status_code == 200, repetido.text
+    dados = repetido.json()
+    assert (dados["registrado"], dados["ja_estava_registrado"]) == (True, True)
+    assert dados["cancelamento_a_confirmar"] is False
+    assert (dados["protocolo"], dados["sequencia"]) == (NPROT_CANCELAMENTO, 1)
+    assert (await _documento()).codigo_status == "CANCELADA"
+    assert await _fatura_do_documento() is StatusFatura.CANCELADA
+    assert await _eventos_gravados() == [(1, "135", NPROT_CANCELAMENTO, True)]
+
+
+@pytest.mark.parametrize(
+    "consulta",
+    ["sem_prova", "evento_sem_protocolo", "fora_do_ar", "soap_fault", "sem_endpoint"],
+)
+async def test_573_sem_prova_diz_que_o_cancelamento_esta_a_confirmar(
+    cliente, tenant_pronto, nfe_autorizada: Autorizador, sessao_db, consulta: str
+) -> None:
+    nfe_autorizada.evento = retorno_evento(chave=nfe_autorizada.chave, cstat="573")
+    nfe_autorizada.consulta = {
+        "sem_prova": nfe_autorizada.sem_prova,
+        "evento_sem_protocolo": nfe_autorizada.sem_protocolo,
+        "fora_do_ar": TimeoutError("consulta sem resposta"),
+        "soap_fault": FAULT,
+        "sem_endpoint": None,
+    }[consulta]
+    if consulta == "sem_endpoint":
+        await sessao_db.execute(
+            delete(WebserviceSefaz).where(
+                WebserviceSefaz.servico == ServicoSefaz.NFE_CONSULTA_PROTOCOLO
+            )
+        )
+        await sessao_db.commit()
+
+    resposta = await _cancelar(cliente, tenant_pronto, nfe_autorizada.chave)
+
+    assert resposta.status_code == 200, resposta.text
+    dados = resposta.json()
+    assert (dados["registrado"], dados["ja_estava_registrado"]) == (True, True)
+    assert dados["cancelamento_a_confirmar"] is True
+    assert nfe_autorizada.consultas == (0 if consulta == "sem_endpoint" else 1)
+    # Nada afirma o cancelamento: a nota e a fatura seguem como estavam, e o 573 fica gravado com o retorno dele
+    # como veio (cStat 573, que não é prova de registro).
+    assert (await _documento()).codigo_status == "100"
+    assert await _fatura_do_documento() is StatusFatura.AUTORIZADA
+    assert await _eventos_gravados() == [(1, "573", "135260000000099", True)]
+    assert (
+        await sessao_db.scalar(
+            select(AuditoriaEvento.resultado).where(
+                AuditoriaEvento.acao == "nfe.evento.110111.registrado"
+            )
+        )
+        == "a_confirmar"
+    )
+
+    if consulta == "sem_endpoint":
+        return
+    # Repetir o pedido é a reconciliação: com a prova na consulta, a nota fecha cancelada.
+    nfe_autorizada.consulta = nfe_autorizada.prova
+    de_novo = await _cancelar(cliente, tenant_pronto, nfe_autorizada.chave)
+    assert de_novo.json()["cancelamento_a_confirmar"] is False, de_novo.text
+    assert (await _documento()).codigo_status == "CANCELADA"
+    assert await _fatura_do_documento() is StatusFatura.CANCELADA
+    assert await _eventos_gravados() == [(1, "135", NPROT_CANCELAMENTO, True)]
+
+
+async def test_dois_pedidos_de_cancelamento_ao_mesmo_tempo_gravam_uma_prova(
+    cliente, tenant_pronto, nfe_autorizada: Autorizador
+) -> None:
+    nfe_autorizada.evento = retorno_evento(chave=nfe_autorizada.chave, cstat="573")
+    nfe_autorizada.consulta = nfe_autorizada.prova
+
+    respostas = await asyncio.gather(
+        _cancelar(cliente, tenant_pronto, nfe_autorizada.chave),
+        _cancelar(cliente, tenant_pronto, nfe_autorizada.chave),
+    )
+
+    assert [r.status_code for r in respostas] == [200, 200], [r.text for r in respostas]
+    assert [r.json()["cancelamento_a_confirmar"] for r in respostas] == [False, False]
+    assert (await _documento()).codigo_status == "CANCELADA"
+    assert await _fatura_do_documento() is StatusFatura.CANCELADA
+    assert await _eventos_gravados() == [(1, "135", NPROT_CANCELAMENTO, True)]
+
+
+async def test_cancelamento_de_nota_de_outro_tenant_nao_consulta_nem_toca_a_nota(
+    cliente, tenant_pronto, nfe_autorizada: Autorizador
+) -> None:
+    outro = await tenant_com_escopo(cliente)
+    nfe_autorizada.evento = retorno_evento(chave=nfe_autorizada.chave, cstat="573")
+    nfe_autorizada.consulta = nfe_autorizada.prova
+
+    resposta = await cliente.post(
+        f"/v1/nfe/{nfe_autorizada.chave}/cancelar",
+        json=JUSTIFICATIVA_V1,
+        headers=outro["cabecalho"],
+    )
+
+    assert resposta.status_code == 404, resposta.text
+    assert (nfe_autorizada.enviados, nfe_autorizada.consultas) == ([], 0)
+    assert (await _documento()).codigo_status == "100"
+    assert await _fatura_do_documento() is StatusFatura.AUTORIZADA
+
+
+async def test_carta_de_correcao_com_573_nao_consulta_nem_cancela(
+    cliente, tenant_pronto, nfe_autorizada: Autorizador
+) -> None:
+    nfe_autorizada.evento = retorno_evento(chave=nfe_autorizada.chave, tipo="110110", cstat="573")
+    nfe_autorizada.consulta = AssertionError("carta de correção não consulta")
+
+    resposta = await _cancelar(cliente, tenant_pronto, nfe_autorizada.chave, "carta-correcao")
+
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json()["cancelamento_a_confirmar"] is False
+    assert nfe_autorizada.consultas == 0
+    assert (await _documento()).codigo_status == "100"
+    assert await _fatura_do_documento() is StatusFatura.AUTORIZADA
