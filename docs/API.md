@@ -210,7 +210,7 @@ DABPE em PDF; sem protocolo, com a marca de sem valor fiscal (ou de contingênci
 
 ### `POST /v1/bpe/{chave}/eventos`
 
-Registra evento do BP-e (110111, 110115, 110116 ou 112140) e grava o procEventoBPe
+Registra evento do BP-e (110111, 110115, 110116, 110117, 110300, 110301 ou 112140) e grava o procEventoBPe
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -795,7 +795,7 @@ DABPE gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
 
 ### `POST /v2/bpe/documentos/{referencia}/eventos`
 
-Evento do BP-e com prova (110111, 110115, 110116, 112140); idempotente por `idempotencia` (ONB-040/041)
+Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|

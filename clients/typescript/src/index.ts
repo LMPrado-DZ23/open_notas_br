@@ -539,11 +539,15 @@ export interface EventoBPeOut {
   comprovado: boolean;
 }
 
-/** Tipos de evento do BP-e que o motor transmite (MOC BP-e 1.00b §7; NT 2026.004 v1.02 §6). */
+/** Tipos de evento do BP-e que o motor transmite (MOC BP-e 1.00b §7; NTs 2020.001 §1, 2026.001 §3 e §4 e
+ * 2026.004 v1.02 §6). */
 export type TipoEventoBPe =
   | "cancelamento"
   | "nao_embarque"
   | "alteracao_poltrona"
+  | "excesso_bagagem"
+  | "vinculacao_pagamento"
+  | "cancelamento_vinculacao"
   | "fornecimento_nao_realizado";
 
 export class ErroApi extends Error {
@@ -2223,7 +2227,8 @@ export class ClienteNotas {
     return this.pedir<BPeOut>(`/v1/bpe/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
   }
 
-  /** `POST /v1/bpe/{chave}/eventos` — cancelamento, não embarque, alteração de poltrona ou fornecimento não realizado. */
+  /** `POST /v1/bpe/{chave}/eventos` — cancelamento, não embarque, alteração de poltrona, excesso de bagagem,
+   * vinculação do pagamento (e o cancelamento dela) ou fornecimento não realizado. */
   eventoBpe(chave: string, tipo: TipoEventoBPe, dados: Record<string, unknown>): Promise<EventoBPeOut> {
     return this.pedir<EventoBPeOut>(`/v1/bpe/${encodeURIComponent(chave)}/eventos`, {
       method: "POST",

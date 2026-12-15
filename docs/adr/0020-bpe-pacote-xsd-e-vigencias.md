@@ -45,13 +45,19 @@ a mais em `bpeTiposBasico_v1.00.xsd` e os eventos do fisco `evTributacaoSN`/`evC
 3. **Eventos.** O registro de eventos (`app/bpe/evento.py`) é uma tabela: tipo, código, raiz do `detEvento`, XSD,
    sequência máxima, fonte e vigência. Entram transmitidos: cancelamento 110111, não embarque 110115 e alteração
    de poltrona 110116 (MOC §7), e fornecimento não realizado 112140 (NT 2026.004 v1.02 §6, produção 14/12/2026).
-   Ficam **declarados e recusados** (409, com o motivo):
-   - confirmação do embarque 110130 e seu cancelamento 110131 — pendência **"XSD da NT 2026.006"**: o pacote não foi
-     publicado e a vigência começa em 02/2027 (homologação). Quando o pacote sair, basta acrescentar os dois XSD e a
-     montagem do `detEvento`; nenhum esquema é escrito à mão;
-   - excesso de bagagem — o XSD existe, mas o código do `tpEvento` não está em nenhuma fonte de `sources/`;
-   - vinculação de pagamento 110300/110301 — preparatórios do split payment (NT 2026.001: "não há exigência ... em
-     2026"), fora desta entrega.
+   Com as NTs baixadas em 15/12/2026 (`sources/oficiais/bpe-nts-2026-12-15/`), entram também:
+   - excesso de bagagem **110117** (NT BP-e 2020.001 v1.01 §1; o código também está na documentação do
+     `evExcessoBagagem_v1.00.xsd`): `qBagagem` e `vTotBag`, sequência até 99 (J02), recusado antes de enviar quando há
+     não embarque registrado (J07, rejeição 705). O grupo `IBSCBS` e o `vTotDFe` do evento (opcionais no XSD vigente,
+     NT 2025.001 RTC) não são montados;
+   - vinculação do pagamento **110300** e o cancelamento dela **110301** (NT BP-e 2026.001 v1.01 §3 e §4),
+     sequência de 1 a 999 (L02/Q02), aceitos a partir de 06/04/2026 em homologação e 04/05/2026 em produção (dia do
+     `dhEvento` em Brasília). A NT diz que não há exigência de uso em 2026; o motor transmite quando pedido.
+   Ficam **declarados e recusados** (409, com o motivo) a confirmação do embarque 110130 e seu cancelamento 110131 —
+   pendência **"XSD da NT 2026.006"**: o pacote não foi publicado e a vigência começa em 02/2027 (homologação).
+   Quando o pacote sair, basta acrescentar os dois XSD e a montagem do `detEvento`; nenhum esquema é escrito à mão.
+   O nome `cancelamento_confirmacao_embarque` tem 33 caracteres e o `tipo` do pedido de evento do `/v2` aceita 30:
+   ao habilitar o evento, o nome muda (um teste confere os tipos transmitidos).
 4. **BP-e TM e BP-e TA ficam fora desta entrega.** São raízes e serviços diferentes (`BPeTM` em `BPeRecepcaoTM`,
    publicado só por MG e SVRS; `BPeTA` em `BPeRecepcaoTA`, só SVRS) e o TA tem manual próprio de 80 páginas (NT TA
    2025.002 v2.00). O pacote vigente já traz os esquemas (`bpeTM_v1.00.xsd`, `bpeTA_v1.00.xsd`), então a pendência é

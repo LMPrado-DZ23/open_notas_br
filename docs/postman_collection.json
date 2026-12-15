@@ -544,7 +544,7 @@
           }
         },
         {
-          "name": "Registra evento do BP-e (110111, 110115, 110116 ou 112140) e grava o procEventoBPe",
+          "name": "Registra evento do BP-e (110111, 110115, 110116, 110117, 110300, 110301 ou 112140) e grava o procEventoBPe",
           "request": {
             "method": "POST",
             "header": [
@@ -2176,7 +2176,7 @@
           }
         },
         {
-          "name": "Evento do BP-e com prova (110111, 110115, 110116, 112140); idempotente por `idempotencia` (ONB-040/041)",
+          "name": "Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041)",
           "request": {
             "method": "POST",
             "header": [

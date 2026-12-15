@@ -10,7 +10,7 @@
 | `POST` | `/v2/bpe/documentos` | Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/bpe/documentos/{referencia}` | Estado do BP-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe/documentos/{referencia}/eventos` | Linha do tempo de eventos do BP-e com prova | `referencia` (path, obrigatório) |
-| `POST` | `/v2/bpe/documentos/{referencia}/eventos` | Evento do BP-e com prova (110111, 110115, 110116, 112140); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
+| `POST` | `/v2/bpe/documentos/{referencia}/eventos` | Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoBPe, ONB-052) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
 | `GET` | `/v2/bpe/documentos/{referencia}/pdf` | DABPE gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) | `referencia` (path, obrigatório), `formato` (query), `If-None-Match` (header) |
 | `POST` | `/v2/bpe/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |

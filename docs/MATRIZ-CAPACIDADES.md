@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**245 células cadastradas** — 8 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 166/210 células concluídas** (79.05%); 35 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 245/245 células: esse recorte é prova de homologação e não multiplica o denominador.
+**244 células cadastradas** — 8 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 166/209 células concluídas** (79.43%); 35 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 244/244 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -19,9 +19,9 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | implementacao | `IMPLEMENTED` | 176 |
 | implementacao | `IN_PROGRESS` | 7 |
 | implementacao | `NOT_APPLICABLE` | 35 |
-| implementacao | `NOT_STARTED` | 23 |
+| implementacao | `NOT_STARTED` | 22 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 62 |
+| validacao | `NONE` | 61 |
 | validacao | `TESTED_INTEGRATION` | 165 |
 | validacao | `TESTED_LOCAL` | 12 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
@@ -30,7 +30,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | dependencia | `CREDENCIAMENTO` | 38 |
 | dependencia | `CSC` | 1 |
 | dependencia | `CSRT` | 1 |
-| dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 11 |
+| dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 10 |
 | dependencia | `NONE` | 166 |
 
 ## 2. Células
@@ -217,12 +217,11 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | MOC BP-e 1.00b, Visão Geral, §3.1: o autorizador oferece recepção, consulta da situação, status do serviço e registro de eventos e §4.1 ('síncrona sem a formação de lotes') |
 | consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | MOC BP-e 1.00b, Visão Geral, §3.1: o autorizador oferece recepção, consulta da situação, status do serviço e registro de eventos; sem lote não há recibo |
 | consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_bpe_rotas_v1.py`](../tests/test_bpe_rotas_v1.py) | POST /v1/bpe/{chave}/consultar e /v2 reconsultar: consSitBPe no XSD, completa a prova (bpeProc) e eventos sem desfecho (procEventoBPe 135 desta chave, ambiente e sequência), 101 marca cancelado; GET /v1/bpe/status (BPeStatusServico, §4.3: 107/108/109) |
-| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_bpe_rotas_v1.py`](../tests/test_bpe_rotas_v1.py) | registro de eventos como tabela: 110111 (§7.1), 110115 (§7.2), 110116 com sequência até 99 (§7.3) e 112140 (NT 2026.004 v1.02 §6) no XSD de cada tipo e no eventoBPe; 135 grava procEventoBPe, 134/136 registram sem cancelar, 631 aceite sem prova, rejeição, retorno de outro evento não é gravado, intenção gravada antes do envio e trava retomada para a rede; /v2 ONB-040/041/052 |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_bpe_rotas_v1.py`](../tests/test_bpe_rotas_v1.py) | registro de eventos como tabela: 110111 (§7.1), 110115 (§7.2), 110116 com sequência até 99 (§7.3), 110117 excesso de bagagem até 99 e recusado com não embarque (NT 2020.001 v1.01, J02 e J07; sem o grupo IBSCBS), 110300/110301 vinculação do pagamento e o cancelamento dela até 999 com a vigência do cronograma (NT 2026.001 v1.01) e 112140 (NT 2026.004 v1.02 §6) no XSD de cada tipo e no eventoBPe; 135 grava procEventoBPe, 134/136 registram sem cancelar, 631 aceite sem prova, rejeição, retorno de outro evento não é gravado; uma trava por bilhete, estado relido depois dela, evento único compara o pedido e a tentativa pendente é reenviada com os mesmos bytes; /v2 ONB-040/041/052 |
 | cancelamento | operacao=eventos 110130/110131 (NT 2026.006); vigencia=homologação 02/2027 | `PENDENTE` | `NOT_STARTED` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` |  | XSD da NT 2026.006: eventos 110130 (confirmação do embarque) e 110131 (cancelamento dela), homologação 02/2027 e produção 03/2027; o pacote de esquema não foi publicado até 2026-12-15 (sources/manifest.yaml, F-SVRS-BPE-NT2026006-100). Declarados no registro de eventos e recusados (409) até o XSD sair |
-| cancelamento | operacao=evento excesso de bagagem | `PENDENTE` | `NOT_STARTED` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` |  | excesso de bagagem: o XSD evExcessoBagagem está no pacote, mas o código do tpEvento vem da nota técnica que criou o evento, fora de sources/ (sources/manifest.yaml, nao_encontrado); declarado e recusado (409) |
-| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | MOC BP-e 1.00b, Visão Geral, §3.6: eventos do emitente 110111, 110115 e 110116 (e 112140, NT 2026.004 v1.02 §6); os demais são do fisco; não há carta de correção |
+| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | MOC BP-e 1.00b, Visão Geral, §3.6: eventos do emitente 110111, 110115 e 110116 (e 110117, NT 2020.001; 110300/110301, NT 2026.001; 112140, NT 2026.004 v1.02 §6); os demais são do fisco; não há carta de correção |
 | inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | MOC BP-e 1.00b, Visão Geral, §3.1: o autorizador oferece recepção, consulta da situação, status do serviço e registro de eventos; não há serviço de inutilização |
-| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | MOC BP-e 1.00b, Visão Geral, §3.6: eventos do emitente 110111, 110115 e 110116 (e 112140, NT 2026.004 v1.02 §6); os demais são do fisco; não há evento do destinatário |
+| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | MOC BP-e 1.00b, Visão Geral, §3.6: eventos do emitente 110111, 110115 e 110116 (e 110117, NT 2020.001; 110300/110301, NT 2026.001; 112140, NT 2026.004 v1.02 §6); os demais são do fisco; não há evento do destinatário |
 | distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | MOC BP-e 1.00b, Visão Geral, §3.1: o autorizador oferece recepção, consulta da situação, status do serviço e registro de eventos; não há serviço de distribuição de DF-e |
 | contingência | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_bpe_rotas_v1.py`](../tests/test_bpe_rotas_v1.py) | off-line do MOC §12 (tpEmis 2): dhCont e xJust no ide (F07), sign RSA-SHA1 da chave no QR Code (§10.2), linha em documentos_contingencia com prazo até o fim do primeiro dia útil seguinte, DABPE 'EMITIDO EM CONTINGÊNCIA / Pendente de autorização' e 2ª via, transmissão posterior com a mesma chave por /v1/contingencia (204 vira sem_confirmacao); só no /v1 |
 | representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_bpe_dabpe.py`](../tests/test_bpe_dabpe.py) | DABPE pelo MOC BP-e 1.00b Anexo II (A4, posições não reguladas): divisões I a VII, X a XII, trechos com CONEXÃO, valores com vírgula, passageiro, protocolo suprimido na contingência, marcas de homologação e contingência; GET /v1/bpe/{chave}/dabpe e /v2 pdf (ONB-051) |

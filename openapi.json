@@ -516,7 +516,7 @@
         "tags": [
           "bpe"
         ],
-        "summary": "Registra evento do BP-e (110111, 110115, 110116 ou 112140) e grava o procEventoBPe",
+        "summary": "Registra evento do BP-e (110111, 110115, 110116, 110117, 110300, 110301 ou 112140) e grava o procEventoBPe",
         "operationId": "registrar_evento_bpe_v1_bpe__chave__eventos_post",
         "parameters": [
           {
@@ -13325,7 +13325,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Evento do BP-e com prova (110111, 110115, 110116, 112140); idempotente por `idempotencia` (ONB-040/041)",
+        "summary": "Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041)",
         "operationId": "pedir_evento_v2_bpe_documentos__referencia__eventos_post",
         "parameters": [
           {
@@ -23506,13 +23506,13 @@
             "maxLength": 60,
             "minLength": 1,
             "title": "Tipo",
-            "description": "cancelamento, nao_embarque, alteracao_poltrona ou fornecimento_nao_realizado"
+            "description": "cancelamento, nao_embarque, alteracao_poltrona, excesso_bagagem, vinculacao_pagamento, cancelamento_vinculacao ou fornecimento_nao_realizado"
           },
           "dados": {
             "additionalProperties": true,
             "type": "object",
             "title": "Dados",
-            "description": "justificativa (cancelamento, não embarque), poltrona, ou vIBS_cents e vCBS_cents"
+            "description": "justificativa (cancelamento, não embarque); poltrona; qBagagem e vTotBag_cents; nPag, idTransacao, tpMeioPgto, CNPJReceb e CNPJBasePSP (vinculação); nProtVincPgto (cancelamento da vinculação); ou vIBS_cents e vCBS_cents"
           }
         },
         "additionalProperties": false,

@@ -9,6 +9,17 @@ tipo e o pedido inteiro no `eventoBPe_v1.00.xsd` (que aceita o `detEvento` com `
 **Os tipos são dado** (`TIPOS`): código, raiz do `detEvento`, XSD, sequência máxima, campos, fonte e vigência. Um tipo
 sem XSD ou sem código fica declarado e é recusado com o motivo — é assim que a NT 2026.006 (confirmação do embarque,
 110130/110131) entra quando o pacote de esquema sair: acrescenta-se o XSD e o montador do `detEvento`, nada mais.
+
+Os campos do `detEvento` são texto (`tag`, `valor`) ou um grupo (`Grupo`: atributos e filhos), como o `pgto` da
+vinculação do pagamento; a mesma forma serve para montar o evento e para comparar um pedido com o gravado.
+
+- **Excesso de bagagem** (110117, NT BP-e 2020.001 v1.01 §1): `qBagagem` e `vTotBag`, sequência até 99 (J02); o
+  autorizador recusa com não embarque registrado (J07, 705), e isso o motor confere antes de enviar. O grupo `IBSCBS`
+  e o `vTotDFe` do evento (opcionais no XSD vigente, NT 2025.001 RTC) não são montados.
+- **Vinculação do pagamento** (110300) e o **cancelamento dela** (110301), NT BP-e 2026.001 v1.01 §3 e §4: sequência
+  de 1 a 999 (L02/Q02); vigentes a partir de 06/04/2026 em homologação e 04/05/2026 em produção (cronograma, p. 3),
+  conferido pela data do `dhEvento` em Brasília. A NT diz que não há exigência de uso em 2026; o motor transmite
+  quando pedido.
 """
 
 from __future__ import annotations
@@ -16,7 +27,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from lxml import etree
@@ -24,7 +35,7 @@ from lxml import etree
 from app.bpe import NS, VERSAO, ErroBPe, xsd
 from app.bpe.gerador import moeda
 from app.core import servicos_soap
-from app.core.fiscal import dh_emi
+from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 
 SERVICO = servicos_soap.BPE_RECEPCAO_EVENTO
@@ -39,10 +50,25 @@ _MOC = "MOC BP-e 1.00b, Visão Geral"
 _NT_2026_004 = "NT BP-e 2026.004 v1.02 §6 (produção 14/12/2026)"
 _NT_2026_006 = "NT BP-e 2026.006 v1.00 (homologação 02/2027, produção 03/2027)"
 PENDENCIA_NT_2026_006 = "XSD da NT 2026.006"
-PENDENCIA_EXCESSO = "código do tpEvento do excesso de bagagem (nota técnica fora de sources/)"
+_NT_2020_001 = "NT BP-e 2020.001 v1.01 §1"
+_NT_2026_001 = "NT BP-e 2026.001 v1.01"
+#: NT BP-e 2026.001 v1.01, Histórico de Alterações / Cronograma (p. 3): homologação (tpAmb 2) e produção (tpAmb 1).
+VIGENCIA_VINCULACAO = {"2": date(2026, 4, 6), "1": date(2026, 5, 4)}
+NAO_EMBARQUE = "110115"
 
 
-def _justificativa(dados: dict[str, Any]) -> list[tuple[str, str]]:
+@dataclass(frozen=True, slots=True)
+class Grupo:
+    """Campo do `detEvento` com atributos e filhos (o `pgto` do `TPagamentoRTC`)."""
+
+    atributos: tuple[tuple[str, str], ...]
+    filhos: tuple[tuple[str, str], ...]
+
+
+type Campo = tuple[str, str | Grupo]
+
+
+def _justificativa(dados: dict[str, Any]) -> list[Campo]:
     texto = str(dados.get("justificativa") or "").strip()
     if not MIN_JUSTIFICATIVA <= len(texto) <= MAX_JUSTIFICATIVA:
         raise ErroBPe(
@@ -52,7 +78,7 @@ def _justificativa(dados: dict[str, Any]) -> list[tuple[str, str]]:
     return [("xJust", texto)]
 
 
-def _poltrona(dados: dict[str, Any]) -> list[tuple[str, str]]:
+def _poltrona(dados: dict[str, Any]) -> list[Campo]:
     poltrona = str(dados.get("poltrona") or "")
     if not re.fullmatch(r"0|[1-9][0-9]{0,2}", poltrona):
         raise ErroBPe(
@@ -62,8 +88,69 @@ def _poltrona(dados: dict[str, Any]) -> list[tuple[str, str]]:
     return [("poltrona", poltrona)]
 
 
-def _tributos(dados: dict[str, Any]) -> list[tuple[str, str]]:
-    campos = []
+def _centavos(dados: dict[str, Any], chave: str, regra: str) -> str:
+    valor = dados.get(chave)
+    if not isinstance(valor, int) or isinstance(valor, bool) or valor < 0:
+        raise ErroBPe(f"`{chave}` é o valor em centavos (inteiro, 0 ou mais)", regra=regra)
+    return moeda(valor)
+
+
+def _bagagem(dados: dict[str, Any]) -> list[Campo]:
+    """EP04 `qBagagem` (N, quantidade de volumes) e EP05 `vTotBag` (13,2), NT BP-e 2020.001 v1.01 §1."""
+    quantidade = str(dados.get("qBagagem") or "")
+    if not re.fullmatch(r"[0-9]{1,20}", quantidade):
+        raise ErroBPe(
+            "`qBagagem` é a quantidade de volumes carregados, de 1 a 20 dígitos",
+            regra=f"{_NT_2020_001} (EP04) e XSD evExcessoBagagem_v1.00.xsd",
+        )
+    return [
+        ("qBagagem", quantidade),
+        ("vTotBag", _centavos(dados, "vTotBag_cents", f"{_NT_2020_001} (EP05, TDec_1302)")),
+    ]
+
+
+def _vinculacao(dados: dict[str, Any]) -> list[Campo]:
+    """`pgto` (`TPagamentoRTC`): nPag e idTransacao (atributos), tpMeioPgto, CNPJReceb e CNPJBasePSP."""
+    regra = f"{_NT_2026_001} §3 e XSD evVincPgto_v1.00.xsd (TPagamentoRTC)"
+    texto = {
+        chave: str(dados.get(chave) or "")
+        for chave in ("nPag", "idTransacao", "tpMeioPgto", "CNPJReceb", "CNPJBasePSP")
+    }
+    formatos = {
+        "nPag": r"[1-9][0-9]{0,1}|[1-8][0-9]{2}|9[0-8][0-9]|990",
+        "idTransacao": r".{2,35}",
+        "tpMeioPgto": r"[0-9]{2}",
+        "CNPJReceb": r"[A-Z0-9]{12}[0-9]{2}",
+        "CNPJBasePSP": r"[A-Z0-9]{8}",
+    }
+    for chave, formato in formatos.items():
+        if not re.fullmatch(formato, texto[chave]) or texto[chave] != texto[chave].strip():
+            raise ErroBPe(f"`{chave}` fora do formato do TPagamentoRTC ({formato})", regra=regra)
+    return [
+        (
+            "pgto",
+            Grupo(
+                atributos=(("nPag", texto["nPag"]), ("idTransacao", texto["idTransacao"])),
+                filhos=tuple(
+                    (tag, texto[tag]) for tag in ("tpMeioPgto", "CNPJReceb", "CNPJBasePSP")
+                ),
+            ),
+        )
+    ]
+
+
+def _cancela_vinculacao(dados: dict[str, Any]) -> list[Campo]:
+    protocolo = str(dados.get("nProtVincPgto") or "")
+    if not PROTOCOLO.fullmatch(protocolo):
+        raise ErroBPe(
+            "`nProtVincPgto` é o protocolo (15 dígitos) da vinculação de pagamento a cancelar",
+            regra=f"{_NT_2026_001} §4 (IP04)",
+        )
+    return [("nProtVincPgto", protocolo)]
+
+
+def _tributos(dados: dict[str, Any]) -> list[Campo]:
+    campos: list[Campo] = []
     for chave, tag in (("vIBS_cents", "vIBS"), ("vCBS_cents", "vCBS")):
         valor = dados.get(chave)
         if not isinstance(valor, int) or isinstance(valor, bool) or valor < 0:
@@ -86,10 +173,14 @@ class TipoEvento:
     xsd: str | None
     sequencia_maxima: int
     fonte: str
-    campos: Callable[[dict[str, Any]], list[tuple[str, str]]] | None
+    campos: Callable[[dict[str, Any]], list[Campo]] | None
     #: O evento muda a situação do BP-e para cancelado (101) quando vinculado.
     cancela: bool = False
     pendencia: str | None = None
+    #: Primeiro dia (Brasília) em que o autorizador aceita o evento, por `tpAmb`; `None` = desde o MOC.
+    vigencia: dict[str, date] | None = None
+    #: Eventos que, registrados, fazem o autorizador recusar este (o motor confere antes de enviar).
+    impedido_por: tuple[str, ...] = ()
 
     @property
     def disponivel(self) -> bool:
@@ -140,14 +231,36 @@ TIPOS: tuple[TipoEvento, ...] = (
     ),
     TipoEvento(
         "excesso_bagagem",
-        None,
+        "110117",
         "Excesso Bagagem",
         "evExcessoBagagem",
         "evExcessoBagagem_v1.00.xsd",
-        1,
-        "XSD evExcessoBagagem_v1.00.xsd do pacote vigente; NT BP-e 2025.001 RTC v1.14a",
-        None,
-        pendencia=PENDENCIA_EXCESSO,
+        99,
+        f"{_NT_2020_001} (regra J02: nSeqEvento até 99)",
+        _bagagem,
+        impedido_por=(NAO_EMBARQUE,),
+    ),
+    TipoEvento(
+        "vinculacao_pagamento",
+        "110300",
+        "Vinculação do Pagamento",
+        "evVincPgto",
+        "evVincPgto_v1.00.xsd",
+        999,
+        f"{_NT_2026_001} §3 (regra L02: nSeqEvento de 1 a 999)",
+        _vinculacao,
+        vigencia=VIGENCIA_VINCULACAO,
+    ),
+    TipoEvento(
+        "cancelamento_vinculacao",
+        "110301",
+        "Cancelamento da vinculação do pagamento",
+        "evCancVincPgto",
+        "evCancVincPgto_v1.00.xsd",
+        999,
+        f"{_NT_2026_001} §4 (regra Q02: nSeqEvento de 1 a 999)",
+        _cancela_vinculacao,
+        vigencia=VIGENCIA_VINCULACAO,
     ),
     TipoEvento(
         "confirmacao_embarque",
@@ -195,6 +308,52 @@ class ResultadoEvento:
         )
 
 
+def exigir_vigencia(definicao: TipoEvento, *, tp_amb: str, momento: datetime) -> None:
+    """Recusa o evento com `dhEvento` (dia de Brasília) antes da implantação no ambiente."""
+    if definicao.vigencia is None:
+        return
+    inicio = definicao.vigencia[tp_amb]
+    dia = momento.astimezone(FUSO_BRASILIA).date()
+    if dia < inicio:
+        raise ErroBPe(
+            f"{definicao.tipo} em {dia:%d/%m/%Y}: implantado em {inicio:%d/%m/%Y} no tpAmb {tp_amb}",
+            regra=f"{definicao.fonte}; cronograma de implantação",
+        )
+
+
+def _acrescentar(pai: etree._Element, campos: list[Campo]) -> None:
+    for tag, valor in campos:
+        filho = etree.SubElement(pai, f"{{{NS}}}{tag}")
+        if isinstance(valor, Grupo):
+            for nome, atributo in valor.atributos:
+                filho.set(nome, atributo)
+            _acrescentar(filho, list(valor.filhos))
+        else:
+            filho.text = valor
+
+
+def campos_gravados(especifico: etree._Element) -> list[Campo]:
+    """Os campos do `detEvento` gravado, na forma de `TipoEvento.campos`, sem `descEvento` e `nProt`."""
+    campos: list[Campo] = []
+    for no in especifico:
+        tag = etree.QName(no).localname
+        if tag in ("descEvento", "nProt"):
+            continue
+        if len(no):
+            campos.append(
+                (
+                    tag,
+                    Grupo(
+                        atributos=tuple((str(k), str(v)) for k, v in no.attrib.items()),
+                        filhos=tuple((etree.QName(f).localname, f.text or "") for f in no),
+                    ),
+                )
+            )
+        else:
+            campos.append((tag, no.text or ""))
+    return campos
+
+
 def montar(
     definicao: TipoEvento,
     *,
@@ -226,8 +385,7 @@ def montar(
     especifico = etree.SubElement(det, f"{{{NS}}}{definicao.raiz}")
     etree.SubElement(especifico, f"{{{NS}}}descEvento").text = definicao.descricao
     etree.SubElement(especifico, f"{{{NS}}}nProt").text = protocolo
-    for tag, valor in campos:
-        etree.SubElement(especifico, f"{{{NS}}}{tag}").text = valor
+    _acrescentar(especifico, campos)
     xsd.validar(etree.fromstring(etree.tostring(especifico)), definicao.xsd)
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
 
@@ -281,16 +439,20 @@ __all__ = [
     "CSTAT_VINCULADO",
     "MAX_JUSTIFICATIVA",
     "MIN_JUSTIFICATIVA",
-    "PENDENCIA_EXCESSO",
     "PENDENCIA_NT_2026_006",
     "POR_CODIGO",
     "POR_TIPO",
     "SERVICO",
     "TIPOS",
+    "VIGENCIA_VINCULACAO",
+    "Campo",
+    "Grupo",
     "ResultadoEvento",
     "TipoEvento",
     "assinar",
+    "campos_gravados",
     "enviar",
+    "exigir_vigencia",
     "interpretar_retorno",
     "montar",
     "montar_proc",

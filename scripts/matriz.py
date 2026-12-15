@@ -1749,8 +1749,8 @@ _FONTE_SERVICOS_BPE = (
     "registro de eventos"
 )
 _FONTE_EVENTOS_BPE = (
-    "MOC BP-e 1.00b, Visão Geral, §3.6: eventos do emitente 110111, 110115 e 110116 (e 112140, NT 2026.004 v1.02 "
-    "§6); os demais são do fisco"
+    "MOC BP-e 1.00b, Visão Geral, §3.6: eventos do emitente 110111, 110115 e 110116 (e 110117, NT 2020.001; "
+    "110300/110301, NT 2026.001; 112140, NT 2026.004 v1.02 §6); os demais são do fisco"
 )
 
 
@@ -1866,10 +1866,13 @@ _CELULAS_BPE = (
         "cancelamento",
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
-            "registro de eventos como tabela: 110111 (§7.1), 110115 (§7.2), 110116 com sequência até 99 (§7.3) e "
-            "112140 (NT 2026.004 v1.02 §6) no XSD de cada tipo e no eventoBPe; 135 grava procEventoBPe, 134/136 "
-            "registram sem cancelar, 631 aceite sem prova, rejeição, retorno de outro evento não é gravado, "
-            "intenção gravada antes do envio e trava retomada para a rede; /v2 ONB-040/041/052"
+            "registro de eventos como tabela: 110111 (§7.1), 110115 (§7.2), 110116 com sequência até 99 (§7.3), "
+            "110117 excesso de bagagem até 99 e recusado com não embarque (NT 2020.001 v1.01, J02 e J07; sem o grupo "
+            "IBSCBS), 110300/110301 vinculação do pagamento e o cancelamento dela até 999 com a vigência do "
+            "cronograma (NT 2026.001 v1.01) e 112140 (NT 2026.004 v1.02 §6) no XSD de cada tipo e no eventoBPe; "
+            "135 grava procEventoBPe, 134/136 registram sem cancelar, 631 aceite sem prova, rejeição, retorno de "
+            "outro evento não é gravado; uma trava por bilhete, estado relido depois dela, evento único compara o "
+            "pedido e a tentativa pendente é reenviada com os mesmos bytes; /v2 ONB-040/041/052"
         ),
     ),
     _bpe(
@@ -1886,18 +1889,6 @@ _CELULAS_BPE = (
         escopo=Escopo(
             operacao="eventos 110130/110131 (NT 2026.006)", vigencia="homologação 02/2027"
         ),
-    ),
-    _bpe(
-        "cancelamento",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
-        evidencia="",
-        nota=(
-            "excesso de bagagem: o XSD evExcessoBagagem está no pacote, mas o código do tpEvento vem da nota técnica "
-            "que criou o evento, fora de sources/ (sources/manifest.yaml, nao_encontrado); declarado e recusado (409)"
-        ),
-        escopo=Escopo(operacao="evento excesso de bagagem"),
     ),
     _bpe(
         "carta de correção",

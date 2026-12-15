@@ -997,7 +997,16 @@ class TestEventos:
                 "CAPACIDADE_INDISPONIVEL",
                 "XSD da NT 2026.006",
             ),
-            ("excesso_bagagem", {"x": "1"}, 409, "CAPACIDADE_INDISPONIVEL", "código do tpEvento"),
+            ("excesso_bagagem", {"qBagagem": "1"}, 422, "REGRA_LEIAUTE", "vTotBag_cents"),
+            ("excesso_bagagem", {"qBagagem": "um"}, 422, "REGRA_LEIAUTE", "qBagagem"),
+            ("vinculacao_pagamento", {"nPag": "1"}, 422, "REGRA_LEIAUTE", "idTransacao"),
+            (
+                "cancelamento_vinculacao",
+                {"nProtVincPgto": "123"},
+                422,
+                "REGRA_LEIAUTE",
+                "nProtVincPgto",
+            ),
             ("substituicao", {"x": "1"}, 422, "EVENTO_INEXISTENTE_NO_MODELO", "substituicao"),
             ("cancelamento", {"justificativa": "curta"}, 422, "REGRA_LEIAUTE", "justificativa"),
             ("alteracao_poltrona", {"poltrona": "007"}, 422, "REGRA_LEIAUTE", "poltrona"),
@@ -1375,3 +1384,154 @@ async def test_evento_pendente_gravado_sem_det_evento_nao_derruba_o_pedido(
 
     assert resposta.status_code == 409, resposta.text
     assert resposta.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO" and enviados == []
+
+
+def _responde_o_enviado(chave: str, enviados: list[dict]):
+    def responde(corpo: bytes) -> bytes:
+        enviados.append({"corpo": corpo})
+        inf = c.pedido_do_envio(corpo).find(f"{NS}infEvento")
+        return c.ret_evento(
+            chave,
+            tpEvento=inf.findtext(f"{NS}tpEvento"),
+            nSeqEvento=inf.findtext(f"{NS}nSeqEvento"),
+        )
+
+    return responde
+
+
+PAGAMENTO = {
+    "nPag": "1",
+    "idTransacao": "E1234567820261215ABC",
+    "tpMeioPgto": "17",
+    "CNPJReceb": "11222333000181",
+    "CNPJBasePSP": "60701190",
+}
+
+
+class TestEventosDasNotasTecnicas:
+    """Excesso de bagagem (NT 2020.001 v1.01) e vinculação do pagamento (NT 2026.001 v1.01), pela rota real."""
+
+    async def test_excesso_de_bagagem_com_prova_e_sequencia(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        enviados: list[dict] = []
+        _autorizador(transporte_falso, evento=_responde_o_enviado(chave, enviados))
+
+        primeira = await _evento(
+            cliente, tenant, chave, "excesso_bagagem", qBagagem="2", vTotBag_cents=4550
+        )
+        segunda = await _evento(
+            cliente, tenant, chave, "excesso_bagagem", qBagagem="1", vTotBag_cents=1000
+        )
+
+        assert primeira.status_code == 200, primeira.text
+        assert (primeira.json()["tipo_evento"], primeira.json()["sequencia"]) == ("110117", 1)
+        assert segunda.json()["sequencia"] == 2 and segunda.json()["comprovado"] is True
+        pedido = c.pedido_do_envio(enviados[0]["corpo"])
+        assert pedido.find(f"{NS}infEvento").get("Id") == f"ID110117{chave}01"
+        detalhe = pedido.find(f".//{NS}evExcessoBagagem")
+        assert [(etree.QName(n).localname, n.text) for n in detalhe] == [
+            ("descEvento", "Excesso Bagagem"),
+            ("nProt", c.PROTOCOLO),
+            ("qBagagem", "2"),
+            ("vTotBag", "45.50"),
+        ]
+        for registro in (await sessao_db.scalars(select(NfeEvento))).all():
+            assert (
+                erros_xsd(registro.proc_evento.encode(), "bpe-1.00/procEventoBPe_v1.00.xsd") == []
+            )
+
+    async def test_excesso_de_bagagem_com_nao_embarque_registrado_nao_sai(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        enviados: list[dict] = []
+        _autorizador(transporte_falso, evento=_responde_o_enviado(chave, enviados))
+        await _evento(cliente, tenant, chave, "nao_embarque", justificativa=JUSTIFICATIVA)
+
+        resposta = await _evento(
+            cliente, tenant, chave, "excesso_bagagem", qBagagem="2", vTotBag_cents=4550
+        )
+
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+        assert "705" in resposta.json()["detail"] and len(enviados) == 1
+
+    async def test_vinculacao_do_pagamento_e_o_cancelamento_dela(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        enviados: list[dict] = []
+        _autorizador(transporte_falso, evento=_responde_o_enviado(chave, enviados))
+
+        vinculo = await _evento(cliente, tenant, chave, "vinculacao_pagamento", **PAGAMENTO)
+        cancelado = await _evento(
+            cliente,
+            tenant,
+            chave,
+            "cancelamento_vinculacao",
+            nProtVincPgto=c.PROTOCOLO_EVENTO,
+        )
+
+        assert vinculo.status_code == 200, vinculo.text
+        assert (vinculo.json()["tipo_evento"], vinculo.json()["comprovado"]) == ("110300", True)
+        assert (cancelado.json()["tipo_evento"], cancelado.json()["sequencia"]) == ("110301", 1)
+        pgto = c.pedido_do_envio(enviados[0]["corpo"]).find(f".//{NS}evVincPgto/{NS}pgto")
+        assert dict(pgto.attrib) == {"nPag": "1", "idTransacao": "E1234567820261215ABC"}
+        assert [n.text for n in pgto] == ["17", "11222333000181", "60701190"]
+        desc = c.pedido_do_envio(enviados[0]["corpo"]).findtext(f".//{NS}descEvento")
+        assert desc == "Vinculação do Pagamento"
+        cancelamento = c.pedido_do_envio(enviados[1]["corpo"])
+        assert cancelamento.findtext(f".//{NS}nProtVincPgto") == c.PROTOCOLO_EVENTO
+        # O BP-e continua autorizado: nenhum dos dois cancela o bilhete.
+        situacao = await cliente.get(f"/v1/bpe/{chave}", headers=tenant["cabecalho"])
+        assert situacao.json()["autorizado"] is True
+
+    async def test_vinculacao_pendente_com_outro_pgto_e_recusada(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+
+        async def cai(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            raise TimeoutError("sem resposta")
+
+        transporte_falso["impl"] = cai
+        assert (
+            await _evento(cliente, tenant, chave, "vinculacao_pagamento", **PAGAMENTO)
+        ).status_code == 504
+        enviados: list[dict] = []
+        _autorizador(transporte_falso, evento=_responde_o_enviado(chave, enviados))
+
+        outro = await _evento(
+            cliente, tenant, chave, "vinculacao_pagamento", **{**PAGAMENTO, "nPag": "2"}
+        )
+        mesmo = await _evento(cliente, tenant, chave, "vinculacao_pagamento", **PAGAMENTO)
+
+        assert outro.status_code == 409 and outro.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert mesmo.status_code == 200 and mesmo.json()["sequencia"] == 1
+        assert len(enviados) == 1
+
+
+def test_vigencia_da_vinculacao_pelo_dia_de_brasilia() -> None:
+    """NT BP-e 2026.001 v1.01, cronograma: homologação 06/04/2026, produção 04/05/2026."""
+    from datetime import timedelta, timezone
+
+    from app.bpe import ErroBPe
+
+    brasilia = timezone(timedelta(hours=-3))
+    vinculo = evento.POR_TIPO["vinculacao_pagamento"]
+    evento.exigir_vigencia(vinculo, tp_amb="2", momento=datetime(2026, 4, 6, 0, 0, tzinfo=brasilia))
+    with pytest.raises(ErroBPe, match="implantado em 06/04/2026"):
+        # 02:59 UTC do dia 6 ainda é dia 5 em Brasília.
+        evento.exigir_vigencia(vinculo, tp_amb="2", momento=datetime(2026, 4, 6, 2, 59, tzinfo=UTC))
+    with pytest.raises(ErroBPe, match="implantado em 04/05/2026"):
+        evento.exigir_vigencia(
+            evento.POR_TIPO["cancelamento_vinculacao"],
+            tp_amb="1",
+            momento=datetime(2026, 5, 3, 23, 59, tzinfo=brasilia),
+        )
+    # Evento do MOC não tem data de implantação a conferir.
+    evento.exigir_vigencia(
+        evento.POR_TIPO["cancelamento"], tp_amb="1", momento=datetime(2019, 1, 1, tzinfo=UTC)
+    )

@@ -115,9 +115,9 @@ MODELOS: dict[ModeloV2, Modelo] = {
     ModeloV2.NFGAS: Modelo(ModeloV2.NFGAS, "76", False, False),
     ModeloV2.NF3E: Modelo(ModeloV2.NF3E, None, False, False),
     ModeloV2.NFAG: Modelo(ModeloV2.NFAG, None, False, False),
-    # MOC BP-e 1.00b §3.6 e §7, NT BP-e 2026.004 v1.02 §6 e NT BP-e 2026.006 v1.00: a mesma lista do registro de
-    # eventos do motor (`app.bpe.evento.TIPOS`; um teste confere). Os prazos (J07 do cancelamento, 24 h do não
-    # embarque e da alteração de poltrona) são conferidos pelo autorizador.
+    # MOC BP-e 1.00b §3.6 e §7, NTs BP-e 2020.001, 2026.001, 2026.004 v1.02 §6 e 2026.006 v1.00: a mesma lista do
+    # registro de eventos do motor (`app.bpe.evento.TIPOS`; um teste confere). Os prazos (J07 do cancelamento, 24 h
+    # do não embarque, da alteração de poltrona e do excesso de bagagem) são conferidos pelo autorizador.
     ModeloV2.BPE: Modelo(
         ModeloV2.BPE,
         "63",
@@ -128,7 +128,9 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo("nao_embarque", "110115", True),
             EventoModelo("alteracao_poltrona", "110116", True),
             EventoModelo("fornecimento_nao_realizado", "112140", True),
-            EventoModelo("excesso_bagagem", None, False),
+            EventoModelo("excesso_bagagem", "110117", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
             EventoModelo("confirmacao_embarque", "110130", False),
             EventoModelo("cancelamento_confirmacao_embarque", "110131", False),
         ),

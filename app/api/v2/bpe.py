@@ -15,8 +15,9 @@ ONB atendidos, cada um com teste que cita o id (`tests/test_bpe_v2.py`):
   corrigido e novamente transmitido");
 - **ONB-030 a 033**: `autorizado` só com prova completa — cStat 100/150, `nProt` de **15** dígitos (§8.5), a chave
   deste bilhete, `tpAmb` igual ao pedido e `dhRecbto`; sem prova, `situacao_incerta`;
-- **ONB-040/041/052**: eventos do registro do motor (cancelamento, não embarque, alteração de poltrona, fornecimento
-  não realizado) idempotentes por `idempotencia`, com o `procEventoBPe` por rota;
+- **ONB-040/041/052**: eventos do registro do motor (cancelamento, não embarque, alteração de poltrona, excesso de
+  bagagem, vinculação do pagamento e o cancelamento dela, fornecimento não realizado) idempotentes por
+  `idempotencia`, com o `procEventoBPe` por rota;
 - **ONB-050/051**: `bpeProc` com `ETag`/`X-Sha256` e DABPE em PDF;
 - **ONB-060**: aviso de webhook a cada mudança de estado;
 - **ONB-070/074**: `simulacao` (autorizador em processo), `homologacao`, e `producao` recusada até a homologação
@@ -607,7 +608,10 @@ def _dados(dados: dict[str, str]) -> dict[str, Any]:
     "/documentos/{referencia}/eventos",
     response_model=EventoV2Out,
     status_code=HTTP_201,
-    summary="Evento do BP-e com prova (110111, 110115, 110116, 112140); idempotente por `idempotencia` (ONB-040/041)",
+    summary=(
+        "Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por "
+        "`idempotencia` (ONB-040/041)"
+    ),
 )
 async def pedir_evento(
     referencia: str,

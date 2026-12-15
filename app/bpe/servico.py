@@ -451,18 +451,14 @@ def _cnpj_emitente(documento: FiscalDocument) -> str:
     return raiz.findtext(f".//{{{NS}}}emit/{{{NS}}}CNPJ") or ""
 
 
-def _detalhe(xml_evento: str | None) -> list[tuple[str, str]]:
+def _detalhe(xml_evento: str | None) -> list[evento.Campo]:
     """Campos do `detEvento` gravado, sem `descEvento` e `nProt` (o que o pedido informa)."""
     raiz = etree.fromstring((xml_evento or "").encode("utf-8"), xsd.PARSER)
     especifico = raiz.find(f".//{{{NS}}}detEvento")
     if especifico is None or not len(especifico):
         # Dado do banco: sem o `detEvento` não há o que comparar, e nenhum pedido é a repetição dele.
         return [("detEvento", "ausente")]
-    return [
-        (etree.QName(no).localname, no.text or "")
-        for no in especifico[0]
-        if etree.QName(no).localname not in ("descEvento", "nProt")
-    ]
+    return evento.campos_gravados(especifico[0])
 
 
 async def _linhas(db: AsyncSession, documento: FiscalDocument, codigo: str) -> list[NfeEvento]:
@@ -498,6 +494,7 @@ async def registrar_evento(
     # O estado é o de agora, relido com trava: o objeto da rota foi lido antes dela.
     documento = await _reler(db, documento)
     try:
+        evento.exigir_vigencia(definicao, tp_amb=_ambiente(documento), momento=datetime.now(UTC))
         pedidos = definicao.campos(dados)
     except ErroBPe as exc:
         raise recusa_de_leiaute(exc) from exc
@@ -517,6 +514,15 @@ async def registrar_evento(
             registrados[0], aceito=True, duplicado=True, cancelou=documento.cancelado_em is not None
         )
     _exigir_vivo(documento, definicao)
+    for codigo in definicao.impedido_por:
+        if any(_registrado(linha) for linha in await _linhas(db, documento, codigo)):
+            raise ErroDeCliente(
+                CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+                detalhe=(
+                    f"o BP-e tem o evento {codigo} registrado: o autorizador recusa {definicao.tipo} "
+                    f"({definicao.fonte}, regra J07, rejeição 705); nada foi enviado"
+                ),
+            )
     ambiente = _ambiente(documento)
     pendente = next((linha for linha in linhas if linha.cstat is None), None)
     if pendente is not None:
@@ -553,7 +559,7 @@ async def registrar_evento(
                 definicao,
                 chave=chave,
                 cnpj=cnpj,
-                protocolo=documento.protocolo,
+                protocolo=documento.protocolo or "",
                 dados=dados,
                 tp_amb=ambiente,
                 momento=datetime.now(UTC),

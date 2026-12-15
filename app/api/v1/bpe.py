@@ -95,13 +95,20 @@ class BPeOut(BaseModel):
 
 class EventoBPeIn(Estrito):
     tipo: str = Field(
-        description="cancelamento, nao_embarque, alteracao_poltrona ou fornecimento_nao_realizado",
+        description=(
+            "cancelamento, nao_embarque, alteracao_poltrona, excesso_bagagem, vinculacao_pagamento, "
+            "cancelamento_vinculacao ou fornecimento_nao_realizado"
+        ),
         min_length=1,
         max_length=60,
     )
     dados: dict[str, Any] = Field(
         default_factory=dict,
-        description="justificativa (cancelamento, não embarque), poltrona, ou vIBS_cents e vCBS_cents",
+        description=(
+            "justificativa (cancelamento, não embarque); poltrona; qBagagem e vTotBag_cents; nPag, idTransacao, "
+            "tpMeioPgto, CNPJReceb e CNPJBasePSP (vinculação); nProtVincPgto (cancelamento da vinculação); ou "
+            "vIBS_cents e vCBS_cents"
+        ),
     )
 
 
@@ -456,7 +463,9 @@ def _evento_out(chave: str, registro: NfeEvento, *, aceito: bool, duplicado: boo
 @router.post(
     "/{chave}/eventos",
     response_model=EventoBPeOut,
-    summary="Registra evento do BP-e (110111, 110115, 110116 ou 112140) e grava o procEventoBPe",
+    summary=(
+        "Registra evento do BP-e (110111, 110115, 110116, 110117, 110300, 110301 ou 112140) e grava o procEventoBPe"
+    ),
     responses={
         409: {
             "description": "BP-e sem protocolo ou cancelado, evento sem XSD publicado, outro pedido em curso"

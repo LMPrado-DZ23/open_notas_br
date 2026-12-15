@@ -446,6 +446,66 @@ class TestEventos:
         documento = await cliente.get(f"/v2/bpe/documentos/{ref}", headers=tenant["cabecalho"])
         assert documento.json()["estado"] == "cancelado"
 
+    @pytest.mark.parametrize(
+        ("tipo", "dados"),
+        [
+            ("excesso_bagagem", {"qBagagem": "2", "vTotBag_cents": "4550"}),
+            (
+                "vinculacao_pagamento",
+                {
+                    "nPag": "1",
+                    "idTransacao": "E1234567820261215ABC",
+                    "tpMeioPgto": "17",
+                    "CNPJReceb": "11222333000181",
+                    "CNPJBasePSP": "60701190",
+                },
+            ),
+            ("cancelamento_vinculacao", {"nProtVincPgto": c.PROTOCOLO_EVENTO}),
+        ],
+    )
+    async def test_evento_novo_pela_v1_depois_pela_v2_e_repetido(
+        self, cliente, tenant, transporte_falso, tipo, dados
+    ) -> None:
+        """Pedido da coordenação: o mesmo evento pela /v1, depois pela /v2 e de novo pela /v2. Os três admitem
+        mais de uma sequência: o da /v2 é outro registro, e a repetição devolve o mesmo, sem 500 nem reenvio."""
+        _autorizador(transporte_falso, lambda corpo: c.ret_bpe(c.chave_do_envio(corpo)))
+        corpo = await self._autorizada(cliente, tenant, ambiente="homologacao")
+        ref = corpo["referencia"]
+        chave = (
+            await cliente.get(f"/v2/bpe/documentos/{ref}", headers=tenant["cabecalho"])
+        ).json()["chave"]
+        enviados: list[str] = []
+
+        def responde(pedido_xml: bytes) -> bytes:
+            inf = c.pedido_do_envio(pedido_xml).find(f"{NS}infEvento")
+            enviados.append(inf.findtext(f"{NS}nSeqEvento"))
+            return c.ret_evento(
+                chave,
+                tpEvento=inf.findtext(f"{NS}tpEvento"),
+                nSeqEvento=inf.findtext(f"{NS}nSeqEvento"),
+            )
+
+        _autorizador(transporte_falso, responde)
+        dados_v1 = {k: int(v) if k.endswith("_cents") else v for k, v in dados.items()}
+        pela_v1 = await cliente.post(
+            f"/v1/bpe/{chave}/eventos",
+            json={"tipo": tipo, "dados": dados_v1},
+            headers=tenant["cabecalho"],
+        )
+        assert pela_v1.status_code == 200 and pela_v1.json()["aceito"] is True, pela_v1.text
+
+        pela_v2 = await self._evento(
+            cliente, tenant, ref, tipo=tipo, idempotencia="evento-0001", dados=dados
+        )
+        repetido = await self._evento(
+            cliente, tenant, ref, tipo=tipo, idempotencia="evento-0001", dados=dados
+        )
+
+        assert pela_v2.status_code == 201, pela_v2.text
+        assert pela_v2.json()["estado"] == "registrado" and pela_v2.json()["sequencia"] == 2
+        assert repetido.status_code == 200 and repetido.json()["ja_existia"] is True
+        assert enviados == ["1", "2"]
+
     async def test_onb_041_evento_fora_do_modelo_e_estado(self, cliente, tenant) -> None:
         corpo = await self._autorizada(cliente, tenant)
         ref = corpo["referencia"]
@@ -535,7 +595,9 @@ class TestRotasGenericas:
             ("nao_embarque", True),
             ("alteracao_poltrona", True),
             ("fornecimento_nao_realizado", True),
-            ("excesso_bagagem", False),
+            ("excesso_bagagem", True),
+            ("vinculacao_pagamento", True),
+            ("cancelamento_vinculacao", True),
             ("confirmacao_embarque", False),
             ("cancelamento_confirmacao_embarque", False),
         ]

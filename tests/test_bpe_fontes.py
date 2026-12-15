@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import zipfile
+from datetime import date
 from functools import cache
 from io import BytesIO
 from pathlib import Path
@@ -148,7 +149,18 @@ def test_eventos_da_nt_2026_006_declarados_sem_xsd() -> None:
         definicao = evento.POR_TIPO[tipo]
         assert definicao.xsd is None and definicao.pendencia == "XSD da NT 2026.006"
         assert not definicao.disponivel
-    assert evento.POR_TIPO["excesso_bagagem"].codigo is None
+    assert evento.POR_TIPO["excesso_bagagem"].codigo == "110117"
+
+
+def test_codigos_dos_eventos_novos_estao_nas_nts() -> None:
+    bagagem = _texto_pdf(NTS / "BPe_NT-2020.001-Evento-Excesso-Bagagem_v1.01.pdf")
+    assert "Código do Tipo de Evento: 110117" in bagagem
+    assert "Verificar se o nSeqEvento é maior que o valor permitido (=99)" in bagagem
+    assert "BP-e possui evento de não embarque" in bagagem
+    vinculo = _texto_pdf(INSUMOS / "notas-tecnicas" / "BP-e-NT-BP-e-NT-2026-001-RTC-v1.01.pdf")
+    assert "Código do Tipo de Evento: 110300" in vinculo and "110301" in vinculo
+    assert "06 abril 2026" in vinculo and "04 maio 2026" in vinculo
+    assert {"2": date(2026, 4, 6), "1": date(2026, 5, 4)} == evento.VIGENCIA_VINCULACAO
 
 
 URL_A = "https://a/BPeRecepcao"
@@ -311,3 +323,8 @@ def test_linhas_extraidas_passam_no_importador_do_catalogo() -> None:
     )
 
     assert erros == [] and len(validas) == 44
+
+
+def test_tipos_transmitidos_cabem_no_pedido_de_evento_do_v2() -> None:
+    """`EventoV2In.tipo` e `eventos_v2.tipo` têm 30 caracteres: tipo maior nunca chegaria pela /v2."""
+    assert all(len(t.tipo) <= 30 for t in evento.TIPOS if t.disponivel)

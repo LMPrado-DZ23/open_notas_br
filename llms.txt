@@ -37,7 +37,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/bpe/{chave}/consultar`: Consulta a situação no autorizador e completa a prova (protocolo, cancelamento, eventos)
 - `GET /v1/bpe/{chave}/xml`: XML autorizado com o protocolo (bpeProc)
 - `GET /v1/bpe/{chave}/dabpe`: DABPE em PDF; sem protocolo, com a marca de sem valor fiscal (ou de contingência)
-- `POST /v1/bpe/{chave}/eventos`: Registra evento do BP-e (110111, 110115, 110116 ou 112140) e grava o procEventoBPe
+- `POST /v1/bpe/{chave}/eventos`: Registra evento do BP-e (110111, 110115, 110116, 110117, 110300, 110301 ou 112140) e grava o procEventoBPe
 - `GET /v1/bpe/{chave}/eventos`: Eventos do BP-e gravados aqui, com a prova (procEventoBPe) quando houver
 
 ## cadastro
@@ -113,7 +113,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v2/bpe/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
 - `GET /v2/bpe/documentos/{referencia}/xml`: XML autorizado com o protocolo (bpeProc)
 - `GET /v2/bpe/documentos/{referencia}/pdf`: DABPE gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
-- `POST /v2/bpe/documentos/{referencia}/eventos`: Evento do BP-e com prova (110111, 110115, 110116, 112140); idempotente por `idempotencia` (ONB-040/041)
+- `POST /v2/bpe/documentos/{referencia}/eventos`: Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041)
 - `GET /v2/bpe/documentos/{referencia}/eventos`: Linha do tempo de eventos do BP-e com prova
 - `GET /v2/bpe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoBPe, ONB-052)
 - `GET /v2/version`: Versão da API e do contrato

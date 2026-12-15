@@ -33,7 +33,7 @@ CAPACIDADES = {
         "imp: ICMS00, ICMS20, ICMS45, ICMS90 ou ICMSSN; vTotTrib; IBSCBS (CST, cClassTrib, indDoacao, gIBSCBS) e "
         "vTotDFe (NT 2026.004 §4)",
         "pag com card, autXML, infAdic",
-        "eventos 110111, 110115, 110116 e 112140",
+        "eventos 110111, 110115, 110116, 110117 (excesso de bagagem, sem o grupo IBSCBS), 110300, 110301 e 112140",
     ],
     "indisponiveis": [
         {"capacidade": "tpBPe=3", "motivo": "BP-e de substituição (infBPeSub) ainda não"},
@@ -54,10 +54,6 @@ CAPACIDADES = {
         {
             "capacidade": "eventos 110130/110131",
             "motivo": "XSD da NT 2026.006 não publicado (homologação 02/2027)",
-        },
-        {
-            "capacidade": "excesso de bagagem",
-            "motivo": "código do tpEvento sem fonte oficial em sources/",
         },
         {
             "capacidade": "UF sem autorizador publicado",
