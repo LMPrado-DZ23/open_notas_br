@@ -1772,6 +1772,7 @@ Consulta o recibo do lote assíncrono e aplica o desfecho nos documentos
 | `recibo` | path | sim | string |  |
 | `uf` | query | sim | string |  |
 | `ambiente` | query | não | 1\|2 | tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422 |
+| `modelo` | query | não | 55\|65 | Modelo do lote: 55 (NF-e, padrão) ou 65 (NFC-e emitida com sincrono=false) |
 
 - `200`: Successful Response
 - `422`: Validation Error

@@ -1015,12 +1015,18 @@ _CELULAS_NFCE = (
         "NFC-e (65)",
         "consulta de recibo",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CERTIFICADO_A1,
-        evidencia="tests/test_nfce_consulta_recibo.py",
+        evidencia="tests/test_nfce_recibo_integracao.py",
         nota=(
-            "fila idempotente por tenant/chave, estados locais e simulação de 103/104/100/106; "
-            "consReciNFe real e homologação continuam fora do escopo"
+            "POST /v1/nfe/recibos/{recibo}?uf=..&modelo=65: consReciNFe validado no XSD para o "
+            "NFeRetAutorizacao do modelo 65 da tabela (não o do 55); 104 com protNFe 100 grava protocolo e "
+            "procNFe (procNFe_v4.00.xsd, digVal igual ao DigestValue e assinatura conferida contra o A1 do "
+            "tenant), relidos depois de descartar o pool; 105 não muda nada, 225 não vira autorização, "
+            "resposta tardia não rebaixa a autorizada; sem modelo a rota segue a da NF-e e não toca a NFC-e, "
+            "e outro tenant com o mesmo recibo não alcança a nota. A fila local com desfecho simulado "
+            "continua em tests/test_nfce_consulta_recibo.py. Transporte falso; endpoints do modelo 65 da "
+            "tabela por UF (fonte de terceiro, nfephp)"
         ),
     ),
     _c(
@@ -1060,12 +1066,16 @@ _CELULAS_NFCE = (
         "NFC-e (65)",
         "inutilização",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
-        evidencia="tests/test_nfe_inutilizacao_rota.py",
+        evidencia="tests/test_nfce_inutilizacao_integracao.py",
         nota=(
-            "POST /v1/nfe/inutilizacao seleciona o endpoint de modelo 65 e envia mod=65 com transporte "
-            "e resposta sintéticos; sem transmissão oficial. HOMOLOGATED depende de credenciamento (D2)"
+            "POST /v1/nfe/inutilizacao com modelo 65: inutNFe no endpoint do modelo 65, validado no "
+            "inutNFe_v4.00.xsd, mod=65, CNPJ do certificado e assinatura conferida contra o A1 do tenant; 102 "
+            "grava protocolo e retInutNFe (XSD), relidos depois de descartar o pool; faixa por modelo e por "
+            "tenant, repetida é 422 sem transmitir. Defeito corrigido: um 102 de outra faixa (modelo, série ou "
+            "números) era gravado como prova; agora nada é gravado e a rota responde 504 retentável. "
+            "Transporte falso; HOMOLOGATED depende de credenciamento (D2)"
         ),
     ),
     _c(

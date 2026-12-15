@@ -441,9 +441,13 @@ class Cliente:
         """`POST /v1/nfe/{chave}/reconciliar` — resolve `SEM_CONF` antes de reenviar."""
         return self._json(self._pedir("POST", f"/v1/nfe/{chave}/reconciliar?uf={uf}"))
 
-    def consultar_recibo(self, recibo: str, uf: str) -> dict[str, Any]:
-        """`POST /v1/nfe/recibos/{recibo}` — desfecho do lote assíncrono (`105`)."""
-        return self._json(self._pedir("POST", f"/v1/nfe/recibos/{recibo}?uf={uf}"))
+    def consultar_recibo(self, recibo: str, uf: str, *, modelo: str = "55") -> dict[str, Any]:
+        """`POST /v1/nfe/recibos/{recibo}` — desfecho do lote assíncrono (`105`).
+
+        `modelo="65"` consulta o recibo da NFC-e emitida com `sincrono=false`.
+        """
+        sufixo = "" if modelo == "55" else f"&modelo={modelo}"
+        return self._json(self._pedir("POST", f"/v1/nfe/recibos/{recibo}?uf={uf}{sufixo}"))
 
     def cancelar_nfe(self, chave: str, justificativa: str) -> dict[str, Any]:
         """`POST /v1/nfe/{chave}/cancelar` — evento 110111 (MOC §4.9.1).

@@ -1083,10 +1083,14 @@ export class ClienteNotas {
     );
   }
 
-  /** `POST /v1/nfe/recibos/{recibo}` — desfecho do lote assíncrono (`105`). */
-  consultarReciboNfe(recibo: string, uf: string): Promise<NfeRecibo> {
+  /**
+   * `POST /v1/nfe/recibos/{recibo}` — desfecho do lote assíncrono (`105`).
+   * `modelo` "65" consulta o recibo da NFC-e emitida com `sincrono=false`.
+   */
+  consultarReciboNfe(recibo: string, uf: string, modelo: "55" | "65" = "55"): Promise<NfeRecibo> {
+    const sufixo = modelo === "55" ? "" : `&modelo=${modelo}`;
     return this.pedir<NfeRecibo>(
-      `/v1/nfe/recibos/${encodeURIComponent(recibo)}?uf=${encodeURIComponent(uf)}`,
+      `/v1/nfe/recibos/${encodeURIComponent(recibo)}?uf=${encodeURIComponent(uf)}${sufixo}`,
       { method: "POST" },
     );
   }

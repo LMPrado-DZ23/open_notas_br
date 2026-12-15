@@ -9104,6 +9104,22 @@
             "description": "tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422"
           },
           {
+            "name": "modelo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "55",
+                "65"
+              ],
+              "type": "string",
+              "description": "Modelo do lote: 55 (NF-e, padrão) ou 65 (NFC-e emitida com sincrono=false)",
+              "default": "55",
+              "title": "Modelo"
+            },
+            "description": "Modelo do lote: 55 (NF-e, padrão) ou 65 (NFC-e emitida com sincrono=false)"
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
