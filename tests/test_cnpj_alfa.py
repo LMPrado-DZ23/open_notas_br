@@ -335,3 +335,122 @@ class TestPropriedades:
             assert chave[43] == _dv_chave_anexo_ii(chave[:43]), chave
             assert chave_valida(chave)
             assert ChaveAcesso.parse(chave).cnpj == chave[6:20]
+
+
+# -- código de barras (NT §6) ------------------------------------------------------------------------------
+
+
+class TestCodigoDeBarras:
+    """CODE-128 híbrido C/A do §6. O oráculo é o exemplo da página 11 (`5225AB83`, soma 1987, DV 30) e o texto
+    "123A" da página 13."""
+
+    def test_exemplo_da_pagina_11(self) -> None:
+        from app.danfe.comum import dv_code128, simbolos_code128_chave
+
+        simbolos = simbolos_code128_chave("5225AB83")
+        assert simbolos == [105, 52, 25, 101, 33, 34, 99, 83]
+        assert simbolos[0] + sum(i * v for i, v in enumerate(simbolos[1:], start=1)) == 1987
+        assert dv_code128(simbolos) == 30
+
+    def test_exemplo_impar_antes_de_letra(self) -> None:
+        from app.danfe.comum import simbolos_code128_chave
+
+        # "12" no C, troca para A antes do "3", "3" e "A" no A.
+        assert simbolos_code128_chave("123A") == [105, 12, 101, 19, 33]
+
+    def test_corridas_no_conjunto_a(self) -> None:
+        from app.danfe.comum import simbolos_code128_chave
+
+        # Três dígitos no meio (menos de quatro) ficam no A; quatro ou mais ímpares: o primeiro no A e depois C.
+        assert simbolos_code128_chave("12A345B") == [105, 12, 101, 33, 19, 20, 21, 34]
+        assert simbolos_code128_chave("12A12345") == [105, 12, 101, 33, 17, 99, 23, 45]
+        # Corrida ímpar curta no fim continua no A.
+        assert simbolos_code128_chave("12A345") == [105, 12, 101, 33, 19, 20, 21]
+
+    def test_chave_alfanumerica_e_numerica(self) -> None:
+        from app.danfe.comum import CodigoDeBarrasChave, simbolos_code128_chave
+        from reportlab.graphics.barcode import code128
+
+        alfa = montar_chave(
+            c_uf="52", aamm="2607", cnpj=EXEMPLO_NT, modelo="55", serie=1, numero=1, c_nf="1"
+        )
+        assert simbolos_code128_chave(alfa)[:10] == [105, 52, 26, 7, 12, 101, 33, 34, 35, 19]
+        numerica = montar_chave(
+            c_uf="52", aamm="2607", cnpj="11222333000181", modelo="55", serie=1, numero=1, c_nf="1"
+        )
+        nosso = CodigoDeBarrasChave(numerica)
+        do_reportlab = code128.Code128(numerica)
+        for barra in (nosso, do_reportlab):
+            barra.validate()
+            barra.encode()
+        # Chave só de dígitos: START C e 22 pares, como o ReportLab sempre desenhou.
+        assert nosso.encoded == do_reportlab.encoded and len(nosso.encoded) == 25
+        com_letra = CodigoDeBarrasChave(alfa)
+        com_letra.validate()
+        assert com_letra.encode()[-1] == 106 and 100 not in com_letra.encoded  # nunca o conjunto B
+
+    def test_so_digitos_e_maiusculas(self) -> None:
+        from app.danfe.comum import simbolos_code128_chave
+
+        for invalido in ("", "12a3", "12-3", "١٢"):
+            with pytest.raises(ValueError, match="maiúsculas"):
+                simbolos_code128_chave(invalido)
+
+
+# -- tipos e ajudantes da borda HTTP (app/core/identificadores.py) -----------------------------------------
+
+
+class TestIdentificadores:
+    def test_tipos_normalizam_antes_da_expressao(self) -> None:
+        from app.core.identificadores import ChaveDeAcesso, Cnpj, CnpjNormalizado, CnpjOuCpf
+        from pydantic import BaseModel, ValidationError
+
+        class Corpo(BaseModel):
+            cnpj: Cnpj
+            documento: CnpjOuCpf
+            chave: ChaveDeAcesso
+            bruto: CnpjNormalizado
+
+        chave = montar_chave(
+            c_uf="52", aamm="2607", cnpj=EXEMPLO_NT, modelo="55", serie=1, numero=1, c_nf="1"
+        )
+        corpo = Corpo(
+            cnpj=EXEMPLO_NT_MASCARA.lower(),
+            documento="111.444.777-35",
+            chave=chave.lower(),
+            bruto="12.abc",
+        )
+        assert (corpo.cnpj, corpo.documento, corpo.chave, corpo.bruto) == (
+            EXEMPLO_NT,
+            "11144477735",
+            chave,
+            "12ABC",
+        )
+        with pytest.raises(ValidationError):
+            Corpo(cnpj="12ABC34501DE3X", documento="1", chave=chave, bruto="")
+        with pytest.raises(ValidationError):
+            Corpo(cnpj=12, documento=1, chave=1, bruto=1)  # não-texto não é normalizado nem aceito
+        esquema = Corpo.model_json_schema()["properties"]
+        assert esquema["cnpj"]["pattern"] == "^[0-9A-Z]{12}[0-9]{2}$"
+        assert esquema["chave"]["pattern"] == "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$"
+
+    def test_chave_da_rota(self) -> None:
+        from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+        from app.core.identificadores import chave_da_rota
+
+        chave = montar_chave(
+            c_uf="52", aamm="2607", cnpj=EXEMPLO_NT, modelo="55", serie=1, numero=1, c_nf="1"
+        )
+        assert chave_da_rota(chave.lower()) == chave
+        with pytest.raises(ErroDeCliente) as erro:
+            chave_da_rota("123")
+        assert erro.value.codigo is CodigoErro.PEDIDO_INVALIDO
+
+    def test_cnpj_do_leiaute_numerico(self) -> None:
+        from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+        from app.core.identificadores import cnpj_do_leiaute_numerico
+
+        assert cnpj_do_leiaute_numerico("11.222.333/0001-81", leiaute="X") == "11222333000181"
+        with pytest.raises(ErroDeCliente) as erro:
+            cnpj_do_leiaute_numerico(EXEMPLO_NT, leiaute="X")
+        assert erro.value.codigo is CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO

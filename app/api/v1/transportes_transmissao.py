@@ -85,6 +85,7 @@ from app.mdfe.schemas import MDFeIn
 from app.mdfe.transmissao import enviar as enviar_mdfe
 from app.nfe.pedido import ContingenciaIn
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz, TransporteSOAP
+from notasbr.cadastros import CnpjAlfanumericoNaoAceito
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
 
@@ -332,6 +333,8 @@ async def _fluxo(
         assinado = assinar(para_dominio, certificado)
     except perfil.erros_de_leiaute as exc:
         # Fora do leiaute: nada é gravado nem transmitido.
+        raise recusa_de_leiaute(exc, regra=perfil.regra_leiaute) from exc
+    except CnpjAlfanumericoNaoAceito as exc:
         raise recusa_de_leiaute(exc, regra=perfil.regra_leiaute) from exc
     except perfil.erros_de_geracao as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc

@@ -30,7 +30,7 @@ from app.contingencia.assinatura import assinar_chave
 from app.core.fiscal import dh_emi
 from app.cte import EMISSAO_OFFLINE, conferir_dhcont_xjust, qrcode
 from app.cteos import MODELO, NS, VERSAO, TipoServicoOS, validar
-from notasbr.cadastros import CnpjAlfanumericoNaoAceito, exigir_cnpj_alfa_vigente
+from notasbr.cadastros import exigir_cnpj_alfa_vigente
 from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, ChaveAcesso, codigo_uf, forma_chave
 from notasbr.erros import ChaveInvalida
 
@@ -336,13 +336,11 @@ def _validar_chave(dados: DadosCTeOS) -> ChaveAcesso:
         raise ValueError("série/número do CT-e OS divergem da chave de acesso")
     if chave.cnpj != dados.emitente.cnpj:
         raise ValueError("CNPJ do emitente diverge da chave de acesso")
-    try:
-        for cnpj in (dados.emitente.cnpj, dados.tomador.cnpj if dados.tomador else None):
-            exigir_cnpj_alfa_vigente(
-                cnpj, ambiente=dados.ambiente, quando=dados.data_emissao.date(), documento="CT-e OS"
-            )
-    except CnpjAlfanumericoNaoAceito as erro:
-        raise ValueError(str(erro)) from erro
+    # `CnpjAlfanumericoNaoAceito` é `ValueError`: a rota a converte em 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`.
+    for cnpj in (dados.emitente.cnpj, dados.tomador.cnpj if dados.tomador else None):
+        exigir_cnpj_alfa_vigente(
+            cnpj, ambiente=dados.ambiente, quando=dados.data_emissao.date(), documento="CT-e OS"
+        )
     if dados.tipo_emissao not in FORMAS_DE_EMISSAO:
         raise ValueError(
             f"tpEmis {dados.tipo_emissao!r} não é emitido no CT-e OS: só 1 (normal), 2 (off-line), 7 (SVC-RS) e 8 (SVC-SP); "

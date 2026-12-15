@@ -30,8 +30,6 @@ PADRAO_CNPJ = "[0-9A-Z]{12}[0-9]{2}"
 PADRAO_CPF = "[0-9]{11}"
 #: CNPJ (alfanumérico ou não) ou CPF, já na forma canônica.
 PADRAO_CNPJ_OU_CPF = f"{PADRAO_CNPJ}|{PADRAO_CPF}"
-#: Raiz (base) do CNPJ: as 8 primeiras posições, que também podem ter letras.
-PADRAO_RAIZ_CNPJ = "[0-9A-Z]{8}"
 #: CNPJ dos leiautes que ainda não aceitam letras (XSD com `[0-9]{14}`).
 PADRAO_CNPJ_NUMERICO = "[0-9]{14}"
 

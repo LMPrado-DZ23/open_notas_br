@@ -188,9 +188,14 @@ class TestAberturaDoPfx:
             CertificadoA1.de_pfx(pfx)
 
     def test_cnpj_alfanumerico_e_lido_do_common_name(self) -> None:
-        # CNPJ alfanumérico (padrão novo): 12 caracteres alfanuméricos + 2 dígitos.
+        # CNPJ alfanumérico (padrão novo): 12 caracteres alfanuméricos + 2 dígitos, DV pela NT 2025.001.
+        certificado = CertificadoA1.de_pfx(gerar_pfx(apenas_cn=True, cnpj="AB123456789082"), SENHA)
+        assert certificado.cnpj == "AB123456789082"
+
+    def test_palavra_alfanumerica_com_dv_errado_no_cn_nao_vira_cnpj(self) -> None:
+        # No CN, 14 letras e dígitos sem DV válido não são CNPJ: antes o titular ganhava um CNPJ inventado.
         certificado = CertificadoA1.de_pfx(gerar_pfx(apenas_cn=True, cnpj="AB123456789012"), SENHA)
-        assert certificado.cnpj == "AB123456789012"
+        assert certificado.cnpj is None
 
     def test_sem_cnpj_reconhecivel_devolve_none(self) -> None:
         # Nem SAN, nem CN, nem O trazem 14 caracteres no padrão: o campo é None, não "".

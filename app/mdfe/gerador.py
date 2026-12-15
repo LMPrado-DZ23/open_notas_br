@@ -38,8 +38,7 @@ from lxml import etree
 from app.contingencia.assinatura import assinar_chave
 from app.core.fiscal import dh_emi
 from app.mdfe import documento, qrcode, rodoviario, validar
-from notasbr.cadastros import CnpjAlfanumericoNaoAceito, exigir_cnpj_alfa_vigente
-from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, ChaveAcesso, forma_chave
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, ChaveAcesso, exigir_chave_numerica, forma_chave
 from notasbr.erros import ChaveInvalida
 
 NS = "http://www.portalfiscal.inf.br/mdfe"
@@ -168,6 +167,12 @@ def _conferir_documento(dados: DadosMDFe) -> None:
     )
 
 
+#: Pacote cujo `infMDFe/@Id` ainda é só numérico.
+LEIAUTE_ID_NUMERICO = (
+    "do MDF-e 3.00 (PL_MDFe_300b_NT012025_1.05, infMDFe/@Id em mdfeTiposBasico_v3.00.xsd)"
+)
+
+
 def gerar(dados: DadosMDFe) -> etree._Element:
     if dados.ambiente not in AMBIENTES:
         raise ValueError(
@@ -185,15 +190,12 @@ def gerar(dados: DadosMDFe) -> etree._Element:
         raise ValueError("série/número do MDF-e divergem da chave de acesso")
     if chave.cnpj != dados.emitente.cnpj:
         raise ValueError("CNPJ do emitente diverge da chave de acesso")
-    try:
-        exigir_cnpj_alfa_vigente(
-            dados.emitente.cnpj,
-            ambiente=dados.ambiente,
-            quando=dados.data_emissao.date(),
-            documento="MDF-e",
-        )
-    except CnpjAlfanumericoNaoAceito as erro:
-        raise ValueError(str(erro)) from erro
+    # O `TChMDFe` e o `TCnpj` do MDF-e 3.00 já aceitam letras, mas o `infMDFe/@Id` do `mdfeTiposBasico_v3.00.xsd`
+    # continua `MDFe[0-9]{44}` em todos os pacotes oficiais do repositório (PL_MDFe_300b_NT012025 1.03 e 1.05):
+    # emitente com CNPJ alfanumérico não gera MDF-e válido até sair leiaute novo. Como o emitente é o CNPJ da
+    # chave, a vigência por data não chega a se aplicar. `CnpjAlfanumericoNaoAceito` é `ValueError`; a rota a
+    # converte em 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`.
+    exigir_chave_numerica(dados.chave, leiaute=LEIAUTE_ID_NUMERICO)
     if chave.tp_emis != dados.tipo_emissao:
         raise ValueError(
             f"tpEmis da chave ({chave.tp_emis}) diverge da forma de emissão ({dados.tipo_emissao}): "

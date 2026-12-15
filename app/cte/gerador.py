@@ -20,7 +20,7 @@ from lxml import etree
 from app.contingencia.assinatura import assinar_chave
 from app.core.fiscal import dh_emi
 from app.cte import EMISSAO_OFFLINE, PapelTomador, conferir_dhcont_xjust, qrcode, validar
-from notasbr.cadastros import CnpjAlfanumericoNaoAceito, exigir_cnpj_alfa_vigente
+from notasbr.cadastros import exigir_cnpj_alfa_vigente
 from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, ChaveAcesso, forma_chave
 from notasbr.erros import ChaveInvalida
 
@@ -138,16 +138,14 @@ def gerar(dados: DadosCTe) -> bytes:
         raise ValueError("série/número do CT-e divergem da chave de acesso")
     if dados.emitente.cnpj and chave.cnpj != dados.emitente.cnpj:
         raise ValueError("CNPJ do emitente diverge da chave de acesso")
-    try:
-        for parte in (dados.emitente, dados.destinatario):
-            exigir_cnpj_alfa_vigente(
-                parte.cnpj,
-                ambiente=dados.ambiente,
-                quando=dados.data_emissao.date(),
-                documento="CT-e",
-            )
-    except CnpjAlfanumericoNaoAceito as erro:
-        raise ValueError(str(erro)) from erro
+    # `CnpjAlfanumericoNaoAceito` é `ValueError`: a rota a converte em 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`.
+    for parte in (dados.emitente, dados.destinatario):
+        exigir_cnpj_alfa_vigente(
+            parte.cnpj,
+            ambiente=dados.ambiente,
+            quando=dados.data_emissao.date(),
+            documento="CT-e",
+        )
     if not dados.chaves_documentos:
         raise ValueError("CT-e exige ao menos uma chave de documento de carga")
     if not dados.rntrc:

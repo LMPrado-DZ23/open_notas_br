@@ -16,19 +16,15 @@ from pydantic import BeforeValidator, StringConstraints, WithJsonSchema
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from notasbr.cadastros import (
-    MENSAGEM_CNPJ_INVALIDO,
     PADRAO_CNPJ,
     PADRAO_CNPJ_OU_CPF,
-    PADRAO_RAIZ_CNPJ,
     CnpjAlfanumericoNaoAceito,
     exigir_cnpj_numerico,
-    forma_cnpj,
     normalizar_cnpj,
 )
 from notasbr.chave import (
     MENSAGEM_CHAVE_INVALIDA,
     PADRAO_CHAVE,
-    exigir_chave_numerica,
     forma_chave,
     normalizar_chave,
 )
@@ -36,7 +32,6 @@ from notasbr.chave import (
 #: Expressões ancoradas, prontas para `pattern=` de Pydantic e FastAPI.
 REGEX_CNPJ = f"^{PADRAO_CNPJ}$"
 REGEX_CNPJ_OU_CPF = f"^({PADRAO_CNPJ_OU_CPF})$"
-REGEX_RAIZ_CNPJ = f"^{PADRAO_RAIZ_CNPJ}$"
 REGEX_CHAVE = f"^{PADRAO_CHAVE}$"
 
 
@@ -51,7 +46,6 @@ def _chave(valor: Any) -> Any:
 #: Só normaliza (máscara, espaço, minúscula); tamanho e forma ficam com o campo ou com o validador de negócio.
 #: Para contratos antigos cujo erro de forma já tem mensagem própria do gerador.
 CnpjNormalizado = Annotated[str, BeforeValidator(_cnpj)]
-ChaveNormalizada = Annotated[str, BeforeValidator(_chave)]
 
 #: CNPJ numérico ou alfanumérico.
 Cnpj = Annotated[
@@ -80,15 +74,6 @@ CnpjOuCpf = Annotated[
         }
     ),
 ]
-#: Raiz do CNPJ (8 posições, alfanumérica aceita).
-RaizCnpj = Annotated[
-    str,
-    BeforeValidator(_cnpj),
-    StringConstraints(pattern=REGEX_RAIZ_CNPJ),
-    WithJsonSchema(
-        {"type": "string", "pattern": REGEX_RAIZ_CNPJ, "description": "raiz do CNPJ (8 posições)"}
-    ),
-]
 #: Chave de acesso de 44 posições (letras só nas 12 primeiras posições do CNPJ).
 ChaveDeAcesso = Annotated[
     str,
@@ -112,14 +97,6 @@ def chave_da_rota(chave: str) -> str:
     return canonica
 
 
-def cnpj_da_rota(cnpj: str) -> str:
-    """CNPJ recebido no caminho, na consulta ou no certificado, na forma canônica; fora da forma é 422."""
-    canonico = normalizar_cnpj(cnpj)
-    if not forma_cnpj(canonico):
-        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=MENSAGEM_CNPJ_INVALIDO)
-    return canonico
-
-
 def cnpj_do_leiaute_numerico(cnpj: str | None, *, leiaute: str) -> str:
     """CNPJ para leiaute que ainda só aceita dígitos: alfanumérico é 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`."""
     try:
@@ -128,27 +105,14 @@ def cnpj_do_leiaute_numerico(cnpj: str | None, *, leiaute: str) -> str:
         raise ErroDeCliente(CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO, detalhe=str(erro)) from erro
 
 
-def chave_do_leiaute_numerico(chave: str | None, *, leiaute: str) -> str:
-    """Chave para leiaute que ainda só aceita dígitos: com letra é 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`."""
-    try:
-        return exigir_chave_numerica(chave, leiaute=leiaute)
-    except CnpjAlfanumericoNaoAceito as erro:
-        raise ErroDeCliente(CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO, detalhe=str(erro)) from erro
-
-
 __all__ = [
     "REGEX_CHAVE",
     "REGEX_CNPJ",
     "REGEX_CNPJ_OU_CPF",
-    "REGEX_RAIZ_CNPJ",
     "ChaveDeAcesso",
-    "ChaveNormalizada",
     "Cnpj",
     "CnpjNormalizado",
     "CnpjOuCpf",
-    "RaizCnpj",
     "chave_da_rota",
-    "chave_do_leiaute_numerico",
-    "cnpj_da_rota",
     "cnpj_do_leiaute_numerico",
 ]

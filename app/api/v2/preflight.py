@@ -18,7 +18,7 @@ NFS-e).
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
@@ -413,9 +413,15 @@ async def _emitente_do_tenant(db: AsyncSession, tenant: Tenant, cnpj: str) -> bo
 async def preflight(
     modelo: Literal["nfe", "nfce", "nfse"],
     ambiente: Literal["simulacao", "homologacao", "producao"],
-    cnpj: Cnpj = Query(
-        description="CNPJ do emitente, 14 posições (alfanumérico aceito; máscara e minúscula normalizadas); tem de ser do tenant",
-    ),
+    cnpj: Annotated[
+        Cnpj,
+        Query(
+            description=(
+                "CNPJ do emitente, 14 posições (alfanumérico aceito; máscara e minúscula normalizadas); "
+                "tem de ser do tenant"
+            ),
+        ),
+    ],
     uf: str | None = Query(
         default=None,
         pattern=r"^[A-Za-z]{2}$",

@@ -76,6 +76,7 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe.pedido import ContingenciaIn
 from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
+from notasbr.cadastros import CnpjAlfanumericoNaoAceito
 
 logger = logging.getLogger(__name__)
 
@@ -152,6 +153,8 @@ async def gerar_cteos_assinado(
         xml = gerar_assinado(payload.para_dominio(ambiente=tp_amb(ambiente)), certificado)
     except ErroCTeOS as exc:
         # XSD do documento ou do modal recusou: `REGRA_LEIAUTE`, e o número reservado volta com o rollback.
+        raise recusa_de_leiaute(exc, regra=REGRA_XSD) from exc
+    except CnpjAlfanumericoNaoAceito as exc:
         raise recusa_de_leiaute(exc, regra=REGRA_XSD) from exc
     except ValueError as exc:
         # Regra local recusou: é erro do pedido, e o número reservado volta com o rollback.
