@@ -606,3 +606,66 @@ def test_execucao_como_modulo(monkeypatch, tmp_path) -> None:
     with pytest.raises(SystemExit) as saida:
         runpy.run_module("scripts.detectar_nt", run_name="__main__")
     assert saida.value.code == 0
+
+
+class TestContraprova:
+    """Achados da contraprova da seção 10: nome de pacote comparado por igualdade e URL pelos mesmos bytes."""
+
+    def test_pacote_cujo_nome_e_trecho_de_outro_conhecido_continua_novo(self) -> None:
+        manifesto = {
+            "fontes": [
+                {"titulo": "Pacote NF-e", "arquivo": "sources/oficiais/x/NFe_Eventos_RTC.zip"},
+                {"titulo": "Pacote", "arquivo": "sources/oficiais/x/PL_NFe_10.zip"},
+            ]
+        }
+        pagina = _link("Eventos_RTC.zip", grupo="NFE", secao=2) + _link(
+            "PL_NFe_1.zip", grupo="NFE", secao=2
+        )
+        novas = detectar_nt.novas(detectar_nt.notas_da_pagina(pagina), manifesto)
+        assert [n.arquivo_publicado for n in novas] == ["Eventos_RTC.zip", "PL_NFe_1.zip"]
+
+    def test_pacote_conhecido_pelo_nome_citado_no_titulo_ou_na_url(self) -> None:
+        manifesto = {
+            "fontes": [
+                {
+                    "titulo": "SVRS BPE: PL_BPe_100b_NT2026.004 RTC 1.02.zip",
+                    "arquivo": "sources/oficiais/x/PL-BPe-renomeado.zip",
+                },
+                {
+                    "titulo": "Pacote MDF-e",
+                    "arquivo": "sources/oficiais/x/outro.zip",
+                    "url_arquivo": (
+                        "https://dfe-portal.svrs.rs.gov.br/MDFE/DownloadArquivoEstatico/?sistema=MDFE"
+                        "&tipoArquivo=2&nomeArquivo=PL_MDFe_300b_NT012025_1.04.zip"
+                    ),
+                },
+                {
+                    "titulo": "Pacote",
+                    "arquivo": "sources/oficiais/x/z.zip",
+                    "versao_declarada": "pacote `Evento_CCe_PL_v1.01.zip`",
+                },
+            ]
+        }
+        pagina = (
+            _link("PL_BPe_100b_NT2026.004 RTC 1.02.zip", grupo="BPE", secao=2)
+            + _link("PL_MDFe_300b_NT012025_1.04.zip", grupo="MDFE", secao=2)
+            + _link("Evento_CCe_v1.01.zip", grupo="NFE", secao=2)
+        )
+        assert detectar_nt.novas(detectar_nt.notas_da_pagina(pagina), manifesto) == []
+
+    def test_url_vem_da_entrada_de_mesmo_hash_quando_a_do_caminho_nao_tem(self, tmp_path) -> None:
+        pagina = _pagina_com(tmp_path, _link("CTe_Nota_Tecnica_2027_001_v1.00.pdf"))
+        hash_pagina = hashlib.sha256(pagina.read_bytes()).hexdigest()
+        manifesto = {
+            "fontes": [
+                {"arquivo": str(pagina), "sha256": hash_pagina},
+                {
+                    "arquivo": "outro/lugar.html",
+                    "sha256": hash_pagina,
+                    "url_pagina": "https://portal/Doc",
+                },
+            ]
+        }
+        notas = detectar_nt.notas_da_pagina(pagina.read_text(encoding="utf-8"))
+        itens = detectar_nt.itens_de_backlog(notas, pagina, manifesto, detectado_em="2027-01-05")
+        assert itens and {i["url_pagina"] for i in itens} == {"https://portal/Doc"}

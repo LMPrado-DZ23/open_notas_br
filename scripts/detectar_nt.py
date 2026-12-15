@@ -40,6 +40,7 @@ from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import yaml
 
@@ -132,7 +133,8 @@ class _Fonte:
     familias: frozenset[str]
     categoria: str | None
     versoes: dict[str, set[str | None]]
-    texto: str
+    #: Nomes de pacote (`.zip`) que a fonte cita, já no formato de `_nome_de_pacote`.
+    pacotes: frozenset[str]
 
 
 def _normalizar(texto: str) -> str:
@@ -142,6 +144,23 @@ def _normalizar(texto: str) -> str:
 def _nome_de_pacote(texto: str) -> str:
     """Nome comparável de pacote: sem o marcador `PL` solto, que o portal põe ou tira do mesmo arquivo."""
     return _normalizar(_PL.sub("", texto))
+
+
+def _pacotes_citados(fonte: dict[str, Any]) -> frozenset[str]:
+    """Nomes `.zip` da fonte: o do `arquivo`, o da `url_arquivo` e os citados no título e na versão declarada.
+
+    No texto livre o nome pode ter espaço (`PL_BPe_100b_NT2026.004 RTC 1.02.zip`): toda sequência de palavras que
+    termina em `.zip` entra como candidata, e a comparação é por igualdade, nunca por trecho.
+    """
+    nomes = {str(fonte.get("arquivo") or "").rsplit("/", 1)[-1]}
+    nomes.update(re.split(r"[/?&=]", unquote(str(fonte.get("url_arquivo") or ""))))
+    for campo in ("titulo", "versao_declarada"):
+        for linha in re.findall(
+            r"[^`'\"()\[\]]*?\.zip", str(fonte.get(campo) or ""), re.IGNORECASE
+        ):
+            palavras = linha.split()
+            nomes.update(" ".join(palavras[inicio:]) for inicio in range(len(palavras)))
+    return frozenset(_nome_de_pacote(nome) for nome in nomes if nome.casefold().endswith(".zip"))
 
 
 def _identificador(texto: str) -> re.Match[str] | None:
@@ -231,13 +250,7 @@ def _fonte(fonte: dict[str, Any]) -> _Fonte:
     for parte in (titulo, nome, declarada):
         for identificador, encontradas in _pares(parte).items():
             versoes.setdefault(identificador, set()).update(encontradas)
-    texto = _nome_de_pacote(
-        " ".join(
-            str(fonte.get(c) or "")
-            for c in ("titulo", "arquivo", "url_arquivo", "versao_declarada")
-        )
-    )
-    return _Fonte(familias, categoria, versoes, texto)
+    return _Fonte(familias, categoria, versoes, _pacotes_citados(fonte))
 
 
 def _cobre(fonte: _Fonte, documento: str) -> bool:
@@ -284,10 +297,10 @@ def avaliar(
 ) -> list[tuple[NotaTecnica, str, list[str]]]:
     """(publicação, motivo, versões conhecidas) de cada publicação que o manifesto não tem."""
     fontes = [_fonte(f) for f in manifesto["fontes"]]
-    resultado = []
+    resultado: list[tuple[NotaTecnica, str, list[str]]] = []
     for nota in _mais_recentes(notas):
         if nota.categoria == SCHEMAS and any(
-            _nome_de_pacote(nota.arquivo_publicado) in f.texto for f in fontes
+            _nome_de_pacote(nota.arquivo_publicado) in f.pacotes for f in fontes
         ):
             continue
         conhecidas = _versoes_conhecidas(nota, fontes)
@@ -321,11 +334,12 @@ def itens_de_backlog(
     hash_pagina = hashlib.sha256(pagina.read_bytes()).hexdigest()
     # A página é a fonte do manifesto pelo caminho ou, se foi copiada para outro lugar, pelos mesmos bytes. O
     # caminho vem primeiro: a mesma página pode estar registrada duas vezes, uma delas sem `url_pagina`.
+    # Se a entrada do caminho não tem URL, vale a de outra entrada com os mesmos bytes.
     fontes = manifesto["fontes"]
-    fonte = next((f for f in fontes if f.get("arquivo") == relativo), None) or next(
-        (f for f in fontes if f.get("sha256") == hash_pagina), {}
-    )
-    url = fonte.get("url_pagina") or fonte.get("url_arquivo")
+    candidatas = [f for f in fontes if f.get("arquivo") == relativo] + [
+        f for f in fontes if f.get("sha256") == hash_pagina
+    ]
+    url = next((u for f in candidatas if (u := f.get("url_pagina") or f.get("url_arquivo"))), None)
     return [
         {
             **asdict(nota),
