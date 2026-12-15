@@ -4072,7 +4072,7 @@
             "description": "Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"assinatura_qrcode\": \"\"\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"versao_qrcode\": \"3\",\n  \"assinatura_qrcode\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4140,7 +4140,7 @@
             "description": "Devolve o XML NFC-e assinado; não há chamada a autorizador.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"assinatura_qrcode\": \"\"\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"versao_qrcode\": \"3\",\n  \"assinatura_qrcode\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4150,7 +4150,7 @@
           }
         },
         {
-          "name": "Enfileira intenção local de cancelamento NFC-e, sem transmissão",
+          "name": "Cancela a NFC-e (evento 110111) — transmite ao autorizador, com a prova gravada",
           "request": {
             "method": "POST",
             "header": [
@@ -4176,7 +4176,7 @@
                 "cancelamento"
               ]
             },
-            "description": "Registra a intenção sobre uma NFC-e já autorizada, sem abrir transporte.",
+            "description": "Mesmo serviço do `/v1/nfe/{chave}/cancelar` e do `/v2` (`app.nfe.evento_servico.registrar`).\n\nAté 15/12/2026 esta rota só gravava a intenção local, sem transmitir. Agora ela grava a intenção (quem pediu,\ncom que justificativa) e transmite o 110111 com o endereço de evento do modelo 65 da UF do emitente:\n\n- 135: `registrado` e `autorizada` true, `cstat` e `protocolo` do evento, a nota fica cancelada e o webhook\n  `nfce.cancelada` sai;\n- 573: a consulta de situação busca a prova; sem ela, `cancelamento_a_confirmar` e a nota não muda;\n- rejeição: 422 com o `cStat` literal; queda: 504, e repetir o mesmo pedido é seguro;\n- repetição depois do cancelamento: o evento gravado volta (`ja_estava_registrado`), nada é enviado;\n- NFC-e cancelada por substituição (110112): 409, nada é enviado.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"justificativa\": \"\"\n}",

@@ -6655,9 +6655,9 @@
         "tags": [
           "nfce"
         ],
-        "summary": "Enfileira intenção local de cancelamento NFC-e, sem transmissão",
-        "description": "Registra a intenção sobre uma NFC-e já autorizada, sem abrir transporte.",
-        "operationId": "enfileirar_cancelamento_nfce_v1_nfce__chave__cancelamento_post",
+        "summary": "Cancela a NFC-e (evento 110111) — transmite ao autorizador, com a prova gravada",
+        "description": "Mesmo serviço do `/v1/nfe/{chave}/cancelar` e do `/v2` (`app.nfe.evento_servico.registrar`).\n\nAté 15/12/2026 esta rota só gravava a intenção local, sem transmitir. Agora ela grava a intenção (quem pediu,\ncom que justificativa) e transmite o 110111 com o endereço de evento do modelo 65 da UF do emitente:\n\n- 135: `registrado` e `autorizada` true, `cstat` e `protocolo` do evento, a nota fica cancelada e o webhook\n  `nfce.cancelada` sai;\n- 573: a consulta de situação busca a prova; sem ela, `cancelamento_a_confirmar` e a nota não muda;\n- rejeição: 422 com o `cStat` literal; queda: 504, e repetir o mesmo pedido é seguro;\n- repetição depois do cancelamento: o evento gravado volta (`ja_estava_registrado`), nada é enviado;\n- NFC-e cancelada por substituição (110112): 409, nada é enviado.",
+        "operationId": "cancelar_nfce_v1_nfce__chave__cancelamento_post",
         "parameters": [
           {
             "name": "chave",
@@ -6708,15 +6708,17 @@
               }
             }
           },
+          "404": {
+            "description": "NFC-e inexistente para este tenant"
+          },
+          "409": {
+            "description": "Outra justificativa já pedida, ou NFC-e cancelada por outro evento (110112)"
+          },
           "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+            "description": "NFC-e sem autorização, ou evento recusado pela autoridade (cStat literal)"
+          },
+          "504": {
+            "description": "Autorizador inacessível; repetir o mesmo pedido é seguro"
           }
         }
       },
@@ -17179,7 +17181,7 @@
             "maxLength": 255,
             "minLength": 15,
             "title": "Justificativa",
-            "description": "15 a 255 caracteres (MOC 7.0 §4.9.1); apenas intenção local"
+            "description": "15 a 255 caracteres (MOC 7.0 §4.9.1); vai inteira no xJust do evento 110111"
           }
         },
         "additionalProperties": false,
@@ -17269,6 +17271,48 @@
               }
             ],
             "title": "Evento Preparado Em"
+          },
+          "tipo_evento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Evento",
+            "description": "110111 quando o evento foi transmitido"
+          },
+          "sequencia": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequencia",
+            "description": "nSeqEvento do evento transmitido"
+          },
+          "registrado": {
+            "type": "boolean",
+            "title": "Registrado",
+            "description": "true quando o cancelamento está registrado no autorizador, com prova",
+            "default": false
+          },
+          "ja_estava_registrado": {
+            "type": "boolean",
+            "title": "Ja Estava Registrado",
+            "description": "true quando nada foi enviado agora (repetição) ou o autorizador respondeu 573 com a prova",
+            "default": false
+          },
+          "cancelamento_a_confirmar": {
+            "type": "boolean",
+            "title": "Cancelamento A Confirmar",
+            "description": "true quando o autorizador respondeu 573 e a consulta não trouxe a prova: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo",
+            "default": false
           }
         },
         "type": "object",
@@ -17281,7 +17325,7 @@
           "simulada"
         ],
         "title": "CancelamentoNfceOut",
-        "description": "Estado local; nunca afirma cancelamento aceito pela SEFAZ."
+        "description": "Cancelamento da NFC-e. `autorizada` e `registrado` só com o evento registrado e a prova gravada."
       },
       "CancelamentoNfceSimuladaIn": {
         "properties": {
@@ -17430,6 +17474,12 @@
             "type": "boolean",
             "title": "Ja Estava Registrado",
             "description": "true quando nada foi enviado agora: o evento já estava registrado (repetição) ou o autorizador respondeu 573",
+            "default": false
+          },
+          "cancelamento_a_confirmar": {
+            "type": "boolean",
+            "title": "Cancelamento A Confirmar",
+            "description": "true quando o autorizador diz que o evento já consta (573), mas a consulta de situação não trouxe a prova: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo",
             "default": false
           }
         },
@@ -29761,6 +29811,16 @@
             "type": "boolean",
             "title": "Sincrono",
             "default": true
+          },
+          "versao_qrcode": {
+            "type": "string",
+            "enum": [
+              "2",
+              "3"
+            ],
+            "title": "Versao Qrcode",
+            "description": "Versão do QR Code (NT 2025.001): 3 (padrão, sem CSC; aceita em todas as UFs) ou 2 (só emissão normal, com o CSC da UF e do ambiente lido do cofre: PUT /v2/nfce/credenciais/csc; sem ele, CSC_AUSENTE)",
+            "default": "3"
           },
           "assinatura_qrcode": {
             "anyOf": [

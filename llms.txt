@@ -208,7 +208,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/nfce/{chave}/regularizacao`: Enfileira NFC-e offline para regularização local, sem transmissão
 - `GET /v1/nfce/{chave}/regularizacao`: Consulta o estado local da regularização NFC-e
 - `POST /v1/nfce/{chave}/regularizacao/simular`: Registra retorno sintético da regularização, sem autorização fiscal
-- `POST /v1/nfce/{chave}/cancelamento`: Enfileira intenção local de cancelamento NFC-e, sem transmissão
+- `POST /v1/nfce/{chave}/cancelamento`: Cancela a NFC-e (evento 110111) — transmite ao autorizador, com a prova gravada
 - `GET /v1/nfce/{chave}/cancelamento`: Consulta a intenção local de cancelamento NFC-e
 - `POST /v1/nfce/{chave}/cancelamento/preparar`: Prepara e assina localmente o evento de cancelamento NFC-e, sem transmissão
 - `POST /v1/nfce/{chave}/cancelamento/simular`: Registra retorno sintético do cancelamento NFC-e, sem autorização fiscal

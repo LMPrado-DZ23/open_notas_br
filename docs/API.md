@@ -1491,7 +1491,7 @@ Corpo: `application/json`: RegularizacaoSimuladaIn
 
 ### `POST /v1/nfce/{chave}/cancelamento`
 
-Enfileira intenção local de cancelamento NFC-e, sem transmissão
+Cancela a NFC-e (evento 110111) — transmite ao autorizador, com a prova gravada
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -1500,7 +1500,10 @@ Enfileira intenção local de cancelamento NFC-e, sem transmissão
 Corpo: `application/json`: CancelamentoNfceIn
 
 - `200`: Successful Response
-- `422`: Validation Error
+- `404`: NFC-e inexistente para este tenant
+- `409`: Outra justificativa já pedida, ou NFC-e cancelada por outro evento (110112)
+- `422`: NFC-e sem autorização, ou evento recusado pela autoridade (cStat literal)
+- `504`: Autorizador inacessível; repetir o mesmo pedido é seguro
 
 ### `GET /v1/nfce/{chave}/cancelamento`
 

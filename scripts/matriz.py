@@ -937,7 +937,12 @@ _CELULAS_NFCE = (
         evidencia=_EVIDENCIA_INTEGRACAO_NFE,
         nota=(
             "POST /v1/nfce/gerar: mod=65 conferido campo a campo contra o pedido, número reservado na chave, "
-            "QR Code v3 (?p=chave|3|tpAmb) e urlChave; sem transmissão"
+            "QR Code v3 (?p=chave|3|tpAmb) e urlChave; sem transmissão. QR Code por registry UF -> versão e URL "
+            "(app/nfe/qrcode_uf.py: v3 em todas as UF pela NT 2025.001 v1.03, v2 sem data de fim e recusado para "
+            "pessoa física; URL oficial só de SP), v2 com o CSC lido do cofre e CSC_AUSENTE antes de numerar, "
+            "hash e modelos conferidos contra os exemplos do Manual DANFE NFC-e v6.0 §4.3.6.1, §4.4.1 e §4.4.2 "
+            "(tests/test_nfce_qrcode_registry.py, tests/test_nfce_qrcode_csc_rota.py); infRespTec também na "
+            "off-line. Fonte pendente: URL do QR Code das UF fora SP (Portal Nacional da NFC-e)"
         ),
     ),
     _c(
@@ -1032,7 +1037,10 @@ _CELULAS_NFCE = (
             "produção e homologação, e nunca o do 55 (tests/test_nfce_eventos_endpoints_rotas.py); as outras 20 UF "
             "seguem com a linha de terceiro (ACBr) até a relação UF -> autorizador da NFC-e entrar como fonte oficial. "
             "O cancelamento por substituição (110112) tem linha própria. "
-            "A rota v1 de intenção local continua em tests/test_nfce_cancelamento.py"
+            "POST /v1/nfce/{chave}/cancelamento transmite pelo mesmo registro de evento (prova, 573 com consulta, "
+            "repetição sem rede, 409 se cancelada por 110112, trava de produção, outro tenant 404; "
+            "tests/test_nfce_cancelamento_v1.py); 110111 e 110112 dividem a trava evento:{chave}:cancelamento "
+            "(tests/test_evento_sequencia_corrida.py)"
         ),
     ),
     _c(
@@ -1099,7 +1107,11 @@ _CELULAS_NFCE = (
             "'EMITIDA EM CONTINGÊNCIA' e 2ª via 'Via do Estabelecimento'; POST /v1/contingencia/{chave}/transmitir "
             "com o mesmo XML e a mesma chave (rejeição, queda e SOAP Fault cobertos); a nº pendente de retorno é "
             "consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). O EPEC da "
-            "NFC-e (tpEmis 4) tem linha própria"
+            "NFC-e (tpEmis 4) tem linha própria. Regularização pelo worker (app/contingencia/regularizacao_nfce.py): "
+            "fila com reserva por prazo e SKIP LOCKED, nada travado durante a rede, espera crescente, consulta da "
+            "chave antes de reenviar o que ficou sem desfecho, aviso contingencia.prazo_vencido, trava de produção "
+            "e escopo; dois workers com banco real sem dupla transmissão e worker que cai devolve o item "
+            "(tests/test_nfce_regularizacao_worker.py). Contrato do PDV em docs/integrations/pdv-nfce.md"
         ),
     ),
     _c(

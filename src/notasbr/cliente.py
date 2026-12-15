@@ -498,7 +498,8 @@ class Cliente:
         """`POST /v1/nfce/emitir` — transmite a NFC-e.
 
         Mesma regra da NF-e: a chave de idempotência é obrigatória e é o único retry seguro.
-        Em contingência offline o pedido precisa de `tipo_emissao="9"` e `assinatura_qrcode`.
+        Em contingência offline o pedido precisa de `tipo_emissao="9"` e do grupo `contingencia`; o QR Code
+        off-line é assinado pelo motor (`assinatura_qrcode` é obsoleto e ignorado).
         """
         if not idempotency_key:
             raise ValueError("idempotency_key é obrigatória: é o que impede emissão duplicada")
@@ -519,10 +520,11 @@ class Cliente:
         return self._json(self._pedir("POST", f"/v1/nfce/{chave}/reconciliar?uf={uf}"))
 
     def enfileirar_cancelamento_nfce(self, chave: str, justificativa: str) -> dict[str, Any]:
-        """`POST /v1/nfce/{chave}/cancelamento` — registra a **intenção** local.
+        """`POST /v1/nfce/{chave}/cancelamento` — transmite o evento 110111 (desde 15/12/2026).
 
-        Não é evento autorizado: `autorizada` só fica verdadeiro com prova fiscal, e o
-        cancelamento ainda não é transmitido.
+        O nome ficou por compatibilidade: a rota grava a intenção e transmite. `autorizada` e
+        `registrado` só ficam verdadeiros com o evento registrado e a prova gravada;
+        `cancelamento_a_confirmar` diz que o autorizador respondeu 573 sem a prova (repita o pedido).
         """
         return self._json(
             self._pedir(
@@ -559,7 +561,7 @@ class Cliente:
         return [dict(item) for item in dados]
 
     def consultar_cancelamento_nfce(self, chave: str) -> dict[str, Any]:
-        """`GET /v1/nfce/{chave}/cancelamento` — estado da intenção local."""
+        """`GET /v1/nfce/{chave}/cancelamento` — o cancelamento pedido, com o último `cStat` do evento."""
         return self._json(self._pedir("GET", f"/v1/nfce/{chave}/cancelamento"))
 
     def preparar_cancelamento_nfce(self, chave: str) -> dict[str, Any]:
