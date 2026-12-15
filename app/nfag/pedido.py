@@ -30,7 +30,7 @@ from app.contrato_v2.grupos import Centavos, Estrito, Ppm
 from app.contrato_v2.pedido import arredonda_par
 from app.core.catalogo_erros import CodigoErro
 from app.core.ufs import UfDesconhecida, codigo_de
-from app.dfe_servicos import ibscbs
+from app.dfe_servicos import ibscbs, vinculacao
 from app.dfe_servicos.ibscbs import Coletor, IbsCbsComSnIn, IbsCbsTotIn, TotaisIbsCbs
 from app.dfe_servicos.leiaute import (
     CHAVE_DFE,
@@ -41,13 +41,18 @@ from app.dfe_servicos.leiaute import (
     DestIn,
     EnderecoIn,
     InfAdicIn,
+    PagAntecipadoIn,
+    PgtoVincIn,
     PixIn,
     ProcRefIn,
     conferir_chave,
     conferir_compra_gov,
     conferir_endereco,
     conferir_municipio,
+    conferir_pagamento_antecipado,
+    conferir_pgto_vinc,
 )
+from app.nfag.perfil import PERFIL
 from app.rtc.regras import CompraGov, Contexto, Rotulos
 from app.rtc.regras import conferir_documento as conferir_rtc_documento
 
@@ -133,6 +138,8 @@ class IdeNFAgIn(Estrito):
     tpFat: Literal["1", "2", "3", "4", "5"]
     #: Compra governamental (Anexo I, "Validações de Compras Governamentais"): redutor e operação com o ente.
     gCompraGov: CompraGovIn | None = None
+    #: Pagamento antecipado (NT 2026.002 v1.00 §6): 1 não continuado, 2 continuado, 3 fornecimento já pago.
+    tpPagAnt: Literal["1", "2", "3"] | None = None
 
 
 class LigacaoIn(Estrito):
@@ -207,6 +214,8 @@ class ProdNFAgIn(Estrito):
     vItemLiq_dec: str | None = Field(default=None, pattern=VALOR_UNITARIO)
     vProdLiq_cents: Centavos | None = None
     indDevolucao: Literal["1"] | None = None
+    #: Item que entrega serviço já pago (tpPagAnt 3): a nota de antecipação (NT 2026.002).
+    gPagAntecipado: PagAntecipadoIn | None = None
 
     @model_validator(mode="after")
     def _pares(self) -> ProdNFAgIn:
@@ -422,6 +431,8 @@ class DocumentoNFAgIn(Estrito):
     gFatConjunto: FatConjuntoIn | None = None
     det: list[ItemNFAg] = Field(min_length=1, max_length=990)
     total: TotalNFAgIn
+    #: Vinculação com a transação de pagamento iniciada antes da emissão (NT 2026.001 v1.01 §2).
+    pgtoVinc: PgtoVincIn | None = None
     gFat: FaturaIn | None = None
     gAgencia: AgenciaIn | None = None
     gQualiAgua: QualidadeAguaIn | None = None
@@ -841,6 +852,21 @@ def conferir(
         ),
     )
     conferir_rtc_documento(erros.add, contexto, ROTULOS_IBSCBS)
+    conferir_pagamento_antecipado(
+        erros,
+        [(n, det.prod.gPagAntecipado, det.prod.cClass) for n, det in documento.normais()],
+        tp_pag_ant=documento.ide.tpPagAnt,
+        cnpj_emit=emitente.CNPJ,
+        modelo="75",
+        ano_minimo=2025,
+        ano_atual=dh_emissao.year,
+        fonte="NT 2026.002 v1.00 da NFAg §6",
+    )
+    if documento.pgtoVinc is not None:
+        vinculacao.exigir_vigencia(PERFIL, "1" if ambiente == "producao" else "2", dh_emissao)
+        conferir_pgto_vinc(
+            erros, documento.pgtoVinc, fonte="NT 2026.001 v1.01 da NFAg §2 (pp. 5-6)"
+        )
     if compra is not None:
         conferir_compra_gov(erros, compra, cnpj_emit=emitente.CNPJ, fonte=f"{ANEXO} (pp. 20-21)")
     for n, det in documento.normais():

@@ -44,6 +44,9 @@ CAPACIDADES = {
         "§8, regras 01 a 03; vNF = vTotDFe = soma das agregadas), gFat e gAgencia por tpFat (regras 09 a 12), gProcRef "
         "com gIBSCBS (NT 2026.004 §6, informativo)",
         "gAgencia com gHistCons, gQualiAgua, autXML, infAdic",
+        "tpPagAnt 3 com gPagAntecipado/chDFePagAnt e cClassTrib 820008 (NT 2026.002: 1020, 1026, 1027, 1030, 1036, "
+        "1046), pgtoVinc na emissão (NT 2026.001 §2: 1001, 1003, IT 2026.001) e gRespTec do tenant (sem idCSRT/"
+        "hashCSRT: implementação em futura NT)",
         "eventos 110111 (cancelamento), 110300 e 110301 (vinculação de pagamento, NT 2026.001)",
     ],
     "indisponiveis": [
@@ -51,12 +54,6 @@ CAPACIDADES = {
             "capacidade": "tpEmis=2 no /v2",
             "motivo": "contingência off-line só por POST /v1/nfag/emitir",
         },
-        {"capacidade": "tpPagAnt", "motivo": "pagamento antecipado ainda não"},
-        {
-            "capacidade": "pgtoVinc",
-            "motivo": "vinculação na emissão ainda não; use o evento 110300",
-        },
-        {"capacidade": "gRespTec", "motivo": "responsável técnico com CSRT ainda não"},
     ],
 }
 

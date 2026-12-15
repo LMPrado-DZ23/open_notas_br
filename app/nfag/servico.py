@@ -7,6 +7,7 @@ Produção fica **desligada por padrão**, por tenant: exige o modelo `nfag` hab
 
 from __future__ import annotations
 
+import functools
 from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +19,7 @@ from app.dfe_servicos import servico as _nucleo
 from app.nfag import gerador
 from app.nfag.pedido import DocumentoNFAgIn, EmitenteNFAgIn, Totais
 from app.nfag.perfil import PERFIL
+from app.nfe import responsavel_tecnico_servico
 
 
 async def gerar_documento(
@@ -35,9 +37,13 @@ async def gerar_documento(
     contingencia: tuple[datetime, str] | None = None,
 ) -> FiscalDocument:
     """Reserva o número (ou usa o dado), gera, assina, valida e acrescenta a NFAg à sessão (sem commit)."""
+    # gRespTec em toda nota do tenant que configurou o responsável técnico (`/v1/me/responsavel-tecnico`).
+    responsavel = await responsavel_tecnico_servico.do_tenant(
+        db, tenant.id, uf=emitente.enderEmit.UF
+    )
     return await _nucleo.gerar_documento(
         PERFIL,
-        gerador.gerar_assinado,
+        functools.partial(gerador.gerar_assinado, responsavel=responsavel),
         db,
         tenant=tenant,
         emitente=emitente,

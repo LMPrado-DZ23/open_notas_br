@@ -1830,8 +1830,8 @@ _CELULAS_NFAG = (
             "indDevolucao (G47, G48, G53), TFS, TFU, gFat, gAgencia com gHistCons, "
             "gQualiAgua, autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G18-G26, G67, "
             "G70, G102, G167-G171 e NT 2026.004 (1050, 1054, 1068) antes de montar; vTotDFe = vNF em 2026. Fora: "
-            "tpPagAnt, pgtoVinc e gRespTec (409 "
-            "CAPACIDADE_INDISPONIVEL); SVRS para as 27 UFs (ADR 0035)"
+            "nenhum grupo com fonte recusado (tpPagAnt 3 com gPagAntecipado e 820008, NT 2026.002 §6; pgtoVinc, NT "
+            "2026.001 §2; gRespTec sem CSRT, futura NT); SVRS para as 27 UFs (ADR 0035)"
         ),
     ),
     _nfag(
@@ -2044,7 +2044,8 @@ _CELULAS_NFGAS = (
             "itens), gFat, gAgencia com gHistCons, "
             "autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G19-G25, G58, G66-G67, "
             "G84, G94, G96, G107, G125-G150, G167 e G169 antes de montar; vTotDFe = vNF em 2026. Fora: finNFGas 3, tpFat 2 e 3, "
-            "tpPagAnt=3, pgtoVinc e gRespTec (409 CAPACIDADE_INDISPONIVEL); SVRS para as "
+            "nenhum grupo com fonte recusado (tpPagAnt 3 com gPagAntecipado e 820008, NT 2026.002 §9; pgtoVinc, NT "
+            "2026.001 §2; gRespTec sem CSRT, futura NT); SVRS para as "
             "27 UFs (ADR 0035); códigos das rejeições G125 a G138 lidos por coordenadas na linha da regra (p. 21 do Anexo I)"
         ),
     ),

@@ -370,7 +370,7 @@ RECUSAS = [
         "obrigatório com tpPagAnt 1 ou 2",
         id="tppagant-sem-previsto",
     ),
-    pytest.param(lambda d: _tpag(d, "3"), "CAPACIDADE_INDISPONIVEL", "tpPagAnt=3", id="tppagant-3"),
+    pytest.param(lambda d: _tpag(d, "3"), "REGRA_LEIAUTE", "rejeição 1027", id="tppagant-3"),
 ]
 
 

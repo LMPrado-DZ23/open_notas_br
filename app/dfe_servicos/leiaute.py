@@ -26,6 +26,8 @@ from app.core.ufs import UfDesconhecida, sigla_de
 from app.danfse.localidades import municipio
 from app.dfe_servicos import Perfil, qrcode, xsd
 from app.dfe_servicos.ibscbs import Coletor
+from app.dfe_servicos.v1 import PagamentoIn
+from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from notasbr.cadastros import cnpj_valido
 from notasbr.chave import calcular_dv, chave_valida
 
@@ -463,6 +465,155 @@ def escrever_proc_ref(pai: etree._Element, ref: ProcRefIn) -> None:
         p = sub(g, "gProc")
         sub(p, "tpProc", processo.tpProc)
         sub(p, "nProcesso", processo.nProcesso)
+
+
+class PagAntecipadoIn(Estrito):
+    """`prod/gPagAntecipado` (NT 2026.002): a nota de antecipação (`chDFePagAnt`) e, se for o caso, o item dela."""
+
+    chDFePagAnt: str = Field(pattern=CHAVE_DFE)
+    nItemPagAnt: str | None = Field(
+        default=None, pattern=r"^([1-9][0-9]?|[1-8][0-9]{2}|9[0-8][0-9]|990)$"
+    )
+
+
+class PgtoVincIn(Estrito):
+    """`pgtoVinc` (NT 2026.001 v1.01 §2): os pagamentos iniciados antes da emissão (`pgto` do `TPagamentoRTC`)."""
+
+    pgto: list[PagamentoIn] = Field(min_length=1, max_length=99)
+
+
+#: IT 2026.001 v1.01, p. 3: meios de pagamento aceitos na vinculação (regra 02 da NT 2026.001, rejeição 1003).
+MEIOS_DE_PAGAMENTO = frozenset({"15", "17", "18", "20", "23", "24"})
+
+
+def conferir_pgto_vinc(erros: Coletor, grupo: PgtoVincIn, *, fonte: str) -> None:
+    """Regras 01 (1001, CNPJ do recebedor) e 02 (1003, meio de pagamento) e as chaves únicas do XSD (`pk_nPag`,
+    `pk_idTransacao`)."""
+    for atributo in ("nPag", "idTransacao"):
+        valores = [getattr(p, atributo) for p in grupo.pgto]
+        if len(set(valores)) != len(valores):
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                campo=f"pgtoVinc.pgto.{atributo}",
+                regra=f"{atributo} repetido (chave única do XSD)",
+            )
+    for p in grupo.pgto:
+        if not cnpj_valido(p.CNPJReceb):
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                campo="pgtoVinc.pgto.CNPJReceb",
+                regra=f"{fonte}, regra 01 (rejeição 1001) [nPag: {p.nPag:03d}]",
+            )
+        if p.tpMeioPgto not in MEIOS_DE_PAGAMENTO:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                campo="pgtoVinc.pgto.tpMeioPgto",
+                regra=f"{fonte}, regra 02 (rejeição 1003) [nPag: {p.nPag:03d}]",
+                esperado=sorted(MEIOS_DE_PAGAMENTO),
+                recebido=p.tpMeioPgto,
+            )
+
+
+def conferir_pagamento_antecipado(
+    erros: Coletor,
+    itens: list[tuple[int, PagAntecipadoIn | None, str]],
+    *,
+    tp_pag_ant: str | None,
+    cnpj_emit: str,
+    modelo: str,
+    ano_minimo: int,
+    ano_atual: int,
+    fonte: str,
+) -> None:
+    """Regras 001, 002, 005, 011, 014 e 015 da antecipação de pagamento (NT 2026.002); `itens` = (nItem, grupo,
+    cClass). As que pedem a nota antecipada na base do autorizador ou a tabela de cClass (003, 004, 006 a 010, 012 e
+    013) ficam com ele."""
+    com_grupo = [(n, g, c) for n, g, c in itens if g is not None]
+    if tp_pag_ant == "3" and not com_grupo:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            campo="det.prod.gPagAntecipado",
+            regra=f"{fonte}, regra 002 (rejeição 1027): tpPagAnt 3 pede gPagAntecipado em algum item",
+        )
+    vistos: set[tuple[str, str | None]] = set()
+    for n, grupo, c_class in com_grupo:
+        if tp_pag_ant != "3":
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.gPagAntecipado",
+                regra=f"{fonte}, regra 001 (rejeição 1026): gPagAntecipado só com tpPagAnt 3",
+            )
+        valida = conferir_chave(
+            erros,
+            campo="prod.gPagAntecipado.chDFePagAnt",
+            chave=grupo.chDFePagAnt,
+            regra=f"{fonte}, regra 005 (rejeição 1030)",
+            modelo=modelo,
+            ano_minimo=ano_minimo,
+            ano_atual=ano_atual,
+            item=n,
+        )
+        if c_class.startswith("5"):
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.cClass",
+                regra=f"{fonte}, regra 011 (rejeição 1036): item de antecipação não usa cClass de dedução",
+            )
+        if valida and grupo.chDFePagAnt[6:14] != cnpj_emit[:8]:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.gPagAntecipado.chDFePagAnt",
+                regra=f"{fonte}, regra 014 (rejeição 1020): a nota de antecipação é do mesmo CNPJ-base",
+            )
+        par = (grupo.chDFePagAnt, grupo.nItemPagAnt)
+        if par in vistos:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.gPagAntecipado",
+                regra=f"{fonte}, regra 015 (rejeição 1046): antecipação repetida",
+            )
+        vistos.add(par)
+
+
+def escrever_pag_antecipado(prod: etree._Element, grupo: PagAntecipadoIn | None) -> None:
+    if grupo is None:
+        return
+    g = sub(prod, "gPagAntecipado")
+    sub(g, "chDFePagAnt", grupo.chDFePagAnt)
+    opcional(g, "nItemPagAnt", grupo.nItemPagAnt)
+
+
+def escrever_pgto_vinc(inf: etree._Element, grupo: PgtoVincIn | None) -> None:
+    """`pgtoVinc` depois de `total` (`nPag` e `idTransacao` são atributos do `pgto`)."""
+    if grupo is None:
+        return
+    g = sub(inf, "pgtoVinc")
+    for p in grupo.pgto:
+        pgto = sub(g, "pgto")
+        pgto.set("nPag", str(p.nPag))
+        pgto.set("idTransacao", p.idTransacao)
+        sub(pgto, "tpMeioPgto", p.tpMeioPgto)
+        sub(pgto, "CNPJReceb", p.CNPJReceb)
+        sub(pgto, "CNPJBasePSP", p.CNPJBasePSP)
+
+
+def escrever_resp_tec(inf: etree._Element, responsavel: ResponsavelTecnico | None) -> None:
+    """`gRespTec` (`TRespTec`): CNPJ, contato, e-mail e telefone do responsável técnico do tenant.
+
+    `idCSRT`/`hashCSRT` não saem: o Anexo I diz do `hashCSRT` "Implementação em futura NT" (NFGás campo 431, NFAg
+    319), e o `idCSRT` destes leiautes tem 3 dígitos (o da NF-e, que o cadastro guarda, tem 2).
+    """
+    if responsavel is None:
+        return
+    g = sub(inf, "gRespTec")
+    sub(g, "CNPJ", responsavel.cnpj)
+    sub(g, "xContato", responsavel.contato)
+    sub(g, "email", responsavel.email)
+    sub(g, "fone", responsavel.fone)
 
 
 def escrever_agregadora(

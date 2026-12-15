@@ -37,13 +37,17 @@ from app.dfe_servicos.leiaute import (
     escrever_dest,
     escrever_endereco,
     escrever_infadic,
+    escrever_pag_antecipado,
+    escrever_pgto_vinc,
     escrever_proc_ref,
+    escrever_resp_tec,
     escrever_supl,
     montar_chave,
     opcional,
     sign_do_certificado,
     sub,
 )
+from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from app.nfgas import MODELO, NS, VERSAO, ErroNFGas
 from app.nfgas.pedido import (
     AgenciaIn,
@@ -161,6 +165,7 @@ def _det(inf: etree._Element, n: int, det_in: DetNFGasIn) -> None:
         sub(prod, "vItemLiq", decimal_leiaute(p.vItemLiq_dec))
         sub(prod, "vProdLiq", moeda(p.vProdLiq_cents))
     opcional(prod, "indDevolucao", p.indDevolucao)
+    escrever_pag_antecipado(prod, p.gPagAntecipado)
     _imposto(normal, det_in)
     if det_in.gProcRef is not None:
         escrever_proc_ref(normal, det_in.gProcRef)
@@ -291,6 +296,7 @@ def gerar(
     *,
     cuf: str,
     sign: Callable[[str], str] | None = None,
+    responsavel: ResponsavelTecnico | None = None,
 ) -> tuple[str, etree._Element]:
     """Monta o XML (sem assinatura) e devolve `(chave, raiz)`."""
     if identificacao.tp_emis == TP_EMIS_OFFLINE and documento.ide.finNFGas != "0":
@@ -360,6 +366,7 @@ def gerar(
         else:
             _det(inf, n, det_in)
     _total(inf, totais)
+    escrever_pgto_vinc(inf, documento.pgtoVinc)
     # `conferir` já decidiu fatura e agência pelo tipo de faturamento (G167 a G170).
     if documento.gFat is not None:
         _fatura(inf, documento.gFat)
@@ -367,6 +374,7 @@ def gerar(
         _agencia(inf, documento.gAgencia)
     escrever_autxml(inf, documento.autXML)
     escrever_infadic(inf, documento.infAdic)
+    escrever_resp_tec(inf, responsavel)
     escrever_supl(
         PERFIL,
         raiz,
@@ -386,6 +394,7 @@ def gerar_assinado(
     certificado,
     *,
     cuf: str,
+    responsavel: ResponsavelTecnico | None = None,
 ) -> tuple[str, bytes]:
     """Gera, assina e **valida** no `nfgas_v1.00.xsd`. Fora do leiaute é `ErroNFGas`."""
     chave, raiz = gerar(
@@ -395,6 +404,7 @@ def gerar_assinado(
         totais,
         cuf=cuf,
         sign=sign_do_certificado(identificacao, certificado),
+        responsavel=responsavel,
     )
     return chave, assinar_e_validar(PERFIL, raiz, certificado)
 

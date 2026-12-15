@@ -181,7 +181,10 @@ class TestEmissao:
             and nfgas["servicos"]["inutilizacao"] is False
         )
         assert [e["codigo"] for e in nfgas["eventos"]] == ["110111", "110300", "110301"]
-        assert "pgtoVinc" in {i["capacidade"] for i in nfgas["conteudo_fiscal"]["indisponiveis"]}
+        # Só a contingência off-line fica fora do /v2; nenhum grupo com fonte é recusado.
+        assert [i["capacidade"] for i in nfgas["conteudo_fiscal"]["indisponiveis"]] == [
+            "tpEmis=2 no /v2"
+        ]
 
     async def test_status_recusado_pelo_autorizador(
         self, cliente, tenant, transporte_falso

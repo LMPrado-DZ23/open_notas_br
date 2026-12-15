@@ -26,7 +26,7 @@ from app.contrato_v2.grupos import Centavos, Estrito, Ppm
 from app.contrato_v2.pedido import arredonda_par
 from app.core.catalogo_erros import CodigoErro
 from app.core.ufs import UfDesconhecida, codigo_de
-from app.dfe_servicos import ibscbs
+from app.dfe_servicos import ibscbs, vinculacao
 from app.dfe_servicos.ibscbs import Coletor, IbsCbsIn, IbsCbsTotIn, TotaisIbsCbs
 from app.dfe_servicos.leiaute import (
     CHAVE_DFE,
@@ -37,13 +37,18 @@ from app.dfe_servicos.leiaute import (
     DestIn,
     EnderecoIn,
     InfAdicIn,
+    PagAntecipadoIn,
+    PgtoVincIn,
     PixIn,
     ProcRefIn,
     conferir_chave,
     conferir_compra_gov,
     conferir_endereco,
     conferir_municipio,
+    conferir_pagamento_antecipado,
+    conferir_pgto_vinc,
 )
+from app.nfgas.perfil import PERFIL
 from app.rtc.regras import CompraGov, Contexto, Rotulos
 from app.rtc.regras import conferir_documento as conferir_rtc_documento
 
@@ -226,6 +231,8 @@ class ProdNFGasIn(Estrito):
     vItemLiq_dec: str | None = Field(default=None, pattern=VALOR_UNITARIO)
     vProdLiq_cents: Centavos | None = None
     indDevolucao: Literal["1"] | None = None
+    #: Item que entrega serviço já pago (tpPagAnt 3): a nota de antecipação (NT 2026.002).
+    gPagAntecipado: PagAntecipadoIn | None = None
 
     @model_validator(mode="after")
     def _par_liquido(self) -> ProdNFGasIn:
@@ -682,6 +689,8 @@ class DocumentoNFGasIn(Estrito):
     gMed: list[MedidorIn] | None = Field(default=None, max_length=99)
     det: list[ItemNFGas] = Field(min_length=1, max_length=990)
     total: TotalNFGasIn
+    #: Vinculação com a transação de pagamento iniciada antes da emissão (NT 2026.001 v1.01 §2).
+    pgtoVinc: PgtoVincIn | None = None
     gFat: FaturaIn | None = None
     gAgencia: AgenciaIn | None = None
     autXML: list[AutXmlIn] | None = Field(default=None, max_length=10)
@@ -808,14 +817,6 @@ def _conferir_cabecalho(
     ide = documento.ide
     _conferir_substituicao(erros, emitente, documento, ano_atual=ano_atual)
     _conferir_faturamento(erros, documento)
-    if ide.tpPagAnt == "3":
-        erros.add(
-            CodigoErro.CAPACIDADE_INDISPONIVEL,
-            campo="ide.tpPagAnt",
-            capacidade="tpPagAnt=3",
-            motivo="fornecimento de pagamento antecipado exige gPagAntecipado/chDFePagAnt por item "
-            "(NT 2026.002 v1.00, p. 11) e cClassTrib 820008: ainda não montado",
-        )
     conferir_endereco(
         erros, "emitente.enderEmit", emitente.enderEmit, "G19/G20 (rejeições 407/408)"
     )
@@ -1166,6 +1167,21 @@ def conferir(
         ),
     )
     conferir_rtc_documento(erros.add, contexto, ROTULOS_IBSCBS)
+    conferir_pagamento_antecipado(
+        erros,
+        [(n, det.prod.gPagAntecipado, det.prod.cClass) for n, det in documento.normais()],
+        tp_pag_ant=documento.ide.tpPagAnt,
+        cnpj_emit=emitente.CNPJ,
+        modelo="76",
+        ano_minimo=2026,
+        ano_atual=dh_emissao.year,
+        fonte="NT 2026.002 v1.00 da NFGás §9",
+    )
+    if documento.pgtoVinc is not None:
+        vinculacao.exigir_vigencia(PERFIL, "1" if ambiente == "producao" else "2", dh_emissao)
+        conferir_pgto_vinc(
+            erros, documento.pgtoVinc, fonte="NT 2026.001 v1.01 da NFGás §2 (pp. 5-6)"
+        )
     if compra is not None:
         conferir_compra_gov(erros, compra, cnpj_emit=emitente.CNPJ, fonte=f"{ANEXO} (pp. 19-20)")
     # NT 2026.004 v1.02, pp. 5-6: o ICMS previsto vai no pagamento antecipado e no recebimento da compra governamental
