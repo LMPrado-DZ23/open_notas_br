@@ -59,6 +59,7 @@ from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
+from app.db.documento_travado import reler_com_trava
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -275,13 +276,22 @@ async def _documento(db: AsyncSession, registro: DocumentoV2) -> FiscalDocument 
 
 
 async def _fechado_por_outra_requisicao(db: AsyncSession, registro: DocumentoV2) -> bool:
-    """A reconsulta autorizou (ou já se cancelou) o documento enquanto a emissão esperava a rede?
+    """Outra requisição autorizou (ou já cancelou) o documento enquanto esta esperava a rede?
 
-    O commit da emissão antes do envio solta a trava da referência. Relê o registro com trava: estado com prova
-    não volta atrás por uma resposta atrasada.
+    O commit da emissão antes do envio solta a trava da referência, e o cancelamento nem a usa. Relê o registro com
+    trava: estado com prova não volta atrás por uma resposta atrasada.
+
+    Ordem das travas no v2: primeiro o documento fiscal, depois o registro. A inversa permite deadlock.
     """
     await db.refresh(registro, with_for_update=True)
     return registro.estado in COM_XML
+
+
+def _documento_fiscal_removido(referencia: str) -> ErroDeCliente:
+    return ErroDeCliente(
+        CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+        detalhe=f"o documento fiscal da referência {referencia} não existe mais",
+    )
 
 
 async def _avisar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2, **extra: object) -> None:
@@ -633,8 +643,8 @@ async def emitir_documento(
                 prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
             ),
         )
-    if not resultado.autorizada and registro.estado != "processando":
-        registro.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+        if not resultado.autorizada and registro.estado != "processando":
+            registro.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
     await auditoria.registrar(
         db,
         acao=f"v2.{modelo}.emitir",
@@ -715,6 +725,8 @@ async def reconsultar_documento(
 
     url = await _url_consulta(db, cfg, registro, documento)
     transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
+    # Vale o estado de quando a pergunta sai: a emissão pode terminar antes de a resposta chegar.
+    emissao_ativa = _emissao_pode_estar_ativa(registro)
     try:
         resultado = await reconciliar(
             db,
@@ -733,13 +745,11 @@ async def reconsultar_documento(
             referencia=referencia,
         ) from exc
     except DocumentoFiscalRemovido as exc:
-        raise ErroDeCliente(
-            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
-            detalhe=f"o documento fiscal da referência {referencia} não existe mais",
-        ) from exc
+        raise _documento_fiscal_removido(referencia) from exc
 
+    fechado = await _fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
-    if resultado.autorizada:
+    if resultado.autorizada and not fechado:
         prova = provas.extrair_prova(documento.xml_autorizado)
         registro.estado = (
             "autorizado"
@@ -749,7 +759,7 @@ async def reconsultar_documento(
             else "situacao_incerta"
         )
         registro.rejeicao = None
-    elif resultado.cstat == "217" and not _emissao_pode_estar_ativa(registro):
+    elif resultado.cstat == "217" and not emissao_ativa and anterior in A_RECONSULTAR:
         # "Não consta" depois que a emissão original terminou: nada chegou à autoridade. A tentativa
         # terminou sem nota e pode ser substituída. Com a emissão ainda em andamento o 217 não prova nada
         # (o lote pode estar a caminho), e o estado fica como está.
@@ -834,31 +844,39 @@ async def _completar_prova(
 
     Prova já completa nunca é trocada: o estado passa a `autorizado` sem ir à autoridade. A resposta da
     consulta só substitui o `nfeProc` gravado se o novo artefato for verificado (XSD, chave, assinatura) e a
-    prova dele for completa; qualquer outra resposta deixa tudo como está.
+    prova dele for completa; qualquer outra resposta deixa tudo como está. Documento e registro são relidos com
+    trava depois da consulta: vale o que outra requisição gravou no meio.
     """
-    anterior = registro.estado
-    if provas.prova_completa(
-        provas.extrair_prova(documento.xml_autorizado),
-        modelo=str(cfg.codigo),
-        tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
-    ):
-        registro.estado = "autorizado"
-    else:
+    tp_amb = tp_amb_do_contrato_v2(registro.ambiente)
+
+    def completa(xml: str | None) -> bool:
+        return provas.prova_completa(
+            provas.extrair_prova(xml), modelo=str(cfg.codigo), tp_amb=tp_amb
+        )
+
+    nfeproc: str | None = None
+    protocolo: str | None = None
+    if not completa(documento.xml_autorizado):
         situacao = await _consultar_situacao(
             db, cfg, registro, documento, transporte_real, referencia=referencia
         )
         nfeproc = reconsulta.nfeproc_da_consulta(
-            documento.xml_assinado or "", situacao, tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
+            documento.xml_assinado or "", situacao, tp_amb=tp_amb
         )
-        if nfeproc is not None and provas.prova_completa(
-            provas.extrair_prova(nfeproc),
-            modelo=str(cfg.codigo),
-            tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
-        ):
-            documento.xml_autorizado = nfeproc
-            documento.protocolo = situacao.protocolo
-            registro.estado = "autorizado"
-            registro.rejeicao = None
+        protocolo = situacao.protocolo
+
+    atual = await reler_com_trava(db, tenant.id, FiscalDocument.id == documento.id)
+    if atual is None:
+        raise _documento_fiscal_removido(referencia)
+    documento = atual
+    fechado = await _fechado_por_outra_requisicao(db, registro)
+    anterior = registro.estado
+    if not completa(documento.xml_autorizado) and completa(nfeproc):
+        documento.xml_autorizado = nfeproc
+        documento.protocolo = protocolo
+    if not fechado and completa(documento.xml_autorizado):
+        registro.estado = "autorizado"
+        registro.rejeicao = None
     if registro.estado != anterior:
         await _avisar(db, tenant, registro)
     await auditoria.registrar(
@@ -1261,11 +1279,14 @@ async def reconsultar_evento(
     assert definicao is not None and documento is not None and documento.chave
 
     async def marcar_registrado(gravado: NfeEvento) -> None:
+        if evento.tipo == "cancelamento":
+            # Antes do aviso, que grava o registro: o documento é sempre travado primeiro.
+            documento.codigo_status = "CANCELADA"
+            await db.flush()
         evento.nfe_evento_id = gravado.id
         evento.estado = "registrado"
         await _avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
         if evento.tipo == "cancelamento":
-            documento.codigo_status = "CANCELADA"
             registro.estado = "cancelado"
             await _avisar(db, tenant, registro)
 
