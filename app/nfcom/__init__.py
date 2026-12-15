@@ -54,8 +54,11 @@ CAPACIDADES = {
             "motivo": "só MG, MS, MT e RS têm fonte oficial",
         },
         {
-            "capacidade": "CNPJ alfanumérico do emitente",
-            "motivo": "o emitente é recusado (422) até a chave de acesso montar o CNPJ alfanumérico",
+            "capacidade": "CNPJ alfanumérico do emitente e do destinatário",
+            "motivo": (
+                "recusado (422): NT 2025.001-RTC v1.14a §15 veda letras no CNPJ e na chave até nova NT, "
+                "embora o XSD já as aceite"
+            ),
         },
     ],
 }

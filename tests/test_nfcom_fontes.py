@@ -108,6 +108,29 @@ def test_frases_do_anexo_ii_e_da_nt_2026_004() -> None:
     )
 
 
+def test_nt_2025_001_veda_letras_no_cnpj_e_na_chave_ate_nova_nt() -> None:
+    """NT 2025.001-RTC v1.14a §15: o XSD já aceita CNPJ alfanumérico, mas as letras não devem ser usadas."""
+    nt = _texto_pdf("NFCom_Nota_Tecnica_2025_001_RTC_v1.14a.pdf")
+    assert (
+        "até que seja publicada uma Nota Técnica que modifica as validações desses campos, as letras não "
+        "devem ser utilizadas"
+    ) in nt
+
+
+def test_anexo_i_totais_com_o_sinal_do_cclass_e_da_devolucao() -> None:
+    """Anexo I, observação geral do grupo de totais: todo campo do total leva o sinal do item (cClass de dedução
+    e indDevolucao), inclusive vDesc e vOutro."""
+    anexo = _texto_pdf("MOC_NFCOM_Anexo-I_Leiaute-e-Regras-de-Validacao_v1.00a.pdf")
+    assert (
+        "Cada campo do grupo total é calculado pelo somatório do respectivo campo nos itens"
+        in anexo
+    )
+    assert (
+        "O campo indicador de devolução (indDevolucao) se informado em um item também modifica seu valor "
+        "multiplicando por -1."
+    ) in anexo
+
+
 class TestServicosOficiais:
     def test_fonte_e_dado_extraido(self) -> None:
         entrada = next(f for f in _manifesto()["fontes"] if f["id"] == "F-SVRS-NFCOM-SERVICOS")

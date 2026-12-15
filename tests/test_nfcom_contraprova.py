@@ -120,3 +120,57 @@ async def test_ponto_5_protnfcom_sem_infprot_na_recepcao_fica_sem_confirmacao(
 
     assert resposta.status_code == 200, resposta.text
     assert (resposta.json()["autorizado"], resposta.json()["sem_confirmacao"]) == (False, True)
+
+
+@pytest.mark.parametrize(
+    ("grupo", "cnpj"),
+    [
+        ("emitente", "11.222.333/0001-81"),
+        ("emitente", "ab222333000181"),
+        ("emitente", "AB222333000181"),
+        ("dest", "AB222333000181"),
+    ],
+    ids=["emitente-formatado", "emitente-minusculo", "emitente-alfanumerico", "dest-alfanumerico"],
+)
+async def test_pontos_6_e_7_cnpj_so_numerico_sem_mascara_na_entrada(
+    cliente, tenant, grupo, cnpj
+) -> None:
+    """NT 2025.001-RTC v1.14a §15 (test_nfcom_fontes): o XSD aceita [A-Z0-9]{12}[0-9]{2}, mas as letras não devem
+    ser usadas até nova NT. Máscara nunca: o CNPJ do pedido chega à comparação com o certificado só com dígitos."""
+    emitente, documento = c.emitente(), c.documento()
+    if grupo == "emitente":
+        emitente["CNPJ"] = cnpj
+    else:
+        documento["dest"].update({"CPF": None, "CNPJ": cnpj})
+
+    resposta = await cliente.post(
+        "/v1/nfcom",
+        json={"serie": 1, "emitente": emitente, "documento": documento},
+        headers=tenant["cabecalho"],
+    )
+
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["detail"][0]["loc"][-1] == "CNPJ"
+
+
+@pytest.mark.parametrize("do_certificado", ["11.222.333/0001-81", "11222333000181"])
+async def test_ponto_6_cnpj_do_certificado_e_normalizado_antes_de_comparar(
+    monkeypatch, do_certificado
+) -> None:
+    from types import SimpleNamespace
+
+    from app.nfcom import servico
+
+    async def ativo(db, tenant_id):
+        return SimpleNamespace()
+
+    async def abrir(db, registro, *, operacao):
+        return SimpleNamespace(cnpj=do_certificado)
+
+    monkeypatch.setattr(servico.certificados, "ativo", ativo)
+    monkeypatch.setattr(servico.certificados, "abrir_para_uso", abrir)
+    tenant = SimpleNamespace(id=None)
+
+    certificado = await servico.certificado_do_emitente(None, tenant, "11222333000262")
+
+    assert certificado.cnpj == do_certificado

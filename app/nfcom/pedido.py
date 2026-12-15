@@ -73,7 +73,8 @@ class EnderecoIn(Estrito):
 
 
 class EmitenteNFComIn(Estrito):
-    """Grupo `emit`. CNPJ numérico: a chave de acesso deste motor ainda não monta CNPJ alfanumérico."""
+    """Grupo `emit`. CNPJ só numérico: o `TCnpj` do pacote aceita letras, mas a NT 2025.001-RTC v1.14a §15 manda não
+    usá-las até a NT que mude as validações (também no `dest`)."""
 
     CNPJ: str = Field(pattern=r"^[0-9]{14}$")
     IE: str = Field(pattern=r"^[0-9]{2,14}$")
