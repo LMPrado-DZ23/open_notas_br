@@ -598,6 +598,12 @@ export interface Emissao {
   ambiente?: "homologacao" | "producao";
   municipio_ibge?: string;
   idempotency_key?: string;
+  /** Grupos da NT 009 (DPS nacional); formato em `GruposNt009In` do OpenAPI. Recusados na rota municipal. */
+  ajuste_bc?: Record<string, unknown>;
+  atividade_evento?: Record<string, unknown>;
+  imovel?: Record<string, unknown>;
+  bens_moveis?: { ncm: string; descricao: string; quantidade: number }[];
+  condominios?: Record<string, unknown>;
 }
 
 /**

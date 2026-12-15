@@ -340,7 +340,8 @@ _CELULAS_NFSE_NACIONAL = (
             "configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute "
             "1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no "
             "DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da "
-            "NT 009 (vAjusteBC, atvEvento/cMun, imovel, bensMoveis, condominios) só na biblioteca"
+            "NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos "
+            "antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py)"
         ),
     ),
     _c(
@@ -518,7 +519,8 @@ _CELULAS_NFSE_NACIONAL_102 = (
         nota=(
             "emissão em produção a partir de 08/12/2026 sai 1.02 (NFSE_VERSAO_LEIAUTE_PRODUCAO, 1.01 só como "
             "escolha explícita); evento autorizada registra versão, série na chave e emitRepres. Grupos da "
-            "NT 009 montados e validados no XSD só na biblioteca; /v1/emissoes ainda não os recebe"
+            "NT 009 montados e validados no XSD e recebidos em /v1/emissoes (ajuste_bc, atividade_evento, imovel, "
+            "bens_moveis, condominios)"
         ),
         escopo=_ESCOPO_NFSE_102,
     ),

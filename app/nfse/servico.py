@@ -45,6 +45,7 @@ from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.procuracao import Procuracao
 from app.db.models.tenant import Tenant, TenantFiscalConfig
+from app.nfse import grupos_nt009
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.roteamento import Emissor
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
@@ -58,6 +59,7 @@ from app.nfse.dps import (
     Prestador,
     Tomador,
     Tributacao,
+    construir_dps,
     dps_para_bytes,
     extrair_id,
 )
@@ -67,6 +69,7 @@ from app.nfse.leiaute import versao_para_emissao
 from app.nfse.leitura import conferir_serie_na_chave, ler_nfse
 from app.nfse.procuracao import ResultadoProcuracao, avaliar
 from app.nfse.roteamento import decidir_rota
+from app.nfse.schemas import GruposNt009In
 from app.nfse.signer import ErroAssinatura, assinar_dps
 from app.tax import indicadores_operacao
 from app.tax.indicadores_operacao import Situacao
@@ -508,6 +511,12 @@ async def emitir(
             "rota_nao_confirmada",
             extra={"invoice_id": str(invoice.id), "motivo": decisao.motivo},
         )
+    grupos = grupos_nt009.do_payload(invoice.payload)
+    if emissor is not None and grupos.tem_grupos():
+        raise ErroDeEmissao(
+            "rota municipal ABRASF 2.04: ajuste_bc, atividade_evento, imovel, bens_moveis e condominios são "
+            "grupos da DPS nacional (NT 009) e o RPS do município não os tem"
+        )
 
     # 1c) cIndOp contra o catálogo do Anexo VII, ANTES de abrir o certificado, reservar número e montar
     # a DPS. Só a rota nacional leva o grupo IBS/CBS; o RPS ABRASF não tem cIndOp.
@@ -579,6 +588,10 @@ async def emitir(
         )
     )
 
+    if emissor is None and grupos.tem_grupos():
+        # Grupos da NT 009 conferidos na montagem ANTES da reserva: recusa local não gasta número de DPS.
+        await _conferir_grupos(sessao, invoice, config, grupos, prestador_cnpj, conf, agora, versao)
+
     numero_dps = await _reservar_numero_dps_no_banco(sessao, config)
 
     if emissor is not None and rascunho is not None:
@@ -607,6 +620,7 @@ async def emitir(
         agora=agora,
         versao_leiaute=versao,
     )
+    grupos_nt009.aplicar(entrada, grupos)
 
     try:
         # dps_para_bytes serializa com a stdlib; o assinador parseia com lxml.
@@ -684,6 +698,39 @@ async def emitir(
     )
     await _notificar_autorizacao(sessao, tenant, invoice, documento)
     return documento
+
+
+async def _conferir_grupos(
+    sessao: AsyncSession,
+    invoice: Invoice,
+    config: TenantFiscalConfig,
+    grupos: GruposNt009In,
+    prestador_cnpj: str,
+    conf: Settings,
+    agora: datetime,
+    versao: VersaoLeiaute | None,
+) -> None:
+    """Monta a DPS com número provisório só para conferir os grupos da NT 009; falha vira `erro_local`."""
+    previa = _montar_entrada(
+        invoice=invoice,
+        config=config,
+        numero_dps=1,
+        certificado_cnpj=prestador_cnpj,
+        settings=conf,
+        agora=agora,
+        versao_leiaute=versao,
+    )
+    try:
+        grupos_nt009.aplicar(previa, grupos)
+        construir_dps(previa)
+    except grupos_nt009.GruposSemIbscbs as exc:
+        raise ConfiguracaoFiscalAusente(str(exc)) from exc
+    except ErroDps as exc:
+        await _registrar_evento(sessao, invoice, "erro_local", mensagem=str(exc))
+        invoice.status = StatusFatura.ERRO
+        invoice.erro = str(exc)
+        await sessao.flush()
+        raise ErroDeEmissao(str(exc)) from exc
 
 
 async def _tentar_recuperar(
