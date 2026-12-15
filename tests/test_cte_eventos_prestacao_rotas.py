@@ -602,6 +602,35 @@ class TestRegistroComum:
 
 
 class TestMultimodal:
+    async def test_cte_multimodal_emitido_pela_rota_recebe_o_registro(
+        self, cliente, tenant_pronto, transporte_falso, endpoints, capturar
+    ) -> None:
+        """Ponta a ponta: o CT-e modal 06 sai da emissão (modal `multimodal`) e recebe o 110160, sem mexer no XML."""
+        from tests.cte_comum import pedido as pedido_cte
+        from tests.test_cte_modais import MULTIMODAL as GRUPO_MULTIMODAL
+
+        estado, enviados = capturar
+        estado["resposta"] = RET_CTE_AUTORIZADO
+        emitido = await cliente.post(
+            "/v1/transportes/cte/emitir",
+            json=pedido_cte(
+                data_emissao="2026-11-26T12:00:00",
+                modal="06",
+                rntrc=None,
+                multimodal=GRUPO_MULTIMODAL,
+            ),
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert emitido.status_code == 200, emitido.text
+        estado["resposta"] = ret("110160")
+        enviados.clear()
+
+        resposta = await enviar(cliente, tenant_pronto["cabecalho"], "110160")
+
+        assert resposta.status_code == 200, resposta.text
+        assert (resposta.json()["tipo_evento"], resposta.json()["aceito"]) == ("110160", True)
+        assert len(enviados) == 1
+
     async def test_cte_que_nao_e_multimodal_nao_recebe_o_registro(
         self, cliente, cabecalho, capturar, sessao_db
     ) -> None:
