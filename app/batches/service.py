@@ -25,7 +25,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.batches.csv import LinhaLote, LoteLido, ler_csv
 from app.core.idempotencia import travar
-from app.db.models.enums import StatusFatura, StatusLote
+from app.db.models.enums import FATURA_ENCERRADA, StatusFatura, StatusLote
 from app.db.models.invoice import Invoice
 from app.db.models.ops import BatchJob
 from app.db.models.tenant import Tenant
@@ -224,10 +224,11 @@ async def _processar_linha(
             )
         )
         fatura_anterior = existente.scalars().first()
-        if fatura_anterior is not None and fatura_anterior.status == StatusFatura.AUTORIZADA:
+        if fatura_anterior is not None and fatura_anterior.status in FATURA_ENCERRADA:
             return {
                 "linha": linha.numero_linha,
                 "status": "ja_existia",
+                "situacao": fatura_anterior.status.value,
                 "invoice_id": str(fatura_anterior.id),
                 "chave": None,
                 "idempotency_key": linha.idempotency_key,

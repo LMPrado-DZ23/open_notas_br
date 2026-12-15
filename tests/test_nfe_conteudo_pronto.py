@@ -142,11 +142,11 @@ def test_nfce_sem_destinatario_online_e_offline():
             None,
             destinatario=None,
             tipo_emissao="9",
-            assinatura_qrcode="QUJD",
             dh_contingencia=datetime(2026, 1, 2, 8, 0, tzinfo=UTC),
             justificativa_contingencia="SEFAZ sem resposta no PDV",
             **comum,
-        )
+        ),
+        assinar_qrcode=lambda _conteudo: "QUJD",
     )
     qr = etree.fromstring(offline).findtext(f"{NS}infNFeSupl/{NS}qrCode") or ""
     assert qr.endswith("|10.00|||QUJD")  # tpDest e destinatário vazios no QR Code offline v3

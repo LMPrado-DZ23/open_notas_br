@@ -53,8 +53,10 @@ Isso **confirma oficialmente** duas coisas que estavam em aberto:
 
 **O que a fonte oficial não entrega:** namespace do serviço, nome da operação, nome do wrapper e `SOAPAction`. Isso
 é justamente o que o WSDL daria, e o WSDL está atrás do 403. O endpoint de **homologação** do AN
-(`hom.nfe.fazenda.gov.br/...`) não aparece nessa página — foi informado pelo dono, não está confirmado por fonte
-oficial que eu tenha conseguido ler.
+não aparecia nessa página (a de produção); o `hom.nfe.fazenda.gov.br/...` informado pelo dono não estava confirmado.
+Atualização de 2026-12-15: a página oficial de homologação (`sources/oficiais/webservices-nfe-2026-12-15`) publica o
+AN em `hom1.nfe.fazenda.gov.br` (DistribuicaoDFe 1.00 e RecepcaoEvento 4.00), e é esse o valor em
+`data/endpoints_an.json`; o host `hom.nfe...` não consta nela.
 
 ## 3. Referências de terceiro (corroboradas entre si)
 

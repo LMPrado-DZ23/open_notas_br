@@ -14,6 +14,7 @@ import pytest
 from app.db.models.invoice import FiscalDocument
 from sqlalchemy import select
 
+from tests.nfe_comum import habilitar_producao
 from tests.test_transporte_schemas import CHAVE_MDFE, TestMDFeIn
 
 NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
@@ -76,6 +77,7 @@ class TestAmbienteDaEmissao:
         from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
         from lxml import etree
 
+        await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "mdfe")
         url_producao = "https://mdfe.svrs.rs.gov.br/ws/MDFeRecepcaoSinc/MDFeRecepcaoSinc.asmx"
         sessao_db.add(
             WebserviceSefaz(
@@ -243,7 +245,10 @@ class TestRecusas:
         assert resposta.status_code == 501
         assert "MDF-e" in resposta.json()["detail"]
 
-    async def test_producao_sem_credenciamento(self, cliente, tenant_pronto, endpoint_mdfe) -> None:
+    async def test_producao_sem_credenciamento(
+        self, cliente, sessao_db, tenant_pronto, endpoint_mdfe
+    ) -> None:
+        await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "mdfe")
         resposta = await cliente.post(
             "/v1/transportes/mdfe/emitir",
             json=payload(ambiente="producao"),

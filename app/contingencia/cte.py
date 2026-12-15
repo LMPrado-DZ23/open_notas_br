@@ -13,6 +13,10 @@ resultado do Web Service de Consulta Status do Serviço" (§11.3.3). A consulta 
 SVC ativada para a UF responde `113` ("Serviço SVC em operação", §4.6.5, regra M04) e a desativada `114` (M05). Só
 o `113` libera a emissão: nada é gerado nem gravado antes disso.
 
+**Consulta e cancelamento.** O documento autorizado na SVC é consultado nela "a qualquer tempo, independente da SVC
+estar ativa para recepção" (MOC CT-e 4.00 §4.5.6), e o cancelamento na SVC só atinge o que ela autorizou (§6.2.1). A
+SVC recusa os demais eventos (regra N09, 530): a carta de correção vai ao autorizador normal.
+
 O EPEC do CT-e (evento 110113 na SVC) deixou de ser aceito com a NT CT-e 2026.004 v1.02 §6 (rejeição 629); a
 contingência sem autorização prévia do CT-e e do CT-e OS é o off-line (tpEmis 2), regularizado por
 `/v1/contingencia` como o do MDF-e.
@@ -35,6 +39,12 @@ from notasbr.chave import codigo_uf
 AUTORIZADOR_DA_SVC = {"SVC-RS": "SVRS", "SVC-SP": "SVSP"}
 #: Consulta Status na SVC: "Serviço SVC em operação" (MOC CT-e 4.00 §4.6.5, regra M04).
 CSTAT_SVC_EM_OPERACAO = "113"
+_SVC_DO_TPEMIS = {"7": "SVC-RS", "8": "SVC-SP"}
+
+
+def svc_da_chave(chave: str) -> str | None:
+    """SVC que autorizou o CT-e ou CT-e OS, pelo modelo e pelo `tpEmis` da chave; `None` no autorizador normal."""
+    return _SVC_DO_TPEMIS.get(chave[34]) if chave[20:22] in {"57", "67"} else None
 
 
 async def url_da_svc(
@@ -115,5 +125,6 @@ __all__ = [
     "AUTORIZADOR_DA_SVC",
     "CSTAT_SVC_EM_OPERACAO",
     "exigir_svc_em_operacao",
+    "svc_da_chave",
     "url_da_svc",
 ]

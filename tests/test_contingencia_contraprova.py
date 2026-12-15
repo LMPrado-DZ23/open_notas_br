@@ -85,10 +85,11 @@ async def endpoints_nfce(sessao_db):
 async def endpoints(sessao_db):
     from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
-    for uf, servico, url in (
-        ("GO", ServicoSefaz.NFE_AUTORIZACAO_SVC, URL_SVC),
-        ("GO", ServicoSefaz.NFE_STATUS_SVC, URL_SVC_STATUS),
-        ("AN", ServicoSefaz.NFE_RECEPCAO_EVENTO, URL_AN),
+    # As linhas da SVC dizem qual SVC atende a UF (sem isso o endereço é recusado: `contingencia.svc.url_na_svc`).
+    for uf, servico, url, autorizador in (
+        ("GO", ServicoSefaz.NFE_AUTORIZACAO_SVC, URL_SVC, "SVC-RS"),
+        ("GO", ServicoSefaz.NFE_STATUS_SVC, URL_SVC_STATUS, "SVC-RS"),
+        ("AN", ServicoSefaz.NFE_RECEPCAO_EVENTO, URL_AN, "AN"),
     ):
         sessao_db.add(
             WebserviceSefaz(
@@ -100,6 +101,7 @@ async def endpoints(sessao_db):
                 versao_soap="1.2",
                 versao_layout="4.00",
                 fonte_url="https://www.nfe.fazenda.gov.br/portal/webServices.aspx",
+                autorizador=autorizador,
             )
         )
     await sessao_db.commit()
@@ -339,7 +341,9 @@ async def test_mdfe_duplicidade_manda_consultar_e_o_documento_autorizado_sincron
     documento = await sessao_db.scalar(
         select(FiscalDocument).where(FiscalDocument.chave == CHAVE_MDFE)
     )
+    # No MDF-e a prova é o XML, que a consulta grava junto com o protocolo.
     documento.protocolo = "958260000000077"
+    documento.xml_autorizado = "<mdfeProc/>"
     await sessao_db.commit()
 
     async def proibido(*, url, corpo, timeout_s):

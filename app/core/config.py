@@ -91,6 +91,8 @@ class Settings(BaseSettings):
     oidc_tolerancia_s: int = 30
     #: Claim que carrega o tenant. Provedores divergem; o padrão é `tenant`.
     oidc_claim_tenant: str = "tenant"
+    #: Valores de `acr` que o provedor usa para MFA, separados por vírgula. Vazio: só `amr` prova MFA.
+    oidc_acr_mfa: str = ""
     #: Desenvolvimento: libera `/v1/tenants` sem token. **Padrão fechado** — precisa ser escrito no ambiente,
     #: e cada uso avisa no log. Em produção, deixar ligado é criar empresa por qualquer um.
     admin_bootstrap_aberto: bool = False
@@ -129,6 +131,9 @@ class Settings(BaseSettings):
     #: configurada a rota responde 404, não 403. Ver docs/adr/0001-admin-auth.md.
     admin_habilitado: bool = False
     admin_api_key: str | None = None
+    #: Janela da evidência de MFA (`amr`/`acr` + `auth_time` do token) exigida do `SUPER_ADMIN` em toda rota de
+    #: plataforma (ADR-014, `docs/DECISOES.md`: MFA obrigatório para operação humana crítica). Em minutos.
+    admin_mfa_janela_minutos: int = Field(default=15, ge=1, le=1440)
 
     #: Diretório dos XSD usados em tempo de execução para validar antes de transmitir.
     #: Vazio = resolve o pacote instalado (`notasbr/schemas`). Só preencha para apontar outro conjunto.
@@ -270,3 +275,13 @@ def validar_ambiente_de_execucao(conf: Settings) -> None:
         )
     if conf.is_production and conf.sefin_permitir_host_nao_oficial:
         raise ValueError("SEFIN_PERMITIR_HOST_NAO_OFICIAL=true não é permitido em produção.")
+    if conf.is_production and conf.admin_bootstrap_aberto:
+        raise ValueError(
+            "ADMIN_BOOTSTRAP_ABERTO=true não é permitido em produção: qualquer um criaria empresa. "
+            "Use ADMIN_API_TOKEN para a primeira empresa e, depois, um usuário SUPER_ADMIN."
+        )
+    if conf.is_production and conf.admin_api_key:
+        raise ValueError(
+            "ADMIN_API_KEY (chave estática) não é aceita em produção: a administração da plataforma passa "
+            "pelo token de identidade com o papel SUPER_ADMIN (docs/SEGURANCA/admin-producao.md)."
+        )

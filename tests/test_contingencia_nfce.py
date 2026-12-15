@@ -298,6 +298,23 @@ async def test_repetir_a_idempotency_key_devolve_a_mesma_nfce_offline(
     assert segunda.json()["contingencia"]["status"] == "pendente"
 
 
+async def test_assinatura_do_qrcode_vem_do_cofre_e_a_do_pedido_e_ignorada(
+    cliente, tenant_pronto, sessao_db
+) -> None:
+    """NT 2025.001 / DANFE NFC-e v6.0 §4.4.2: o 8º parâmetro é a assinatura RSA-SHA1 dos parâmetros 1 a 7 com o
+    certificado que assina a NFC-e. O campo `assinatura_qrcode` do pedido (obsoleto) não vai para o documento: o
+    motor assina com o A1 do cofre, e a assinatura confere com o certificado embutido no XML."""
+    from tests.qrcode_offline import conferir_assinatura_do_qrcode
+
+    dados = await _emitir_offline(cliente, tenant_pronto, "nfce-cont-qr")
+    documento = await sessao_db.scalar(
+        select(FiscalDocument).where(FiscalDocument.chave == dados["chave"])
+    )
+    assert documento is not None and documento.xml_assinado is not None
+    assinatura = conferir_assinatura_do_qrcode(documento.xml_assinado.encode("utf-8"))
+    assert assinatura != "YXNzaW5hdHVyYQ=="
+
+
 async def test_offline_exige_dhcont_e_xjust(cliente, tenant_pronto) -> None:
     sem = _pedido(tipo_emissao="9", assinatura_qrcode="YXNzaW5hdHVyYQ==")
     resposta = await cliente.post(

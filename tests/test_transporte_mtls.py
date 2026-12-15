@@ -91,6 +91,8 @@ _LINHAS = [
         )
     ),
     ("55", "AN", ServicoSefaz.NFE_DISTRIBUICAO),
+    # Manifestação do destinatário (cOrgao 90): Ambiente Nacional, não a UF da chave.
+    ("55", "AN", ServicoSefaz.NFE_RECEPCAO_EVENTO),
     ("57", "GO", ServicoSefaz.CTE_RECEPCAO_SINC),
     ("57", "GO", ServicoSefaz.CTE_RECEPCAO_EVENTO),
     ("58", "GO", ServicoSefaz.MDFE_RECEPCAO_SINC),

@@ -16,14 +16,39 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.modelos_producao import (
+    MODELO_CTE,
+    MODELO_CTEOS,
+    MODELO_MDFE,
+    MODELO_NFCE,
+    MODELO_NFE,
+    MODELO_NFSE_MUNICIPAL,
+    MODELO_NFSE_NACIONAL,
+    MODELOS_HABILITAVEIS,
+)
 from app.db.models.enums import AmbienteFiscal
 
 if TYPE_CHECKING:
     from app.db.models.tenant import Tenant
 
-#: Modelos da NFS-e na lista `tenant.producao_modelos` (mesmos slugs de `ModeloV2`).
-MODELO_NFSE_NACIONAL = "nfse-nacional"
-MODELO_NFSE_MUNICIPAL = "nfse-municipal"
+
+#: Código do modelo (`mod` do leiaute, coluna `modelo` de `webservices_sefaz`) → slug.
+_MODELO_DO_CODIGO = {
+    "55": MODELO_NFE,
+    "65": MODELO_NFCE,
+    "57": MODELO_CTE,
+    "67": MODELO_CTEOS,
+    "58": MODELO_MDFE,
+}
+
+
+def modelo_do_codigo(codigo: str) -> str:
+    """`mod` ("55", "65", "57", "67", "58") → slug de `producao_modelos`.
+
+    Código fora da tabela volta como está: nenhum slug habilitável coincide com ele, então a produção é recusada
+    (falha fechada) e a homologação segue.
+    """
+    return _MODELO_DO_CODIGO.get(codigo, codigo)
 
 
 def exigir_escopo_de_transmissao(tenant: Tenant) -> None:
@@ -67,3 +92,19 @@ def exigir_producao_habilitada(
             detalhe="ambiente=producao exige o escopo `producao` na chave de API",
             escopo_exigido="producao",
         )
+
+
+#: Re-exportados: quem trava importa os slugs daqui; a lista mora em `app.core.modelos_producao`.
+__all__ = [
+    "MODELOS_HABILITAVEIS",
+    "MODELO_CTE",
+    "MODELO_CTEOS",
+    "MODELO_MDFE",
+    "MODELO_NFCE",
+    "MODELO_NFE",
+    "MODELO_NFSE_MUNICIPAL",
+    "MODELO_NFSE_NACIONAL",
+    "exigir_escopo_de_transmissao",
+    "exigir_producao_habilitada",
+    "modelo_do_codigo",
+]
