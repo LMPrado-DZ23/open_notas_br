@@ -568,7 +568,8 @@ _MODALIDADES: dict[str, tuple[tuple[contingencia.ModoEmissao, str, str], ...]] =
         (
             contingencia.ModoEmissao.CONTINGENCIA_OFFLINE,
             "contingencia.offline",
-            "POST /v1/nfce/emitir com tipo_emissao 9 (dhCont/xJust, número novo) e transmissão posterior por "
+            "POST /v1/nfce/emitir com tipo_emissao 9 (dhCont/xJust, número novo) e transmissão posterior pelo "
+            "worker (fila com reserva e consulta antes de reenviar, app/contingencia/regularizacao_nfce.py) ou por "
             "POST /v1/contingencia/{chave}/transmitir",
         ),
     ),

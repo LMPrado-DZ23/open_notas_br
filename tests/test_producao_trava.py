@@ -146,6 +146,10 @@ TAREFAS: dict[str, str] = {
     "avisar_certificados_vencendo": "sem autorizador",
     "reconciliar_emissao_pendentes": "consulta da NFS-e pendente (sem efeito fiscal)",
     "processar_lote": "transmite: `lote_service.processar` → `servico.emitir` (trava; hoje só homologação)",
+    "regularizar_nfce_offline": (
+        "transmite a NFC-e off-line: `regularizacao_nfce._uma` chama `exigir_producao_habilitada` antes da rede "
+        "(tests/test_nfce_regularizacao_worker.py)"
+    ),
 }
 
 _MODULOS_QUE_MONTAM_TRANSPORTE = ("app.nfse.adapter", "app.nfse.factory")
@@ -227,6 +231,17 @@ def test_o_lote_chega_ao_servico_com_a_trava() -> None:
     assert _chama(lote_service._processar_linha, "emitir")
     assert _chama(integracoes._processar, "emitir")
     assert _chama(servico.emitir, "exigir_producao_habilitada")
+
+
+def test_a_regularizacao_da_nfce_chega_a_trava() -> None:
+    """`regularizar_nfce_offline` (worker) → `processar_pendentes` → `_uma`, que confere a trava antes da rede."""
+    from app.contingencia import regularizacao_nfce
+    from app.worker import main
+
+    assert _chama(main.regularizar_nfce_offline, "processar_pendentes")
+    assert _chama(regularizacao_nfce.processar_pendentes, "_uma")
+    assert _chama(regularizacao_nfce._uma, "exigir_producao_habilitada")
+    assert _chama(regularizacao_nfce._uma, "exigir_escopo_de_transmissao")
 
 
 def test_vendas_chegam_as_travas_da_emissao() -> None:
