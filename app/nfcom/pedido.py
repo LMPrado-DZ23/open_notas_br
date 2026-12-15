@@ -381,7 +381,10 @@ class FaturaIn(Estrito):
 
 class InfAdicIn(Estrito):
     infAdFisco: str | None = Field(default=None, min_length=1, max_length=2000)
-    infCpl: list[str] | None = Field(default=None, max_length=5)
+    #: `infCpl` do XSD: 0 a 5 ocorrências de 1 a 3000 caracteres.
+    infCpl: list[Annotated[str, Field(min_length=1, max_length=3000)]] | None = Field(
+        default=None, max_length=5
+    )
 
 
 class DocumentoNFComIn(Estrito):

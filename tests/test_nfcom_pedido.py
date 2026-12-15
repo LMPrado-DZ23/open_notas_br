@@ -354,3 +354,32 @@ class TestTotais:
         documento["ide"]["tpFat"] = "2"
         documento["total"]["vNF_cents"] = 1
         assert _recusa(documento)[0] == "CAPACIDADE_INDISPONIVEL"
+
+
+def test_ponto_9_desconto_e_outras_despesas_levam_o_sinal_do_cclass() -> None:
+    """Anexo I, observação geral do grupo de totais: **cada** campo do total é a soma do campo nos itens com o sinal
+    do cClass (test_nfcom_fontes confere a frase); vDesc e vOutro não são exceção."""
+    documento = c.documento()
+    deducao = c.item()
+    deducao["prod"].update(
+        {"cProd": "DED", "xProd": "DEDUCAO", "cClass": "5000101", "CFOP": None, "vItem_cents": 1300}
+    )
+    deducao["prod"].update({"vDesc_cents": 300, "vOutro_cents": 100, "vProd_cents": 1100})
+    deducao["imposto"] = {"indSemCST": "1"}
+    documento["det"].append(deducao)
+    doc = DocumentoNFComIn.model_validate(documento)
+
+    totais = calcular_totais(doc, ano_emissao=2026)
+
+    assert (totais.vDesc, totais.vOutro, totais.vProd) == (-300, -100, 10000 - 1100)
+
+
+def test_ponto_9_infcpl_tem_o_tamanho_do_xsd() -> None:
+    """`infCpl` (nfcomTiposBasico_v1.00.xsd): 0 a 5 ocorrências de 1 a 3000 caracteres."""
+    documento = c.documento()
+    documento["infAdic"] = {"infCpl": ["x" * 3000]}
+    DocumentoNFComIn.model_validate(documento)
+    for invalido in (["x" * 3001], [""]):
+        documento["infAdic"] = {"infCpl": invalido}
+        with pytest.raises(ValidationError, match="infCpl"):
+            DocumentoNFComIn.model_validate(documento)
