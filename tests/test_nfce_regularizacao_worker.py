@@ -20,6 +20,7 @@ from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import obter_sessionmaker
 from lxml import etree
 from sqlalchemy import func, select, update
@@ -516,6 +517,20 @@ async def test_producao_desligada_nao_transmite(
             .where(DocumentoContingencia.chave == chave)
             .values(ambiente="1")
         )
+        # Endpoints de produção existem: sem a trava, a NFC-e sairia.
+        for servico in (ServicoSefaz.NFE_AUTORIZACAO, ServicoSefaz.NFE_CONSULTA_PROTOCOLO):
+            outra.add(
+                WebserviceSefaz(
+                    uf="GO",
+                    modelo="65",
+                    ambiente="1",
+                    servico=servico,
+                    url="https://producao.sefaz.invalida/nfce/ws",
+                    versao_soap="1.2",
+                    versao_layout="4.00",
+                    fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+                )
+            )
         await outra.commit()
 
     assert (await _rodar(sefaz, agora))["bloqueadas"] == 1

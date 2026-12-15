@@ -29,6 +29,7 @@ from sqlalchemy import update
 from tests.contrato_v2_comum import DESTINATARIO, EMITENTE, cabecalho, pedido_nfce, referencia
 from tests.nfe_comum import retorno_evento
 from tests.test_contrato_v2 import _resposta_homologacao
+from tests.test_nfce_epec_sp import URLS_SP
 from tests.test_nfe_eventos_endpoints_rotas import catalogo
 
 __all__ = ["catalogo"]
@@ -88,7 +89,11 @@ def _pedido(uf: str, ambiente: str) -> dict:
     emitente.update({"uf": uf, "codigo_municipio": MUNICIPIOS[uf]})
     destinatario = copy.deepcopy(DESTINATARIO)  # operação interna: mesma UF do emitente (idDest 1)
     destinatario.update({"uf": uf, "codigo_municipio": MUNICIPIOS[uf]})
-    return pedido_nfce(ambiente=ambiente, emitente=emitente, destinatario=destinatario)
+    corpo = pedido_nfce(ambiente=ambiente, emitente=emitente, destinatario=destinatario)
+    if uf == "SP":
+        # Em SP o registry do QR Code só aceita as URLs da página oficial da SEFAZ-SP.
+        corpo["nfce"] = dict(URLS_SP)
+    return corpo
 
 
 @pytest.mark.parametrize("ambiente", AMBIENTES)

@@ -35,6 +35,11 @@ from tests.test_contingencia_nfce import CONTINGENCIA, _pedido, autorizar_com_pr
 URL_EPEC = "https://epec.sefaz.invalida/EPECws/RecepcaoEPEC.asmx"
 URL_AUTORIZACAO = "https://homologacao.sefaz.invalida/nfce-sp/ws"
 SP = {"uf": "SP", "codigo_municipio": "3550308", "municipio": "Sao Paulo", "cep": "01017911"}
+#: URLs de homologação da página oficial da SEFAZ-SP: o registry do QR Code recusa outra em SP (`app.nfe.qrcode_uf`).
+URLS_SP = {
+    "url_qrcode": "https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode",
+    "url_consulta": "https://www.homologacao.nfce.fazenda.sp.gov.br/consulta",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -72,7 +77,7 @@ async def autorizacao_sp(sessao_db, tenant_pronto):
 
 
 def _pedido_sp(**extra) -> dict:
-    corpo = _pedido(tipo_emissao="4", contingencia=CONTINGENCIA, **extra)
+    corpo = _pedido(tipo_emissao="4", contingencia=CONTINGENCIA, **{**URLS_SP, **extra})
     corpo["emitente"] = {**copy.deepcopy(corpo["emitente"]), **SP}
     corpo["destinatario"] = {**copy.deepcopy(corpo["destinatario"]), **SP}
     return corpo

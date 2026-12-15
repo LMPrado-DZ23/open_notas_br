@@ -267,3 +267,26 @@ async def test_nfe_de_outro_modelo_nao_passa_pela_rota_da_nfce(cliente, tenant_p
     chave_nfe = "5" * 20 + "55" + "5" * 22
     resposta = await _cancelar(cliente, tenant_pronto["cabecalho"], chave_nfe)
     assert resposta.status_code == 422 and resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+
+
+async def test_cancelada_por_substituicao_enquanto_esperava_a_trava_e_409(
+    cliente, tenant_pronto, sessao_db, endpoints, sefaz, monkeypatch
+) -> None:
+    """O 110112 de outro pedido ganhou a trava comum: o registro relê a nota, recusa, e a rota não envia nada."""
+    from app.nfe import evento_servico
+
+    chave = await _autorizada(cliente, tenant_pronto, sessao_db)
+
+    async def outro_cancelou(*_args, **_kwargs):
+        raise evento_servico.DocumentoJaCancelado(chave)
+
+    monkeypatch.setattr(evento_servico, "registrar", outro_cancelou)
+    from app.api.v1 import nfe_eventos
+
+    monkeypatch.setattr(nfe_eventos, "registrar", outro_cancelou)
+
+    resposta = await _cancelar(cliente, tenant_pronto["cabecalho"], chave)
+
+    assert resposta.status_code == 409, resposta.text
+    assert resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+    assert sefaz.eventos == []
